@@ -302,7 +302,7 @@ Ground rules for every item and every agent brief:
   Ask Dale before adopting anything from that fork that conflicts with the 5e version.
 - **Unknown data is loud:** an unhandled bonus or requirement is reported as unsupported, not dropped.
 - Explore vendor code with the `graphify` CLI. Use absolute paths: each `vendor/*` is its own git repo.
-- Work in the main tree, not worktrees (`vendor/` and `game_data.db` are git-ignored).
+- Parallel agents each get a worktree with `vendor`, `game_data.db` and `node_modules` linked in (listed in `.git/info/exclude`); merge and release one at a time.
 - Gate: `cargo test --workspace -- --include-ignored`, clippy, fmt, `tsc`.
 
 ## PA — Foundations (serial)
@@ -313,7 +313,7 @@ Ground rules for every item and every agent brief:
 - id: PA-5  status: todo   deps: [PA-2, PA-3]  desc: Structured effects from `<bonus>`, resolved from every owned item, plus generated coverage report with ratchet. **Status (0.53.0):** engine, stacking, limits and limbs done; see `docs/parity/coverage.md` for tags still unsupported. On sheets since 0.59.0; skills, limits and attribute tests since 0.62.0.
 - id: PA-6  status: done   deps: [PA-2]        desc: Data-driven metatypes and metavariants (importer currently drops metavariant silently). **0.54.0.** Granting racial qualities waits for PA-8.
 - id: PA-7  status: done   deps: [PA-2]        desc: Build method field: BP, Karma, Priority, Sum-to-Ten, Life Modules. SR5 special points and starting Magic done in 0.55.1; Sum-to-Ten and priority arrays done in 0.56.0. SR4 build points and Karma complete in 0.57.0. SR5 karma ledger and Karma builds done in 0.58.0 (all 27 saved balances and 34 Essence totals match; the samples include no Karma build, so that method is only unit-tested). Life Modules done in 0.61.0 (not exported to Chummer yet).
-- id: PA-8  status: todo   deps: [PA-5]        desc: Nested owned items and generic acquire/modify/remove ledger events. **0.59.0**: item trees, prices, effects on sheets, import and builder done; attributes match every save, and money matches 133 SR4 and 27 SR5 characters. Ledger events, shopping in play and opening balances done in 0.60.0. Left: capacity, mounts and vehicle weapon mounts; bonding foci (and its karma); custom drugs; schooling cost.
+- id: PA-8  status: todo   deps: [PA-5]        desc: Nested owned items and generic acquire/modify/remove ledger events. **0.59.0**: item trees, prices, effects on sheets, import and builder done; attributes match every save, and money matches 133 SR4 and 27 SR5 characters. Ledger events, shopping in play and opening balances done in 0.60.0. Capacity done in 0.64.0. Left: accessory mounts (PC-5) and vehicle slots and weapon mounts (PC-8); bonding foci (and its karma); custom drugs; schooling cost.
 - id: PA-9  status: done   deps: []            desc: Split `commands.rs`, `characterStore.ts`, `SavedCharacterView.tsx` by area. Left over: `commands/paths.rs` ignores errors in the recent-campaigns file and can overwrite an unreadable one.
 
 ## PB — Oracle
@@ -321,7 +321,7 @@ Ground rules for every item and every agent brief:
 - id: PB-2  status: done   deps: [PA-5, PA-6]  desc: SR4 `.chum` import, checked the same way against the bundled NPC saves. **0.57.0**: all 398 saves import; 14 of 16 archetypes total 400 BP, the other 2 predate the Uncouth cost. Items inside items, foci, spirits, martial arts, initiation and lifestyles are listed in the notes, not imported (PA-8 and later).
 
 ## PC — Feature areas (template slice first, then parallel agents)
-- id: PC-1  status: done   deps: [PA-5, PA-8, PA-9]  desc: TEMPLATE — SR5 qualities end to end.
+- id: PC-1  status: done   deps: [PA-5, PA-8, PA-9]  desc: TEMPLATE — qualities end to end. **0.63.x**: granted and racial ones (checked against the saves), repeats, pick lists, changes in play.
 - id: PC-2  status: done   deps: [PC-1]  desc: Creation methods for each edition. See PA-7; SR6 is PC-15.
 - id: PC-3  status: todo   deps: [PC-1]  desc: Skills, groups, knowledge skills, specialisations, martial arts.
 - id: PC-4  status: todo   deps: [PC-1]  desc: Gear with nesting, commlinks/cyberdecks, programs, drugs.
