@@ -1,5 +1,5 @@
-import { useCharacterStore } from "../store/characterStore";
 import type { OwnedItem } from "../store/types";
+import { useItemOwner } from "./itemOwner";
 import { partKinds } from "./itemKinds";
 
 function details(item: OwnedItem): string {
@@ -12,10 +12,9 @@ function details(item: OwnedItem): string {
 }
 
 function Row({ item, depth, onFit }: { item: OwnedItem; depth: number; onFit: (i: OwnedItem) => void }) {
-  const edition = useCharacterStore((s) => s.draft?.edition ?? "");
-  const cost = useCharacterStore((s) => s.itemCosts[item.id]);
-  const removeItem = useCharacterStore((s) => s.removeItem);
-  const updateItem = useCharacterStore((s) => s.updateItem);
+  const { character, costs, busy, update, remove } = useItemOwner();
+  const edition = character.edition;
+  const cost = costs[item.id];
   const wearable = depth === 0 && item.kind === "armor/armors";
   return (
     <>
@@ -32,7 +31,8 @@ function Row({ item, depth, onFit }: { item: OwnedItem; depth: number; onFit: (i
             <input
               type="checkbox"
               checked={item.equipped}
-              onChange={(e) => updateItem(item.id, { equipped: e.target.checked })}
+              disabled={busy}
+              onChange={(e) => update(item, { equipped: e.target.checked })}
             />
             Worn
           </label>
@@ -50,7 +50,8 @@ function Row({ item, depth, onFit }: { item: OwnedItem; depth: number; onFit: (i
           </button>
         )}
         <button
-          onClick={() => removeItem(item.id)}
+          onClick={() => remove(item)}
+          disabled={busy}
           aria-label={`Remove ${item.name}`}
           className="text-cyber-red hover:text-cyber-red/80 transition-colors"
         >
@@ -72,8 +73,8 @@ export default function ItemTree({
   kinds: string[];
   onFit: (item: OwnedItem) => void;
 }) {
-  const items = useCharacterStore((s) => s.draft?.items ?? NONE);
-  const mine = items.filter((i) => kinds.includes(i.kind));
+  const { character } = useItemOwner();
+  const mine = character.items.filter((i) => kinds.includes(i.kind));
   if (mine.length === 0) return <p className="text-cyber-text-dim text-sm font-mono">Nothing yet.</p>;
   return (
     <div className="space-y-1">
@@ -83,5 +84,3 @@ export default function ItemTree({
     </div>
   );
 }
-
-const NONE: OwnedItem[] = [];

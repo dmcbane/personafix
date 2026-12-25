@@ -146,6 +146,21 @@ const steps = {
     await page.click("// Character Sheet");
     await page.text("Obvious Full Arm with Customized Strength 4");
     await shot("sr5-arm-sheet");
+
+    // In play: starting money, then buying, taking off and selling.
+    await page.click("// Career Timeline");
+    await page.text("Starting nuyen: Street lifestyle");
+    await page.click("// Belongings");
+    await page.click("Gear");
+    await page.select("Apple");
+    await page.click("Add");
+    await page.text("+ Apple");
+    await page.click("Remove Apple");
+    await page.click("Remove", 0);
+    await page.text("− Apple");
+    await page.click("// Karma Improvements");
+    await page.text("STR 1"); // the arm doesn't count
+    await shot("sr5-career");
   },
 
   async "SR5 karma build pays for a magician"() {

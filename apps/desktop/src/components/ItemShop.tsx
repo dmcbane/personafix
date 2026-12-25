@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { useCharacterStore } from "../store/characterStore";
 import type { AugmentationGrade, OwnedItem } from "../store/types";
 import { fmtErr } from "../utils";
 import ItemTree from "./ItemTree";
 import Unapplied from "./Unapplied";
+import { useItemOwner } from "./itemOwner";
 import { KINDS, partKinds } from "./itemKinds";
 
 interface Listing {
@@ -47,8 +47,7 @@ const TAB = (active: boolean) =>
 
 /** Buys items of the given kinds, and fits parts into them. */
 export default function ItemShop({ title, kinds }: { title: string; kinds: string[] }) {
-  const draft = useCharacterStore((s) => s.draft);
-  const addItem = useCharacterStore((s) => s.addItem);
+  const { character: draft, unapplied, nuyen, busy, add: addItem } = useItemOwner();
   const [holder, setHolder] = useState<OwnedItem | null>(null);
   const [kind, setKind] = useState(kinds[0]);
   const [list, setList] = useState<Listing[]>([]);
@@ -60,7 +59,7 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
   const [offer, setOffer] = useState<Offer | null>(null);
   const [error, setError] = useState("");
 
-  const edition = draft?.edition ?? "";
+  const edition = draft.edition;
 
   useEffect(() => {
     setList([]);
@@ -81,7 +80,7 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
   useEffect(() => {
     setOffer(null);
     setError("");
-    if (!name || !draft) return;
+    if (!name) return;
     let current = true;
     const order = { ...want, kind, name, grade: graded ? grade : null };
     invoke<Offer>("offer_item", { draft, order, holder: holderId })
@@ -98,8 +97,6 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
       (!category || l.category === category) && l.name.toLowerCase().includes(search.toLowerCase()),
   );
 
-  if (!draft) return null;
-
   const pick = (next: string) => {
     setName(next);
     setWant(BLANK);
@@ -113,7 +110,7 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
   };
   const add = () => {
     if (!offer) return;
-    addItem(offer.item, holderId);
+    addItem(offer.item, holderId, offer.cost);
     pick("");
   };
   const tabs = holder ? partKinds(holder.kind, draft.edition) : kinds;
@@ -185,7 +182,7 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
         </select>
         <button
           onClick={add}
-          disabled={!offer}
+          disabled={!offer || busy || (nuyen !== null && offer.cost > nuyen)}
           className="px-4 py-1.5 bg-cyber-green-dim hover:bg-cyber-green/20 border border-cyber-green-dim hover:border-cyber-green rounded text-sm disabled:opacity-50 text-cyber-green font-mono transition-all"
         >
           Add
@@ -272,6 +269,9 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
         </div>
       )}
 
+      {offer && nuyen !== null && offer.cost > nuyen && (
+        <p className="text-cyber-red text-xs font-mono mb-4">Only {nuyen.toLocaleString()}¥ left.</p>
+      )}
       {offer?.notes.map((n) => (
         <p key={n} className="text-cyber-yellow text-xs mb-4">
           {n}
@@ -279,7 +279,7 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
       ))}
 
       <ItemTree kinds={kinds} onFit={(item) => open(partKinds(item.kind, draft.edition)[0], item)} />
-      <Unapplied />
+      <Unapplied unapplied={unapplied} />
     </div>
   );
 }

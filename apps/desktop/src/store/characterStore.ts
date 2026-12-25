@@ -113,6 +113,15 @@ interface CharacterState {
   reset: () => void;
 }
 
+interface StartingBalance {
+  karma: number;
+  kept: number;
+  dice: number;
+  bonus: number;
+  multiplier: number;
+  lifestyle: string;
+}
+
 /** The items with one of them, at any depth, changed; null removes it. */
 function mapItems(
   items: OwnedItem[],
@@ -683,18 +692,9 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
     const { draft } = get();
     if (!draft) return;
 
-    // Create character in DB, then save the full base
-    const summary = await invoke<{ id: string }>("create_character", {
-      campaignId,
-      edition: draft.edition,
-      name: draft.name,
-      metatype: draft.metatype,
-      racialLimits: draft.racial_limits,
-    });
-
     // Build CharacterBase from draft
     const base = {
-      id: summary.id,
+      id: "", // given when saved
       campaign_id: campaignId,
       name: draft.name,
       edition: draft.edition,
@@ -723,10 +723,21 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
       notes: "",
     };
 
-    const computed = await invoke<ComputedCharacter>(
-      "save_character_base",
-      { base },
-    );
+    // What it takes into play, saved with it.
+    const start = await invoke<StartingBalance>("get_starting_balance", { draft });
+    const rolled = Array.from({ length: start.dice }, () => Math.floor(Math.random() * 6) + 1);
+    const total = rolled.reduce((sum, d) => sum + d, 0);
+    const nuyen = start.kept + (total + start.bonus) * start.multiplier;
+    const history: LedgerEvent[] = [];
+    if (start.karma > 0) {
+      const reason = "Left over from creation";
+      history.push({ KarmaReceived: { amount: start.karma, reason, run_id: null } });
+    }
+    if (nuyen > 0) {
+      const reason = `Starting nuyen: ${start.lifestyle} lifestyle, rolled ${total} on ${start.dice}d6`;
+      history.push({ NuyenReceived: { amount: nuyen, reason, run_id: null } });
+    }
+    const computed = await invoke<ComputedCharacter>("save_new_character", { base, history });
     set({ savedCharacter: computed, draft: null });
   },
 

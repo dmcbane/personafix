@@ -8,7 +8,10 @@ use crate::model::{
     character::{CharacterBase, ComputedCharacter},
     contacts::Contact,
     gear::GearItem,
+    items,
     qualities::{Quality, QualityType},
+    skills::{Skill, SkillGroup},
+    validation::{ValidationError, ValidationSeverity},
 };
 use crate::rules::traits::CharacterRules;
 
@@ -28,6 +31,8 @@ pub fn project(
     let mut initiation_grade: u8 = 0;
     let mut submersion_grade: u8 = 0;
 
+    // Events that don't fit the character. What they cost still counts.
+    let mut problems: Vec<String> = vec![];
     let mut previous = None;
     for event in events {
         let previous = previous.replace(event);
@@ -58,11 +63,10 @@ pub fn project(
                 skill_name,
                 to,
                 karma_cost,
+                linked_attribute,
                 ..
             } => {
-                if let Some(skill) = working.skills.iter_mut().find(|s| s.name == *skill_name) {
-                    skill.rating = *to;
-                }
+                raise_skill(&mut working, skill_name, *to, linked_attribute.as_deref());
                 karma_spent += karma_cost;
             }
 
@@ -72,7 +76,9 @@ pub fn project(
                 karma_cost,
                 ..
             } => {
-                apply_attribute_change(&mut working, attribute, *to);
+                if !apply_attribute_change(&mut working, attribute, *to) {
+                    problems.push(format!("{attribute} was raised, but isn't an attribute"));
+                }
                 karma_spent += karma_cost;
             }
 
@@ -94,8 +100,13 @@ pub fn project(
                 nuyen -= cost;
             }
 
-            LedgerEvent::GearLost { item_id, .. } => {
+            LedgerEvent::GearLost { item_id, item_name } => {
+                let before = working.gear.len();
                 working.gear.retain(|g| g.id != *item_id);
+                let listed = working.gear.len() < before;
+                if !listed && !items::remove(&mut working.items, item_id) {
+                    problems.push(format!("{item_name} was lost, but wasn't there"));
+                }
             }
 
             LedgerEvent::ContactAdded {
@@ -123,6 +134,8 @@ pub fn project(
                 if let Some(contact) = working.contacts.iter_mut().find(|c| c.id == *contact_id) {
                     contact.connection = *new_connection;
                     contact.loyalty = *new_loyalty;
+                } else {
+                    problems.push("a contact who isn't there was changed".to_string());
                 }
             }
 
@@ -156,8 +169,10 @@ pub fn project(
                 quality_id,
                 quality_name,
                 karma_cost,
+                quality,
             } => {
-                working.qualities.push(Quality {
+                let known = quality.as_deref().cloned();
+                working.qualities.push(known.unwrap_or_else(|| Quality {
                     id: quality_id.clone(),
                     name: quality_name.clone(),
                     quality_type: QualityType::Positive,
@@ -167,8 +182,57 @@ pub fn project(
                     improvements: vec![],
                     incompatible_with: vec![],
                     ..Default::default()
-                });
+                }));
                 karma_spent += karma_cost;
+            }
+
+            LedgerEvent::ItemAcquired {
+                item,
+                parent_id,
+                nuyen: paid,
+                karma,
+            } => {
+                let item = item.as_ref().clone();
+                match parent_id {
+                    None => working.items.push(item),
+                    Some(id) => match items::find_mut(&mut working.items, id) {
+                        Some(parent) => parent.children.push(item),
+                        None => {
+                            // Keep it, so what was paid for isn't lost.
+                            problems.push(format!("what {} was fitted in is gone", item.name));
+                            working.items.push(item);
+                        }
+                    },
+                }
+                nuyen -= paid;
+                karma_spent += karma;
+            }
+
+            LedgerEvent::ItemChanged {
+                item_id,
+                item_name,
+                change,
+                nuyen: paid,
+                karma,
+            } => {
+                match items::find_mut(&mut working.items, item_id) {
+                    Some(item) => change.apply(item),
+                    None => problems.push(format!("{item_name} was changed, but isn't there")),
+                }
+                nuyen -= paid;
+                karma_spent += karma;
+            }
+
+            LedgerEvent::ItemRemoved {
+                item_id,
+                item_name,
+                nuyen: received,
+                ..
+            } => {
+                if !items::remove(&mut working.items, item_id) {
+                    problems.push(format!("{item_name} was removed, but wasn't there"));
+                }
+                nuyen += received;
             }
 
             LedgerEvent::QualityRemoved {
@@ -184,6 +248,12 @@ pub fn project(
 
     // Compute derived stats using the rules engine
     let mut computed = rules.apply_improvements(&working, &[]);
+    let errors = problems.into_iter().map(|p| ValidationError {
+        severity: ValidationSeverity::Warning,
+        field: "ledger".to_string(),
+        message: format!("Career history: {p}"),
+    });
+    computed.validation_errors.extend(errors);
     computed.total_karma_earned = karma_earned;
     computed.total_karma_spent = karma_spent;
     computed.nuyen = nuyen;
@@ -209,6 +279,7 @@ fn repeats_improvement(event: &LedgerEvent, previous: Option<&LedgerEvent>) -> b
             from,
             to,
             karma_cost,
+            ..
         }) => (skill_name, from, to, karma_cost),
         Some(LedgerEvent::AttributeImproved {
             attribute,
@@ -221,7 +292,32 @@ fn repeats_improvement(event: &LedgerEvent, previous: Option<&LedgerEvent>) -> b
     amount == cost && *description == format!("{name} {from} → {to}")
 }
 
-fn apply_attribute_change(base: &mut CharacterBase, attribute: &str, new_value: u8) {
+/// Sets a skill's rating. One known only through a group leaves the group's rating behind; one the
+/// character didn't have is learned.
+fn raise_skill(base: &mut CharacterBase, name: &str, to: u8, linked_attribute: Option<&str>) {
+    if let Some(skill) = base.skills.iter_mut().find(|s| s.name == name) {
+        skill.rating = to;
+        return;
+    }
+    let grouped = |g: &&SkillGroup| g.skills.iter().any(|s| s == name);
+    let group = base.skill_groups.iter().find(grouped);
+    base.skills.push(Skill {
+        id: name.to_string(),
+        name: name.to_string(),
+        linked_attribute: linked_attribute.unwrap_or_default().to_string(),
+        group: group.map(|g| g.name.clone()),
+        rating: to,
+        specializations: vec![],
+        category: String::new(),
+        exotic: false,
+        karma: 0,
+        free: 0,
+        free_karma: 0,
+    });
+}
+
+/// False if there is no such attribute.
+fn apply_attribute_change(base: &mut CharacterBase, attribute: &str, new_value: u8) -> bool {
     match attribute.to_lowercase().as_str() {
         "body" | "bod" => base.attributes.body = new_value,
         "agility" | "agi" => base.attributes.agility = new_value,
@@ -232,17 +328,21 @@ fn apply_attribute_change(base: &mut CharacterBase, attribute: &str, new_value: 
         "intuition" | "int" => base.attributes.intuition = new_value,
         "charisma" | "cha" => base.attributes.charisma = new_value,
         "edge" | "edg" => base.attributes.edge = new_value,
-        _ => {}
+        "magic" | "mag" => base.attributes.magic = Some(new_value),
+        "resonance" | "res" => base.attributes.resonance = Some(new_value),
+        _ => return false,
     }
+    true
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ledger::events::ItemChange;
     use crate::model::{
         attributes::{Attributes, Metatype},
         edition::Edition,
-        skills::Skill,
+        items::OwnedItem,
     };
     use crate::rules::sr4::SR4Rules;
 
@@ -389,6 +489,7 @@ mod tests {
             from: 4,
             to: 5,
             karma_cost: 10,
+            linked_attribute: None,
         }];
         let computed = project(&base, &events, &SR4Rules);
         // The working base's Pistols skill should now be 5
@@ -504,6 +605,7 @@ mod tests {
                 from: 3,
                 to: 4,
                 karma_cost: 8,
+                linked_attribute: None,
             },
             // Run 2: wetwork
             LedgerEvent::RunCompleted {
@@ -588,5 +690,128 @@ mod tests {
 
         // Initiative: REA 4 + INT 4 = 8
         assert_eq!(computed.initiative, 8);
+    }
+
+    fn item(id: &str, children: Vec<OwnedItem>) -> OwnedItem {
+        OwnedItem {
+            id: id.to_string(),
+            kind: "gear/gears".to_string(),
+            name: id.to_string(),
+            children,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn items_are_bought_changed_and_sold() {
+        let mut base = make_base();
+        base.items = vec![item("link", vec![])];
+        let acquired = LedgerEvent::ItemAcquired {
+            item: Box::new(item("module", vec![item("chip", vec![])])),
+            parent_id: Some("link".to_string()),
+            nuyen: 300,
+            karma: 0,
+        };
+        let changed = LedgerEvent::ItemChanged {
+            item_id: "chip".to_string(),
+            item_name: "chip".to_string(),
+            change: Box::new(ItemChange {
+                rating: Some(4),
+                equipped: Some(false),
+                ..Default::default()
+            }),
+            nuyen: 50,
+            karma: 2,
+        };
+        let computed = project(&base, &[acquired.clone(), changed], &SR4Rules);
+        let chip = &computed.base.items[0].children[0].children[0];
+        assert_eq!((chip.rating, chip.equipped), (4, false));
+        assert_eq!((computed.nuyen, computed.total_karma_spent), (-350, 2));
+        assert!(computed.validation_errors.is_empty());
+
+        let removed = LedgerEvent::ItemRemoved {
+            item_id: "module".to_string(),
+            item_name: "module".to_string(),
+            nuyen: 100,
+            reason: "Sold".to_string(),
+        };
+        let twice = [acquired, removed.clone(), removed];
+        let computed = project(&base, &twice, &SR4Rules);
+        assert!(computed.base.items[0].children.is_empty());
+        assert_eq!(computed.nuyen, -100);
+        assert_eq!(computed.validation_errors.len(), 1);
+    }
+
+    #[test]
+    fn losing_gear_finds_items_too() {
+        let mut base = make_base();
+        base.items = vec![item("link", vec![item("module", vec![])])];
+        let lost = LedgerEvent::GearLost {
+            item_id: "module".to_string(),
+            item_name: "module".to_string(),
+        };
+        let computed = project(&base, &[lost], &SR4Rules);
+        assert!(computed.base.items[0].children.is_empty());
+        assert!(computed.validation_errors.is_empty());
+    }
+
+    #[test]
+    fn new_skills_and_magic_are_not_charged_for_nothing() {
+        let mut base = make_base();
+        base.attributes.magic = Some(4);
+        let learned = LedgerEvent::SkillImproved {
+            skill_name: "Diving".to_string(),
+            from: 0,
+            to: 1,
+            karma_cost: 4,
+            linked_attribute: Some("BOD".to_string()),
+        };
+        let raised = |attribute: &str| LedgerEvent::AttributeImproved {
+            attribute: attribute.to_string(),
+            from: 4,
+            to: 5,
+            karma_cost: 25,
+        };
+        let computed = project(
+            &base,
+            &[learned, raised("magic"), raised("luck")],
+            &SR4Rules,
+        );
+        let diving = computed.base.skills.iter().find(|s| s.name == "Diving");
+        assert_eq!(diving.unwrap().linked_attribute, "BOD");
+        assert_eq!(computed.base.attributes.magic, Some(5));
+        assert_eq!(computed.validation_errors.len(), 1);
+    }
+
+    /// Ledgers can't be edited, so entries as every released version wrote them must still read,
+    /// and come to the same totals.
+    #[test]
+    fn old_ledgers_still_come_to_the_same() {
+        let old = r#"[
+            {"RunCompleted": {"run_id": "r", "name": "n", "date": "d", "notes": ""}},
+            {"KarmaReceived": {"amount": 60, "reason": "", "run_id": null}},
+            {"KarmaSpent": {"amount": 1, "description": ""}},
+            {"NuyenReceived": {"amount": 1000, "reason": "", "run_id": null}},
+            {"NuyenSpent": {"amount": 10, "description": ""}},
+            {"GearAcquired": {"item_id": "g", "item_name": "Rope", "cost": 100}},
+            {"GearLost": {"item_id": "g", "item_name": "Rope"}},
+            {"ContactAdded": {"contact_id": "c", "name": "Fixer", "connection": 2, "loyalty": 1}},
+            {"ContactChanged": {"contact_id": "c", "new_connection": 3, "new_loyalty": 1}},
+            {"ContactLost": {"contact_id": "c", "reason": ""}},
+            {"SkillImproved": {"skill_name": "Pistols", "from": 1, "to": 2, "karma_cost": 4}},
+            {"AttributeImproved": {"attribute": "body", "from": 4, "to": 5, "karma_cost": 25}},
+            {"Initiated": {"new_grade": 1, "karma_cost": 13}},
+            {"Submerged": {"new_grade": 1, "karma_cost": 13}},
+            {"QualityAdded": {"quality_id": "q", "quality_name": "Guts", "karma_cost": 5}},
+            {"QualityRemoved": {"quality_id": "q", "quality_name": "Guts", "karma_cost": 2}}
+        ]"#;
+        let events: Vec<LedgerEvent> = serde_json::from_str(old).unwrap();
+        let computed = project(&make_base(), &events, &SR4Rules);
+        assert_eq!(computed.total_karma_earned, 60);
+        assert_eq!(computed.total_karma_spent, 63);
+        assert_eq!(computed.nuyen, 890);
+        assert_eq!(computed.base.attributes.body, 5);
+        assert!(computed.base.qualities.is_empty() && computed.base.contacts.is_empty());
+        assert!(computed.validation_errors.is_empty());
     }
 }

@@ -1,8 +1,5 @@
-import { useCharacterStore } from "../store/characterStore";
-
 /** Bonuses the character has that personafix can't work out yet. */
-export default function Unapplied() {
-  const unapplied = useCharacterStore((s) => s.unapplied);
+export default function Unapplied({ unapplied }: { unapplied: string[] }) {
   if (unapplied.length === 0) return null;
   return (
     <details className="mt-4 text-xs text-cyber-text-dim">

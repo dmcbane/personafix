@@ -91,6 +91,19 @@ export interface Quality {
 
 // Subset of Rust's LedgerEvent enum (externally tagged serde format)
 export type LedgerEvent =
+  | {
+      ItemAcquired: { item: OwnedItem; parent_id: string | null; nuyen: number; karma: number };
+    }
+  | {
+      ItemChanged: {
+        item_id: string;
+        item_name: string;
+        change: Partial<Pick<OwnedItem, "rating" | "grade" | "quantity" | "choice" | "equipped" | "wireless" | "bonded">>;
+        nuyen: number;
+        karma: number;
+      };
+    }
+  | { ItemRemoved: { item_id: string; item_name: string; nuyen: number; reason: string } }
   | { KarmaReceived: { amount: number; reason: string; run_id: null } }
   | { KarmaSpent: { amount: number; description: string } }
   | { NuyenReceived: { amount: number; reason: string; run_id: null } }
@@ -250,6 +263,7 @@ export interface Belongings {
 
 export interface ComputedCharacter {
   belongings: Belongings;
+  validation_errors: ValidationError[];
   /** Bonuses in the game data that aren't applied yet. */
   unapplied: string[];
   /** SR4 only. */
@@ -257,9 +271,12 @@ export interface ComputedCharacter {
   base: {
     id: string;
     name: string;
-    edition: string;
+    edition: "SR4" | "SR5";
     metatype: string;
     racial_limits: RacialLimits | null;
+    build: BuildSettings | null;
+    purchases: Purchases;
+    priority_selection: PrioritySelection | null;
     attributes: Attributes;
     skills: Skill[];
     skill_groups: SkillGroup[];
@@ -274,6 +291,7 @@ export interface ComputedCharacter {
     armor: DraftArmor[];
     gear: GearItem[];
     vehicles: DraftVehicle[];
+    items: OwnedItem[];
     magic_tradition: MagicTradition | null;
     tradition_name: string | null;
     notes: string;

@@ -99,6 +99,13 @@ pub fn find_mut<'a>(items: &'a mut [OwnedItem], id: &str) -> Option<&'a mut Owne
     None
 }
 
+/// Takes the item with this id out, from any depth. False: there is none.
+pub fn remove(items: &mut Vec<OwnedItem>, id: &str) -> bool {
+    let before = items.len();
+    items.retain(|i| i.id != id);
+    items.len() < before || items.iter_mut().any(|i| remove(&mut i.children, id))
+}
+
 impl OwnedItem {
     /// Text of a field of the catalogue entry; "" if it has none.
     pub fn field(&self, name: &str) -> &str {

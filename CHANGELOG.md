@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.60.0] - 2026-12-25
+
+### Added
+- Characters in play can buy, fit, wear and sell anything from the catalogue. Each change is kept in
+  the career history with what was really paid.
+- New characters start play with the karma and nuyen their edition lets them keep, plus the roll for
+  their lifestyle. Imported characters already in play bring their karma and nuyen.
+- History entries that don't fit the character are listed instead of being ignored.
+
+### Fixed
+- Raising an attribute with karma started from the augmented value, which made augmentations count
+  as natural levels.
+- Restoring a JSON backup applied the career history twice, doubling contacts and qualities gained
+  in play. Older backups restore correctly too.
+- A new or imported character is saved completely or not at all.
+- Raising Magic or Resonance, or a skill known only through a group, cost karma and did nothing.
+
 ## [0.59.1] - 2026-12-25
 
 ### Fixed

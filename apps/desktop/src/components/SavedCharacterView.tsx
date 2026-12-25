@@ -12,6 +12,7 @@ import AttributesSection from "./SavedCharacterView/AttributesSection";
 import DerivedStatsSection from "./SavedCharacterView/DerivedStatsSection";
 import CareerSection from "./SavedCharacterView/CareerSection";
 import DiceRollerSection from "./SavedCharacterView/DiceRollerSection";
+import BelongingsSection from "./SavedCharacterView/BelongingsSection";
 import CharacterSheetSection from "./SavedCharacterView/CharacterSheetSection";
 import NotesSection from "./SavedCharacterView/NotesSection";
 import TimelineSection from "./SavedCharacterView/TimelineSection";
@@ -75,7 +76,8 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
 
   useEffect(() => {
     if (showLedger) loadLedger();
-  }, [showLedger, loadLedger]);
+    // `saved` is replaced by every change, and every change is in the ledger.
+  }, [showLedger, loadLedger, saved]);
 
   const handleExportJson = async () => {
     setExportError(null);
@@ -112,7 +114,6 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
     setEventError(null);
     try {
       await applyEvent(characterId, event);
-      if (showLedger) await loadLedger();
     } catch (err) {
       setEventError(fmtErr(err));
     } finally {
@@ -165,7 +166,6 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
           description: `${contactName} ${field} ${field === "connection" ? currentConnection : currentLoyalty} → ${field === "connection" ? newConnection : newLoyalty}`,
         },
       });
-      if (showLedger) await loadLedger();
     } catch (err) {
       setEventError(fmtErr(err));
     } finally {
@@ -185,7 +185,6 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
     setEventError(null);
     try {
       await applyEvent(characterId, { SkillImproved: { skill_name: skillName, from, to, karma_cost: karmaCost } });
-      if (showLedger) await loadLedger();
     } catch (err) {
       setEventError(fmtErr(err));
     } finally {
@@ -205,7 +204,6 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
     setEventError(null);
     try {
       await applyEvent(characterId, { AttributeImproved: { attribute: attr, from, to, karma_cost: karmaCost } });
-      if (showLedger) await loadLedger();
     } catch (err) {
       setEventError(fmtErr(err));
     } finally {
@@ -244,6 +242,14 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
           <div className="bg-cyber-red-dim/30 border border-cyber-red/50 rounded p-3 text-cyber-red text-sm mb-4">
             {exportError}
           </div>
+        )}
+
+        {saved.validation_errors.length > 0 && (
+          <ul className="border border-cyber-yellow/40 rounded p-3 text-cyber-yellow text-sm mb-4 space-y-1">
+            {saved.validation_errors.map((e, i) => (
+              <li key={i}>{e.message}</li>
+            ))}
+          </ul>
         )}
 
         {/* Attributes */}
@@ -288,6 +294,8 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
         />
 
         {/* Full Character Sheet (collapsible) */}
+        <BelongingsSection saved={saved} applying={applying} apply={applyWithReload} />
+
         <CharacterSheetSection
           saved={saved}
           showSheet={showSheet}

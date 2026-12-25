@@ -3,22 +3,25 @@ use sqlx::SqlitePool;
 use tauri::State;
 
 use personafix_core::ledger::events::LedgerEvent;
-use personafix_core::model::{character::CharacterBase, edition::Edition};
+use personafix_core::model::character::CharacterBase;
 
-use super::character::{create_character_db, get_character_db, save_character_base_db};
-use super::ledger::{apply_event_db, get_ledger_db};
+use super::character::{add_character_db, get_character_base_db, get_character_db};
+use super::ledger::get_ledger_db;
 use super::{get_game_pool, get_pool};
 use crate::error::AppError;
 use crate::state::AppState;
 
 // -- JSON character backup / restore --
+//
+// Version 1 files hold the character with its history already applied. Since version 2 it is as it
+// was at creation, so that the history applies once.
 
 pub async fn export_character_json_db(
     pool: &SqlitePool,
     character_id: &str,
     out_path: &str,
 ) -> Result<(), AppError> {
-    let computed = get_character_db(pool, character_id).await?;
+    let base = get_character_base_db(pool, character_id).await?;
     let events = get_ledger_db(pool, character_id).await?;
 
     #[derive(Serialize)]
@@ -29,8 +32,8 @@ pub async fn export_character_json_db(
     }
 
     let export = CharacterExport {
-        version: 1,
-        character: &computed.base,
+        version: 2,
+        character: &base,
         ledger: &events,
     };
     let json = serde_json::to_string_pretty(&export)?;
@@ -48,7 +51,6 @@ pub async fn import_character_json_db(
 ) -> Result<String, AppError> {
     #[derive(Deserialize)]
     struct CharacterImport {
-        #[allow(dead_code)]
         version: u8,
         character: CharacterBase,
         ledger: Vec<LedgerEvent>,
@@ -63,29 +65,41 @@ pub async fn import_character_json_db(
         message: e.to_string(),
     })?;
 
-    let new_id = uuid::Uuid::new_v4().to_string();
-    let mut new_base = import.character;
-
-    create_character_db(
-        pool,
-        &new_id,
-        campaign_id,
-        &new_base.edition,
-        &new_base.name,
-        &new_base.metatype,
-        new_base.racial_limits.as_ref(),
-    )
-    .await?;
-
-    new_base.id = new_id.clone();
-    new_base.campaign_id = campaign_id.to_string();
-    save_character_base_db(pool, &new_base).await?;
-
-    for event in import.ledger {
-        apply_event_db(pool, &new_id, &event).await?;
+    let mut base = import.character;
+    match import.version {
+        1 => forget_additions(&mut base, &import.ledger),
+        2 => {}
+        other => {
+            return Err(AppError {
+                kind: "unsupported".to_string(),
+                message: format!("This file has version {other}; this app reads 1 and 2"),
+            });
+        }
     }
+    let new_id = uuid::Uuid::new_v4().to_string();
+    base.id = new_id.clone();
+    base.campaign_id = campaign_id.to_string();
+    add_character_db(pool, &base, &import.ledger).await?;
 
     Ok(new_id)
+}
+
+/// Takes out what the history adds, as it will be added again.
+fn forget_additions(base: &mut CharacterBase, history: &[LedgerEvent]) {
+    for event in history {
+        match event {
+            LedgerEvent::ContactAdded { contact_id, .. } => {
+                base.contacts.retain(|c| c.id != *contact_id);
+            }
+            LedgerEvent::GearAcquired { item_id, .. } => {
+                base.gear.retain(|g| g.id != *item_id);
+            }
+            LedgerEvent::QualityAdded { quality_id, .. } => {
+                base.qualities.retain(|q| q.id != *quality_id);
+            }
+            _ => {}
+        }
+    }
 }
 
 // -- Chummer character import / export --
@@ -113,24 +127,13 @@ pub async fn import_chummer_character_db(
                 kind: "import".to_string(),
                 message: e.to_string(),
             })?;
-            // Convert before writing anything, so a failed import leaves no empty character.
             let base = sr5::map::import_sr5(&chum, game_data_pool, campaign_id, &new_id)
                 .await
                 .map_err(|e| AppError {
                     kind: "import".to_string(),
                     message: e.to_string(),
                 })?;
-            create_character_db(
-                campaign_pool,
-                &new_id,
-                campaign_id,
-                &Edition::SR5,
-                &base.name,
-                &base.metatype,
-                base.racial_limits.as_ref(),
-            )
-            .await?;
-            save_character_base_db(campaign_pool, &base).await?;
+            add_character_db(campaign_pool, &base, &carried_over(&chum.raw)?).await?;
         }
         "chum" => {
             let import_error = |e: personafix_import_export::error::ImportError| AppError {
@@ -141,17 +144,7 @@ pub async fn import_chummer_character_db(
             let base = sr4::import_sr4(&chum, game_data_pool, campaign_id, &new_id)
                 .await
                 .map_err(import_error)?;
-            create_character_db(
-                campaign_pool,
-                &new_id,
-                campaign_id,
-                &Edition::SR4,
-                &base.name,
-                &base.metatype,
-                base.racial_limits.as_ref(),
-            )
-            .await?;
-            save_character_base_db(campaign_pool, &base).await?;
+            add_character_db(campaign_pool, &base, &carried_over(&chum)?).await?;
         }
         _ => {
             return Err(AppError {
@@ -162,6 +155,56 @@ pub async fn import_chummer_character_db(
     }
 
     Ok(new_id)
+}
+
+/// The karma and nuyen a character already in play has. One still being created has none.
+fn carried_over(file: &serde_json::Value) -> Result<Vec<LedgerEvent>, AppError> {
+    let text = |field: &str| {
+        file.get(field)
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim()
+    };
+    if text("created") != "True" {
+        return Ok(vec![]);
+    }
+    let amount = |field: &str| match text(field) {
+        "" => Ok(0.0),
+        value => value.parse::<f64>().map_err(|_| AppError {
+            kind: "import".to_string(),
+            message: format!("the file's {field} is '{value}'"),
+        }),
+    };
+    let reason = || "Carried over from Chummer".to_string();
+    let (karma, nuyen) = (
+        amount("karma")?.floor() as i32,
+        amount("nuyen")?.floor() as i64,
+    );
+    let karma = match karma {
+        0 => None,
+        1.. => Some(LedgerEvent::KarmaReceived {
+            amount: karma,
+            reason: reason(),
+            run_id: None,
+        }),
+        _ => Some(LedgerEvent::KarmaSpent {
+            amount: -karma,
+            description: reason(),
+        }),
+    };
+    let nuyen = match nuyen {
+        0 => None,
+        1.. => Some(LedgerEvent::NuyenReceived {
+            amount: nuyen,
+            reason: reason(),
+            run_id: None,
+        }),
+        _ => Some(LedgerEvent::NuyenSpent {
+            amount: -nuyen,
+            description: reason(),
+        }),
+    };
+    Ok(karma.into_iter().chain(nuyen).collect())
 }
 
 pub async fn export_chummer_character_db(
@@ -233,8 +276,11 @@ mod tests {
     use super::*;
     use crate::commands::campaign::create_campaign_db;
     use crate::commands::character::list_characters_db;
+    use crate::commands::character::{create_character_db, save_character_base_db};
+    use crate::commands::ledger::apply_event_db;
     use crate::commands::test_support::{dryad, setup_game_data_db, setup_test_db};
     use personafix_core::model::attributes::Metatype;
+    use personafix_core::model::edition::Edition;
 
     #[tokio::test]
     async fn test_export_import_json_roundtrip() {
@@ -357,6 +403,87 @@ mod tests {
             base.skills.iter().any(|s| s.rating > 0),
             "should have at least one skill with rating > 0"
         );
+    }
+
+    #[test]
+    fn karma_and_nuyen_are_carried_over_once_in_play() {
+        use serde_json::json;
+        let read = |created: &str, karma: &str, nuyen: &str| {
+            carried_over(&json!({"created": created, "karma": karma, "nuyen": nuyen}))
+        };
+        assert!(read("False", "9", "9").unwrap().is_empty());
+        let events = serde_json::to_value(read("True", "3", "-150.5").unwrap()).unwrap();
+        assert_eq!(events[0]["KarmaReceived"]["amount"], 3);
+        assert_eq!(events[1]["NuyenSpent"]["amount"], 151);
+        assert!(read("True", "lots", "0").is_err());
+    }
+
+    /// What was bought or met in play must not be there twice after a backup is restored.
+    #[tokio::test]
+    async fn a_backup_restores_what_was_gained_in_play_once() {
+        use personafix_core::model::{items::OwnedItem, qualities::Quality};
+        let pool = setup_test_db().await;
+        create_campaign_db(&pool, "c1", "Campaign", "SR5")
+            .await
+            .unwrap();
+        create_character_db(&pool, "a", "c1", &Edition::SR5, "A", &Metatype::Human, None)
+            .await
+            .unwrap();
+        let history = [
+            LedgerEvent::ItemAcquired {
+                item: Box::new(OwnedItem {
+                    id: "i".to_string(),
+                    kind: "gear/gears".to_string(),
+                    name: "Apple".to_string(),
+                    ..Default::default()
+                }),
+                parent_id: None,
+                nuyen: 5,
+                karma: 0,
+            },
+            LedgerEvent::ContactAdded {
+                contact_id: "f".to_string(),
+                name: "Fixer".to_string(),
+                connection: 2,
+                loyalty: 1,
+            },
+            LedgerEvent::QualityAdded {
+                quality_id: "q".to_string(),
+                quality_name: "Guts".to_string(),
+                karma_cost: 10,
+                quality: Some(Box::new(Quality {
+                    id: "q".to_string(),
+                    name: "Guts".to_string(),
+                    ..Default::default()
+                })),
+            },
+        ];
+        for event in &history {
+            apply_event_db(&pool, "a", event).await.unwrap();
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.json");
+        let path = path.to_str().unwrap();
+        export_character_json_db(&pool, "a", path).await.unwrap();
+
+        // The same character as version 1 wrote it, which had no items in play.
+        let applied = get_character_db(&pool, "a").await.unwrap().base;
+        let mut old: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        old["version"] = 1.into();
+        old["character"] = serde_json::to_value(&applied).unwrap();
+        old["character"]["items"] = serde_json::json!([]);
+        let old_path = dir.path().join("old.json");
+        std::fs::write(&old_path, old.to_string()).unwrap();
+
+        for file in [path, old_path.to_str().unwrap()] {
+            let id = import_character_json_db(&pool, "c1", file).await.unwrap();
+            let restored = get_character_db(&pool, &id).await.unwrap();
+            assert_eq!(restored.base.items.len(), 1);
+            assert_eq!(restored.base.contacts.len(), 1);
+            assert_eq!(restored.base.qualities.len(), 1);
+            assert_eq!((restored.nuyen, restored.total_karma_spent), (-5, 10));
+        }
     }
 
     #[tokio::test]

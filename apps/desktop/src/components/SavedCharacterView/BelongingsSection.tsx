@@ -1,0 +1,97 @@
+import { useMemo, useState } from "react";
+import type { ComputedCharacter, LedgerEvent, OwnedItem } from "../../store/types";
+import ItemShop from "../ItemShop";
+import { ItemOwnerContext, type ItemOwner } from "../itemOwner";
+
+const KINDS = [
+  "weapons/weapons",
+  "armor/armors",
+  "gear/gears",
+  "cyberware/cyberwares",
+  "bioware/biowares",
+  "vehicles/vehicles",
+  "lifestyles/lifestyles",
+];
+
+/** Buys, changes and sells what a character in play owns. Each change goes in the ledger. */
+export default function BelongingsSection({
+  saved,
+  applying,
+  apply,
+}: {
+  saved: ComputedCharacter;
+  applying: boolean;
+  apply: (event: LedgerEvent) => Promise<void>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [leaving, setLeaving] = useState<OwnedItem | null>(null);
+  const [price, setPrice] = useState(0);
+
+  const owner = useMemo<ItemOwner>(
+    () => ({
+      character: { ...saved.base, creation_points_spent: 0, nuyen_spent: 0 },
+      costs: {},
+      unapplied: saved.unapplied,
+      nuyen: saved.nuyen,
+      busy: applying,
+      add: (item, parent_id, cost) =>
+        void apply({ ItemAcquired: { item, parent_id, nuyen: Math.ceil(cost), karma: 0 } }),
+      update: (item, change) =>
+        void apply({ ItemChanged: { item_id: item.id, item_name: item.name, change, nuyen: 0, karma: 0 } }),
+      remove: (item) => {
+        setPrice(0);
+        setLeaving(item);
+      },
+    }),
+    [saved, applying, apply],
+  );
+
+  const remove = async () => {
+    if (!leaving) return;
+    const reason = price > 0 ? "Sold" : "Lost or given away";
+    await apply({
+      ItemRemoved: { item_id: leaving.id, item_name: leaving.name, nuyen: price, reason },
+    });
+    setLeaving(null);
+  };
+
+  return (
+    <div className="bg-cyber-card border border-cyber-border rounded-lg p-4 mb-4">
+      <button
+        onClick={() => setOpen((o) => !o)}
+        className="text-lg font-semibold text-cyber-heading font-mono flex items-center gap-2 w-full text-left"
+      >
+        // Belongings
+        <span className="text-xs text-cyber-text-dim ml-auto">{open ? "▲ collapse" : "▼ expand"}</span>
+      </button>
+      {open && (
+        <div className="mt-4">
+          {leaving && (
+            <div className="flex items-center gap-3 flex-wrap mb-4 text-sm text-cyber-text border border-cyber-red/50 rounded p-3">
+              <span>Remove {leaving.name}, with everything in it?</span>
+              <label className="flex items-center gap-2">
+                Sold for ¥
+                <input
+                  type="number"
+                  min={0}
+                  value={price}
+                  onChange={(e) => setPrice(Math.max(0, Math.round(Number(e.target.value))))}
+                  className="w-24 bg-cyber-surface border border-cyber-border rounded px-2 py-1"
+                />
+              </label>
+              <button onClick={remove} disabled={applying} className="text-cyber-red font-mono hover:underline">
+                Remove
+              </button>
+              <button onClick={() => setLeaving(null)} className="text-cyber-text-dim font-mono hover:underline">
+                Keep
+              </button>
+            </div>
+          )}
+          <ItemOwnerContext.Provider value={owner}>
+            <ItemShop title="Shop" kinds={KINDS} />
+          </ItemOwnerContext.Provider>
+        </div>
+      )}
+    </div>
+  );
+}

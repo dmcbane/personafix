@@ -36,6 +36,7 @@ const FILTER_BTN = (active: boolean) =>
 
 export default function QualityPanel() {
   const draft = useCharacterStore((s) => s.draft);
+  const unapplied = useCharacterStore((s) => s.unapplied);
   const addQuality = useCharacterStore((s) => s.addQuality);
   const removeQuality = useCharacterStore((s) => s.removeQuality);
   const validate = useCharacterStore((s) => s.validate);
@@ -235,7 +236,7 @@ export default function QualityPanel() {
           ))}
         </div>
       )}
-      <Unapplied />
+      <Unapplied unapplied={unapplied} />
     </div>
   );
 }

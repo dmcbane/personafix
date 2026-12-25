@@ -1,4 +1,5 @@
 import { useCharacterStore } from "../store/characterStore";
+import DraftItems from "./DraftItems";
 import ItemShop from "./ItemShop";
 
 const KINDS = ["cyberware/cyberwares", "bioware/biowares"];
@@ -13,7 +14,9 @@ export default function AugmentationPanel() {
           {(essence / 100).toFixed(2)}
         </span>
       </p>
-      <ItemShop title="Augmentations" kinds={KINDS} />
+      <DraftItems>
+        <ItemShop title="Augmentations" kinds={KINDS} />
+      </DraftItems>
     </div>
   );
 }

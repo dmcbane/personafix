@@ -1,6 +1,11 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use crate::model::{
+    items::{Grade, OwnedItem},
+    qualities::Quality,
+};
+
 /// All character mutations are ledger events. The current character state
 /// is a projection of the base + all events. Events are append-only.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -58,6 +63,9 @@ pub enum LedgerEvent {
         from: u8,
         to: u8,
         karma_cost: i32,
+        /// For a skill the character didn't have before.
+        #[serde(default)]
+        linked_attribute: Option<String>,
     },
     /// Attribute improved via karma.
     AttributeImproved {
@@ -75,6 +83,9 @@ pub enum LedgerEvent {
         quality_id: String,
         quality_name: String,
         karma_cost: i32,
+        /// All of it, with the game data its bonuses come from. Older entries only have the name.
+        #[serde(default)]
+        quality: Option<Box<Quality>>,
     },
     /// Quality removed (bought off).
     QualityRemoved {
@@ -82,4 +93,67 @@ pub enum LedgerEvent {
         quality_name: String,
         karma_cost: i32,
     },
+    /// An item bought, found or made, with what is in it.
+    ItemAcquired {
+        item: Box<OwnedItem>,
+        /// Id of the item it was fitted in. None: carried.
+        #[serde(default)]
+        parent_id: Option<String>,
+        /// What was really paid, whatever it costs by the rules.
+        nuyen: i64,
+        #[serde(default)]
+        karma: i32,
+    },
+    /// Something about an item changed: worn or not, upgraded, bonded, used up.
+    ItemChanged {
+        item_id: String,
+        item_name: String,
+        change: Box<ItemChange>,
+        #[serde(default)]
+        nuyen: i64,
+        #[serde(default)]
+        karma: i32,
+    },
+    /// An item sold, lost or taken out, with what is in it.
+    ItemRemoved {
+        item_id: String,
+        item_name: String,
+        /// What was received for it.
+        #[serde(default)]
+        nuyen: i64,
+        reason: String,
+    },
+}
+
+/// The parts of an item that changed.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(default)]
+pub struct ItemChange {
+    pub rating: Option<i32>,
+    pub grade: Option<Grade>,
+    pub quantity: Option<f64>,
+    pub choice: Option<String>,
+    pub equipped: Option<bool>,
+    pub wireless: Option<bool>,
+    pub bonded: Option<bool>,
+}
+
+impl ItemChange {
+    pub fn apply(&self, item: &mut OwnedItem) {
+        fn set<T: Clone>(to: &mut T, from: &Option<T>) {
+            if let Some(value) = from {
+                to.clone_from(value);
+            }
+        }
+        set(&mut item.rating, &self.rating);
+        set(&mut item.quantity, &self.quantity);
+        set(&mut item.choice, &self.choice);
+        set(&mut item.equipped, &self.equipped);
+        set(&mut item.wireless, &self.wireless);
+        set(&mut item.bonded, &self.bonded);
+        if self.grade.is_some() {
+            item.grade.clone_from(&self.grade);
+        }
+    }
 }

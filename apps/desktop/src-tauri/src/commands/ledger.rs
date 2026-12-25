@@ -1,4 +1,4 @@
-use sqlx::SqlitePool;
+use sqlx::{SqliteConnection, SqlitePool};
 use tauri::State;
 
 use personafix_core::ledger::events::LedgerEvent;
@@ -9,8 +9,8 @@ use super::get_pool;
 use crate::error::AppError;
 use crate::state::AppState;
 
-pub async fn apply_event_db(
-    pool: &SqlitePool,
+pub async fn append_event(
+    db: &mut SqliteConnection,
     character_id: &str,
     event: &LedgerEvent,
 ) -> Result<(), AppError> {
@@ -35,10 +35,19 @@ pub async fn apply_event_db(
     .bind(&event_type)
     .bind(&payload_json)
     .bind(&run_id)
-    .execute(pool)
+    .execute(db)
     .await?;
 
     Ok(())
+}
+
+pub async fn apply_event_db(
+    pool: &SqlitePool,
+    character_id: &str,
+    event: &LedgerEvent,
+) -> Result<(), AppError> {
+    let mut db = pool.acquire().await?;
+    append_event(&mut db, character_id, event).await
 }
 
 pub async fn get_ledger_db(

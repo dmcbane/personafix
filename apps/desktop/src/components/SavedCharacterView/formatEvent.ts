@@ -12,5 +12,19 @@ export function formatEvent(evt: LedgerEvent): { label: string; detail: string; 
   if ("ContactLost" in evt) return { label: `Contact lost`, detail: evt.ContactLost.reason, color: "text-cyber-red" };
   if ("Initiated" in evt) return { label: `Initiated Grade ${evt.Initiated.new_grade}`, detail: `${evt.Initiated.karma_cost}k`, color: "text-cyber-purple" };
   if ("Submerged" in evt) return { label: `Submerged Grade ${evt.Submerged.new_grade}`, detail: `${evt.Submerged.karma_cost}k`, color: "text-cyber-blue" };
+  if ("ItemAcquired" in evt) return { label: `+ ${evt.ItemAcquired.item.name}`, detail: `¥${evt.ItemAcquired.nuyen.toLocaleString()}`, color: "text-cyber-green" };
+  if ("ItemChanged" in evt) return { label: evt.ItemChanged.item_name, detail: describeChange(evt.ItemChanged.change), color: "text-cyber-blue" };
+  if ("ItemRemoved" in evt) return { label: `− ${evt.ItemRemoved.item_name}`, detail: evt.ItemRemoved.nuyen ? `${evt.ItemRemoved.reason}, ¥${evt.ItemRemoved.nuyen.toLocaleString()}` : evt.ItemRemoved.reason, color: "text-cyber-red" };
   return { label: "Event", detail: JSON.stringify(evt), color: "text-cyber-text-dim" };
+}
+
+function describeChange(change: object): string {
+  const parts = Object.entries(change).filter(([, v]) => v !== null && v !== undefined);
+  return parts
+    .map(([key, v]) => {
+      if (key === "equipped") return v ? "put on" : "taken off";
+      if (typeof v === "boolean") return v ? key : `not ${key}`;
+      return `${key} ${typeof v === "object" ? (v as { name: string }).name : v}`;
+    })
+    .join(", ");
 }

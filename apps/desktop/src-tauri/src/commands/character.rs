@@ -1,11 +1,11 @@
 use std::collections::HashMap;
 
 use serde::Serialize;
-use sqlx::{FromRow, SqlitePool};
+use sqlx::{FromRow, SqliteConnection, SqlitePool};
 use tauri::State;
 
 use personafix_core::engine::sheet;
-use personafix_core::ledger::projection;
+use personafix_core::ledger::{events::LedgerEvent, projection};
 use personafix_core::model::{
     attributes::{Attributes, Metatype, RacialLimits},
     build::Budget,
@@ -13,8 +13,9 @@ use personafix_core::model::{
     edition::Edition,
     validation::ValidationError,
 };
+use personafix_core::rules::career::{StartingBalance, starting_balance};
 
-use super::ledger::get_ledger_db;
+use super::ledger::{append_event, get_ledger_db};
 use super::metatypes::get_racial_limits_for;
 use super::{get_pool, parse_edition, rules_for_edition};
 use crate::error::AppError;
@@ -49,8 +50,8 @@ pub async fn list_characters_db(
         .collect()
 }
 
-pub async fn create_character_db(
-    pool: &SqlitePool,
+async fn create_character(
+    db: &mut SqliteConnection,
     id: &str,
     campaign_id: &str,
     edition: &Edition,
@@ -88,7 +89,7 @@ pub async fn create_character_db(
         .bind(campaign_id)
         .bind(&edition_str)
         .bind(name)
-        .execute(pool)
+        .execute(&mut *db)
         .await?;
 
     sqlx::query(
@@ -99,7 +100,7 @@ pub async fn create_character_db(
     .bind(&metatype_str)
     .bind(&attributes_json)
     .bind(&limits_json)
-    .execute(pool)
+    .execute(&mut *db)
     .await?;
 
     Ok(CharacterSummary {
@@ -112,7 +113,31 @@ pub async fn create_character_db(
     })
 }
 
-pub async fn get_character_db(pool: &SqlitePool, id: &str) -> Result<ComputedCharacter, AppError> {
+#[cfg(test)]
+pub async fn create_character_db(
+    pool: &SqlitePool,
+    id: &str,
+    campaign_id: &str,
+    edition: &Edition,
+    name: &str,
+    metatype: &Metatype,
+    racial_limits: Option<&RacialLimits>,
+) -> Result<CharacterSummary, AppError> {
+    let mut db = pool.acquire().await?;
+    create_character(
+        &mut db,
+        id,
+        campaign_id,
+        edition,
+        name,
+        metatype,
+        racial_limits,
+    )
+    .await
+}
+
+/// A character as it was at creation, before its history.
+pub async fn get_character_base_db(pool: &SqlitePool, id: &str) -> Result<CharacterBase, AppError> {
     let (edition_str, name, campaign_id, metatype_str): (String, String, String, String) =
         sqlx::query_as(
             "SELECT c.edition, c.name, c.campaign_id, cb.metatype \
@@ -165,7 +190,7 @@ pub async fn get_character_db(pool: &SqlitePool, id: &str) -> Result<ComputedCha
     .fetch_one(pool)
     .await?;
 
-    let base = CharacterBase {
+    Ok(CharacterBase {
         id: id.to_string(),
         campaign_id,
         name,
@@ -215,10 +240,13 @@ pub async fn get_character_db(pool: &SqlitePool, id: &str) -> Result<ComputedCha
             .transpose()?,
         tradition_name: row.tradition_name,
         notes: row.notes,
-    };
+    })
+}
 
+pub async fn get_character_db(pool: &SqlitePool, id: &str) -> Result<ComputedCharacter, AppError> {
+    let base = get_character_base_db(pool, id).await?;
     let events = get_ledger_db(pool, id).await?;
-    let rules = rules_for_edition(&edition)?;
+    let rules = rules_for_edition(&base.edition)?;
     let computed = projection::project(&base, &events, rules.as_ref());
 
     Ok(computed)
@@ -258,9 +286,16 @@ pub fn review_draft_with_rules(draft: &CharacterDraft) -> Result<DraftReview, Ap
     })
 }
 
+/// What a finished draft takes into play; the player rolls the dice.
+#[tauri::command]
+pub async fn get_starting_balance(draft: CharacterDraft) -> Result<StartingBalance, AppError> {
+    let rules = rules_for_edition(&draft.edition)?;
+    Ok(starting_balance(&draft, rules.as_ref()))
+}
+
 /// Save a finalized character base to the database (overwriting any existing base).
-pub async fn save_character_base_db(
-    pool: &SqlitePool,
+async fn save_character_base(
+    db: &mut SqliteConnection,
     base: &CharacterBase,
 ) -> Result<(), AppError> {
     let metatype_str = base.metatype.to_string();
@@ -331,9 +366,43 @@ pub async fn save_character_base_db(
     .bind(&base.tradition_name)
     .bind(&base.notes)
     .bind(&base.id)
-    .execute(pool)
+    .execute(db)
     .await?;
 
+    Ok(())
+}
+
+#[cfg(test)]
+pub async fn save_character_base_db(
+    pool: &SqlitePool,
+    base: &CharacterBase,
+) -> Result<(), AppError> {
+    let mut db = pool.acquire().await?;
+    save_character_base(&mut db, base).await
+}
+
+/// Writes a new character with the history it starts with: all of it, or nothing.
+pub async fn add_character_db(
+    pool: &SqlitePool,
+    base: &CharacterBase,
+    history: &[LedgerEvent],
+) -> Result<(), AppError> {
+    let mut db = pool.begin().await?;
+    create_character(
+        &mut db,
+        &base.id,
+        &base.campaign_id,
+        &base.edition,
+        &base.name,
+        &base.metatype,
+        base.racial_limits.as_ref(),
+    )
+    .await?;
+    save_character_base(&mut db, base).await?;
+    for event in history {
+        append_event(&mut db, &base.id, event).await?;
+    }
+    db.commit().await?;
     Ok(())
 }
 
@@ -397,30 +466,6 @@ pub async fn list_characters(
 }
 
 #[tauri::command]
-pub async fn create_character(
-    campaign_id: String,
-    edition: String,
-    name: String,
-    metatype: Metatype,
-    racial_limits: Option<RacialLimits>,
-    state: State<'_, AppState>,
-) -> Result<CharacterSummary, AppError> {
-    let pool = get_pool(&state).await?;
-    let edition_enum = parse_edition(&edition)?;
-    let id = uuid::Uuid::new_v4().to_string();
-    create_character_db(
-        &pool,
-        &id,
-        &campaign_id,
-        &edition_enum,
-        &name,
-        &metatype,
-        racial_limits.as_ref(),
-    )
-    .await
-}
-
-#[tauri::command]
 pub async fn get_character(
     id: String,
     state: State<'_, AppState>,
@@ -434,13 +479,16 @@ pub fn review_draft(draft: CharacterDraft) -> Result<DraftReview, AppError> {
     review_draft_with_rules(&draft)
 }
 
+/// Saves a finished draft. `base` has no id yet; `history` is what it starts play with.
 #[tauri::command]
-pub async fn save_character_base(
-    base: CharacterBase,
+pub async fn save_new_character(
+    mut base: CharacterBase,
+    history: Vec<LedgerEvent>,
     state: State<'_, AppState>,
 ) -> Result<ComputedCharacter, AppError> {
     let pool = get_pool(&state).await?;
-    save_character_base_db(&pool, &base).await?;
+    base.id = uuid::Uuid::new_v4().to_string();
+    add_character_db(&pool, &base, &history).await?;
     get_character_db(&pool, &base.id).await
 }
 
@@ -1173,5 +1221,38 @@ mod tests {
         let result = create_character_db(&pool, "ch1", "c1", &Edition::SR4, "N", &naga, None).await;
         assert!(result.unwrap_err().message.contains("Naga"));
         assert!(list_characters_db(&pool, "c1").await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_character_is_saved_with_its_history_or_not_at_all() {
+        let pool = setup_test_db().await;
+        create_campaign_db(&pool, "c1", "Campaign", "SR5")
+            .await
+            .unwrap();
+        let human = &Metatype::Human;
+        create_character_db(&pool, "a", "c1", &Edition::SR5, "A", human, None)
+            .await
+            .unwrap();
+        let mut base = get_character_base_db(&pool, "a").await.unwrap();
+        let history = [LedgerEvent::NuyenReceived {
+            amount: 60,
+            reason: "Starting nuyen".to_string(),
+            run_id: None,
+        }];
+        base.id = "b".to_string();
+        add_character_db(&pool, &base, &history).await.unwrap();
+        assert_eq!(get_character_db(&pool, "b").await.unwrap().nuyen, 60);
+
+        sqlx::query("DROP TABLE ledger")
+            .execute(&pool)
+            .await
+            .unwrap();
+        base.id = "c".to_string();
+        assert!(add_character_db(&pool, &base, &history).await.is_err());
+        let ids: Vec<(String,)> = sqlx::query_as("SELECT id FROM characters ORDER BY id")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+        assert_eq!(ids, [("a".to_string(),), ("b".to_string(),)]);
     }
 }

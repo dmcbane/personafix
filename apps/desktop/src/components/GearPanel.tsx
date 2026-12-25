@@ -1,3 +1,4 @@
+import DraftItems from "./DraftItems";
 import ItemShop from "./ItemShop";
 
 const KINDS = [
@@ -9,5 +10,9 @@ const KINDS = [
 ];
 
 export default function GearPanel() {
-  return <ItemShop title="Gear" kinds={KINDS} />;
+  return (
+    <DraftItems>
+      <ItemShop title="Gear" kinds={KINDS} />
+    </DraftItems>
+  );
 }

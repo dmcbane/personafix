@@ -1,0 +1,25 @@
+import { createContext, useContext } from "react";
+import type { CharacterDraft, OwnedItem } from "../store/types";
+
+/** Whose items are shown, and what happens when they change: a draft, or a character in play. */
+export interface ItemOwner {
+  character: CharacterDraft;
+  costs: Record<string, number>;
+  unapplied: string[];
+  /** Nuyen to pay with; null if spending is tracked elsewhere, as for a draft. */
+  nuyen: number | null;
+  /** While a change is being saved. */
+  busy: boolean;
+  /** `cost` is what it adds by the rules. */
+  add: (item: OwnedItem, holderId: string | null, cost: number) => void;
+  update: (item: OwnedItem, change: Partial<Pick<OwnedItem, "equipped">>) => void;
+  remove: (item: OwnedItem) => void;
+}
+
+export const ItemOwnerContext = createContext<ItemOwner | null>(null);
+
+export function useItemOwner(): ItemOwner {
+  const owner = useContext(ItemOwnerContext);
+  if (!owner) throw new Error("no ItemOwnerContext around this component");
+  return owner;
+}

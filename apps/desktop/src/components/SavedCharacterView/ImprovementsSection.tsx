@@ -47,17 +47,18 @@ export default function ImprovementsSection({
         <>
           <h3 className="text-xs font-mono text-cyber-text-dim mb-2">Attributes (cost = new rating × 5)</h3>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-4">
+            {/* Karma raises the natural value, whatever augmentations add to it. */}
             {(
               [
-                ["BOD", "body", saved.computed_attributes.body],
-                ["AGI", "agility", saved.computed_attributes.agility],
-                ["REA", "reaction", saved.computed_attributes.reaction],
-                ["STR", "strength", saved.computed_attributes.strength],
-                ["WIL", "willpower", saved.computed_attributes.willpower],
-                ["LOG", "logic", saved.computed_attributes.logic],
-                ["INT", "intuition", saved.computed_attributes.intuition],
-                ["CHA", "charisma", saved.computed_attributes.charisma],
-                ["EDG", "edge", saved.computed_attributes.edge],
+                ["BOD", "body", base.attributes.body],
+                ["AGI", "agility", base.attributes.agility],
+                ["REA", "reaction", base.attributes.reaction],
+                ["STR", "strength", base.attributes.strength],
+                ["WIL", "willpower", base.attributes.willpower],
+                ["LOG", "logic", base.attributes.logic],
+                ["INT", "intuition", base.attributes.intuition],
+                ["CHA", "charisma", base.attributes.charisma],
+                ["EDG", "edge", base.attributes.edge],
               ] as [string, string, number][]
             ).map(([label, key, current]) => {
               const cost = (current + 1) * 5;
