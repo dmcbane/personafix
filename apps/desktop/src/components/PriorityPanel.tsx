@@ -3,6 +3,8 @@ import {
   PRIORITY_LEVELS,
   PRIORITY_CATEGORIES,
   PRIORITY_TABLE,
+  sr5SpecialPoints,
+  sr5StartingMagic,
   type PriorityCategory,
   type PriorityLevel,
   type MagicTradition,
@@ -20,10 +22,17 @@ export default function PriorityPanel() {
   const setPriority = useCharacterStore((s) => s.setPriority);
   const setMagicTradition = useCharacterStore((s) => s.setMagicTradition);
   const validate = useCharacterStore((s) => s.validate);
+  const limits = useCharacterStore((s) => s.racialLimits);
 
   if (!draft || !draft.priority_selection) return null;
 
   const selection = draft.priority_selection;
+
+  const describe = (category: PriorityCategory, level: PriorityLevel): string => {
+    if (category !== "metatype") return PRIORITY_TABLE[category][level];
+    const points = limits && sr5SpecialPoints(limits, level);
+    return points == null ? "Not available" : `${points} special`;
+  };
 
   const usedLevels = new Map<PriorityLevel, PriorityCategory>();
   for (const cat of PRIORITY_CATEGORIES) {
@@ -77,7 +86,7 @@ export default function PriorityPanel() {
                 </td>
                 {PRIORITY_LEVELS.map((level) => {
                   const isSelected = selection[cat.key] === level;
-                  const description = PRIORITY_TABLE[cat.key][level];
+                  const description = describe(cat.key, level);
 
                   return (
                     <td key={level} className="py-2 px-1 text-center">
@@ -105,7 +114,7 @@ export default function PriorityPanel() {
       <div className="mt-4 grid grid-cols-2 sm:grid-cols-3 gap-2 text-sm">
         {PRIORITY_CATEGORIES.map((cat) => {
           const level = selection[cat.key];
-          const desc = PRIORITY_TABLE[cat.key][level];
+          const desc = describe(cat.key, level);
           return (
             <div
               key={cat.key}
@@ -137,9 +146,11 @@ export default function PriorityPanel() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {TRADITIONS.map((t) => {
               const isSelected = draft.magic_tradition === t.value;
+              const starting = sr5StartingMagic(selection.magic_or_resonance, t.value);
               return (
                 <button
                   key={t.value}
+                  disabled={starting === 0}
                   onClick={() => { setMagicTradition(t.value); validate(); }}
                   className={`text-left px-3 py-2 rounded border text-sm font-mono transition-all ${
                     isSelected
@@ -147,7 +158,12 @@ export default function PriorityPanel() {
                       : "bg-cyber-card border-cyber-border text-cyber-text-dim hover:border-cyber-border-bright"
                   }`}
                 >
-                  <div className="font-semibold">{t.label}</div>
+                  <div className="font-semibold">
+                    {t.label}
+                    {starting > 0
+                      ? ` (${starting})`
+                      : ` — not available at priority ${selection.magic_or_resonance}`}
+                  </div>
                   <div className="text-xs mt-0.5 opacity-70">{t.desc}</div>
                 </button>
               );

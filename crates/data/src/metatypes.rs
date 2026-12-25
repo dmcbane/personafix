@@ -1,7 +1,7 @@
 //! Metatypes and metavariants from the game-data catalogue.
 
 use personafix_core::model::{
-    attributes::{Metatype, RacialLimits},
+    attributes::{Metatype, PriorityGrant, RacialLimits},
     edition::Edition,
 };
 use serde::{Deserialize, Serialize};
@@ -29,24 +29,85 @@ pub async fn list(pool: &SqlitePool, edition: Edition) -> DataResult<Vec<Metatyp
     .bind(edition.to_string())
     .fetch_all(pool)
     .await?;
+    let heritage: Vec<(String,)> = sqlx::query_as(
+        "SELECT data_json FROM catalog \
+         WHERE edition = ? AND kind = 'priorities/priorities' ORDER BY rowid",
+    )
+    .bind(edition.to_string())
+    .fetch_all(pool)
+    .await?;
+    let priorities: Vec<Value> = heritage
+        .iter()
+        .map(|(json,)| serde_json::from_str(json))
+        .collect::<Result<_, _>>()
+        .map_err(|e| DataError::Invalid(format!("priority table: {e}")))?;
     let mut options = Vec::new();
     for (name, json) in rows {
         let data: Value = serde_json::from_str(&json)
             .map_err(|e| DataError::Invalid(format!("metatype '{name}': {e}")))?;
-        options.extend(from_item(&name, &data, edition)?);
+        options.extend(from_item(&name, &data, &priorities, edition)?);
     }
     Ok(options)
 }
 
 /// One metatype's catalogue entry, plus an option for each of its metavariants.
-pub fn from_item(name: &str, data: &Value, edition: Edition) -> DataResult<Vec<MetatypeOption>> {
+pub fn from_item(
+    name: &str,
+    data: &Value,
+    priorities: &[Value],
+    edition: Edition,
+) -> DataResult<Vec<MetatypeOption>> {
     let mut options = vec![option(name, None, data, data, edition)?];
     for variant in many(data.pointer("/metavariants/metavariant")) {
         let variant_name = field(variant, "name")
             .ok_or_else(|| DataError::Invalid(format!("unnamed metavariant of {name}")))?;
         options.push(option(name, Some(variant_name), variant, data, edition)?);
     }
+    for option in &mut options {
+        let variant = option.limits.metavariant.as_deref();
+        option.limits.priority = grants(name, variant, priorities)?;
+    }
     Ok(options)
+}
+
+/// What a metatype or metavariant gets at each priority that allows it.
+fn grants(
+    name: &str,
+    metavariant: Option<&str>,
+    priorities: &[Value],
+) -> DataResult<Vec<PriorityGrant>> {
+    let mut grants = Vec::new();
+    for entry in priorities
+        .iter()
+        .filter(|p| field(p, "category") == Some("Heritage"))
+    {
+        let named = |list: Vec<&Value>, wanted: &str| {
+            list.into_iter()
+                .find(|m| field(m, "name") == Some(wanted))
+                .cloned()
+        };
+        let row =
+            named(many(entry.pointer("/metatypes/metatype")), name).and_then(
+                |m| match metavariant {
+                    None => Some(m),
+                    Some(v) => named(many(m.pointer("/metavariants/metavariant")), v),
+                },
+            );
+        let Some(row) = row else { continue };
+        let number = |key: &str| {
+            let text = field(&row, key).unwrap_or("0");
+            text.parse()
+                .map_err(|_| DataError::Invalid(format!("{name}: priority {key} is '{text}'")))
+        };
+        let level = field(entry, "value").unwrap_or_default();
+        grants.push(PriorityGrant {
+            level: serde_json::from_value(Value::from(level))
+                .map_err(|_| DataError::Invalid(format!("unknown priority '{level}'")))?,
+            special_points: number("value")?,
+            karma: number("karma")?,
+        });
+    }
+    Ok(grants)
 }
 
 /// SR4 metavariants leave out the limits they share with their metatype, hence `parent`.
@@ -91,6 +152,7 @@ fn option(
             edge: range("edg")?,
             metavariant: metavariant.map(str::to_string),
             category: field(parent, "category").unwrap_or_default().to_string(),
+            priority: vec![],
             cost: cost
                 .parse()
                 .map_err(|_| DataError::Invalid(format!("{label}: {cost_key} is '{cost}'")))?,
@@ -139,7 +201,7 @@ mod tests {
              <qualities><positive><quality>Glamour</quality></positive></qualities>\
              </metavariant></metavariants></metatype>"
         );
-        let options = from_item("Elf", &xml_to_json(&xml).unwrap(), Edition::SR4).unwrap();
+        let options = from_item("Elf", &xml_to_json(&xml).unwrap(), &[], Edition::SR4).unwrap();
         assert_eq!(options.len(), 2);
         assert_eq!(options[0].limits.cost, 30);
         let dryad = &options[1];
@@ -153,7 +215,9 @@ mod tests {
     #[test]
     fn missing_limits_are_an_error() {
         let data = xml_to_json("<metatype><name>X</name><bp>0</bp></metatype>").unwrap();
-        let err = from_item("X", &data, Edition::SR4).unwrap_err().to_string();
+        let err = from_item("X", &data, &[], Edition::SR4)
+            .unwrap_err()
+            .to_string();
         assert!(err.contains("bodmin"), "{err}");
     }
 
@@ -168,11 +232,17 @@ mod tests {
         let mut different = Vec::new();
         for (dir, edition, rules, at_least) in editions {
             let catalog = load_dir(&vendor.join(dir), Filter::Everything).unwrap();
+            let priorities: Vec<_> = catalog
+                .items
+                .iter()
+                .filter(|i| i.kind == "priorities/priorities")
+                .map(|i| i.data.clone())
+                .collect();
             let options: Vec<_> = catalog
                 .items
                 .iter()
                 .filter(|i| i.kind == "metatypes/metatypes")
-                .flat_map(|i| from_item(&i.name, &i.data, edition).unwrap())
+                .flat_map(|i| from_item(&i.name, &i.data, &priorities, edition).unwrap())
                 .collect();
             assert!(options.len() >= at_least, "{edition}: {}", options.len());
             for metatype in Metatype::CORE {
@@ -184,6 +254,17 @@ mod tests {
                 if found.limits != built_in {
                     different.push(format!("data {:?}\n  built in {built_in:?}", found.limits));
                 }
+            }
+            if edition == Edition::SR5 {
+                let wakyambi = options
+                    .iter()
+                    .find(|o| {
+                        o.limits.metatype == Metatype::Elf
+                            && o.limits.metavariant.as_deref() == Some("Wakyambi")
+                    })
+                    .unwrap();
+                let first = wakyambi.limits.priority[0];
+                assert_eq!((first.special_points, first.karma), (8, 12));
             }
         }
         assert!(different.is_empty(), "{}", different.join("\n"));

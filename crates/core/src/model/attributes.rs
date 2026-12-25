@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use super::edition::Edition;
+use super::{edition::Edition, priority::PriorityLevel};
 
 /// The core physical and mental attributes shared across SR4 and SR5.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
@@ -99,6 +99,20 @@ pub struct RacialLimits {
     /// BP in SR4; karma in SR5, where only point-buy characters pay it.
     #[serde(default)]
     pub cost: i32,
+    /// SR5: what choosing it at each metatype priority gives. Levels not listed aren't allowed.
+    /// Empty if unknown.
+    #[serde(default)]
+    pub priority: Vec<PriorityGrant>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PriorityGrant {
+    pub level: PriorityLevel,
+    /// Special attribute points, for Edge, Magic and Resonance.
+    pub special_points: i32,
+    /// Extra karma some metavariants cost.
+    pub karma: i32,
 }
 
 #[cfg(test)]

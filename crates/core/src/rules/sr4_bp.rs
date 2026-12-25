@@ -145,6 +145,7 @@ mod tests {
             metavariant: None,
             category: String::new(),
             cost: 0,
+            priority: vec![],
         }
     }
 

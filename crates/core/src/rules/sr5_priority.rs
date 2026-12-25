@@ -4,8 +4,9 @@
 //! Attributes, Magic/Resonance, Skills, Resources). Each level used exactly once.
 
 use crate::model::{
-    attributes::RacialLimits,
+    attributes::{Metatype, PriorityGrant, RacialLimits},
     character::CharacterDraft,
+    magic::MagicTradition,
     priority::{PriorityLevel, PrioritySelection},
     qualities::QualityType,
 };
@@ -49,26 +50,38 @@ pub fn resource_nuyen(level: PriorityLevel) -> i64 {
     }
 }
 
-/// Special attribute points granted by each metatype priority level.
-/// Used to raise Magic/Resonance above starting rating or Edge above racial min.
-pub fn special_attribute_points(level: PriorityLevel) -> i32 {
-    match level {
-        PriorityLevel::A => 13,
-        PriorityLevel::B => 11,
-        PriorityLevel::C => 9,
-        PriorityLevel::D => 4,
-        PriorityLevel::E => 1,
-    }
+/// What a core metatype gets at each metatype priority: special attribute points to raise Edge,
+/// Magic or Resonance. Other metatypes and metavariants bring theirs from the game data.
+pub fn core_metatype_grants(metatype: &Metatype) -> Vec<PriorityGrant> {
+    use PriorityLevel::{A, B, C, D, E};
+    let points: &[(PriorityLevel, i32)] = match metatype {
+        Metatype::Human => &[(A, 9), (B, 7), (C, 5), (D, 3), (E, 1)],
+        Metatype::Elf => &[(A, 8), (B, 6), (C, 3), (D, 0)],
+        Metatype::Dwarf => &[(A, 7), (B, 4), (C, 1)],
+        Metatype::Ork => &[(A, 7), (B, 4), (C, 0)],
+        Metatype::Troll => &[(A, 5), (B, 0)],
+        Metatype::Other(_) => &[],
+    };
+    points
+        .iter()
+        .map(|&(level, special_points)| PriorityGrant {
+            level,
+            special_points,
+            karma: 0,
+        })
+        .collect()
 }
 
-/// Starting magic or resonance rating granted by a magic/resonance priority level.
-/// Returns `None` for E (Mundane — no magic).
-pub fn magic_starting_rating(level: PriorityLevel) -> Option<u8> {
-    match level {
-        PriorityLevel::A | PriorityLevel::B => Some(6),
-        PriorityLevel::C => Some(3),
-        PriorityLevel::D => Some(2),
-        PriorityLevel::E => None,
+/// Starting Magic or Resonance for a tradition at a priority level. None: not available there.
+pub fn starting_magic(level: PriorityLevel, tradition: MagicTradition) -> Option<u8> {
+    use MagicTradition::{Adept, Magician, MysticAdept, Technomancer};
+    use PriorityLevel::{A, B, C, D, E};
+    match (tradition, level) {
+        (Magician | MysticAdept | Technomancer, A) | (Adept, B) => Some(6),
+        (Magician | MysticAdept | Technomancer, B) | (Adept, C) => Some(4),
+        (Magician | MysticAdept | Technomancer, C) => Some(3),
+        (Adept, D) => Some(2),
+        (Adept, A) | (Magician | MysticAdept | Technomancer, D) | (_, E) => None,
     }
 }
 

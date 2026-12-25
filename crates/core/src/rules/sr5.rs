@@ -4,6 +4,7 @@ use crate::model::{
     character::{CharacterBase, CharacterDraft, ComputedCharacter},
     edition::Edition,
     improvements::Improvement,
+    priority::PriorityLevel,
     validation::{ValidationError, ValidationSeverity},
 };
 
@@ -169,76 +170,91 @@ impl CharacterRules for SR5Rules {
             });
         }
 
-        // Magic tradition must be chosen if a non-Mundane priority is selected
-        if sr5_priority::magic_starting_rating(priority.magic_or_resonance).is_some()
-            && draft.magic_tradition.is_none()
-        {
+        let mut error = |field: &str, message: String| {
             errors.push(ValidationError {
                 severity: ValidationSeverity::Error,
-                field: "magic_tradition".to_string(),
-                message: "Awakened tradition must be chosen (Magician, Adept, Mystic Adept, or Technomancer)".to_string(),
+                field: field.to_string(),
+                message,
             });
-        }
+        };
 
-        // Magic / resonance attribute must be set if a non-Mundane priority is chosen.
-        // The starting value is free; raising above it costs special attribute points.
-        // Hard cap for magic/resonance is 6 for all SR5 metatypes.
+        // Magic or Resonance: the priority gives a free starting value; raising it further costs
+        // special attribute points.
         const MAGIC_RESONANCE_MAX: u8 = 6;
-        if let Some(starting) = sr5_priority::magic_starting_rating(priority.magic_or_resonance) {
-            let awakened_val = draft.attributes.magic.or(draft.attributes.resonance);
-            match awakened_val {
-                None => errors.push(ValidationError {
-                    severity: ValidationSeverity::Error,
-                    field: "attributes.magic".to_string(),
-                    message: format!(
-                        "Magic or resonance attribute is required for non-Mundane priority (starting {starting})"
-                    ),
-                }),
-                Some(v) if v > MAGIC_RESONANCE_MAX => errors.push(ValidationError {
-                    severity: ValidationSeverity::Error,
-                    field: "attributes.magic".to_string(),
-                    message: format!(
-                        "Magic/resonance rating {v} exceeds racial maximum {MAGIC_RESONANCE_MAX}"
-                    ),
-                }),
-                Some(v) => {
-                    // Special attribute points: magic above starting + edge above racial min
-                    let magic_special = v.saturating_sub(starting) as i32;
-                    let racial_edge_min = limits.edge.0 as i32;
-                    let edge_special = (draft.attributes.edge as i32 - racial_edge_min).max(0);
-                    let resonance_special = draft
-                        .attributes
-                        .resonance
-                        .map(|r| r.saturating_sub(starting) as i32)
-                        .unwrap_or(0);
-                    let special_spent = magic_special + edge_special + resonance_special;
-                    let special_pool =
-                        sr5_priority::special_attribute_points(priority.metatype);
-                    if special_spent > special_pool {
-                        errors.push(ValidationError {
-                            severity: ValidationSeverity::Error,
-                            field: "special_attribute_pool".to_string(),
-                            message: format!(
-                                "Special attribute points spent ({special_spent}) exceed pool ({special_pool})"
-                            ),
-                        });
-                    }
+        let level = priority.magic_or_resonance;
+        let rating = draft.attributes.magic.or(draft.attributes.resonance);
+        let mut special_spent = i32::from(draft.attributes.edge) - i32::from(limits.edge.0);
+        match draft.magic_tradition {
+            _ if level == PriorityLevel::E => {}
+            None => {
+                error(
+                    "magic_tradition",
+                    "Awakened tradition must be chosen (Magician, Adept, Mystic Adept, or Technomancer)"
+                        .to_string(),
+                );
+                if rating.is_none() {
+                    error(
+                        "attributes.magic",
+                        "Magic or resonance attribute is required".to_string(),
+                    );
                 }
             }
-        } else {
-            // Mundane: edge still uses special attribute points
-            let racial_edge_min = limits.edge.0 as i32;
-            let edge_special = (draft.attributes.edge as i32 - racial_edge_min).max(0);
-            let special_pool = sr5_priority::special_attribute_points(priority.metatype);
-            if edge_special > special_pool {
-                errors.push(ValidationError {
-                    severity: ValidationSeverity::Error,
-                    field: "special_attribute_pool".to_string(),
-                    message: format!(
-                        "Special attribute points spent ({edge_special}) exceed pool ({special_pool})"
+            Some(tradition) => match sr5_priority::starting_magic(level, tradition) {
+                None => error(
+                    "magic_tradition",
+                    format!("{tradition:?} is not available at priority {level:?}"),
+                ),
+                Some(starting) => match rating {
+                    None => error(
+                        "attributes.magic",
+                        format!("Magic or resonance attribute is required (starting {starting})"),
                     ),
-                });
-            }
+                    Some(v) if v > MAGIC_RESONANCE_MAX => error(
+                        "attributes.magic",
+                        format!("Magic/resonance rating {v} exceeds maximum {MAGIC_RESONANCE_MAX}"),
+                    ),
+                    Some(v) if v < starting => error(
+                        "attributes.magic",
+                        format!("Magic/resonance rating {v} is below its free starting {starting}"),
+                    ),
+                    Some(v) => special_spent += i32::from(v - starting),
+                },
+            },
+        }
+
+        let grants = if limits.priority.is_empty() && limits.metavariant.is_none() {
+            sr5_priority::core_metatype_grants(&draft.metatype)
+        } else {
+            limits.priority.clone()
+        };
+        let grant = grants.iter().find(|g| g.level == priority.metatype);
+        match grant {
+            None => error(
+                "priority_selection",
+                format!(
+                    "{} is not available at metatype priority {:?}",
+                    limits
+                        .metavariant
+                        .as_deref()
+                        .unwrap_or(draft.metatype.name()),
+                    priority.metatype
+                ),
+            ),
+            Some(g) if special_spent > g.special_points => error(
+                "special_attribute_pool",
+                format!(
+                    "Special attribute points spent ({special_spent}) exceed pool ({})",
+                    g.special_points
+                ),
+            ),
+            Some(_) => {}
+        }
+        if let Some(karma) = grant.map(|g| g.karma).filter(|k| *k > 0) {
+            errors.push(ValidationError {
+                severity: ValidationSeverity::Warning,
+                field: "priority_selection".to_string(),
+                message: format!("This metatype costs {karma} extra karma"),
+            });
         }
 
         // Contacts: Charisma × 3 free points; excess overflows (Warning, not Error)
@@ -371,6 +387,7 @@ impl CharacterRules for SR5Rules {
                 metavariant: None,
                 category: "Metahuman".to_string(),
                 cost: 0,
+                priority: sr5_priority::core_metatype_grants(metatype),
             },
             Metatype::Elf => RacialLimits {
                 metatype: metatype.clone(),
@@ -387,6 +404,7 @@ impl CharacterRules for SR5Rules {
                 metavariant: None,
                 category: "Metahuman".to_string(),
                 cost: 40,
+                priority: sr5_priority::core_metatype_grants(metatype),
             },
             Metatype::Dwarf => RacialLimits {
                 metatype: metatype.clone(),
@@ -403,6 +421,7 @@ impl CharacterRules for SR5Rules {
                 metavariant: None,
                 category: "Metahuman".to_string(),
                 cost: 50,
+                priority: sr5_priority::core_metatype_grants(metatype),
             },
             Metatype::Ork => RacialLimits {
                 metatype: metatype.clone(),
@@ -419,6 +438,7 @@ impl CharacterRules for SR5Rules {
                 metavariant: None,
                 category: "Metahuman".to_string(),
                 cost: 50,
+                priority: sr5_priority::core_metatype_grants(metatype),
             },
             Metatype::Troll => RacialLimits {
                 metatype: metatype.clone(),
@@ -435,6 +455,7 @@ impl CharacterRules for SR5Rules {
                 metavariant: None,
                 category: "Metahuman".to_string(),
                 cost: 90,
+                priority: sr5_priority::core_metatype_grants(metatype),
             },
             Metatype::Other(_) => return None,
         };
@@ -499,6 +520,7 @@ fn validate_attribute_bounds(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::attributes::PriorityGrant;
     use crate::model::{
         augmentations::{AugmentationGrade, AugmentationType},
         contacts::Contact,
@@ -822,6 +844,75 @@ mod tests {
             pool_errors.is_empty(),
             "Should be within budget, got: {pool_errors:?}"
         );
+    }
+
+    fn priority_fields(draft: &CharacterDraft) -> Vec<String> {
+        let errors = rules().validate_creation(draft);
+        errors
+            .into_iter()
+            .filter(|e| e.severity == ValidationSeverity::Error)
+            .map(|e| e.field)
+            .collect()
+    }
+
+    fn awakened(level: PriorityLevel, tradition: MagicTradition, magic: u8) -> CharacterDraft {
+        let mut draft = make_legal_human_draft();
+        let selection = draft.priority_selection.as_mut().unwrap();
+        let old = std::mem::replace(&mut selection.magic_or_resonance, level);
+        for slot in [
+            &mut selection.metatype,
+            &mut selection.attributes,
+            &mut selection.skills,
+            &mut selection.resources,
+        ] {
+            if *slot == level {
+                *slot = old;
+            }
+        }
+        draft.magic_tradition = Some(tradition);
+        draft.attributes.magic = Some(magic);
+        draft.attributes.edge = 2;
+        draft
+    }
+
+    #[test]
+    fn starting_magic_depends_on_tradition() {
+        // Magic 6 at priority B is free for an adept, but a magician pays for 2 points of it, and
+        // the human at priority D has 3.
+        assert!(
+            priority_fields(&awakened(PriorityLevel::B, MagicTradition::Adept, 6))
+                .iter()
+                .all(|f| f != "special_attribute_pool")
+        );
+        let mut magician = awakened(PriorityLevel::B, MagicTradition::Magician, 6);
+        magician.attributes.edge = 4;
+        assert!(priority_fields(&magician).contains(&"special_attribute_pool".to_string()));
+        let adept = awakened(PriorityLevel::A, MagicTradition::Adept, 6);
+        assert!(priority_fields(&adept).contains(&"magic_tradition".to_string()));
+        let low = awakened(PriorityLevel::B, MagicTradition::Adept, 2);
+        assert!(priority_fields(&low).contains(&"attributes.magic".to_string()));
+    }
+
+    #[test]
+    fn metatype_priority_depends_on_metatype() {
+        let mut draft = make_legal_human_draft();
+        draft.metatype = Metatype::Troll; // priority D
+        assert!(priority_fields(&draft).contains(&"priority_selection".to_string()));
+
+        // A metavariant uses its own row and mentions its karma cost.
+        let mut limits = rules().racial_limits(&Metatype::Human).unwrap();
+        limits.metavariant = Some("Nartaki".to_string());
+        limits.priority = vec![PriorityGrant {
+            level: PriorityLevel::D,
+            special_points: 2,
+            karma: 5,
+        }];
+        let mut draft = make_legal_human_draft();
+        draft.attributes.edge = 5;
+        draft.racial_limits = Some(limits);
+        assert_eq!(priority_fields(&draft), ["special_attribute_pool"]);
+        let all = rules().validate_creation(&draft);
+        assert!(all.iter().any(|e| e.message.contains("5 extra karma")));
     }
 
     #[test]

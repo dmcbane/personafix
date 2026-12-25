@@ -30,6 +30,8 @@ export interface RacialLimits {
   category: string;
   /** BP in SR4; karma in SR5 point buy. */
   cost: number;
+  /** SR5: what each metatype priority gives. Levels not listed aren't allowed. */
+  priority: { level: PriorityLevel; special_points: number; karma: number }[];
 }
 
 /** A metatype or metavariant offered for a new character. */

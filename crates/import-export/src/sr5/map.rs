@@ -172,6 +172,7 @@ pub fn map_racial_limits(
         metavariant,
         category: chum.metatypecategory.clone(),
         cost,
+        priority: vec![],
     }))
 }
 

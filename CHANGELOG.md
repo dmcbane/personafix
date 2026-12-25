@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.55.1] - 2026-12-25
+
+### Fixed
+- SR5 special attribute points depend on the metatype (priority A: human 9, elf 8, troll 5), instead
+  of 13, 11, 9, 4 or 1 for everyone. Priorities a metatype can't use are refused, and the extra
+  karma some metavariants cost is mentioned.
+- SR5 starting Magic or Resonance depends on the tradition (priority B: adept 6, others 4).
+  Traditions that aren't available at a priority are refused.
+- An error while checking a draft is shown instead of leaving the previous result on screen.
+
 ## [0.55.0] - 2026-12-25
 
 ### Added

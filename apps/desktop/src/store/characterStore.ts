@@ -1,3 +1,4 @@
+import { fmtErr } from "../utils";
 import { create } from "zustand";
 import { invoke } from "@tauri-apps/api/core";
 import type {
@@ -27,7 +28,7 @@ import type {
   PriorityCategory,
 } from "./rulesTables";
 import {
-  SR5_MAGIC_STARTING,
+  sr5StartingMagic,
 } from "./rulesTables";
 
 export * from "./types";
@@ -120,7 +121,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
         edge: limits.edge[0],
         essence: 600,
         // SR5 default magic priority is C (Magician 3); SR4 starts mundane
-        magic: edition === "SR5" ? SR5_MAGIC_STARTING["C"] : null,
+        magic: edition === "SR5" ? sr5StartingMagic("C", "Magician") : null,
         resonance: null,
       },
       skills: [],
@@ -199,9 +200,10 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
   setMagicTradition: (tradition) => {
     const { draft } = get();
     if (!draft) return;
-    const startingVal = draft.priority_selection
-      ? SR5_MAGIC_STARTING[draft.priority_selection.magic_or_resonance]
-      : 0;
+    const startingVal = sr5StartingMagic(
+      draft.priority_selection?.magic_or_resonance,
+      tradition,
+    );
     const isTech = tradition === "Technomancer";
     set({
       draft: {
@@ -490,20 +492,17 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
     let newAttrs = draft.attributes;
     let newTradition = draft.magic_tradition;
     if (category === "magic_or_resonance") {
-      const startingMagic = SR5_MAGIC_STARTING[level];
-      const isTech = draft.magic_tradition === "Technomancer";
+      // Keep the tradition if the new level allows it, otherwise pick one that does.
+      const fits = (t: MagicTradition | null) => sr5StartingMagic(level, t) > 0;
+      if (level === "E") newTradition = null;
+      else if (!fits(newTradition)) newTradition = fits("Magician") ? "Magician" : "Adept";
+      const startingMagic = sr5StartingMagic(level, newTradition) || null;
+      const isTech = newTradition === "Technomancer";
       newAttrs = {
         ...draft.attributes,
-        magic: !isTech && startingMagic > 0 ? startingMagic : null,
-        resonance: isTech && startingMagic > 0 ? startingMagic : null,
+        magic: isTech ? null : startingMagic,
+        resonance: isTech ? startingMagic : null,
       };
-      // Reset tradition when switching to Mundane (E)
-      if (level === "E") {
-        newTradition = null;
-      } else if (!draft.magic_tradition) {
-        // Default to Magician when first choosing a magic priority
-        newTradition = "Magician";
-      }
     }
     set({
       draft: {
@@ -529,6 +528,11 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
       set({ validationErrors: errors });
     } catch (err) {
       console.error("[personafix] validate_draft failed:", err);
+      set({
+        validationErrors: [
+          { severity: "Error", field: "validation", message: `Couldn't check the character: ${fmtErr(err)}` },
+        ],
+      });
     }
   },
 

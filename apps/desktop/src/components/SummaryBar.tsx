@@ -4,8 +4,8 @@ import {
   SR5_ATTR_POINTS,
   SR5_SKILL_POINTS,
   SR5_RESOURCE_NUYEN,
-  SR5_MAGIC_STARTING,
-  SR5_SPECIAL_ATTR_POINTS,
+  sr5StartingMagic,
+  sr5SpecialPoints,
   ATTRIBUTE_NAMES,
 } from "../store/characterStore";
 
@@ -67,8 +67,8 @@ export default function SummaryBar() {
   const sr5QualKarma = sr5QualPosCost - sr5QualNegCost;
 
   // SR5 special attribute pool: magic/resonance above starting + edge above racial min
-  const sr5MagicStarting = isSR5 && sel ? SR5_MAGIC_STARTING[sel.magic_or_resonance] : 0;
-  const sr5SpecialPool = isSR5 && sel ? SR5_SPECIAL_ATTR_POINTS[sel.metatype] : 0;
+  const sr5MagicStarting = isSR5 && sel ? sr5StartingMagic(sel.magic_or_resonance, draft.magic_tradition) : 0;
+  const sr5SpecialPool = isSR5 && sel ? (sr5SpecialPoints(limits, sel.metatype) ?? 0) : 0;
   const isTechnomancer = draft.magic_tradition === "Technomancer";
   const sr5MagicSpecial = isSR5 && draft.magic_tradition
     ? isTechnomancer

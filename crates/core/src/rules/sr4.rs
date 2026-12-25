@@ -292,6 +292,7 @@ impl CharacterRules for SR4Rules {
                 metavariant: None,
                 category: "Metahuman".to_string(),
                 cost: 0,
+                priority: vec![],
             },
             Metatype::Elf => RacialLimits {
                 metatype: metatype.clone(),
@@ -308,6 +309,7 @@ impl CharacterRules for SR4Rules {
                 metavariant: None,
                 category: "Metahuman".to_string(),
                 cost: 30,
+                priority: vec![],
             },
             Metatype::Dwarf => RacialLimits {
                 metatype: metatype.clone(),
@@ -324,6 +326,7 @@ impl CharacterRules for SR4Rules {
                 metavariant: None,
                 category: "Metahuman".to_string(),
                 cost: 25,
+                priority: vec![],
             },
             Metatype::Ork => RacialLimits {
                 metatype: metatype.clone(),
@@ -340,6 +343,7 @@ impl CharacterRules for SR4Rules {
                 metavariant: None,
                 category: "Metahuman".to_string(),
                 cost: 20,
+                priority: vec![],
             },
             Metatype::Troll => RacialLimits {
                 metatype: metatype.clone(),
@@ -356,6 +360,7 @@ impl CharacterRules for SR4Rules {
                 metavariant: None,
                 category: "Metahuman".to_string(),
                 cost: 40,
+                priority: vec![],
             },
             Metatype::Other(_) => return None,
         };

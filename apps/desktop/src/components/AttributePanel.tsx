@@ -2,8 +2,8 @@ import {
   useCharacterStore,
   ATTRIBUTE_NAMES,
   SR5_ATTR_POINTS,
-  SR5_MAGIC_STARTING,
-  SR5_SPECIAL_ATTR_POINTS,
+  sr5StartingMagic,
+  sr5SpecialPoints,
   type AttributeName,
 } from "../store/characterStore";
 
@@ -50,13 +50,13 @@ export default function AttributePanel() {
     ? SR5_ATTR_POINTS[draft.priority_selection.attributes]
     : 0;
   const magicStarting = isSR5 && draft.priority_selection
-    ? SR5_MAGIC_STARTING[draft.priority_selection.magic_or_resonance]
+    ? sr5StartingMagic(draft.priority_selection.magic_or_resonance, draft.magic_tradition)
     : 0;
   // Hard cap for magic/resonance is 6 for all SR5 metatypes.
   // Raising above starting costs special attribute points (tracked in SummaryBar).
   const magicPriorityMax = magicStarting > 0 ? 6 : 0;
   const sr5SpecialPool = isSR5 && draft.priority_selection
-    ? SR5_SPECIAL_ATTR_POINTS[draft.priority_selection.metatype]
+    ? (sr5SpecialPoints(limits, draft.priority_selection.metatype) ?? 0)
     : 0;
   const sr5EdgeSpecial = isSR5 ? Math.max(0, draft.attributes.edge - limits.edge[0]) : 0;
   const sr5MagicSpecial = isSR5 && draft.attributes.magic != null
