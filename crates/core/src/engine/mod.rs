@@ -3,6 +3,8 @@ pub mod arms;
 pub mod effects;
 pub mod expr;
 pub mod fit;
+pub mod knowledge;
+pub mod learning;
 pub mod limbs;
 pub mod magic;
 pub mod pools;

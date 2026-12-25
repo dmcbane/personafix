@@ -1,6 +1,7 @@
 use sqlx::{SqliteConnection, SqlitePool};
 use tauri::State;
 
+use personafix_core::engine::learning;
 use personafix_core::ledger::events::LedgerEvent;
 use personafix_core::ledger::projection::project;
 use personafix_core::model::character::ComputedCharacter;
@@ -9,7 +10,7 @@ use personafix_data::{
     magic,
 };
 
-use super::character::{get_character_base_db, show_character};
+use super::character::{get_character_base_db, show_character, with_pools};
 use super::{get_pool, rules_for_edition};
 use crate::error::AppError;
 use crate::state::AppState;
@@ -136,6 +137,24 @@ pub async fn get_ledger_db(
         .collect()
 }
 
+/// Refuses what the rules don't allow, or at another price. Each event counts for the next.
+pub async fn check_events_db(
+    pool: &SqlitePool,
+    game: Option<&SqlitePool>,
+    character_id: &str,
+    new: &[LedgerEvent],
+) -> Result<(), AppError> {
+    let base = get_character_base_db(pool, character_id).await?;
+    let rules = rules_for_edition(&base.edition)?;
+    let mut events = get_ledger_db(pool, character_id).await?;
+    for event in new {
+        let now = with_pools(project(&base, &events, rules.as_ref()), game).await?;
+        learning::check(&now, event).map_err(AppError::validation)?;
+        events.push(event.clone());
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn apply_event(
     character_id: String,
@@ -154,6 +173,7 @@ pub async fn apply_events(
 ) -> Result<ComputedCharacter, AppError> {
     let pool = get_pool(&state).await?;
     let game = state.game_data_pool.read().await.clone();
+    check_events_db(&pool, game.as_ref(), &character_id, &events).await?;
     let notes = match game {
         Some(game) => apply_with_grants(&pool, &game, &character_id, &events).await?,
         None => {
@@ -183,8 +203,7 @@ pub async fn get_ledger(
 mod tests {
     use super::*;
     use crate::commands::campaign::create_campaign_db;
-    use crate::commands::character::create_character_db;
-    use crate::commands::character::get_character_db;
+    use crate::commands::character::{create_character_db, get_character_db};
     use crate::commands::test_support::setup_test_db;
     use personafix_core::model::{attributes::Metatype, edition::Edition, items::OwnedItem};
     use personafix_data::shop;
@@ -489,6 +508,96 @@ mod tests {
         let has = get_character_db(&pool, "ch1").await.unwrap().base.qualities;
         let names: Vec<&str> = has.iter().map(|q| q.name.as_str()).collect();
         assert_eq!(names, ["SINner (National)", "Ex-Con"]);
+    }
+
+    #[tokio::test]
+    #[ignore = "needs game_data.db"]
+    async fn learning_costs_what_the_rules_say() {
+        let pool = setup_test_db().await;
+        let game = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../game_data.db");
+        let game = SqlitePool::connect(&format!("sqlite:{game}?mode=ro"))
+            .await
+            .unwrap();
+        create_campaign_db(&pool, "c1", "Campaign", "SR4")
+            .await
+            .unwrap();
+        let sr4 = Edition::SR4;
+        create_character_db(&pool, "ch1", "c1", &sr4, "Runner", &Metatype::Human, None)
+            .await
+            .unwrap();
+        let reward = LedgerEvent::KarmaReceived {
+            amount: 14,
+            reason: String::new(),
+            run_id: None,
+        };
+        append_event(&mut pool.acquire().await.unwrap(), "ch1", &reward)
+            .await
+            .unwrap();
+        let learn = |karma_cost| LedgerEvent::SkillGroupImproved {
+            group_name: "Firearms".to_string(),
+            members: ["Automatics", "Longarms", "Pistols"]
+                .map(String::from)
+                .to_vec(),
+            from: 0,
+            to: 1,
+            karma_cost,
+        };
+        let check = async |event: &LedgerEvent| {
+            let checked =
+                check_events_db(&pool, Some(&game), "ch1", std::slice::from_ref(event)).await;
+            checked.map_err(|e| e.message)
+        };
+        assert!(check(&learn(5)).await.unwrap_err().contains("10 karma"));
+        check(&learn(10)).await.unwrap();
+        apply_with_grants(&pool, &game, "ch1", &[learn(10)])
+            .await
+            .unwrap();
+        let again = check(&learn(10)).await.unwrap_err();
+        assert!(again.contains("from 1 to 2 for 10 karma"), "{again}");
+        // Specializing breaks an SR4 group up.
+        let special = LedgerEvent::SpecializationLearned {
+            skill_name: "Pistols".to_string(),
+            knowledge: false,
+            specialization: "Hold-Outs".to_string(),
+            karma_cost: 2,
+        };
+        check(&special).await.unwrap();
+        apply_with_grants(&pool, &game, "ch1", &[special])
+            .await
+            .unwrap();
+        let base = get_character_db(&pool, "ch1").await.unwrap().base;
+        assert!(base.skill_groups.is_empty());
+        assert_eq!(base.skills.len(), 3);
+        // 2 karma is left.
+        let raise = LedgerEvent::SkillImproved {
+            skill_name: "Longarms".to_string(),
+            subject: String::new(),
+            from: 1,
+            to: 2,
+            karma_cost: 4,
+            linked_attribute: None,
+        };
+        let refused = check(&raise).await.unwrap_err();
+        assert!(refused.contains("2 is left"), "{refused}");
+        // Changes made together are paid for together.
+        let known = |to| LedgerEvent::KarmaReceived {
+            amount: to,
+            reason: String::new(),
+            run_id: None,
+        };
+        let step = |from: u8| LedgerEvent::SkillImproved {
+            skill_name: "Longarms".to_string(),
+            subject: String::new(),
+            from,
+            to: from + 1,
+            karma_cost: 2 * (i32::from(from) + 1),
+            linked_attribute: None,
+        };
+        for (karma, fits) in [(8, true), (7, false)] {
+            let all = [known(karma), step(1), step(2)];
+            let checked = check_events_db(&pool, Some(&game), "ch1", &all).await;
+            assert_eq!(checked.is_ok(), fits, "{karma}: {checked:?}");
+        }
     }
 
     #[tokio::test]

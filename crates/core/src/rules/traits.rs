@@ -58,9 +58,6 @@ pub trait CharacterRules: Send + Sync {
     /// Built-in limits of a core metatype; None for those that only the game data describes.
     fn racial_limits(&self, metatype: &Metatype) -> Option<RacialLimits>;
 
-    /// Maximum rating for a skill during creation.
-    fn max_skill_rating_at_creation(&self) -> u8;
-
     /// Maximum rating for a skill during career play.
     fn max_skill_rating(&self) -> u8;
 

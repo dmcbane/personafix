@@ -1,4 +1,4 @@
-import { initiativeText, powersNow, qualityLabel, situationalText } from "../../store/helpers";
+import { initiativeText, martialArts, powersNow, qualityLabel, situationalText, softwareKnowledge } from "../../store/helpers";
 import { armorText, partsText } from "./items";
 import { weaponNumbers } from "../weaponNumbers";
 import { metatypeLabel, type ComputedCharacter } from "../../store/characterStore";
@@ -21,6 +21,8 @@ export default function PrintSheet({
   hasForms: boolean;
 }) {
   const { belongings, pools } = saved;
+  const arts = martialArts(base.items);
+  const software = softwareKnowledge(saved);
   const trained = pools.skills.filter((s) => !s.knowledge && s.rating > 0);
   return (
     <div id="print-sheet" style={{ display: "none" }}>
@@ -97,10 +99,20 @@ export default function PrintSheet({
         ))}
       </>)}
 
-      {base.knowledge_skills && base.knowledge_skills.length > 0 && (<>
+      {arts.length > 0 && (<>
+        <h2>Martial Arts</h2>
+        {arts.map((a) => (
+          <div key={a.id} className="item-row"><span>{a.name}</span><span>{a.teaches}</span></div>
+        ))}
+      </>)}
+
+      {base.knowledge_skills.length + software.length > 0 && (<>
         <h2>Knowledge &amp; Language Skills</h2>
         {base.knowledge_skills.map((k) => (
           <div key={k.name} className="item-row"><span>{[k.name, ...k.specializations.map((s) => s.name)].join(", ")}</span><span>{k.native ? "Native" : k.rating} ({k.category})</span></div>
+        ))}
+        {software.map((k) => (
+          <div key={k.name} className="item-row"><span>{k.name}</span><span>{k.rating} (software)</span></div>
         ))}
       </>)}
 

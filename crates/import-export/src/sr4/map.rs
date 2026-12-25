@@ -16,7 +16,7 @@ use personafix_core::model::{
     qualities::{Quality, QualityType},
     skills::{KnowledgeSkill, Skill, SkillGroup, Specialization},
 };
-use personafix_data::{metatypes, shop};
+use personafix_data::{martial_arts, metatypes, shop, skills::fill_categories};
 use serde_json::Value;
 use sqlx::SqlitePool;
 
@@ -73,11 +73,6 @@ impl Importer {
     fn note_unsupported(&mut self, root: &Value) {
         for (list, item, label) in [
             ("stackedfoci", "stackedfocus", "stacked foci"),
-            (
-                "martialartmaneuvers",
-                "martialartmaneuver",
-                "martial art maneuvers",
-            ),
             ("expenses", "expense", "karma and nuyen log entries"),
         ] {
             let n = each(root, list, item).len();
@@ -391,6 +386,9 @@ pub async fn import_sr4(
         }
     }
     items::fill_arms(&mut items, Edition::SR4, pool).await?;
+    fill_categories(pool, Edition::SR4, &mut skill_groups).await?;
+    let missing = martial_arts::complete(pool, Edition::SR4, &mut items).await?;
+    im.left_out.extend(missing);
 
     for q in &mut qualities {
         items::fill_bonus(

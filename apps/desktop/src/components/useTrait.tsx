@@ -9,7 +9,7 @@ interface Trait {
 }
 
 /** The chosen quality or power's game data, and what the player picks for it. */
-export function useTrait(edition: string, kind: string, name: string) {
+export function useTrait(edition: string, kind: string, name: string, source = "") {
   const [trait, setTrait] = useState<Trait | null>(null);
   const [choice, setChoice] = useState("");
   const [error, setError] = useState("");
@@ -20,13 +20,13 @@ export function useTrait(edition: string, kind: string, name: string) {
     setError("");
     if (!edition || !name) return;
     let current = true;
-    invoke<Trait>("describe_trait", { edition, kind, name })
+    invoke<Trait>("describe_trait", { edition, kind, name, source })
       .then((t) => current && setTrait(t))
       .catch((err) => current && setError(fmtErr(err)));
     return () => {
       current = false;
     };
-  }, [edition, kind, name]);
+  }, [edition, kind, name, source]);
 
   const ready = !!trait && !undecided(trait.pick, choice);
   return { trait, choice, setChoice, error, ready };

@@ -11,7 +11,12 @@ use crate::model::{
     validation::{ValidationError, ValidationSeverity},
 };
 
-use crate::engine::{effects::EffectKind, fit, magic, resolver, sheet, stacker};
+use crate::engine::{
+    effects::EffectKind,
+    fit,
+    learning::{self, Trait},
+    magic, resolver, sheet, stacker,
+};
 
 use super::{
     life_modules,
@@ -174,13 +179,13 @@ impl CharacterRules for SR5Rules {
     }
 
     fn karma_cost_skill(&self, from: u8, to: u8) -> u32 {
-        // Same formula as SR4: new_rating × 2 per step.
-        (from + 1..=to).map(|r| r as u32 * 2).sum()
+        let active = Trait::Active("");
+        learning::cost(active, from.into(), to.into(), &[], Edition::SR5, true) as u32
     }
 
     fn karma_cost_attribute(&self, from: u8, to: u8) -> u32 {
-        // Same formula as SR4: new_rating × 5 per step.
-        (from + 1..=to).map(|r| r as u32 * 5).sum()
+        let any = Trait::Attribute("");
+        learning::cost(any, from.into(), to.into(), &[], Edition::SR5, true) as u32
     }
 
     fn calculate_essence(&self, augmentations: &[Augmentation]) -> Essence {
@@ -466,8 +471,12 @@ impl CharacterRules for SR5Rules {
             );
         }
 
-        let max = self.max_skill_rating_at_creation();
+        for (field, problem) in learning::creation_problems(draft) {
+            error(field, problem);
+        }
+        let effects = learning::effects_of(draft);
         for skill in &draft.skills {
+            let max = learning::most_at_creation(&effects, &skill.name);
             let field = format!("skills.{}", skill.name);
             if skill.rating > max {
                 error(
@@ -619,6 +628,7 @@ impl CharacterRules for SR5Rules {
             magic: Default::default(),
             arms: Default::default(),
             vehicles: Default::default(),
+            learning: Default::default(),
             computed_attributes: attributes,
             validation_errors: Vec::new(),
             total_karma_earned: 0,
@@ -741,10 +751,6 @@ impl CharacterRules for SR5Rules {
             Metatype::Other(_) => return None,
         };
         Some(limits)
-    }
-
-    fn max_skill_rating_at_creation(&self) -> u8 {
-        6
     }
 
     fn max_skill_rating(&self) -> u8 {
@@ -1195,7 +1201,7 @@ mod tests {
             skills: vec!["Pistols".to_string(), "Longarms".to_string()],
             rating: 3,
             karma: 1,
-            free: 0,
+            ..Default::default()
         }];
         assert_eq!(points(&draft, "skills"), 0);
         assert_eq!(points(&draft, "skill_groups"), 2);

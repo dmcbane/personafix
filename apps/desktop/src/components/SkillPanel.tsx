@@ -7,6 +7,8 @@ import {
   type KnowledgeSkill,
 } from "../store/characterStore";
 import KarmaStepper from "./KarmaStepper";
+import MartialArtsPanel from "./MartialArtsPanel";
+import Suggest from "./Suggest";
 import { useGameDataStore } from "../store/gameDataStore";
 
 const FALLBACK_SKILLS = [
@@ -56,9 +58,12 @@ export default function SkillPanel() {
   const setFreeSkill = useCharacterStore((s) => s.setFreeSkill);
   const freeSkillRating = useCharacterStore((s) => s.freeSkillRating);
   const validate = useCharacterStore((s) => s.validate);
+  const learning = useCharacterStore((s) => s.learning);
+  const nativeLanguages = useCharacterStore((s) => s.nativeLanguages);
   const gameSkills = useGameDataStore((s) => s.skills);
   const gameDataLoaded = useGameDataStore((s) => s.loaded);
   const [selectedSkill, setSelectedSkill] = useState("");
+  const [subject, setSubject] = useState("");
   const [search, setSearch] = useState("");
   const [attrFilter, setAttrFilter] = useState<string>("all");
   const [specInputs, setSpecInputs] = useState<Record<string, string>>({});
@@ -72,6 +77,13 @@ export default function SkillPanel() {
   if (!draft) return null;
 
   const maxRating = 6;
+  const facts = (name: string) => learning?.skills.find((r) => r.name === name);
+  const maxOf = (name: string) => facts(name)?.most ?? maxRating;
+  // Other reasons are about play, where prices and limits differ.
+  const barred = (blocked: string | undefined) =>
+    blocked && /^(Needs|Can't)/.test(blocked) ? blocked : "";
+  const exotic = (name: string) => facts(name)?.exotic ?? name.startsWith("Exotic ");
+  const natives = draft.knowledge_skills.filter((k) => k.native).length;
 
   const pointBuy = isPointBuy(draft);
   const sr5 = draft.edition === "SR5";
@@ -108,7 +120,8 @@ export default function SkillPanel() {
   const availableSkills = skillSource
     // In SR5 a skill can be raised above its group.
     .filter((cs) => sr5 || !groupRating.has(cs.name))
-    .filter((cs) => !draft.skills.some((s) => s.name === cs.name))
+    // One exotic skill can be had for several weapons.
+    .filter((cs) => exotic(cs.name) || !draft.skills.some((s) => s.name === cs.name))
     .filter((cs) => attrFilter === "all" || cs.attr === attrFilter)
     .filter((cs) =>
       search === "" || cs.name.toLowerCase().includes(search.toLowerCase()),
@@ -117,21 +130,24 @@ export default function SkillPanel() {
   const handleAddSkill = () => {
     const skillDef = skillSource.find((s) => s.name === selectedSkill);
     if (!skillDef) return;
+    const covers = exotic(skillDef.name) ? subject.trim() : "";
+    const id = skillDef.id || skillDef.name.toLowerCase().replace(/ /g, "_");
 
     const skill: Skill = {
-      id: skillDef.id || skillDef.name.toLowerCase().replace(/ /g, "_"),
+      id: covers ? `${id}:${covers}` : id,
       name: skillDef.name,
       linked_attribute: skillDef.attr,
       group: skillDef.group,
       rating: (groupRating.get(skillDef.name) ?? 0) + 1,
       karma: isSR5 && groupRating.has(skillDef.name) ? 1 : 0,
-      specializations: [],
+      specializations: covers ? [{ name: covers, bonus: 2 }] : [],
       category: skillDef.category,
-      exotic: skillDef.name.startsWith("Exotic "),
+      exotic: exotic(skillDef.name),
     };
 
     addSkill(skill);
     setSelectedSkill("");
+    setSubject("");
     validate();
   };
 
@@ -142,7 +158,7 @@ export default function SkillPanel() {
 
   const handleAddKnowledgeSkill = () => {
     if (!knowledgeName.trim()) return;
-    const native = knowledgeCategory === "Language" && knowledgeNative;
+    const native = knowledgeCategory === "Language" && knowledgeNative && natives < nativeLanguages;
     const skill: KnowledgeSkill = {
       name: knowledgeName.trim(),
       category: knowledgeCategory,
@@ -248,14 +264,27 @@ export default function SkillPanel() {
         >
           <option value="">Add a skill...</option>
           {availableSkills.map((s) => (
-            <option key={s.name} value={s.name}>
-              {s.name} ({s.attr})
+            <option key={s.name} value={s.name} disabled={!!barred(facts(s.name)?.blocked)}>
+              {s.name} ({s.attr}) {barred(facts(s.name)?.blocked)}
             </option>
           ))}
         </select>
+        {selectedSkill && exotic(selectedSkill) && (
+          <Suggest
+            value={subject}
+            onChange={setSubject}
+            options={facts(selectedSkill)?.suggestions ?? []}
+            placeholder="For which one?"
+          />
+        )}
         <button
           onClick={handleAddSkill}
-          disabled={!selectedSkill}
+          disabled={
+            !selectedSkill ||
+            (exotic(selectedSkill) &&
+              (!subject.trim() ||
+                draft.skills.some((s) => s.name === selectedSkill && s.specializations[0]?.name === subject.trim())))
+          }
           className="px-4 py-1.5 bg-cyber-green-dim hover:bg-cyber-green/20 border border-cyber-green-dim hover:border-cyber-green rounded text-sm disabled:opacity-50 text-cyber-green font-mono transition-all"
         >
           Add
@@ -276,7 +305,7 @@ export default function SkillPanel() {
             >
               <div className="flex items-center gap-3">
                 <span className="flex-1 text-sm">
-                  {skill.name}{" "}
+                  {skill.exotic ? `${skill.name} (${skill.specializations[0]?.name ?? "?"})` : skill.name}{" "}
                   <span className="text-cyber-text-dim font-mono">
                     ({skill.linked_attribute})
                   </span>
@@ -297,10 +326,10 @@ export default function SkillPanel() {
                   onClick={() =>
                     handleRatingChange(
                       skill.id,
-                      Math.min(maxRating, skill.rating + 1),
+                      Math.min(maxOf(skill.name), skill.rating + 1),
                     )
                   }
-                  disabled={skill.rating >= maxRating}
+                  disabled={skill.rating >= maxOf(skill.name)}
                   className="w-7 h-7 rounded bg-cyber-surface border border-cyber-border hover:border-cyber-green-dim disabled:opacity-30 text-sm text-cyber-text transition-colors"
                 >
                   +
@@ -309,7 +338,7 @@ export default function SkillPanel() {
                   <KarmaStepper
                     name={skill.name}
                     value={skill.karma ?? 0}
-                    canRaise={skill.rating < maxRating}
+                    canRaise={skill.rating < maxOf(skill.name)}
                     onChange={(change) => changeSkillKarma(skill.id, change)}
                   />
                 )}
@@ -338,7 +367,7 @@ export default function SkillPanel() {
                 </button>
               </div>
               {/* Specialization chips */}
-              {skill.specializations.length > 0 && (
+              {!skill.exotic && skill.specializations.length > 0 && (
                 <div className="flex flex-wrap gap-1 mt-1.5 ml-1">
                   {skill.specializations.map((sp) => (
                     <span
@@ -368,22 +397,16 @@ export default function SkillPanel() {
                 </div>
               )}
               {/* Add specialization */}
-              {skill.specializations.length < 1 && (
+              {!skill.exotic && skill.specializations.length < 1 && (
                 <div className="flex gap-1 mt-1.5 ml-1">
-                  <input
-                    type="text"
+                  <Suggest
                     placeholder="Add specialization…"
                     value={specInputs[skill.id] ?? ""}
-                    onChange={(e) => setSpecInputs((prev) => ({ ...prev, [skill.id]: e.target.value }))}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && specInputs[skill.id]?.trim()) {
-                        addSpecialization(skill.id, specInputs[skill.id]);
-                        setSpecInputs((prev) => ({ ...prev, [skill.id]: "" }));
-                      }
-                    }}
-                    className="flex-1 text-xs font-mono bg-cyber-surface border border-cyber-border rounded px-2 py-0.5 text-cyber-text placeholder:text-cyber-text-dim/50 focus:border-cyber-green-dim focus:outline-none"
+                    onChange={(value) => setSpecInputs((prev) => ({ ...prev, [skill.id]: value }))}
+                    options={facts(skill.name)?.suggestions ?? []}
                   />
                   <button
+                    aria-label={`Specialize ${skill.name}`}
                     onClick={() => {
                       if (specInputs[skill.id]?.trim()) {
                         addSpecialization(skill.id, specInputs[skill.id]);
@@ -416,8 +439,12 @@ export default function SkillPanel() {
                 .filter(([name]) => !draft.skill_groups.some((g) => g.name === name))
                 .sort(([a], [b]) => a.localeCompare(b))
                 .map(([name, members]) => (
-                  <option key={name} value={name}>
-                    {name} ({members.join(", ")})
+                  <option
+                    key={name}
+                    value={name}
+                    disabled={!!barred(learning?.groups.find((g) => g.name === name)?.blocked)}
+                  >
+                    {name} ({members.join(", ")}) {barred(learning?.groups.find((g) => g.name === name)?.blocked)}
                   </option>
                 ))}
             </select>
@@ -488,13 +515,11 @@ export default function SkillPanel() {
           // Knowledge &amp; Language Skills
         </h3>
         <div className="flex gap-2 mb-3 flex-wrap">
-          <input
-            type="text"
+          <Suggest
             value={knowledgeName}
-            onChange={(e) => setKnowledgeName(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && handleAddKnowledgeSkill()}
+            onChange={setKnowledgeName}
+            options={learning?.new_knowledge.find((r) => r.category === knowledgeCategory)?.suggestions ?? []}
             placeholder="Skill name…"
-            className="bg-cyber-surface border border-cyber-border rounded px-2 py-1 text-sm text-cyber-text placeholder-cyber-text-dim focus:border-cyber-green outline-none flex-1 min-w-[140px]"
           />
           <select
             value={knowledgeCategory}
@@ -509,10 +534,11 @@ export default function SkillPanel() {
             <label className="flex items-center gap-1 text-sm text-cyber-text-dim">
               <input
                 type="checkbox"
-                checked={knowledgeNative}
+                checked={knowledgeNative && natives < nativeLanguages}
+                disabled={natives >= nativeLanguages}
                 onChange={(e) => setKnowledgeNative(e.target.checked)}
               />
-              Native
+              Native ({natives} of {nativeLanguages})
             </label>
           )}
           <input
@@ -599,6 +625,32 @@ export default function SkillPanel() {
           </div>
         )}
       </div>
+
+      <DraftMartialArts />
+    </div>
+  );
+}
+
+function DraftMartialArts() {
+  const draft = useCharacterStore((s) => s.draft);
+  const learning = useCharacterStore((s) => s.learning);
+  const addItem = useCharacterStore((s) => s.addItem);
+  const updateItem = useCharacterStore((s) => s.updateItem);
+  const removeItem = useCharacterStore((s) => s.removeItem);
+  if (!draft || !learning) return null;
+  const karma = draft.edition !== "SR4" || draft.build?.method === "Karma";
+  return (
+    <div className="mt-8">
+      <h3 className="text-lg font-semibold mb-3 text-cyber-heading">// Martial Arts</h3>
+      <MartialArtsPanel
+        edition={draft.edition}
+        items={draft.items}
+        prices={learning.martial_arts}
+        unit={karma ? "karma" : "BP"}
+        onAdd={(item, holderId) => addItem(item, holderId)}
+        onRate={(item, rating) => updateItem(item.id, { rating })}
+        onRemove={(item) => removeItem(item.id)}
+      />
     </div>
   );
 }

@@ -22,9 +22,12 @@ export default function QualityPanel() {
   const factor = sr4 && isKarma ? 2 : 1;
   const limit = draft.build?.quality_limit ?? (sr4 ? 35 : 25);
 
+  // Ratings in SR4 martial arts count against the same limit.
+  const arts = sr4 ? draft.items.filter((i) => i.kind === "martialarts/martialarts") : [];
+  const artCost = arts.reduce((sum, a) => sum + a.rating * 5 * factor, 0);
   const posCost = draft.qualities
     .filter((q) => q.quality_type === "Positive" && !q.outside_limit && !q.free)
-    .reduce((sum, q) => sum + Math.abs(q.cost) * factor, 0);
+    .reduce((sum, q) => sum + Math.abs(q.cost) * factor, artCost);
   const negCost = draft.qualities
     .filter((q) => q.quality_type === "Negative" && !q.outside_limit && !q.free)
     .reduce((sum, q) => sum + Math.abs(q.cost) * factor, 0);
@@ -43,6 +46,7 @@ export default function QualityPanel() {
             {posCost}
           </span>
           /{limit} {costUnit}
+          {artCost > 0 && ` (${artCost} of it martial arts)`}
         </span>
         <span>
           Negative:{" "}

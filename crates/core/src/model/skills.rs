@@ -27,6 +27,14 @@ pub struct Skill {
     pub free_karma: u8,
 }
 
+impl Skill {
+    /// What an exotic skill covers.
+    pub fn subject(&self) -> &str {
+        let first = self.specializations.first().filter(|_| self.exotic);
+        first.map_or("", |s| s.name.as_str())
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct Specialization {
@@ -54,6 +62,9 @@ pub struct SkillGroup {
     /// SR5: how much of `rating` came free.
     #[serde(default)]
     pub free: u8,
+    /// Categories of its skills. Empty in older characters.
+    #[serde(default)]
+    pub categories: Vec<String>,
 }
 
 /// A player-defined knowledge or language skill.

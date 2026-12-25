@@ -1,5 +1,6 @@
 import type { Dispatch, SetStateAction } from "react";
-import { type ComputedCharacter } from "../../store/characterStore";
+import { type ComputedCharacter, type LedgerEvent } from "../../store/characterStore";
+import LearningSection from "./LearningSection";
 
 export default function ImprovementsSection({
   base,
@@ -8,8 +9,7 @@ export default function ImprovementsSection({
   setApplying,
   showImprove,
   setShowImprove,
-  handleAttrImprove,
-  handleSkillImprove,
+  apply,
   handleContactImprove,
   submerge,
 }: {
@@ -19,8 +19,7 @@ export default function ImprovementsSection({
   setApplying: Dispatch<SetStateAction<boolean>>;
   showImprove: boolean;
   setShowImprove: Dispatch<SetStateAction<boolean>>;
-  handleAttrImprove: (attr: string, from: number) => Promise<void>;
-  handleSkillImprove: (skillName: string, from: number) => Promise<void>;
+  apply: (event: LedgerEvent) => Promise<void>;
   handleContactImprove: (
     contactId: string,
     contactName: string,
@@ -43,68 +42,7 @@ export default function ImprovementsSection({
 
       {showImprove && (
         <>
-          <h3 className="text-xs font-mono text-cyber-text-dim mb-2">Attributes (cost = new rating × 5)</h3>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-4">
-            {/* Karma raises the natural value, whatever augmentations add to it. */}
-            {(
-              [
-                ["BOD", "body", base.attributes.body],
-                ["AGI", "agility", base.attributes.agility],
-                ["REA", "reaction", base.attributes.reaction],
-                ["STR", "strength", base.attributes.strength],
-                ["WIL", "willpower", base.attributes.willpower],
-                ["LOG", "logic", base.attributes.logic],
-                ["INT", "intuition", base.attributes.intuition],
-                ["CHA", "charisma", base.attributes.charisma],
-                ["EDG", "edge", base.attributes.edge],
-                ...(base.attributes.magic !== null && base.attributes.magic < 6 + saved.initiation_grade
-                  ? [["MAG", "magic", base.attributes.magic] as [string, string, number]]
-                  : []),
-              ] as [string, string, number][]
-            ).map(([label, key, current]) => {
-              const cost = (current + 1) * 5;
-              const canAfford = saved.total_karma_earned - saved.total_karma_spent >= cost;
-              return (
-                <div key={key} className="bg-cyber-surface border border-cyber-border rounded px-2 py-1.5 flex items-center justify-between">
-                  <span className="text-xs font-mono text-cyber-blue">{label} {current}</span>
-                  <button
-                    onClick={() => handleAttrImprove(key, current)}
-                    disabled={applying || !canAfford}
-                    title={`${cost} karma to reach ${current + 1}`}
-                    className="text-xs px-2 py-0.5 border border-cyber-border hover:border-cyber-green text-cyber-text hover:text-cyber-green rounded transition-colors disabled:opacity-30">
-                    +{cost}k
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-
-          {base.skills.length > 0 && (
-            <>
-              <h3 className="text-xs font-mono text-cyber-text-dim mb-2">Skills (cost = new rating × 2)</h3>
-              <div className="space-y-1 max-h-48 overflow-y-auto">
-                {base.skills.map((skill) => {
-                  const cost = (skill.rating + 1) * 2;
-                  const canAfford = saved.total_karma_earned - saved.total_karma_spent >= cost;
-                  return (
-                    <div key={skill.name} className="bg-cyber-surface border border-cyber-border rounded px-2 py-1 flex items-center justify-between">
-                      <span className="text-sm text-cyber-text">{skill.name}</span>
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-mono text-cyber-blue">{skill.rating}</span>
-                        <button
-                          onClick={() => handleSkillImprove(skill.name, skill.rating)}
-                          disabled={applying || !canAfford}
-                          title={`${cost} karma to reach ${skill.rating + 1}`}
-                          className="text-xs px-2 py-0.5 border border-cyber-border hover:border-cyber-green text-cyber-text hover:text-cyber-green rounded transition-colors disabled:opacity-30">
-                          +{cost}k
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </>
-          )}
+          <LearningSection saved={saved} applying={applying} apply={apply} />
 
           {base.contacts.length > 0 && (
             <>

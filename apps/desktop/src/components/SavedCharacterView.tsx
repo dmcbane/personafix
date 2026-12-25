@@ -171,44 +171,6 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
     }
   };
 
-  const handleSkillImprove = async (skillName: string, from: number) => {
-    const to = from + 1;
-    const karmaCost = to * 2;
-    const available = saved.total_karma_earned - saved.total_karma_spent;
-    if (available < karmaCost) {
-      setEventError(`Not enough karma (need ${karmaCost}, have ${available})`);
-      return;
-    }
-    setApplying(true);
-    setEventError(null);
-    try {
-      await applyEvent(characterId, { SkillImproved: { skill_name: skillName, from, to, karma_cost: karmaCost } });
-    } catch (err) {
-      setEventError(fmtErr(err));
-    } finally {
-      setApplying(false);
-    }
-  };
-
-  const handleAttrImprove = async (attr: string, from: number) => {
-    const to = from + 1;
-    const karmaCost = to * 5;
-    const available = saved.total_karma_earned - saved.total_karma_spent;
-    if (available < karmaCost) {
-      setEventError(`Not enough karma (need ${karmaCost}, have ${available})`);
-      return;
-    }
-    setApplying(true);
-    setEventError(null);
-    try {
-      await applyEvent(characterId, { AttributeImproved: { attribute: attr, from, to, karma_cost: karmaCost } });
-    } catch (err) {
-      setEventError(fmtErr(err));
-    } finally {
-      setApplying(false);
-    }
-  };
-
   const handleRoll = (pool: number, label: string) => {
     const result = rollPool(pool, label);
     setRollResults((prev) => [result, ...prev.slice(0, 9)]);
@@ -343,8 +305,7 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
           setApplying={setApplying}
           showImprove={showImprove}
           setShowImprove={setShowImprove}
-          handleAttrImprove={handleAttrImprove}
-          handleSkillImprove={handleSkillImprove}
+          apply={applyWithReload}
           handleContactImprove={handleContactImprove}
           submerge={submerge}
         />

@@ -17,6 +17,7 @@ use super::expr::{self, Variables};
 use crate::model::edition::Edition;
 
 mod magic;
+pub mod skills;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -120,6 +121,46 @@ pub enum EffectKind {
     LimbSynergy,
     /// A choice the player made, such as the subject of an allergy.
     Choice,
+    /// Added to the karma for a new level of any active or knowledge skill, or of a category's.
+    /// `min` and `max` are the levels it is for.
+    ActiveKarma,
+    KnowledgeKarma,
+    CategoryKarma,
+    KnowledgeKarmaMinimum,
+    /// Percent of the usual price for skills of a category, their specializations, and groups.
+    CategoryKarmaPercent,
+    CategoryPointPercent,
+    SpecializationKarmaPercent,
+    GroupKarmaPercent,
+    /// Added to the karma for a new level of an attribute.
+    AttributeKarma,
+    /// Added to the free knowledge points.
+    KnowledgePoints,
+    /// Native languages on top of the first.
+    NativeLanguages,
+    /// The first level of a category costs nothing.
+    FreeFirstLevel,
+    /// Groups with skills of this category can't be bought.
+    NoGroups,
+    /// Specializations of this skill don't help.
+    NoSpecializations,
+    /// Skills rolled with one attribute use another, `detail`, instead.
+    SwapAttribute,
+    /// A skill can be rolled with `detail` too; for one specialization only, if there is a
+    /// condition.
+    RollWith,
+    /// A specialization, `detail`, that can be learned for a skill.
+    SpecializationOption,
+    /// A better specialization, `detail`, of a skill.
+    Expertise,
+    /// Knowledge from software; `detail` is its category, if known.
+    Knowsoft,
+    /// A knowledge skill's rating is at least this.
+    KnowledgeHardwire,
+    /// Magic or Resonance skills that can be learned: a talent's, a group's, or one by name.
+    UnlockSkills,
+    /// A martial art that comes free.
+    MartialArt,
     /// Dice for spells of a category.
     SpellCategory,
     /// Dice for one spell, by its name or id.
@@ -182,6 +223,9 @@ pub struct Effect {
     /// The quality, item or other thing that gives it.
     #[serde(default)]
     pub source: String,
+    /// What some kinds need besides `name`.
+    #[serde(default)]
+    pub detail: String,
 }
 
 impl Effect {
@@ -198,7 +242,13 @@ impl Effect {
             exclude: String::new(),
             condition: String::new(),
             source: String::new(),
+            detail: String::new(),
         }
+    }
+
+    fn with(mut self, detail: impl Into<String>) -> Self {
+        self.detail = detail.into();
+        self
     }
 }
 
@@ -291,7 +341,7 @@ pub fn support(tag: &str, edition: Edition) -> Support {
     if let Some((_, support)) = scalar_kind(tag, edition) {
         return support;
     }
-    if let Some(support) = magic::support(tag, edition) {
+    if let Some(support) = skills::support(tag, edition).or_else(|| magic::support(tag, edition)) {
         return support;
     }
     match tag {
@@ -509,7 +559,11 @@ impl<V: Variables + ?Sized> Compiler<'_, V> {
             }
             "selectskill" => {
                 if let Some(choice) = self.choice(tag) {
-                    self.skill(tag, node, K::Skill, "val", Some(choice));
+                    self.skill(tag, node, K::Skill, "val", Some(choice.clone()));
+                    if node.get("disablespecializationeffects").is_some() {
+                        let e = Effect::new(K::NoSpecializations, choice, 0.0);
+                        self.out.effects.push(e);
+                    }
                 }
             }
             "selectskillgroup" if self.ctx.edition == Edition::SR4 => {
@@ -523,6 +577,7 @@ impl<V: Variables + ?Sized> Compiler<'_, V> {
                     .effects
                     .push(Effect::new(K::PhysicalSkills, "", bonus));
             }
+            _ if skills::support(tag, self.ctx.edition).is_some() => self.learning(tag, node),
             _ if self.ctx.edition == Edition::SR4 => self.unsupported(tag),
             "weaponcategorydice" => self.weapons(tag, node, K::WeaponDice, "bonus"),
             "weaponskillaccuracy" => self.weapons(tag, node, K::SkillAccuracy, "value"),
@@ -556,12 +611,12 @@ impl<V: Variables + ?Sized> Compiler<'_, V> {
             "skillgroupdisable" => self.named(K::SkillGroupDisabled, node),
             "blockskillcategorydefaulting" => self.named(K::NoDefaulting, node),
             "allowskilldefaulting" => self.named(K::AllowDefaulting, node),
-            "hardwires" if attr(node, "knowledgeskill").is_some() => {
-                self.problem(format!("{tag}: knowledge skills aren't supported yet"));
-            }
             "hardwires" | "activesoft" => {
                 if let Some(choice) = self.choice(tag) {
                     let kind = match tag {
+                        "hardwires" if attr(node, "knowledgeskill").is_some() => {
+                            K::KnowledgeHardwire
+                        }
                         "hardwires" => K::Hardwire,
                         _ => K::Activesoft,
                     };

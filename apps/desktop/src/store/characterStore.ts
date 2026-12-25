@@ -24,6 +24,7 @@ import type {
   Contact,
   CharacterSummary,
   Edition,
+  Learning,
   Magic,
 } from "./types";
 import type {
@@ -46,6 +47,9 @@ interface CharacterState {
   budget: Budget[];
   /** Rating of the skills that come free with an SR5 magic priority. */
   freeSkillRating: number;
+  /** What can be learned, and how far. */
+  learning: Learning | null;
+  nativeLanguages: number;
   /** Price of each item, parts included, by its id. */
   itemCosts: Record<string, number>;
   /** Bonuses of the draft that aren't applied yet. */
@@ -227,6 +231,8 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
   budget: [],
   essence: 600,
   freeSkillRating: 0,
+  learning: null,
+  nativeLanguages: 1,
   itemCosts: {},
   unapplied: [],
   magic: null,
@@ -295,6 +301,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
       draft,
       racialLimits: limits,
       validationErrors: [],
+      learning: null,
       essence: 600,
       savedCharacter: null,
     });
@@ -733,6 +740,8 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
         item_costs: Record<string, number>;
         unapplied: string[];
         qualities: Quality[];
+        learning: Learning;
+        native_languages: number;
         adept_powers: DraftAdeptPower[];
         spells: DraftSpell[];
         items: OwnedItem[];
@@ -742,7 +751,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
       });
       // A newer draft has its own check on the way.
       if (get().draft !== draft) return;
-      set({ validationErrors: review.errors, budget: review.budget, essence: review.essence, freeSkillRating: review.free_skill_rating, itemCosts: review.item_costs, unapplied: review.unapplied, magic: review.magic });
+      set({ validationErrors: review.errors, budget: review.budget, essence: review.essence, freeSkillRating: review.free_skill_rating, learning: review.learning, nativeLanguages: review.native_languages, itemCosts: review.item_costs, unapplied: review.unapplied, magic: review.magic });
       // Those that come with its metatype and belongings may have changed.
       const { qualities, adept_powers, spells, items } = review;
       const settled = { qualities, adept_powers, spells, items };

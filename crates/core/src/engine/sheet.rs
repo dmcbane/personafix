@@ -51,7 +51,7 @@ fn push<'a>(
                 bonus,
                 rating: f64::from(rating.max(1)),
                 choice,
-                software: data["category"] == "Skillsofts" && bonus.get("selectskill").is_some(),
+                software: data["category"] == "Skillsofts",
                 power: None,
                 armor: false,
             });
@@ -317,6 +317,12 @@ pub fn compute(base: &CharacterBase, limits: Option<&RacialLimits>) -> Sheet {
                 if s.software && e.kind == EffectKind::Skill {
                     (e.kind, e.value) = (EffectKind::Activesoft, s.rating);
                 }
+                if s.software && edition == Edition::SR4 && e.kind == EffectKind::Choice {
+                    (e.kind, e.value) = (EffectKind::Knowsoft, s.rating);
+                    if s.label.starts_with("Linguasoft") {
+                        e.detail = "Language".to_string();
+                    }
+                }
                 let attribute = matches!(
                     e.kind,
                     EffectKind::Attribute | EffectKind::ReplaceAttributeLimits
@@ -327,6 +333,7 @@ pub fn compute(base: &CharacterBase, limits: Option<&RacialLimits>) -> Sheet {
             }
             effects.extend(compiled.effects);
         }
+        effects.extend(super::effects::skills::by_name(&base.qualities));
         let full = limbs_with(base, "Agility").len() as u32;
         effects.extend(limbs::seeker_effects(&effects, full));
         let value = |code: &str| values.iter().find(|(c, _)| *c == code).map_or(0, |v| v.1);

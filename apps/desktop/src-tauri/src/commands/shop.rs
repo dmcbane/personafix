@@ -1,4 +1,5 @@
 use personafix_core::model::{character::CharacterDraft, edition::Edition};
+use personafix_data::martial_arts::{self, MartialArts};
 use personafix_data::shop::{self, Listing, Offer, Order, Trait};
 use personafix_data::vehicles::{self, MountOption};
 use tauri::State;
@@ -64,16 +65,30 @@ pub async fn offer_item(
         .map_err(AppError::from)
 }
 
+/// Every martial art with what it teaches, and SR4's maneuvers.
+#[tauri::command]
+pub async fn list_martial_arts(
+    edition: Edition,
+    state: State<'_, AppState>,
+) -> Result<MartialArts, AppError> {
+    let pool = get_game_pool(&state).await?;
+    martial_arts::list(&pool, edition)
+        .await
+        .map_err(AppError::from)
+}
+
 /// A quality or power's game data, which its bonuses are read from.
 #[tauri::command]
 pub async fn describe_trait(
     edition: Edition,
     kind: String,
     name: String,
+    source: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<Trait, AppError> {
     let pool = get_game_pool(&state).await?;
-    shop::describe(&pool, edition, &kind, &name)
+    let source = source.unwrap_or_default();
+    shop::describe_from(&pool, edition, &kind, &name, &source)
         .await
         .map_err(AppError::from)
 }

@@ -1,6 +1,8 @@
 use std::collections::HashMap;
 
-use crate::engine::{arms::Arms, magic::Magic, pools::Pools, vehicles::VehicleSheet};
+use crate::engine::{
+    arms::Arms, learning::Learning, magic::Magic, pools::Pools, vehicles::VehicleSheet,
+};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -287,6 +289,9 @@ pub struct ComputedCharacter {
     /// Its vehicles and drones with their mods. Filled in after `pools`.
     #[serde(default)]
     pub vehicles: Vec<VehicleSheet>,
+    /// What karma can raise. Filled in after `pools`.
+    #[serde(default)]
+    pub learning: Learning,
     /// All resolved improvements (from qualities, augmentations, gear, etc.).
     pub active_improvements: Vec<Improvement>,
     /// Final computed attributes after all improvements.

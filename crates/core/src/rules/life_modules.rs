@@ -264,9 +264,7 @@ fn skills(draft: &mut CharacterDraft, totals: &Totals, lost: &mut Vec<String>) {
             draft.skill_groups.push(SkillGroup {
                 name: name.clone(),
                 skills: members.clone(),
-                rating: 0,
-                karma: 0,
-                free: 0,
+                ..Default::default()
             });
         }
     }

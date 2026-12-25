@@ -2,8 +2,11 @@
 //!
 //! Behaviour is specified in `docs/parity/creation-sr4.md`.
 
-use super::{sr4::SR4Rules, traits::CharacterRules};
-use crate::engine::magic;
+use super::{martial_arts, sr4::SR4Rules, traits::CharacterRules};
+use crate::engine::{
+    effects::{Effect, EffectKind},
+    learning, magic,
+};
 use crate::model::{
     attributes::RacialLimits, build::BuildMethod, character::CharacterDraft,
     qualities::QualityType, skills::KnowledgeSkill,
@@ -42,10 +45,6 @@ pub fn method(draft: &CharacterDraft) -> Method {
 /// `from + (from + 1) + … + to`
 fn sum(from: i32, to: i32) -> i32 {
     (from..=to).sum()
-}
-
-fn has_quality(draft: &CharacterDraft, name: &str) -> bool {
-    draft.qualities.iter().any(|q| q.name == name)
 }
 
 /// Raising an attribute from `min` to `value`. Reaching the maximum costs extra build points.
@@ -108,29 +107,22 @@ fn skill_rating(rating: i32, karma: bool) -> i32 {
     }
 }
 
+/// What qualities make of a category's price, in percent.
+fn price(category: &str, effects: &[Effect]) -> i32 {
+    learning::percent(EffectKind::CategoryKarmaPercent, category, effects, false)
+}
+
 /// Active skills, specializations and skill groups.
 pub fn cost_skills(draft: &CharacterDraft) -> i32 {
     let karma = method(draft).karma;
-    let doubled: Vec<&str> = [
-        ("Uneducated", "Technical Active"),
-        ("Uncouth", "Social Active"),
-        ("Infirm", "Physical Active"),
-    ]
-    .into_iter()
-    .filter(|(quality, _)| has_quality(draft, quality))
-    .map(|(_, category)| category)
-    .collect();
+    let effects = learning::effects_of(draft);
     let active: i32 = draft
         .skills
         .iter()
         .map(|s| {
-            let factor = if doubled.contains(&s.category.as_str()) {
-                2
-            } else {
-                1
-            };
+            let factor = price(&s.category, &effects);
             let specializations = if s.exotic { 0 } else { s.specializations.len() };
-            factor * skill_rating(s.rating.into(), karma) + 2 * specializations as i32
+            factor * skill_rating(s.rating.into(), karma) / 100 + 2 * specializations as i32
         })
         .sum();
     let groups: i32 = draft
@@ -158,7 +150,7 @@ pub fn knowledge_pool(draft: &CharacterDraft) -> i32 {
 pub fn knowledge_needed(draft: &CharacterDraft) -> i32 {
     let karma = method(draft).karma;
     let linguist = draft.adept_powers.iter().any(|p| p.name == "Linguistics");
-    let uneducated = has_quality(draft, "Uneducated");
+    let effects = learning::effects_of(draft);
     let one = |k: &KnowledgeSkill| {
         let r = i32::from(k.rating);
         let specializations = k.specializations.len() as i32;
@@ -167,8 +159,7 @@ pub fn knowledge_needed(draft: &CharacterDraft) -> i32 {
             let rating = if r == 0 { 0 } else { 2 + sum(2, r) };
             return rating + 2 * specializations - if free_first { 2 } else { 0 };
         }
-        let schooling = matches!(k.category.as_str(), "Academic" | "Professional");
-        let rating = if uneducated && schooling { 2 * r } else { r };
+        let rating = r * price(&k.category, &effects) / 100;
         rating + specializations - i32::from(free_first)
     };
     draft
@@ -298,6 +289,11 @@ pub fn costs(
         ("skills", "Skills", cost_skills(draft)),
         ("knowledge", "Knowledge", cost_knowledge(draft)),
         ("qualities", "Qual", cost_qualities(draft)),
+        (
+            "martial_arts",
+            "Martial arts",
+            martial_arts::cost(&draft.items, &[], draft.edition, method(draft).karma),
+        ),
         (
             "contacts",
             "Contacts",

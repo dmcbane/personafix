@@ -1,4 +1,4 @@
-import type { ComputedCharacter, Pools, Quality, Situational } from "./types";
+import type { ComputedCharacter, OwnedItem, Pools, Quality, Situational } from "./types";
 
 export function metatypeLabel(metatype: string, metavariant?: string | null): string {
   return metavariant ? `${metatype} (${metavariant})` : metatype;
@@ -26,6 +26,21 @@ export function situationalText(list: Situational[]): string {
 export function woundModifier({ wound_step, wound_offset }: Pools, physical: number, stun: number): number {
   const lost = (filled: number) => Math.floor(Math.max(0, filled - wound_offset) / wound_step);
   return -(lost(physical) + lost(stun)) || 0;
+}
+
+/** Martial arts for the sheet: each art and SR4's maneuvers, with what each one teaches. */
+export function martialArts(items: OwnedItem[]): { id: string; name: string; teaches: string }[] {
+  const mine = items.filter((i) => i.kind.startsWith("martialarts/"));
+  return mine.map((i) => ({
+    id: i.id,
+    name: i.kind === "martialarts/maneuvers" ? `Maneuver: ${i.name}` : [i.name, i.rating || ""].join(" ").trim(),
+    teaches: i.children.map((c) => c.name).join(", "),
+  }));
+}
+
+/** Knowledge that only software gives, which isn't among the learned skills. */
+export function softwareKnowledge({ base, pools }: ComputedCharacter) {
+  return pools.skills.filter((s) => s.knowledge && !base.knowledge_skills.some((k) => k.name === s.name));
 }
 
 /** Adept powers at the level and price they have now, without those nothing gives any more. */

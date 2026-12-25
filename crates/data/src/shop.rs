@@ -360,7 +360,25 @@ pub async fn describe(
     kind: &str,
     name: &str,
 ) -> DataResult<Trait> {
-    let (_, data) = entry(pool, edition, kind, name).await?;
+    describe_from(pool, edition, kind, name, "").await
+}
+
+/// The same from one book, where two have one of that name.
+pub async fn describe_from(
+    pool: &SqlitePool,
+    edition: Edition,
+    kind: &str,
+    name: &str,
+    source: &str,
+) -> DataResult<Trait> {
+    let mut data = entry(pool, edition, kind, name).await?.1;
+    if !source.is_empty() && text(&data, "source") != source {
+        let all = catalogue(pool, edition, kind).await?.into_iter();
+        let mut named = all.filter(|(l, _)| l.name == name && l.source == source);
+        if let Some((_, own)) = named.next() {
+            data = own;
+        }
+    }
     Ok(Trait {
         pick: options(pool, edition, &data).await?,
         data,

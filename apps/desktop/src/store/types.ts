@@ -121,8 +121,16 @@ export type LedgerEvent =
         from: number;
         to: number;
         karma_cost: number;
+        /** What an exotic skill covers. */
+        subject: string;
+        linked_attribute: string;
       };
     }
+  | { SkillLearned: { skill: Skill; karma_cost: number } }
+  | { SkillGroupImproved: { group_name: string; members: string[]; from: number; to: number; karma_cost: number } }
+  | { KnowledgeSkillLearned: { skill: KnowledgeSkill; karma_cost: number } }
+  | { KnowledgeSkillImproved: { skill_name: string; from: number; to: number; karma_cost: number } }
+  | { SpecializationLearned: { skill_name: string; knowledge: boolean; specialization: string; karma_cost: number } }
   | {
       AttributeImproved: {
         attribute: string;
@@ -481,6 +489,53 @@ export interface VehicleSheet {
   problems: string[];
 }
 
+/** Something karma can raise by one level. */
+export interface Raise {
+  /** Empty for a knowledge skill still to be named. */
+  name: string;
+  /** What an exotic skill covers; empty for a new one. */
+  subject: string;
+  category: string;
+  attribute: string;
+  exotic: boolean;
+  members: string[];
+  from: number;
+  most: number;
+  karma: number;
+  /** Why it can't be raised; empty if it can. */
+  blocked: string;
+  /** Price of a specialization; null if it can't have another. */
+  specialization: number | null;
+  suggestions: string[];
+}
+
+export interface Learning {
+  attributes: Raise[];
+  /** Active skills, learned or not. */
+  skills: Raise[];
+  groups: Raise[];
+  knowledge: Raise[];
+  /** By category. */
+  new_knowledge: Raise[];
+  martial_arts: MartialArtPrices;
+}
+
+export interface MartialArtPrices {
+  /** Each rating of an SR4 art; an SR5 art without a price of its own. */
+  art: number;
+  /** Each SR5 technique after an art's first. */
+  technique: number;
+  maneuver: number;
+  /** Arts that a quality gives. */
+  free: string[];
+}
+
+export interface MartialArts {
+  /** Options are an art's techniques, or advantages in SR4. */
+  arts: { item: OwnedItem; options: OwnedItem[] }[];
+  maneuvers: OwnedItem[];
+}
+
 export interface ComputedCharacter {
   belongings: Belongings;
   validation_errors: ValidationError[];
@@ -490,6 +545,7 @@ export interface ComputedCharacter {
   magic: Magic;
   arms: Arms;
   vehicles: VehicleSheet[];
+  learning: Learning;
   /** SR4 only. */
   impact_armor: number | null;
   base: {

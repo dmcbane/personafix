@@ -5,7 +5,16 @@ export function formatEvent(evt: LedgerEvent): { label: string; detail: string; 
   if ("KarmaSpent" in evt) return { label: `-${evt.KarmaSpent.amount} Karma`, detail: evt.KarmaSpent.description, color: "text-cyber-red" };
   if ("NuyenReceived" in evt) return { label: `+¥${evt.NuyenReceived.amount.toLocaleString()}`, detail: evt.NuyenReceived.reason, color: "text-cyber-green" };
   if ("NuyenSpent" in evt) return { label: `-¥${evt.NuyenSpent.amount.toLocaleString()}`, detail: evt.NuyenSpent.description, color: "text-cyber-red" };
-  if ("SkillImproved" in evt) return { label: `Skill: ${evt.SkillImproved.skill_name}`, detail: `${evt.SkillImproved.from} → ${evt.SkillImproved.to} (${evt.SkillImproved.karma_cost}k)`, color: "text-cyber-blue" };
+  if ("SkillImproved" in evt) return { label: `Skill: ${named(evt.SkillImproved.skill_name, evt.SkillImproved.subject)}`, detail: `${evt.SkillImproved.from} → ${evt.SkillImproved.to} (${evt.SkillImproved.karma_cost}k)`, color: "text-cyber-blue" };
+  if ("SkillLearned" in evt) {
+    const { skill, karma_cost } = evt.SkillLearned;
+    const subject = skill.exotic ? skill.specializations[0]?.name : "";
+    return { label: `+ Skill: ${named(skill.name, subject)}`, detail: `${skill.rating} (${karma_cost}k)`, color: "text-cyber-green" };
+  }
+  if ("SkillGroupImproved" in evt) return { label: `Skill group: ${evt.SkillGroupImproved.group_name}`, detail: `${evt.SkillGroupImproved.from} → ${evt.SkillGroupImproved.to} (${evt.SkillGroupImproved.karma_cost}k)`, color: "text-cyber-blue" };
+  if ("KnowledgeSkillLearned" in evt) return { label: `+ Knowledge: ${evt.KnowledgeSkillLearned.skill.name}`, detail: `${evt.KnowledgeSkillLearned.skill.rating} (${evt.KnowledgeSkillLearned.karma_cost}k)`, color: "text-cyber-green" };
+  if ("KnowledgeSkillImproved" in evt) return { label: `Knowledge: ${evt.KnowledgeSkillImproved.skill_name}`, detail: `${evt.KnowledgeSkillImproved.from} → ${evt.KnowledgeSkillImproved.to} (${evt.KnowledgeSkillImproved.karma_cost}k)`, color: "text-cyber-blue" };
+  if ("SpecializationLearned" in evt) return { label: `Specialization: ${evt.SpecializationLearned.specialization}`, detail: `${evt.SpecializationLearned.skill_name} (${evt.SpecializationLearned.karma_cost}k)`, color: "text-cyber-green" };
   if ("AttributeImproved" in evt) return { label: `Attr: ${evt.AttributeImproved.attribute}`, detail: `${evt.AttributeImproved.from} → ${evt.AttributeImproved.to} (${evt.AttributeImproved.karma_cost}k)`, color: "text-cyber-blue" };
   if ("ContactChanged" in evt) return { label: `Contact updated`, detail: `C${evt.ContactChanged.new_connection}/L${evt.ContactChanged.new_loyalty}`, color: "text-cyber-blue" };
   if ("ContactAdded" in evt) return { label: `Contact: ${evt.ContactAdded.name}`, detail: `C${evt.ContactAdded.connection}/L${evt.ContactAdded.loyalty}`, color: "text-cyber-green" };
@@ -23,6 +32,8 @@ export function formatEvent(evt: LedgerEvent): { label: string; detail: string; 
   if ("QualityRemoved" in evt) return { label: `− ${evt.QualityRemoved.quality_name}`, detail: `${evt.QualityRemoved.karma_cost}k`, color: "text-cyber-red" };
   return { label: "Event", detail: JSON.stringify(evt), color: "text-cyber-text-dim" };
 }
+
+const named = (name: string, subject?: string) => (subject ? `${name} (${subject})` : name);
 
 function describeChange(change: object): string {
   const parts = Object.entries(change).filter(([, v]) => v !== null && v !== undefined);

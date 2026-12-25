@@ -64,7 +64,8 @@ fn skill_fits(node: &Value, skill: &SkillFacts) -> bool {
             .map(str::to_string),
     );
     let within = |list: Vec<String>, value: &String| list.is_empty() || list.contains(value);
-    !skill.exotic
+    !skill.knowledge
+        && !skill.exotic
         && within(categories, &skill.category)
         && within(listed(node, "@skillgroup"), &skill.group)
         && within(listed(node, "@limittoskill"), &skill.name)
@@ -131,7 +132,8 @@ async fn knowledge(pool: &SqlitePool, edition: Edition, node: &Value) -> DataRes
     .fetch_all(pool)
     .await?;
     let categories = listed(node, "@skillcategory");
-    let fits = |c: &String| categories.is_empty() || categories.contains(c);
+    let not = listed(node, "@excludecategory");
+    let fits = |c: &String| (categories.is_empty() || categories.contains(c)) && !not.contains(c);
     let mut options = listed(node, "@limittoskill");
     if options.is_empty() {
         let rows = rows.into_iter().filter(|(_, category)| fits(category));
@@ -215,10 +217,10 @@ pub async fn options(
     }
     let skill = ["selectskill", "hardwires", "activesoft"];
     if let Some(node) = skill.iter().find_map(|tag| asked(tag)) {
-        if node["@knowledgeskills"]
-            .as_str()
-            .is_some_and(|v| v != "False")
-        {
+        // SR4 writes "knowledgeskill" and SR5 can say "False".
+        let known = ["@knowledgeskills", "@knowledgeskill"].iter();
+        let mut known = known.filter_map(|k| node.get(k));
+        if known.any(|v| v.as_str() != Some("False")) {
             return knowledge(pool, edition, node).await.map(Some);
         }
         let all = skills::facts(pool, edition).await?.into_iter();
@@ -228,7 +230,33 @@ pub async fn options(
             open: false,
         }));
     }
-    if let Some(node) = asked("selectskillgroup") {
+    if let Some(node) = asked("skillsoft") {
+        return knowledge(pool, edition, node).await.map(Some);
+    }
+    if asked("swapskillattribute").is_some() {
+        let options = ["BOD", "AGI", "REA", "STR"].map(str::to_string).to_vec();
+        return Ok(Some(Pick {
+            options,
+            open: false,
+        }));
+    }
+    // Several entries unlock them all; one with commas is a pick.
+    let unlocks = asked("unlockskills").and_then(Value::as_str);
+    if let Some(list) = unlocks.filter(|list| list.contains(',')) {
+        return Ok(Some(Pick {
+            options: list.split(',').map(|o| o.trim().to_string()).collect(),
+            open: false,
+        }));
+    }
+    if let Some(node) = asked("selectexpertise") {
+        let mut all = skills::facts(pool, edition).await?.into_iter();
+        let skill = all.find(|s| Some(s.name.as_str()) == node["@limittoskill"].as_str());
+        return Ok(Some(Pick {
+            options: skill.map(|s| s.specializations).unwrap_or_default(),
+            open: true,
+        }));
+    }
+    if let Some(node) = asked("selectskillgroup").or(asked("skillgroupdisablechoice")) {
         let all = skills::facts(pool, edition).await?.into_iter();
         let fitting = all.filter(|s| !s.group.is_empty() && skill_fits(node, s));
         let mut options: Vec<String> = fitting.map(|s| s.group).collect();

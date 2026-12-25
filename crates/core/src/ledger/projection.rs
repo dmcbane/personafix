@@ -13,12 +13,11 @@ use crate::model::{
     items::OwnedItem,
     magic::MagicTradition,
     qualities::{self, GRANTED, Quality, QualityType},
-    skills::{Skill, SkillGroup},
     validation::{ValidationError, ValidationSeverity},
 };
 use crate::rules::traits::CharacterRules;
 
-use super::events::LedgerEvent;
+use super::{events::LedgerEvent, skills};
 
 /// Project a character's current state by replaying all ledger events against
 /// the creation base, then computing derived stats via the rules engine.
@@ -72,9 +71,60 @@ pub fn project(
                 to,
                 karma_cost,
                 linked_attribute,
+                subject,
                 ..
             } => {
-                raise_skill(&mut working, skill_name, *to, linked_attribute.as_deref());
+                let attribute = linked_attribute.as_deref().unwrap_or_default();
+                skills::raise(&mut working, skill_name, subject, *to, attribute);
+                karma_spent += karma_cost;
+            }
+
+            LedgerEvent::SkillLearned { skill, karma_cost } => {
+                skills::learn(&mut working, skill);
+                karma_spent += karma_cost;
+            }
+
+            LedgerEvent::SkillGroupImproved {
+                group_name,
+                members,
+                to,
+                karma_cost,
+                ..
+            } => {
+                skills::raise_group(&mut working, group_name, members, *to);
+                karma_spent += karma_cost;
+            }
+
+            LedgerEvent::KnowledgeSkillLearned { skill, karma_cost } => {
+                working.knowledge_skills.push(skill.as_ref().clone());
+                karma_spent += karma_cost;
+            }
+
+            LedgerEvent::KnowledgeSkillImproved {
+                skill_name,
+                to,
+                karma_cost,
+                ..
+            } => {
+                let mut known = working.knowledge_skills.iter_mut();
+                match known.find(|k| k.name == *skill_name) {
+                    Some(skill) => skill.rating = *to,
+                    None => problems.push(format!("{skill_name} was raised, but isn't known")),
+                }
+                karma_spent += karma_cost;
+            }
+
+            LedgerEvent::SpecializationLearned {
+                skill_name,
+                knowledge,
+                specialization,
+                karma_cost,
+            } => {
+                if !skills::specialize(&mut working, skill_name, *knowledge, specialization) {
+                    problems.push(format!(
+                        "{skill_name} was specialized in {specialization}, but isn't known"
+                    ));
+                }
                 karma_spent += karma_cost;
             }
 
@@ -365,30 +415,6 @@ fn keep_essence_loss(base: &mut CharacterBase, before: i32, rules: &dyn Characte
     base.essence_hole = (essence_left(base, rules) - before).max(0);
 }
 
-/// Sets a skill's rating. One known only through a group leaves the group's rating behind; one the
-/// character didn't have is learned.
-fn raise_skill(base: &mut CharacterBase, name: &str, to: u8, linked_attribute: Option<&str>) {
-    if let Some(skill) = base.skills.iter_mut().find(|s| s.name == name) {
-        skill.rating = to;
-        return;
-    }
-    let grouped = |g: &&SkillGroup| g.skills.iter().any(|s| s == name);
-    let group = base.skill_groups.iter().find(grouped);
-    base.skills.push(Skill {
-        id: name.to_string(),
-        name: name.to_string(),
-        linked_attribute: linked_attribute.unwrap_or_default().to_string(),
-        group: group.map(|g| g.name.clone()),
-        rating: to,
-        specializations: vec![],
-        category: String::new(),
-        exotic: false,
-        karma: 0,
-        free: 0,
-        free_karma: 0,
-    });
-}
-
 /// False if there is no such attribute.
 fn apply_attribute_change(base: &mut CharacterBase, attribute: &str, new_value: u8) -> bool {
     match attribute.to_lowercase().as_str() {
@@ -438,6 +464,7 @@ mod tests {
     use crate::model::{
         attributes::{Attributes, Metatype},
         edition::Edition,
+        skills::Skill,
     };
     use crate::rules::sr4::SR4Rules;
 
@@ -586,6 +613,7 @@ mod tests {
             to: 5,
             karma_cost: 10,
             linked_attribute: None,
+            subject: String::new(),
         }];
         let computed = project(&base, &events, &SR4Rules);
         // The working base's Pistols skill should now be 5
@@ -702,6 +730,7 @@ mod tests {
                 to: 4,
                 karma_cost: 8,
                 linked_attribute: None,
+                subject: String::new(),
             },
             // Run 2: wetwork
             LedgerEvent::RunCompleted {
@@ -861,6 +890,7 @@ mod tests {
             to: 1,
             karma_cost: 4,
             linked_attribute: Some("BOD".to_string()),
+            subject: String::new(),
         };
         let raised = |attribute: &str| LedgerEvent::AttributeImproved {
             attribute: attribute.to_string(),

@@ -31,6 +31,7 @@ pub fn configure<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builde
             commands::shop::list_parts,
             commands::shop::mount_options,
             commands::shop::describe_trait,
+            commands::shop::list_martial_arts,
             commands::character::save_new_character,
             commands::game_data::load_game_data,
             commands::game_data::get_skills,

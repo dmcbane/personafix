@@ -323,7 +323,7 @@ Ground rules for every item and every agent brief:
 ## PC — Feature areas (template slice first, then parallel agents)
 - id: PC-1  status: done   deps: [PA-5, PA-8, PA-9]  desc: TEMPLATE — qualities end to end. **0.63.x**: granted and racial ones (checked against the saves), repeats, pick lists, changes in play.
 - id: PC-2  status: done   deps: [PC-1]  desc: Creation methods for each edition. See PA-7; SR6 is PC-15.
-- id: PC-3  status: todo   deps: [PC-1]  desc: Skills, groups, knowledge skills, specialisations, martial arts.
+- id: PC-3  status: done   deps: [PC-1]  desc: Skills, groups, knowledge skills, specialisations, martial arts. **0.68.0.** Left: `reflexrecorderoptimization`, SR5 critter `uneducated`, a warning before an SR4 group breaks.
 - id: PC-4  status: todo   deps: [PC-1]  desc: Gear with nesting, commlinks/cyberdecks, programs, drugs.
 - id: PC-5  status: done   deps: [PC-1]  desc: Weapons with accessories, ammo, recoil and range. **0.66.0.** Left: `pairbonus`, special modification limit, vehicle weapons (`weapon_numbers` in `engine/vehicles.rs`).
 - id: PC-6  status: done   deps: [PC-1]  desc: Armor and armor mods.

@@ -13,7 +13,7 @@ use sqlx::SqlitePool;
 use crate::error::{ImportError, ImportResult};
 
 /// List element, item element and catalogue kind.
-const LISTS: [(&str, &str, &str); 24] = [
+const LISTS: [(&str, &str, &str); 25] = [
     ("cyberwares", "cyberware", "cyberware/cyberwares"),
     ("children", "cyberware", "cyberware/cyberwares"),
     ("children", "gear", "gear/gears"),
@@ -48,6 +48,11 @@ const LISTS: [(&str, &str, &str); 24] = [
         "martialartadvantages",
         "martialartadvantage",
         "martialarts/techniques",
+    ),
+    (
+        "martialartmaneuvers",
+        "martialartmaneuver",
+        "martialarts/maneuvers",
     ),
     ("metamagics", "metamagic", "metamagic/metamagics"),
     ("arts", "art", "metamagic/arts"),
@@ -325,11 +330,14 @@ pub(crate) async fn fill_bonus(
         return Ok(());
     };
     let found: Option<String> = sqlx::query_scalar(
-        "SELECT data_json FROM catalog WHERE edition = ? AND kind = ? AND name = ?",
+        "SELECT data_json FROM catalog WHERE edition = ? AND kind = ? AND name = ? \
+         ORDER BY source = ? DESC, rowid",
     )
     .bind(edition.to_string())
     .bind(kind)
     .bind(name)
+    // Two books can have one of the same name.
+    .bind(text(data, "source"))
     .fetch_optional(pool)
     .await?;
     if let Some(json) = found {

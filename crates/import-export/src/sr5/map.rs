@@ -18,6 +18,8 @@ use personafix_core::model::{
 use super::parse::{Chum5Character, Chum5Spec, number, parse_bool, parse_int};
 use crate::error::{ImportError, ImportResult};
 use crate::{items, magic};
+use personafix_core::model::items::OwnedItem;
+use personafix_data::{martial_arts, skills::fill_categories};
 
 pub async fn import_sr5(
     chum: &Chum5Character,
@@ -43,10 +45,11 @@ pub async fn import_sr5(
     let attributes = map_attributes(chum)?;
     let magic_tradition = detect_tradition(chum);
 
-    let skill_groups = map_skill_groups(chum, &game_skills)?;
+    let mut skill_groups = map_skill_groups(chum, &game_skills)?;
+    fill_categories(pool, Edition::SR5, &mut skill_groups).await?;
     let mut notes = vec![];
     let skills = map_skills(chum, &game_skills, &skill_groups, &mut notes)?;
-    let knowledge_skills = map_kno_skills(&chum.newskills.knoskills.items);
+    let mut knowledge_skills = map_kno_skills(&chum.newskills.knoskills.items);
     let mut qualities = map_qualities(chum, &game_qualities);
     for q in &mut qualities {
         let kind = "qualities/qualities";
@@ -55,6 +58,9 @@ pub async fn import_sr5(
     let grades = personafix_data::shop::grades(pool, Edition::SR5).await?;
     let mut items = items::read(&chum.raw, &grades, &mut notes);
     items.extend(items::custom(&chum.raw, &mut notes));
+    notes.extend(martial_arts::complete(pool, Edition::SR5, &mut items).await?);
+    // Files list what software gives beside what was learned, without a rating.
+    knowledge_skills.retain(|k| k.rating > 0 || !has_software(&items, &k.name));
     magic::number_grades(&mut items);
     for mentor in items.iter_mut().filter(|i| i.kind == MENTOR) {
         magic::finish_mentor(mentor, pool).await?;
@@ -369,6 +375,7 @@ fn map_skill_groups(
             rating: rating(total),
             karma: rating(karma),
             free: rating(free),
+            ..Default::default()
         });
     }
     Ok(groups)
@@ -417,6 +424,14 @@ fn map_skills(
                 slugify(name)
             } else {
                 s.suid.clone()
+            } + &if exotic {
+                // One for each weapon.
+                specializations
+                    .iter()
+                    .map(|s| format!(":{}", s.name))
+                    .collect()
+            } else {
+                String::new()
             },
             name: name.clone(),
             linked_attribute: meta
@@ -439,17 +454,23 @@ fn map_specs(specs: &[Chum5Spec], legacy: &str, with_karma: &str) -> Vec<Special
     let mut found: Vec<_> = specs
         .iter()
         .filter(|s| !s.name.is_empty())
-        .map(|s| (s.name.clone(), parse_bool(&s.free)))
+        .map(|s| {
+            (
+                s.name.clone(),
+                parse_bool(&s.free),
+                parse_bool(&s.expertise),
+            )
+        })
         .collect();
     if found.is_empty() && !legacy.is_empty() {
-        found.push((legacy.to_string(), false));
+        found.push((legacy.to_string(), false, false));
     }
     let karma = parse_bool(with_karma);
     found
         .into_iter()
-        .map(|(name, free)| Specialization {
+        .map(|(name, free, expertise)| Specialization {
             name,
-            bonus: 2,
+            bonus: if expertise { 3 } else { 2 },
             karma,
             free,
         })
@@ -463,22 +484,35 @@ fn map_kno_skills(items: &[super::parse::Chum5KnoSkill]) -> Vec<KnowledgeSkill> 
         .map(|k| {
             let karma = parse_int(&k.karma);
             let total = parse_int(&k.base) + karma;
+            let mut categories = [&k.category, &k.skillcategory].into_iter();
+            let category = categories.find(|c| !c.is_empty()).cloned();
+            let category = category.unwrap_or_else(|| "Knowledge".to_string());
             KnowledgeSkill {
                 name: k.name.clone(),
-                category: if k.category.is_empty() {
-                    "Knowledge".to_string()
-                } else {
-                    k.category.clone()
-                },
+                category: category.clone(),
                 rating: rating(total),
                 specializations: map_specs(&k.specs.items, "", &k.buywithkarma),
-                // Native languages are the ones without a rating.
-                native: k.category == "Language" && total == 0,
+                // Older files only leave out the rating.
+                native: match k.isnativelanguage.as_str() {
+                    "" => category == "Language" && total == 0,
+                    native => parse_bool(native),
+                },
                 karma: rating(karma),
                 ..Default::default()
             }
         })
         .collect()
+}
+
+/// Whether something it has carries this knowledge.
+fn has_software(items: &[OwnedItem], name: &str) -> bool {
+    items.iter().any(|i| {
+        let carries = i.choice == name
+            && ["skillsoft", "hardwires"]
+                .iter()
+                .any(|tag| i.data["bonus"].get(tag).is_some());
+        carries || has_software(&i.children, name)
+    })
 }
 
 // -- Purchases --
@@ -557,13 +591,6 @@ fn map_purchases(
         ),
     ] {
         other("Allowance", name, -chum.improved(kind, None)?);
-    }
-    for art in &chum.martialarts.items {
-        if !parse_bool(&art.isquality) {
-            let techniques = art.martialarttechniques.items.len() as i32;
-            let cost = number(&art.cost, 0)? as i32;
-            other("Martial art", &art.name, cost + 5 * (techniques - 1).max(0));
-        }
     }
     // Spirits are items; sprites aren't yet.
     for spirit in chum.spirits.items.iter().filter(|s| s.kind == "Sprite") {

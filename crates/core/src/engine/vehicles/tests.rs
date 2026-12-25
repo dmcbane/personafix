@@ -468,6 +468,7 @@ fn a_control_rig_helps_when_jumped_in() {
         group: String::new(),
         defaults: true,
         exotic: false,
+        ..Default::default()
     };
     let bonus = json!({"skillcategory": {"name": "Vehicle Active", "bonus": "Rating",
         "condition": "LimitCondition_JumpedIn"}});

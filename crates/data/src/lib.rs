@@ -5,6 +5,7 @@ pub mod choices;
 pub mod grants;
 pub mod life_modules;
 pub mod magic;
+pub mod martial_arts;
 pub mod metatypes;
 pub mod shop;
 pub mod skills;

@@ -17,8 +17,12 @@ use crate::model::{
     skills::{Skill, SkillGroup, Specialization},
 };
 
-use super::{sr5::SR5Rules, sr5_priority, traits::CharacterRules};
-use crate::engine::magic;
+use super::{martial_arts, sr5::SR5Rules, sr5_priority, traits::CharacterRules};
+use crate::engine::{
+    effects::{Effect, EffectKind, total},
+    learning::{self, Trait, exact_cost, round_up},
+    magic,
+};
 
 const SPECIALIZATION: i32 = 7;
 const SPELL: i32 = 5;
@@ -28,15 +32,9 @@ const POWER_POINT: i32 = 5;
 const FETTERING: i32 = 3;
 const NUYEN_PER_KARMA: i64 = 2_000;
 
-/// Cost of going from one level to another at 1 karma per point of each new level.
-fn steps(from: i32, to: i32) -> i32 {
-    let sum = |n: i32| n.max(0) * (n.max(0) + 1) / 2;
-    (sum(to) - sum(from)).max(0)
-}
-
-/// `value` percent, rounded to nearest.
+/// `value` percent, rounded up.
 fn percent(value: i32, percent: i32) -> i32 {
-    (value * percent + 50).div_euclid(100)
+    round_up(f64::from(value * percent) / 100.0)
 }
 
 /// How a rating was paid for, apart from what came free.
@@ -121,6 +119,7 @@ pub fn accounts(
         point_buy: is_point_buy(build),
         build,
         loss: i32::from(essence.special_loss()),
+        effects: learning::effects_of(draft),
     };
     let mut out = Accounts::default();
     out.karma.push(("metatype", "Metatype", metatype_karma));
@@ -134,7 +133,18 @@ pub fn accounts(
     calc.qualities_and_magic(&mut out);
     calc.contacts(&mut out);
     calc.nuyen(&mut out);
-    let other = draft.purchases.other.iter().map(|o| o.karma).sum();
+    let arts = martial_arts::cost(&draft.items, &calc.effects, draft.edition, true);
+    out.karma.push(("martial_arts", "Martial arts", arts));
+    // Older imported characters have what an art cost here as well.
+    let listed = |name: &str| {
+        draft
+            .items
+            .iter()
+            .any(|i| i.kind == martial_arts::ART && i.name == name)
+    };
+    let other = draft.purchases.other.iter();
+    let other = other.filter(|o| !(o.kind == "Martial art" && listed(&o.name)));
+    let other = other.map(|o| o.karma).sum();
     out.karma.push(("other", "Other", other));
     out
 }
@@ -146,6 +156,7 @@ struct Calculator<'a> {
     point_buy: bool,
     /// Magic or Resonance lost with Essence.
     loss: i32,
+    effects: Vec<Effect>,
 }
 
 impl Calculator<'_> {
@@ -218,7 +229,37 @@ impl Calculator<'_> {
         let bought = i32::from(value) - i32::from(min) - i32::from(free);
         let levels = self.split(bought, recorded(&self.draft.purchases.attribute_karma));
         let base = (i32::from(min) - loss).max(0) + i32::from(free) + levels.points;
-        (levels, 5 * steps(base, base + levels.karma))
+        let code = match name {
+            "body" => "BOD",
+            "agility" => "AGI",
+            "reaction" => "REA",
+            "strength" => "STR",
+            "willpower" => "WIL",
+            "logic" => "LOG",
+            "intuition" => "INT",
+            "charisma" => "CHA",
+            "edge" => "EDG",
+            "magic" => "MAG",
+            _ => "RES",
+        };
+        let cost = self.karma(Trait::Attribute(code), base, base + levels.karma);
+        (levels, round_up(cost).max(0))
+    }
+
+    /// Karma for these levels, before rounding.
+    fn karma(&self, what: Trait, from: i32, to: i32) -> f64 {
+        exact_cost(what, from, to, &self.effects, self.draft.edition, false)
+    }
+
+    /// What bonuses make of a category's price, in percent.
+    fn percent(&self, kind: EffectKind, category: &str) -> i32 {
+        learning::percent(kind, category, &self.effects, false)
+    }
+
+    /// Karma for this many specializations, before rounding.
+    fn specialization_karma(&self, category: &str, count: i32) -> f64 {
+        let percent = self.percent(EffectKind::SpecializationKarmaPercent, category);
+        f64::from(count * SPECIALIZATION * percent) / 100.0
     }
 
     fn group_of(&self, skill: &str) -> Option<&SkillGroup> {
@@ -226,11 +267,12 @@ impl Calculator<'_> {
         groups.find(|g| g.skills.iter().any(|s| s == skill))
     }
 
+    /// How many were bought with points and with karma.
     fn specializations(&self, all: &[Specialization]) -> Levels {
         let mut out = Levels::default();
         for spec in all.iter().filter(|s| !s.free) {
             if spec.karma || self.point_buy {
-                out.karma += SPECIALIZATION;
+                out.karma += 1;
             } else {
                 out.points += 1;
             }
@@ -241,10 +283,10 @@ impl Calculator<'_> {
     fn skills(&self, out: &mut Accounts) {
         let mut karma = 0;
         for skill in &self.draft.skills {
-            let cost = self.skill(skill);
-            let (points, price) = self.category_percent(&skill.category);
-            out.skill_points += percent(cost.points, points);
-            karma += percent(cost.karma, price);
+            let (points, cost) = self.skill(skill);
+            let price = self.percent(EffectKind::CategoryPointPercent, &skill.category);
+            out.skill_points += percent(points, price);
+            karma += round_up(cost).max(0);
         }
         out.karma.push(("skills", "Skills", karma));
 
@@ -260,12 +302,14 @@ impl Calculator<'_> {
             };
             let lowest = group.skills.iter().map(member).min();
             let top = i32::from(lowest.unwrap_or(group.rating));
-            karma += 5 * steps(top - levels.karma, top);
+            let what = Trait::Group(&group.categories);
+            karma += round_up(self.karma(what, top - levels.karma, top));
         }
         out.karma.push(("skill_groups", "Skill groups", karma));
     }
 
-    fn skill(&self, skill: &Skill) -> Levels {
+    /// Points, and karma before rounding.
+    fn skill(&self, skill: &Skill) -> (i32, f64) {
         let group = self.group_of(&skill.name).map_or(0, |g| g.rating);
         let free = i32::from(skill.free) + i32::from(skill.free_karma);
         let rating = i32::from(skill.rating);
@@ -275,31 +319,10 @@ impl Calculator<'_> {
         } else {
             self.specializations(&skill.specializations)
         };
-        Levels {
-            points: levels.points + specs.points,
-            karma: 2 * steps(rating - levels.karma, rating) + specs.karma,
-        }
-    }
-
-    /// What qualities do to the price of a category, in percent: points, karma.
-    fn category_percent(&self, category: &str) -> (i32, i32) {
-        let points = match category {
-            "Academic" if self.has_quality("College Education") => 50,
-            "Language" if self.has_quality("Linguist") => 50,
-            "Street" if self.has_quality("School of Hard Knocks") => 50,
-            "Professional" if self.has_quality("Technical School Education") => 50,
-            "Social Active" if self.has_quality("Uncouth") => 200,
-            _ => 100,
-        };
-        let karma = match category {
-            "Academic" if self.has_quality("College Education") => 50,
-            "Social Active" if self.has_quality("Uncouth") => 200,
-            "Professional" | "Academic" | "Technical Active" if self.has_quality("Uneducated") => {
-                200
-            }
-            _ => 100,
-        };
-        (points, karma)
+        let what = Trait::Active(&skill.category);
+        let karma = self.karma(what, rating - levels.karma, rating)
+            + self.specialization_karma(&skill.category, specs.karma);
+        (levels.points + specs.points, karma)
     }
 
     /// Knowledge has its own free points in every kind of build, so karma is always chosen.
@@ -311,11 +334,13 @@ impl Calculator<'_> {
             let bought = i32::from(skill.karma).min(paid);
             let specs = skill.specializations.iter().filter(|s| !s.free);
             let (by_karma, by_points): (Vec<_>, Vec<_>) = specs.partition(|s| s.karma);
-            let (points, price) = self.category_percent(&skill.category);
+            let points = self.percent(EffectKind::CategoryPointPercent, &skill.category);
             let used = paid - bought + by_points.len() as i32;
             out.knowledge_points += percent(used, points);
-            let cost = steps(rating - bought, rating) + SPECIALIZATION * by_karma.len() as i32;
-            karma += percent(cost, price);
+            let what = Trait::Knowledge(&skill.category);
+            let cost = self.karma(what, rating - bought, rating)
+                + self.specialization_karma(&skill.category, by_karma.len() as i32);
+            karma += round_up(cost).max(0);
         }
         let a = &self.draft.attributes;
         let grants = self.modules().flat_map(|m| &m.grants);
@@ -323,7 +348,13 @@ impl Calculator<'_> {
             ModuleGrant::KnowledgePoints { points } => *points,
             _ => 0,
         });
-        out.knowledge_pool = 2 * (i32::from(a.intuition) + i32::from(a.logic)) + extra.sum::<i32>();
+        let more = total(
+            &self.effects,
+            EffectKind::KnowledgePoints,
+            self.draft.edition,
+        ) as i32;
+        let own = 2 * (i32::from(a.intuition) + i32::from(a.logic));
+        out.knowledge_pool = own + extra.sum::<i32>() + more;
         out.karma.push(("knowledge", "Knowledge", karma));
     }
 

@@ -5,14 +5,15 @@ use sqlx::{FromRow, SqliteConnection, SqlitePool};
 use tauri::State;
 
 use personafix_core::engine::{
-    arms,
+    arms, knowledge,
+    learning::{self, Learning},
     magic::{self, Magic},
     pools, sheet, vehicles,
 };
 use personafix_core::ledger::{events::LedgerEvent, projection};
 use personafix_core::model::{
     attributes::{Attributes, Metatype, RacialLimits},
-    build::Budget,
+    build::{Budget, BuildMethod},
     character::{CharacterBase, CharacterDraft, CharacterSummary, ComputedCharacter},
     edition::Edition,
     items::OwnedItem,
@@ -278,15 +279,16 @@ pub async fn with_pools(
     };
     computed.pools = pools::of(&computed, &facts);
     computed.magic = magic::of(&computed);
-    let facts = match game {
+    let weapons = match game {
         Some(pool) => {
             let needed = arms::needed(&computed);
             personafix_data::arms::facts(pool, computed.base.edition, &needed).await?
         }
         None => Default::default(),
     };
-    computed.arms = arms::of(&computed, &facts);
+    computed.arms = arms::of(&computed, &weapons);
     computed.vehicles = vehicles::of(&computed);
+    computed.learning = learning::of(&computed, &facts);
     Ok(computed)
 }
 
@@ -315,6 +317,10 @@ pub struct DraftReview {
     pub unapplied: Vec<String>,
     /// Its qualities, with those that come with its metatype and belongings.
     pub qualities: Vec<Quality>,
+    /// Which skills it can learn, how far, and what to specialize in.
+    pub learning: Learning,
+    /// How many languages it can have spoken from childhood.
+    pub native_languages: usize,
     /// Its powers, spells and items, with those that come with something else.
     pub adept_powers: Vec<AdeptPower>,
     pub spells: Vec<Spell>,
@@ -339,6 +345,12 @@ pub fn review_draft_with_rules(draft: &CharacterDraft) -> Result<DraftReview, Ap
         item_costs: draft.item_costs(),
         unapplied: sheet::compute(&draft.as_base(), draft.racial_limits.as_ref()).unapplied,
         qualities: draft.qualities.clone(),
+        learning: Learning::default(),
+        native_languages: knowledge::native_languages(
+            &learning::effects_of(draft),
+            &draft.qualities,
+            draft.edition,
+        ),
         adept_powers: draft.adept_powers.clone(),
         spells: draft.spells.clone(),
         items: draft.items.clone(),
@@ -356,17 +368,30 @@ pub async fn review_draft_db(
     if let Some(game) = game {
         let essence = rules.essence(&draft.all_augmentations(), &draft.qualities);
         notes = grants::settle(game, &mut draft, essence.as_f64()).await?;
+        skills::fill_categories(game, draft.edition, &mut draft.skill_groups).await?;
     }
     let mut review = review_draft_with_rules(&draft)?;
     review.unapplied.extend(notes);
     let now = rules.apply_improvements(&draft.as_base(), &[]);
+    if let Some(game) = game {
+        let facts = skills::facts(game, draft.edition).await?;
+        let karma = draft.edition != Edition::SR4
+            || matches!(&draft.build, Some(b) if b.method == BuildMethod::Karma);
+        review.learning = learning::at_creation(&now, &facts, karma);
+    }
     review.magic = with_pools(now, game).await?.magic;
     Ok(review)
 }
 
 /// What a finished draft takes into play; the player rolls the dice.
 #[tauri::command]
-pub async fn get_starting_balance(draft: CharacterDraft) -> Result<StartingBalance, AppError> {
+pub async fn get_starting_balance(
+    mut draft: CharacterDraft,
+    state: State<'_, AppState>,
+) -> Result<StartingBalance, AppError> {
+    if let Some(game) = state.game_data_pool.read().await.clone() {
+        skills::fill_categories(&game, draft.edition, &mut draft.skill_groups).await?;
+    }
     let rules = rules_for_edition(&draft.edition)?;
     Ok(starting_balance(&draft, rules.as_ref()))
 }

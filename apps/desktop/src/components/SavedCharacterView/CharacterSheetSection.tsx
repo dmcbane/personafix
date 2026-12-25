@@ -1,6 +1,6 @@
 import type { Dispatch, SetStateAction } from "react";
 import { type ComputedCharacter } from "../../store/characterStore";
-import { powersNow, qualityLabel, situationalText } from "../../store/helpers";
+import { martialArts, powersNow, qualityLabel, situationalText, softwareKnowledge } from "../../store/helpers";
 import { CastingNumbers, spellDetails } from "../magic/Spells";
 import VehicleCard from "../VehicleCard";
 import ItemName from "./ItemName";
@@ -31,6 +31,8 @@ export default function CharacterSheetSection({
   onLoad: (weapon: WeaponStats, ammunition: string) => void;
 }) {
   const { base, belongings, unapplied, pools, arms } = saved;
+  const arts = martialArts(base.items);
+  const software = softwareKnowledge(saved);
   const trained = pools.skills.filter((s) => !s.knowledge && s.rating > 0);
   const knowledgePool = (name: string) => pools.skills.find((s) => s.knowledge && s.name === name)?.pool;
   return (
@@ -83,6 +85,19 @@ export default function CharacterSheetSection({
                         {situationalText(skill.situational)}
                       </div>
                     )}
+                  </div>
+                ))}
+              </div>
+            </SheetSection>
+          )}
+
+          {arts.length > 0 && (
+            <SheetSection title="Martial Arts">
+              <div className="space-y-1">
+                {arts.map((a) => (
+                  <div key={a.id} className="flex items-center gap-2 bg-cyber-surface border border-cyber-border rounded px-3 py-1.5 text-sm">
+                    <span className="text-cyber-text">{a.name}</span>
+                    <span className="flex-1 text-right text-xs font-mono text-cyber-text-dim">{a.teaches}</span>
                   </div>
                 ))}
               </div>
@@ -193,7 +208,7 @@ export default function CharacterSheetSection({
           )}
 
           {/* Knowledge Skills */}
-          {base.knowledge_skills && base.knowledge_skills.length > 0 && (
+          {base.knowledge_skills.length + software.length > 0 && (
             <SheetSection title="Knowledge &amp; Language Skills">
               <div className="space-y-1">
                 {base.knowledge_skills.map((k) => (
@@ -201,6 +216,13 @@ export default function CharacterSheetSection({
                     <span className="flex-1 text-cyber-text">{[k.name, ...k.specializations.map((s) => s.name)].join(", ")}</span>
                     <span className="text-cyber-text-dim font-mono text-xs shrink-0">{k.category}</span>
                     <span className="text-cyber-blue font-mono text-xs shrink-0">{k.native ? "Native" : `rating ${k.rating}, ${knowledgePool(k.name)} dice`}</span>
+                  </div>
+                ))}
+                {software.map((k) => (
+                  <div key={k.name} className="flex items-center gap-2 bg-cyber-surface border border-cyber-border rounded px-3 py-1.5 text-sm">
+                    <span className="flex-1 text-cyber-text">{k.name}</span>
+                    <span className="text-cyber-text-dim font-mono text-xs shrink-0">from software</span>
+                    <span className="text-cyber-blue font-mono text-xs shrink-0">rating {k.rating}, {k.pool} dice</span>
                   </div>
                 ))}
               </div>

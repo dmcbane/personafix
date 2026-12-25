@@ -10,9 +10,14 @@ use crate::model::{
     validation::{ValidationError, ValidationSeverity},
 };
 
-use crate::engine::{effects::EffectKind, fit, magic, resolver, sheet, stacker};
+use crate::engine::{
+    effects::EffectKind,
+    fit,
+    learning::{self, Trait},
+    magic, resolver, sheet, stacker,
+};
 
-use super::{sr4_bp, traits::CharacterRules};
+use super::{martial_arts, sr4_bp, traits::CharacterRules};
 
 /// SR4 rules implementation using the Build Point system.
 pub struct SR4Rules;
@@ -44,13 +49,13 @@ impl CharacterRules for SR4Rules {
     }
 
     fn karma_cost_skill(&self, from: u8, to: u8) -> u32 {
-        // New rating × 2 for each step. New skill (0→1) costs 4 (treated as 2×2).
-        (from + 1..=to).map(|r| r as u32 * 2).sum()
+        let active = Trait::Active("");
+        learning::cost(active, from.into(), to.into(), &[], Edition::SR4, true) as u32
     }
 
     fn karma_cost_attribute(&self, from: u8, to: u8) -> u32 {
-        // New rating × 5 for each step.
-        (from + 1..=to).map(|r| r as u32 * 5).sum()
+        let any = Trait::Attribute("");
+        learning::cost(any, from.into(), to.into(), &[], Edition::SR4, true) as u32
     }
 
     fn calculate_essence(&self, augmentations: &[Augmentation]) -> Essence {
@@ -167,7 +172,7 @@ impl CharacterRules for SR4Rules {
         }
 
         // One skill at 6, or two at 5; the rest at 4 or less. Aptitude lifts one to 7.
-        let aptitude = draft.qualities.iter().any(|q| q.name == "Aptitude");
+        let effects = learning::effects_of(draft);
         let active: Vec<(&str, u8)> = draft
             .skills
             .iter()
@@ -182,8 +187,8 @@ impl CharacterRules for SR4Rules {
             ("skills", "active", active),
             ("knowledge_skills", "knowledge", knowledge),
         ] {
-            let max = if aptitude && field == "skills" { 7 } else { 6 };
             for (name, rating) in &skills {
+                let max = learning::most_at_creation(&effects, name);
                 if *rating > max {
                     error(
                         &format!("{field}.{name}"),
@@ -219,7 +224,8 @@ impl CharacterRules for SR4Rules {
         }
 
         let limit = build.quality_limit;
-        let positive = sr4_bp::quality_points(draft, QualityType::Positive, true);
+        let positive = sr4_bp::quality_points(draft, QualityType::Positive, true)
+            + martial_arts::sr4_ratings(&draft.items, method.karma);
         if positive > limit {
             error(
                 "qualities.positive",
@@ -265,6 +271,10 @@ impl CharacterRules for SR4Rules {
         }
         for problem in fit::problems(&draft.items, draft.edition) {
             error("items", problem);
+        }
+
+        for (field, problem) in learning::creation_problems(draft) {
+            error(field, problem);
         }
 
         // Spells and complex forms are limited by skill and Logic.
@@ -424,6 +434,7 @@ impl CharacterRules for SR4Rules {
             magic: Default::default(),
             arms: Default::default(),
             vehicles: Default::default(),
+            learning: Default::default(),
             computed_attributes: attributes,
             validation_errors: Vec::new(),
             total_karma_earned: 0,
@@ -548,10 +559,6 @@ impl CharacterRules for SR4Rules {
         Some(limits)
     }
 
-    fn max_skill_rating_at_creation(&self) -> u8 {
-        6
-    }
-
     fn max_skill_rating(&self) -> u8 {
         12
     }
@@ -616,8 +623,8 @@ mod tests {
 
     #[test]
     fn karma_cost_skill_range() {
-        // Rating 0→4: (1×2)+(2×2)+(3×2)+(4×2) = 2+4+6+8 = 20
-        assert_eq!(rules().karma_cost_skill(0, 4), 20);
+        // A new skill costs 4, then 2×2 + 3×2 + 4×2.
+        assert_eq!(rules().karma_cost_skill(0, 4), 22);
     }
 
     #[test]

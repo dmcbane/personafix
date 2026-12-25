@@ -36,6 +36,8 @@ const FILTER_BTN = (active: boolean) =>
   }`;
 
 /** Finds a quality for a character, being built or in play, and says what stands in the way. */
+const keyOf = (q: { name: string; source: string }) => `${q.name}|${q.source}`;
+
 export default function QualityPicker({
   character,
   career = false,
@@ -60,7 +62,9 @@ export default function QualityPicker({
   const [selected, setSelected] = useState("");
   const [blocked, setBlocked] = useState<Record<string, string>>({});
   const [checkError, setCheckError] = useState<string | null>(null);
-  const picked = useTrait(gameDataLoaded ? character.edition : "", "qualities/qualities", selected);
+  // Two books can have one of the same name.
+  const chosen = gameQualities.find((q) => keyOf(q) === selected);
+  const picked = useTrait(gameDataLoaded ? character.edition : "", "qualities/qualities", chosen?.name ?? "", chosen?.source);
 
   // Requirements depend on the whole character, so check again whenever it changes.
   useEffect(() => {
@@ -109,7 +113,7 @@ export default function QualityPicker({
       (search === "" || q.name.toLowerCase().includes(search.toLowerCase())),
   );
 
-  const offered = available.find((q) => q.name === selected);
+  const offered = available.find((q) => keyOf(q) === selected);
   const tooDear = !!offered && !affordable(offered);
 
   const handleAdd = () => {
@@ -159,7 +163,7 @@ export default function QualityPicker({
         >
           <option value="">Select a quality…</option>
           {available.map((q) => (
-            <option key={q.name} value={q.name} disabled={!!blocked[q.name]}>
+            <option key={keyOf(q)} value={keyOf(q)} disabled={!!blocked[q.name]}>
               {q.quality_type === "Positive" ? "+" : "-"} {q.name} ({price(q)})
               {blocked[q.name] ? ` — ${blocked[q.name]}` : ""}
             </option>

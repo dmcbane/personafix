@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::effects::{Effect, EffectKind, stack, total};
-use super::magic;
+use super::{knowledge, learning, magic};
 use crate::model::{character::ComputedCharacter, edition::Edition, skills::Specialization};
 
 /// A skill as the game data has it.
@@ -19,6 +19,9 @@ pub struct SkillFacts {
     /// Can be tried untrained.
     pub defaults: bool,
     pub exotic: bool,
+    pub knowledge: bool,
+    /// Specializations the game data suggests.
+    pub specializations: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
@@ -352,7 +355,7 @@ struct Subject<'a> {
 fn skills(c: &ComputedCharacter, facts: &[SkillFacts]) -> Vec<SkillPool> {
     let base = &c.base;
     let mut all = vec![];
-    for f in facts.iter().filter(|f| !f.exotic) {
+    for f in facts.iter().filter(|f| !f.exotic && !f.knowledge) {
         let own = base.skills.iter().find(|s| s.name == f.name);
         let groups = base.skill_groups.iter();
         let groups = groups.filter(|g| g.skills.contains(&f.name));
@@ -371,7 +374,10 @@ fn skills(c: &ComputedCharacter, facts: &[SkillFacts]) -> Vec<SkillPool> {
     }
     // Exotic ones, and any the game data doesn't have.
     for s in &base.skills {
-        if facts.iter().any(|f| !f.exotic && f.name == s.name) {
+        if facts
+            .iter()
+            .any(|f| !f.exotic && !f.knowledge && f.name == s.name)
+        {
             continue;
         }
         let covers = s.specializations.first().filter(|_| s.exotic);
@@ -390,13 +396,11 @@ fn skills(c: &ComputedCharacter, facts: &[SkillFacts]) -> Vec<SkillPool> {
             },
         });
     }
-    for k in base.knowledge_skills.iter().filter(|k| !k.native) {
+    let known = knowledge::all(c, facts);
+    for k in known.iter().filter(|k| !k.native) {
         all.push(Subject {
             name: k.name.clone(),
-            attribute: match k.category.as_str() {
-                "Academic" | "Professional" => "LOG",
-                _ => "INT",
-            },
+            attribute: knowledge::attribute(&k.category),
             category: &k.category,
             group: "",
             defaults: false,
@@ -424,7 +428,8 @@ fn applies(e: &Effect, s: &Subject, edition: Edition) -> bool {
         && match edition {
             Edition::SR4 => !e.exclude.contains(&s.name),
             _ => {
-                let mut excluded = e.exclude.split(',').map(str::trim);
+                let excluded = e.exclude.split(',').map(str::trim);
+                let mut excluded = excluded.filter(|x| !x.is_empty());
                 !excluded.any(|x| x == s.name || x == s.category)
             }
         }
@@ -465,7 +470,7 @@ fn skill(c: &ComputedCharacter, s: Subject) -> SkillPool {
     let dice = stack(dice, edition) as i32;
 
     let soft = match s.knowledge {
-        true => 0,
+        true => knowledge::software(c, &s.name),
         false => software(c, &s.name),
     };
     let rating = if sr4 {
@@ -490,27 +495,76 @@ fn skill(c: &ComputedCharacter, s: Subject) -> SkillPool {
         || named(EffectKind::AllowDefaulting, &s.name)
         || named(EffectKind::AllowDefaulting, ""))
         && !named(EffectKind::NoDefaulting, s.category);
-    let attribute = match s.attribute {
+    let locked =
+        !s.knowledge && !learning::unlocked(&c.base, &c.effects, &s.name, s.category, s.group);
+    let swap = |e: &&Effect| e.kind == EffectKind::SwapAttribute && e.name == s.attribute;
+    let rolled = c.effects.iter().find(swap);
+    let rolled = rolled.map_or(s.attribute, |e| e.detail.as_str());
+    let attribute = match rolled {
         "MAG" => magic::magician_magic(c),
         code => attribute(c, code),
     };
+    let mut situational = situational(mine);
+    if rating > 0 {
+        situational.extend(other_attributes(c, &s.name, rolled));
+    }
     let pool = match rating {
-        _ if disabled || hopeless || (attribute <= 0 && !sr4) => None,
+        _ if disabled || hopeless || locked || (attribute <= 0 && !sr4) => None,
         0 if !defaults => None,
         0 if sr4 => Some(attribute - 1),
         0 => Some(attribute + dice - 1),
         _ => Some(rating + attribute + dice),
     };
+    let specializations = specializations(c, &s.name, s.specializations);
     SkillPool {
         name: s.name,
-        attribute: s.attribute.to_string(),
+        attribute: rolled.to_string(),
         knowledge: s.knowledge,
         rating,
         bonus: if rating == 0 && sr4 { 0 } else { dice },
         pool: pool.map(|p| p.max(0)),
-        specializations: s.specializations,
-        situational: situational(mine),
+        specializations,
+        situational,
     }
+}
+
+/// Better ways to roll a skill: with another attribute.
+fn other_attributes(c: &ComputedCharacter, skill: &str, usual: &str) -> Vec<Situational> {
+    let mine = c.effects.iter().filter(|e| e.kind == EffectKind::RollWith);
+    let better = mine.filter(|e| e.name == skill).map(|e| Situational {
+        value: attribute(c, &e.detail) - attribute(c, usual),
+        when: match e.condition.as_str() {
+            "" => format!("rolled with {}", e.detail),
+            spec => format!("{spec}, rolled with {}", e.detail),
+        },
+        source: e.source.clone(),
+    });
+    better.filter(|s| s.value > 0).collect()
+}
+
+/// With what expertise adds, and what a shaken confidence takes away.
+fn specializations(
+    c: &ComputedCharacter,
+    skill: &str,
+    mut all: Vec<Specialization>,
+) -> Vec<Specialization> {
+    let mine = |kind| {
+        let of_kind = c.effects.iter().filter(move |e: &&Effect| e.kind == kind);
+        of_kind.filter(|e| e.name == skill)
+    };
+    for e in mine(EffectKind::Expertise) {
+        all.retain(|s| s.name != e.detail);
+        all.push(Specialization {
+            name: e.detail.clone(),
+            bonus: e.value as u8,
+            free: true,
+            ..Default::default()
+        });
+    }
+    if mine(EffectKind::NoSpecializations).next().is_some() {
+        all.iter_mut().for_each(|s| s.bonus = 0);
+    }
+    all
 }
 
 // -- Limits and tests --
@@ -638,7 +692,7 @@ mod tests {
             category: category.to_string(),
             group: group.to_string(),
             defaults,
-            exotic: false,
+            ..Default::default()
         };
         vec![
             f("Pistols", "AGI", "Combat Active", "Firearms", true),

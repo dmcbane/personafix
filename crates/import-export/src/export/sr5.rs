@@ -12,7 +12,9 @@ use personafix_core::model::{
     skills::Specialization,
 };
 
-use personafix_core::rules::{sr5::SR5Rules, sr5_karma::special_start, traits::CharacterRules};
+use personafix_core::rules::{
+    martial_arts::ART, sr5::SR5Rules, sr5_karma::special_start, traits::CharacterRules,
+};
 
 use super::magic;
 use crate::error::{ImportError, ImportResult};
@@ -253,20 +255,45 @@ fn build_xml(base: &CharacterBase, suid_by_name: &HashMap<String, String>) -> Im
     xml.push_str("    </groups>\n    <knoskills>\n");
     for k in &base.knowledge_skills {
         xml.push_str(&format!(
-            "      <skill><name>{}</name><base>{}</base><karma>{}</karma><buywithkarma>{}</buywithkarma><type>{}</type><specs>{}</specs></skill>\n",
+            "      <skill><name>{}</name><base>{}</base><karma>{}</karma><buywithkarma>{}</buywithkarma><type>{}</type><isnativelanguage>{}</isnativelanguage><specs>{}</specs></skill>\n",
             escape_xml(&k.name),
             k.rating.saturating_sub(k.karma),
             k.karma,
             flag(k.specializations.iter().any(|s| s.karma)),
             escape_xml(&k.category),
+            flag(k.native),
             specs_xml(&k.specializations),
         ));
     }
     xml.push_str("    </knoskills>\n  </newskills>\n");
 
-    // Other things karma went on. Chummer works these out from items we don't keep in full.
     xml.push_str("  <martialarts>\n");
-    for o in p.other.iter().filter(|o| o.kind == "Martial art") {
+    for art in base.items.iter().filter(|i| i.kind == ART) {
+        let techniques = art.children.iter().map(|t| {
+            format!(
+                "<martialarttechnique><sourceid>{}</sourceid><name>{}</name></martialarttechnique>",
+                escape_xml(&t.catalog_id),
+                escape_xml(&t.name)
+            )
+        });
+        let cost = match art.field("cost") {
+            "" => "7",
+            cost => cost,
+        };
+        xml.push_str(&format!(
+            "    <martialart><name>{}</name><sourceid>{}</sourceid><cost>{}</cost><isquality>{}</isquality>\
+             <martialarttechniques>{}</martialarttechniques></martialart>\n",
+            escape_xml(&art.name),
+            escape_xml(&art.catalog_id),
+            escape_xml(cost),
+            flag(art.field("isquality") == "True"),
+            techniques.collect::<String>()
+        ));
+    }
+    // Other things karma went on. Chummer works these out from items we don't keep in full.
+    let listed = |name: &str| base.items.iter().any(|i| i.kind == ART && i.name == name);
+    let arts = p.other.iter().filter(|o| o.kind == "Martial art");
+    for o in arts.filter(|o| !listed(&o.name)) {
         xml.push_str(&format!(
             "    <martialart><name>{}</name><cost>{}</cost><isquality>False</isquality></martialart>\n",
             escape_xml(&o.name),
@@ -391,8 +418,9 @@ fn specs_xml(specs: &[Specialization]) -> String {
     let one = |s: &Specialization| {
         let name = escape_xml(&s.name);
         format!(
-            "<spec><name>{name}</name><free>{}</free></spec>",
-            flag(s.free)
+            "<spec><name>{name}</name><free>{}</free><expertise>{}</expertise></spec>",
+            flag(s.free),
+            flag(s.bonus > 2)
         )
     };
     specs.iter().map(one).collect()

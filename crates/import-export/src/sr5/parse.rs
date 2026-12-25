@@ -89,8 +89,6 @@ pub struct Chum5Character {
     #[serde(default)]
     pub improvements: Chum5ImprovementList,
     #[serde(default)]
-    pub martialarts: Chum5MartialArtList,
-    #[serde(default)]
     pub spirits: Chum5SpiritList,
     #[serde(default)]
     pub nuyenbp: String,
@@ -227,6 +225,8 @@ pub struct Chum5Spec {
     pub name: String,
     #[serde(default)]
     pub free: String,
+    #[serde(default)]
+    pub expertise: String,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -249,6 +249,12 @@ pub struct Chum5KnoSkill {
     pub specs: Chum5SpecList,
     #[serde(rename = "type", alias = "category", default)]
     pub category: String,
+    /// The same, in files where `type` can be empty.
+    #[serde(default)]
+    pub skillcategory: String,
+    /// Older files don't say.
+    #[serde(default)]
+    pub isnativelanguage: String,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -302,37 +308,7 @@ impl Chum5Character {
     }
 }
 
-// -- Martial arts and spirits --
-
-#[derive(Debug, Default, Deserialize)]
-pub struct Chum5MartialArtList {
-    #[serde(rename = "martialart", default)]
-    pub items: Vec<Chum5MartialArt>,
-}
-
-#[derive(Debug, Default, Deserialize)]
-pub struct Chum5MartialArt {
-    #[serde(default)]
-    pub name: String,
-    #[serde(default)]
-    pub cost: String,
-    #[serde(default)]
-    pub isquality: String,
-    #[serde(default)]
-    pub martialarttechniques: Chum5TechniqueList,
-}
-
-#[derive(Debug, Default, Deserialize)]
-pub struct Chum5TechniqueList {
-    #[serde(rename = "martialarttechnique", default)]
-    pub items: Vec<Chum5Technique>,
-}
-
-#[derive(Debug, Default, Deserialize)]
-pub struct Chum5Technique {
-    #[serde(default)]
-    pub name: String,
-}
+// -- Spirits --
 
 #[derive(Debug, Default, Deserialize)]
 pub struct Chum5SpiritList {

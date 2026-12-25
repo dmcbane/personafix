@@ -5,6 +5,29 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.68.0] - 2026-12-25
+
+### Added
+- Skills, skill groups, knowledge skills and specializations can be learned and raised in play.
+- Martial arts: styles with their techniques or advantages, and SR4 maneuvers, while building, in
+  play, on the sheet, in print, and read from both editions' files.
+- Exotic skills are learned for one weapon each, and specializations are offered from the game data.
+- Knowledge from software, extra native languages, and bonuses that swap a skill's attribute.
+- In play the app checks price, highest rating and karma left before it writes an improvement,
+  MAG included. Changes made together are checked together.
+
+### Fixed
+- Raising SR4 skills in play: a new one costs 4 karma, and ratings above 6 cost double.
+- SR5 Aptitude couldn't reach 7 at creation; SR4 Aptitude lifted every skill instead of one.
+- Of qualities that are in two books under one name, the wrong one's data could be used.
+
+### Known gaps
+- SR4 skills, groups and their maximums match the saves, apart from the files named in the tests.
+  SR5 files store no dice pools, and saves hold almost no prices paid in play, so those rest on
+  worked examples.
+- Raising one skill of an SR4 group breaks the group for good, and the app doesn't warn first.
+- Skills above 6 that a dragon starts with can't be raised in play.
+
 ## [0.67.1] - 2026-12-25
 
 ### Fixed

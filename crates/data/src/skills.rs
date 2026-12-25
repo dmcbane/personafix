@@ -1,21 +1,37 @@
 //! The skills there are, from the catalogue.
 
-use personafix_core::{engine::pools::SkillFacts, model::edition::Edition};
+use personafix_core::{
+    engine::pools::SkillFacts,
+    model::{edition::Edition, skills::SkillGroup},
+};
 use serde_json::Value;
 use sqlx::SqlitePool;
 
 use crate::{DataError, DataResult};
 
+fn specializations(data: &Value) -> Vec<String> {
+    match data.pointer("/specs/spec") {
+        Some(Value::Array(all)) => {
+            let names = all.iter().filter_map(Value::as_str);
+            names.map(str::to_string).collect()
+        }
+        Some(Value::String(one)) => vec![one.clone()],
+        _ => vec![],
+    }
+}
+
+/// Every active skill, then every knowledge skill.
 pub async fn facts(pool: &SqlitePool, edition: Edition) -> DataResult<Vec<SkillFacts>> {
-    let rows: Vec<(String, String)> = sqlx::query_as(
-        "SELECT name, data_json FROM catalog
-         WHERE edition = ? AND kind = 'skills/skills' ORDER BY name",
+    let rows: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT kind, name, data_json FROM catalog
+         WHERE edition = ? AND kind IN ('skills/skills', 'skills/knowledgeskills')
+         ORDER BY kind DESC, name",
     )
     .bind(edition.to_string())
     .fetch_all(pool)
     .await?;
     rows.into_iter()
-        .map(|(name, json)| {
+        .map(|(kind, name, json)| {
             let data: Value = serde_json::from_str(&json)
                 .map_err(|e| DataError::Invalid(format!("skill {name}: {e}")))?;
             let text = |field: &str| data[field].as_str().unwrap_or_default().to_string();
@@ -26,8 +42,31 @@ pub async fn facts(pool: &SqlitePool, edition: Edition) -> DataResult<Vec<SkillF
                 group: text("skillgroup"),
                 defaults: yes("default"),
                 exotic: yes("exotic"),
+                knowledge: kind == "skills/knowledgeskills",
+                specializations: specializations(&data),
                 name,
             })
         })
         .collect()
+}
+
+/// Notes which categories the skills of each group are of; older characters don't have that.
+pub async fn fill_categories(
+    pool: &SqlitePool,
+    edition: Edition,
+    groups: &mut [SkillGroup],
+) -> DataResult<()> {
+    if groups.iter().all(|g| !g.categories.is_empty()) {
+        return Ok(());
+    }
+    let facts = facts(pool, edition).await?;
+    for group in groups.iter_mut().filter(|g| g.categories.is_empty()) {
+        let members = facts
+            .iter()
+            .filter(|f| !f.knowledge && f.group == group.name);
+        group.categories = members.map(|f| f.category.clone()).collect();
+        group.categories.sort();
+        group.categories.dedup();
+    }
+    Ok(())
 }

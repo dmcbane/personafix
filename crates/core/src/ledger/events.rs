@@ -5,6 +5,7 @@ use crate::model::{
     items::{Grade, OwnedItem},
     magic::{AdeptPower, GradeStep, Spell},
     qualities::Quality,
+    skills::{KnowledgeSkill, Skill},
 };
 
 /// All character mutations are ledger events. The current character state
@@ -67,6 +68,38 @@ pub enum LedgerEvent {
         /// For a skill the character didn't have before.
         #[serde(default)]
         linked_attribute: Option<String>,
+        /// Which exotic skill of that name: what it covers.
+        #[serde(default)]
+        subject: String,
+    },
+    /// A new active skill.
+    SkillLearned { skill: Box<Skill>, karma_cost: i32 },
+    /// All skills of a group improved together, or learned.
+    SkillGroupImproved {
+        group_name: String,
+        /// Names of its skills.
+        members: Vec<String>,
+        from: u8,
+        to: u8,
+        karma_cost: i32,
+    },
+    /// A new knowledge or language skill.
+    KnowledgeSkillLearned {
+        skill: Box<KnowledgeSkill>,
+        karma_cost: i32,
+    },
+    KnowledgeSkillImproved {
+        skill_name: String,
+        from: u8,
+        to: u8,
+        karma_cost: i32,
+    },
+    SpecializationLearned {
+        skill_name: String,
+        /// Of a knowledge skill, which can share its name with an active one.
+        knowledge: bool,
+        specialization: String,
+        karma_cost: i32,
     },
     /// Attribute improved via karma.
     AttributeImproved {
