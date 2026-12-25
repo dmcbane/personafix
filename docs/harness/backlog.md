@@ -328,7 +328,7 @@ Ground rules for every item and every agent brief:
 - id: PC-2  status: done   deps: [PC-1]  desc: Creation methods for each edition. See PA-7; SR6 is PC-15.
 - id: PC-3  status: done   deps: [PC-1]  desc: Skills, groups, knowledge skills, specialisations, martial arts. **0.68.0.** Left: `reflexrecorderoptimization`, SR5 critter `uneducated`, a warning before an SR4 group breaks.
 - id: PC-4  status: done   deps: [PC-1]  desc: Gear with nesting, commlinks/cyberdecks, programs, drugs. **0.70.0.** Left: `addware`, `addgear`, `disablequality`, Greyware and Magic, critter powers from drugs, bonuses of gear in the Chummer export.
-- id: PC-5  status: done   deps: [PC-1]  desc: Weapons with accessories, ammo, recoil and range. **0.66.0.** Left: `pairbonus`, special modification limit, vehicle weapons (`weapon_numbers` in `engine/vehicles.rs`).
+- id: PC-5  status: done   deps: [PC-1]  desc: Weapons with accessories, ammo, recoil and range. **0.66.0.** Left: special modification limit. Paired and vehicle weapons done in 0.70.0.
 - id: PC-6  status: done   deps: [PC-1]  desc: Armor and armor mods.
 - id: PC-7  status: done   deps: [PC-1]  desc: Cyberware/bioware grades, capacity, suites, limbs. **0.70.0.** Left: `addware`, `addgear`, `disablequality`, Greyware and Magic, critter powers from drugs, bonuses of gear in the Chummer export.
 - id: PC-8  status: done   deps: [PC-1]  desc: Vehicles, drones, mods, weapon mounts. **0.65.0.** Left: rating changes in play, drone initiative, Matrix damage, Smartsoft, SR4 sensor upgrade and commlink limits. The shop lists same-named mods once, hiding the second Chameleon Coating.
@@ -338,6 +338,7 @@ Ground rules for every item and every agent brief:
 - id: PC-12 status: todo   deps: [PC-1]  desc: Critters, critter powers, A.I.s and other special metatypes.
 - id: PC-13 status: todo   deps: [PC-1]  desc: House-rule settings, sourcebook selection, custom data, packs.
 - id: PC-14 status: todo   deps: [PC-1]  desc: Sheets, PDF export, `.chum`/`.chum5` round trip.
+- id: PC-17 status: todo   deps: [PC-1]  desc: Bonuses of player characters still unsupported in `coverage.md`: movement, critter and optional powers of playable metatypes, `disablequality`, `addware`, `addgear`, limits on spells and metamagics, and small ones. Contacts, fame and reputation belong to PC-11.
 - id: PC-15 status: todo   deps: [PC-1]  desc: SR6 characters. First one slice from priorities to a saved and reopened character, then gear, magic, Matrix and vehicles. Starts after PC-4, PC-7 and PC-10 are merged. SR6 stays refused in the app until the slice works. Priority rows travel with the draft like `racial_limits`; they don't go in code.
 - id: PC-16 status: done   deps: [PA-2]  desc: Read the SR6 books into the catalogue: PDF to `vendor/sr6-book/*.json`, and from there with `make migrate`. **0.71.0.** Left: equipment packs of the Companion, weaknesses of critters.
 

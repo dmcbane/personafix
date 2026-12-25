@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - SR6 game data can be read from your own books. Put the PDFs of the core rulebook (Hong Kong
   printing) and the Sixth World Companion in `vendor/`, then run `make extract-sr6-book` and
   `make migrate`. The data stays on your machine and isn't part of this repository.
+  For another machine, copy the folder `vendor/sr6-book/` yourself: it holds corrections made by
+  hand that the PDFs don't give.
 - `docs/parity/sr6-data.md` describes the fields.
 
 SR6 characters can't be created yet.

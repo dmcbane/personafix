@@ -20,6 +20,12 @@ describes field names and their meaning only.
 The extractor (`tools/sr6_book/`) uses `pdftohtml -xml`, not `pdftotext`, because it also gives
 the font of each piece of text. The fonts tell a table heading from a cell and from running text.
 
+### Another machine
+
+Corrections are made by hand and git ignores them, so the PDFs alone don't give the same data. Copy
+the folder `vendor/sr6-book/` privately and run `make migrate`. To extract again there, copy at
+least `vendor/sr6-book/corrections/`, add the PDFs, and install poppler.
+
 ### Corrections
 
 `vendor/sr6-book/corrections/*.json` holds lists of corrections for misprints. Each names the
