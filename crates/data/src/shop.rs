@@ -3,12 +3,12 @@
 use personafix_core::engine::{
     effects::{Context, compile},
     expr::{self, Cost},
-    prices::{self, Modifiers},
 };
 use personafix_core::model::{
     augmentations::AugmentationGrade,
+    character::CharacterDraft,
     edition::Edition,
-    items::{Grade, Grades, OwnedItem},
+    items::{Grade, Grades, OwnedItem, find_mut},
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -67,9 +67,6 @@ pub struct Order {
     pub choice: String,
     #[serde(default = "one")]
     pub quantity: f64,
-    /// The character's highest natural Agility and Strength, for customized limbs.
-    #[serde(default)]
-    pub limb_max: Option<(u8, u8)>,
 }
 
 fn one() -> f64 {
@@ -92,18 +89,28 @@ pub struct Offer {
     pub ungraded: bool,
     /// It asks for something to be picked, such as an attribute.
     pub needs_choice: bool,
+    /// What it comes with that has to be added by hand.
+    pub notes: Vec<String>,
 }
 
-/// An item from the catalogue, ready to be owned, with the parts it comes with. `holder` is what it
-/// would be fitted in; `new_id` must give a new id each time.
+/// An item from the catalogue, ready to be owned, with the parts it comes with. `holder` is the id
+/// of the item it would be fitted in; `new_id` must give a new id each time.
 pub async fn offer(
     pool: &SqlitePool,
-    edition: Edition,
+    draft: &CharacterDraft,
     order: &Order,
-    holder: Option<&OwnedItem>,
+    holder: Option<&str>,
     new_id: &mut (dyn FnMut() -> String + Send),
 ) -> DataResult<Offer> {
     let Order { kind, name, .. } = order;
+    let edition = draft.edition;
+    let mut after = draft.clone();
+    let mut holder = match holder {
+        None => None,
+        Some(id) => Some(find_mut(&mut after.items, id).ok_or_else(|| {
+            DataError::Invalid(format!("the item {name} would go in isn't there any more"))
+        })?),
+    };
     let (catalog_id, mut data) = entry(pool, edition, kind, name).await?;
     let grade = match order.grade {
         Some(grade) if text(&data, "forcegrade") != "None" => {
@@ -117,7 +124,7 @@ pub async fn offer(
         }
         _ => None,
     };
-    let rating_range = rating_range(&data, order, holder)?;
+    let rating_range = rating_range(&data, order, holder.as_deref(), draft)?;
     let rating = rating_range.map_or(0, |(min, max)| order.rating.clamp(min, max));
     let vars = [("Rating", f64::from(rating))];
     let invalid = |e: expr::ExprError| DataError::Invalid(format!("{name}: {e}"));
@@ -139,7 +146,7 @@ pub async fn offer(
         data["cost"] = Value::from(price.to_string());
     }
 
-    let mut children = vec![];
+    let mut children = included_mounts(&data, kind, new_id);
     for part in comes_with(&data, kind) {
         let (catalog_id, mut data) = entry(pool, edition, part.kind, &part.name).await?;
         data["cost"] = Value::from("0");
@@ -175,33 +182,34 @@ pub async fn offer(
         children,
         ..Default::default()
     };
-    let price = |item: &OwnedItem| {
-        let modifiers = Modifiers {
-            limb_max: order.limb_max.map(|(a, s)| (a.into(), s.into())),
-            ..Default::default()
-        };
-        prices::total(item, &modifiers, edition).map_err(DataError::Invalid)
-    };
-    let cost = match holder {
-        None => price(&item)?,
-        Some(holder) => {
-            let mut fitted = holder.clone();
-            fitted.children.push(item.clone());
-            price(&fitted)? - price(holder)?
-        }
-    };
+    // Priced as part of the character: what it is in, and qualities, can change the price.
+    let fitted = holder.is_some();
+    match &mut holder {
+        Some(holder) => holder.children.push(item.clone()),
+        None => after.items.push(item.clone()),
+    }
+    let (before, known) = draft.items_price();
+    let (cost, problems) = after.items_price();
+    if let Some(problem) = problems.into_iter().find(|p| !known.contains(p)) {
+        return Err(DataError::Invalid(format!("no price for {problem}")));
+    }
+    let cost = cost - before;
+    let notes = data_of_picks(&item.data)
+        .map(|category| format!("Comes with your pick of {category}: add it yourself."))
+        .collect();
     Ok(Offer {
         item,
         cost,
         price_range,
         // Parts fit in the Essence their holder costs.
-        essence: match holder {
-            None => (essence * 100.0 + 1e-6).floor() as i32,
-            Some(_) => 0,
+        essence: match fitted {
+            false => (essence * 100.0 + 1e-6).floor() as i32,
+            true => 0,
         },
         rating_range,
         ungraded,
         needs_choice,
+        notes,
     })
 }
 
@@ -244,8 +252,9 @@ fn rating_range(
     data: &Value,
     order: &Order,
     holder: Option<&OwnedItem>,
+    draft: &CharacterDraft,
 ) -> DataResult<Option<(u8, u8)>> {
-    let (agility, strength) = order.limb_max.unwrap_or((6, 6));
+    let (agility, strength) = draft.price_modifiers().limb_max.unwrap_or((6.0, 6.0));
     let limb_min = |field: &str| {
         let own = holder.and_then(|h| h.field(field).parse().ok());
         own.unwrap_or(3.0)
@@ -260,8 +269,8 @@ fn rating_range(
         ("Parent Rating", holder.map_or(0.0, |h| h.rating.into())),
         ("AGIMinimum", limb_min("minagility")),
         ("STRMinimum", limb_min("minstrength")),
-        ("AGIMaximum", agility.into()),
-        ("STRMaximum", strength.into()),
+        ("AGIMaximum", agility),
+        ("STRMaximum", strength),
         ("Body", stat("body")),
         ("Seats", stat("seats")),
         ("Handling", stat("handling")),
@@ -287,6 +296,35 @@ fn rating_range(
     Ok(Some((min, max)))
 }
 
+/// Categories the player picks a part from, which comes with the item.
+fn data_of_picks(data: &Value) -> impl Iterator<Item = &str> {
+    let picks = data.pointer("/selectmodsfromcategory/category");
+    picks.and_then(Value::as_str).into_iter()
+}
+
+/// The weapon mounts a vehicle is sold with. The data describes them instead of naming them.
+fn included_mounts(data: &Value, kind: &str, new_id: &mut dyn FnMut() -> String) -> Vec<OwnedItem> {
+    let mounts = match data.pointer("/weaponmounts/weaponmount") {
+        Some(Value::Array(all)) => all.iter().collect(),
+        Some(one) if kind == "vehicles/vehicles" => vec![one],
+        _ => vec![],
+    };
+    let mount = |m: &Value| {
+        let parts = ["size", "visibility", "flexibility", "control"].map(|f| text(m, f));
+        let parts: Vec<_> = parts.into_iter().filter(|p| !p.is_empty()).collect();
+        OwnedItem {
+            id: new_id(),
+            kind: "vehicles/weaponmounts".to_string(),
+            name: format!("Weapon Mount ({})", parts.join(", ")),
+            choice: text(m, "allowedweapons").to_string(),
+            included: true,
+            data: m.clone(),
+            ..Default::default()
+        }
+    };
+    mounts.into_iter().map(mount).collect()
+}
+
 struct Part {
     kind: &'static str,
     name: String,
@@ -301,26 +339,39 @@ fn comes_with(data: &Value, kind: &str) -> Vec<Part> {
             ("accessories", "accessory", "weapons/accessories"),
             ("mods", "mod", "weapons/mods"),
             ("underbarrels", "underbarrel", "weapons/weapons"),
+            ("", "addweapon", "weapons/weapons"),
         ],
         "armor/armors" => &[
             ("mods", "name", "armor/mods"),
             ("gears", "usegear", "gear/gears"),
+            ("", "addweapon", "weapons/weapons"),
         ],
         "vehicles/vehicles" => &[
             ("mods", "name", "vehicles/mods"),
             ("gears", "gear", "gear/gears"),
+            ("weapons", "weapon", "weapons/weapons"),
         ],
-        "gear/gears" => &[("gears", "usegear", "gear/gears")],
+        "gear/gears" => &[
+            ("gears", "usegear", "gear/gears"),
+            ("", "addweapon", "weapons/weapons"),
+        ],
         "cyberware/cyberwares" | "bioware/biowares" => &[
             ("subsystems", "cyberware", "cyberware/cyberwares"),
             ("subsystems", "bioware", "bioware/biowares"),
             ("gears", "usegear", "gear/gears"),
+            ("", "addweapon", "weapons/weapons"),
+            ("", "addvehicle", "vehicles/vehicles"),
         ],
         _ => &[],
     };
     let mut out = vec![];
     for (list, element, kind) in lists {
-        let entries = match data.get(list).and_then(|l| l.get(element)) {
+        let within = if list.is_empty() {
+            Some(data)
+        } else {
+            data.get(list)
+        };
+        let entries = match within.and_then(|l| l.get(element)) {
             Some(Value::Array(all)) => all.iter().collect(),
             Some(one) => vec![one],
             None => vec![],
@@ -337,7 +388,7 @@ fn comes_with(data: &Value, kind: &str) -> Vec<Part> {
                 let attribute = named.get(format!("@{field}")).or_else(|| e.get(field));
                 attribute.and_then(own)
             };
-            if let Some(name) = own(named) {
+            if let Some(name) = own(named).filter(|n| !n.is_empty()) {
                 out.push(Part {
                     kind,
                     name,
@@ -422,6 +473,7 @@ pub async fn grades(pool: &SqlitePool, edition: Edition) -> DataResult<Grades> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     async fn game() -> SqlitePool {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../game_data.db");
@@ -439,22 +491,56 @@ mod tests {
             price: None,
             choice: String::new(),
             quantity: 1.0,
-            limb_max: None,
         }
+    }
+
+    fn human(edition: Edition) -> CharacterDraft {
+        let json = json!({
+            "name": "", "edition": edition, "metatype": "Human", "racial_limits": null,
+            "attributes": {
+                "body": 3, "agility": 3, "reaction": 3, "strength": 3, "willpower": 3, "logic": 3,
+                "intuition": 3, "charisma": 3, "edge": 3, "essence": 600,
+                "magic": null, "resonance": null,
+            },
+            "skills": [], "skill_groups": [], "qualities": [], "augmentations": [], "spells": [],
+            "adept_powers": [], "complex_forms": [], "contacts": [], "weapons": [], "armor": [],
+            "gear": [], "vehicles": [], "priority_selection": null,
+            "creation_points_spent": 0, "nuyen_spent": 0,
+        });
+        serde_json::from_value(json).unwrap()
     }
 
     async fn ask(
         pool: &SqlitePool,
-        edition: Edition,
+        draft: &CharacterDraft,
         order: &Order,
-        holder: Option<&OwnedItem>,
+        holder: Option<&str>,
     ) -> DataResult<Offer> {
         let mut n = 0;
         let mut id = || {
             n += 1;
             format!("{}-{n}", order.name)
         };
-        offer(pool, edition, order, holder, &mut id).await
+        offer(pool, draft, order, holder, &mut id).await
+    }
+
+    /// Buys it, and gives its id.
+    async fn add(
+        pool: &SqlitePool,
+        draft: &mut CharacterDraft,
+        order: &Order,
+        holder: Option<&str>,
+    ) -> String {
+        let item = ask(pool, draft, order, holder).await.unwrap().item;
+        let id = item.id.clone();
+        match holder {
+            Some(holder) => find_mut(&mut draft.items, holder)
+                .unwrap()
+                .children
+                .push(item),
+            None => draft.items.push(item),
+        }
+        id
     }
 
     #[tokio::test]
@@ -470,7 +556,7 @@ mod tests {
         ] {
             let mut wired = order("cyberware/cyberwares", "Wired Reflexes", rating);
             wired.grade = Some(grade);
-            let offer = ask(&pool, edition, &wired, None).await.unwrap();
+            let offer = ask(&pool, &human(edition), &wired, None).await.unwrap();
             assert_eq!((offer.cost, offer.essence), expected, "{edition} {grade:?}");
         }
     }
@@ -478,18 +564,67 @@ mod tests {
     #[tokio::test]
     #[ignore = "needs game_data.db"]
     async fn parts_are_priced_by_what_they_go_in() {
-        let (pool, sr5) = (game().await, Edition::SR5);
+        let (pool, mut draft) = (game().await, human(Edition::SR5));
         let ware = "cyberware/cyberwares";
         let mut arm = order(ware, "Obvious Full Arm", 0);
         arm.grade = Some(AugmentationGrade::Used);
-        let arm = ask(&pool, sr5, &arm, None).await.unwrap();
-        assert_eq!(arm.cost, 11_250.0);
-        let mut agility = order(ware, "Customized Agility", 6);
-        agility.limb_max = Some((6, 6));
-        let agility = ask(&pool, sr5, &agility, Some(&arm.item)).await.unwrap();
+        assert_eq!(ask(&pool, &draft, &arm, None).await.unwrap().cost, 11_250.0);
+        let arm = add(&pool, &mut draft, &arm, None).await;
+        let agility = order(ware, "Customized Agility", 6);
+        let agility = ask(&pool, &draft, &agility, Some(&arm)).await.unwrap();
         // Three steps above the limb's own 3, at the arm's grade.
         assert_eq!((agility.cost, agility.essence), (11_250.0, 0));
         assert_eq!(agility.rating_range, Some((4, 6)));
+    }
+
+    #[tokio::test]
+    #[ignore = "needs game_data.db"]
+    async fn parts_of_parts_are_priced() {
+        let (pool, mut draft) = (game().await, human(Edition::SR5));
+        let gun = order("weapons/weapons", "Ares Alpha", 0);
+        let gun = add(&pool, &mut draft, &gun, None).await;
+        let scope = order("weapons/accessories", "Imaging Scope", 0);
+        let scope = add(&pool, &mut draft, &scope, Some(&gun)).await;
+        let vision = order("gear/gears", "Low Light", 0);
+        let offer = ask(&pool, &draft, &vision, Some(&scope)).await.unwrap();
+        assert!(offer.cost > 0.0);
+        let gone = ask(&pool, &draft, &vision, Some("nothing")).await;
+        assert!(gone.is_err());
+    }
+
+    #[tokio::test]
+    #[ignore = "needs game_data.db"]
+    async fn a_trolls_lifestyle_costs_double() {
+        let (pool, mut troll) = (game().await, human(Edition::SR5));
+        let low = order("lifestyles/lifestyles", "Low", 0);
+        assert_eq!(ask(&pool, &troll, &low, None).await.unwrap().cost, 2_000.0);
+        let all = crate::metatypes::list(&pool, Edition::SR5).await.unwrap();
+        let found = all
+            .into_iter()
+            .find(|o| o.limits.metatype.to_string() == "Troll");
+        troll.racial_limits = found.map(|o| o.limits);
+        assert_eq!(ask(&pool, &troll, &low, None).await.unwrap().cost, 4_000.0);
+    }
+
+    #[tokio::test]
+    #[ignore = "needs game_data.db"]
+    async fn vehicles_come_with_mounts_and_weapons() {
+        let (pool, draft) = (game().await, human(Edition::SR5));
+        let duelist = order("vehicles/vehicles", "Ares Duelist (Medium)", 0);
+        let offer = ask(&pool, &draft, &duelist, None).await.unwrap();
+        let count = |kind| {
+            offer
+                .item
+                .children
+                .iter()
+                .filter(|c| c.kind == kind)
+                .count()
+        };
+        assert_eq!(count("vehicles/weaponmounts"), 2);
+        assert_eq!(count("weapons/weapons"), 2);
+        let survivalist = order("armor/armors", "Ares Armored Survivalist", 0);
+        let offer = ask(&pool, &draft, &survivalist, None).await.unwrap();
+        assert!(offer.notes[0].contains("Custom Liners"));
     }
 
     #[tokio::test]
@@ -507,17 +642,18 @@ mod tests {
     #[ignore = "needs game_data.db"]
     async fn chosen_prices_stay_in_range() {
         let pool = game().await;
+        let draft = human(Edition::SR5);
         let clothes = order("armor/armors", "Clothing", 0);
-        let offer = ask(&pool, Edition::SR5, &clothes, None).await.unwrap();
+        let offer = ask(&pool, &draft, &clothes, None).await.unwrap();
         let (min, max) = offer.price_range.unwrap();
         assert_eq!(offer.cost, min);
         let mut dear = clothes.clone();
         dear.price = Some(max as i64 + 1);
-        let offer = ask(&pool, Edition::SR5, &dear, None).await.unwrap();
+        let offer = ask(&pool, &draft, &dear, None).await.unwrap();
         assert_eq!(offer.cost, max);
         let mut fixed = order("weapons/weapons", "Ares Predator V", 0);
         fixed.price = Some(1);
-        assert!(ask(&pool, Edition::SR5, &fixed, None).await.is_err());
+        assert!(ask(&pool, &draft, &fixed, None).await.is_err());
     }
 
     /// Everything on the lists can be bought, with every part it comes with. Items whose price
@@ -545,19 +681,19 @@ mod tests {
         let (mut bought, mut parts, mut failed) = (0, 0, vec![]);
         for edition in [Edition::SR4, Edition::SR5] {
             for (kind, holder) in kinds {
+                let mut draft = human(edition);
                 let holder = match holder {
                     None => None,
                     Some((kind, name)) => {
                         // Any vehicle will do; the editions have none in common.
                         let first = list(&pool, edition, kind).await.unwrap().remove(0).name;
                         let name = if name.is_empty() { &first } else { name };
-                        let holder = ask(&pool, edition, &order(kind, name, 1), None).await;
-                        Some(holder.unwrap().item)
+                        Some(add(&pool, &mut draft, &order(kind, name, 1), None).await)
                     }
                 };
                 for listing in list(&pool, edition, kind).await.unwrap() {
                     let order = order(kind, &listing.name, 1);
-                    match ask(&pool, edition, &order, holder.as_ref()).await {
+                    match ask(&pool, &draft, &order, holder.as_deref()).await {
                         Ok(offer) => {
                             bought += 1;
                             parts += offer.item.children.len();

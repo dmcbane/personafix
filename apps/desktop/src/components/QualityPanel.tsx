@@ -1,3 +1,4 @@
+import Unapplied from "./Unapplied";
 import { TraitChoice, useTrait } from "./useTrait";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -234,6 +235,7 @@ export default function QualityPanel() {
           ))}
         </div>
       )}
+      <Unapplied />
     </div>
   );
 }

@@ -423,17 +423,16 @@ impl CharacterRules for SR5Rules {
                 ),
             );
         }
-        for problem in draft.gear_account().problems {
+        let gear = draft.gear_account();
+        let max_nuyen_karma = (build.max_nuyen_karma + gear.nuyen_maximum).max(0);
+        for problem in gear.problems {
             error("nuyen", format!("No price for {problem}"));
         }
         let karma = draft.purchases.nuyen_points.unwrap_or(0);
-        if karma > build.max_nuyen_karma {
+        if karma > max_nuyen_karma {
             error(
                 "resources",
-                format!(
-                    "At most {} karma can be turned into nuyen, not {karma}",
-                    build.max_nuyen_karma
-                ),
+                format!("At most {max_nuyen_karma} karma can be turned into nuyen, not {karma}"),
             );
         }
 

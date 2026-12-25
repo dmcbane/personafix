@@ -193,6 +193,15 @@ impl Belongings {
             // Traits such as metamagics aren't belongings, and lifestyles have their own place.
             _ => return,
         }
+        // Weapons built into something, such as cyberspurs, are listed with the rest. A vehicle's
+        // stay with it.
+        if item.file() != "vehicles" {
+            for weapon in item.children.iter().filter(|c| c.file() == "weapons") {
+                if weapon.kind == "weapons/weapons" {
+                    self.add(weapon, edition);
+                }
+            }
+        }
         let mut names = vec![];
         collect_names(item, &mut names);
         if !names.is_empty() {

@@ -86,6 +86,19 @@ impl Default for OwnedItem {
     }
 }
 
+/// The item with this id, at any depth.
+pub fn find_mut<'a>(items: &'a mut [OwnedItem], id: &str) -> Option<&'a mut OwnedItem> {
+    for item in items {
+        if item.id == id {
+            return Some(item);
+        }
+        if let Some(found) = find_mut(&mut item.children, id) {
+            return Some(found);
+        }
+    }
+    None
+}
+
 impl OwnedItem {
     /// Text of a field of the catalogue entry; "" if it has none.
     pub fn field(&self, name: &str) -> &str {

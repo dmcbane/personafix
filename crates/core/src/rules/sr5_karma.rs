@@ -394,7 +394,7 @@ impl Calculator<'_> {
             let needed = (missing + NUYEN_PER_KARMA - 1) / NUYEN_PER_KARMA;
             i32::try_from(needed)
                 .unwrap_or(i32::MAX)
-                .min(self.build.max_nuyen_karma)
+                .min((self.build.max_nuyen_karma + gear.nuyen_maximum).max(0))
         });
         out.nuyen = granted + i64::from(karma) * NUYEN_PER_KARMA;
         out.karma.push(("nuyen", "Nuyen", karma));

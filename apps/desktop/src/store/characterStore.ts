@@ -44,6 +44,8 @@ interface CharacterState {
   freeSkillRating: number;
   /** Price of each item, parts included, by its id. */
   itemCosts: Record<string, number>;
+  /** Bonuses of the draft that aren't applied yet. */
+  unapplied: string[];
   /** Raise or lower a trait by levels bought with karma, on top of points. */
   changeAttributeKarma: (attr: string, change: number) => void;
   changeSkillKarma: (skillId: string, change: number) => void;
@@ -182,6 +184,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
   essence: 600,
   freeSkillRating: 0,
   itemCosts: {},
+  unapplied: [],
   savedCharacter: null,
   characters: [],
 
@@ -658,12 +661,13 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
         essence: number;
         free_skill_rating: number;
         item_costs: Record<string, number>;
+        unapplied: string[];
       }>("review_draft", {
         draft,
       });
       // A newer draft has its own check on the way.
       if (get().draft !== draft) return;
-      set({ validationErrors: review.errors, budget: review.budget, essence: review.essence, freeSkillRating: review.free_skill_rating, itemCosts: review.item_costs });
+      set({ validationErrors: review.errors, budget: review.budget, essence: review.essence, freeSkillRating: review.free_skill_rating, itemCosts: review.item_costs, unapplied: review.unapplied });
     } catch (err) {
       if (get().draft !== draft) return;
       set({

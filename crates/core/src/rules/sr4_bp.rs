@@ -234,13 +234,14 @@ pub fn cost_resources(draft: &CharacterDraft) -> i32 {
 }
 
 pub fn max_nuyen_points(draft: &CharacterDraft) -> i32 {
-    // Born Rich adds a fifth in either method.
-    let max = method(draft).max_nuyen_points;
-    max + if has_quality(draft, "Born Rich") {
-        max / 5
-    } else {
-        0
-    }
+    let method = method(draft);
+    let raised = draft.gear_account().nuyen_maximum;
+    let raised = if method.karma { raised * 2 } else { raised };
+    // Characters saved before qualities had their game data.
+    let old = draft.qualities.iter();
+    let born_rich = old.filter(|q| q.name == "Born Rich" && q.data.is_none());
+    let fifth = born_rich.count() as i32 * method.max_nuyen_points / 5;
+    raised.max(method.max_nuyen_points + fifth)
 }
 
 pub fn cost_spells(draft: &CharacterDraft) -> i32 {

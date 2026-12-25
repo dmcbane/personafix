@@ -32,7 +32,20 @@ pub fn total(item: &OwnedItem, modifiers: &Modifiers) -> Price {
         "armor/armors" => armor(item),
         "vehicles/vehicles" => vehicle(item, modifiers),
         "lifestyles/lifestyles" => lifestyle(item, modifiers),
-        _ => Ok(0.0),
+        // Things learned, not bought.
+        kind if [
+            "martialarts/",
+            "metamagic/",
+            "critterpowers/",
+            "mentors/",
+            "custom/",
+        ]
+        .iter()
+        .any(|k| kind.starts_with(k)) =>
+        {
+            Ok(0.0)
+        }
+        kind => Err(format!("{}: {kind} has no price of its own", item.name)),
     }
 }
 

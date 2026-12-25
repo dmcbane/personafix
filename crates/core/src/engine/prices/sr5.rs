@@ -22,7 +22,20 @@ pub fn total(item: &OwnedItem, modifiers: &Modifiers) -> Price {
         "armor/armors" => armor(item),
         "vehicles/vehicles" => vehicle(item, modifiers),
         "lifestyles/lifestyles" => lifestyle(item, modifiers),
-        _ => Ok(0.0),
+        // Things learned, not bought.
+        kind if [
+            "martialarts/",
+            "metamagic/",
+            "critterpowers/",
+            "mentors/",
+            "custom/",
+        ]
+        .iter()
+        .any(|k| kind.starts_with(k)) =>
+        {
+            Ok(0.0)
+        }
+        kind => Err(format!("{}: {kind} has no price of its own", item.name)),
     }
 }
 
@@ -380,6 +393,17 @@ pub fn share_once(items: &[OwnedItem], modifiers: &Modifiers) -> Modifiers {
             best = Some((price, item, change));
         }
     }
+    if let Some((level, paid_for)) = &mut out.trust_fund {
+        let covered = match level {
+            2 => "Low",
+            3 => "High",
+            _ => "Medium",
+        };
+        let homes = items.iter().filter(|i| i.file() == "lifestyles");
+        // Files say which one it is. For one bought here, take the first it can pay for.
+        let mut fits = homes.filter(|i| base_name(i) == covered && i.field("trustfund") != "False");
+        *paid_for = fits.next().map(|i| i.id.clone()).unwrap_or_default();
+    }
     if let Some((_, item, change)) = best {
         out.lifestyles.push(LifestyleChange {
             only: item.id.clone(),
@@ -479,7 +503,10 @@ fn lifestyle(item: &OwnedItem, modifiers: &Modifiers) -> Price {
         ("", tenant) => tenant != "True",
         (split, _) => split == "True",
     };
-    if split {
+    let funded = modifiers.trust_fund.as_ref();
+    if funded.is_some_and(|(_, id)| !id.is_empty() && *id == item.id) {
+        total = 0.0;
+    } else if split {
         total /= roommates + 1.0;
     }
 
@@ -649,5 +676,27 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(all(&[gun], &modifiers, Edition::SR5).0, 100.0);
+    }
+
+    #[test]
+    fn a_trust_fund_pays_for_one_lifestyle() {
+        let home = |id: &str, base: &str| {
+            let data = json!({"cost": "2000", "baselifestyle": base});
+            let mut home = item("lifestyles/lifestyles", data, vec![]);
+            home.id = id.to_string();
+            home
+        };
+        let modifiers = Modifiers {
+            trust_fund: Some((2, String::new())),
+            ..Default::default()
+        };
+        let homes = [home("a", "Medium"), home("b", "Low"), home("c", "Low")];
+        assert_eq!(all(&homes, &modifiers, Edition::SR5).0, 4000.0);
+    }
+
+    #[test]
+    fn unknown_kinds_are_not_free() {
+        let odd = item("weapons/accessories", json!({"cost": "5"}), vec![]);
+        assert!(total(&odd, &Modifiers::default()).is_err());
     }
 }

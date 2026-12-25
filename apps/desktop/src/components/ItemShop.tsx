@@ -4,6 +4,7 @@ import { useCharacterStore } from "../store/characterStore";
 import type { AugmentationGrade, OwnedItem } from "../store/types";
 import { fmtErr } from "../utils";
 import ItemTree from "./ItemTree";
+import Unapplied from "./Unapplied";
 import { KINDS, partKinds } from "./itemKinds";
 
 interface Listing {
@@ -21,6 +22,7 @@ interface Offer {
   rating_range: [number, number] | null;
   ungraded: boolean;
   needs_choice: boolean;
+  notes: string[];
 }
 
 const GRADES: Record<AugmentationGrade, string> = {
@@ -59,8 +61,6 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
   const [error, setError] = useState("");
 
   const edition = draft?.edition ?? "";
-  const agility = draft?.racial_limits?.agility[1] ?? null;
-  const strength = draft?.racial_limits?.strength[1] ?? null;
 
   useEffect(() => {
     setList([]);
@@ -74,21 +74,23 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
     };
   }, [edition, kind]);
 
-  const graded = !holder && (kind.startsWith("cyberware") || kind.startsWith("bioware"));
+  // In SR5 the outermost item's grade counts for everything in it.
+  const ware = kind.startsWith("cyberware") || kind.startsWith("bioware");
+  const graded = ware && (!holder || edition === "SR4");
+  const holderId = holder?.id ?? null;
   useEffect(() => {
     setOffer(null);
     setError("");
-    if (!name) return;
+    if (!name || !draft) return;
     let current = true;
-    const limb_max = agility !== null && strength !== null ? [agility, strength] : null;
-    const order = { ...want, kind, name, grade: graded ? grade : null, limb_max };
-    invoke<Offer>("offer_item", { edition, order, holder })
+    const order = { ...want, kind, name, grade: graded ? grade : null };
+    invoke<Offer>("offer_item", { draft, order, holder: holderId })
       .then((o) => current && setOffer(o))
       .catch((err) => current && setError(fmtErr(err)));
     return () => {
       current = false;
     };
-  }, [edition, kind, name, want, grade, graded, holder, agility, strength]);
+  }, [draft, kind, name, want, grade, graded, holderId]);
 
   const categories = useMemo(() => [...new Set(list.map((l) => l.category))].filter(Boolean).sort(), [list]);
   const shown = list.filter(
@@ -111,7 +113,7 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
   };
   const add = () => {
     if (!offer) return;
-    addItem(offer.item, holder?.id ?? null);
+    addItem(offer.item, holderId);
     pick("");
   };
   const tabs = holder ? partKinds(holder.kind, draft.edition) : kinds;
@@ -270,7 +272,14 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
         </div>
       )}
 
+      {offer?.notes.map((n) => (
+        <p key={n} className="text-cyber-yellow text-xs mb-4">
+          {n}
+        </p>
+      ))}
+
       <ItemTree kinds={kinds} onFit={(item) => open(partKinds(item.kind, draft.edition)[0], item)} />
+      <Unapplied />
     </div>
   );
 }

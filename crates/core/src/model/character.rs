@@ -79,6 +79,8 @@ pub struct GearAccount {
     pub cost: i64,
     /// Nuyen to spend beyond what the build gives, such as from In Debt.
     pub extra_nuyen: i64,
+    /// What qualities say about the most points or karma to turn into nuyen.
+    pub nuyen_maximum: i32,
     /// What couldn't be priced.
     pub problems: Vec<String>,
 }
@@ -132,12 +134,13 @@ impl CharacterDraft {
             // Part of a nuyen still has to be paid.
             cost: old + (items - 1e-6).ceil() as i64,
             extra_nuyen: modifiers.extra_nuyen as i64,
+            nuyen_maximum: modifiers.nuyen_maximum as i32,
             problems,
         }
     }
 
     /// What the character does to prices.
-    fn price_modifiers(&self) -> Modifiers {
+    pub fn price_modifiers(&self) -> Modifiers {
         let limits = self.racial_limits.as_ref();
         let effects = sheet::compute(&self.as_base(), limits).effects;
         let mut modifiers = Modifiers::from_effects(&effects, self.edition);
@@ -151,9 +154,14 @@ impl CharacterDraft {
         modifiers
     }
 
+    /// What all its items cost, and what couldn't be priced.
+    pub fn items_price(&self) -> (f64, Vec<String>) {
+        prices::all(&self.items, &self.price_modifiers(), self.edition)
+    }
+
     /// The price of each item, by its id. Leaves out any without one: `gear_account` names them.
     pub fn item_costs(&self) -> HashMap<String, f64> {
-        let modifiers = self.price_modifiers();
+        let modifiers = prices::prepare(&self.items, &self.price_modifiers());
         let cost = |item: &OwnedItem| {
             let cost = prices::total(item, &modifiers, self.edition).ok()?;
             Some((item.id.clone(), cost))

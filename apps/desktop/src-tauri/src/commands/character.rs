@@ -4,6 +4,7 @@ use serde::Serialize;
 use sqlx::{FromRow, SqlitePool};
 use tauri::State;
 
+use personafix_core::engine::sheet;
 use personafix_core::ledger::projection;
 use personafix_core::model::{
     attributes::{Attributes, Metatype, RacialLimits},
@@ -234,6 +235,8 @@ pub struct DraftReview {
     pub free_skill_rating: u8,
     /// Price of each item, parts included, by its id. Ones without a price are among the errors.
     pub item_costs: HashMap<String, f64>,
+    /// Bonuses that aren't applied yet.
+    pub unapplied: Vec<String>,
 }
 
 /// Check a character draft with its edition's rules, and total up what it has spent.
@@ -251,6 +254,7 @@ pub fn review_draft_with_rules(draft: &CharacterDraft) -> Result<DraftReview, Ap
             .0,
         free_skill_rating,
         item_costs: draft.item_costs(),
+        unapplied: sheet::compute(&draft.as_base(), draft.racial_limits.as_ref()).unapplied,
     })
 }
 

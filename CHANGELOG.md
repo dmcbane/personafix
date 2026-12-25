@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.59.1] - 2026-12-25
+
+### Fixed
+- The shop quotes what an item will really add to the total: parts of parts were shown as free, and
+  a troll's lifestyle at half price.
+- SR4 parts of augmentations can have their own grade.
+- Born Rich and In Debt change how much can be turned into nuyen, and an SR5 trust fund pays for a
+  lifestyle.
+- Vehicles come with their weapon mounts and weapons, and gear with the weapons it adds.
+
+### Added
+- The builder lists bonuses that aren't applied yet.
+
 ## [0.59.0] - 2026-12-25
 
 ### Added

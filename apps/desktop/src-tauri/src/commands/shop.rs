@@ -1,4 +1,4 @@
-use personafix_core::model::{edition::Edition, items::OwnedItem};
+use personafix_core::model::{character::CharacterDraft, edition::Edition};
 use personafix_data::{
     DataError,
     shop::{self, Listing, Offer, Order, Trait},
@@ -27,17 +27,18 @@ pub async fn list_items(
     shop::list(&pool, edition, &kind).await.map_err(game_data)
 }
 
-/// An item as ordered, with its price. `holder` is the owned item it would go in.
+/// An item as ordered, and what it would add to this character's costs. `holder` is the id of the
+/// item it would go in.
 #[tauri::command]
 pub async fn offer_item(
-    edition: Edition,
+    draft: CharacterDraft,
     order: Order,
-    holder: Option<OwnedItem>,
+    holder: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<Offer, AppError> {
     let pool = get_game_pool(&state).await?;
     let mut new_id = || uuid::Uuid::new_v4().to_string();
-    shop::offer(&pool, edition, &order, holder.as_ref(), &mut new_id)
+    shop::offer(&pool, &draft, &order, holder.as_deref(), &mut new_id)
         .await
         .map_err(game_data)
 }

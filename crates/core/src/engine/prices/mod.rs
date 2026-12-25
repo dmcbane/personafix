@@ -34,6 +34,10 @@ pub struct Modifiers {
     pub stolen_nuyen: f64,
     /// SR5: the character's highest possible Agility and Strength, for customized limbs.
     pub limb_max: Option<(f64, f64)>,
+    /// What the character's qualities say about turning points or karma into nuyen.
+    pub nuyen_maximum: f64,
+    /// SR5: the level of trust fund, and once [`prepare`]d the lifestyle it pays for.
+    pub trust_fund: Option<(i32, String)>,
 }
 
 impl Modifiers {
@@ -56,6 +60,10 @@ impl Modifiers {
             extra_nuyen: total_effect(effects, EffectKind::Nuyen, edition),
             stolen_nuyen: stolen.map(|e| e.value).sum(),
             limb_max: None,
+            nuyen_maximum: total_effect(effects, EffectKind::NuyenMaximum, edition),
+            trust_fund: of(EffectKind::TrustFund)
+                .next()
+                .map(|e| (e.value as i32, String::new())),
         }
     }
 }
@@ -66,6 +74,11 @@ type Price = Result<f64, String>;
 pub fn shown(item: &OwnedItem, edition: Edition) -> i64 {
     let price = total(item, &Modifiers::default(), edition);
     price.map_or(0, |cost| cost.round() as i64)
+}
+
+/// Decides which item gets what only counts once. Needed before [`total`]; [`all`] does it.
+pub fn prepare(items: &[OwnedItem], modifiers: &Modifiers) -> Modifiers {
+    sr5::share_once(items, modifiers)
 }
 
 /// The price of an item and its parts. The error says what couldn't be priced.
@@ -80,7 +93,7 @@ pub fn total(item: &OwnedItem, modifiers: &Modifiers, edition: Edition) -> Price
 pub fn all(items: &[OwnedItem], modifiers: &Modifiers, edition: Edition) -> (f64, Vec<String>) {
     let (mut sum, mut stolen) = (0.0, 0.0);
     let mut problems = vec![];
-    let modifiers = &sr5::share_once(items, modifiers);
+    let modifiers = &prepare(items, modifiers);
     for item in items {
         match total(item, modifiers, edition) {
             Ok(price) if item.field("stolen") == "True" => stolen += price,

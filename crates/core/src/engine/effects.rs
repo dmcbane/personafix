@@ -63,6 +63,10 @@ pub enum EffectKind {
     TransgenicsCost,
     /// Added to the nuyen to spend at creation.
     Nuyen,
+    /// SR5: added to the most karma that can become nuyen. SR4: the most points, if higher.
+    NuyenMaximum,
+    /// Level of a trust fund, which pays for one lifestyle.
+    TrustFund,
     EnableFeature,
     /// Bonus for having several cyberlimbs; see [`super::limbs::seeker_effects`].
     LimbSynergy,
@@ -174,6 +178,8 @@ fn scalar_kind(tag: &str, edition: Edition) -> Option<(EffectKind, Support)> {
         "genetechcostmultiplier" => (GenetechCost, Applied),
         "transgenicsgenetechcost" => (TransgenicsCost, Applied),
         "nuyenamt" => (Nuyen, Applied),
+        "nuyenmaxbp" => (NuyenMaximum, Applied),
+        "trustfund" if edition != Edition::SR4 => (TrustFund, Applied),
         _ => return None,
     })
 }
