@@ -165,6 +165,7 @@ def apply_corrections(items, problems, folder):
                 if key in by_id:
                     raise BadCorrection(f"{path.name}: {key[1]} exists already")
                 items.append(c["add"])
+                by_id[key] = ids[key[1]] = c["add"]
             else:
                 if c["id"] not in ids:
                     raise BadCorrection(f"{path.name}: no entry {c['id']}")

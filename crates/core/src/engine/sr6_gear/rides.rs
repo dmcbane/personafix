@@ -1,5 +1,5 @@
 //! Vehicles and drones that are driven, flown or left to themselves. p. 197-202, 295-303.
-//! What the Matrix does with them isn't here.
+//! What the Matrix does with them is in `sr6_matrix::rigging`.
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -9,7 +9,7 @@ use super::{
     bonuses::Bonuses,
     data::{number, rules, text},
 };
-use crate::model::items::OwnedItem;
+use crate::{engine::sr6_matrix::devices::Sr6Program, model::items::OwnedItem};
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -25,6 +25,12 @@ pub struct Sr6Vehicle {
     pub drivers: Vec<Sr6Driver>,
     pub weapons: Vec<Sr6Weapon>,
     pub parts: Vec<String>,
+    // -- Filled in with the Matrix --
+    /// Id of the console it is slaved to. "": none.
+    pub console: String,
+    /// Autosofts and programs in the drone itself, and room for them. None: it runs none.
+    pub programs: Vec<Sr6Program>,
+    pub slots: Option<i32>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
@@ -37,8 +43,9 @@ pub struct Sr6Stat {
 /// The character, or the drone itself.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
+#[serde(default)]
 pub struct Sr6Driver {
-    /// Whether the drone does it alone; its autosofts aren't counted.
+    /// Whether the drone does it alone. `tests` count its autosofts; the numbers here don't.
     pub itself: bool,
     pub attack_rating: i32,
     pub defense_rating: i32,
@@ -49,6 +56,21 @@ pub struct Sr6Driver {
     /// None: the character's own.
     pub initiative: Option<i32>,
     pub initiative_dice: i32,
+    /// How the character drives it in VR: "remote" or "jumped in". "": in person or with AR.
+    pub vr: String,
+    /// By how much a control rig lowers the thresholds of its tests.
+    pub easier: i32,
+    /// What the character lacks for it.
+    pub needs: Vec<String>,
+    /// Of a drone: what it can do by itself.
+    pub tests: Vec<Sr6DroneTest>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Sr6DroneTest {
+    pub name: String,
+    pub dice: i32,
 }
 
 const MOST_BODY: i32 = 200;
@@ -107,6 +129,7 @@ fn vehicle(item: &OwnedItem, user: &User) -> Result<Sr6Vehicle, String> {
             shooting: Some((sensor - 1).max(0)),
             initiative: Some(pilot * 2),
             initiative_dice: DRONE_DICE,
+            ..Default::default()
         });
     }
     // What the character wears doesn't help to aim from a mount.
@@ -150,6 +173,7 @@ fn vehicle(item: &OwnedItem, user: &User) -> Result<Sr6Vehicle, String> {
         drivers,
         weapons,
         parts,
+        ..Default::default()
     })
 }
 

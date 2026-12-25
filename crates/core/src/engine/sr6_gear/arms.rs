@@ -165,7 +165,7 @@ impl HalfUp for i32 {
     }
 }
 
-fn by_rating<'a>(item: &'a OwnedItem, field: &str) -> Option<&'a Value> {
+pub fn by_rating<'a>(item: &'a OwnedItem, field: &str) -> Option<&'a Value> {
     let at = usize::try_from(item.rating).ok()?.checked_sub(1)?;
     item.data.get(field)?.get(at)
 }

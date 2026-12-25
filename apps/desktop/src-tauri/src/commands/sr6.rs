@@ -3,7 +3,7 @@
 use sqlx::SqlitePool;
 use tauri::State;
 
-use personafix_core::engine::{sr6, sr6_learning, sr6_magic::spells};
+use personafix_core::engine::{sr6, sr6_learning, sr6_magic::spells, sr6_matrix};
 use personafix_core::model::{
     character::{CharacterDraft, ComputedCharacter},
     edition::Edition,
@@ -12,6 +12,7 @@ use personafix_core::rules::{sr6::SR6Rules, traits::CharacterRules};
 use personafix_data::{
     skills,
     sr6::{QualityList, qualities, settle},
+    sr6_matrix as sr6_matrix_data,
 };
 
 use super::{character::DraftReview, get_game_pool};
@@ -19,6 +20,8 @@ use crate::error::AppError;
 use crate::state::AppState;
 
 const NO_BOOK: &str = "The other skills, and what karma can raise: the SR6 game data isn't loaded";
+
+const NO_ACTIONS: &str = "Matrix actions: this game data was made without them. Build it again";
 
 async fn with_learning(
     mut c: ComputedCharacter,
@@ -34,6 +37,14 @@ async fn with_learning(
     }
     c.pools = sr6::pools(&c, &facts);
     sr6::arm(&mut c);
+    let matrix = match game {
+        Some(pool) => sr6_matrix_data::facts(pool).await?,
+        None => Default::default(),
+    };
+    if matrix.actions.is_empty() && !facts.is_empty() {
+        c.unapplied.push(NO_ACTIONS.to_string());
+    }
+    sr6_matrix::connect(&mut c, &facts, &matrix);
     c.learning = sr6_learning::of(&c, &facts, creation);
     Ok(c)
 }
@@ -89,6 +100,15 @@ pub async fn review(
 pub async fn list_sr6_qualities(state: State<'_, AppState>) -> Result<QualityList, AppError> {
     let pool = get_game_pool(&state).await?;
     Ok(qualities(&pool).await?)
+}
+
+/// The complex forms, echoes and sprites there are.
+#[tauri::command]
+pub async fn list_sr6_resonance(
+    state: State<'_, AppState>,
+) -> Result<sr6_matrix_data::ResonanceList, AppError> {
+    let pool = get_game_pool(&state).await?;
+    Ok(sr6_matrix_data::resonance(&pool).await?)
 }
 
 #[cfg(test)]

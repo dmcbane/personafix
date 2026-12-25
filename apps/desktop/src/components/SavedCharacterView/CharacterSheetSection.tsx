@@ -12,6 +12,7 @@ import ItemName from "./ItemName";
 import { partsOf, essenceText } from "./items";
 import SheetSection from "./SheetSection";
 import WeaponList from "../WeaponList";
+import Sr6Matrix from "../sr6/Matrix";
 import Sr6Vehicles from "../sr6/Vehicles";
 import { magicLines } from "../sr6/magicText";
 import { Line } from "../magic/parts";
@@ -294,9 +295,14 @@ export default function CharacterSheetSection({
           )}
 
           {/* Vehicles */}
+          {saved.sr6?.matrix.persona && (
+            <SheetSection title="Matrix">
+              <Sr6Matrix saved={saved} busy={applying} apply={apply} onRoll={onRoll} />
+            </SheetSection>
+          )}
           {saved.sr6 && saved.sr6.vehicles.length > 0 && (
             <SheetSection title="Vehicles">
-              <Sr6Vehicles vehicles={saved.sr6.vehicles} busy={applying} apply={apply} onRoll={onRoll} />
+              <Sr6Vehicles saved={saved} busy={applying} apply={apply} onRoll={onRoll} />
             </SheetSection>
           )}
           {saved.vehicles.length > 0 && (

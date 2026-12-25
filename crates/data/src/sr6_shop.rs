@@ -23,6 +23,8 @@ use personafix_core::model::{
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
 
+use personafix_core::engine::sr6_matrix::rigging as autosofts;
+
 use crate::{
     DataError, DataResult,
     alter::{Alteration, Place},
@@ -35,6 +37,7 @@ use crate::{
 const SR6: Edition = Edition::SR6;
 /// The highest rating to choose when the book gives none.
 const RATINGS: u8 = 12;
+const AUTOSOFTS: &str = "programs/autosofts";
 const POWERS: &str = "powers/powers";
 const STANDARD: &str = "Standard";
 
@@ -145,6 +148,23 @@ fn rating_range(item: &OwnedItem) -> DataResult<Option<(u8, u8)>> {
     Ok((most > 0).then_some((least.min(most), most)))
 }
 
+/// The same with what depends on the character's own things.
+async fn picks_for(
+    pool: &SqlitePool,
+    draft: &CharacterDraft,
+    wanted: &Picked,
+) -> DataResult<(Pick, Vec<(Listing, Value)>)> {
+    let (mut pick, entries) = picks(pool, &draft.skills, wanted).await?;
+    if wanted.kind == AUTOSOFTS {
+        pick.options.clear();
+        for (listing, data) in &entries {
+            let names = autosofts::names(draft, &listing.name, data).map_err(invalid)?;
+            pick.options.extend(names);
+        }
+    }
+    Ok((pick, entries))
+}
+
 /// What the player can pick, and the data of each.
 pub(crate) async fn picks(
     pool: &SqlitePool,
@@ -183,6 +203,14 @@ pub(crate) async fn picks(
     Ok((pick, entries))
 }
 
+/// What was picked. After a colon stands what it is for, such as a weapon.
+fn picked<'a>(entries: &'a [(Listing, Value)], choice: &str) -> Option<&'a (Listing, Value)> {
+    let name = choice.split(':').next().unwrap_or_default().trim();
+    entries
+        .iter()
+        .find(|(l, _)| l.name == choice || l.name == name)
+}
+
 /// Every power once for each thing that it can be for.
 async fn each_power(
     pool: &SqlitePool,
@@ -208,7 +236,8 @@ async fn each_power(
     Ok(out)
 }
 
-/// What the picked entry changes: a type of ammunition, or the focus that a formula is for.
+/// What the picked entry changes: a type of ammunition, the focus that a formula is for, or a
+/// program.
 fn merge(item: &mut OwnedItem, picked: &Value) -> DataResult<()> {
     let of = |data: &Value, field: &str| match &data[field] {
         Value::Number(n) => Some(n.to_string()),
@@ -237,6 +266,13 @@ fn merge(item: &mut OwnedItem, picked: &Value) -> DataResult<()> {
                 item.data[field] = value.clone();
             }
         }
+    }
+    if let Some(does) = picked.get("matrix") {
+        item.data["matrix"] = does.clone();
+        item.data["page"] = picked["page"].clone();
+    }
+    if let Some(does) = picked.get("autosoft") {
+        item.data["autosoft"] = does.clone();
     }
     Ok(())
 }
@@ -337,7 +373,7 @@ pub async fn offer(
 
     let mut pick = None;
     if let Some(wanted) = &rules.pick {
-        let (options, entries) = picks(pool, &draft.skills, wanted).await?;
+        let (options, entries) = picks_for(pool, draft, wanted).await?;
         let known = options.options.contains(&order.choice);
         if !order.choice.is_empty() && !known && !options.open {
             return Err(invalid(format!(
@@ -346,7 +382,7 @@ pub async fn offer(
             )));
         }
         item.choice = order.choice.clone();
-        if let Some((_, data)) = entries.iter().find(|(l, _)| l.name == order.choice) {
+        if let Some((_, data)) = picked(&entries, &order.choice) {
             match wanted.kind.as_str() {
                 POWERS => item.data["given"] = json!([data]),
                 _ => merge(&mut item, data)?,
@@ -536,7 +572,7 @@ pub async fn alter(
         pick: match rules(item).map_err(invalid)?.pick {
             // It is another thing to buy.
             Some(p) if !item.included && p.kind.is_empty() => {
-                Some(picks(pool, &draft.skills, &p).await?.0)
+                Some(picks_for(pool, draft, &p).await?.0)
             }
             _ => None,
         },
@@ -661,6 +697,55 @@ mod tests {
         let names = list(&pool, "gear/gears").await.unwrap();
         let names: Vec<_> = names.iter().map(|l| l.name.as_str()).collect();
         assert_eq!(names, ["Jar", "Kettle"]);
+    }
+
+    #[tokio::test]
+    async fn a_program_brings_what_it_does() {
+        let pool = shop(&[
+            (
+                "gear/gears",
+                json!({"name": "Disk", "cost": 9, "page": "1",
+                    "rules": {"pick": {"kind": "programs/programs"}}}),
+            ),
+            (
+                "programs/programs",
+                json!({"name": "Hum", "page": "44", "matrix": {"noise": 1}}),
+            ),
+        ])
+        .await;
+        let mut disk = order("gear/gears", "Disk", 0);
+        disk.choice = "Hum".to_string();
+        let item = ask(&pool, &runner(), &disk, None).await.unwrap().item;
+        assert_eq!(item.data["matrix"]["noise"], 1);
+        assert_eq!(item.data["page"], "44");
+    }
+
+    #[tokio::test]
+    async fn an_autosoft_is_for_one_drone_or_weapon() {
+        let pick = json!({"pick": {"kind": "programs/autosofts", "open": true}});
+        let soft = json!({"attribute": "sensor", "test": "Shoot", "specific": "weapon"});
+        let pool = shop(&[
+            (
+                "gear/gears",
+                json!({"name": "Skill", "cost": 5, "rating": 3, "rules": pick}),
+            ),
+            (
+                "programs/autosofts",
+                json!({"name": "Aim", "autosoft": soft}),
+            ),
+        ])
+        .await;
+        let order = |choice: &str| -> Order {
+            let order = json!({"kind": "gear/gears", "name": "Skill", "choice": choice});
+            serde_json::from_value(order).unwrap()
+        };
+        let mut id = || "id".to_string();
+        let one = order("Aim: Teapot");
+        let bought = offer(&pool, &runner(), &one, None, &mut id).await.unwrap();
+        assert_eq!(bought.item.data["autosoft"]["test"], "Shoot");
+        assert_eq!(bought.item.choice, "Aim: Teapot");
+        let odd = offer(&pool, &runner(), &order("Aiming"), None, &mut id).await;
+        assert!(odd.unwrap().item.data.get("autosoft").is_none());
     }
 
     #[tokio::test]

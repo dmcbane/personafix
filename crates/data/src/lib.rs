@@ -16,6 +16,7 @@ pub mod shop;
 pub mod skills;
 pub mod sr6;
 pub mod sr6_magic;
+pub mod sr6_matrix;
 pub mod sr6_shop;
 pub mod suites;
 pub mod vehicles;

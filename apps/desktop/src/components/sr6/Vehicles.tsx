@@ -1,16 +1,47 @@
-import type { Sr6Vehicle } from "../../store/types";
+import type { ComputedCharacter, Sr6Driver, Sr6Vehicle } from "../../store/types";
+import { hindrance, Programs } from "./Matrix";
+import { field } from "./ui";
 import Weapons, { type Props } from "./Weapons";
 
 interface Damage {
+  saved: ComputedCharacter;
   /** Boxes filled, by the vehicle's id. */
   damage?: Record<string, number>;
   onDamage?: (id: string, boxes: number) => void;
 }
 
-function Vehicle({ vehicle: v, damage = {}, onDamage, ...props }: Props & Damage & { vehicle: Sr6Vehicle }) {
+/** What its roll is called. */
+const named = (test: string, d: Sr6Driver) => (d.vr ? `${test}, ${d.vr}` : test);
+
+const WAYS: Record<string, string> = { "": "You drive", remote: "By remote, in VR", "jumped in": "Jumped in" };
+
+/** What it is slaved to: a drone then uses the console's autosofts. */
+function Slaving({ vehicle: v, saved, busy, apply }: Pick<Props, "busy" | "apply"> & { saved: ComputedCharacter; vehicle: Sr6Vehicle }) {
+  const consoles = saved.sr6!.matrix.devices.filter((d) => d.console);
+  if (consoles.length === 0) return null;
+  const state = saved.condition.sr6_matrix;
+  const slave = (id: string) => {
+    const { [v.id]: _, ...slaved } = state.slaved;
+    if (id) slaved[v.id] = id;
+    apply([{ ConditionChanged: { now: { ...saved.condition, sr6_matrix: { ...state, slaved } } } }]);
+  };
+  return (
+    <label className="flex items-center gap-2 text-xs font-mono text-cyber-text-dim">
+      Slaved to
+      <select aria-label={`Console of ${v.name}`} value={v.console} disabled={busy} onChange={(e) => slave(e.target.value)} className={field}>
+        <option value="">nothing</option>
+        {consoles.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+      </select>
+    </label>
+  );
+}
+
+function Vehicle({ vehicle: v, saved, damage = {}, onDamage, ...props }: Props & Damage & { vehicle: Sr6Vehicle }) {
   const filled = damage[v.id] ?? 0;
   const worse = Math.floor(filled / 3);
   const { wounds = 0, onRoll } = props;
+  // Only in VR is it all done through the Matrix.
+  const left = (d: Sr6Driver) => wounds - (d.vr ? hindrance(saved) : 0);
   const roll = (what: string, dice: number | null) => {
     if (dice === null) return null;
     const now = Math.max(0, dice);
@@ -40,22 +71,29 @@ function Vehicle({ vehicle: v, damage = {}, onDamage, ...props }: Props & Damage
         ))}
       </div>
       {v.drivers.map((d) => (
-        <div key={`${d.itself}`} className="flex flex-wrap gap-x-4 text-xs font-mono text-cyber-text-dim">
-          <span className="text-cyber-text">{d.itself ? "By itself" : "You drive"}</span>
+        <div key={`${d.itself} ${d.vr}`} className="flex flex-wrap gap-x-4 text-xs font-mono text-cyber-text-dim">
+          <span className="text-cyber-text">{d.itself ? "By itself" : WAYS[d.vr]}</span>
           <span>Attack Rating {d.attack_rating}</span>
           <span>Defense Rating {d.defense_rating}</span>
           {d.initiative !== null && <span>Initiative {d.initiative} + {d.initiative_dice}d6</span>}
           {d.itself ? (
             <>
-              {roll("Pilot", d.handling)}
-              {v.weapons.length > 0 && roll("Shoot", d.shooting)}
-              <span>Autosofts aren't counted.</span>
+              {d.tests.map((t) => <span key={t.name}>{roll(t.name, t.dice)}</span>)}
             </>
           ) : (
-            roll("Handling", d.handling === null ? null : d.handling + wounds) ?? <span>No dice to drive it.</span>
+            roll(named("Handling", d), d.handling === null ? null : d.handling + left(d)) ?? <span>No dice to drive it.</span>
           )}
+          {d.vr && v.weapons.length > 0 && roll(named("Shoot", d), d.shooting === null ? null : d.shooting + left(d))}
+          {d.easier > 0 && <span>thresholds -{d.easier}, 1 Edge</span>}
+          {d.needs.length > 0 && <span className="text-cyber-yellow">needs {d.needs.join(", ")}</span>}
         </div>
       ))}
+      {(v.programs.length > 0 || v.console) && (
+        v.console
+          ? <p className="text-xs font-mono text-cyber-text-dim">It uses what runs on the console.</p>
+          : <Programs programs={v.programs} slots={v.slots ?? 0} busy={props.busy} apply={props.apply} />
+      )}
+      <Slaving vehicle={v} saved={saved} busy={props.busy} apply={props.apply} />
       {onDamage && (
         <div className="flex flex-wrap items-center gap-1">
           {Array.from({ length: v.condition_monitor }).map((_, i) => (
@@ -79,7 +117,8 @@ function Vehicle({ vehicle: v, damage = {}, onDamage, ...props }: Props & Damage
 }
 
 /** The character's vehicles and drones. */
-export default function Vehicles({ vehicles, ...props }: Props & Damage & { vehicles: Sr6Vehicle[] }) {
+export default function Vehicles(props: Props & Damage) {
+  const vehicles = props.saved.sr6?.vehicles ?? [];
   return (
     <div className="space-y-2">
       {vehicles.length > 0 && (

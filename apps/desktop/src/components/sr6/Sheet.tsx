@@ -6,8 +6,9 @@ import type { RollResult } from "../DiceRoller";
 import Unapplied from "../Unapplied";
 import MagicPlay from "./MagicPlay";
 import { sustainPenalty } from "./magicText";
+import Matrix from "./Matrix";
 import QualityPicker from "./QualityPicker";
-import { NotYet, RemoveButton, row } from "./ui";
+import { RemoveButton, row } from "./ui";
 import Vehicles from "./Vehicles";
 import Weapons from "./Weapons";
 
@@ -37,9 +38,9 @@ export function PlayCard({
   busy: boolean;
   apply: (events: LedgerEvent[]) => void;
   onRoll: (pool: number, label: string) => RollResult;
-  change: (part: Partial<Condition>) => void;
   /** Saves how many boxes of a vehicle are filled. */
   onDamage: (id: string, boxes: number) => void;
+  change: (part: Partial<Condition>) => void;
 }) {
   const magic = saved.sr6?.magic ?? null;
   const hindered = wounds + sustainPenalty(magic, saved.condition.sustained ?? []);
@@ -51,8 +52,11 @@ export function PlayCard({
         {sr6Stats(saved).map(([label, value]) => <StatBox key={label} label={label} value={value} />)}
       </div>
       <Weapons weapons={saved.sr6?.weapons ?? []} wounds={hindered} busy={busy} apply={apply} onRoll={onRoll} playing />
-      <Vehicles vehicles={saved.sr6?.vehicles ?? []} wounds={hindered} busy={busy} apply={apply} onRoll={onRoll} damage={saved.condition.vehicles} onDamage={onDamage} playing />
-      <NotYet what="The Matrix is" />
+      <Vehicles saved={saved} wounds={hindered} busy={busy} apply={apply} onRoll={onRoll} damage={saved.condition.vehicles} onDamage={onDamage} playing />
+    </div>
+    <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4">
+      <h2 className="text-sm font-semibold text-cyber-heading font-mono mb-3">// Matrix</h2>
+      <Matrix saved={saved} wounds={hindered} busy={busy} apply={apply} onRoll={onRoll} change={change} />
     </div>
     {magic && <MagicPlay saved={saved} magic={magic} wounds={wounds} busy={busy} apply={apply} change={change} roll={onRoll} />}
     </>

@@ -207,6 +207,19 @@ export default function PrintSheet({
             </span>
           </div>
         ))}
+        {saved.sr6.matrix.persona && <h2>Matrix</h2>}
+        {saved.sr6.matrix.resonance?.in_use && (
+          <div className="item-row">
+            <span>Living persona</span>
+            <span>A/S/D/F {saved.sr6.matrix.persona?.attributes.map((x) => x.value).join("/")}, submersion grade {saved.submersion_grade}</span>
+          </div>
+        )}
+        {saved.sr6.matrix.devices.map((d) => (
+          <div key={d.id} className="item-row">
+            <span>{d.name}{d.programs.length > 0 && ` (${d.programs.map((p) => p.name).join(", ")})`}</span>
+            <span>Device Rating {d.device_rating}, A/S/D/F {d.attributes.join("/")}, {d.condition_monitor} boxes</span>
+          </div>
+        ))}
         {saved.sr6.vehicles.length > 0 && <h2>Vehicles</h2>}
         {saved.sr6.vehicles.map((v) => (
           <div key={v.id} className="item-row">

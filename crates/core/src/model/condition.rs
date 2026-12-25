@@ -19,8 +19,42 @@ pub struct Condition {
     pub matrix: BTreeMap<String, u32>,
     /// Boxes of damage, by the vehicle's id.
     pub vehicles: BTreeMap<String, u32>,
+    pub sr6_matrix: Sr6MatrixState,
     /// SR6: spells that are kept up now.
     pub sustained: Vec<Sustained>,
+}
+
+/// How an SR6 character is in the Matrix now.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(default)]
+pub struct Sr6MatrixState {
+    /// Whose value Attack, Sleaze, Data Processing and Firewall have, counted from 0. Empty: their
+    /// own.
+    pub order: Vec<u8>,
+    /// Points of a living persona on the same four.
+    pub bonus: Vec<u8>,
+    /// The way of being connected, by name. "": in the physical world.
+    pub mode: String,
+    pub noise: u32,
+    pub overwatch: u32,
+    pub sustained: Vec<Sr6Sustained>,
+    /// Overwatch Scores of sprites, by id.
+    pub sprites: BTreeMap<String, u32>,
+    /// The rigger command console that a drone or vehicle is slaved to: their ids.
+    pub slaved: BTreeMap<String, String>,
+}
+
+/// A complex form that lasts.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(default)]
+pub struct Sr6Sustained {
+    /// Its id.
+    pub form: String,
+    pub hits: u32,
+    /// A sprite keeps it up, so it costs the character nothing.
+    pub by_sprite: bool,
 }
 
 /// A spell that is kept up.

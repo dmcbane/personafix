@@ -357,8 +357,183 @@ export interface Sr6Sheet {
   limbs: { name: string; agility: number; strength: number }[];
   weapons: Sr6Weapon[];
   vehicles: Sr6Vehicle[];
+  matrix: Sr6Matrix;
   /** null: not Awakened. */
   magic: Sr6Magic | null;
+}
+
+/** Attack, Sleaze, Data Processing and Firewall are always in this order. */
+export interface Sr6Matrix {
+  /** null: nothing to go into the Matrix with. */
+  persona: Sr6Persona | null;
+  devices: Sr6Device[];
+  modes: Sr6MatrixMode[];
+  actions: Sr6Action[];
+  /** Dice that the persona defends itself with, and against which actions. */
+  defenses: { name: string; value: number; against: string[] }[];
+  /** Edge actions of the Matrix can be used. */
+  edge_actions: boolean;
+  /** null: no technomancer. */
+  resonance: Sr6Resonance | null;
+}
+
+export interface Sr6Resonance {
+  resonance: number;
+  grade: number;
+  /** The living persona is what goes into the Matrix now. */
+  in_use: boolean;
+  /** To spread over the four attributes. */
+  points: number;
+  attributes: { name: string; from: string; base: number; bonus: number; most: number }[];
+  attack_rating: number;
+  form_fading: number;
+  sprite_fading: number;
+  /** null: the character can't try it. */
+  tasking: number | null;
+  specializations: Specialization[];
+  forms: Sr6Form[];
+  sprites: Sr6Sprite[];
+  /** Dice that sustaining takes from every other test. */
+  sustaining: number;
+  next_grade: number;
+  /** Why the next grade can't be had. */
+  blocked: string;
+  echoes_left: number;
+}
+
+export interface Sr6Form {
+  id: string;
+  name: string;
+  page: string;
+  /** I, S or P. */
+  duration: string;
+  /** null: the book gives none. */
+  fade: number | null;
+  test: string;
+  pool: number | null;
+  specializations: Specialization[];
+  against: string;
+  threshold: number | null;
+  /** The hits of the test change the persona. */
+  counts_hits: boolean;
+  summary: string;
+}
+
+export interface Sr6Sprite {
+  id: string;
+  name: string;
+  page: string;
+  level: number;
+  tasks: number;
+  registered: boolean;
+  attributes: number[];
+  initiative: number;
+  initiative_dice: number;
+  condition_monitor: number;
+  skills: string[];
+  /** Dice of any of its tests. */
+  pool: number;
+  powers: { name: string; test: string; against: string; summary: string }[];
+}
+
+/** What a technomancer can learn or compile, without ids and choices. */
+export interface Sr6ResonanceList {
+  forms: { entry: DraftComplexForm; pick: Sr6Pick | null }[];
+  echoes: { entry: OwnedItem; pick: Sr6Pick | null }[];
+  sprites: OwnedItem[];
+}
+
+export interface Sr6Pick {
+  options: string[];
+  open: boolean;
+  parts: string[][];
+}
+
+export interface Sr6MatrixMode {
+  name: string;
+  initiative: number;
+  dice: number;
+  minor_actions: number;
+  /** What is missing. */
+  needs: string[];
+}
+
+export interface Sr6Action {
+  name: string;
+  page: string;
+  legal: boolean;
+  access: string[];
+  /** What is rolled. Empty: no test. */
+  test: string;
+  /** null: the character can't try it, or there is no test. */
+  pool: number | null;
+  /** Dice lost to the link with the lower of Attack and Sleaze. `pool` counts them. */
+  less: number;
+  specializations: Specialization[];
+  helps: { name: string; dice: number; edge: boolean; hacking: boolean }[];
+  threshold: number | null;
+  defense: string;
+  other_defense: string;
+  time: string;
+  every: string;
+  /** Before the net hits. */
+  damage: number | null;
+  needs: string[];
+  summary: string;
+}
+
+export interface Sr6Persona {
+  name: string;
+  attributes: { name: string; base: number; value: number }[];
+  attack_rating: number;
+  defense_rating: number;
+  noise_reduction: number;
+  /** Ids of the devices that take its damage. */
+  devices: string[];
+}
+
+export interface Sr6Device {
+  id: string;
+  name: string;
+  device_rating: number;
+  attributes: number[];
+  condition_monitor: number;
+  /** null: it runs no programs. */
+  slots: number | null;
+  programs: Sr6Program[];
+  used: boolean;
+  /** A rigger command console, and how many vehicles can be slaved to it. */
+  console: boolean;
+  most_slaves: number;
+}
+
+export interface Sr6Program {
+  id: string;
+  name: string;
+  running: boolean;
+  /** Every action it helps with raises the Overwatch Score. */
+  hacking: boolean;
+  summary: string;
+  /** Dice that using it takes. */
+  less: number;
+}
+
+/** How an SR6 character is in the Matrix now. */
+export interface Sr6MatrixState {
+  /** Whose value each attribute has, counted from 0. Empty: its own. */
+  order: number[];
+  /** Points of a living persona on the same four. */
+  bonus: number[];
+  /** The way of being connected, by name. Empty: in the physical world. */
+  mode: string;
+  noise: number;
+  overwatch: number;
+  /** Complex forms that last. */
+  sustained: { form: string; hits: number; by_sprite: boolean }[];
+  /** Overwatch Scores of sprites, by id. */
+  sprites: Record<string, number>;
+  /** The console that a drone or vehicle is slaved to: their ids. */
+  slaved: Record<string, string>;
 }
 
 export interface Sr6Points {
@@ -519,6 +694,11 @@ export interface Sr6Vehicle {
   drivers: Sr6Driver[];
   weapons: Sr6Weapon[];
   parts: string[];
+  /** Id of the console it is slaved to. Empty: none. */
+  console: string;
+  /** Autosofts in the drone itself, and room for them. null: it runs none. */
+  programs: Sr6Program[];
+  slots: number | null;
 }
 
 /** The character, or the drone itself. */
@@ -530,6 +710,13 @@ export interface Sr6Driver {
   shooting: number | null;
   initiative: number | null;
   initiative_dice: number;
+  /** "remote" or "jumped in". Empty: in person or with AR. */
+  vr: string;
+  /** By how much a control rig lowers the thresholds. */
+  easier: number;
+  needs: string[];
+  /** Of a drone: what it can do by itself. */
+  tests: { name: string; dice: number }[];
 }
 
 /** From close to extreme range; null: it can't be used there. */
@@ -912,6 +1099,7 @@ export interface Condition {
   edge_gained?: number;
   matrix: Record<string, number>;
   vehicles: Record<string, number>;
+  sr6_matrix: Sr6MatrixState;
   /** SR6: spells kept up now. */
   sustained?: Sustained[];
 }

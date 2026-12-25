@@ -14,6 +14,7 @@ use super::sr6_gear::{
     rides::{self, Sr6Vehicle},
 };
 use super::sr6_magic::{self, Sr6Magic, powers};
+use super::sr6_matrix::Sr6Matrix;
 use crate::model::{
     attributes::{Attributes, RacialLimits},
     character::{CharacterBase, ComputedCharacter},
@@ -66,6 +67,8 @@ pub struct Sr6Sheet {
     pub weapons: Vec<Sr6Weapon>,
     #[serde(default)]
     pub vehicles: Vec<Sr6Vehicle>,
+    #[serde(default)]
+    pub matrix: Sr6Matrix,
     /// None: not Awakened.
     #[serde(default)]
     pub magic: Option<Sr6Magic>,
@@ -337,6 +340,7 @@ pub fn sheet(
         limbs: limbs::of(bonuses),
         weapons: vec![],
         vehicles: vec![],
+        matrix: Default::default(),
         magic: None,
     }
 }

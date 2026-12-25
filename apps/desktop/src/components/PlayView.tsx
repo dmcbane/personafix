@@ -65,11 +65,14 @@ export default function PlayView({ onBack }: Props) {
   const sr4 = saved.base.edition === "SR4";
   // Another initiative counts in VR: a living persona's, or that of the device in use.
   const device = saved.matrix.initiative.filter((i) => i.mode !== "AR").map((i) => ({ ...i, name: i.mode }));
+  const vr = saved.sr6?.matrix.modes.filter((m) => m.name !== "AR").map((m) => ({ name: m.name, score: m.initiative, dice: m.dice }));
+  const matrix = vr ?? (saved.matrix.devices.some((d) => d.active) ? device : saved.resonance.persona?.initiatives ?? []);
   const away = saved.sr6?.magic?.astral?.projection;
   const astral = away ? [{ name: ASTRAL, score: away.initiative, dice: away.initiative_dice }] : [];
-  const matrix = saved.matrix.devices.some((d) => d.active) ? device : saved.resonance.persona?.initiatives ?? [];
   const places = [...matrix, ...astral];
-  const [where, setWhere] = useState("");
+  const [chosen, setChosen] = useState("");
+  const where = sr6 ? condition.sr6_matrix.mode : chosen;
+  const setWhere = (mode: string) => (sr6 ? change({ sr6_matrix: { ...condition.sr6_matrix, mode } }) : setChosen(mode));
   const here = places.find((i) => i.name === where) ?? { name: "", score: saved.initiative, dice: saved.initiative_dice };
   const initiative = Math.max(0, here.score + (sr6 ? 0 : woundMod));
   const edgeRemaining = edgeMax - edgeSpent;
@@ -327,12 +330,12 @@ export default function PlayView({ onBack }: Props) {
       {sr6 && error && <p className="text-cyber-red text-xs font-mono mt-4">{error}</p>}
       {sr6 ? <PlayCard
         saved={saved}
-        wounds={woundMod}
+        wounds={woundMod - (saved.sr6?.matrix.resonance?.sustaining ?? 0)}
         busy={loading}
         apply={(events) => void apply(events)}
         onRoll={(dice, label) => rollDice(label, dice)}
-        change={change}
         onDamage={(id, boxes) => change({ vehicles: { ...condition.vehicles, [id]: boxes } })}
+        change={change}
       /> : <>
       <Casting
         saved={saved}

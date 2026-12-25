@@ -5,13 +5,14 @@ import DraftMagic from "../magic/DraftMagic";
 import AttributePanel from "./AttributePanel";
 import GearPanel from "./GearPanel";
 import PriorityPanel from "./PriorityPanel";
+import { DraftForms } from "./Resonance";
 import QualityPanel from "./QualityPanel";
 import SkillPanel from "./SkillPanel";
-import { NotYet, Title } from "./ui";
+import { Title } from "./ui";
 
 function MagicTab() {
   const talent = useCharacterStore((s) => s.draft?.magic_tradition);
-  if (talent === "Technomancer") return <NotYet what="Complex forms are" />;
+  if (talent === "Technomancer") return <DraftForms />;
   return (
     <div>
       <Title>Magic</Title>

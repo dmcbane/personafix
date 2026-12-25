@@ -12,6 +12,7 @@ use personafix_core::{
             foci, mentors, spirits,
             tradition::{MENTOR, SPIRIT},
         },
+        sr6_matrix::{self, Facts, Sr6Matrix},
     },
     model::{
         build::BuildSettings,
@@ -31,6 +32,7 @@ use personafix_data::{
     shop::Order,
     sr6::{QualityList, metatypes, presets, qualities, settle, skills},
     sr6_magic::{power, spell},
+    sr6_matrix::{facts, resonance},
     sr6_shop::{self, offer},
 };
 use serde::Deserialize;
@@ -95,6 +97,21 @@ struct Sample {
     spent: i64,
     /// Its weapons with their attack ratings before the character's own, and their damage.
     weapons: Vec<(String, AttackRatings, String)>,
+    /// Its Matrix devices: Device Rating, Attack, Sleaze, Data Processing, Firewall and slots.
+    #[serde(default)]
+    devices: Vec<(String, i32, [i32; 4], Option<i32>)>,
+    /// Worked out by hand from the rules.
+    #[serde(default)]
+    matrix: Option<SampleMatrix>,
+    /// Vehicles: dice to drive it, dice jumped in, and initiative and its dice there.
+    #[serde(default)]
+    driving: Vec<(String, i32, i32, i32, i32)>,
+    /// Complex forms: name, choice and dice.
+    #[serde(default)]
+    forms: Vec<(String, String, i32)>,
+    /// Tasking, fading of forms and of sprites, and the attack rating of forms.
+    #[serde(default)]
+    resonance: Option<[i32; 4]>,
     /// Karma spent, worked out apart from the app.
     #[serde(rename = "karmaTotal")]
     karma_total: i64,
@@ -104,6 +121,64 @@ struct Sample {
     problems: Vec<String>,
     /// Printed numbers that the rules don't give, and why.
     differences: BTreeMap<String, String>,
+}
+
+/// What it is in the Matrix, by name.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct SampleMatrix {
+    attributes: Vec<i32>,
+    attack_rating: i32,
+    defense_rating: i32,
+    noise: i32,
+    /// Initiative and its dice.
+    modes: BTreeMap<String, (i32, i32)>,
+    actions: BTreeMap<String, i32>,
+    defenses: BTreeMap<String, i32>,
+}
+
+impl SampleMatrix {
+    /// Where the app says something else.
+    fn differences(&self, ours: &Sr6Matrix) -> Vec<String> {
+        let mut out = vec![];
+        let mut same = |what: &str, ours: String, wanted: String| {
+            if ours != wanted {
+                out.push(format!("{what} {ours}, not {wanted}"));
+            }
+        };
+        let persona = ours.persona.as_ref().unwrap();
+        let values: Vec<i32> = persona.attributes.iter().map(|a| a.value).collect();
+        same(
+            "attributes",
+            format!("{values:?}"),
+            format!("{:?}", self.attributes),
+        );
+        let ratings = (
+            persona.attack_rating,
+            persona.defense_rating,
+            persona.noise_reduction,
+        );
+        let wanted = (self.attack_rating, self.defense_rating, self.noise);
+        same("ratings", format!("{ratings:?}"), format!("{wanted:?}"));
+        for (name, wanted) in &self.modes {
+            let mode = ours.modes.iter().find(|m| m.name == *name).unwrap();
+            let ours = (mode.initiative, mode.dice);
+            same(name, format!("{ours:?}"), format!("{wanted:?}"));
+        }
+        for (name, wanted) in &self.actions {
+            let action = ours.actions.iter().find(|a| a.name == *name).unwrap();
+            same(
+                name,
+                format!("{:?}", action.pool),
+                format!("{:?}", Some(wanted)),
+            );
+        }
+        for (name, wanted) in &self.defenses {
+            let defense = ours.defenses.iter().find(|d| d.name == *name).unwrap();
+            same(name, defense.value.to_string(), wanted.to_string());
+        }
+        out
+    }
 }
 
 /// Something it owns, with what was fitted in it.
@@ -161,6 +236,7 @@ struct Game {
     metatypes: Vec<MetatypeOption>,
     qualities: QualityList,
     skills: Vec<SkillFacts>,
+    matrix: Facts,
     /// What qualities do, by id. In the form of corrections to the data.
     effects: BTreeMap<String, Value>,
 }
@@ -176,6 +252,7 @@ async fn game() -> Game {
         metatypes: metatypes(&pool).await.unwrap(),
         qualities: qualities(&pool).await.unwrap(),
         skills: skills(&pool).await.unwrap(),
+        matrix: facts(&pool).await.unwrap(),
         effects: corrections.iter().map(effect).collect(),
         pool,
     }
@@ -277,6 +354,14 @@ impl Game {
             ..Default::default()
         });
         draft.contacts = contacts.collect();
+        let learned = resonance(&self.pool).await.unwrap().forms;
+        for (name, choice, _) in &sample.forms {
+            let form = learned.iter().find(|f| f.entry.name == *name).unwrap();
+            assert_eq!(form.pick.is_some(), !choice.is_empty(), "{name}");
+            let mut form = form.entry.clone();
+            (form.id, form.choice) = (format!("{name} {choice}"), choice.clone());
+            draft.complex_forms.push(form);
+        }
         draft.qualities = sample.qualities.iter().map(|q| self.quality(q)).collect();
         assert!(settle(&self.pool, &mut draft).await.unwrap().is_empty());
         for q in &mut draft.qualities {
@@ -400,6 +485,7 @@ async fn the_printed_characters_can_be_built() {
         let mut c = SR6Rules.apply_improvements(&draft.as_base(), &[]);
         c.pools = sr6::pools(&c, &game.skills);
         sr6::arm(&mut c);
+        sr6_matrix::connect(&mut c, &game.skills, &game.matrix);
         let sheet = c.sr6.as_ref().unwrap();
         let magic = sheet.magic.as_ref();
         let points = magic.and_then(|m| m.power_points);
@@ -444,6 +530,7 @@ async fn the_printed_characters_can_be_built() {
         let mut unaided = c.clone();
         unaided.base.adept_powers.clear();
         sr6::arm(&mut unaided);
+        sr6_matrix::connect(&mut unaided, &game.skills, &game.matrix);
         let sheet = unaided.sr6.as_ref().unwrap();
         for (name, ratings, damage) in &sample.weapons {
             let mut all = sheet.weapons.iter();
@@ -457,6 +544,51 @@ async fn the_printed_characters_can_be_built() {
                 let (now, ours) = (&weapon.damage, (own, weapon.attack_ratings));
                 wrong.push(format!("{}: {name} {now} {ours:?}", sample.name));
             }
+        }
+        for (name, rating, attributes, slots) in &sample.devices {
+            let device = sheet.matrix.devices.iter().find(|d| d.name == *name);
+            let device = device.unwrap_or_else(|| panic!("{}: no {name}", sample.name));
+            // The book prints no slots for some.
+            let slots = slots.or(device.slots);
+            let printed = (*rating, attributes.to_vec(), slots);
+            let ours = (
+                device.device_rating,
+                device.attributes.clone(),
+                device.slots,
+            );
+            if ours != printed {
+                wrong.push(format!("{}: {name} {ours:?}, not {printed:?}", sample.name));
+            }
+        }
+        if let Some(matrix) = &sample.matrix {
+            let differences = matrix.differences(&sheet.matrix).into_iter();
+            wrong.extend(differences.map(|d| format!("{}: {d}", sample.name)));
+        }
+        for (name, own, inside, initiative, dice) in &sample.driving {
+            let vehicle = sheet.vehicles.iter().find(|v| v.name == *name).unwrap();
+            let there = vehicle
+                .drivers
+                .iter()
+                .find(|d| d.vr == "jumped in")
+                .unwrap();
+            let ours = (vehicle.drivers[0].handling, there.handling);
+            assert_eq!(ours, (Some(*own), Some(*inside)), "{name}");
+            let ours = (there.initiative, there.initiative_dice);
+            assert_eq!(ours, (Some(*initiative), *dice), "{name}");
+        }
+        if let Some(wanted) = &sample.resonance {
+            let r = sheet.matrix.resonance.as_ref().unwrap();
+            let ours = [
+                r.tasking.unwrap_or(0),
+                r.form_fading,
+                r.sprite_fading,
+                r.attack_rating,
+            ];
+            assert_eq!(ours, *wanted, "{}", sample.name);
+            for (form, (name, _, pool)) in r.forms.iter().zip(&sample.forms) {
+                assert_eq!(form.pool, Some(*pool), "{name}");
+            }
+            assert_eq!(r.forms.len(), sample.forms.len());
         }
         for s in &sample.skills {
             let pool = c.pools.skills.iter().find(|p| p.name == s.name).unwrap();

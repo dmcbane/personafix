@@ -169,6 +169,32 @@ can be bought. Unknown fields are errors here too. The fields and what they mean
 
 After changing corrections: `make extract-sr6-book` and `make migrate`.
 
+### What things do in the Matrix
+
+`corrections/sr6matrix-effects.json`, written by hand as well, adds `matrix` to programs, devices,
+implants and qualities. An unknown field is an error. The fields and what they mean are in
+`crates/core/src/engine/sr6_matrix/data.rs`. A program bought in the shop takes the `matrix` of the
+program picked for it. `partly` makes the sheet point to the page while the program runs.
+
+It also adds the kind `matrix/actions`. An entry's `action` says who may do it (`access`), what is
+rolled (`skill`, `attribute`), what it is against (`defense` for personas, `otherDefense` for devices
+and hosts, `against` when it isn't a persona's), and more: see `ActionFacts` in
+`crates/core/src/engine/sr6_matrix/actions.rs`. The app has no list of its own.
+
+For technomancers:
+
+- a complex form has `form`: the skill, what it is `against`, a `threshold`, a `summary`, and what it
+  does to the persona while it lasts (`raises`, `noise`, `program`); see `FormFacts` in `emerged.rs`,
+  in the same folder. `rules.pick` says what it is learned for. A form without `fadeValue` has none.
+- an echo has `matrix`, and `most`: how often it can be taken with the same choice. An entry without
+  `most` can't be taken.
+- a sprite has `powers`, each with its `name`, `test`, `against` and `summary`.
+
+For riggers there is the kind `programs/autosofts`. An entry's `autosoft` says which `attribute` of the
+drone it goes with, which `test` it is for, and whether it is `specific` to one drone or weapon; the
+player's choice then names that after a colon. A console has `matrix.console`, and a vehicle that can
+be jumped into has a part whose `matrix.gives` has `jump in`.
+
 ## Combat
 
 `weapons/weapons`:

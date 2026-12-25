@@ -218,6 +218,11 @@ class Corrections(unittest.TestCase):
         n, left = self.apply([{"id": "x", "field": "a.0.b", "from": 1, "to": 2, "resolves": "odd x"}], items, ["odd x"])
         self.assertEqual((n, left, items), (1, [], [{"kind": "k", "id": "x", "a": [{"b": 2}]}]))
 
+    def test_an_added_entry_can_be_corrected(self):
+        items = []
+        self.apply([{"add": {"kind": "k", "id": "x"}}, {"id": "x", "field": "a", "from": None, "to": 2}], items)
+        self.assertEqual(items, [{"kind": "k", "id": "x", "a": 2}])
+
     def test_fails_when_the_value_is_not_what_it_replaces(self):
         for c in ({"id": "x", "field": "a", "from": 1, "to": 2}, {"id": "y", "field": "a", "from": 3, "to": 2}):
             with self.assertRaises(extract.BadCorrection):

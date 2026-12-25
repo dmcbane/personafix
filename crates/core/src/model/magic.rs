@@ -304,6 +304,16 @@ impl ComplexForm {
         })
     }
 
+    /// The same for SR6, whose forms have no rating. Its fade value is read from the data.
+    pub fn sr6(id: String, data: serde_json::Value) -> Result<Self, String> {
+        let form = Self::new(id, data)?;
+        Ok(ComplexForm {
+            rating: 0,
+            category: String::new(),
+            ..form
+        })
+    }
+
     pub fn field(&self, name: &str) -> &str {
         let value = self.data.as_ref().and_then(|d| d.get(name));
         value.and_then(|v| v.as_str()).unwrap_or("")

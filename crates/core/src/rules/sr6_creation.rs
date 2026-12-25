@@ -10,11 +10,16 @@ use crate::engine::sr6::{
 };
 use crate::engine::sr6_gear::{essence, fit};
 use crate::engine::sr6_magic;
+use crate::engine::sr6_matrix::{
+    emerged::{ECHO, SPRITE},
+    learning::check_form,
+};
 use crate::model::{
     attributes::{PriorityGrant, RacialLimits},
     build::{Budget, BuildSettings},
     character::CharacterDraft,
     edition::Edition,
+    magic::MagicTradition,
     qualities::Quality,
     skills::{KnowledgeSkill, Skill},
     sr6::Sr6Priorities,
@@ -28,6 +33,8 @@ pub const MOST_AT_CREATION: i32 = 6;
 pub const SPECIALIZATION: i32 = 5;
 pub const EXPERTISE: i32 = 5;
 pub const KNOWLEDGE: i32 = 3;
+/// Complex forms for each point of Resonance (p. 189).
+const FORMS_PER_POINT: i32 = 2;
 /// Most qualities (p. 66).
 const QUALITIES: usize = 6;
 /// Most karma and nuyen taken into play (p. 66 and 68).
@@ -211,6 +218,42 @@ impl Creation<'_> {
                 self.nuyen(),
             ),
         ]
+        .into_iter()
+        .chain(self.forms())
+        .collect()
+    }
+
+    /// Complex forms go by the priority table, not by Resonance as it was raised (p. 67). None: not
+    /// a technomancer.
+    fn forms(&self) -> Option<Budget> {
+        let emerged = self.draft.magic_tradition == Some(MagicTradition::Technomancer);
+        let known = count(self.draft.complex_forms.len());
+        let most = FORMS_PER_POINT * self.start("resonance");
+        emerged.then(|| Budget::new("forms", "Forms", known, most))
+    }
+
+    fn check_resonance(&self, out: &mut Report) {
+        let draft = self.draft;
+        let forms = &draft.complex_forms;
+        if !forms.is_empty() && self.forms().is_none() {
+            out.error("complex_forms", "Only technomancers have complex forms");
+        }
+        for (i, form) in forms.iter().enumerate() {
+            if let Err(problem) = check_form(form, &forms[..i]) {
+                out.error("complex_forms", problem);
+            }
+        }
+        // The rules have no price for it before play.
+        if !draft.purchases.submersions.is_empty() {
+            out.error("submersion", "Submersion starts in play");
+        }
+        if draft
+            .items
+            .iter()
+            .any(|i| [ECHO, SPRITE].contains(&i.kind.as_str()))
+        {
+            out.error("resonance", "Echoes and sprites come in play");
+        }
     }
 
     // -- Checks --
@@ -446,6 +489,7 @@ impl Creation<'_> {
                     "skills" => "skill points",
                     "contacts" => "contact points",
                     "resources" => "nuyen",
+                    "forms" => "complex forms",
                     _ => "karma",
                 };
                 let place = &line.key;
@@ -454,11 +498,12 @@ impl Creation<'_> {
             }
             let left = available - spent;
             match line.key.as_str() {
-                "attributes" | "adjustment" | "skills" | "contacts" if left > 0 => {
+                "attributes" | "adjustment" | "skills" | "contacts" | "forms" if left > 0 => {
                     let what = match line.key.as_str() {
                         "attributes" => "Attribute points",
                         "adjustment" => "Adjustment points",
                         "skills" => "Skill points",
+                        "forms" => "Complex forms",
                         _ => "Contact points",
                     };
                     out.warning(&line.key, format!("{what} left: {left}. They will be lost"));
@@ -519,6 +564,7 @@ pub fn validate(draft: &CharacterDraft) -> Vec<ValidationError> {
             c.check_qualities(&mut out);
             c.check_contacts(&mut out);
             c.check_gear(&mut out);
+            c.check_resonance(&mut out);
             let magic = sr6_magic::creation::check(draft);
             for (field, problem) in magic.errors {
                 out.error(field, problem);
@@ -912,5 +958,38 @@ pub(crate) mod tests {
         let mut crate_ = thing("gear/gears", json!({"cost": 1}));
         crate_.children = vec![thing("gear/gears", json!({"cost": 1}))];
         assert_eq!(refused(crate_), 1);
+    }
+
+    #[test]
+    fn a_technomancer_starts_with_forms_from_the_table() {
+        let mut draft = blank();
+        let tradition = MagicTradition::Technomancer;
+        let build = draft.build.as_mut().unwrap().sr6.as_mut().unwrap();
+        let talent = Sr6Talent {
+            tradition,
+            rating: 2,
+        };
+        build.talents.insert(E, vec![talent]);
+        draft.magic_tradition = Some(tradition);
+        // Raised: that gives no more forms.
+        draft.attributes.resonance = Some(3);
+        draft.purchases.attribute_adjusted = [("resonance".to_string(), 1)].into();
+        let form = |name: &str| {
+            let data = json!({"name": name, "fadeValue": 1});
+            crate::model::magic::ComplexForm::sr6(name.to_string(), data).unwrap()
+        };
+        draft.complex_forms = ["a", "b", "c", "d"].map(form).to_vec();
+        assert_eq!(line(&draft, "forms"), (4, 4));
+        assert!(!errors(&draft).iter().any(|e| e.contains("forms")));
+        draft.complex_forms.push(form("a"));
+        draft.purchases.submersions = vec![Default::default()];
+        let errors = errors(&draft);
+        for wanted in ["complex forms used", "known already", "Submersion"] {
+            assert!(errors.iter().any(|e| e.contains(wanted)), "{wanted}");
+        }
+        draft.magic_tradition = None;
+        assert!(budget(&draft).iter().all(|b| b.key != "forms"));
+        let errors = validate(&draft).into_iter().map(|e| e.message);
+        assert!(errors.into_iter().any(|e| e.contains("Only technomancers")));
     }
 }

@@ -1,0 +1,119 @@
+//! What the game data says an item, a program or an echo does in the Matrix.
+
+use std::collections::BTreeMap;
+
+use serde::Deserialize;
+use serde_json::Value;
+
+/// Attack, Sleaze, Data Processing and Firewall: field and name, in the order of the book.
+pub const ATTRIBUTES: [(&str, &str); 4] = [
+    ("attack", "Attack"),
+    ("sleaze", "Sleaze"),
+    ("dataProcessing", "Data Processing"),
+    ("firewall", "Firewall"),
+];
+pub const ATTACK: usize = 0;
+pub const SLEAZE: usize = 1;
+pub const DATA_PROCESSING: usize = 2;
+pub const FIREWALL: usize = 3;
+
+/// No number in the books is near this.
+const MOST: i32 = 100;
+
+/// An entry's `matrix`.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "camelCase")]
+pub struct MatrixEffect {
+    /// Added to the persona's attributes, by field.
+    pub attributes: BTreeMap<String, i32>,
+    pub slots: i32,
+    /// Added to the lower attribute of a cyberjack.
+    pub cyberjack: i32,
+    /// Added to the Firewall of a rigger command console it runs on (p. 198).
+    pub console_firewall: i32,
+    /// It is a rigger command console (p. 197).
+    pub console: bool,
+    /// Points of noise it takes away.
+    pub noise: i32,
+    pub defense_rating: i32,
+    /// Dice for Matrix actions, by name.
+    pub dice: BTreeMap<String, i32>,
+    /// Matrix actions that it gives a point of Edge for.
+    pub edge: Vec<String>,
+    /// "attack" or "sleaze": using it with the lower of the two takes dice (p. 178).
+    pub link: String,
+    /// What it makes possible, such as "hot sim".
+    pub gives: Vec<String>,
+    /// A hacking program: every action it helps with raises the Overwatch Score (p. 176).
+    pub hacking: bool,
+    /// Of an echo: added to the attribute it was learned for.
+    pub chosen_attribute: i32,
+    /// Dice against biofeedback.
+    pub biofeedback: i32,
+    /// Initiative dice in hot sim, each with a Minor action.
+    pub hot_sim_dice: i32,
+    /// In a few words, for whoever plays.
+    pub summary: String,
+    /// The numbers here aren't all of what the text says.
+    pub partly: bool,
+}
+
+/// An entry's `autosoft`: a skill for drones (p. 201).
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "camelCase")]
+pub struct AutosoftFacts {
+    /// "pilot" or "sensor".
+    pub attribute: String,
+    /// What the drone can do with it.
+    pub test: String,
+    /// "drone" or "weapon": it is for only one, which the choice names after a colon.
+    pub specific: String,
+}
+
+/// None: it is no autosoft, or the data doesn't say which.
+pub fn autosoft(data: &Value, name: &str) -> Result<Option<AutosoftFacts>, String> {
+    let Some(data) = data.get("autosoft") else {
+        return Ok(None);
+    };
+    let wrong = |e: String| format!("{name}: what it does for a drone: {e}");
+    let facts = AutosoftFacts::deserialize(data).map_err(|e| wrong(e.to_string()))?;
+    if !["pilot", "sensor"].contains(&facts.attribute.as_str()) {
+        return Err(wrong(format!("no attribute '{}'", facts.attribute)));
+    }
+    if !["", "drone", "weapon"].contains(&facts.specific.as_str()) {
+        return Err(wrong(format!("it can't be for one '{}'", facts.specific)));
+    }
+    Ok(Some(facts))
+}
+
+/// None: the data says nothing of the Matrix.
+pub fn effect(data: &Value, name: &str) -> Result<Option<MatrixEffect>, String> {
+    let Some(data) = data.get("matrix") else {
+        return Ok(None);
+    };
+    let wrong = |e: String| format!("{name}: what it does in the Matrix: {e}");
+    let effect = MatrixEffect::deserialize(data).map_err(|e| wrong(e.to_string()))?;
+    let known = |field: &String| ATTRIBUTES.iter().any(|a| a.0 == field);
+    if let Some(odd) = effect.attributes.keys().find(|field| !known(field)) {
+        return Err(wrong(format!("there is no attribute '{odd}'")));
+    }
+    if !["", "attack", "sleaze"].contains(&effect.link.as_str()) {
+        return Err(wrong(format!("it can't be linked to '{}'", effect.link)));
+    }
+    let numbers = effect.attributes.values().chain(effect.dice.values());
+    let numbers = numbers.chain([
+        &effect.slots,
+        &effect.cyberjack,
+        &effect.console_firewall,
+        &effect.noise,
+        &effect.defense_rating,
+        &effect.chosen_attribute,
+        &effect.biofeedback,
+        &effect.hot_sim_dice,
+    ]);
+    let odd = { numbers }.find(|n| !(-MOST..=MOST).contains(*n)).copied();
+    match odd {
+        Some(odd) => Err(wrong(format!("{odd} is too much"))),
+        None => Ok(Some(effect)),
+    }
+}

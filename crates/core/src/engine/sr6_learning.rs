@@ -7,6 +7,7 @@ use super::sr6::{
     skill_blocked,
 };
 use super::sr6_magic::{self, foci, grades, tradition::is_magical};
+use super::sr6_matrix::{emerged::raised_limit, learning as resonance};
 use crate::ledger::events::LedgerEvent;
 use crate::model::{
     character::ComputedCharacter,
@@ -87,6 +88,9 @@ pub fn of(c: &ComputedCharacter, facts: &[SkillFacts], creation: bool) -> Learni
     let attributes = attributes.filter_map(|(field, code, _)| {
         let value = attribute(&c.base.attributes, field)?;
         let mut most = traits.attribute_range(limits?, field).1;
+        if *field == "resonance" {
+            most += raised_limit(c);
+        }
         if *field == "magic" && !creation {
             most += grades::more_magic(&c.base);
         }
@@ -263,31 +267,43 @@ fn price(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<(i32, i32)
             if foci::has_bonded(item) {
                 return Err(format!("{}: bond it once you have it", item.name));
             }
+            resonance::gain(c, item)?;
             (0, *karma)
         }
         LedgerEvent::ItemChanged {
             nuyen,
             karma,
+            item_id,
             change,
             ..
         } => {
             check_nuyen(*nuyen)?;
-            if change.bonded == Some(true) {
+            resonance::change(c, item_id, change)?;
+            if change.bonded == Some(true) && !resonance::is_sprite(c, item_id) {
                 return Err("Only the Awakened bond foci".to_string());
             }
             (0, *karma)
         }
-        LedgerEvent::ItemRemoved { nuyen, .. } => {
+        LedgerEvent::ItemRemoved { nuyen, item_id, .. } => {
             check_nuyen(*nuyen)?;
+            resonance::lose(c, item_id)?;
             return Ok(None);
         }
+        LedgerEvent::Submerged {
+            new_grade,
+            karma_cost,
+            step,
+            nuyen,
+        } => (
+            resonance::submersion(c, *new_grade, step, *nuyen)?,
+            *karma_cost,
+        ),
+        LedgerEvent::FormChanged { form, karma_cost } => (resonance::form(c, form)?, *karma_cost),
         LedgerEvent::Initiated { .. }
-        | LedgerEvent::Submerged { .. }
         | LedgerEvent::SpellLearned { .. }
         | LedgerEvent::PowerChanged { .. }
         | LedgerEvent::PowerRemoved { .. }
-        | LedgerEvent::PowerPointsChanged { .. }
-        | LedgerEvent::FormChanged { .. } => return unavailable("Magic and Resonance"),
+        | LedgerEvent::PowerPointsChanged { .. } => return unavailable("Magic"),
     };
     Ok(Some(paid))
 }

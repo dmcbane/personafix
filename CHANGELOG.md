@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.76.0] - 2026-12-25
+
+### Added
+- SR6 Matrix: combine commlinks, cyberjacks, decks and consoles, swap attributes, run programs, and
+  roll Matrix actions with noise and Overwatch Score.
+- SR6 technomancers: living persona, complex forms with fading, sprites, submersion and echoes.
+- SR6 rigging: control rigs, rigger command consoles, slaved drones, autosofts, and driving by remote
+  or jumped in.
+- `vendor/sr6-book/corrections/sr6matrix-effects.json` holds the Matrix actions and what programs,
+  forms, echoes and sprites do.
+
+### Changed
+- SR6 decks, consoles, programs, control rigs, drones and autosofts bought before this version have to
+  be bought again to get their numbers.
+
+### Not applied yet
+- Three echoes, parts of eight programs, and programs that a drone runs on its own. The app names them.
+
 ## [0.75.0] - 2026-12-25
 
 ### Added

@@ -131,8 +131,9 @@ pub fn problems(base: &CharacterBase) -> Vec<(&'static str, String)> {
     out
 }
 
-/// How many spells don't cost dice to sustain, and up to which drain (p. 71).
-fn sustains(base: &CharacterBase) -> (i32, i32) {
+/// How many spells or complex forms don't cost dice to sustain, and up to which drain for spells
+/// (p. 71).
+pub fn sustains(base: &CharacterBase) -> (i32, i32) {
     let mut out = (0, 0);
     for q in &base.qualities {
         // What can't be read is reported with the qualities.

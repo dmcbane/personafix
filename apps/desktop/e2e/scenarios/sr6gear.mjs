@@ -124,7 +124,7 @@ export default ({ page, shot, newCampaign }) => ({
       const button = document.querySelector(`button[aria-label="Throw ${w}"]`);
       return button?.disabled && button.parentElement.innerText.startsWith("0 left");
     }, thrown);
-    await press(page, "Roll Pilot for ");
+    await press(page, "Roll Avoid attacks for ");
     await page.click("Gain Edge");
     const hurt = await page.until("a box of the last vehicle", () => {
       const boxes = [...document.querySelectorAll('button[aria-label$=" damage 3"]')];

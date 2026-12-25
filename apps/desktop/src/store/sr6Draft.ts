@@ -20,6 +20,7 @@ export function withTalent(draft: CharacterDraft, wanted: MagicTradition | null)
   return {
     ...draft,
     magic_tradition: talent?.tradition ?? null,
+    complex_forms: emerged ? draft.complex_forms : [],
     attributes: {
       ...draft.attributes,
       magic: talent && !emerged ? talent.rating : null,
