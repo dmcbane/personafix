@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::effects::{Effect, EffectKind, stack, total};
-use super::{knowledge, learning, magic};
+use super::{knowledge, learning, magic, resonance};
 use crate::model::{character::ComputedCharacter, edition::Edition, skills::Specialization};
 
 /// A skill as the game data has it.
@@ -255,7 +255,8 @@ const SR5_TESTS: &[(&str, &[&str], &str, &str)] = &[
         "",
     ),
     ("Judge intentions", &[], "judgeintentionsoffense", ""),
-    ("Fading", &["RES", "WIL"], "fadingresist", ""),
+    // Which attributes depends on the stream.
+    ("Fading", &[], "fadingresist", ""),
 ];
 const SPELLS: &str = "Spell resistance";
 
@@ -639,6 +640,12 @@ fn tests(c: &ComputedCharacter) -> Vec<Pool> {
         let resist = Some(EffectKind::DrainResistance);
         out.push(of("Drain", sum(&codes), resist));
     }
+    let fading = c.computed_attributes.resonance;
+    let fading = fading.map(|_| resonance::fading_attributes(&c.base));
+    if let Some(codes) = fading {
+        let codes: Vec<&str> = codes.iter().map(String::as_str).collect();
+        out.push(of("Fading", sum(&codes), None));
+    }
     if sr4 {
         let impact = c.impact_armor.unwrap_or(c.effective_armor) as i32;
         out.push(of("Defense", sum(&["REA"]), dodge));
@@ -658,9 +665,6 @@ fn tests(c: &ComputedCharacter) -> Vec<Pool> {
         e.kind == EffectKind::Test && e.name == SPELLS
     });
     for (name, codes, _, _) in SR5_TESTS.iter().filter(|t| !t.1.is_empty()) {
-        if *name == "Fading" && c.computed_attributes.resonance.is_none() {
-            continue;
-        }
         let kind = (*name == "Resist judged intentions").then_some(EffectKind::JudgeIntentions);
         let mut test = of(name, sum(codes), kind);
         let magical = ["spells", "illusions", "manipulation", "Decrease"];

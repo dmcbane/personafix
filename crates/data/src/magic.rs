@@ -3,11 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use personafix_core::engine::{
-    effects::EffectKind,
-    magic::{MENTOR, SPIRIT},
-    sheet,
-};
+use personafix_core::engine::{effects::EffectKind, magic::SPIRIT, resonance::ECHO, sheet};
 use personafix_core::model::{
     character::CharacterDraft,
     edition::Edition,
@@ -36,6 +32,9 @@ pub struct Gifts {
 }
 
 const METAMAGIC: &str = "metamagic/metamagics";
+
+/// Tags that bring something learned at a grade, and its kind.
+const LESSONS: [(&str, &str); 2] = [("addmetamagic", METAMAGIC), ("addecho", ECHO)];
 
 /// Powers something gives free levels of, and how often. One that comes without saying what it is
 /// for is matched by its name alone, so the player can pick that.
@@ -117,10 +116,13 @@ fn brought(character: &CharacterDraft, tag: &str) -> Vec<Brought> {
 pub async fn missing(pool: &SqlitePool, character: &CharacterDraft) -> DataResult<Gifts> {
     let edition = character.edition;
     let mut gifts = Gifts::default();
-    for Brought { id, name, .. } in brought(character, "addmetamagic") {
-        let known = |i: &OwnedItem| i.id == id || (i.kind == METAMAGIC && i.name == name);
+    let lessons = LESSONS
+        .into_iter()
+        .flat_map(|(tag, kind)| brought(character, tag).into_iter().map(move |b| (kind, b)));
+    for (kind, Brought { id, name, .. }) in lessons {
+        let known = |i: &OwnedItem| i.id == id || (i.kind == kind && i.name == name);
         if !character.items.iter().any(known) {
-            let entry = shop::describe(pool, edition, METAMAGIC, &name).await;
+            let entry = shop::describe(pool, edition, kind, &name).await;
             let Some(entry) = found(entry, &mut gifts.notes)? else {
                 continue;
             };
@@ -128,7 +130,7 @@ pub async fn missing(pool: &SqlitePool, character: &CharacterDraft) -> DataResul
             let catalog_id = data["id"].as_str().unwrap_or_default().to_string();
             gifts.items.push(OwnedItem {
                 id,
-                kind: METAMAGIC.to_string(),
+                kind: kind.to_string(),
                 catalog_id,
                 name,
                 data,
@@ -200,7 +202,7 @@ pub async fn missing(pool: &SqlitePool, character: &CharacterDraft) -> DataResul
 /// game data doesn't have.
 pub async fn settle(pool: &SqlitePool, draft: &mut CharacterDraft) -> DataResult<Vec<String>> {
     let mut ids: Vec<String> = vec![];
-    for tag in ["addmetamagic", "addspell"] {
+    for tag in ["addmetamagic", "addecho", "addspell"] {
         ids.extend(brought(draft, tag).into_iter().map(|b| b.id));
     }
     let stays = |id: &String| !id.starts_with(GRANTED) || ids.contains(id);
@@ -217,7 +219,7 @@ pub async fn settle(pool: &SqlitePool, draft: &mut CharacterDraft) -> DataResult
     Ok(gifts.notes)
 }
 
-/// One of the bonuses a mentor spirit offers. The player has one of each set.
+/// One of the bonuses a mentor spirit or paragon offers. The player has one of each set.
 #[derive(Debug, Serialize)]
 pub struct MentorChoice {
     pub set: String,
@@ -229,17 +231,23 @@ pub struct MentorChoice {
 pub async fn mentor_choices(
     pool: &SqlitePool,
     edition: Edition,
+    kind: &str,
     name: &str,
     new_id: &mut (dyn FnMut() -> String + Send),
 ) -> DataResult<Vec<MentorChoice>> {
-    let mentor = shop::describe(pool, edition, MENTOR, name).await?.data;
+    let mentor = shop::describe(pool, edition, kind, name).await?.data;
     let all = match &mentor["choices"]["choice"] {
         Value::Array(all) => all.clone(),
         Value::Null => vec![],
         one => vec![one.clone()],
     };
     let mut out = vec![];
-    for data in all {
+    for mut data in all {
+        // Some only say in words what they give, and ask for text there is no use for.
+        let only_text = data["bonus"].as_object();
+        if only_text.is_some_and(|b| b.keys().all(|tag| tag == "selecttext")) {
+            data["bonus"] = Value::Null;
+        }
         out.push(MentorChoice {
             set: data["@set"].as_str().unwrap_or("1").to_string(),
             pick: options(pool, edition, &data).await?,

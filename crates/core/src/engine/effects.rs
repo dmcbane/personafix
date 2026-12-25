@@ -17,6 +17,7 @@ use super::expr::{self, Variables};
 use crate::model::edition::Edition;
 
 mod magic;
+mod resonance;
 pub mod skills;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
@@ -191,6 +192,23 @@ pub enum EffectKind {
     SpiritType,
     /// Of the spirits it could summon, only these.
     OnlySpiritType,
+    /// A Matrix attribute of the living persona.
+    LivingPersona,
+    MatrixInitiative,
+    /// Dice or passes in the Matrix, on top of those of simsense.
+    MatrixInitiativeDice,
+    MatrixInitiativeDiceExtra,
+    /// Changes the fading of every complex form, or of the one named.
+    FadingValue,
+    /// A kind of sprite the character can compile.
+    SpriteType,
+    SpriteFettering,
+    /// Gets back Resonance lost to cyberware by submerging.
+    ResonanceRecovery,
+    /// Percent of the Magic and Resonance lost with Essence that is really lost.
+    SpecialBurn,
+    /// Complex forms and spells sustained without a penalty.
+    FreeSustain,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -344,6 +362,9 @@ pub fn support(tag: &str, edition: Edition) -> Support {
     if let Some(support) = skills::support(tag, edition).or_else(|| magic::support(tag, edition)) {
         return support;
     }
+    if let Some(support) = resonance::support(tag, edition) {
+        return support;
+    }
     match tag {
         "specificattribute"
         | "attribute"
@@ -460,7 +481,7 @@ impl<V: Variables + ?Sized> Compiler<'_, V> {
             }
             return self.out.effects.push(e);
         }
-        if self.magic(tag, node) {
+        if self.magic(tag, node) || self.resonance(tag, node) {
             return;
         }
         match tag {

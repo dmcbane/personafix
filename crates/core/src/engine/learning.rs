@@ -8,7 +8,7 @@ use ts_rs::TS;
 use super::effects::{Effect, EffectKind, Limits, effective_limits, skills::counts, stack};
 use super::knowledge::{CATEGORIES, native_languages};
 use super::pools::SkillFacts;
-use super::sheet;
+use super::{magic, resonance, sheet};
 use crate::ledger::events::LedgerEvent;
 use crate::model::{
     character::{CharacterBase, CharacterDraft, ComputedCharacter},
@@ -407,6 +407,10 @@ impl Learner<'_> {
             let most = 6 + self.c.initiation_grade;
             ("magic", "MAG", now, Some((1, most)))
         }))
+        .chain(a.resonance.map(|now| {
+            let most = 6 + self.c.submersion_grade;
+            ("resonance", "RES", now, Some((1, most)))
+        }))
         .map(|(name, code, value, limits)| {
             // Some bonuses change the natural value, which is what the next level is priced by.
             let of = |(min, max): (u8, u8)| Limits {
@@ -617,7 +621,8 @@ impl Learner<'_> {
 
 // -- Checking what the player does --
 
-/// Whether the rules allow an event, at the price it says. `c.learning` must be filled in.
+/// Whether the rules allow an event, at the price it says. `c.learning` and
+/// `c.resonance` must be filled in.
 pub fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<(), String> {
     let left = c.total_karma_earned - c.total_karma_spent;
     let afford = |karma: i32| match karma > left {
@@ -646,7 +651,7 @@ pub fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<(), String> {
             from,
             to,
             karma_cost,
-        } if attribute != "resonance" => {
+        } => {
             let found = named(&l.attributes, attribute, "");
             raise(found.as_ref(), attribute, *from, *to, *karma_cost)
         }
@@ -741,7 +746,10 @@ pub fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<(), String> {
             }
             afford(price)
         }
-        _ => match martial_arts::check(c, event)? {
+        _ => match magic::check_event(c, event)?
+            .or(resonance::check(c, event)?)
+            .or(martial_arts::check(c, event)?)
+        {
             Some(price) => afford(price),
             None => Ok(()),
         },
@@ -998,6 +1006,62 @@ mod tests {
             let now = computed(&c);
             assert_eq!(check(&now, &raise(35)), Ok(()));
             assert!(check(&now, &raise(5)).is_err());
+        }
+    }
+
+    #[test]
+    fn resonance_stops_at_six_and_the_grade_of_submersion() {
+        for edition in [Edition::SR4, Edition::SR5] {
+            let mut c = base(edition);
+            let raise = |karma_cost| LedgerEvent::AttributeImproved {
+                attribute: "resonance".to_string(),
+                from: 6,
+                to: 7,
+                karma_cost,
+            };
+            assert!(check(&computed(&c), &raise(35)).is_err(), "mundane");
+            c.magic_tradition = Some(MagicTradition::Technomancer);
+            c.attributes.resonance = Some(6);
+            assert!(check(&computed(&c), &raise(35)).unwrap_err().contains('6'));
+            c.purchases.submersions = vec![Default::default()];
+            let now = computed(&c);
+            assert_eq!(check(&now, &raise(35)), Ok(()));
+            assert!(check(&now, &raise(5)).is_err());
+        }
+    }
+
+    #[test]
+    fn a_grade_needs_as_much_magic_or_resonance() {
+        for edition in [Edition::SR4, Edition::SR5] {
+            for (event, talent) in [
+                ("Initiated", MagicTradition::Magician),
+                ("Submerged", MagicTradition::Technomancer),
+            ] {
+                let grade = |n: u8, karma: i32| -> LedgerEvent {
+                    let event = json!({event: {"new_grade": n, "karma_cost": karma}});
+                    serde_json::from_value(event).unwrap()
+                };
+                let mut c = base(edition);
+                assert!(check(&computed(&c), &grade(1, 13)).is_err(), "mundane");
+                c.magic_tradition = Some(talent);
+                match talent {
+                    MagicTradition::Technomancer => c.attributes.resonance = Some(1),
+                    _ => c.attributes.magic = Some(1),
+                }
+                let check = |c: &CharacterBase, event: &LedgerEvent| {
+                    let mut now = computed(c);
+                    now.resonance = resonance::of(&now);
+                    check(&now, event)
+                };
+                assert_eq!(check(&c, &grade(1, 13)), Ok(()));
+                assert!(check(&c, &grade(1, 5)).unwrap_err().contains("13 karma"));
+                assert!(check(&c, &grade(2, 16)).unwrap_err().contains("grade 1"));
+                // With a lesson beyond the one that is free.
+                assert_eq!(check(&c, &grade(1, 28)), Ok(()));
+                c.purchases.initiations = vec![Default::default()];
+                c.purchases.submersions = vec![Default::default()];
+                assert!(check(&c, &grade(2, 16)).unwrap_err().contains("at least 2"));
+            }
         }
     }
 

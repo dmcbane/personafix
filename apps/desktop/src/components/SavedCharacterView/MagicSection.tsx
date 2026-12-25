@@ -5,13 +5,14 @@ import { fmtErr } from "../../utils";
 import Awakened from "../magic/Awakened";
 import { MagicOwnerContext, SCHOOLING, type MagicOwner } from "../magic/owner";
 
-/** Magic in play: what is learned, bonded, bound and initiated goes in the ledger. */
+/** Magic or resonance in play: what is learned, bonded, bound and initiated goes in the ledger. */
 export default function MagicSection({ saved }: { saved: ComputedCharacter }) {
   const applyEvents = useCharacterStore((s) => s.applyEvents);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const { base, magic } = saved;
+  const { base, magic, resonance } = saved;
+  const emerged = base.magic_tradition === "Technomancer";
 
   const owner = useMemo<MagicOwner>(() => {
     const apply = async (...events: LedgerEvent[]) => {
@@ -32,11 +33,14 @@ export default function MagicSection({ saved }: { saved: ComputedCharacter }) {
       // The attributes as they are now, with what Essence loss took.
       character: { ...base, attributes: saved.computed_attributes, creation_points_spent: 0, nuyen_spent: 0 },
       magic,
+      resonance,
       karma: saved.total_karma_earned - saved.total_karma_spent,
       nuyen: saved.nuyen,
       busy,
       addSpell: (spell, karma_cost) => apply({ SpellLearned: { spell, karma_cost } }),
       removeSpell: null,
+      setForm: (form, karma_cost) => apply({ FormChanged: { form, karma_cost } }),
+      removeForm: null,
       setPower: (power) => apply({ PowerChanged: { power } }),
       removePower: (power) => apply({ PowerRemoved: { power_id: power.id, power_name: power.name } }),
       setPowerPoints: (points) => apply({ PowerPointsChanged: { points: points ?? 0, karma_cost: 0 } }),
@@ -46,24 +50,23 @@ export default function MagicSection({ saved }: { saved: ComputedCharacter }) {
       removeItem: (item) =>
         apply({ ItemRemoved: { item_id: item.id, item_name: item.name, nuyen: 0, reason: "Left behind" } }),
       initiate: (step, lesson, karma_cost) => {
-        const new_grade = (base.purchases.initiations?.length ?? 0) + 1;
-        const grade: LedgerEvent = {
-          Initiated: { new_grade, karma_cost, step, nuyen: step.schooling ? SCHOOLING : 0 },
-        };
+        const taken = emerged ? base.purchases.submersions : base.purchases.initiations;
+        const entry = { new_grade: (taken?.length ?? 0) + 1, karma_cost, step, nuyen: step.schooling ? SCHOOLING : 0 };
+        const grade: LedgerEvent = emerged ? { Submerged: entry } : { Initiated: entry };
         return apply(grade, ...(lesson ? [acquired(lesson, 0)] : []));
       },
       undoGrade: null,
     };
-  }, [saved, base, magic, busy, applyEvents]);
+  }, [saved, base, magic, resonance, emerged, busy, applyEvents]);
 
-  if (!base.magic_tradition || base.magic_tradition === "Technomancer") return null;
+  if (!base.magic_tradition) return null;
   return (
     <div className="bg-cyber-card border border-cyber-border rounded-lg p-4 mb-4">
       <button
         onClick={() => setOpen((o) => !o)}
         className="text-lg font-semibold text-cyber-heading font-mono flex items-center gap-2 w-full text-left"
       >
-        // Magic
+        // {emerged ? "Resonance" : "Magic"}
         <span className="text-xs text-cyber-text-dim ml-auto">{open ? "▲ collapse" : "▼ expand"}</span>
       </button>
       {open && (

@@ -1,7 +1,8 @@
 use std::collections::HashMap;
 
 use crate::engine::{
-    arms::Arms, learning::Learning, magic::Magic, pools::Pools, vehicles::VehicleSheet,
+    arms::Arms, learning::Learning, magic::Magic, pools::Pools, resonance::Resonance,
+    vehicles::VehicleSheet,
 };
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -131,7 +132,9 @@ impl CharacterDraft {
         let augmentations = self.augmentations.iter().map(|i| i.cost);
         let old = weapons.chain(armor).chain(gear).chain(vehicles);
         let old = old.chain(augmentations).sum::<i64>() + self.nuyen_spent;
-        let taught = self.purchases.initiations.iter().filter(|g| g.schooling);
+        let grades = &self.purchases;
+        let grades = grades.initiations.iter().chain(&grades.submersions);
+        let taught = grades.filter(|g| g.schooling);
         let old = old + crate::engine::magic::SCHOOLING * taught.count() as i64;
 
         let modifiers = self.price_modifiers();
@@ -283,6 +286,9 @@ pub struct ComputedCharacter {
     /// What it can do with magic. Filled in with `pools`.
     #[serde(default)]
     pub magic: Magic,
+    /// What it can do with Resonance, and its living persona. Filled in with `pools`.
+    #[serde(default)]
+    pub resonance: Resonance,
     /// Its weapons. Filled in with the pools, which they need.
     #[serde(default)]
     pub arms: Arms,

@@ -1,5 +1,6 @@
 import { initiativeText, martialArts, powersNow, qualityLabel, situationalText, softwareKnowledge } from "../../store/helpers";
 import { armorText, partsText } from "./items";
+import { formDetails, formLabel, formNumbers, initiativeLine, learnedLines } from "../resonance/text";
 import { weaponNumbers } from "../weaponNumbers";
 import { metatypeLabel, type ComputedCharacter } from "../../store/characterStore";
 
@@ -20,7 +21,7 @@ export default function PrintSheet({
   hasPowers: boolean;
   hasForms: boolean;
 }) {
-  const { belongings, pools } = saved;
+  const { belongings, pools, resonance } = saved;
   const arts = martialArts(base.items);
   const software = softwareKnowledge(saved);
   const trained = pools.skills.filter((s) => !s.knowledge && s.rating > 0);
@@ -137,7 +138,24 @@ export default function PrintSheet({
       {hasForms && base.complex_forms.length > 0 && (<>
         <h2>Complex Forms</h2>
         {base.complex_forms.map((f) => (
-          <div key={f.id} className="item-row"><span>{f.name}</span><span>{f.rating > 0 ? `Rating ${f.rating}` : `${f.target} · ${f.fading}`}</span></div>
+          <div key={f.id} className="item-row"><span>{formLabel(f)}</span><span>{[formDetails(f), ...formNumbers(resonance.forms.find((d) => d.id === f.id))].join(" · ")}</span></div>
+        ))}
+      </>)}
+
+      {resonance.persona && (<>
+        <h2>Living Persona</h2>
+        {resonance.persona.attributes.map((a) => (
+          <div key={a.name} className="item-row"><span>{a.name}</span><span>{a.value}</span></div>
+        ))}
+        {resonance.persona.initiatives.map((i) => (
+          <div key={i.name} className="item-row"><span>Matrix initiative, {i.name.toLowerCase()}</span><span>{initiativeLine(i, base.edition)}</span></div>
+        ))}
+      </>)}
+
+      {hasForms && learnedLines(base.items).length > 0 && (<>
+        <h2>Stream, Sprites and Echoes</h2>
+        {learnedLines(base.items).map((l) => (
+          <div key={l.id} className="item-row"><span>{l.name}</span><span>{l.details}</span></div>
         ))}
       </>)}
 

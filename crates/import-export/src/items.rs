@@ -3,7 +3,10 @@
 
 use std::collections::HashMap;
 
-use personafix_core::engine::effects::CUSTOM;
+use personafix_core::engine::{
+    effects::CUSTOM,
+    resonance::{ECHO, PARAGON},
+};
 use personafix_core::model::edition::Edition;
 use personafix_core::model::items::{Grade, Grades, OwnedItem};
 use personafix_core::model::qualities::Quality;
@@ -218,6 +221,8 @@ fn item(node: &Value, kind: &str, grades: &Grades, notes: &mut Vec<String>) -> O
     let flag = |field: &str| text(node, field) == "True";
     let kind = match (kind, text(node, "improvementsource")) {
         ("cyberware/cyberwares", "Bioware") => "bioware/biowares",
+        ("metamagic/metamagics", "Echo") => ECHO,
+        ("mentors/mentors", _) if text(node, "mentortype") == "Paragon" => PARAGON,
         _ => kind,
     };
     let mut number = |field: &str, default: f64| match text(node, field) {

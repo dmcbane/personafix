@@ -6,17 +6,14 @@ export default function ImprovementsSection({
   base,
   saved,
   applying,
-  setApplying,
   showImprove,
   setShowImprove,
   apply,
   handleContactImprove,
-  submerge,
 }: {
   base: ComputedCharacter["base"];
   saved: ComputedCharacter;
   applying: boolean;
-  setApplying: Dispatch<SetStateAction<boolean>>;
   showImprove: boolean;
   setShowImprove: Dispatch<SetStateAction<boolean>>;
   apply: (event: LedgerEvent) => Promise<void>;
@@ -27,7 +24,6 @@ export default function ImprovementsSection({
     currentLoyalty: number,
     field: "connection" | "loyalty",
   ) => Promise<void>;
-  submerge: (characterId: string, currentGrade: number) => Promise<void>;
 }) {
   return (
     <div className="bg-cyber-card border border-cyber-border rounded-lg p-4">
@@ -84,20 +80,6 @@ export default function ImprovementsSection({
                   );
                 })}
               </div>
-            </>
-          )}
-
-          {(saved.submersion_grade > 0 || base.magic_tradition === "Technomancer") && (
-            <>
-              <h3 className="text-xs font-mono text-cyber-text-dim mb-2 mt-4">
-                Submersion (grade {saved.submersion_grade} → {saved.submersion_grade + 1}, cost {10 + (saved.submersion_grade + 1) * 3}k)
-              </h3>
-              <button
-                onClick={async () => { setApplying(true); try { await submerge(base.id, saved.submersion_grade); } finally { setApplying(false); } }}
-                disabled={applying || saved.total_karma_earned - saved.total_karma_spent < 10 + (saved.submersion_grade + 1) * 3}
-                className="text-xs px-3 py-1.5 border border-cyber-border hover:border-cyber-blue text-cyber-text hover:text-cyber-blue rounded transition-colors disabled:opacity-30 font-mono">
-                Submerge to Grade {saved.submersion_grade + 1}
-              </button>
             </>
           )}
         </>

@@ -6,7 +6,6 @@
 
 use crate::model::{
     attributes::RacialLimits,
-    augmentations::Essence,
     build::{BuildMethod, BuildSettings},
     character::CharacterDraft,
     contacts::Contact,
@@ -22,11 +21,11 @@ use crate::engine::{
     effects::{Effect, EffectKind, total},
     learning::{self, Trait, exact_cost, round_up},
     magic,
+    resonance::{self, FORM_KARMA, SpecialLoss},
 };
 
 const SPECIALIZATION: i32 = 7;
 const SPELL: i32 = 5;
-const COMPLEX_FORM: i32 = 4;
 const POWER_POINT: i32 = 5;
 /// Per point of Force of the spirit.
 const FETTERING: i32 = 3;
@@ -101,16 +100,16 @@ pub fn special_start(
 
 /// Magic or Resonance once Essence is lost. The loss comes off the starting value, which can't go
 /// below 0, so levels bought on top of it are kept.
-pub fn special_after_loss(value: u8, start: u8, essence: Essence) -> u8 {
+pub fn special_after_loss(value: u8, start: u8, loss: u8) -> u8 {
     let start = start.min(value);
-    start.saturating_sub(essence.special_loss()) + (value - start)
+    start.saturating_sub(loss) + (value - start)
 }
 
 pub fn accounts(
     draft: &CharacterDraft,
     limits: &RacialLimits,
     build: &BuildSettings,
-    essence: Essence,
+    losses: SpecialLoss,
     metatype_karma: i32,
 ) -> Accounts {
     let calc = Calculator {
@@ -118,7 +117,7 @@ pub fn accounts(
         limits,
         point_buy: is_point_buy(build),
         build,
-        loss: i32::from(essence.special_loss()),
+        losses,
         effects: learning::effects_of(draft),
     };
     let mut out = Accounts::default();
@@ -155,7 +154,7 @@ struct Calculator<'a> {
     build: &'a BuildSettings,
     point_buy: bool,
     /// Magic or Resonance lost with Essence.
-    loss: i32,
+    losses: SpecialLoss,
     effects: Vec<Effect>,
 }
 
@@ -211,9 +210,13 @@ impl Calculator<'_> {
             self.draft.purchases.special_start,
             self.build,
         );
-        for (name, value) in [("magic", a.magic), ("resonance", a.resonance)] {
+        for (name, value, loss) in [
+            ("magic", a.magic, self.losses.magic),
+            ("resonance", a.resonance, self.losses.resonance),
+        ] {
             if let (Some(start), Some(value)) = (start, value) {
-                let (levels, cost) = self.attribute(name, value, (start, start.max(6)), self.loss);
+                let range = (start, start.max(6));
+                let (levels, cost) = self.attribute(name, value, range, loss.into());
                 out.special_points += levels.points;
                 karma += cost;
             }
@@ -409,9 +412,10 @@ impl Calculator<'_> {
         let now = SR5Rules.apply_improvements(&draft.as_base(), &[]);
         let karma = magic::spell_karma(&now, spells, SPELL);
         out.karma.push(("spells", "Spells", karma));
-        let extra = (draft.complex_forms.len() as i32 - forms).max(0);
+        let paid = draft.complex_forms.iter().filter(|f| !f.free);
+        let extra = (paid.count() as i32 - forms).max(0);
         out.karma
-            .push(("complex_forms", "Complex forms", COMPLEX_FORM * extra));
+            .push(("complex_forms", "Complex forms", FORM_KARMA * extra));
         if draft.magic_tradition == Some(MagicTradition::MysticAdept) {
             let chosen = draft.purchases.power_points;
             let points = i32::from(chosen.unwrap_or_else(|| magic::points_needed(&now)));
@@ -419,6 +423,7 @@ impl Calculator<'_> {
                 .push(("power_points", "Power points", POWER_POINT * points));
         }
         let (services, fettered) = magic::services(&now.base);
+        let (tasks, kept) = resonance::services(&now.base);
         let steps = &draft.purchases.initiations;
         for (key, label, karma) in [
             ("foci", "Bonded foci", magic::bonding_karma(&now)),
@@ -427,6 +432,13 @@ impl Calculator<'_> {
                 "initiation",
                 "Initiation",
                 magic::grades_karma(draft.edition, steps) + magic::learned_karma(&now.base),
+            ),
+            // Keeping a sprite costs less than keeping a spirit.
+            ("sprites", "Sprites", tasks + kept),
+            (
+                "submersion",
+                "Submersion",
+                resonance::submersion_karma(&now.base),
             ),
         ] {
             out.karma.push((key, label, karma));

@@ -53,7 +53,7 @@ export default ({ page, shot, newCampaign }) => ({
     await page.text("Karma: 30/750");
     await page.click("Magic");
     await page.select("Analyze");
-    await page.click("Add");
+    await page.click("Learn");
     await page.text("Karma: 32/750");
     await shot("sr4-karma");
     await page.click("Save Character");

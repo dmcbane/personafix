@@ -2,7 +2,8 @@
 
 use personafix_core::engine::{
     effects::{Context, EffectKind, compile},
-    magic::{FETTER, SPIRIT, TRADITION},
+    magic::{FETTER, MENTOR, SPIRIT, TRADITION},
+    resonance::{ECHO, PARAGON, SPRITE},
 };
 use personafix_core::model::{
     edition::Edition,
@@ -65,7 +66,7 @@ pub(crate) fn mentor_choice(choice: &Value) -> OwnedItem {
     new_item(CHOICE, name, data)
 }
 
-/// SR4 files, and old SR5 ones, have a mentor spirit as the text of a quality. They don't say which
+/// SR4 files, and old SR5 ones, have a mentor spirit or paragon as the text of a quality. They don't say which
 /// of its bonuses was picked, but do list what the quality gives.
 pub(crate) async fn mentors_of_qualities(
     root: &Value,
@@ -76,13 +77,15 @@ pub(crate) async fn mentors_of_qualities(
     let mut out = vec![];
     for q in each(root, "qualities", "quality") {
         let name = text(q, "extra");
-        if text(q, "name") != "Mentor Spirit" || name.is_empty() {
-            continue;
-        }
-        let kind = "mentors/mentors";
+        let (kind, what) = match text(q, "name") {
+            _ if name.is_empty() => continue,
+            "Mentor Spirit" => (MENTOR, "mentor spirit"),
+            "Paragon" => (PARAGON, "paragon"),
+            _ => continue,
+        };
         let Some(data) = catalogue(pool, edition, kind, name).await? else {
             notes.push(format!(
-                "bonuses of the mentor spirit {name}: not in the game data"
+                "bonuses of the {what} {name}: not in the game data"
             ));
             out.push(new_item(kind, name, json!({ "name": name })));
             continue;
@@ -103,7 +106,7 @@ pub(crate) async fn mentors_of_qualities(
             match fitting.as_slice() {
                 [one] => picked.push(mentor_choice(one)),
                 _ => notes.push(format!(
-                    "which bonus of the mentor spirit {name} was picked: choose it again"
+                    "which bonus of the {what} {name} was picked: choose it again"
                 )),
             }
         }
@@ -213,22 +216,22 @@ pub(crate) async fn tradition(
     Ok(Some(item))
 }
 
-/// Spirits that owe services. Sprites come back as a number.
-pub(crate) fn spirits(root: &Value, notes: &mut Vec<String>) -> (Vec<OwnedItem>, usize) {
-    let (mut out, mut sprites) = (vec![], 0);
+/// Spirits and sprites that owe something.
+pub(crate) fn spirits(root: &Value, notes: &mut Vec<String>) -> Vec<OwnedItem> {
+    let mut out = vec![];
     for s in each(root, "spirits", "spirit") {
         let name = text(s, "name");
-        if text(s, "type") == "Sprite" {
-            sprites += 1;
-            continue;
-        }
+        let kind = match text(s, "type") {
+            "Sprite" => SPRITE,
+            _ => SPIRIT,
+        };
         let mut number = |field: &str| {
             text(s, field).parse().unwrap_or_else(|_| {
                 notes.push(format!("{field} of {name} is '{}'", text(s, field)));
                 0
             })
         };
-        let mut spirit = new_item(SPIRIT, name, json!({ "name": name }));
+        let mut spirit = new_item(kind, name, json!({ "name": name }));
         spirit.rating = number("force");
         spirit.quantity = number("services").into();
         spirit.choice = text(s, "crittername").to_string();
@@ -240,21 +243,23 @@ pub(crate) fn spirits(root: &Value, notes: &mut Vec<String>) -> (Vec<OwnedItem>,
         }
         out.push(spirit);
     }
-    (out, sprites)
+    out
 }
 
-/// Grades of initiation, lowest first. Submersion comes back as a number of grades.
-pub(crate) fn initiations(root: &Value) -> (Vec<GradeStep>, usize) {
+/// Grades of initiation and of submersion, lowest first.
+pub(crate) fn grades(root: &Value) -> (Vec<GradeStep>, Vec<GradeStep>) {
     let mut all = each(root, "initiationgrades", "initiationgrade");
     all.sort_by_key(|g| text(g, "grade").parse().unwrap_or(0));
-    let submersion = all.iter().filter(|g| text(g, "res") == "True").count();
-    let steps = all.into_iter().filter(|g| text(g, "res") != "True");
-    let steps = steps.map(|g| GradeStep {
+    let step = |g: &Value| GradeStep {
         group: text(g, "group") == "True",
         ordeal: text(g, "ordeal") == "True",
         schooling: text(g, "schooling") == "True",
-    });
-    (steps.collect(), submersion)
+    };
+    let of = |res: bool| {
+        let mine = all.iter().filter(|g| (text(g, "res") == "True") == res);
+        mine.map(|g| step(g)).collect()
+    };
+    (of(false), of(true))
 }
 
 /// What was learned at each grade says so with its rating.
@@ -263,9 +268,15 @@ pub(crate) fn number_grades(items: &mut [OwnedItem]) {
         "metamagic/metamagics",
         "metamagic/arts",
         "powers/enhancements",
+        ECHO,
     ];
     for item in items.iter_mut().filter(|i| learned.contains(&&*i.kind)) {
-        item.rating = item.field("grade").parse().unwrap_or(0).max(0);
+        let grade: i32 = item.field("grade").parse().unwrap_or(0);
+        if grade < 0 && item.kind == ECHO {
+            // It came with a quality.
+            item.id = format!("{GRANTED}import:{}", item.id);
+        }
+        item.rating = grade.max(0);
     }
 }
 

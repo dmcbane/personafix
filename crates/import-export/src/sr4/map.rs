@@ -12,7 +12,7 @@ use personafix_core::model::{
     character::CharacterBase,
     contacts::Contact,
     edition::Edition,
-    magic::{AdeptPower, ComplexForm, MagicTradition},
+    magic::{AdeptPower, MagicTradition},
     qualities::{Quality, QualityType},
     skills::{KnowledgeSkill, Skill, SkillGroup, Specialization},
 };
@@ -22,7 +22,7 @@ use sqlx::SqlitePool;
 
 use crate::error::{ImportError, ImportResult};
 use crate::items::{self, each, text};
-use crate::magic;
+use crate::{magic, resonance};
 
 fn flag(node: &Value, field: &str) -> bool {
     text(node, field) == "True"
@@ -341,18 +341,7 @@ pub async fn import_sr4(
         }
     }
 
-    let mut complex_forms = Vec::new();
-    for f in each(root, "techprograms", "techprogram") {
-        complex_forms.push(ComplexForm {
-            id: text(f, "guid").to_string(),
-            name: text(f, "name").to_string(),
-            source: text(f, "source").to_string(),
-            page: text(f, "page").to_string(),
-            rating: rating(f, "rating")?,
-            category: text(f, "category").to_string(),
-            ..Default::default()
-        });
-    }
+    let complex_forms = resonance::forms(root, pool, Edition::SR4, &mut im.left_out).await?;
 
     let mut adept_powers = vec![];
     for p in each(root, "powers", "power") {
@@ -377,14 +366,9 @@ pub async fn import_sr4(
     magic::number_grades(&mut items);
     items.extend(magic::mentors_of_qualities(root, pool, Edition::SR4, &mut im.left_out).await?);
     items.extend(magic::tradition(root, pool, Edition::SR4, &mut im.left_out).await?);
-    let (spirits, sprites) = magic::spirits(root, &mut im.left_out);
-    items.extend(spirits);
-    let (initiations, submersions) = magic::initiations(root);
-    for (n, label) in [(sprites, "sprites"), (submersions, "submersion grades")] {
-        if n > 0 {
-            im.left_out.push(format!("{n} {label}"));
-        }
-    }
+    items.extend(resonance::stream(root, pool, Edition::SR4, &mut im.left_out).await?);
+    items.extend(magic::spirits(root, &mut im.left_out));
+    let (initiations, submersions) = magic::grades(root);
     items::fill_arms(&mut items, Edition::SR4, pool).await?;
     fill_categories(pool, Edition::SR4, &mut skill_groups).await?;
     let missing = martial_arts::complete(pool, Edition::SR4, &mut items).await?;
@@ -461,6 +445,7 @@ pub async fn import_sr4(
                 _ => None,
             },
             initiations,
+            submersions,
             ..Default::default()
         },
         attributes,

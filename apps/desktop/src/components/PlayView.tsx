@@ -2,6 +2,8 @@ import { useRef, useState } from "react";
 import { metatypeLabel, useCharacterStore } from "../store/characterStore";
 import { woundModifier } from "../store/helpers";
 import Casting from "./magic/Casting";
+import Threading from "./resonance/Threading";
+import { initiativeLine } from "./resonance/text";
 import type { WeaponStats } from "../store/types";
 import VehicleCard from "./VehicleCard";
 import { rollPool, DieIcon, type RollResult } from "./DiceRoller";
@@ -50,13 +52,17 @@ export default function PlayView({ onBack }: Props) {
 
   const woundMod = woundModifier(saved.pools, physFilled, stunFilled);
   const sr4 = saved.base.edition === "SR4";
-  const initiative = Math.max(0, saved.initiative + woundMod);
+  // A technomancer has another initiative in the Matrix.
+  const matrix = saved.resonance.persona?.initiatives ?? [];
+  const [where, setWhere] = useState("");
+  const here = matrix.find((i) => i.name === where) ?? { name: "", score: saved.initiative, dice: saved.initiative_dice };
+  const initiative = Math.max(0, here.score + woundMod);
   const edgeRemaining = edgeMax - edgeSpent;
 
   const rollInitiative = () => {
     // SR4 rolls its Initiative and adds the hits; SR5 adds up its dice.
-    const dice = sr4 ? initiative : saved.initiative_dice;
-    const r = rollPool(dice, `Initiative (${dice}d6)`);
+    const dice = sr4 ? initiative : here.dice;
+    const r = rollPool(dice, `${here.name ? "Matrix initiative" : "Initiative"} (${dice}d6)`);
     const score = initiative + (sr4 ? r.hits : r.dice.reduce((sum, d) => sum + d, 0));
     setInitScore(score);
     setInitPass(1);
@@ -169,8 +175,19 @@ export default function PlayView({ onBack }: Props) {
           <div className="bg-cyber-card border border-cyber-border rounded-lg p-4">
             <h2 className="text-sm font-semibold text-cyber-heading font-mono mb-3">// Initiative</h2>
             <div className="text-xs text-cyber-text-dim font-mono mb-3">
-              {sr4 ? `Initiative ${initiative}, ${saved.initiative_dice} passes` : `${initiative} + ${saved.initiative_dice}d6`}
+              {sr4 && "Initiative "}{initiativeLine({ ...here, score: initiative }, saved.base.edition)}
             </div>
+            {matrix.length > 0 && (
+              <select
+                aria-label="Where initiative is rolled"
+                value={where}
+                onChange={(e) => { setWhere(e.target.value); setInitScore(null); }}
+                className="w-full mb-3 bg-cyber-card border border-cyber-border rounded px-2 py-1 text-xs font-mono text-cyber-text"
+              >
+                <option value="">Physical world</option>
+                {matrix.map((i) => <option key={i.name} value={i.name}>Matrix, {i.name.toLowerCase()}</option>)}
+              </select>
+            )}
             <button
               onClick={rollInitiative}
               className="w-full px-4 py-2 bg-cyber-green-dim hover:bg-cyber-green/20 border border-cyber-green-dim hover:border-cyber-green rounded text-sm font-mono text-cyber-green transition-all mb-3"
@@ -203,7 +220,7 @@ export default function PlayView({ onBack }: Props) {
                 </div>
                 <div className="text-center">
                   <span className="text-lg font-bold font-mono text-cyber-blue">
-                    {sr4 ? (initPass <= saved.initiative_dice ? initScore : 0) : Math.max(0, initScore - (initPass - 1) * 10)}
+                    {sr4 ? (initPass <= here.dice ? initScore : 0) : Math.max(0, initScore - (initPass - 1) * 10)}
                   </span>
                   <span className="text-cyber-text-dim text-xs font-mono ml-1">this pass</span>
                 </div>
@@ -289,6 +306,11 @@ export default function PlayView({ onBack }: Props) {
       </div>
 
       <Casting
+        saved={saved}
+        wounds={woundMod}
+        roll={(dice, label) => rollDice(label, dice)}
+      />
+      <Threading
         saved={saved}
         wounds={woundMod}
         roll={(dice, label) => rollDice(label, dice)}

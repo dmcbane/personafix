@@ -32,7 +32,6 @@ export default function SavedCharacterView({ onPlayMode }: Props) {
 function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter }) {
   const reset = useCharacterStore((s) => s.reset);
   const applyEvent = useCharacterStore((s) => s.applyEvent);
-  const submerge = useCharacterStore((s) => s.submerge);
   const updateNotes = useCharacterStore((s) => s.updateNotes);
 
   const [karmaAmount, setKarmaAmount] = useState(5);
@@ -302,12 +301,10 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
           base={base}
           saved={saved}
           applying={applying}
-          setApplying={setApplying}
           showImprove={showImprove}
           setShowImprove={setShowImprove}
           apply={applyWithReload}
           handleContactImprove={handleContactImprove}
-          submerge={submerge}
         />
       </div>
 

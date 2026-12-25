@@ -13,6 +13,7 @@ use super::{
     requirements::{Facts, check},
     sheet::natural,
 };
+use crate::ledger::events::LedgerEvent;
 use crate::model::{
     attributes::RacialLimits,
     character::{CharacterBase, ComputedCharacter},
@@ -146,11 +147,14 @@ fn is_adept(tradition: Option<MagicTradition>) -> bool {
 }
 
 /// The ones of a kind the character has, whatever their edition calls it.
-fn all_of<'a>(base: &'a CharacterBase, kind: &'a str) -> impl Iterator<Item = &'a OwnedItem> {
+pub(super) fn all_of<'a>(
+    base: &'a CharacterBase,
+    kind: &'a str,
+) -> impl Iterator<Item = &'a OwnedItem> {
     base.items.iter().filter(move |i| i.kind == kind)
 }
 
-fn list(v: Option<&Value>) -> Vec<&Value> {
+pub(super) fn list(v: Option<&Value>) -> Vec<&Value> {
     match v {
         None => vec![],
         Some(Value::Array(items)) => items.iter().collect(),
@@ -162,7 +166,12 @@ fn list(v: Option<&Value>) -> Vec<&Value> {
 
 /// The attributes added up against drain.
 pub fn drain_attributes(base: &CharacterBase) -> Vec<String> {
-    let Some(tradition) = all_of(base, TRADITION).next() else {
+    resisting_attributes(base, TRADITION)
+}
+
+/// The same for a tradition or a stream.
+pub(super) fn resisting_attributes(base: &CharacterBase, kind: &str) -> Vec<String> {
+    let Some(tradition) = all_of(base, kind).next() else {
         return vec![];
     };
     // A tradition of the player's own leaves them to be picked.
@@ -351,39 +360,55 @@ fn drain(c: &ComputedCharacter, spell: &Spell, change: f64) -> (String, Vec<i32>
         _ if spell.barehanded => (4.0, 2.0),
         _ => (2.0, 1.0),
     };
-    let at = |force: i32| {
-        let vars = [("F", f64::from(force))];
-        let value = expr::evaluate(&spell.drain, &vars).ok()?;
-        Some(((value.floor() + change) * times).max(least) as i32)
+    let most = 2 * magician_magic(c);
+    let (text, by_force) = by_strength(&spell.drain, 'F', change, least / times, most);
+    let text = match text.parse::<f64>() {
+        _ if times == 1.0 || by_force.is_empty() => text,
+        Ok(fixed) => (fixed * times).to_string(),
+        Err(_) if spell.drain.starts_with('F') => format!("2×({text})"),
+        Err(_) => text,
+    };
+    let by_force = by_force.into_iter().map(|d| d * times as i32);
+    (text, by_force.collect())
+}
+
+/// Drain or fading with what changes it, as text such as "F-1", and at each Force or level to
+/// `most`. The letter stands for that. Empty: it doesn't go by it.
+pub(super) fn by_strength(
+    formula: &str,
+    letter: char,
+    change: f64,
+    least: f64,
+    most: i32,
+) -> (String, Vec<i32>) {
+    let name = letter.to_string();
+    let at = |strength: i32| {
+        let vars = [(name.as_str(), f64::from(strength))];
+        let value = expr::evaluate(formula, &vars).ok()?;
+        Some((value.floor() + change).max(least) as i32)
     };
     // "Special", or a part that depends on what the spell is cast against.
     if at(1).is_none() {
         let text = match change as i32 {
-            0 => spell.drain.clone(),
-            n => format!("{} {n:+}", spell.drain),
+            0 => formula.to_string(),
+            n => format!("{formula} {n:+}"),
         };
         return (text, vec![]);
     }
-    let by_force = (1..=2 * magician_magic(c)).filter_map(at).collect();
-    let number: Option<f64> = spell.drain.trim_start_matches('F').parse().ok();
-    let shift = match (spell.drain.as_str(), number) {
-        ("F", _) => Some(change),
-        (_, Some(n)) if spell.drain.starts_with('F') => Some(n + change),
+    let number: Option<f64> = formula.trim_start_matches(letter).parse().ok();
+    let shift = match number {
+        _ if formula == name => Some(change),
+        Some(n) if formula.starts_with(letter) => Some(n + change),
         _ => None,
     };
     let text = match shift {
-        Some(0.0) => "F".to_string(),
-        Some(n) => format!("F{n:+}"),
+        Some(0.0) => name.clone(),
+        Some(n) => format!("{letter}{n:+}"),
         None if number.is_some() => at(1).unwrap_or(0).to_string(),
-        None if change != 0.0 => format!("{}{change:+}", spell.drain),
-        None => spell.drain.clone(),
+        None if change != 0.0 => format!("{formula}{change:+}"),
+        None => formula.to_string(),
     };
-    let text = if times > 1.0 && spell.drain.starts_with('F') {
-        format!("2×({text})")
-    } else {
-        text
-    };
-    (text, by_force)
+    (text, (1..=most).filter_map(at).collect())
 }
 
 /// Spells that cost no karma beyond those the priority gives: any, and those cast by touch.
@@ -746,6 +771,9 @@ pub fn grades_karma(edition: Edition, steps: &[GradeStep]) -> i32 {
     numbered.map(|(s, g)| grade_karma(edition, g, *s)).sum()
 }
 
+const LESSON_KARMA: i32 = 15;
+const ENHANCEMENT_KARMA: i32 = 2;
+
 /// Karma for metamagics beyond one a grade, and for enhancements. Those that came with something
 /// are free.
 pub fn learned_karma(base: &CharacterBase) -> i32 {
@@ -755,10 +783,53 @@ pub fn learned_karma(base: &CharacterBase) -> i32 {
     };
     let lessons = bought("metamagic/metamagics") + bought("metamagic/arts");
     let grades = base.purchases.initiations.len() as i32;
-    15 * (lessons - grades).max(0) + 2 * bought("powers/enhancements")
+    LESSON_KARMA * (lessons - grades).max(0) + ENHANCEMENT_KARMA * bought("powers/enhancements")
 }
 
 // -- Checks --
+
+/// A grade follows the last one, and can't be above Magic or Resonance.
+pub(super) fn next_grade_allowed(
+    grade: u8,
+    taken: usize,
+    name: &str,
+    attribute: Option<u8>,
+) -> Result<(), String> {
+    let next = taken + 1;
+    if usize::from(grade) != next {
+        return Err(format!("The next is grade {next}"));
+    }
+    match attribute {
+        None => Err(format!("A grade needs {name}")),
+        Some(has) if has < grade => Err(format!("Grade {grade} needs {name} of at least {grade}")),
+        Some(_) => Ok(()),
+    }
+}
+
+/// The price of a grade of initiation, if the rules allow it as the event says. None: the event
+/// is about something else.
+pub(super) fn check_event(
+    c: &ComputedCharacter,
+    event: &LedgerEvent,
+) -> Result<Option<i32>, String> {
+    let LedgerEvent::Initiated {
+        new_grade,
+        karma_cost,
+        step,
+        ..
+    } = event
+    else {
+        return Ok(None);
+    };
+    let taken = c.base.purchases.initiations.len();
+    next_grade_allowed(*new_grade, taken, "Magic", c.computed_attributes.magic)?;
+    let right = grade_karma(c.base.edition, *new_grade, *step);
+    // A lesson beyond the one a grade teaches, or an enhancement, is paid with it.
+    match [0, LESSON_KARMA, ENHANCEMENT_KARMA].contains(&(karma_cost - right)) {
+        true => Ok(Some(*karma_cost)),
+        false => Err(format!("Grade {new_grade} costs {right} karma")),
+    }
+}
 
 /// What the character has that the rules on magic don't allow.
 pub fn problems(c: &ComputedCharacter) -> Vec<(&'static str, String)> {
@@ -788,6 +859,11 @@ pub fn problems(c: &ComputedCharacter) -> Vec<(&'static str, String)> {
         }
     }
     let magic = attribute(c, "MAG");
+    let grade = base.purchases.initiations.len() as i32;
+    if c.computed_attributes.magic.is_some() && grade > magic {
+        let message = format!("Grade {grade} of initiation needs Magic of at least {grade}");
+        out.push(("initiations", message));
+    }
     let bonded = foci(c).into_iter().filter(|f| f.bonded).count() as i32;
     let force = bonded_force(c);
     if bonded > magic {

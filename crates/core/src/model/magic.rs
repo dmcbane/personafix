@@ -253,6 +253,45 @@ pub struct ComplexForm {
     /// SR4 program category, e.g. "Hacking" or "Skillsofts".
     #[serde(default)]
     pub category: String,
+    /// The game data it was taken from.
+    #[serde(default)]
+    #[ts(type = "Record<string, unknown> | null")]
+    pub data: Option<serde_json::Value>,
+    /// What it was learned for, such as a Matrix attribute.
+    #[serde(default)]
+    pub choice: String,
+    /// Came with submersion, and cost nothing.
+    #[serde(default)]
+    pub free: bool,
+}
+
+impl ComplexForm {
+    /// Made from its catalogue entry: a program in SR4, which starts at rating 1.
+    pub fn new(id: String, data: serde_json::Value) -> Result<Self, String> {
+        let text = |field: &str| data[field].as_str().unwrap_or_default().to_string();
+        let name = text("name");
+        if name.is_empty() {
+            return Err("a complex form without a name".to_string());
+        }
+        Ok(ComplexForm {
+            id,
+            name,
+            target: text("target"),
+            duration: text("duration"),
+            fading: text("fv"),
+            source: text("source"),
+            page: text("page"),
+            rating: u8::from(data.get("fv").is_none()),
+            category: text("category"),
+            data: Some(data),
+            ..Default::default()
+        })
+    }
+
+    pub fn field(&self, name: &str) -> &str {
+        let value = self.data.as_ref().and_then(|d| d.get(name));
+        value.and_then(|v| v.as_str()).unwrap_or("")
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]

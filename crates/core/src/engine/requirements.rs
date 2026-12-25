@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 
-use super::{expr, magic};
+use super::{expr, magic, resonance};
 use crate::model::{
     augmentations::AugmentationType, character::CharacterDraft, magic::MagicTradition,
     qualities::Quality,
@@ -118,6 +118,7 @@ impl Facts {
         let named = |kind: &str| draft.items.iter().find(|i| i.kind == kind);
         let name = |kind: &str| named(kind).map(|i| i.name.clone()).unwrap_or_default();
         let grade = draft.purchases.initiations.len();
+        let submersion = draft.purchases.submersions.len();
         // Bought with a priority, it isn't among the qualities, but counts as one.
         let talent = draft.magic_tradition.filter(|_| {
             let known = |q: &Quality| AWAKENED.contains(&q.name.as_str());
@@ -163,6 +164,7 @@ impl Facts {
                         .map(|q| Owned {
                             choice: match (q.name.as_str(), q.choice.as_str()) {
                                 ("Mentor Spirit", "") => name(magic::MENTOR),
+                                ("Paragon", "") => name(resonance::PARAGON),
                                 (_, choice) => choice.to_string(),
                             },
                             ..Owned::named(&q.name)
@@ -185,7 +187,7 @@ impl Facts {
                 ),
                 ("metamagic", learned("metamagic/metamagics")),
                 ("art", learned("metamagic/arts")),
-                ("echo", vec![]),
+                ("echo", learned(resonance::ECHO)),
             ]
             .into(),
             numbers: [
@@ -195,7 +197,7 @@ impl Facts {
                 ("ess", essence),
                 ("careerkarma", 0.0),
                 ("initiategrade", grade as f64),
-                ("submersiongrade", 0.0),
+                ("submersiongrade", submersion as f64),
             ]
             .into(),
             attributes: attributes

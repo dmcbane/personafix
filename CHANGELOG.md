@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.69.0] - 2026-12-25
+
+### Added
+- Technomancers for SR4 and SR5, while building, in play, on the sheet, in print, read from both
+  editions' files and written to Chummer5a files: streams, paragons, complex forms, sprites,
+  submersion and echoes.
+- The living persona with its Matrix attributes and initiative, and fading for the chosen level.
+- RES can be raised with karma.
+
+### Fixed
+- A grade of initiation or submersion above MAG or RES was allowed, and raised the attribute for
+  free. It is refused now, and so is a wrong price. Characters that already did it keep their value.
+
+### Known gaps
+- Complex forms, sprites, echoes, grades and RES match all 7 saved technomancers. Persona totals,
+  fading, Matrix initiative and paragons aren't in the saves and rest on worked examples.
+- Matrix damage uses the Stun track, where Chummer has one of its own.
+- SR4 options on complex forms are only noted on import, and limits on echoes aren't enforced.
+
 ## [0.68.0] - 2026-12-25
 
 ### Added

@@ -160,7 +160,8 @@ export type LedgerEvent =
   | { PowerChanged: { power: DraftAdeptPower } }
   | { PowerRemoved: { power_id: string; power_name: string } }
   | { PowerPointsChanged: { points: number; karma_cost: number } }
-  | { Submerged: { new_grade: number; karma_cost: number } }
+  | { Submerged: { new_grade: number; karma_cost: number; step?: GradeStep; nuyen?: number } }
+  | { FormChanged: { form: DraftComplexForm; karma_cost: number } }
   | {
       QualityAdded: {
         quality_id: string;
@@ -199,6 +200,8 @@ export interface Purchases {
   life_modules?: LifeModule[];
   /** Grades of initiation, in order. */
   initiations?: GradeStep[];
+  /** Grades of submersion, in order. */
+  submersions?: GradeStep[];
   /** A mystic adept's Magic for powers, or SR5 power points bought. null: as many as needed. */
   power_points?: number | null;
 }
@@ -245,6 +248,48 @@ export interface PowerLevel {
   /** In hundredths of a power point. */
   cost: number;
   can_discount: boolean;
+}
+
+/** What the rules engine works out for a technomancer. */
+export interface Resonance {
+  fading_attributes: string[];
+  sprites: string[];
+  can_fetter: boolean;
+  /** null: can't thread. */
+  threading: number | null;
+  forms: FormDice[];
+  form_limit: number;
+  /** Karma for another complex form in play. */
+  new_form: number;
+  /** Echoes or complex forms still to be learned for the grades of submersion. */
+  free_lessons: number;
+  free_sustained: number;
+  persona: Persona | null;
+  /** Karma for the next grade. The place is 1 for a group, 2 for a task and 4 for schooling, added up. */
+  next_grade: number[];
+}
+
+export interface FormDice {
+  id: string;
+  /** Empty: no one skill is used with it. */
+  skill: string;
+  pool: number | null;
+  /** SR5. */
+  fading: string;
+  /** SR5: at level 1, 2 and so on. */
+  fading_by_level: number[];
+  /** SR4: the highest rating it can have. */
+  highest: number;
+  /** SR4: karma for the next rating in play. */
+  next_karma: number;
+}
+
+/** What a technomancer has in place of a commlink or deck. */
+export interface Persona {
+  attributes: { name: string; value: number; bonus: number }[];
+  /** `dice` are passes in SR4. */
+  initiatives: { name: string; score: number; dice: number }[];
+  monitor: number;
 }
 
 /** A stage of life and what it gives. Only the backend looks into the grants. */
@@ -543,6 +588,7 @@ export interface ComputedCharacter {
   unapplied: string[];
   pools: Pools;
   magic: Magic;
+  resonance: Resonance;
   arms: Arms;
   vehicles: VehicleSheet[];
   learning: Learning;
@@ -729,6 +775,10 @@ export interface DraftComplexForm {
   /** SR4 only; 0 in SR5. */
   rating: number;
   category: string;
+  data?: Record<string, unknown> | null;
+  choice?: string;
+  /** SR5: learned with a grade of submersion. */
+  free?: boolean;
 }
 
 export interface Contact {

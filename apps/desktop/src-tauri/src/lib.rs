@@ -19,6 +19,7 @@ pub fn configure<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builde
             commands::magic::new_spell,
             commands::magic::new_power,
             commands::magic::list_mentor_choices,
+            commands::magic::new_complex_form,
             commands::ledger::get_ledger,
             commands::life_modules::list_life_modules,
             commands::life_modules::offer_life_module,

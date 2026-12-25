@@ -8,7 +8,9 @@ use personafix_core::engine::{
     arms, knowledge,
     learning::{self, Learning},
     magic::{self, Magic},
-    pools, sheet, vehicles,
+    pools,
+    resonance::{self, Resonance},
+    sheet, vehicles,
 };
 use personafix_core::ledger::{events::LedgerEvent, projection};
 use personafix_core::model::{
@@ -279,6 +281,7 @@ pub async fn with_pools(
     };
     computed.pools = pools::of(&computed, &facts);
     computed.magic = magic::of(&computed);
+    computed.resonance = resonance::of(&computed);
     let weapons = match game {
         Some(pool) => {
             let needed = arms::needed(&computed);
@@ -326,6 +329,7 @@ pub struct DraftReview {
     pub spells: Vec<Spell>,
     pub items: Vec<OwnedItem>,
     pub magic: Magic,
+    pub resonance: Resonance,
 }
 
 /// Check a character draft with its edition's rules, and total up what it has spent.
@@ -355,6 +359,7 @@ pub fn review_draft_with_rules(draft: &CharacterDraft) -> Result<DraftReview, Ap
         spells: draft.spells.clone(),
         items: draft.items.clone(),
         magic: Magic::default(),
+        resonance: Resonance::default(),
     })
 }
 
@@ -379,7 +384,9 @@ pub async fn review_draft_db(
             || matches!(&draft.build, Some(b) if b.method == BuildMethod::Karma);
         review.learning = learning::at_creation(&now, &facts, karma);
     }
-    review.magic = with_pools(now, game).await?.magic;
+    let now = with_pools(now, game).await?;
+    review.magic = now.magic;
+    review.resonance = now.resonance;
     Ok(review)
 }
 

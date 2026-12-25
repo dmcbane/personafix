@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { FETTER, newItem, SPIRIT, useMagicOwner } from "./owner";
+import { FETTER, newItem, SPIRIT, SPRITE, useMagicOwner } from "./owner";
 import { Block, Button, canPay, Check, FIELD, forKarma, Line, Remove, Stepper, Value } from "./parts";
 
 /** Foci are bought with the gear; here they are bonded. */
@@ -31,16 +31,22 @@ export function Foci() {
   );
 }
 
-/** Karma to fetter a spirit, for each point of its Force. */
-const FETTERING = 3;
+/** What differs between spirits and sprites. `fettering` is karma for each point of strength. */
+const SPIRITS = { kind: SPIRIT, title: "Spirits", one: "spirit", strength: "Force", owed: "services", tied: "Bound", fettering: 3, from: "tradition" };
+const SPRITES = { kind: SPRITE, title: "Sprites", one: "sprite", strength: "Level", owed: "tasks", tied: "Registered", fettering: 1, from: "stream" };
 
-export function Spirits() {
-  const { character, magic, karma, busy, addItem, changeItem, removeItem } = useMagicOwner();
+export function Spirits({ sprites = false }: { sprites?: boolean }) {
+  const words = sprites ? SPRITES : SPIRITS;
+  const { character, magic, resonance, karma, busy, addItem, changeItem, removeItem } = useMagicOwner();
   const [type, setType] = useState("");
   const [force, setForce] = useState(1);
   const [services, setServices] = useState(1);
   const [bound, setBound] = useState(true);
-  const mine = character.items.filter((i) => i.kind === SPIRIT);
+  const mine = character.items.filter((i) => i.kind === words.kind);
+  const kinds = sprites ? resonance.sprites : magic.spirits.map((s) => s.name);
+  // In play a sprite can be compiled at up to twice Resonance.
+  const strongest = sprites ? (karma === null ? 1 : 2) * (character.attributes.resonance ?? 0) : 2 * magic.magician;
+  const canFetter = sprites ? resonance.can_fetter : character.edition === "SR5";
   const number = (value: number, set: (n: number) => void, label: string, max: number) => (
     <label className="flex items-center gap-2 text-xs text-cyber-text-dim">
       {label}
@@ -55,42 +61,42 @@ export function Spirits() {
     </label>
   );
   const add = () => {
-    addItem(newItem({ kind: SPIRIT, name: type, rating: force, quantity: services, bonded: bound }), 0);
+    addItem(newItem({ kind: words.kind, name: type, rating: force, quantity: services, bonded: bound }), 0);
     setType("");
   };
   return (
-    <Block title="Spirits">
+    <Block title={words.title}>
       <div className="flex flex-wrap items-center gap-3 mb-3">
-        <select aria-label="Kind of spirit" value={type} onChange={(e) => setType(e.target.value)} className={FIELD}>
-          <option value="">Choose a spirit…</option>
-          {magic.spirits.map((s) => <option key={s.name}>{s.name}</option>)}
+        <select aria-label={`Kind of ${words.one}`} value={type} onChange={(e) => setType(e.target.value)} className={FIELD}>
+          <option value="">Choose a {words.one}…</option>
+          {kinds.map((name) => <option key={name}>{name}</option>)}
         </select>
-        {number(force, setForce, "Force", Math.max(1, 2 * magic.magician))}
-        {number(services, setServices, "Services", 99)}
-        <Check checked={bound} onChange={setBound}>Bound</Check>
-        <Button label="Add spirit" onClick={add} disabled={busy || !type}>Add</Button>
+        {number(force, setForce, words.strength, Math.max(1, strongest))}
+        {number(services, setServices, sprites ? "Tasks" : "Services", 99)}
+        <Check checked={bound} onChange={setBound}>{words.tied}</Check>
+        <Button label={`Add ${words.one}`} onClick={add} disabled={busy || !type}>Add</Button>
       </div>
-      {magic.spirits.length === 0 && <p className="text-xs text-cyber-text-dim">The tradition decides which spirits come.</p>}
+      {kinds.length === 0 && <p className="text-xs text-cyber-text-dim">The {words.from} decides which {words.one}s come.</p>}
       {mine.map((s) => {
         const fetter = s.children.find((c) => c.kind === FETTER);
-        const cost = FETTERING * s.rating;
+        const cost = words.fettering * s.rating;
         const toggle = (on: boolean) => {
           if (on) addItem(newItem({ kind: FETTER, name: "Fettered" }), cost, s.id);
           else if (fetter) removeItem(fetter);
         };
         return (
-          <Line key={s.id} name={s.choice ? `${s.name}, ${s.choice}` : s.name} details={`Force ${s.rating}`}>
-            <span className="text-xs text-cyber-text-dim">services</span>
+          <Line key={s.id} name={s.choice ? `${s.name}, ${s.choice}` : s.name} details={`${words.strength} ${s.rating}`}>
+            <span className="text-xs text-cyber-text-dim">{words.owed}</span>
             <Stepper
-              name={`services of ${s.name}`}
+              name={`${words.owed} of ${s.name}`}
               value={s.quantity}
               min={0}
               max={99}
               disabled={busy}
               onChange={(quantity) => changeItem(s, { quantity }, 0)}
             />
-            <Check checked={s.bonded} disabled={busy} onChange={(bonded) => changeItem(s, { bonded }, 0)}>Bound</Check>
-            {character.edition === "SR5" && (
+            <Check checked={s.bonded} disabled={busy} onChange={(bonded) => changeItem(s, { bonded }, 0)}>{words.tied}</Check>
+            {(canFetter || fetter) && (
               <Check checked={!!fetter} disabled={busy || (!fetter && !canPay(karma, cost))} onChange={toggle}>
                 Fettered{fetter ? "" : forKarma(karma, cost)}
               </Check>

@@ -6,16 +6,19 @@ use crate::model::{
     character::{CharacterBase, CharacterDraft, ComputedCharacter},
     edition::Edition,
     improvements::Improvement,
+    magic::MagicTradition,
     priority::PriorityLevel,
     qualities::Quality,
     validation::{ValidationError, ValidationSeverity},
 };
 
 use crate::engine::{
-    effects::EffectKind,
+    effects::{Effect, EffectKind},
     fit,
     learning::{self, Trait},
-    magic, resolver, sheet, stacker,
+    magic, resolver,
+    resonance::{self, SpecialLoss},
+    sheet, stacker,
 };
 
 use super::{
@@ -66,8 +69,12 @@ impl SR5Rules {
         build: &BuildSettings,
         error: &mut dyn FnMut(&str, String),
     ) {
-        // Each grade of initiation makes room for one more.
-        let maximum = 6 + draft.purchases.initiations.len() as u8;
+        // Each grade of initiation or submersion makes room for one more.
+        let grades = match draft.magic_tradition {
+            Some(MagicTradition::Technomancer) => &draft.purchases.submersions,
+            _ => &draft.purchases.initiations,
+        };
+        let maximum = 6 + grades.len() as u8;
         let priority = draft.priority_selection.as_ref();
         let priority = priority.filter(|_| !is_point_buy(build));
         let level = priority.map(|p| p.magic_or_resonance);
@@ -114,6 +121,23 @@ impl SR5Rules {
             ),
             Some(_) => {}
         }
+    }
+
+    /// Essence left, and what its loss costs in Magic and Resonance.
+    fn essence_and_losses(
+        &self,
+        base: &CharacterBase,
+        effects: &[Effect],
+    ) -> (Essence, SpecialLoss) {
+        let mut all = base.all_augmentations();
+        let left = |all: &[Augmentation]| {
+            Essence(self.essence(all, &base.qualities).0 - base.essence_hole)
+        };
+        let essence = left(&all);
+        all.retain(|a| a.augmentation_type != AugmentationType::Cyberware);
+        let grade = base.purchases.submersions.len();
+        let losses = resonance::special_loss(effects, essence, left(&all), grade);
+        (essence, losses)
     }
 
     /// Grade multiplier for essence cost (same as SR4).
@@ -164,8 +188,9 @@ fn creation(draft: &CharacterDraft, limits: &RacialLimits) -> Creation {
         None if is_point_buy(&build) => limits.cost,
         None => 0,
     };
-    let essence = SR5Rules.essence(&draft.all_augmentations(), &draft.qualities);
-    let accounts = sr5_karma::accounts(draft, limits, &build, essence, metatype_karma);
+    let effects = sheet::compute(&draft.as_base(), Some(limits)).effects;
+    let (_, losses) = SR5Rules.essence_and_losses(&draft.as_base(), &effects);
+    let accounts = sr5_karma::accounts(draft, limits, &build, losses, metatype_karma);
     Creation {
         build,
         accounts,
@@ -515,7 +540,9 @@ impl CharacterRules for SR5Rules {
         }
 
         self.validate_magic(draft, &build, &mut error);
-        for (field, message) in magic::problems(&self.apply_improvements(&draft.as_base(), &[])) {
+        let now = self.apply_improvements(&draft.as_base(), &[]);
+        let problems = magic::problems(&now).into_iter();
+        for (field, message) in problems.chain(resonance::problems(&now, true)) {
             error(field, message);
         }
 
@@ -574,8 +601,7 @@ impl CharacterRules for SR5Rules {
         let mut attributes =
             stacker::apply_improvements_to_attributes(&sheet.attributes, &all_improvements);
 
-        let essence = self.essence(&base.all_augmentations(), &base.qualities);
-        let essence = Essence(essence.0 - base.essence_hole);
+        let (essence, losses) = self.essence_and_losses(base, &sheet.effects);
         attributes.essence = essence.0;
         let build = base.build.clone();
         let build = build.unwrap_or_else(|| BuildSettings::standard(Edition::SR5));
@@ -585,9 +611,12 @@ impl CharacterRules for SR5Rules {
             base.purchases.special_start,
             &build,
         );
-        for special in [&mut attributes.magic, &mut attributes.resonance] {
+        for (special, loss) in [
+            (&mut attributes.magic, losses.magic),
+            (&mut attributes.resonance, losses.resonance),
+        ] {
             // Without a starting value the whole rating is at risk.
-            *special = special.map(|v| special_after_loss(v, start.unwrap_or(v), essence));
+            *special = special.map(|v| special_after_loss(v, start.unwrap_or(v), loss));
         }
 
         let bonus = |kind: EffectKind| sheet.total(kind, Edition::SR5);
@@ -626,6 +655,7 @@ impl CharacterRules for SR5Rules {
             unapplied: sheet.unapplied,
             pools: Default::default(),
             magic: Default::default(),
+            resonance: Default::default(),
             arms: Default::default(),
             vehicles: Default::default(),
             learning: Default::default(),
@@ -635,7 +665,7 @@ impl CharacterRules for SR5Rules {
             total_karma_spent: 0,
             nuyen: 0,
             initiation_grade: base.purchases.initiations.len() as u8,
-            submersion_grade: 0,
+            submersion_grade: base.purchases.submersions.len() as u8,
         }
     }
 
@@ -1284,8 +1314,8 @@ mod tests {
     #[test]
     fn karma_bought_magic_survives_essence_loss() {
         // Resonance 3 by priority and 1 by karma, with 5 points of Essence gone.
-        assert_eq!(special_after_loss(4, 3, Essence(100)), 1);
-        assert_eq!(special_after_loss(4, 4, Essence(590)), 3);
+        assert_eq!(special_after_loss(4, 3, Essence(100).special_loss()), 1);
+        assert_eq!(special_after_loss(4, 4, Essence(590).special_loss()), 3);
     }
 
     #[test]

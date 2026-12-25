@@ -10,6 +10,7 @@ use super::effects::{
 };
 use super::limbs::{self, LimbAttribute};
 use super::magic::{self, FETTER, SPIRIT};
+use super::resonance::{ECHO, SPRITE};
 use crate::model::{
     attributes::{Attributes, RacialLimits},
     character::CharacterBase,
@@ -65,7 +66,7 @@ fn from_item<'a>(item: &'a OwnedItem, out: &mut Vec<Source<'a>>) {
     if !item.equipped || matches!(item.file(), "weapons" | "vehicles" | "lifestyles" | "drugs") {
         return;
     }
-    if matches!(item.kind.as_str(), SPIRIT | FETTER) {
+    if matches!(item.kind.as_str(), SPIRIT | FETTER | SPRITE) {
         return;
     }
     let asleep = item.field("category").contains("Foci") && !item.bonded;
@@ -105,7 +106,18 @@ fn sources(base: &CharacterBase) -> Vec<Source<'_>> {
         }
     }
     for item in &base.items {
+        let first = out.len();
         from_item(item, &mut out);
+        // Echoes go by the grade the character has now, not the one they were learned at.
+        for source in out[first..].iter_mut().filter(|_| item.kind == ECHO) {
+            source.rating = base.purchases.submersions.len().max(1) as f64;
+        }
+    }
+    for form in &base.complex_forms {
+        if let Some(data) = &form.data {
+            let (rating, choice) = (form.rating.into(), form.choice.as_str());
+            push(&mut out, &form.name, data, rating, choice, false);
+        }
     }
     // Last, because the rest can add to their levels.
     for p in &base.adept_powers {

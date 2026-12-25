@@ -4,7 +4,7 @@
 //! This is the core of the append-only ledger model: the character's current
 //! sheet is always a projection of the creation base + all career events.
 
-use crate::engine::magic;
+use crate::engine::{magic, resonance};
 use crate::model::{
     character::{CharacterBase, ComputedCharacter},
     contacts::Contact,
@@ -30,7 +30,6 @@ pub fn project(
     let mut karma_earned: i32 = 0;
     let mut karma_spent: i32 = 0;
     let mut nuyen: i64 = 0;
-    let mut submersion_grade: u8 = 0;
     // As many as the powers needed when play started; powers learned since don't add to them.
     let mystic = base.magic_tradition == Some(MagicTradition::MysticAdept);
     if mystic && base.purchases.power_points.is_none() && !events.is_empty() {
@@ -250,11 +249,27 @@ pub fn project(
                 karma_spent += karma_cost;
             }
 
+            LedgerEvent::FormChanged { form, karma_cost } => {
+                let form = form.as_ref().clone();
+                let mut known = working.complex_forms.iter_mut();
+                match known.find(|f| f.id == form.id) {
+                    Some(old) => *old = form,
+                    None => working.complex_forms.push(form),
+                }
+                karma_spent += karma_cost;
+            }
+
             LedgerEvent::Submerged {
                 new_grade,
                 karma_cost,
+                step,
+                nuyen: paid,
             } => {
-                submersion_grade = submersion_grade.max(*new_grade);
+                let grades = &mut working.purchases.submersions;
+                if grades.len() < usize::from(*new_grade) {
+                    grades.resize(usize::from(*new_grade), *step);
+                }
+                nuyen -= paid;
                 if let Some(ref mut res) = working.attributes.resonance {
                     *res = (*res).max(*new_grade);
                 }
@@ -363,8 +378,9 @@ pub fn project(
     computed.total_karma_spent = karma_spent;
     computed.nuyen = nuyen;
     computed.initiation_grade = working.purchases.initiations.len() as u8;
-    computed.submersion_grade = submersion_grade;
+    computed.submersion_grade = working.purchases.submersions.len() as u8;
     let magical = magic::problems(&computed).into_iter();
+    let magical = magical.chain(resonance::problems(&computed, false));
     computed
         .validation_errors
         .extend(magical.map(|(field, message)| ValidationError {

@@ -1,6 +1,6 @@
 use personafix_core::model::{
     edition::Edition,
-    magic::{AdeptPower, Spell},
+    magic::{AdeptPower, ComplexForm, Spell},
 };
 use personafix_data::{
     DataError,
@@ -53,12 +53,31 @@ pub async fn new_power(
 }
 
 #[tauri::command]
+pub async fn new_complex_form(
+    edition: Edition,
+    name: String,
+    state: State<'_, AppState>,
+) -> Result<Learned<ComplexForm>, AppError> {
+    let pool = get_game_pool(&state).await?;
+    let kind = match edition {
+        Edition::SR4 => "programs/programs",
+        _ => "complexforms/complexforms",
+    };
+    let found = shop::describe(&pool, edition, kind, &name).await?;
+    let learned = ComplexForm::new(new_id(), found.data).map_err(DataError::Invalid)?;
+    let pick = found.pick;
+    Ok(Learned { learned, pick })
+}
+
+/// `kind` is that of mentor spirits or of paragons.
+#[tauri::command]
 pub async fn list_mentor_choices(
     edition: Edition,
+    kind: String,
     name: String,
     state: State<'_, AppState>,
 ) -> Result<Vec<MentorChoice>, AppError> {
     let pool = get_game_pool(&state).await?;
-    let choices = magic::mentor_choices(&pool, edition, &name, &mut new_id).await?;
+    let choices = magic::mentor_choices(&pool, edition, &kind, &name, &mut new_id).await?;
     Ok(choices)
 }

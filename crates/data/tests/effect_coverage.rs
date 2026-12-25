@@ -74,7 +74,10 @@ fn measure(edition: Edition, data: &str, filter: Filter) -> (String, BTreeSet<St
             let picks = block
                 .pointer("/selectattributes/selectattribute")
                 .map_or(1, |p| p.as_array().map_or(1, Vec::len));
-            let choice = format!("BOD ({picks})");
+            let choice = match block.get("actiondicepool") {
+                Some(_) => "Data Spike".to_string(),
+                None => format!("BOD ({picks})"),
+            };
             let ctx = Context {
                 edition,
                 vars: vars.as_slice(),

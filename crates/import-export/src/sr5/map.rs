@@ -2,14 +2,17 @@ use std::collections::HashMap;
 
 use sqlx::SqlitePool;
 
-use personafix_core::engine::magic::{MENTOR, TRADITION};
+use personafix_core::engine::{
+    magic::{MENTOR, TRADITION},
+    resonance::PARAGON,
+};
 use personafix_core::model::{
     attributes::{Attributes, Metatype, RacialLimits},
     build::{BuildMethod, BuildSettings, OtherPurchase, Purchases},
     character::CharacterBase,
     contacts::Contact,
     edition::Edition,
-    magic::{AdeptPower, ComplexForm, MagicTradition},
+    magic::{AdeptPower, MagicTradition},
     priority::{PriorityLevel, PrioritySelection},
     qualities::{Quality, QualityType},
     skills::{KnowledgeSkill, Skill, SkillGroup, Specialization},
@@ -17,7 +20,7 @@ use personafix_core::model::{
 
 use super::parse::{Chum5Character, Chum5Spec, number, parse_bool, parse_int};
 use crate::error::{ImportError, ImportResult};
-use crate::{items, magic};
+use crate::{items, magic, resonance};
 use personafix_core::model::items::OwnedItem;
 use personafix_data::{martial_arts, skills::fill_categories};
 
@@ -62,15 +65,22 @@ pub async fn import_sr5(
     // Files list what software gives beside what was learned, without a rating.
     knowledge_skills.retain(|k| k.rating > 0 || !has_software(&items, &k.name));
     magic::number_grades(&mut items);
-    for mentor in items.iter_mut().filter(|i| i.kind == MENTOR) {
+    for mentor in items
+        .iter_mut()
+        .filter(|i| matches!(i.kind.as_str(), MENTOR | PARAGON))
+    {
         magic::finish_mentor(mentor, pool).await?;
     }
-    if !items.iter().any(|i| i.kind == MENTOR) {
+    if !items
+        .iter()
+        .any(|i| matches!(i.kind.as_str(), MENTOR | PARAGON))
+    {
         let old = magic::mentors_of_qualities(&chum.raw, pool, Edition::SR5, &mut notes);
         items.extend(old.await?);
     }
     items.extend(magic::tradition(&chum.raw, pool, Edition::SR5, &mut notes).await?);
-    items.extend(magic::spirits(&chum.raw, &mut notes).0);
+    items.extend(resonance::stream(&chum.raw, pool, Edition::SR5, &mut notes).await?);
+    items.extend(magic::spirits(&chum.raw, &mut notes));
     magic::tie_granted(&chum.raw, &items, &mut qualities);
     let mut spells = vec![];
     for node in raw(chum, "spells", "spell") {
@@ -89,13 +99,9 @@ pub async fn import_sr5(
     for p in &mut adept_powers {
         items::fill_bonus(&mut p.data, "powers/powers", &p.name, Edition::SR5, pool).await?;
     }
-    let complex_forms = map_complex_forms(&chum.complexforms.items);
+    let complex_forms = resonance::forms(&chum.raw, pool, Edition::SR5, &mut notes).await?;
     let contacts = map_contacts(chum);
     let purchases = map_purchases(chum, magic_tradition)?;
-    let submersions = magic::initiations(&chum.raw).1;
-    if submersions > 0 {
-        notes.push(format!("{submersions} submersion grades"));
-    }
     let notes = if notes.is_empty() {
         String::new()
     } else {
@@ -541,17 +547,16 @@ fn map_purchases(
             text => Ok(Some(number(text, 0)? as i32)),
         }
     };
+    let (initiations, submersions) = magic::grades(&chum.raw);
     let mut out = Purchases {
         nuyen_points: saved(&chum.nuyenbp)?,
         power_points: saved(&chum.magsplitadept)?.map(rating),
-        initiations: magic::initiations(&chum.raw).0,
+        initiations,
+        submersions,
         ..Default::default()
     };
-    // Extra forms came with submersion.
-    let forms = chum.complexforms.items.iter();
-    let forms = forms.filter(|f| parse_int(&f.grade) != 0).count() as i32;
     out.free_spells = saved(&chum.spelllimit)?;
-    out.free_forms = saved(&chum.cfplimit)?.map(|n| n + forms);
+    out.free_forms = saved(&chum.cfplimit)?;
 
     for (code, name) in ATTRIBUTES {
         let Some(a) = chum.attributes.items.iter().find(|a| a.name == code) else {
@@ -591,12 +596,6 @@ fn map_purchases(
         ),
     ] {
         other("Allowance", name, -chum.improved(kind, None)?);
-    }
-    // Spirits are items; sprites aren't yet.
-    for spirit in chum.spirits.items.iter().filter(|s| s.kind == "Sprite") {
-        let fettered = i32::from(parse_bool(&spirit.fettered));
-        let karma = parse_int(&spirit.services) + 3 * fettered * parse_int(&spirit.force);
-        other("Spirit", &spirit.name, karma);
     }
     Ok(out)
 }
@@ -675,25 +674,6 @@ fn map_powers(chum: &Chum5Character) -> ImportResult<Vec<AdeptPower>> {
                 way: items::text(node, "discounted") == "True",
                 ..Default::default()
             })
-        })
-        .collect()
-}
-
-// -- Complex Forms --
-
-fn map_complex_forms(items: &[super::parse::Chum5ComplexForm]) -> Vec<ComplexForm> {
-    items
-        .iter()
-        .filter(|f| !f.name.is_empty())
-        .map(|f| ComplexForm {
-            id: slugify(&f.name),
-            name: f.name.clone(),
-            target: f.target.clone(),
-            duration: f.duration.clone(),
-            fading: f.fv.clone(),
-            source: f.source.clone(),
-            page: f.page.clone(),
-            ..Default::default()
         })
         .collect()
 }

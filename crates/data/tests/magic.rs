@@ -217,7 +217,7 @@ async fn mentors_offer_their_bonuses_in_sets() {
     let pool = game().await;
     let mut ids = (1..).map(|n: u32| n.to_string());
     let mut id = || ids.next().unwrap();
-    let doom = magic::mentor_choices(&pool, Edition::SR5, "Doom", &mut id);
+    let doom = magic::mentor_choices(&pool, Edition::SR5, MENTOR, "Doom", &mut id);
     let doom = doom.await.unwrap();
     let sets: Vec<&str> = doom.iter().map(|c| c.set.as_str()).collect();
     assert_eq!(sets, ["1", "1", "2", "2"]);
@@ -225,7 +225,7 @@ async fn mentors_offer_their_bonuses_in_sets() {
     // "+2 to a Combat Skill" asks which.
     let options = &doom[1].pick.as_ref().unwrap().options;
     assert!(options.contains(&"Pistols".to_string()));
-    let lion = magic::mentor_choices(&pool, Edition::SR4, "Lion", &mut id);
+    let lion = magic::mentor_choices(&pool, Edition::SR4, MENTOR, "Lion", &mut id);
     assert!(lion.await.unwrap().is_empty());
 }
 

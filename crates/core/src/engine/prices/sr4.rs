@@ -40,6 +40,9 @@ pub fn total(item: &OwnedItem, modifiers: &Modifiers) -> Price {
             "powers/",
             "critterpowers/",
             "mentors/",
+            "streams/",
+            "echoes/",
+            "paragons/",
             "custom/",
         ]
         .iter()

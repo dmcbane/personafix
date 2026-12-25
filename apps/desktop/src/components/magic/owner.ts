@@ -1,16 +1,21 @@
 import { createContext, useContext } from "react";
-import type { CharacterDraft, DraftAdeptPower, DraftSpell, GradeStep, Magic, OwnedItem } from "../../store/types";
+import type { CharacterDraft, DraftAdeptPower, DraftComplexForm, DraftSpell, GradeStep, Magic, OwnedItem, Resonance } from "../../store/types";
 
-/** Kinds of what the Awakened have, in the game data. */
+/** Kinds of what the Awakened and technomancers have, in the game data. */
 export const TRADITION = "traditions/traditions";
 export const MENTOR = "mentors/mentors";
 export const SPIRIT = "traditions/spirits";
 export const FETTER = "traditions/fettering";
+export const STREAM = "streams/traditions";
+export const PARAGON = "paragons/mentors";
+export const SPRITE = "streams/spirits";
+export const ECHO = "echoes/echoes";
 
 /** Whose magic is shown, and what happens when it changes: a draft, or a character in play. */
 export interface MagicOwner {
   character: CharacterDraft;
   magic: Magic;
+  resonance: Resonance;
   /** Karma to spend; null for a draft, whose karma is counted elsewhere. */
   karma: number | null;
   /** Nuyen to spend; null for a draft. */
@@ -21,6 +26,9 @@ export interface MagicOwner {
   addSpell: (spell: DraftSpell, karma: number) => void;
   /** null: what is learned stays. */
   removeSpell: ((id: string) => void) | null;
+  /** Learns a complex form, or changes one. */
+  setForm: (form: DraftComplexForm, karma: number) => void;
+  removeForm: ((id: string) => void) | null;
   setPower: (power: DraftAdeptPower) => void;
   removePower: (power: DraftAdeptPower) => void;
   /** For a mystic adept; null: as many as the powers need. */
@@ -28,7 +36,7 @@ export interface MagicOwner {
   addItem: (item: OwnedItem, karma: number, holderId?: string) => void;
   changeItem: (item: Pick<OwnedItem, "id" | "name">, change: Partial<Pick<OwnedItem, "quantity" | "bonded">>, karma: number) => void;
   removeItem: (item: OwnedItem) => void;
-  /** Another grade, and what is learned with it. */
+  /** Another grade, of submersion for a technomancer, and what is learned with it. */
   initiate: (step: GradeStep, lesson: OwnedItem | null, karma: number) => void;
   /** null: a grade can't be undone. */
   undoGrade: (() => void) | null;

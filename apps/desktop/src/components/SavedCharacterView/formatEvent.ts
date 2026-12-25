@@ -25,6 +25,11 @@ export function formatEvent(evt: LedgerEvent): { label: string; detail: string; 
   if ("PowerPointsChanged" in evt) return { label: `Power points: ${evt.PowerPointsChanged.points}`, detail: `${evt.PowerPointsChanged.karma_cost}k`, color: "text-cyber-purple" };
   if ("Initiated" in evt) return { label: `Initiated Grade ${evt.Initiated.new_grade}`, detail: `${evt.Initiated.karma_cost}k`, color: "text-cyber-purple" };
   if ("Submerged" in evt) return { label: `Submerged Grade ${evt.Submerged.new_grade}`, detail: `${evt.Submerged.karma_cost}k`, color: "text-cyber-blue" };
+  if ("FormChanged" in evt) {
+    const { form, karma_cost } = evt.FormChanged;
+    const label = form.rating > 1 ? form.name : `Learned ${form.name}`;
+    return { label, detail: (form.rating > 0 ? `rating ${form.rating} ` : "") + (form.free ? "free with a grade" : `(${karma_cost}k)`), color: "text-cyber-blue" };
+  }
   if ("ItemAcquired" in evt) return { label: `+ ${evt.ItemAcquired.item.name}`, detail: [evt.ItemAcquired.nuyen && `¥${evt.ItemAcquired.nuyen.toLocaleString()}`, evt.ItemAcquired.karma && `${evt.ItemAcquired.karma}k`].filter(Boolean).join(", ") || "free", color: "text-cyber-green" };
   if ("ItemChanged" in evt) return { label: evt.ItemChanged.item_name, detail: describeChange(evt.ItemChanged.change) + (evt.ItemChanged.karma ? ` (${evt.ItemChanged.karma}k)` : ""), color: "text-cyber-blue" };
   if ("ItemRemoved" in evt) return { label: `− ${evt.ItemRemoved.item_name}`, detail: evt.ItemRemoved.nuyen ? `${evt.ItemRemoved.reason}, ¥${evt.ItemRemoved.nuyen.toLocaleString()}` : evt.ItemRemoved.reason, color: "text-cyber-red" };

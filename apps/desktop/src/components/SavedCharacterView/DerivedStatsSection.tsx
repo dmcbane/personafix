@@ -2,6 +2,7 @@ import { type ComputedCharacter } from "../../store/characterStore";
 import { initiativeText, situationalText } from "../../store/helpers";
 import { armorText } from "./items";
 import StatBox from "./StatBox";
+import LivingPersona from "../resonance/LivingPersona";
 
 export default function DerivedStatsSection({
   saved,
@@ -37,6 +38,7 @@ export default function DerivedStatsSection({
           <StatBox key={l.name} label={`${l.name} limit`} value={l.value} />
         ))}
       </div>
+      <div className="mt-4"><LivingPersona resonance={saved.resonance} edition={saved.base.edition} /></div>
       {pools.limits.some((l) => l.situational.length > 0) && (
         <ul className="mt-3 text-xs font-mono text-cyber-text-dim">
           {pools.limits.filter((l) => l.situational.length > 0).map((l) => (

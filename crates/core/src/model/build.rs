@@ -133,6 +133,9 @@ pub struct Purchases {
     /// Grades of initiation reached before play, first to last.
     #[serde(default)]
     pub initiations: Vec<GradeStep>,
+    /// The same for submersion.
+    #[serde(default)]
+    pub submersions: Vec<GradeStep>,
     /// SR5: the stages of life the character was built from.
     #[serde(default)]
     pub life_modules: Vec<LifeModule>,

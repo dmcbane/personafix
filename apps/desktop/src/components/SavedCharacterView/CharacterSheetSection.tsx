@@ -2,6 +2,8 @@ import type { Dispatch, SetStateAction } from "react";
 import { type ComputedCharacter } from "../../store/characterStore";
 import { martialArts, powersNow, qualityLabel, situationalText, softwareKnowledge } from "../../store/helpers";
 import { CastingNumbers, spellDetails } from "../magic/Spells";
+import { FormNumbers } from "../resonance/Forms";
+import { formDetails, formLabel, learnedLines } from "../resonance/text";
 import VehicleCard from "../VehicleCard";
 import ItemName from "./ItemName";
 import { partsOf } from "./items";
@@ -179,9 +181,22 @@ export default function CharacterSheetSection({
               <div className="space-y-1">
                 {base.complex_forms.map((f) => (
                   <div key={f.id} className="flex items-center gap-2 bg-cyber-surface border border-cyber-border rounded px-3 py-1.5 text-sm">
-                    <span className="flex-1 text-cyber-text">{f.name}</span>
-                    <span className="text-cyber-text-dim font-mono text-xs shrink-0">{f.category || `${f.target} · ${f.duration}`}</span>
-                    <span className="text-cyber-blue font-mono text-xs shrink-0">{f.rating > 0 ? f.rating : f.fading}</span>
+                    <span className="flex-1 text-cyber-text">{formLabel(f)}</span>
+                    <span className="text-cyber-text-dim font-mono text-xs shrink-0">{formDetails(f)}</span>
+                    <FormNumbers dice={saved.resonance.forms.find((d) => d.id === f.id)} />
+                  </div>
+                ))}
+              </div>
+            </SheetSection>
+          )}
+
+          {hasForms && learnedLines(base.items).length > 0 && (
+            <SheetSection title="Stream, Sprites and Echoes">
+              <div className="space-y-1">
+                {learnedLines(base.items).map((l) => (
+                  <div key={l.id} className="flex items-center gap-2 bg-cyber-surface border border-cyber-border rounded px-3 py-1.5 text-sm">
+                    <span className="flex-1 text-cyber-text">{l.name}</span>
+                    <span className="text-cyber-text-dim font-mono text-xs shrink-0">{l.details}</span>
                   </div>
                 ))}
               </div>

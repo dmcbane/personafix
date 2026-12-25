@@ -3,7 +3,7 @@ use ts_rs::TS;
 
 use crate::model::{
     items::{Grade, OwnedItem},
-    magic::{AdeptPower, GradeStep, Spell},
+    magic::{AdeptPower, ComplexForm, GradeStep, Spell},
     qualities::Quality,
     skills::{KnowledgeSkill, Skill},
 };
@@ -130,7 +130,20 @@ pub enum LedgerEvent {
     /// A mystic adept has this many power points now.
     PowerPointsChanged { points: u8, karma_cost: i32 },
     /// Submersion grade increased (technomancers).
-    Submerged { new_grade: u8, karma_cost: i32 },
+    Submerged {
+        new_grade: u8,
+        karma_cost: i32,
+        #[serde(default)]
+        step: GradeStep,
+        /// SR5: paid for schooling.
+        #[serde(default)]
+        nuyen: i64,
+    },
+    /// A complex form learned, or another rating of one the character has, by its id.
+    FormChanged {
+        form: Box<ComplexForm>,
+        karma_cost: i32,
+    },
     /// Quality added post-creation.
     QualityAdded {
         quality_id: String,

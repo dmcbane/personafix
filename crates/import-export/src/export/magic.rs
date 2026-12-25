@@ -1,10 +1,14 @@
 //! What makes a character Awakened, for a Chummer5a file.
 
-use personafix_core::engine::magic::{FETTER, MENTOR, SPIRIT, TRADITION};
+use personafix_core::engine::{
+    magic::{FETTER, MENTOR, SPIRIT, TRADITION},
+    resonance::{ECHO, PARAGON, SPRITE, STREAM},
+};
 use personafix_core::model::{
     character::CharacterBase,
     items::OwnedItem,
-    magic::{AdeptPower, Spell, SpellType},
+    magic::{AdeptPower, GradeStep, Spell, SpellType},
+    qualities::GRANTED,
 };
 use serde_json::Value;
 
@@ -86,6 +90,23 @@ fn tradition(item: &OwnedItem) -> ImportResult<String> {
     Ok(format!("  <tradition>{out}</tradition>\n"))
 }
 
+/// A technomancer has a stream where others have their tradition.
+fn stream(item: &OwnedItem) -> ImportResult<String> {
+    let mut out = leaf("guid", &item.id) + &leaf("traditiontype", "RES");
+    out += &leaf("id", item.field("id"));
+    out += &leaf("name", &item.name);
+    for field in ["drain", "source", "page"] {
+        out += &leaf(field, item.field(field));
+    }
+    out += &leaf("spiritform", "Materialization");
+    let sprites = match &item.data["spirits"]["spirit"] {
+        Value::Null => String::new(),
+        sprites => element("spirit", sprites)?,
+    };
+    out += &format!("<spirits>{sprites}</spirits>");
+    Ok(format!("  <tradition>{out}</tradition>\n"))
+}
+
 fn mentor(item: &OwnedItem) -> ImportResult<String> {
     // The importer adds the mask by itself.
     let masked = |c: &&OwnedItem| c.name == "Mentor's Mask";
@@ -94,6 +115,11 @@ fn mentor(item: &OwnedItem) -> ImportResult<String> {
     for field in ["source", "page"] {
         out += &leaf(field, item.field(field));
     }
+    let kind = match item.kind.as_str() {
+        PARAGON => "Paragon",
+        _ => "MentorSpirit",
+    };
+    out += &leaf("mentortype", kind);
     out += &leaf("mentormask", flag(item.children.iter().any(|c| masked(&c))));
     out += &element("bonus", &item.data["bonus"])?;
     let picked = item.children.iter().filter(|c| !masked(c));
@@ -110,13 +136,25 @@ fn spirit(item: &OwnedItem) -> String {
     out += &leaf("force", &item.rating.to_string());
     out += &leaf("bound", flag(item.bonded));
     out += &leaf("fettered", flag(fettered));
-    format!("<spirit>{out}<type>Spirit</type></spirit>")
+    let kind = match item.kind.as_str() {
+        SPRITE => "Sprite",
+        _ => "Spirit",
+    };
+    format!("<spirit>{out}<type>{kind}</type></spirit>")
 }
 
-/// Something learned at a grade of initiation.
+/// Something learned at a grade of initiation or submersion.
 fn learned(tag: &str, item: &OwnedItem) -> ImportResult<String> {
     let mut out = leaf("guid", &item.id) + &leaf("name", &item.name);
-    out += &leaf("grade", &item.rating.to_string());
+    let grade = match item.id.starts_with(GRANTED) {
+        true => -1,
+        false => item.rating,
+    };
+    out += &leaf("grade", &grade.to_string());
+    out += &leaf("extra", &item.choice);
+    if item.kind == ECHO {
+        out += &leaf("improvementsource", "Echo");
+    }
     for field in ["source", "page"] {
         out += &leaf(field, item.field(field));
     }
@@ -181,27 +219,34 @@ pub(super) fn xml(base: &CharacterBase) -> ImportResult<String> {
     let mut out: String = of(TRADITION)
         .take(1)
         .map(tradition)
+        .chain(of(STREAM).take(1).map(stream))
         .collect::<ImportResult<_>>()?;
-    out += &list("mentorspirits", of(MENTOR).map(mentor))?;
-    // Those of technomancers are kept as karma spent.
+    out += &list("mentorspirits", of(MENTOR).chain(of(PARAGON)).map(mentor))?;
+    // Characters imported by older versions have sprites as karma spent.
     let other = base.purchases.other.iter().filter(|o| o.kind == "Spirit");
     let sprites = other.map(|o| {
         let mut out = leaf("name", &o.name) + &leaf("services", &o.karma.to_string());
         out += &leaf("type", "Sprite");
         format!("<spirit>{out}</spirit>")
     });
-    out += &list("spirits", of(SPIRIT).map(spirit).chain(sprites).map(Ok))?;
-    let grades = base.purchases.initiations.iter().zip(1..);
-    let grades = grades.map(|(step, grade)| {
-        let mut out = leaf("res", "False") + &leaf("grade", &i32::to_string(&grade));
+    let bound = of(SPIRIT).chain(of(SPRITE)).map(spirit);
+    out += &list("spirits", bound.chain(sprites).map(Ok))?;
+    let grade = |res: bool, step: &GradeStep, grade: i32| {
+        let mut out = leaf("res", flag(res)) + &leaf("grade", &grade.to_string());
         out += &leaf("group", flag(step.group));
         out += &leaf("ordeal", flag(step.ordeal));
         out += &leaf("schooling", flag(step.schooling));
         format!("<initiationgrade>{out}</initiationgrade>")
-    });
+    };
+    let steps = &base.purchases;
+    let initiation = steps.initiations.iter().zip(1..);
+    let initiation = initiation.map(|(step, n)| grade(false, step, n));
+    let submersion = steps.submersions.iter().zip(1..);
+    let grades = initiation.chain(submersion.map(|(step, n)| grade(true, step, n)));
     out += &list("initiationgrades", grades.map(Ok))?;
+    let lessons = of("metamagic/metamagics").chain(of(ECHO));
+    out += &list("metamagics", lessons.map(|i| learned("metamagic", i)))?;
     for (tag, one, kind) in [
-        ("metamagics", "metamagic", "metamagic/metamagics"),
         ("arts", "art", "metamagic/arts"),
         ("enhancements", "enhancement", "powers/enhancements"),
     ] {

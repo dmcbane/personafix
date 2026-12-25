@@ -14,7 +14,7 @@ use crate::engine::{
     effects::EffectKind,
     fit,
     learning::{self, Trait},
-    magic, resolver, sheet, stacker,
+    magic, resolver, resonance, sheet, stacker,
 };
 
 use super::{martial_arts, sr4_bp, traits::CharacterRules};
@@ -296,29 +296,10 @@ impl CharacterRules for SR4Rules {
                 ),
             );
         }
-        for (field, message) in magic::problems(&self.apply_improvements(&draft.as_base(), &[])) {
+        let now = self.apply_improvements(&draft.as_base(), &[]);
+        let problems = magic::problems(&now).into_iter();
+        for (field, message) in problems.chain(resonance::problems(&now, true)) {
             error(field, message);
-        }
-        let max_forms = 2 * usize::from(draft.attributes.logic);
-        if draft.complex_forms.len() > max_forms {
-            error(
-                "complex_forms",
-                format!(
-                    "{} complex forms known; Logic {} allows {max_forms}",
-                    draft.complex_forms.len(),
-                    draft.attributes.logic
-                ),
-            );
-        }
-        let resonance = draft.attributes.resonance.unwrap_or(0);
-        for form in draft.complex_forms.iter().filter(|f| f.rating > resonance) {
-            error(
-                &format!("complex_forms.{}", form.name),
-                format!(
-                    "Complex form {} rating {} exceeds Resonance {resonance}",
-                    form.name, form.rating
-                ),
-            );
         }
 
         // Magic + Resonance mutual exclusivity: a character cannot be both Awakened and
@@ -432,6 +413,7 @@ impl CharacterRules for SR4Rules {
             unapplied: sheet.unapplied,
             pools: Default::default(),
             magic: Default::default(),
+            resonance: Default::default(),
             arms: Default::default(),
             vehicles: Default::default(),
             learning: Default::default(),
@@ -441,7 +423,7 @@ impl CharacterRules for SR4Rules {
             total_karma_spent: 0,
             nuyen: 0,
             initiation_grade: base.purchases.initiations.len() as u8,
-            submersion_grade: 0,
+            submersion_grade: base.purchases.submersions.len() as u8,
         }
     }
 

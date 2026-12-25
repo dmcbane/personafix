@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { OwnedItem } from "../../store/types";
 import ChoiceField, { undecided, type Pick } from "../ChoiceField";
-import { MENTOR, TRADITION, useMagicOwner } from "./owner";
+import { MENTOR, PARAGON, STREAM, TRADITION, useMagicOwner } from "./owner";
 import { Block, Button, FIELD, Finder, Line, Problem, Remove, useAnswer, useNames } from "./parts";
 
 interface Offered {
@@ -16,14 +16,17 @@ export function useOffer(kind: string, name: string) {
   return useAnswer<Offered>("offer_item", name ? { draft: character, order, holder: null } : null);
 }
 
-export function Tradition() {
-  const { character, magic, busy, addItem, removeItem } = useMagicOwner();
+/** A tradition, or a technomancer's stream. */
+export function Tradition({ stream = false }: { stream?: boolean }) {
+  const { character, magic, resonance, busy, addItem, removeItem } = useMagicOwner();
+  const kind = stream ? STREAM : TRADITION;
   const [name, setName] = useState("");
   const [choice, setChoice] = useState("");
-  const { options, error } = useNames(character.edition, TRADITION);
-  const offer = useOffer(TRADITION, name);
-  const mine = character.items.find((i) => i.kind === TRADITION);
+  const { options, error } = useNames(character.edition, kind);
+  const offer = useOffer(kind, name);
+  const mine = character.items.find((i) => i.kind === kind);
   const pick = offer.answer?.pick;
+  const title = stream ? "Stream" : "Tradition";
 
   const add = () => {
     if (!offer.answer) return;
@@ -32,10 +35,11 @@ export function Tradition() {
     setChoice("");
   };
   if (mine) {
-    const spirits = magic.spirits.map((s) => (s.category ? `${s.category}: ${s.name}` : s.name));
+    const spirits = stream ? resonance.sprites : magic.spirits.map((s) => (s.category ? `${s.category}: ${s.name}` : s.name));
+    const resist = (stream ? resonance.fading_attributes : magic.drain_attributes).join(" + ");
     return (
-      <Block title="Tradition">
-        <Line name={mine.name} details={magic.drain_attributes.length ? `drain ${magic.drain_attributes.join(" + ")}` : ""}>
+      <Block title={title}>
+        <Line name={mine.name} details={resist && `${stream ? "fading" : "drain"} ${resist}`}>
           <Remove name={mine.name} disabled={busy} onClick={() => removeItem(mine)} />
         </Line>
         {spirits.length > 0 && <p className="text-xs text-cyber-text-dim">{spirits.join(", ")}</p>}
@@ -43,9 +47,9 @@ export function Tradition() {
     );
   }
   return (
-    <Block title="Tradition">
-      <Finder what="traditions" options={options} value={name} onChange={(n) => { setName(n); setChoice(""); }}>
-        <Button label="Follow tradition" onClick={add} disabled={busy || !offer.answer || undecided(pick, choice)}>
+    <Block title={title}>
+      <Finder what={`${title.toLowerCase()}s`} options={options} value={name} onChange={(n) => { setName(n); setChoice(""); }}>
+        <Button label={`Follow ${title.toLowerCase()}`} onClick={add} disabled={busy || !offer.answer || undecided(pick, choice)}>
           Follow
         </Button>
       </Finder>
@@ -55,7 +59,7 @@ export function Tradition() {
         </div>
       )}
       <Problem text={error || offer.error} />
-      {character.tradition_name && (
+      {!stream && character.tradition_name && (
         <p className="text-xs text-cyber-text-dim">Written down as {character.tradition_name}. Choose it from the list to use its bonuses.</p>
       )}
     </Block>
@@ -68,23 +72,25 @@ interface MentorChoice {
   pick: Pick | null;
 }
 
-export function Mentor() {
+/** A mentor spirit, or a technomancer's paragon. */
+export function Mentor({ paragon = false }: { paragon?: boolean }) {
+  const [kind, title] = paragon ? [PARAGON, "Paragon"] : [MENTOR, "Mentor Spirit"];
   const { character, busy, addItem, removeItem } = useMagicOwner();
   const [name, setName] = useState("");
   /** Name of the bonus taken from each set, and what it is for. */
   const [taken, setTaken] = useState<Record<string, string>>({});
   const [picked, setPicked] = useState<Record<string, string>>({});
-  const { options, error } = useNames(character.edition, MENTOR);
+  const { options, error } = useNames(character.edition, kind);
   /** What the bonus everyone gets from it is for. */
   const [choice, setChoice] = useState("");
-  const offer = useOffer(MENTOR, name);
-  const offered = useAnswer<MentorChoice[]>("list_mentor_choices", name ? { edition: character.edition, name } : null);
-  const mine = character.items.find((i) => i.kind === MENTOR);
-  const follows = character.qualities.some((q) => q.name.startsWith("Mentor Spirit"));
+  const offer = useOffer(kind, name);
+  const offered = useAnswer<MentorChoice[]>("list_mentor_choices", name ? { edition: character.edition, kind, name } : null);
+  const mine = character.items.find((i) => i.kind === kind);
+  const follows = character.qualities.some((q) => q.name.startsWith(title));
 
   if (mine) {
     return (
-      <Block title="Mentor Spirit">
+      <Block title={title}>
         <Line name={mine.choice ? `${mine.name} (${mine.choice})` : mine.name} details={mine.children.map((c) => (c.choice ? `${c.name} (${c.choice})` : c.name)).join(" · ")}>
           <Remove name={mine.name} disabled={busy} onClick={() => removeItem(mine)} />
         </Line>
@@ -108,9 +114,9 @@ export function Mentor() {
     setName("");
   };
   return (
-    <Block title="Mentor Spirit">
-      <Finder what="mentor spirits" options={options} value={name} onChange={(n) => { setName(n); setChoice(""); setTaken({}); setPicked({}); }}>
-        <Button label="Follow mentor spirit" onClick={add} disabled={busy || !ready}>
+    <Block title={title}>
+      <Finder what={`${title.toLowerCase()}s`} options={options} value={name} onChange={(n) => { setName(n); setChoice(""); setTaken({}); setPicked({}); }}>
+        <Button label={`Follow ${title.toLowerCase()}`} onClick={add} disabled={busy || !ready}>
           Follow
         </Button>
       </Finder>

@@ -1,7 +1,7 @@
 //! What the player can pick for something that asks, such as the skill of a reflex recorder.
 
 use personafix_core::{
-    engine::pools::SkillFacts,
+    engine::{pools::SkillFacts, resonance},
     model::{edition::Edition, magic::SpellCategory},
 };
 use std::collections::BTreeSet;
@@ -145,6 +145,27 @@ async fn knowledge(pool: &SqlitePool, edition: Edition, node: &Value) -> DataRes
     })
 }
 
+/// Matrix attributes are listed by a key such as "String_DataProcessing".
+fn plain(name: String) -> String {
+    let Some(key) = name.strip_prefix("String_") else {
+        return name;
+    };
+    key.replace("DataProcessing", "Data Processing")
+}
+
+/// Every kind of sprite: those with an entry of their own, and those a stream names.
+async fn sprites(pool: &SqlitePool, edition: Edition) -> DataResult<Vec<String>> {
+    let mut all: BTreeSet<String> = magic::names(pool, edition, resonance::SPRITE)
+        .await?
+        .into_iter()
+        .collect();
+    for (_, stream) in shop::catalogue(pool, edition, resonance::STREAM).await? {
+        let named = each(stream["spirits"].get("spirit")).into_iter();
+        all.extend(named.filter_map(Value::as_str).map(str::to_string));
+    }
+    Ok(all.into_iter().collect())
+}
+
 /// Names of the entries a text choice points to: "/chummer/weapons/weapon[type = 'Melee']".
 async fn entries(pool: &SqlitePool, edition: Edition, node: &Value) -> DataResult<Vec<String>> {
     let field = |name| node.get(name).and_then(Value::as_str).unwrap_or_default();
@@ -152,15 +173,20 @@ async fn entries(pool: &SqlitePool, edition: Edition, node: &Value) -> DataResul
     let (path, filter) = field("@xpath")
         .split_once('[')
         .unwrap_or((field("@xpath"), ""));
-    let filter = filter.trim_end_matches(']').split_once('=');
-    let filter = filter.map(|(f, v)| (f.trim(), v.trim().trim_matches(['\'', '"'])));
+    let filters = filter.trim_end_matches(']').split(" or ");
+    let filters = filters.filter_map(|one| one.split_once('='));
+    let filters = filters.map(|(f, v)| (f.trim(), v.trim().trim_matches(['\'', '"'])));
+    let filters: Vec<_> = filters.collect();
     let Some(list) = path.split('/').nth(2).filter(|_| !file.is_empty()) else {
         return Ok(vec![]);
     };
     let all = shop::catalogue(pool, edition, &format!("{file}/{list}")).await?;
-    let fits = |data: &Value| filter.is_none_or(|(field, value)| shop::text(data, field) == value);
+    let fits = |data: &Value| {
+        let mut any = filters.iter();
+        filters.is_empty() || any.any(|(field, value)| shop::text(data, field) == *value)
+    };
     let fitting = all.into_iter().filter(|(_, data)| fits(data));
-    Ok(fitting.map(|(listing, _)| listing.name).collect())
+    Ok(fitting.map(|(listing, _)| plain(listing.name)).collect())
 }
 
 /// What can be picked for an item, quality or power. None: it doesn't ask.
@@ -292,6 +318,20 @@ pub async fn options(
         // Several are written as "Spirit of Air, Spirit of Fire".
         let open = node.as_array().is_some_and(|all| all.len() > 1);
         return Ok(Some(Pick { options, open }));
+    }
+    if asked("selectsprite").is_some() {
+        return Ok(Some(Pick {
+            options: sprites(pool, edition).await?,
+            open: false,
+        }));
+    }
+    if asked("actiondicepool").is_some() {
+        let all = magic::names(pool, edition, "actions/actions").await?;
+        let rolled = |name: &String| resonance::action_skill(name).is_some();
+        return Ok(Some(Pick {
+            options: all.into_iter().filter(rolled).collect(),
+            open: false,
+        }));
     }
     let options = match asked("selecttext") {
         Some(node) => entries(pool, edition, node).await?,

@@ -11,6 +11,7 @@ pub mod pools;
 pub mod prices;
 pub mod requirements;
 pub mod resolver;
+pub mod resonance;
 pub mod sheet;
 pub mod stacker;
 pub mod validator;

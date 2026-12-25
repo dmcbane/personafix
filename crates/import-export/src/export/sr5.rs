@@ -158,6 +158,7 @@ fn build_xml(base: &CharacterBase, suid_by_name: &HashMap<String, String>) -> Im
   <adept>{}</adept>
   <magician>{}</magician>
   <technomancer>{}</technomancer>
+  <resenabled>{}</resenabled>
   <nuyen>0</nuyen>
   <karma>0</karma>
   <totalkarma>0</totalkarma>
@@ -184,6 +185,7 @@ fn build_xml(base: &CharacterBase, suid_by_name: &HashMap<String, String>) -> Im
         adept,
         magician,
         technomancer,
+        flag(attrs.resonance.is_some()),
         attribute_xml,
         magic_xml,
         resonance_xml,
@@ -307,8 +309,9 @@ fn build_xml(base: &CharacterBase, suid_by_name: &HashMap<String, String>) -> Im
     xml.push_str("  <qualities>\n");
     for q in &base.qualities {
         xml.push_str(&format!(
-            "    <quality><name>{}</name><bp>{}</bp><contributetolimit>{}</contributetolimit><canbuywithspellpoints>{}</canbuywithspellpoints><metagenetic>{}</metagenetic><qualitytype>{:?}</qualitytype><qualitysource>{}</qualitysource><source>{}</source><page>{}</page></quality>\n",
+            "    <quality><name>{}</name><extra>{}</extra><bp>{}</bp><contributetolimit>{}</contributetolimit><canbuywithspellpoints>{}</canbuywithspellpoints><metagenetic>{}</metagenetic><qualitytype>{:?}</qualitytype><qualitysource>{}</qualitysource><source>{}</source><page>{}</page></quality>\n",
             escape_xml(&q.name),
+            escape_xml(&q.choice),
             q.cost,
             flag(!q.outside_limit),
             flag(q.spell_points),
@@ -341,8 +344,10 @@ fn build_xml(base: &CharacterBase, suid_by_name: &HashMap<String, String>) -> Im
     xml.push_str("  <complexforms>\n");
     for f in &base.complex_forms {
         xml.push_str(&format!(
-            "    <complexform><name>{}</name><target>{}</target><duration>{}</duration><fv>{}</fv></complexform>\n",
-            escape_xml(&f.name), escape_xml(&f.target), escape_xml(&f.duration), escape_xml(&f.fading)
+            "    <complexform><guid>{}</guid><name>{}</name><useskill>{}</useskill><target>{}</target><duration>{}</duration><fv>{}</fv><extra>{}</extra><source>{}</source><page>{}</page><grade>{}</grade></complexform>\n",
+            escape_xml(&f.id), escape_xml(&f.name), escape_xml(f.field("useskill")), escape_xml(&f.target),
+            escape_xml(&f.duration), escape_xml(&f.fading), escape_xml(&f.choice), escape_xml(&f.source),
+            escape_xml(&f.page), i32::from(f.free)
         ));
     }
     xml.push_str("  </complexforms>\n");

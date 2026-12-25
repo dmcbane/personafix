@@ -26,6 +26,7 @@ import type {
   Edition,
   Learning,
   Magic,
+  Resonance,
 } from "./types";
 import type {
   AttributeName,
@@ -56,6 +57,8 @@ interface CharacterState {
   unapplied: string[];
   /** What the draft can do with magic. null: not checked yet. */
   magic: Magic | null;
+  /** The same for a technomancer. */
+  resonance: Resonance | null;
   /** Raise or lower a trait by levels bought with karma, on top of points. */
   changeAttributeKarma: (attr: string, change: number) => void;
   changeSkillKarma: (skillId: string, change: number) => void;
@@ -88,7 +91,8 @@ interface CharacterState {
   /** Changes a power, or adds it. */
   setPower: (power: DraftAdeptPower) => void;
   setPurchases: (change: Partial<Purchases>) => void;
-  setFormRating: (formId: string, rating: number) => void;
+  /** Changes a complex form, or adds it. */
+  setForm: (form: DraftComplexForm) => void;
   /** Rating 0 removes the group. */
   setSkillGroup: (name: string, members: string[], rating: number) => void;
   changeKnowledgeRating: (name: string, rating: number) => void;
@@ -111,7 +115,6 @@ interface CharacterState {
   addSpell: (spell: DraftSpell) => void;
   removeSpell: (spellId: string) => void;
   removeAdeptPower: (powerId: string) => void;
-  addComplexForm: (form: DraftComplexForm) => void;
   removeComplexForm: (formId: string) => void;
   addContact: (contact: Contact) => void;
   removeContact: (contactId: string) => void;
@@ -124,7 +127,6 @@ interface CharacterState {
   applyEvent: (characterId: string, event: LedgerEvent) => Promise<void>;
   /** Several changes that belong together: all of them happen, or none. */
   applyEvents: (characterId: string, events: LedgerEvent[]) => Promise<void>;
-  submerge: (characterId: string, currentGrade: number) => Promise<void>;
   updateNotes: (characterId: string, notes: string) => Promise<void>;
   reset: () => void;
 }
@@ -198,21 +200,24 @@ function withKarma<T extends { rating: number; karma?: number }>(trait: T, chang
 
 const LESSONS = ["metamagic/", "powers/"];
 const CASTING = ["traditions/"];
+const EMERGED = ["streams/", "echoes/", "paragons/"];
 
 /** What the draft keeps when its talent becomes this one: nothing that needs another. */
 function withTalent(draft: CharacterDraft, tradition: MagicTradition | null) {
   const casts = tradition === "Magician" || tradition === "MysticAdept";
   const adept = tradition === "Adept" || tradition === "MysticAdept";
-  const lost = [...(casts ? [] : CASTING), ...(casts || adept ? [] : ["mentors/", ...LESSONS])];
+  const tech = tradition === "Technomancer";
+  const lost = [...(tech ? [] : EMERGED), ...(casts ? [] : CASTING), ...(casts || adept ? [] : ["mentors/", ...LESSONS])];
   return {
     magic_tradition: tradition,
     spells: casts ? draft.spells : [],
     adept_powers: adept ? draft.adept_powers : [],
-    complex_forms: tradition === "Technomancer" ? draft.complex_forms : [],
+    complex_forms: tech ? draft.complex_forms : [],
     items: draft.items.filter((i) => !lost.some((kind) => i.kind.startsWith(kind))),
     purchases: {
       ...draft.purchases,
       initiations: casts || adept ? draft.purchases.initiations : [],
+      submersions: tech ? draft.purchases.submersions : [],
       power_points: tradition === "MysticAdept" ? draft.purchases.power_points : null,
     },
   };
@@ -236,6 +241,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
   itemCosts: {},
   unapplied: [],
   magic: null,
+  resonance: null,
   savedCharacter: null,
   characters: [],
 
@@ -658,17 +664,14 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
     });
   },
 
-  setFormRating: (formId, rating) => {
+  setForm: (form) => {
     const { draft } = get();
     if (!draft) return;
-    const complex_forms = draft.complex_forms.map((f) => (f.id === formId ? { ...f, rating } : f));
+    const known = draft.complex_forms.some((f) => f.id === form.id);
+    const complex_forms = known
+      ? draft.complex_forms.map((f) => (f.id === form.id ? form : f))
+      : [...draft.complex_forms, form];
     set({ draft: { ...draft, complex_forms } });
-  },
-
-  addComplexForm: (form) => {
-    const { draft } = get();
-    if (!draft) return;
-    set({ draft: { ...draft, complex_forms: [...draft.complex_forms, form] } });
   },
 
   removeComplexForm: (formId) => {
@@ -746,12 +749,13 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
         spells: DraftSpell[];
         items: OwnedItem[];
         magic: Magic;
+        resonance: Resonance;
       }>("review_draft", {
         draft,
       });
       // A newer draft has its own check on the way.
       if (get().draft !== draft) return;
-      set({ validationErrors: review.errors, budget: review.budget, essence: review.essence, freeSkillRating: review.free_skill_rating, learning: review.learning, nativeLanguages: review.native_languages, itemCosts: review.item_costs, unapplied: review.unapplied, magic: review.magic });
+      set({ validationErrors: review.errors, budget: review.budget, essence: review.essence, freeSkillRating: review.free_skill_rating, learning: review.learning, nativeLanguages: review.native_languages, itemCosts: review.item_costs, unapplied: review.unapplied, magic: review.magic, resonance: review.resonance });
       // Those that come with its metatype and belongings may have changed.
       const { qualities, adept_powers, spells, items } = review;
       const settled = { qualities, adept_powers, spells, items };
@@ -843,14 +847,6 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
 
   applyEvents: async (characterId, events) => {
     const computed = await invoke<ComputedCharacter>("apply_events", { characterId, events });
-    set({ savedCharacter: computed });
-  },
-
-  submerge: async (characterId, currentGrade) => {
-    const newGrade = currentGrade + 1;
-    const karmaCost = 10 + newGrade * 3;
-    const event: LedgerEvent = { Submerged: { new_grade: newGrade, karma_cost: karmaCost } };
-    const computed = await invoke<ComputedCharacter>("apply_event", { characterId, event });
     set({ savedCharacter: computed });
   },
 

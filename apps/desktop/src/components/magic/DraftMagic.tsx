@@ -3,23 +3,28 @@ import { useCharacterStore } from "../../store/characterStore";
 import Awakened from "./Awakened";
 import { MagicOwnerContext, type MagicOwner } from "./owner";
 
-/** The magic of the character being built. */
+/** The magic or resonance of the character being built. */
 export default function DraftMagic() {
   const character = useCharacterStore((s) => s.draft);
   const magic = useCharacterStore((s) => s.magic);
+  const resonance = useCharacterStore((s) => s.resonance);
   const store = useCharacterStore.getState;
   const owner = useMemo<MagicOwner | null>(() => {
-    if (!character || !magic) return null;
-    const { addSpell, removeSpell, setPower, removeAdeptPower, setPurchases, addItem, updateItem, removeItem } = store();
-    const grades = character.purchases.initiations ?? [];
+    if (!character || !magic || !resonance) return null;
+    const { addSpell, removeSpell, setForm, removeComplexForm, setPower, removeAdeptPower, setPurchases, addItem, updateItem, removeItem } = store();
+    const path = character.magic_tradition === "Technomancer" ? "submersions" : "initiations";
+    const grades = character.purchases[path] ?? [];
     return {
       character,
       magic,
+      resonance,
       karma: null,
       nuyen: null,
       busy: false,
       addSpell: (spell) => addSpell(spell),
       removeSpell,
+      setForm: (form) => setForm(form),
+      removeForm: removeComplexForm,
       setPower,
       removePower: (power) => removeAdeptPower(power.id),
       setPowerPoints: (power_points) => setPurchases({ power_points }),
@@ -27,17 +32,19 @@ export default function DraftMagic() {
       changeItem: (item, change) => updateItem(item.id, change),
       removeItem: (item) => removeItem(item.id),
       initiate: (step, lesson) => {
-        setPurchases({ initiations: [...grades, step] });
+        setPurchases({ [path]: [...grades, step] });
         if (lesson) addItem(lesson, null);
       },
       undoGrade: () => {
-        setPurchases({ initiations: grades.slice(0, -1) });
+        setPurchases({ [path]: grades.slice(0, -1) });
         // What was learned with it goes too.
-        const lessons = character.items.filter((i) => i.rating === grades.length && /^metamagic\/|^powers\//.test(i.kind));
+        const lessons = character.items.filter((i) => i.rating === grades.length && /^(metamagic|powers|echoes)\//.test(i.kind));
         lessons.forEach((i) => removeItem(i.id));
+        const form = character.complex_forms.filter((f) => f.free).slice(-1)[0];
+        if (form && lessons.length === 0) removeComplexForm(form.id);
       },
     };
-  }, [character, magic, store]);
+  }, [character, magic, resonance, store]);
   if (!owner) return null;
   return (
     <MagicOwnerContext.Provider value={owner}>

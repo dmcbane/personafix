@@ -5,7 +5,7 @@
 use super::{martial_arts, sr4::SR4Rules, traits::CharacterRules};
 use crate::engine::{
     effects::{Effect, EffectKind},
-    learning, magic,
+    learning, magic, resonance,
 };
 use crate::model::{
     attributes::RacialLimits, build::BuildMethod, character::CharacterDraft,
@@ -247,6 +247,7 @@ pub fn cost_complex_forms(draft: &CharacterDraft) -> i32 {
     draft
         .complex_forms
         .iter()
+        .filter(|f| !f.free)
         // Forms from before ratings were recorded count as rating 1.
         .map(|f| (i32::from(f.rating.max(1)), f.category == "Skillsofts"))
         .map(|(r, skillsoft)| {
@@ -259,8 +260,8 @@ pub fn cost_complex_forms(draft: &CharacterDraft) -> i32 {
         .sum()
 }
 
-/// Bonded foci, services of spirits, and initiation.
-fn cost_magic(draft: &CharacterDraft) -> [(&'static str, &'static str, i32); 3] {
+/// Bonded foci, services of spirits and sprites, initiation and submersion.
+fn cost_magic(draft: &CharacterDraft) -> [(&'static str, &'static str, i32); 5] {
     let karma = method(draft).karma;
     let now = SR4Rules.apply_improvements(&draft.as_base(), &[]);
     let (services, _) = magic::services(&now.base);
@@ -268,12 +269,19 @@ fn cost_magic(draft: &CharacterDraft) -> [(&'static str, &'static str, i32); 3] 
         true => (magic::bonding_karma(&now), 2 * services),
         false => (magic::bonded_force(&now), services),
     };
+    let (tasks, _) = resonance::services(&now.base);
     let steps = &draft.purchases.initiations;
     let initiation = magic::grades_karma(draft.edition, steps) + magic::learned_karma(&now.base);
     [
         ("foci", "Foci", foci),
         ("spirits", "Spirits", services),
         ("initiation", "Initiation", initiation),
+        ("sprites", "Sprites", if karma { 2 * tasks } else { tasks }),
+        (
+            "submersion",
+            "Submersion",
+            resonance::submersion_karma(&now.base),
+        ),
     ]
 }
 
