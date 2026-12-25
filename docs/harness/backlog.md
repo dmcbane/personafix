@@ -297,8 +297,11 @@ Status: `todo` · `doing` · `done` · `parked`
 Ground rules for every item and every agent brief:
 - **Licensing:** Chummer is GPL-3, personafix is MIT/Apache. Learn behaviour, formulas and file
   formats from the source; write original code. Never translate the C#. Never commit vendor data.
-- **6e:** use only what `vendor/chummer6e` provides (entries sourced `SR6`/`SWC`, its priority table
-  and settings preset). Leave gaps visibly empty; do not fill them from memory or with 5e items.
+- **6e:** data comes from Dale's own books, as PDFs in `vendor/` (core rulebook, Hong Kong printing, and
+  the Sixth World Companion). The book wins over `vendor/chummer6e`, which only cross-checks. This
+  repository is public: extracted data goes in the ignored `vendor/sr6-book/`, and no table, text or
+  real entry from the books may be in code, tests, documents or `coverage.md`. Rules get a page
+  reference and our own words. Leave gaps visibly empty; never fill them from memory or with 5e items.
   Ask Dale before adopting anything from that fork that conflicts with the 5e version.
 - **Unknown data is loud:** an unhandled bonus or requirement is reported as unsupported, not dropped.
 - Explore vendor code with the `graphify` CLI. Use absolute paths: each `vendor/*` is its own git repo.
@@ -335,7 +338,8 @@ Ground rules for every item and every agent brief:
 - id: PC-12 status: todo   deps: [PC-1]  desc: Critters, critter powers, A.I.s and other special metatypes.
 - id: PC-13 status: todo   deps: [PC-1]  desc: House-rule settings, sourcebook selection, custom data, packs.
 - id: PC-14 status: todo   deps: [PC-1]  desc: Sheets, PDF export, `.chum`/`.chum5` round trip.
-- id: PC-15 status: todo   deps: [PC-1]  desc: SR6 character flow from the fork data.
+- id: PC-15 status: todo   deps: [PC-1]  desc: SR6 characters. First one slice from priorities to a saved and reopened character, then gear, magic, Matrix and vehicles. Starts after PC-4, PC-7 and PC-10 are merged. SR6 stays refused in the app until the slice works. Priority rows travel with the draft like `racial_limits`; they don't go in code.
+- id: PC-16 status: todo   deps: [PA-2]  desc: Read the SR6 books into the catalogue: PDF to `vendor/sr6-book/*.json`, and from there with `make migrate`.
 
 ## PD — Platform (last)
 - id: PD-1  status: todo   deps: [PC-13] desc: Data editor.
