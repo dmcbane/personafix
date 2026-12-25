@@ -54,8 +54,34 @@ pub enum EffectKind {
     /// Eases what wearing too much armor costs; negative.
     ArmorEncumbrance,
     Dodge,
+    /// Of melee weapons; only the one named, if any.
     Reach,
     UnarmedDamage,
+    /// Unarmed attacks do Physical damage.
+    UnarmedPhysical,
+    UnarmedPenetration,
+    UnarmedReach,
+    /// Damage of weapons in the category, or used with the skill, that's named.
+    WeaponDamage,
+    /// Dice with weapons of the category named.
+    WeaponDice,
+    /// Accuracy of the weapon named; `[contains]` before a part of its name.
+    WeaponAccuracy,
+    /// Accuracy of weapons used with the skill named.
+    SkillAccuracy,
+    /// Dice with one weapon the character owns.
+    OwnWeaponDice,
+    /// Dice with weapons that have a smartgun system.
+    Smartlink,
+    /// Counts as Strength for the damage of thrown weapons, or for how far they go.
+    ThrowStrength,
+    ThrowRange,
+    /// How much harder it is to spot a weapon; negative is better.
+    Concealability,
+    /// Armor against the kind of damage named only.
+    SpecialArmor,
+    /// SR4: this armor weighs less for the strong.
+    SoftWeave,
     Initiative,
     InitiativeDice,
     InitiativeDiceExtra,
@@ -192,8 +218,18 @@ fn scalar_kind(tag: &str, edition: Edition) -> Option<(EffectKind, Support)> {
         "damageresistance" => (DamageResistance, Applied),
         "armorencumbrancepenalty" => (ArmorEncumbrance, Applied),
         "dodge" => (Dodge, Applied),
-        "reach" => (Reach, Recorded),
-        "unarmeddv" => (UnarmedDamage, Recorded),
+        "reach" => (Reach, Applied),
+        "unarmeddv" => (UnarmedDamage, Applied),
+        "unarmedap" => (UnarmedPenetration, Applied),
+        "unarmedreach" if edition != Edition::SR4 => (UnarmedReach, Applied),
+        "smartlink" => (Smartlink, Applied),
+        "throwstr" => (ThrowStrength, Applied),
+        "throwrange" => (ThrowRange, Applied),
+        "throwrangestr" if edition != Edition::SR4 => (ThrowRange, Applied),
+        "concealability" => (Concealability, Applied),
+        "firearmor" | "coldarmor" | "electricityarmor" if edition != Edition::SR4 => {
+            (SpecialArmor, Applied)
+        }
         "notoriety" => (Notoriety, Recorded),
         "composure" => (Composure, Applied),
         "judgeintentions" => (JudgeIntentions, Applied),
@@ -205,6 +241,16 @@ fn scalar_kind(tag: &str, edition: Edition) -> Option<(EffectKind, Support)> {
         "nuyenamt" => (Nuyen, Applied),
         "nuyenmaxbp" => (NuyenMaximum, Applied),
         "trustfund" if edition != Edition::SR4 => (TrustFund, Applied),
+        _ => return None,
+    })
+}
+
+/// The kind of damage a tag gives armor against.
+fn special_armor(tag: &str) -> Option<&'static str> {
+    Some(match tag {
+        "firearmor" => "Fire",
+        "coldarmor" => "Cold",
+        "electricityarmor" => "Electricity",
         _ => return None,
     })
 }
@@ -229,7 +275,20 @@ pub fn support(tag: &str, edition: Edition) -> Support {
         | "skilllinkedattribute"
         | "selectskill"
         | "skillarticulation"
+        | "unarmeddvphysical"
+        | "weaponcategorydv"
         | "addqualities" => Support::Applied,
+        "softweave" if edition == Edition::SR4 => Support::Applied,
+        "weaponcategorydice"
+        | "weaponskillaccuracy"
+        | "weaponaccuracy"
+        | "weaponspecificdice"
+        | "naturalweapon"
+        | "addweapon"
+            if edition != Edition::SR4 =>
+        {
+            Support::Applied
+        }
         "selectskillgroup" if edition == Edition::SR4 => Support::Applied,
         "limitmodifier"
         | "skilldisable"
@@ -246,7 +305,9 @@ pub fn support(tag: &str, edition: Edition) -> Support {
         _ if super::pools::immunity_for(tag).is_some() && edition != Edition::SR4 => {
             Support::Applied
         }
-        "enableattribute" | "addattribute" | "enabletab" | "selecttext" => Support::Recorded,
+        "enableattribute" | "addattribute" | "enabletab" | "selecttext" | "selectweapon" => {
+            Support::Recorded
+        }
         _ => Support::Unsupported,
     }
 }
@@ -293,6 +354,19 @@ impl<V: Variables + ?Sized> Compiler<'_, V> {
                     .or_else(|| self.group(node)),
             };
             e.condition = attr(node, "condition").unwrap_or_default();
+            if let Some(against) = special_armor(tag) {
+                e.name = against.to_string();
+            }
+            if kind == K::Reach {
+                e.name = attr(node, "name").unwrap_or_default();
+            }
+            if kind == K::Smartlink {
+                // SR4 doesn't say how many dice. Only the best one counts.
+                e.group = Some(tag.to_string());
+                if self.ctx.edition == Edition::SR4 {
+                    e.value = 2.0;
+                }
+            }
             if kind == K::Test {
                 e.name = super::pools::test_for(tag).unwrap_or_default().to_string();
             }
@@ -352,7 +426,15 @@ impl<V: Variables + ?Sized> Compiler<'_, V> {
             }
             // Those qualities are added to the character, with bonuses of their own.
             "addqualities" => {}
-            "selecttext" => {
+            "unarmeddvphysical" => {
+                let e = Effect::new(K::UnarmedPhysical, "", 0.0);
+                self.out.effects.push(e);
+            }
+            "softweave" if self.ctx.edition == Edition::SR4 => {
+                self.out.effects.push(Effect::new(K::SoftWeave, "", 0.0));
+            }
+            "weaponcategorydv" => self.weapons(tag, node, K::WeaponDamage, "bonus"),
+            "selecttext" | "selectweapon" => {
                 if let Some(choice) = self.choice(tag) {
                     self.out.effects.push(Effect::new(K::Choice, choice, 0.0));
                 }
@@ -404,6 +486,18 @@ impl<V: Variables + ?Sized> Compiler<'_, V> {
                     .push(Effect::new(K::PhysicalSkills, "", bonus));
             }
             _ if self.ctx.edition == Edition::SR4 => self.unsupported(tag),
+            "weaponcategorydice" => self.weapons(tag, node, K::WeaponDice, "bonus"),
+            "weaponskillaccuracy" => self.weapons(tag, node, K::SkillAccuracy, "value"),
+            "weaponaccuracy" => self.weapons(tag, node, K::WeaponAccuracy, "value"),
+            "weaponspecificdice" => {
+                if let Some(choice) = self.choice(tag) {
+                    let dice = self.number(tag, node, &[""]);
+                    let e = Effect::new(K::OwnWeaponDice, choice, dice);
+                    self.out.effects.push(e);
+                }
+            }
+            // Those weapons are added to the character; see [`super::arms`].
+            "naturalweapon" | "addweapon" => {}
             "limitmodifier" => {
                 let limit = text(node, "limit");
                 let kind = match limit.as_str() {
@@ -441,6 +535,27 @@ impl<V: Variables + ?Sized> Compiler<'_, V> {
                 Some(test) => self.out.effects.push(Effect::new(K::Immunity, test, 0.0)),
                 None => self.unsupported(tag),
             },
+        }
+    }
+
+    /// A bonus to the weapons named, or to a kind of weapon the player picks.
+    fn weapons(&mut self, tag: &str, node: &Value, kind: EffectKind, amount: &str) {
+        if let Some(older) = node.get("category") {
+            // Older character files list them this way.
+            for category in each(older) {
+                self.weapons(tag, category, kind, "value");
+            }
+            return;
+        }
+        let picks = ["selectskill", "selectcategory"];
+        let name = if picks.iter().any(|p| node.get(p).is_some()) {
+            self.choice(tag)
+        } else {
+            Some(text(node, "name"))
+        };
+        if let Some(name) = name {
+            let value = self.number(tag, node, &[amount]);
+            self.out.effects.push(Effect::new(kind, name, value));
         }
     }
 

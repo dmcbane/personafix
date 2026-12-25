@@ -5,6 +5,33 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.66.0] - 2026-12-25
+
+Run `make migrate` once to rebuild the game data; without it SR4 weapons have no ranges.
+
+### Added
+- Weapons show their final numbers on the sheet, in play and in print: pool, damage, AP, accuracy,
+  reach, modes, recoil, ammunition, ranges and concealability, with accessories, modifications,
+  ammunition, implants, qualities and powers counted. In play a click on the pool rolls it.
+- Ammunition is loaded into a weapon and changes its damage and AP.
+- Unarmed attacks, underbarrel weapons, and the natural weapons of metavariants and qualities.
+- Accessories go on a mount of their own, which can be chosen; SR4 modifications take slots. The
+  shop says when there is no room.
+- Weapons and their parts can be switched off, and made wireless in SR5.
+- SR5 armor shows what it adds against fire, cold, electricity and the like.
+
+### Fixed
+- Rolling a pool of 0 dice rolled one die.
+
+### Known gaps
+- 249 weapon bonuses and the encumbrance of every SR4 sample were compared with the saves. 18
+  bonuses differ, each for a known reason. Chummer's files store no final weapon totals, so those
+  are checked only with worked examples.
+- Pairs of matching weapons, SR4 elemental armor and the special modification limit are missing,
+  and 13 SR4 weapons have no range table.
+- Weapons of SR5 characters made before this version aren't wireless until switched on.
+- Vehicle weapons still show their own numbers only.
+
 ## [0.65.0] - 2026-12-25
 
 ### Added

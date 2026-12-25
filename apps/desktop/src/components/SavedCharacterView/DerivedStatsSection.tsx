@@ -30,6 +30,9 @@ export default function DerivedStatsSection({
             value={armorText(saved)}
           />
         )}
+        {saved.arms.special_armor.map((a) => (
+          <StatBox key={a.against} label={`Armor vs ${a.against}`} value={a.rating} />
+        ))}
         {pools.limits.map((l) => (
           <StatBox key={l.name} label={`${l.name} limit`} value={l.value} />
         ))}

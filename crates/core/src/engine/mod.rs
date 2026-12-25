@@ -1,4 +1,5 @@
 pub mod armor;
+pub mod arms;
 pub mod effects;
 pub mod expr;
 pub mod fit;

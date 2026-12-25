@@ -25,6 +25,7 @@ function describeChange(change: object): string {
   return parts
     .map(([key, v]) => {
       if (key === "equipped") return v ? "put on" : "taken off";
+      if (key === "loaded") return v ? "loaded" : "unloaded";
       if (typeof v === "boolean") return v ? key : `not ${key}`;
       return `${key} ${typeof v === "object" ? (v as { name: string }).name : v}`;
     })

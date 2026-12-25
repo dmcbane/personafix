@@ -6,7 +6,8 @@ function details(item: OwnedItem): string {
   const grade = item.grade && item.grade.name !== "Standard" ? item.grade.name : "";
   const quantity = item.quantity !== 1 ? `×${item.quantity}` : "";
   const rating = item.rating > 0 ? `Rating ${item.rating}` : "";
-  return [rating, item.choice, grade, quantity, item.included ? "included" : ""]
+  const mount = item.kind === "weapons/accessories" && typeof item.data.mount === "string" ? item.data.mount : "";
+  return [rating, mount, item.choice, grade, quantity, item.included ? "included" : ""]
     .filter(Boolean)
     .join(" · ");
 }
@@ -16,7 +17,14 @@ function Row({ item, depth, onFit }: { item: OwnedItem; depth: number; onFit: (i
   const edition = character.edition;
   const cost = costs[item.id];
   const wearable = depth === 0 && item.kind === "armor/armors";
-  const fitted = item.kind === "vehicles/mods" || item.kind === "vehicles/weaponmounts";
+  const inVehicle = item.kind === "vehicles/mods" || item.kind === "vehicles/weaponmounts";
+  const onWeapon = item.kind === "weapons/accessories" || item.kind === "weapons/mods";
+  const inUse = wearable ? "Worn" : onWeapon ? "In use" : inVehicle && !item.included ? "Fitted" : "";
+  const wireless = edition === "SR5" && (onWeapon || item.kind === "weapons/weapons");
+  const toggles = [
+    ...(inUse ? [["equipped", inUse] as const] : []),
+    ...(wireless ? [["wireless", "Wireless"] as const] : []),
+  ];
   return (
     <>
       <div
@@ -27,17 +35,18 @@ function Row({ item, depth, onFit }: { item: OwnedItem; depth: number; onFit: (i
           <span className="text-cyber-text">{item.name}</span>
           <span className="text-cyber-text-dim font-mono text-xs ml-2">{details(item)}</span>
         </div>
-        {(wearable || (fitted && !item.included)) && (
-          <label className="flex items-center gap-1 text-xs text-cyber-text-dim">
+        {toggles.map(([field, label]) => (
+          <label key={field} className="flex items-center gap-1 text-xs text-cyber-text-dim">
             <input
               type="checkbox"
-              checked={item.equipped}
+              aria-label={`${label}: ${item.name}`}
+              checked={item[field]}
               disabled={busy}
-              onChange={(e) => update(item, { equipped: e.target.checked })}
+              onChange={(e) => update(item, { [field]: e.target.checked })}
             />
-            {wearable ? "Worn" : "Fitted"}
+            {label}
           </label>
-        )}
+        ))}
         {cost !== undefined && (
           <span className="font-mono text-xs text-cyber-blue">{cost.toLocaleString()}¥</span>
         )}

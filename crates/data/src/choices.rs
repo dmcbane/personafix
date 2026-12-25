@@ -1,12 +1,14 @@
 //! What the player can pick for something that asks, such as the skill of a reflex recorder.
 
 use personafix_core::{engine::pools::SkillFacts, model::edition::Edition};
+use std::collections::BTreeSet;
+
 use serde::Serialize;
 use serde_json::Value;
 use sqlx::SqlitePool;
 
 use crate::{
-    DataResult,
+    DataError, DataResult, arms,
     shop::{self, needs_choice},
     skills,
 };
@@ -65,6 +67,56 @@ fn skill_fits(node: &Value, skill: &SkillFacts) -> bool {
         && within(listed(node, "@limittoskill"), &skill.name)
         && within(listed(node, "@limittoattribute"), &skill.attribute)
         && !listed(node, "@excludecategory").contains(&skill.category)
+        && !listed(node, "@excludeskill").contains(&skill.name)
+}
+
+/// Weapon categories that ammunition is sold for. None: it isn't ammunition, or fits only one
+/// kind of weapon.
+async fn ammunition(pool: &SqlitePool, edition: Edition, data: &Value) -> DataResult<Option<Pick>> {
+    let field = |v: &Value, name: &str| v[name].as_str().unwrap_or_default().to_string();
+    let takes = &data["ammoforweapontype"];
+    let sr4 = edition == Edition::SR4;
+    let rounds =
+        field(data, "category") == "Ammunition" && field(data, "name").starts_with("Ammo:");
+    // SR5 marks what fits one weapon with an attribute, which makes it an object.
+    if (sr4 && !rounds) || (!sr4 && !takes.is_string()) {
+        return Ok(None);
+    }
+    let facts = arms::facts(pool, edition, &[]).await?;
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT name, data_json FROM catalog
+         WHERE edition = ? AND kind = 'weapons/weapons' ORDER BY rowid",
+    )
+    .bind(edition.to_string())
+    .fetch_all(pool)
+    .await?;
+    let mut options = BTreeSet::new();
+    for (name, json) in rows {
+        let weapon: Value =
+            serde_json::from_str(&json).map_err(|e| DataError::Invalid(format!("{name}: {e}")))?;
+        let category = field(&weapon, "category");
+        let own = ["requireammo", "weapontype"].map(|f| field(&weapon, f));
+        let named = |v: &String| !matches!(v.to_lowercase().as_str(), "" | "true" | "false");
+        let kind = match own.into_iter().find(named) {
+            None => facts.weapon_types.get(&category).cloned(),
+            kind => kind,
+        };
+        let holds = !matches!(field(&weapon, "ammo").as_str(), "" | "0" | "-");
+        let fits = match sr4 {
+            true => holds && field(&weapon, "type") == "Ranged" && category != "Gear",
+            false => holds && kind.as_deref() == takes.as_str(),
+        };
+        if fits {
+            options.insert(match field(&weapon, "ammocategory") {
+                sold_for if sold_for.is_empty() => category,
+                sold_for => sold_for,
+            });
+        }
+    }
+    Ok(Some(Pick {
+        options: options.into_iter().collect(),
+        open: false,
+    }))
 }
 
 async fn knowledge(pool: &SqlitePool, edition: Edition, node: &Value) -> DataResult<Pick> {
@@ -113,12 +165,31 @@ pub async fn options(
     data: &Value,
 ) -> DataResult<Option<Pick>> {
     if !needs_choice(data, edition) {
-        return Ok(None);
+        return ammunition(pool, edition, data).await;
     }
-    let asked = |tag: &str| {
-        let bonuses = ["bonus", "wirelessbonus"].iter().map(|b| &data[*b][tag]);
-        bonuses.into_iter().find(|v| !v.is_null())
+    // Bonuses to weapons ask in a tag of their own.
+    let within = |bonus: &'static str| {
+        let weapons = ["weaponskillaccuracy", "weaponcategorydv"].into_iter();
+        let nodes = weapons.flat_map(move |tag| each(data[bonus].get(tag)));
+        nodes.chain([&data[bonus]])
     };
+    let asked = |tag: &str| {
+        let bonuses = ["bonus", "wirelessbonus"].into_iter().flat_map(within);
+        bonuses.map(|b| &b[tag]).find(|v| !v.is_null())
+    };
+    if let Some(node) = asked("selectcategory") {
+        let named = each(node.get("category")).into_iter();
+        let options: Vec<_> = named
+            .filter_map(Value::as_str)
+            .map(str::to_string)
+            .collect();
+        if !options.is_empty() {
+            return Ok(Some(Pick {
+                options,
+                open: false,
+            }));
+        }
+    }
     if let Some(node) = asked("selectattribute") {
         let options = attributes(node);
         return Ok(Some(Pick {
@@ -135,7 +206,10 @@ pub async fn options(
     }
     let skill = ["selectskill", "hardwires", "activesoft"];
     if let Some(node) = skill.iter().find_map(|tag| asked(tag)) {
-        if node.get("@knowledgeskills").is_some() {
+        if node["@knowledgeskills"]
+            .as_str()
+            .is_some_and(|v| v != "False")
+        {
             return knowledge(pool, edition, node).await.map(Some);
         }
         let all = skills::facts(pool, edition).await?.into_iter();

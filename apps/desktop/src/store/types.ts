@@ -105,7 +105,7 @@ export type LedgerEvent =
       ItemChanged: {
         item_id: string;
         item_name: string;
-        change: Partial<Pick<OwnedItem, "rating" | "grade" | "quantity" | "choice" | "equipped" | "wireless" | "bonded">>;
+        change: Partial<Pick<OwnedItem, "rating" | "grade" | "quantity" | "choice" | "equipped" | "wireless" | "bonded" | "loaded">>;
         nuyen: number;
         karma: number;
       };
@@ -288,6 +288,8 @@ export interface OwnedItem {
   equipped: boolean;
   wireless: boolean;
   bonded: boolean;
+  /** Weapons only: id of the ammunition in it. */
+  loaded: string;
   prototype: boolean | null;
   discounted: boolean;
   data: Record<string, unknown>;
@@ -341,6 +343,41 @@ export interface Pools {
   tests: Pool[];
   wound_step: number;
   wound_offset: number;
+}
+
+/** Final numbers of a weapon. */
+export interface WeaponStats {
+  /** "" if it isn't an item, like bare hands. */
+  id: string;
+  name: string;
+  category: string;
+  /** The weapon it is fitted to. */
+  holder: string;
+  parts: string[];
+  skill: string;
+  /** null: the character can't use it. */
+  pool: number | null;
+  specialization: string;
+  damage: string;
+  ap: string;
+  /** "" before SR5. */
+  accuracy: string;
+  /** null: it isn't for close combat. */
+  reach: number | null;
+  modes: string;
+  recoil: { normal: number; deployed: number } | null;
+  ammo: string;
+  ranges: { name: string; bands: string[] }[];
+  conceal: number;
+  loaded: string;
+  loadable: { id: string; label: string }[];
+  problems: string[];
+}
+
+export interface Arms {
+  weapons: WeaponStats[];
+  range_bands: string[];
+  special_armor: { against: string; rating: number }[];
 }
 
 /** `dice` is null if it can't be tried. */
@@ -398,6 +435,7 @@ export interface ComputedCharacter {
   /** Bonuses in the game data that aren't applied yet. */
   unapplied: string[];
   pools: Pools;
+  arms: Arms;
   vehicles: VehicleSheet[];
   /** SR4 only. */
   impact_armor: number | null;

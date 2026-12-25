@@ -4,7 +4,7 @@ use serde::Serialize;
 use sqlx::{FromRow, SqliteConnection, SqlitePool};
 use tauri::State;
 
-use personafix_core::engine::{pools, sheet, vehicles};
+use personafix_core::engine::{arms, pools, sheet, vehicles};
 use personafix_core::ledger::{events::LedgerEvent, projection};
 use personafix_core::model::{
     attributes::{Attributes, Metatype, RacialLimits},
@@ -255,7 +255,8 @@ pub async fn get_character_db(pool: &SqlitePool, id: &str) -> Result<ComputedCha
     Ok(computed)
 }
 
-/// The character with its dice pools, for which the game data lists the skills.
+/// The character with its dice pools and weapons, for which the game data has the skills and
+/// ranges.
 pub async fn with_pools(
     mut computed: ComputedCharacter,
     game: Option<&SqlitePool>,
@@ -270,6 +271,14 @@ pub async fn with_pools(
         }
     };
     computed.pools = pools::of(&computed, &facts);
+    let facts = match game {
+        Some(pool) => {
+            let needed = arms::needed(&computed);
+            personafix_data::arms::facts(pool, computed.base.edition, &needed).await?
+        }
+        None => Default::default(),
+    };
+    computed.arms = arms::of(&computed, &facts);
     computed.vehicles = vehicles::of(&computed);
     Ok(computed)
 }
@@ -615,6 +624,23 @@ mod tests {
         assert_eq!(computed.computed_attributes.body, 4); // Ork minimum
         assert_eq!(computed.computed_attributes.strength, 3); // Ork minimum
         assert_eq!(computed.computed_attributes.charisma, 1); // Ork CHA min
+    }
+
+    #[tokio::test]
+    async fn every_character_has_an_unarmed_attack() {
+        let pool = setup_test_db().await;
+        create_campaign_db(&pool, "c1", "Campaign", "SR4")
+            .await
+            .unwrap();
+        let ork = Metatype::Ork;
+        create_character_db(&pool, "ch1", "c1", &Edition::SR4, "Runner", &ork, None)
+            .await
+            .unwrap();
+        let computed = get_character_db(&pool, "ch1").await.unwrap();
+        let weapons = with_pools(computed, None).await.unwrap().arms.weapons;
+        assert_eq!(weapons.len(), 1);
+        assert_eq!(weapons[0].name, "Unarmed Attack");
+        assert!(!weapons[0].problems.is_empty()); // its numbers are in the game data
     }
 
     #[tokio::test]

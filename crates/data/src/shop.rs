@@ -70,6 +70,9 @@ pub struct Order {
     pub price: Option<i64>,
     #[serde(default)]
     pub choice: String,
+    /// Where on a weapon it goes, one of [`Offer::mounts`]. "": wherever there is room.
+    #[serde(default)]
+    pub mount: String,
     #[serde(default = "one")]
     pub quantity: f64,
 }
@@ -94,6 +97,8 @@ pub struct Offer {
     pub ungraded: bool,
     /// It asks for something to be picked, such as an attribute.
     pub pick: Option<Pick>,
+    /// Free places for it on the weapon, if it needs one and can go in several.
+    pub mounts: Vec<String>,
     /// "12R"; empty if it isn't known. Only for vehicles and what is fitted in them.
     pub availability: String,
     /// What it comes with that has to be added by hand.
@@ -109,7 +114,11 @@ pub async fn offer(
     holder_id: Option<&str>,
     new_id: &mut (dyn FnMut() -> String + Send),
 ) -> DataResult<Offer> {
-    let Order { kind, name, .. } = order;
+    let name = &order.name;
+    let kind = match order.kind.as_str() {
+        UNDERBARREL => "weapons/weapons",
+        kind => kind,
+    };
     let edition = draft.edition;
     let mut after = draft.clone();
     let mut holder = match holder_id {
@@ -154,7 +163,7 @@ pub async fn offer(
     }
 
     let mut choice = order.choice.clone();
-    let mut children = match kind.as_str() {
+    let mut children = match kind {
         vehicles::VEHICLE => mounts::included_mounts(pool, edition, &data, new_id).await?,
         vehicles::MOUNT => {
             let (chosen, options) =
@@ -167,6 +176,31 @@ pub async fn offer(
     for part in comes_with(&data, kind) {
         let (catalog_id, mut data) = entry(pool, edition, part.kind, &part.name).await?;
         data["cost"] = Value::from("0");
+        if part.kind == "weapons/accessories" {
+            // Built in, unless it's said to take a mount.
+            data["mount"] = Value::from(part.mount);
+        }
+        let mut within = vec![];
+        for inner in comes_with(&data, part.kind) {
+            // Only what is part of an accessory; nothing in the data goes deeper.
+            if part.kind != "weapons/accessories" {
+                break;
+            }
+            let (catalog_id, mut data) = entry(pool, edition, inner.kind, &inner.name).await?;
+            data["cost"] = Value::from("0");
+            within.push(OwnedItem {
+                id: new_id(),
+                kind: inner.kind.to_string(),
+                catalog_id,
+                name: inner.name,
+                rating: inner.rating.unwrap_or(0),
+                choice: inner.choice,
+                included: true,
+                wireless: starts_wireless(inner.kind, edition),
+                data,
+                ..Default::default()
+            });
+        }
         children.push(OwnedItem {
             id: new_id(),
             kind: part.kind.to_string(),
@@ -179,7 +213,9 @@ pub async fn offer(
                 part.kind.ends_with("ware/cyberwares") || part.kind.starts_with("bioware")
             }),
             included: true,
+            wireless: starts_wireless(part.kind, edition),
             data,
+            children: within,
             ..Default::default()
         });
     }
@@ -187,21 +223,39 @@ pub async fn offer(
         mounts::arm(&mut children);
     }
     let ungraded = text(&data, "forcegrade") == "None";
-    let pick = options(pool, edition, &data).await?;
+    let mut pick = options(pool, edition, &data).await?;
+    if let Some(pick) = &mut pick {
+        pick.options.extend(own_weapons(draft, &data));
+    }
     let essence = essence * grade.as_ref().map_or(1.0, |g| g.essence);
-    let item = OwnedItem {
+    let mut item = OwnedItem {
         id: new_id(),
-        kind: kind.clone(),
+        kind: kind.to_string(),
         catalog_id,
         name: name.clone(),
         rating: rating.into(),
         grade,
         quantity: order.quantity,
         choice,
+        wireless: starts_wireless(kind, edition),
         data,
         children,
         ..Default::default()
     };
+    let gun = holder.as_deref().filter(|h| h.kind == "weapons/weapons");
+    let mut mounts = gun.map_or(vec![], |gun| fit::weapons::open_mounts(gun, &item));
+    if mounts.contains(&order.mount) {
+        item.data["mount"] = Value::from(order.mount.clone());
+    } else if !order.mount.is_empty() {
+        let mount = &order.mount;
+        return Err(DataError::Invalid(format!(
+            "{name} can't go on the mount {mount}"
+        )));
+    }
+    if mounts.len() < 2 {
+        mounts.clear();
+    }
+    let unknown = gun.map_or(Default::default(), |gun| fit::weapons::suited(gun, &item).1);
     // Priced as part of the character: what it is in, and qualities, can change the price.
     let fitted = holder.is_some();
     match &mut holder {
@@ -224,6 +278,11 @@ pub async fn offer(
     let mut notes: Vec<String> = data_of_picks(&item.data)
         .map(|category| format!("Comes with your pick of {category}: add it yourself."))
         .collect();
+    if unknown.contains("specialmodificationlimit") {
+        notes.push(
+            "Needs a quality that allows special modifications: check that yourself.".to_string(),
+        );
+    }
     if item.file() == "vehicles" && !text(&item.data, "limit").is_empty() {
         notes.push(format!("For {}.", text(&item.data, "limit")));
     }
@@ -242,9 +301,35 @@ pub async fn offer(
         rating_range,
         ungraded,
         pick,
+        mounts,
         availability,
         notes,
     })
+}
+
+/// SR5 weapons and what is on them have their wireless on unless it's turned off.
+fn starts_wireless(kind: &str, edition: Edition) -> bool {
+    edition != Edition::SR4 && kind.starts_with("weapons/")
+}
+
+/// Weapons the character has, for something that asks for one of them.
+fn own_weapons(draft: &CharacterDraft, data: &Value) -> Vec<String> {
+    fn add(items: &[OwnedItem], melee: bool, out: &mut Vec<String>) {
+        for item in items.iter().filter(|i| i.file() != "vehicles") {
+            let fits = !melee || item.field("type") == "Melee";
+            if item.kind == "weapons/weapons" && fits && !out.contains(&item.name) {
+                out.push(item.name.clone());
+            }
+            add(&item.children, melee, out);
+        }
+    }
+    let asked = ["weaponspecificdice", "selectweapon"];
+    let asked = asked.iter().find_map(|tag| data["bonus"].get(tag));
+    let mut out = vec![];
+    if let Some(node) = asked {
+        add(&draft.items, node["@type"] == "Melee", &mut out);
+    }
+    out
 }
 
 /// Whether its bonuses ask for something to be picked.
@@ -350,6 +435,7 @@ struct Part {
     name: String,
     rating: Option<i32>,
     choice: String,
+    mount: String,
 }
 
 /// The parts an item's data says it is sold with.
@@ -360,6 +446,10 @@ fn comes_with(data: &Value, kind: &str) -> Vec<Part> {
             ("mods", "mod", "weapons/mods"),
             ("underbarrels", "underbarrel", "weapons/weapons"),
             ("", "addweapon", "weapons/weapons"),
+        ],
+        "weapons/accessories" => &[
+            ("gears", "usegear", "gear/gears"),
+            ("addunderbarrels", "weapon", "weapons/weapons"),
         ],
         "armor/armors" => &[
             ("mods", "name", "armor/mods"),
@@ -414,6 +504,7 @@ fn comes_with(data: &Value, kind: &str) -> Vec<Part> {
                     name,
                     rating: detail("rating").and_then(|r| r.parse().ok()),
                     choice: detail("select").unwrap_or_default(),
+                    mount: detail("mount").unwrap_or_default(),
                 });
             }
         }
@@ -429,10 +520,29 @@ pub struct Listing {
     pub source: String,
 }
 
+/// Weapons to fit below another, in place of a catalogue kind.
+pub const UNDERBARREL: &str = "weapons/underbarrel";
+
+fn goes_below(data: &Value, edition: Edition) -> bool {
+    // SR4 doesn't say which do.
+    let elsewhere = ["Vehicle Weapons", "Gear", "Throwing Weapons"];
+    match edition {
+        Edition::SR4 => {
+            text(data, "type") == "Ranged"
+                && text(data, "useskill") != "Throwing Weapons"
+                && !elsewhere.contains(&text(data, "category"))
+        }
+        _ => !text(data, "mount").is_empty(),
+    }
+}
+
 /// Everything of one kind that can be bought.
 pub async fn list(pool: &SqlitePool, edition: Edition, kind: &str) -> DataResult<Vec<Listing>> {
-    let all = catalogue(pool, edition, kind).await?;
-    Ok(all.into_iter().map(|(listing, _)| listing).collect())
+    let below = kind == UNDERBARREL;
+    let kind = if below { "weapons/weapons" } else { kind };
+    let all = catalogue(pool, edition, kind).await?.into_iter();
+    let all = all.filter(|(_, data)| !below || goes_below(data, edition));
+    Ok(all.map(|(listing, _)| listing).collect())
 }
 
 /// The same with the data of each.
@@ -441,6 +551,8 @@ pub(crate) async fn catalogue(
     edition: Edition,
     kind: &str,
 ) -> DataResult<Vec<(Listing, Value)>> {
+    let below = kind == UNDERBARREL;
+    let kind = if below { "weapons/weapons" } else { kind };
     let rows: Vec<(String, String, String, String)> = sqlx::query_as(
         "SELECT name, category, source, data_json FROM catalog \
          WHERE edition = ? AND kind = ? ORDER BY name, rowid",
@@ -521,6 +633,7 @@ pub(crate) mod tests {
             grade: None,
             price: None,
             choice: String::new(),
+            mount: String::new(),
             quantity: 1.0,
         }
     }
@@ -621,6 +734,92 @@ pub(crate) mod tests {
         assert!(offer.cost > 0.0);
         let gone = ask(&pool, &draft, &vision, Some("nothing")).await;
         assert!(gone.is_err());
+    }
+
+    #[tokio::test]
+    #[ignore = "needs game_data.db"]
+    async fn accessories_go_on_a_free_mount() {
+        let (pool, mut draft) = (game().await, human(Edition::SR5));
+        let gun = order("weapons/weapons", "Ares Alpha", 0);
+        let gun = add(&pool, &mut draft, &gun, None).await;
+        // Its own launcher and smartgun system are built in.
+        assert!(fit::problems(&draft.items, Edition::SR5).is_empty());
+        let kind = "weapons/accessories";
+        let mut laser = order(kind, "Laser Sight", 0);
+        let offer = ask(&pool, &draft, &laser, Some(&gun)).await.unwrap();
+        assert_eq!(offer.mounts, ["Top", "Under"]);
+        assert!(offer.item.wireless);
+        laser.mount = "Top".to_string();
+        let offer = ask(&pool, &draft, &laser, Some(&gun)).await.unwrap();
+        assert_eq!(offer.item.data["mount"], "Top");
+        add(&pool, &mut draft, &laser, Some(&gun)).await;
+        let scope = order(kind, "Imaging Scope", 0);
+        let offer = ask(&pool, &draft, &scope, Some(&gun)).await.unwrap();
+        assert!(
+            offer.notes[0].contains("no free mount"),
+            "{:?}",
+            offer.notes
+        );
+        assert_eq!(offer.item.children.len(), 2);
+        assert!(ask(&pool, &draft, &laser, Some(&gun)).await.is_err());
+
+        let below = list(&pool, Edition::SR5, UNDERBARREL).await.unwrap();
+        assert!(below.iter().any(|l| l.name == "Underbarrel Shotgun"));
+        assert!(below.len() < 20);
+        let shotgun = order(UNDERBARREL, "Underbarrel Shotgun", 0);
+        let offer = ask(&pool, &draft, &shotgun, Some(&gun)).await.unwrap();
+        assert_eq!(offer.item.kind, "weapons/weapons");
+        assert!(offer.notes.is_empty(), "{:?}", offer.notes);
+    }
+
+    #[tokio::test]
+    #[ignore = "needs game_data.db"]
+    async fn weapon_choices_are_offered() {
+        let (pool, mut draft) = (game().await, human(Edition::SR5));
+        add(
+            &pool,
+            &mut draft,
+            &order("weapons/weapons", "Katana", 0),
+            None,
+        )
+        .await;
+        add(
+            &pool,
+            &mut draft,
+            &order("weapons/weapons", "Ares Alpha", 0),
+            None,
+        )
+        .await;
+        let pick = async |edition, kind: &str, name: &str| {
+            let draft = match edition {
+                Edition::SR5 => draft.clone(),
+                _ => human(edition),
+            };
+            let offer = ask(&pool, &draft, &order(kind, name, 1), None).await;
+            offer.unwrap().pick.unwrap()
+        };
+        let focus = pick(Edition::SR5, "gear/gears", "Weapon Focus").await;
+        assert_eq!(focus.options, ["Katana"]);
+        let apds = pick(Edition::SR5, "gear/gears", "Ammo: APDS").await;
+        assert!(apds.options.contains(&"Heavy Pistols".to_string()) && !apds.open);
+        assert!(!apds.options.contains(&"Bows".to_string()));
+        let apds = pick(Edition::SR4, "gear/gears", "Ammo: APDS").await;
+        assert!(apds.options.contains(&"Assault Rifles".to_string()));
+        for (kind, name, expected) in [
+            ("powers/powers", "Critical Strike", "Unarmed Combat"),
+            ("powers/powers", "Enhanced Accuracy (skill)", "Pistols"),
+            ("cyberware/cyberwares", "Cyberlimb Optimization", "Blades"),
+        ] {
+            let pick = describe(&pool, Edition::SR5, kind, name)
+                .await
+                .unwrap()
+                .pick;
+            let pick = pick.unwrap();
+            assert!(
+                !pick.open && pick.options.contains(&expected.to_string()),
+                "{name}"
+            );
+        }
     }
 
     #[tokio::test]

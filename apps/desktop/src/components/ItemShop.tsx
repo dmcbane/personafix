@@ -24,6 +24,8 @@ interface Offer {
   rating_range: [number, number] | null;
   ungraded: boolean;
   pick: Pick | null;
+  /** Free places on the weapon, if there are several to choose from. */
+  mounts: string[];
   /** Empty if it isn't known. */
   availability: string;
   notes: string[];
@@ -38,7 +40,7 @@ const GRADES: Record<AugmentationGrade, string> = {
 };
 
 /** What the player has typed or picked for the item on offer. */
-const BLANK = { rating: 1, price: null as number | null, choice: "", quantity: 1 };
+const BLANK = { rating: 1, price: null as number | null, choice: "", mount: "", quantity: 1 };
 
 const FIELD = "bg-cyber-card border border-cyber-border rounded px-2 py-1 text-sm text-cyber-text";
 
@@ -250,6 +252,21 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
                 onChange={(e) => setWant({ ...want, price: Math.round(Number(e.target.value)) })}
                 className={`${FIELD} w-28`}
               />
+            </label>
+          )}
+          {offer && offer.mounts.length > 0 && (
+            <label className="flex items-center gap-2">
+              Mount
+              <select
+                value={want.mount}
+                onChange={(e) => setWant({ ...want, mount: e.target.value })}
+                className={FIELD}
+              >
+                <option value="">Any free one</option>
+                {offer.mounts.map((m) => (
+                  <option key={m}>{m}</option>
+                ))}
+              </select>
             </label>
           )}
           {offer && holderId && kind === "vehicles/weaponmounts" && (

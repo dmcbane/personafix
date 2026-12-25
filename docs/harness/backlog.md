@@ -325,8 +325,8 @@ Ground rules for every item and every agent brief:
 - id: PC-2  status: done   deps: [PC-1]  desc: Creation methods for each edition. See PA-7; SR6 is PC-15.
 - id: PC-3  status: todo   deps: [PC-1]  desc: Skills, groups, knowledge skills, specialisations, martial arts.
 - id: PC-4  status: todo   deps: [PC-1]  desc: Gear with nesting, commlinks/cyberdecks, programs, drugs.
-- id: PC-5  status: todo   deps: [PC-1]  desc: Weapons with accessories, ammo, recoil and range.
-- id: PC-6  status: todo   deps: [PC-1]  desc: Armor and armor mods.
+- id: PC-5  status: done   deps: [PC-1]  desc: Weapons with accessories, ammo, recoil and range. **0.66.0.** Left: `pairbonus`, special modification limit, vehicle weapons (`weapon_numbers` in `engine/vehicles.rs`).
+- id: PC-6  status: done   deps: [PC-1]  desc: Armor and armor mods.
 - id: PC-7  status: todo   deps: [PC-1]  desc: Cyberware/bioware grades, capacity, suites, limbs.
 - id: PC-8  status: done   deps: [PC-1]  desc: Vehicles, drones, mods, weapon mounts. **0.65.0.** Left: rating changes in play, drone initiative, Matrix damage, Smartsoft, SR4 sensor upgrade and commlink limits. The shop lists same-named mods once, hiding the second Chameleon Coating.
 - id: PC-9  status: todo   deps: [PC-1]  desc: Magic: traditions, mentors, spirits, foci, rituals, initiation, metamagic, powers.

@@ -1,8 +1,11 @@
 import { useRef, useState } from "react";
 import { metatypeLabel, useCharacterStore } from "../store/characterStore";
 import { woundModifier } from "../store/helpers";
+import type { WeaponStats } from "../store/types";
 import VehicleCard from "./VehicleCard";
 import { rollPool, DieIcon, type RollResult } from "./DiceRoller";
+import WeaponList from "./WeaponList";
+import { fmtErr } from "../utils";
 
 interface Props {
   onBack: () => void;
@@ -24,6 +27,7 @@ function ConditionBox({ filled }: { filled: boolean }) {
 
 export default function PlayView({ onBack }: Props) {
   const saved = useCharacterStore((s) => s.savedCharacter);
+  const applyEvent = useCharacterStore((s) => s.applyEvent);
   if (!saved) return null;
 
   const attrs = saved.computed_attributes;
@@ -40,6 +44,8 @@ export default function PlayView({ onBack }: Props) {
   const [initScore, setInitScore] = useState<number | null>(null);
   const [initPass, setInitPass] = useState(1);
   const rollScrollRef = useRef<HTMLDivElement>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
   const woundMod = woundModifier(saved.pools, physFilled, stunFilled);
   const sr4 = saved.base.edition === "SR4";
@@ -55,6 +61,20 @@ export default function PlayView({ onBack }: Props) {
     setInitPass(1);
     setRollResults((prev) => [...prev, r]);
     setTimeout(() => rollScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" }), 50);
+  };
+
+  const load = async (weapon: WeaponStats, loaded: string) => {
+    setLoading(true);
+    setError("");
+    try {
+      await applyEvent(saved.base.id, {
+        ItemChanged: { item_id: weapon.id, item_name: weapon.name, change: { loaded }, nuyen: 0, karma: 0 },
+      });
+    } catch (err) {
+      setError(fmtErr(err));
+    } finally {
+      setLoading(false);
+    }
   };
 
   const rollDice = (label = `${dicePool}d6`, dice = dicePool) => {
@@ -267,6 +287,11 @@ export default function PlayView({ onBack }: Props) {
         </div>
       </div>
 
+      <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4">
+        <h2 className="text-sm font-semibold text-cyber-heading font-mono mb-3">// Weapons</h2>
+        {error && <p className="text-cyber-red text-xs font-mono mb-2">{error}</p>}
+        <WeaponList arms={saved.arms} wounds={woundMod} busy={loading} onRoll={(dice, label) => rollDice(label, dice)} onLoad={(w, a) => void load(w, a)} />
+      </div>
       {saved.vehicles.length > 0 && (
         <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4 space-y-3">
           <h2 className="text-sm font-semibold text-cyber-heading font-mono">// Vehicles</h2>

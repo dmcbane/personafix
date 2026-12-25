@@ -18,6 +18,21 @@ async fn everything_in_the_samples_fits() {
         }
     }
     assert!(parts > 1000, "{parts}");
+    // By the slots in each of these files, the mods of this weapon take 7.
+    let crowded = [
+        ("Bravo Company/Adept Operator", "Colt M23"),
+        ("Bravo Company/Augmented Operator", "Colt M23"),
+        ("Bravo Company/Rifleman", "Colt M23"),
+        ("New Assets/Azadeh", "Ares Alpha"),
+        ("New Assets/Quicksilver", "Ares Alpha"),
+    ];
+    for (file, weapon) in crowded {
+        let line =
+            format!("10 Mercs/{file}.chum: {weapon} has 6 modification slots, but its mods take 7");
+        let before = wrong.len();
+        wrong.retain(|w| *w != line);
+        assert_eq!(before - wrong.len(), 1, "{line}");
+    }
     // These NPCs are saved with more than fits, by the numbers in their own files.
     let overloaded = wrong.len();
     wrong.retain(|w| !w.starts_with("10 Mercs/"));

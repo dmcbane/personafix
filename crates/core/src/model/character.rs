@@ -1,7 +1,6 @@
 use std::collections::HashMap;
 
-use crate::engine::pools::Pools;
-use crate::engine::vehicles::VehicleSheet;
+use crate::engine::{arms::Arms, pools::Pools, vehicles::VehicleSheet};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -277,6 +276,9 @@ pub struct ComputedCharacter {
     /// What it rolls. Filled in by whoever has the game's list of skills.
     #[serde(default)]
     pub pools: Pools,
+    /// Its weapons. Filled in with the pools, which they need.
+    #[serde(default)]
+    pub arms: Arms,
     /// Its vehicles and drones with their mods. Filled in after `pools`.
     #[serde(default)]
     pub vehicles: Vec<VehicleSheet>,

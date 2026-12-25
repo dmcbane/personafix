@@ -5,6 +5,8 @@ import VehicleCard from "../VehicleCard";
 import ItemName from "./ItemName";
 import { partsOf } from "./items";
 import SheetSection from "./SheetSection";
+import WeaponList from "../WeaponList";
+import type { WeaponStats } from "../../store/types";
 
 export default function CharacterSheetSection({
   saved,
@@ -13,6 +15,9 @@ export default function CharacterSheetSection({
   hasSpells,
   hasPowers,
   hasForms,
+  applying,
+  onRoll,
+  onLoad,
 }: {
   saved: ComputedCharacter;
   showSheet: boolean;
@@ -20,8 +25,11 @@ export default function CharacterSheetSection({
   hasSpells: boolean;
   hasPowers: boolean;
   hasForms: boolean;
+  applying: boolean;
+  onRoll: (pool: number, label: string) => void;
+  onLoad: (weapon: WeaponStats, ammunition: string) => void;
 }) {
-  const { base, belongings, unapplied, pools } = saved;
+  const { base, belongings, unapplied, pools, arms } = saved;
   const trained = pools.skills.filter((s) => !s.knowledge && s.rating > 0);
   const knowledgePool = (name: string) => pools.skills.find((s) => s.knowledge && s.name === name)?.pool;
   return (
@@ -199,17 +207,9 @@ export default function CharacterSheetSection({
           )}
 
           {/* Weapons */}
-          {belongings.weapons.length > 0 && (
+          {arms.weapons.length > 0 && (
             <SheetSection title="Weapons">
-              <div className="space-y-1">
-                {belongings.weapons.map((w) => (
-                  <div key={w.id} className="flex items-center gap-2 bg-cyber-surface border border-cyber-border rounded px-3 py-1.5 text-sm">
-                    <ItemName item={w} belongings={belongings} />
-                    <span className="text-cyber-text-dim font-mono text-xs shrink-0">{w.category}</span>
-                    <span className="text-cyber-yellow font-mono text-xs shrink-0">{w.damage}</span>
-                  </div>
-                ))}
-              </div>
+              <WeaponList arms={arms} busy={applying} onRoll={onRoll} onLoad={onLoad} />
             </SheetSection>
           )}
 

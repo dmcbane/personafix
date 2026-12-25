@@ -8,7 +8,7 @@ export interface RollResult {
 }
 
 export function rollPool(count: number, label: string): RollResult {
-  const dice = Array.from({ length: Math.max(1, count) }, () => Math.floor(Math.random() * 6) + 1);
+  const dice = Array.from({ length: Math.max(0, count) }, () => Math.floor(Math.random() * 6) + 1);
   const hits = dice.filter((d) => d >= 5).length;
   const ones = dice.filter((d) => d === 1).length;
   const isGlitch = ones > dice.length / 2;

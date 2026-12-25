@@ -29,6 +29,8 @@ struct Source<'a> {
     rating: f64,
     choice: &'a str,
     software: bool,
+    /// Part of armor: what it adds against one kind of damage counts with that piece.
+    armor: bool,
 }
 
 fn push<'a>(
@@ -47,6 +49,7 @@ fn push<'a>(
                 rating: f64::from(rating.max(1)),
                 choice,
                 software: data["category"] == "Skillsofts" && bonus.get("selectskill").is_some(),
+                armor: false,
             });
         }
     }
@@ -61,7 +64,11 @@ fn from_item<'a>(item: &'a OwnedItem, out: &mut Vec<Source<'a>>) {
     let asleep = item.field("category").contains("Foci") && !item.bonded;
     if !asleep {
         let (data, choice) = (&item.data, item.choice.as_str());
+        let start = out.len();
         push(out, &item.name, data, item.rating, choice, item.wireless);
+        for source in &mut out[start..] {
+            source.armor = item.file() == "armor";
+        }
     }
     for child in &item.children {
         from_item(child, out);
@@ -81,6 +88,7 @@ fn sources(base: &CharacterBase) -> Vec<Source<'_>> {
             rating: 1.0,
             choice: "",
             software: false,
+            armor: false,
         });
     }
     for q in &base.qualities {
@@ -97,6 +105,31 @@ fn sources(base: &CharacterBase) -> Vec<Source<'_>> {
         from_item(item, &mut out);
     }
     out
+}
+
+/// Weapons that come with something the character has: its own natural weapons, and the names of
+/// others in the game data.
+pub(super) fn weapons_given(base: &CharacterBase) -> (Vec<Value>, Vec<String>) {
+    let all = |node: Option<&Value>| match node {
+        Some(Value::Array(all)) => all.clone(),
+        Some(one) => vec![one.clone()],
+        None => vec![],
+    };
+    let (mut own, mut named) = (vec![], vec![]);
+    for q in &base.qualities {
+        let list = q
+            .data
+            .as_ref()
+            .and_then(|d| d.pointer("/naturalweapons/naturalweapon"));
+        own.extend(all(list));
+    }
+    for source in sources(base) {
+        own.extend(all(source.bonus.get("naturalweapon")));
+        let more = all(source.bonus.get("addweapon")).into_iter();
+        let name = |w: Value| w.get("name").unwrap_or(&w).as_str().map(str::to_string);
+        named.extend(more.filter_map(name));
+    }
+    (own, named)
 }
 
 /// Full limbs, looking inside connectors for the limb attached to them.
@@ -118,6 +151,26 @@ fn limbs_with(base: &CharacterBase, attribute: &str) -> Vec<LimbAttribute> {
             limbs::from_parts(attribute, slots, parts)
         })
         .collect()
+}
+
+/// Strength and Agility of a cyberlimb. None: it isn't one.
+pub(super) fn limb_strength_and_agility(
+    base: &CharacterBase,
+    limits: Option<&RacialLimits>,
+    effects: &[Effect],
+    ware: &OwnedItem,
+) -> Option<(i32, i32)> {
+    let edition = base.edition;
+    let (slots, limb) = limb(ware, edition)?;
+    let value = |code: &str, name: &str| {
+        let parts = limb.children.iter().map(|p| (p.name.as_str(), p.rating));
+        let own = natural(&base.attributes).into_iter().find(|a| a.0 == code);
+        let own = own.map_or(0, |a| a.1);
+        let range = metatype_limits(limits, code, own, edition);
+        let range = effective_limits(effects, code, range);
+        limbs::from_parts(name, slots, parts).value(range.max as i32, range.aug as i32, edition)
+    };
+    Some((value("STR", "Strength"), value("AGI", "Agility")))
 }
 
 fn natural(a: &Attributes) -> [(&'static str, u8); 11] {
@@ -236,6 +289,10 @@ pub fn compute(base: &CharacterBase, limits: Option<&RacialLimits>) -> Sheet {
             let missing = missing.map(|tag| format!("{tag}: nothing was chosen"));
             let problems = compiled.problems.into_iter().chain(missing);
             unapplied.extend(problems.map(|p| format!("{}: {p}", s.label)));
+            if s.armor {
+                let elsewhere = EffectKind::SpecialArmor;
+                compiled.effects.retain(|e| e.kind != elsewhere);
+            }
             for e in &mut compiled.effects {
                 e.source = s.label.clone();
                 // SR4 skill software only names its skill; the rating is the item's.
@@ -256,7 +313,9 @@ pub fn compute(base: &CharacterBase, limits: Option<&RacialLimits>) -> Sheet {
         effects.extend(limbs::seeker_effects(&effects, full));
         let value = |code: &str| values.iter().find(|(c, _)| *c == code).map_or(0, |v| v.1);
         let eased = -total(&effects, EffectKind::ArmorEncumbrance, edition) as i32;
-        let worn = armor::worn(base, value("BOD"), value("STR"), eased);
+        let soft = effects.iter().any(|e| e.kind == EffectKind::SoftWeave);
+        let soft = soft.then(|| armor::bonus(&effects, edition));
+        let worn = armor::worn(base, value("BOD"), value("STR"), eased, soft);
         effects.extend(armor::encumbrance(worn));
         (effects, unapplied, worn)
     };
@@ -278,6 +337,7 @@ pub fn compute(base: &CharacterBase, limits: Option<&RacialLimits>) -> Sheet {
     if !settled {
         unapplied.push("bonuses that depend on each other don't settle on a value".to_string());
     }
+    unapplied.extend(armor::problems(base));
     unapplied.dedup();
 
     let get = |code: &str| {

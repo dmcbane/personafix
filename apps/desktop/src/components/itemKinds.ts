@@ -5,6 +5,7 @@ export const KINDS: Record<string, string> = {
   "weapons/weapons": "Weapons",
   "weapons/accessories": "Accessories",
   "weapons/mods": "Weapon mods",
+  "weapons/underbarrel": "Underbarrel weapons",
   "armor/armors": "Armor",
   "armor/mods": "Armor mods",
   "gear/gears": "Gear",
@@ -18,7 +19,7 @@ export const KINDS: Record<string, string> = {
 };
 
 const PARTS: Record<string, string[]> = {
-  "weapons/weapons": ["weapons/accessories", "weapons/mods"],
+  "weapons/weapons": ["weapons/accessories", "weapons/mods", "weapons/underbarrel"],
   "weapons/accessories": ["gear/gears"],
   "armor/armors": ["armor/mods", "gear/gears"],
   "gear/gears": ["gear/gears"],

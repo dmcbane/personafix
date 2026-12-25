@@ -139,6 +139,8 @@ fn parse_items(stem: &str, xml: &str) -> Result<Vec<CatalogItem>, String> {
                 Value::Object(o) if o.contains_key("name") => text(&data, "name"),
                 // Lists such as <category type="..">Name</category>
                 Value::Object(o) if o.contains_key("$text") => text(&data, "$text"),
+                // SR4's weapon ranges only say which weapons they are for.
+                Value::Object(_) if kind == "ranges/ranges" => text(&data, "category"),
                 _ => continue,
             };
             if name.is_empty() {
@@ -349,6 +351,16 @@ mod tests {
             (items[1].kind.as_str(), items[1].id.as_str()),
             ("armor/mods", "fire-resistance")
         );
+    }
+
+    #[test]
+    fn sr4_ranges_are_named_by_their_category() {
+        let xml = "<c><ranges><range><category>Tasers</category><min>0</min></range></ranges></c>";
+        let items = parse_items("ranges", xml).unwrap();
+        assert_eq!(items[0].name, "Tasers");
+        assert_eq!(items[0].data["min"], json!("0"));
+        // Elsewhere something without a name isn't an item.
+        assert!(parse_items("gear", xml).unwrap().is_empty());
     }
 
     #[test]

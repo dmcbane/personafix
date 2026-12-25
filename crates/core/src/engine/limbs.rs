@@ -24,7 +24,7 @@ pub struct LimbAttribute {
 }
 
 impl LimbAttribute {
-    fn value(self, natural_max: i32, augmented_max: i32, edition: Edition) -> i32 {
+    pub(super) fn value(self, natural_max: i32, augmented_max: i32, edition: Edition) -> i32 {
         if edition == Edition::SR4 {
             // SR4 only caps the final average.
             return self.customized.unwrap_or(STANDARD_LIMB) + self.enhanced;

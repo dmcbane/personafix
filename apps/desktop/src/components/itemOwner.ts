@@ -12,7 +12,7 @@ export interface ItemOwner {
   busy: boolean;
   /** `cost` is what it adds by the rules. */
   add: (item: OwnedItem, holderId: string | null, cost: number) => void;
-  update: (item: OwnedItem, change: Partial<Pick<OwnedItem, "equipped">>) => void;
+  update: (item: OwnedItem, change: Partial<Pick<OwnedItem, "equipped" | "wireless">>) => void;
   remove: (item: OwnedItem) => void;
 }
 

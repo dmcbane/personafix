@@ -137,6 +137,7 @@ pub struct ItemChange {
     pub equipped: Option<bool>,
     pub wireless: Option<bool>,
     pub bonded: Option<bool>,
+    pub loaded: Option<String>,
 }
 
 impl ItemChange {
@@ -152,6 +153,7 @@ impl ItemChange {
         set(&mut item.equipped, &self.equipped);
         set(&mut item.wireless, &self.wireless);
         set(&mut item.bonded, &self.bonded);
+        set(&mut item.loaded, &self.loaded);
         if self.grade.is_some() {
             item.grade.clone_from(&self.grade);
         }

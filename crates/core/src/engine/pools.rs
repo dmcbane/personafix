@@ -281,7 +281,7 @@ pub fn of(c: &ComputedCharacter, facts: &[SkillFacts]) -> Pools {
     }
 }
 
-fn attribute(c: &ComputedCharacter, code: &str) -> i32 {
+pub(super) fn attribute(c: &ComputedCharacter, code: &str) -> i32 {
     let a = &c.computed_attributes;
     i32::from(match code {
         "BOD" => a.body,

@@ -117,6 +117,95 @@ pub fn custom(root: &Value, notes: &mut Vec<String>) -> Vec<OwnedItem> {
     out
 }
 
+/// Id of the ammunition in a weapon. SR4 has a field for it, SR5 a list of clips.
+fn loaded(node: &Value) -> String {
+    let slot = text(node, "activeammoslot").parse().unwrap_or(1).max(1);
+    let clips = each(node, "clips", "clip");
+    let clip = clips.get(slot - 1).map(|c| text(c, "id"));
+    let id = clip.unwrap_or(text(node, "ammoloaded"));
+    // An id of zeros stands for none.
+    match id.chars().all(|c| matches!(c, '0' | '-')) {
+        true => String::new(),
+        false => id.to_string(),
+    }
+}
+
+/// What the files leave out because Chummer looks it up again.
+const LOOKED_UP: [(&str, &[&str]); 4] = [
+    ("martialarts/techniques", &["bonus"]),
+    (
+        "weapons/weapons",
+        &[
+            "accessorymounts",
+            "allowaccessory",
+            "allowmod",
+            "weapontype",
+            "alternaterange",
+        ],
+    ),
+    ("weapons/accessories", &["dicepool", "addmount"]),
+    ("weapons/mods", &["dicepool"]),
+];
+
+/// Takes those from the catalogue.
+pub(crate) async fn fill_arms(
+    items: &mut [OwnedItem],
+    edition: Edition,
+    pool: &SqlitePool,
+) -> ImportResult<()> {
+    let rows: Vec<(String, String, String, String)> = sqlx::query_as(
+        "SELECT kind, id, name, data_json FROM catalog
+         WHERE edition = ? AND (kind LIKE 'weapons/%' OR kind LIKE 'martialarts/%')
+         ORDER BY rowid DESC",
+    )
+    .bind(edition.to_string())
+    .fetch_all(pool)
+    .await?;
+    let mut known = HashMap::new();
+    for (kind, id, name, json) in rows {
+        let entry: Value = serde_json::from_str(&json)
+            .map_err(|e| ImportError::Invalid(format!("{name} in the game data: {e}")))?;
+        known.insert((kind.clone(), name), entry.clone());
+        known.insert((kind, id), entry);
+    }
+    fill_all(items, &known);
+    Ok(())
+}
+
+fn fill_all(items: &mut [OwnedItem], known: &HashMap<(String, String), Value>) {
+    for item in items {
+        fill_all(&mut item.children, known);
+        let fields = LOOKED_UP.iter().find(|(kind, _)| *kind == item.kind);
+        let find = |key: &str| known.get(&(item.kind.clone(), key.to_string()));
+        let entry = find(&item.catalog_id.to_lowercase()).or_else(|| find(&item.name));
+        if let Some(art) = entry.filter(|_| item.kind == "martialarts/martialarts") {
+            // SR4 files only name what was learned of it.
+            let taught = each(art, "advantages", "advantage");
+            for learned in &mut item.children {
+                let named = |a: &&&Value| text(a, "name") == learned.name;
+                let known = taught.iter().find(named);
+                if let (Some(bonus), Value::Object(data)) =
+                    (known.and_then(|a| a.get("bonus")), &mut learned.data)
+                {
+                    data.entry("bonus").or_insert_with(|| bonus.clone());
+                }
+            }
+        }
+        let (Some((_, fields)), Some(entry), Value::Object(data)) = (fields, entry, &mut item.data)
+        else {
+            continue;
+        };
+        for field in *fields {
+            if let Some(value) = entry.get(*field) {
+                data.entry(*field).or_insert_with(|| value.clone());
+            } else if *field == "accessorymounts" {
+                // Known to have none, instead of not known.
+                data.entry(*field).or_insert_with(|| json!(""));
+            }
+        }
+    }
+}
+
 fn item(node: &Value, kind: &str, grades: &Grades, notes: &mut Vec<String>) -> OwnedItem {
     let name = text(node, "name").to_string();
     let flag = |field: &str| text(node, field) == "True";
@@ -195,8 +284,13 @@ fn item(node: &Value, kind: &str, grades: &Grades, notes: &mut Vec<String>) -> O
         equipped: ["equipped", "installed", "equuipped"]
             .iter()
             .all(|field| text(node, field) != "False"),
-        wireless: flag("wirelesson"),
+        wireless: match text(node, "wirelesson") {
+            // Weapons are wireless in files from before this was recorded; their parts aren't.
+            "" => kind == "weapons/weapons",
+            value => value == "True",
+        },
         bonded: flag("bonded"),
+        loaded: loaded(node),
         prototype: match text(node, "prototypetranshuman") {
             "" => None,
             value => Some(value == "True"),
@@ -307,6 +401,37 @@ mod tests {
             ("bioware/biowares", &None)
         );
         assert_eq!(ammo.quantity, 30.0);
+    }
+
+    #[test]
+    fn weapons_keep_what_is_in_them_and_what_was_taken_off() {
+        let root = xml_to_json(
+            "<character><weapons><weapon><name>SR4</name><ammoloaded>a1</ammoloaded>\
+             <accessories><accessory><name>Sling</name><installed>False</installed></accessory>\
+             </accessories></weapon>\
+             <weapon><name>SR5</name><activeammoslot>2</activeammoslot><clips>\
+             <clip><id>a2</id></clip><clip><id>a3</id></clip></clips></weapon>\
+             <weapon><name>Empty</name><wirelesson>False</wirelesson>\
+             <ammoloaded>00000000-0000-0000-0000-000000000000</ammoloaded></weapon></weapons>\
+             </character>",
+        )
+        .unwrap();
+        let mut items = read(&root, &Grades::new(), &mut vec![]);
+        let loaded = |i: &OwnedItem| (i.loaded.clone(), i.wireless);
+        let all: Vec<_> = items.iter().map(loaded).collect();
+        let expected = [("a1", true), ("a3", true), ("", false)];
+        assert_eq!(all, expected.map(|(id, on)| (id.to_string(), on)));
+        assert!(!items[0].children[0].equipped);
+
+        let mounts = json!({"accessorymounts": {"mount": "Top"}, "damage": "9P"});
+        let key = |name: &str| ("weapons/weapons".to_string(), name.to_string());
+        let known = HashMap::from([(key("SR4"), mounts), (key("SR5"), json!({}))]);
+        fill_all(&mut items, &known);
+        assert_eq!(items[0].data["accessorymounts"]["mount"], "Top");
+        assert_eq!(items[1].data["accessorymounts"], "");
+        assert!(
+            items[0].data.get("damage").is_none() && items[2].data.get("accessorymounts").is_none()
+        );
     }
 
     #[test]

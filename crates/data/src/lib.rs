@@ -1,3 +1,4 @@
+pub mod arms;
 pub mod build;
 pub mod catalog;
 pub mod choices;

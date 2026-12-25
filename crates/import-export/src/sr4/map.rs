@@ -403,6 +403,7 @@ pub async fn import_sr4(
 
     let mut items = items::read(root, grades, &mut im.left_out);
     items.extend(items::custom(root, &mut im.left_out));
+    items::fill_arms(&mut items, Edition::SR4, pool).await?;
 
     for q in &mut qualities {
         items::fill_bonus(

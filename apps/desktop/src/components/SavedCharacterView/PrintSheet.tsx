@@ -1,5 +1,6 @@
 import { initiativeText, qualityLabel, situationalText } from "../../store/helpers";
 import { armorText, partsText } from "./items";
+import { weaponNumbers } from "../weaponNumbers";
 import { metatypeLabel, type ComputedCharacter } from "../../store/characterStore";
 
 export default function PrintSheet({
@@ -55,6 +56,9 @@ export default function PrintSheet({
           <div key={l.name} className="attr-box"><div className="attr-label">{l.name} limit</div><div className="attr-value">{l.value}</div></div>
         ))}
         {belongings.armor.length > 0 && <div className="attr-box"><div className="attr-label">Effective Armor</div><div className="attr-value">{armorText(saved)}</div></div>}
+        {saved.arms.special_armor.map((a) => (
+          <div key={a.against} className="attr-box"><div className="attr-label">Armor vs {a.against}</div><div className="attr-value">{a.rating}</div></div>
+        ))}
       </div>
 
       {base.qualities.length > 0 && (<>
@@ -128,10 +132,18 @@ export default function PrintSheet({
         ))}
       </>)}
 
-      {belongings.weapons.length > 0 && (<>
+      {saved.arms.weapons.length > 0 && (<>
         <h2>Weapons</h2>
-        {belongings.weapons.map((w) => (
-          <div key={w.id} className="item-row"><span>{w.name}{partsText(belongings, w.id)}</span><span>{w.damage} · {w.mode}</span></div>
+        {saved.arms.weapons.map((w, i) => (
+          <div key={i} className="item-row">
+            <span>{w.name}{w.parts.length > 0 && ` (with ${w.parts.join(", ")})`}</span>
+            <span>
+              {[w.pool === null ? "" : `${w.pool} dice`, ...weaponNumbers(w).map(([label, value]) => `${label} ${value}`),
+                w.loadable.find((a) => a.id === w.loaded)?.label ?? ""]
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
+          </div>
         ))}
       </>)}
 

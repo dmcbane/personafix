@@ -54,6 +54,7 @@ pub async fn import_sr5(
     let grades = personafix_data::shop::grades(pool, Edition::SR5).await?;
     let mut items = items::read(&chum.raw, &grades, &mut notes);
     items.extend(items::custom(&chum.raw, &mut notes));
+    items::fill_arms(&mut items, Edition::SR5, pool).await?;
     let spells = map_spells(&chum.spells.items);
     let mut adept_powers = map_powers(chum)?;
     for p in &mut adept_powers {

@@ -41,6 +41,9 @@ pub struct OwnedItem {
     /// Foci only work once bonded.
     #[serde(default)]
     pub bonded: bool,
+    /// Weapons only: id of the ammunition in it, which is an item of its own. "": plain rounds.
+    #[serde(default)]
+    pub loaded: String,
     /// SR5: whether Prototype Transhuman's free Essence covers it. None: if there is any left.
     #[serde(default)]
     pub prototype: Option<bool>,
@@ -78,6 +81,7 @@ impl Default for OwnedItem {
             equipped: true,
             wireless: false,
             bonded: false,
+            loaded: String::new(),
             prototype: None,
             discounted: false,
             data: Value::Null,
