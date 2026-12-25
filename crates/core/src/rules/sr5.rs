@@ -12,7 +12,7 @@ use crate::model::{
     validation::{ValidationError, ValidationSeverity},
 };
 
-use crate::engine::{effects::EffectKind, resolver, sheet, stacker};
+use crate::engine::{effects::EffectKind, fit, resolver, sheet, stacker};
 
 use super::{
     life_modules,
@@ -450,6 +450,9 @@ impl CharacterRules for SR5Rules {
         let max_nuyen_karma = (build.max_nuyen_karma + gear.nuyen_maximum).max(0);
         for problem in gear.problems {
             error("nuyen", format!("No price for {problem}"));
+        }
+        for problem in fit::problems(&draft.items, draft.edition) {
+            error("items", problem);
         }
         let karma = draft.purchases.nuyen_points.unwrap_or(0);
         if karma > max_nuyen_karma {

@@ -10,7 +10,7 @@ use crate::model::{
     validation::{ValidationError, ValidationSeverity},
 };
 
-use crate::engine::{effects::EffectKind, resolver, sheet, stacker};
+use crate::engine::{effects::EffectKind, fit, resolver, sheet, stacker};
 
 use super::{sr4_bp, traits::CharacterRules};
 
@@ -262,6 +262,9 @@ impl CharacterRules for SR4Rules {
         }
         for problem in gear.problems {
             error("nuyen", format!("No price for {problem}"));
+        }
+        for problem in fit::problems(&draft.items, draft.edition) {
+            error("items", problem);
         }
 
         // Spells and complex forms are limited by skill and Logic.

@@ -1,6 +1,6 @@
 //! Drives the real frontend in headless Chrome against the real command handlers. Only the window
 //! is replaced: Tauri's mock runtime answers the page's `invoke` calls over HTTP.
-//! The steps are in `apps/desktop/e2e/run.mjs`.
+//! The steps are in `apps/desktop/e2e/scenarios/`.
 
 use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::net::{TcpListener, TcpStream};

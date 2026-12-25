@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.64.0] - 2026-12-25
+
+### Added
+- Capacity is counted for cyberware, gear and SR5 armor. The shop warns when a part doesn't fit,
+  and a new character can't be saved with more than fits. (SR4 limits armor only under an optional
+  rule, so it isn't limited here.)
+
+### Fixed
+- Parts that came with an item in an SR5 file are marked as such when imported.
+
+### Checked
+- Everything fitted in Chummer's 34 SR5 samples fits by this count, and in its 398 SR4 samples
+  too, but for 14 items of published NPCs whose own numbers don't add up.
+
 ## [0.63.2] - 2026-12-25
 
 ### Fixed

@@ -3,6 +3,7 @@
 use personafix_core::engine::{
     effects::{Context, compile},
     expr::{self, Cost},
+    fit,
 };
 use personafix_core::model::{
     augmentations::AugmentationGrade,
@@ -197,9 +198,12 @@ pub async fn offer(
         return Err(DataError::Invalid(format!("no price for {problem}")));
     }
     let cost = cost - before;
-    let notes = data_of_picks(&item.data)
+    let mut notes: Vec<String> = data_of_picks(&item.data)
         .map(|category| format!("Comes with your pick of {category}: add it yourself."))
         .collect();
+    let full = fit::problems(&draft.items, edition);
+    let too_much = fit::problems(&after.items, edition).into_iter();
+    notes.extend(too_much.filter(|p| !full.contains(p)));
     Ok(Offer {
         item,
         cost,

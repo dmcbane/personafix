@@ -177,7 +177,10 @@ fn item(node: &Value, kind: &str, grades: &Grades, notes: &mut Vec<String>) -> O
             "" if ware => text(node, "location").to_string(),
             extra => extra.to_string(),
         },
-        included: flag("included") || flag("includedinparent"),
+        // SR5 names what brought it instead.
+        included: flag("included")
+            || flag("includedinparent")
+            || !text(node, "parentid").is_empty(),
         equipped: text(node, "equipped") != "False",
         wireless: flag("wirelesson"),
         bonded: flag("bonded"),

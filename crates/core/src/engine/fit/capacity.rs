@@ -1,0 +1,120 @@
+//! Capacity, for everything but weapons and vehicles.
+
+use crate::engine::expr::{self, CapacityUse, ExprError};
+use crate::model::{edition::Edition, items::OwnedItem};
+
+/// How much capacity an item has, and how much of it is taken.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Room {
+    pub total: f64,
+    pub used: f64,
+}
+
+fn read(item: &OwnedItem, field: &str, total: f64) -> Result<expr::Capacity, ExprError> {
+    match item.field(field) {
+        "" => Ok(expr::Capacity::default()),
+        text => {
+            // Some parts take a share of what they are fitted in.
+            let vars = [("Rating", f64::from(item.rating)), ("Capacity", total)];
+            expr::capacity(text, &vars)
+        }
+    }
+}
+
+/// None: it holds any amount, because no limit is given for it.
+pub fn room(item: &OwnedItem, edition: Edition) -> Result<Option<Room>, ExprError> {
+    let armor = item.kind == "armor/armors";
+    // In SR4 armor has a capacity only under an optional rule.
+    if armor && edition == Edition::SR4 {
+        return Ok(None);
+    }
+    let field = match item.file() {
+        "armor" if !armor => "gearcapacity",
+        "armor" => "armorcapacity",
+        _ => "capacity",
+    };
+    let total = read(item, field, 0.0)?.provides;
+    // "[2]" only says what it takes up itself.
+    let given = item.field(field);
+    if given.is_empty() || given.starts_with('[') || (armor && total == 0.0) {
+        return Ok(None);
+    }
+    let mut used = 0.0;
+    // What an item comes with has a place of its own.
+    for part in item.children.iter().filter(|p| !p.included) {
+        let field = if armor { "armorcapacity" } else { "capacity" };
+        if let CapacityUse::Fixed(each) = read(part, field, total)?.uses {
+            used += each * part.quantity;
+        }
+    }
+    Ok(Some(Room { total, used }))
+}
+
+pub fn problem(item: &OwnedItem, edition: Edition) -> Option<String> {
+    if item.children.is_empty() {
+        return None;
+    }
+    match room(item, edition) {
+        Ok(Some(room)) if room.used > room.total + 1e-6 => Some(format!(
+            "{} has capacity {}, but its parts take {}",
+            item.name, room.total, room.used
+        )),
+        Ok(_) => None,
+        Err(e) => Some(format!("can't work out the capacity of {}: {e}", item.name)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn item(kind: &str, data: serde_json::Value, rating: i32) -> OwnedItem {
+        OwnedItem {
+            name: "it".to_string(),
+            kind: kind.to_string(),
+            rating,
+            data,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn parts_take_the_capacity_of_what_holds_them() {
+        let mut arm = item("cyberware/cyberwares", json!({"capacity": "15"}), 0);
+        let part = item(
+            "cyberware/cyberwares",
+            json!({"capacity": "[Rating * 2]"}),
+            3,
+        );
+        arm.children = vec![part.clone(), part.clone()];
+        let room = |i: &OwnedItem| room(i, Edition::SR5).unwrap().unwrap();
+        assert_eq!(
+            room(&arm),
+            Room {
+                total: 15.0,
+                used: 12.0
+            }
+        );
+        assert_eq!(problem(&arm, Edition::SR5), None);
+        arm.children.push(part);
+        assert!(problem(&arm, Edition::SR5).unwrap().contains("take 18"));
+        arm.children[0].included = true;
+        assert_eq!(problem(&arm, Edition::SR5), None);
+        // Bulk modification makes room.
+        let bulk = item("cyberware/cyberwares", json!({"capacity": "[-Rating]"}), 2);
+        arm.children.push(bulk);
+        assert_eq!(room(&arm).used, 10.0);
+    }
+
+    #[test]
+    fn armor_counts_its_own_way() {
+        let mut coat = item("armor/armors", json!({"armorcapacity": "12"}), 0);
+        let gear = json!({"capacity": "4/[2]", "armorcapacity": "[13]"});
+        coat.children = vec![item("gear/gears", gear, 0)];
+        assert!(problem(&coat, Edition::SR5).is_some());
+        assert_eq!(problem(&coat, Edition::SR4), None);
+        coat.data = json!({"armorcapacity": "0"});
+        assert_eq!(problem(&coat, Edition::SR5), None);
+    }
+}
