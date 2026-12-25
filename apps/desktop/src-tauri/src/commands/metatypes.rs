@@ -1,0 +1,84 @@
+use sqlx::SqlitePool;
+use tauri::State;
+
+use personafix_core::model::{
+    attributes::{Metatype, RacialLimits},
+    edition::Edition,
+};
+use personafix_data::metatypes::{self, MetatypeOption};
+
+use super::{parse_edition, rules_for_edition};
+use crate::error::AppError;
+use crate::state::AppState;
+
+/// Get racial attribute limits for a metatype in a given edition.
+pub fn get_racial_limits_for(
+    edition: &Edition,
+    metatype: &Metatype,
+) -> Result<RacialLimits, AppError> {
+    let rules = rules_for_edition(edition)?;
+    rules
+        .racial_limits(metatype)
+        .ok_or_else(|| AppError::validation(format!("No attribute limits known for {metatype}")))
+}
+
+/// Metatypes for a new character: everything in the loaded game data, or the built-in core
+/// metatypes when none is loaded.
+pub async fn list_metatypes_db(
+    game_data: Option<&SqlitePool>,
+    edition: Edition,
+) -> Result<Vec<MetatypeOption>, AppError> {
+    if let Some(pool) = game_data {
+        return metatypes::list(pool, edition).await.map_err(|e| AppError {
+            kind: "game_data".to_string(),
+            message: format!("Can't read metatypes; rebuild the game data file: {e}"),
+        });
+    }
+    Metatype::CORE
+        .iter()
+        .map(|m| {
+            Ok(MetatypeOption {
+                limits: get_racial_limits_for(&edition, m)?,
+                source: String::new(),
+                page: String::new(),
+                qualities: vec![],
+            })
+        })
+        .collect()
+}
+
+#[tauri::command]
+pub async fn list_metatypes(
+    edition: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<MetatypeOption>, AppError> {
+    let edition = parse_edition(&edition)?;
+    let pool = state.game_data_pool.read().await.clone();
+    list_metatypes_db(pool.as_ref(), edition).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_get_racial_limits_sr4_human() {
+        let limits = get_racial_limits_for(&Edition::SR4, &Metatype::Human).unwrap();
+        assert_eq!(limits.body, (1, 6));
+        assert_eq!(limits.edge, (2, 7));
+    }
+
+    #[test]
+    fn test_get_racial_limits_sr5_ork() {
+        let limits = get_racial_limits_for(&Edition::SR5, &Metatype::Ork).unwrap();
+        assert_eq!(limits.body, (4, 9));
+        assert_eq!(limits.strength, (3, 8));
+    }
+
+    #[tokio::test]
+    async fn core_metatypes_are_offered_without_game_data() {
+        let options = list_metatypes_db(None, Edition::SR4).await.unwrap();
+        assert_eq!(options.len(), 5);
+        assert_eq!(options[1].limits.cost, 30);
+    }
+}

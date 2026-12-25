@@ -1,0 +1,312 @@
+// Types matching the Rust model types
+export interface Attributes {
+  body: number;
+  agility: number;
+  reaction: number;
+  strength: number;
+  willpower: number;
+  logic: number;
+  intuition: number;
+  charisma: number;
+  edge: number;
+  essence: number;
+  magic: number | null;
+  resonance: number | null;
+}
+
+export interface RacialLimits {
+  metatype: string;
+  edition: string;
+  body: [number, number];
+  agility: [number, number];
+  reaction: [number, number];
+  strength: [number, number];
+  willpower: [number, number];
+  logic: [number, number];
+  intuition: [number, number];
+  charisma: [number, number];
+  edge: [number, number];
+  metavariant: string | null;
+  category: string;
+  /** BP in SR4; karma in SR5 point buy. */
+  cost: number;
+}
+
+/** A metatype or metavariant offered for a new character. */
+export interface MetatypeOption {
+  limits: RacialLimits;
+  source: string;
+  page: string;
+  qualities: string[];
+}
+
+export interface Skill {
+  id: string;
+  name: string;
+  linked_attribute: string;
+  group: string | null;
+  rating: number;
+  specializations: { name: string; bonus: number }[];
+}
+
+export interface Quality {
+  id: string;
+  name: string;
+  quality_type: "Positive" | "Negative";
+  cost: number;
+  source: string;
+  page: string;
+  improvements: unknown[];
+  incompatible_with: string[];
+}
+
+// Subset of Rust's LedgerEvent enum (externally tagged serde format)
+export type LedgerEvent =
+  | { KarmaReceived: { amount: number; reason: string; run_id: null } }
+  | { KarmaSpent: { amount: number; description: string } }
+  | { NuyenReceived: { amount: number; reason: string; run_id: null } }
+  | { NuyenSpent: { amount: number; description: string } }
+  | {
+      SkillImproved: {
+        skill_name: string;
+        from: number;
+        to: number;
+        karma_cost: number;
+      };
+    }
+  | {
+      AttributeImproved: {
+        attribute: string;
+        from: number;
+        to: number;
+        karma_cost: number;
+      };
+    }
+  | {
+      ContactChanged: {
+        contact_id: string;
+        new_connection: number;
+        new_loyalty: number;
+      };
+    }
+  | {
+      ContactAdded: {
+        contact_id: string;
+        name: string;
+        connection: number;
+        loyalty: number;
+      };
+    }
+  | { ContactLost: { contact_id: string; reason: string } }
+  | { Initiated: { new_grade: number; karma_cost: number } }
+  | { Submerged: { new_grade: number; karma_cost: number } };
+
+export interface ValidationError {
+  severity: "Error" | "Warning";
+  field: string;
+  message: string;
+}
+
+export type PriorityLevel = "A" | "B" | "C" | "D" | "E";
+
+export interface PrioritySelection {
+  metatype: PriorityLevel;
+  attributes: PriorityLevel;
+  magic_or_resonance: PriorityLevel;
+  skills: PriorityLevel;
+  resources: PriorityLevel;
+}
+
+export type MagicTradition = "Magician" | "Adept" | "MysticAdept" | "Technomancer";
+
+export interface CharacterDraft {
+  name: string;
+  edition: "SR4" | "SR5";
+  metatype: string;
+  racial_limits: RacialLimits | null;
+  attributes: Attributes;
+  skills: Skill[];
+  skill_groups: unknown[];
+  knowledge_skills: KnowledgeSkill[];
+  qualities: Quality[];
+  augmentations: DraftAugmentation[];
+  spells: DraftSpell[];
+  adept_powers: DraftAdeptPower[];
+  complex_forms: DraftComplexForm[];
+  contacts: Contact[];
+  weapons: DraftWeapon[];
+  armor: DraftArmor[];
+  gear: unknown[];
+  vehicles: DraftVehicle[];
+  priority_selection: PrioritySelection | null;
+  magic_tradition: MagicTradition | null;
+  tradition_name: string | null;
+  creation_points_spent: number;
+  nuyen_spent: number;
+}
+
+export interface ComputedCharacter {
+  base: {
+    id: string;
+    name: string;
+    edition: string;
+    metatype: string;
+    racial_limits: RacialLimits | null;
+    attributes: Attributes;
+    skills: Skill[];
+    knowledge_skills: KnowledgeSkill[];
+    qualities: Quality[];
+    augmentations: DraftAugmentation[];
+    spells: DraftSpell[];
+    adept_powers: DraftAdeptPower[];
+    complex_forms: DraftComplexForm[];
+    contacts: Contact[];
+    weapons: DraftWeapon[];
+    armor: DraftArmor[];
+    gear: GearItem[];
+    vehicles: DraftVehicle[];
+    magic_tradition: MagicTradition | null;
+    tradition_name: string | null;
+    notes: string;
+  };
+  computed_attributes: Attributes;
+  physical_condition_monitor: number;
+  stun_condition_monitor: number;
+  initiative: number;
+  initiative_dice: number;
+  total_karma_earned: number;
+  total_karma_spent: number;
+  nuyen: number;
+  initiation_grade: number;
+  submersion_grade: number;
+  effective_armor: number;
+}
+
+export type AugmentationGrade = "Standard" | "Alpha" | "Beta" | "Delta" | "Used";
+
+export type AugmentationType = "Cyberware" | "Bioware";
+
+export interface DraftAugmentation {
+  id: string;
+  name: string;
+  augmentation_type: AugmentationType;
+  grade: AugmentationGrade;
+  essence_cost: number;
+  availability: string;
+  cost: number;
+  source: string;
+  page: string;
+  improvements: unknown[];
+}
+
+export interface DraftWeapon {
+  id: string;
+  name: string;
+  category: string;
+  damage: string;
+  ap: string;
+  mode: string;
+  recoil_comp: number;
+  ammo: string;
+  availability: string;
+  cost: number;
+  source: string;
+  page: string;
+}
+
+export interface DraftArmor {
+  id: string;
+  name: string;
+  armor_value: number;
+  availability: string;
+  cost: number;
+  source: string;
+  page: string;
+}
+
+export interface GearItem {
+  id: string;
+  name: string;
+  category: string;
+  rating: number | null;
+  availability: string;
+  cost: number;
+  source: string;
+  page: string;
+}
+
+export interface KnowledgeSkill {
+  name: string;
+  category: string;
+  rating: number;
+}
+
+export interface DraftVehicle {
+  id: string;
+  name: string;
+  handling: string;
+  speed: string;
+  acceleration: string;
+  body: string;
+  armor: string;
+  pilot: string;
+  sensor: string;
+  availability: string;
+  cost: string;
+  source: string;
+  page: string;
+}
+
+export interface DraftSpell {
+  id: string;
+  name: string;
+  category: string;
+  spell_type: string;
+  range: string;
+  damage: string;
+  duration: string;
+  drain: string;
+  source: string;
+  page: string;
+}
+
+export interface DraftAdeptPower {
+  id: string;
+  name: string;
+  /** Power point cost in hundredths (25 = 0.25 PP) — matches Rust AdeptPower.cost: i32 */
+  cost: number;
+  levels: boolean;
+  source: string;
+  page: string;
+}
+
+export interface DraftComplexForm {
+  id: string;
+  name: string;
+  target: string;
+  duration: string;
+  /** Fading value, e.g. "L-2" */
+  fading: string;
+  source: string;
+  page: string;
+}
+
+export interface Contact {
+  id: string;
+  name: string;
+  connection: number;
+  loyalty: number;
+  archetype: string;
+  notes: string;
+}
+
+export interface CharacterSummary {
+  id: string;
+  name: string;
+  edition: Edition;
+  metatype: string;
+  metavariant: string | null;
+  total_karma: number;
+}
+
+export type Edition = "SR4" | "SR5";

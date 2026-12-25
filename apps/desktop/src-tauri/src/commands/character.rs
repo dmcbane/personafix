@@ -1,0 +1,1090 @@
+use sqlx::{FromRow, SqlitePool};
+use tauri::State;
+
+use personafix_core::ledger::events::LedgerEvent;
+use personafix_core::ledger::projection;
+use personafix_core::model::{
+    attributes::{Attributes, Metatype, RacialLimits},
+    character::{CharacterBase, CharacterDraft, CharacterSummary, ComputedCharacter},
+    edition::Edition,
+    validation::ValidationError,
+};
+
+use super::metatypes::get_racial_limits_for;
+use super::{get_pool, parse_edition, rules_for_edition};
+use crate::error::AppError;
+use crate::state::AppState;
+
+fn read_limits(json: Option<String>) -> Result<Option<RacialLimits>, AppError> {
+    Ok(json.as_deref().map(serde_json::from_str).transpose()?)
+}
+
+pub async fn list_characters_db(
+    pool: &SqlitePool,
+    campaign_id: &str,
+) -> Result<Vec<CharacterSummary>, AppError> {
+    let rows: Vec<(String, String, String, String, Option<String>)> =
+        sqlx::query_as("SELECT c.id, c.name, c.edition, cb.metatype, cb.racial_limits_json FROM characters c JOIN character_base cb ON c.id = cb.character_id WHERE c.campaign_id = ?")
+            .bind(campaign_id)
+            .fetch_all(pool)
+            .await?;
+
+    // Unreadable rows are errors: guessing an edition or metatype would misreport the character.
+    rows.into_iter()
+        .map(|(id, name, edition, metatype, limits)| {
+            Ok(CharacterSummary {
+                id,
+                name,
+                edition: parse_edition(&edition)?,
+                metatype: Metatype::from(metatype.as_str()),
+                metavariant: read_limits(limits)?.and_then(|l| l.metavariant),
+                total_karma: 0,
+            })
+        })
+        .collect()
+}
+
+pub async fn create_character_db(
+    pool: &SqlitePool,
+    id: &str,
+    campaign_id: &str,
+    edition: &Edition,
+    name: &str,
+    metatype: &Metatype,
+    racial_limits: Option<&RacialLimits>,
+) -> Result<CharacterSummary, AppError> {
+    let limits = match racial_limits {
+        Some(limits) => limits.clone(),
+        None => get_racial_limits_for(edition, metatype)?,
+    };
+    let limits_json = racial_limits.map(serde_json::to_string).transpose()?;
+
+    let attributes = Attributes {
+        body: limits.body.0,
+        agility: limits.agility.0,
+        reaction: limits.reaction.0,
+        strength: limits.strength.0,
+        willpower: limits.willpower.0,
+        logic: limits.logic.0,
+        intuition: limits.intuition.0,
+        charisma: limits.charisma.0,
+        edge: limits.edge.0,
+        essence: 600,
+        magic: None,
+        resonance: None,
+    };
+
+    let edition_str = edition.to_string();
+    let metatype_str = metatype.to_string();
+    let attributes_json = serde_json::to_string(&attributes)?;
+
+    sqlx::query("INSERT INTO characters (id, campaign_id, edition, name) VALUES (?, ?, ?, ?)")
+        .bind(id)
+        .bind(campaign_id)
+        .bind(&edition_str)
+        .bind(name)
+        .execute(pool)
+        .await?;
+
+    sqlx::query(
+        "INSERT INTO character_base (character_id, metatype, attributes_json, racial_limits_json) \
+         VALUES (?, ?, ?, ?)",
+    )
+    .bind(id)
+    .bind(&metatype_str)
+    .bind(&attributes_json)
+    .bind(&limits_json)
+    .execute(pool)
+    .await?;
+
+    Ok(CharacterSummary {
+        id: id.to_string(),
+        name: name.to_string(),
+        edition: *edition,
+        metatype: metatype.clone(),
+        metavariant: limits.metavariant,
+        total_karma: 0,
+    })
+}
+
+pub async fn get_character_db(pool: &SqlitePool, id: &str) -> Result<ComputedCharacter, AppError> {
+    let (edition_str, name, campaign_id, metatype_str): (String, String, String, String) =
+        sqlx::query_as(
+            "SELECT c.edition, c.name, c.campaign_id, cb.metatype \
+             FROM characters c JOIN character_base cb ON c.id = cb.character_id \
+             WHERE c.id = ?",
+        )
+        .bind(id)
+        .fetch_optional(pool)
+        .await?
+        .ok_or_else(|| AppError::not_found("character", id))?;
+
+    let edition = parse_edition(&edition_str)?;
+    let metatype = Metatype::from(metatype_str.as_str());
+
+    // Load all JSON columns from character_base
+    #[derive(FromRow)]
+    struct CharacterBaseRow {
+        racial_limits_json: Option<String>,
+        attributes_json: String,
+        skills_json: String,
+        skill_groups_json: String,
+        knowledge_skills_json: String,
+        qualities_json: String,
+        augmentations_json: String,
+        spells_json: String,
+        adept_powers_json: String,
+        complex_forms_json: String,
+        contacts_json: String,
+        weapons_json: String,
+        armor_json: String,
+        gear_json: String,
+        vehicles_json: String,
+        priority_selection_json: Option<String>,
+        magic_tradition: Option<String>,
+        tradition_name: Option<String>,
+        notes: String,
+    }
+
+    let row: CharacterBaseRow = sqlx::query_as(
+        "SELECT racial_limits_json, attributes_json, skills_json, skill_groups_json, knowledge_skills_json, \
+             qualities_json, augmentations_json, spells_json, adept_powers_json, \
+             complex_forms_json, contacts_json, weapons_json, armor_json, gear_json, \
+             vehicles_json, priority_selection_json, magic_tradition, tradition_name, notes \
+             FROM character_base WHERE character_id = ?",
+    )
+    .bind(id)
+    .fetch_one(pool)
+    .await?;
+
+    let base = CharacterBase {
+        id: id.to_string(),
+        campaign_id,
+        name,
+        edition,
+        metatype,
+        racial_limits: read_limits(row.racial_limits_json)?,
+        attributes: serde_json::from_str(&row.attributes_json)?,
+        skills: serde_json::from_str(&row.skills_json)?,
+        skill_groups: serde_json::from_str(&row.skill_groups_json)?,
+        knowledge_skills: serde_json::from_str(&row.knowledge_skills_json)?,
+        qualities: serde_json::from_str(&row.qualities_json)?,
+        augmentations: serde_json::from_str(&row.augmentations_json)?,
+        spells: serde_json::from_str(&row.spells_json)?,
+        adept_powers: serde_json::from_str(&row.adept_powers_json)?,
+        complex_forms: serde_json::from_str(&row.complex_forms_json)?,
+        contacts: serde_json::from_str(&row.contacts_json)?,
+        weapons: serde_json::from_str(&row.weapons_json)?,
+        armor: serde_json::from_str(&row.armor_json)?,
+        gear: serde_json::from_str(&row.gear_json)?,
+        vehicles: serde_json::from_str(&row.vehicles_json)?,
+        priority_selection: row
+            .priority_selection_json
+            .as_deref()
+            .and_then(|s| serde_json::from_str(s).ok()),
+        magic_tradition: row
+            .magic_tradition
+            .as_deref()
+            .and_then(|s| serde_json::from_str(s).ok()),
+        tradition_name: row.tradition_name,
+        notes: row.notes,
+    };
+
+    let ledger_rows: Vec<(String,)> =
+        sqlx::query_as("SELECT payload_json FROM ledger WHERE character_id = ? ORDER BY id")
+            .bind(id)
+            .fetch_all(pool)
+            .await?;
+
+    let events: Vec<LedgerEvent> = ledger_rows
+        .iter()
+        .filter_map(|(json,)| serde_json::from_str(json).ok())
+        .collect();
+
+    let rules = rules_for_edition(&edition)?;
+    let computed = projection::project(&base, &events, rules.as_ref());
+
+    Ok(computed)
+}
+
+/// Validate a character draft using the appropriate edition's rules.
+pub fn validate_draft_with_rules(draft: &CharacterDraft) -> Result<Vec<ValidationError>, AppError> {
+    let rules = rules_for_edition(&draft.edition)?;
+    Ok(rules.validate_creation(draft))
+}
+
+/// Save a finalized character base to the database (overwriting any existing base).
+pub async fn save_character_base_db(
+    pool: &SqlitePool,
+    base: &CharacterBase,
+) -> Result<(), AppError> {
+    let metatype_str = base.metatype.to_string();
+    let limits_json = base
+        .racial_limits
+        .as_ref()
+        .map(serde_json::to_string)
+        .transpose()?;
+    let attributes_json = serde_json::to_string(&base.attributes)?;
+    let skills_json = serde_json::to_string(&base.skills)?;
+    let skill_groups_json = serde_json::to_string(&base.skill_groups)?;
+    let knowledge_skills_json = serde_json::to_string(&base.knowledge_skills)?;
+    let qualities_json = serde_json::to_string(&base.qualities)?;
+    let augmentations_json = serde_json::to_string(&base.augmentations)?;
+    let spells_json = serde_json::to_string(&base.spells)?;
+    let adept_powers_json = serde_json::to_string(&base.adept_powers)?;
+    let complex_forms_json = serde_json::to_string(&base.complex_forms)?;
+    let contacts_json = serde_json::to_string(&base.contacts)?;
+    let weapons_json = serde_json::to_string(&base.weapons)?;
+    let armor_json = serde_json::to_string(&base.armor)?;
+    let gear_json = serde_json::to_string(&base.gear)?;
+    let vehicles_json = serde_json::to_string(&base.vehicles)?;
+    let priority_json = base
+        .priority_selection
+        .as_ref()
+        .map(serde_json::to_string)
+        .transpose()?;
+    let magic_tradition_json = base
+        .magic_tradition
+        .as_ref()
+        .map(serde_json::to_string)
+        .transpose()?;
+
+    sqlx::query(
+        "UPDATE character_base SET \
+         metatype = ?, racial_limits_json = ?, attributes_json = ?, skills_json = ?, skill_groups_json = ?, \
+         knowledge_skills_json = ?, \
+         qualities_json = ?, augmentations_json = ?, spells_json = ?, adept_powers_json = ?, \
+         complex_forms_json = ?, contacts_json = ?, weapons_json = ?, armor_json = ?, \
+         gear_json = ?, vehicles_json = ?, priority_selection_json = ?, magic_tradition = ?, \
+         tradition_name = ?, notes = ? \
+         WHERE character_id = ?",
+    )
+    .bind(&metatype_str)
+    .bind(&limits_json)
+    .bind(&attributes_json)
+    .bind(&skills_json)
+    .bind(&skill_groups_json)
+    .bind(&knowledge_skills_json)
+    .bind(&qualities_json)
+    .bind(&augmentations_json)
+    .bind(&spells_json)
+    .bind(&adept_powers_json)
+    .bind(&complex_forms_json)
+    .bind(&contacts_json)
+    .bind(&weapons_json)
+    .bind(&armor_json)
+    .bind(&gear_json)
+    .bind(&vehicles_json)
+    .bind(&priority_json)
+    .bind(&magic_tradition_json)
+    .bind(&base.tradition_name)
+    .bind(&base.notes)
+    .bind(&base.id)
+    .execute(pool)
+    .await?;
+
+    Ok(())
+}
+
+// ============================================================
+// Notes update
+// ============================================================
+
+pub async fn update_notes_db(
+    pool: &SqlitePool,
+    character_id: &str,
+    notes: &str,
+) -> Result<(), AppError> {
+    sqlx::query("UPDATE character_base SET notes = ? WHERE character_id = ?")
+        .bind(notes)
+        .bind(character_id)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn update_notes(
+    character_id: &str,
+    notes: &str,
+    state: tauri::State<'_, AppState>,
+) -> Result<(), AppError> {
+    let pool = get_pool(&state).await?;
+    update_notes_db(&pool, character_id, notes).await
+}
+
+pub async fn update_tradition_name_db(
+    pool: &SqlitePool,
+    character_id: &str,
+    tradition_name: Option<&str>,
+) -> Result<(), AppError> {
+    sqlx::query("UPDATE character_base SET tradition_name = ? WHERE character_id = ?")
+        .bind(tradition_name)
+        .bind(character_id)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn update_tradition_name(
+    character_id: &str,
+    tradition_name: Option<String>,
+    state: tauri::State<'_, AppState>,
+) -> Result<(), AppError> {
+    let pool = get_pool(&state).await?;
+    update_tradition_name_db(&pool, character_id, tradition_name.as_deref()).await
+}
+
+#[tauri::command]
+pub async fn list_characters(
+    campaign_id: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<CharacterSummary>, AppError> {
+    let pool = get_pool(&state).await?;
+    list_characters_db(&pool, &campaign_id).await
+}
+
+#[tauri::command]
+pub async fn create_character(
+    campaign_id: String,
+    edition: String,
+    name: String,
+    metatype: Metatype,
+    racial_limits: Option<RacialLimits>,
+    state: State<'_, AppState>,
+) -> Result<CharacterSummary, AppError> {
+    let pool = get_pool(&state).await?;
+    let edition_enum = parse_edition(&edition)?;
+    let id = uuid::Uuid::new_v4().to_string();
+    create_character_db(
+        &pool,
+        &id,
+        &campaign_id,
+        &edition_enum,
+        &name,
+        &metatype,
+        racial_limits.as_ref(),
+    )
+    .await
+}
+
+#[tauri::command]
+pub async fn get_character(
+    id: String,
+    state: State<'_, AppState>,
+) -> Result<ComputedCharacter, AppError> {
+    let pool = get_pool(&state).await?;
+    get_character_db(&pool, &id).await
+}
+
+#[tauri::command]
+pub fn validate_draft(draft: CharacterDraft) -> Result<Vec<ValidationError>, AppError> {
+    validate_draft_with_rules(&draft)
+}
+
+#[tauri::command]
+pub async fn save_character_base(
+    base: CharacterBase,
+    state: State<'_, AppState>,
+) -> Result<ComputedCharacter, AppError> {
+    let pool = get_pool(&state).await?;
+    save_character_base_db(&pool, &base).await?;
+    get_character_db(&pool, &base.id).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::commands::campaign::create_campaign_db;
+    use crate::commands::test_support::{dryad, setup_test_db};
+
+    #[tokio::test]
+    async fn test_create_and_list_characters() {
+        let pool = setup_test_db().await;
+        create_campaign_db(&pool, "c1", "Campaign", "SR4")
+            .await
+            .unwrap();
+
+        // Create two characters
+        create_character_db(
+            &pool,
+            "ch1",
+            "c1",
+            &Edition::SR4,
+            "Runner",
+            &Metatype::Human,
+            None,
+        )
+        .await
+        .unwrap();
+        create_character_db(
+            &pool,
+            "ch2",
+            "c1",
+            &Edition::SR5,
+            "Adept",
+            &Metatype::Elf,
+            None,
+        )
+        .await
+        .unwrap();
+
+        let chars = list_characters_db(&pool, "c1").await.unwrap();
+        assert_eq!(chars.len(), 2);
+        assert_eq!(chars[0].name, "Runner");
+        assert_eq!(chars[0].edition, Edition::SR4);
+        assert_eq!(chars[1].name, "Adept");
+        assert_eq!(chars[1].metatype, Metatype::Elf);
+    }
+
+    #[tokio::test]
+    async fn test_create_character_sets_racial_minimum_attributes() {
+        let pool = setup_test_db().await;
+        create_campaign_db(&pool, "c1", "Campaign", "SR4")
+            .await
+            .unwrap();
+
+        // Create an Ork (SR4: BOD 4-9, STR 3-8)
+        create_character_db(
+            &pool,
+            "ch1",
+            "c1",
+            &Edition::SR4,
+            "Ork Runner",
+            &Metatype::Ork,
+            None,
+        )
+        .await
+        .unwrap();
+
+        let computed = get_character_db(&pool, "ch1").await.unwrap();
+        assert_eq!(computed.computed_attributes.body, 4); // Ork minimum
+        assert_eq!(computed.computed_attributes.strength, 3); // Ork minimum
+        assert_eq!(computed.computed_attributes.charisma, 1); // Ork CHA min
+    }
+
+    #[tokio::test]
+    async fn test_get_character_computes_derived_stats() {
+        let pool = setup_test_db().await;
+        create_campaign_db(&pool, "c1", "Campaign", "SR4")
+            .await
+            .unwrap();
+        create_character_db(
+            &pool,
+            "ch1",
+            "c1",
+            &Edition::SR4,
+            "Runner",
+            &Metatype::Human,
+            None,
+        )
+        .await
+        .unwrap();
+
+        let computed = get_character_db(&pool, "ch1").await.unwrap();
+
+        // Human minimums: all 1, Edge 2. Body 1 → physical CM = 8 + ceil(1/2) = 9
+        assert_eq!(computed.physical_condition_monitor, 9);
+        // Willpower 1 → stun CM = 9
+        assert_eq!(computed.stun_condition_monitor, 9);
+        // Initiative: REA 1 + INT 1 = 2
+        assert_eq!(computed.initiative, 2);
+        // Full essence (no augmentations)
+        assert_eq!(computed.computed_attributes.essence, 600);
+    }
+
+    #[tokio::test]
+    async fn test_get_character_not_found() {
+        let pool = setup_test_db().await;
+        create_campaign_db(&pool, "c1", "Campaign", "SR4")
+            .await
+            .unwrap();
+
+        let result = get_character_db(&pool, "nonexistent").await;
+        assert!(result.is_err());
+        let err = result.unwrap_err();
+        assert_eq!(err.kind, "not_found");
+    }
+
+    #[test]
+    fn test_validate_draft_legal_sr4() {
+        let draft = CharacterDraft {
+            name: "Test".to_string(),
+            edition: Edition::SR4,
+            metatype: Metatype::Human,
+            racial_limits: None,
+            attributes: Attributes {
+                body: 3,
+                agility: 3,
+                reaction: 3,
+                strength: 3,
+                willpower: 3,
+                logic: 3,
+                intuition: 3,
+                charisma: 3,
+                edge: 3,
+                essence: 600,
+                magic: None,
+                resonance: None,
+            },
+            skills: vec![],
+            skill_groups: vec![],
+            qualities: vec![],
+            augmentations: vec![],
+            spells: vec![],
+            adept_powers: vec![],
+            complex_forms: vec![],
+            contacts: vec![],
+            weapons: vec![],
+            armor: vec![],
+            gear: vec![],
+            vehicles: vec![],
+            knowledge_skills: vec![],
+            priority_selection: None,
+            magic_tradition: None,
+            tradition_name: None,
+            creation_points_spent: 0,
+            nuyen_spent: 0,
+        };
+        let errors = validate_draft_with_rules(&draft).unwrap();
+        let real_errors: Vec<_> = errors
+            .iter()
+            .filter(|e| e.severity == personafix_core::model::validation::ValidationSeverity::Error)
+            .collect();
+        assert!(
+            real_errors.is_empty(),
+            "Expected no errors, got: {real_errors:?}"
+        );
+    }
+
+    #[test]
+    fn test_validate_draft_catches_attribute_over_max() {
+        let draft = CharacterDraft {
+            name: "Test".to_string(),
+            edition: Edition::SR4,
+            metatype: Metatype::Human,
+            racial_limits: None,
+            attributes: Attributes {
+                body: 8, // Over max of 6
+                agility: 1,
+                reaction: 1,
+                strength: 1,
+                willpower: 1,
+                logic: 1,
+                intuition: 1,
+                charisma: 1,
+                edge: 2,
+                essence: 600,
+                magic: None,
+                resonance: None,
+            },
+            skills: vec![],
+            skill_groups: vec![],
+            qualities: vec![],
+            augmentations: vec![],
+            spells: vec![],
+            adept_powers: vec![],
+            complex_forms: vec![],
+            contacts: vec![],
+            weapons: vec![],
+            armor: vec![],
+            gear: vec![],
+            vehicles: vec![],
+            knowledge_skills: vec![],
+            priority_selection: None,
+            magic_tradition: None,
+            tradition_name: None,
+            creation_points_spent: 0,
+            nuyen_spent: 0,
+        };
+        let errors = validate_draft_with_rules(&draft).unwrap();
+        assert!(errors.iter().any(|e| e.field == "attributes.body"));
+    }
+
+    #[tokio::test]
+    async fn test_save_character_base_persists_skills() {
+        let pool = setup_test_db().await;
+        create_campaign_db(&pool, "c1", "Campaign", "SR4")
+            .await
+            .unwrap();
+        create_character_db(
+            &pool,
+            "ch1",
+            "c1",
+            &Edition::SR4,
+            "Runner",
+            &Metatype::Human,
+            None,
+        )
+        .await
+        .unwrap();
+
+        // Build a base with skills
+        use personafix_core::model::skills::Skill;
+        let base = CharacterBase {
+            id: "ch1".to_string(),
+            campaign_id: "c1".to_string(),
+            name: "Runner".to_string(),
+            edition: Edition::SR4,
+            metatype: Metatype::Human,
+            racial_limits: None,
+            attributes: Attributes {
+                body: 4,
+                agility: 5,
+                reaction: 3,
+                strength: 3,
+                willpower: 3,
+                logic: 2,
+                intuition: 4,
+                charisma: 2,
+                edge: 3,
+                essence: 600,
+                magic: None,
+                resonance: None,
+            },
+            skills: vec![Skill {
+                id: "pistols".to_string(),
+                name: "Pistols".to_string(),
+                linked_attribute: "AGI".to_string(),
+                group: None,
+                rating: 5,
+                specializations: vec![],
+            }],
+            skill_groups: vec![],
+            qualities: vec![],
+            augmentations: vec![],
+            spells: vec![],
+            adept_powers: vec![],
+            complex_forms: vec![],
+            contacts: vec![],
+            weapons: vec![],
+            armor: vec![],
+            gear: vec![],
+            vehicles: vec![],
+            knowledge_skills: vec![],
+            priority_selection: None,
+            magic_tradition: None,
+            tradition_name: None,
+            notes: String::new(),
+        };
+
+        save_character_base_db(&pool, &base).await.unwrap();
+
+        // Retrieve and verify
+        let computed = get_character_db(&pool, "ch1").await.unwrap();
+        assert_eq!(computed.computed_attributes.body, 4);
+        assert_eq!(computed.computed_attributes.agility, 5);
+        assert_eq!(computed.physical_condition_monitor, 10); // 8 + ceil(4/2)
+        assert_eq!(computed.initiative, 7); // REA 3 + INT 4
+    }
+
+    #[tokio::test]
+    async fn test_save_full_character_with_qualities_round_trips() {
+        use personafix_core::model::qualities::{Quality, QualityType};
+        use personafix_core::model::skills::Skill;
+
+        let pool = setup_test_db().await;
+        create_campaign_db(&pool, "c1", "Campaign", "SR4")
+            .await
+            .unwrap();
+        create_character_db(
+            &pool,
+            "ch1",
+            "c1",
+            &Edition::SR4,
+            "Street Sam",
+            &Metatype::Human,
+            None,
+        )
+        .await
+        .unwrap();
+
+        let base = CharacterBase {
+            id: "ch1".to_string(),
+            campaign_id: "c1".to_string(),
+            name: "Street Sam".to_string(),
+            edition: Edition::SR4,
+            metatype: Metatype::Human,
+            racial_limits: None,
+            attributes: Attributes {
+                body: 5,
+                agility: 5,
+                reaction: 4,
+                strength: 4,
+                willpower: 3,
+                logic: 2,
+                intuition: 4,
+                charisma: 2,
+                edge: 3,
+                essence: 600,
+                magic: None,
+                resonance: None,
+            },
+            skills: vec![
+                Skill {
+                    id: "pistols".to_string(),
+                    name: "Pistols".to_string(),
+                    linked_attribute: "AGI".to_string(),
+                    group: None,
+                    rating: 5,
+                    specializations: vec![],
+                },
+                Skill {
+                    id: "dodge".to_string(),
+                    name: "Dodge".to_string(),
+                    linked_attribute: "REA".to_string(),
+                    group: None,
+                    rating: 4,
+                    specializations: vec![],
+                },
+            ],
+            skill_groups: vec![],
+            qualities: vec![
+                Quality {
+                    id: "ambidextrous".to_string(),
+                    name: "Ambidextrous".to_string(),
+                    quality_type: QualityType::Positive,
+                    cost: 5,
+                    source: "SR4".to_string(),
+                    page: "90".to_string(),
+                    improvements: vec![],
+                    incompatible_with: vec![],
+                },
+                Quality {
+                    id: "sinner".to_string(),
+                    name: "SINner".to_string(),
+                    quality_type: QualityType::Negative,
+                    cost: 5,
+                    source: "SR4".to_string(),
+                    page: "91".to_string(),
+                    improvements: vec![],
+                    incompatible_with: vec![],
+                },
+            ],
+            augmentations: vec![],
+            spells: vec![],
+            adept_powers: vec![],
+            complex_forms: vec![],
+            contacts: vec![],
+            weapons: vec![],
+            armor: vec![],
+            gear: vec![],
+            vehicles: vec![],
+            knowledge_skills: vec![],
+            priority_selection: None,
+            magic_tradition: None,
+            tradition_name: None,
+            notes: String::new(),
+        };
+
+        save_character_base_db(&pool, &base).await.unwrap();
+
+        // Read back and verify everything persisted
+        let computed = get_character_db(&pool, "ch1").await.unwrap();
+        assert_eq!(computed.base.skills.len(), 2);
+        assert_eq!(computed.base.skills[0].name, "Pistols");
+        assert_eq!(computed.base.skills[0].rating, 5);
+        assert_eq!(computed.base.skills[1].name, "Dodge");
+        assert_eq!(computed.base.qualities.len(), 2);
+        assert_eq!(computed.base.qualities[0].name, "Ambidextrous");
+        assert_eq!(
+            computed.base.qualities[1].quality_type,
+            QualityType::Negative
+        );
+        assert_eq!(computed.computed_attributes.body, 5);
+        assert_eq!(computed.physical_condition_monitor, 11); // 8 + ceil(5/2)
+    }
+
+    #[tokio::test]
+    async fn test_save_sr5_character_with_priority_selection() {
+        use personafix_core::model::priority::{PriorityLevel, PrioritySelection};
+        use personafix_core::model::skills::Skill;
+
+        let pool = setup_test_db().await;
+        create_campaign_db(&pool, "c1", "Campaign", "SR4")
+            .await
+            .unwrap();
+        create_character_db(
+            &pool,
+            "ch1",
+            "c1",
+            &Edition::SR5,
+            "Adept",
+            &Metatype::Human,
+            None,
+        )
+        .await
+        .unwrap();
+
+        let base = CharacterBase {
+            id: "ch1".to_string(),
+            campaign_id: "c1".to_string(),
+            name: "Adept".to_string(),
+            edition: Edition::SR5,
+            metatype: Metatype::Human,
+            racial_limits: None,
+            attributes: Attributes {
+                body: 4,
+                agility: 5,
+                reaction: 4,
+                strength: 3,
+                willpower: 3,
+                logic: 2,
+                intuition: 5,
+                charisma: 3,
+                edge: 3,
+                essence: 600,
+                magic: Some(6),
+                resonance: None,
+            },
+            skills: vec![Skill {
+                id: "unarmed".to_string(),
+                name: "Unarmed Combat".to_string(),
+                linked_attribute: "AGI".to_string(),
+                group: None,
+                rating: 6,
+                specializations: vec![],
+            }],
+            skill_groups: vec![],
+            qualities: vec![],
+            augmentations: vec![],
+            spells: vec![],
+            adept_powers: vec![],
+            complex_forms: vec![],
+            contacts: vec![],
+            weapons: vec![],
+            armor: vec![],
+            gear: vec![],
+            vehicles: vec![],
+            knowledge_skills: vec![],
+            priority_selection: Some(PrioritySelection {
+                metatype: PriorityLevel::D,
+                attributes: PriorityLevel::A,
+                magic_or_resonance: PriorityLevel::B,
+                skills: PriorityLevel::C,
+                resources: PriorityLevel::E,
+            }),
+            magic_tradition: None,
+            tradition_name: None,
+            notes: String::new(),
+        };
+
+        save_character_base_db(&pool, &base).await.unwrap();
+
+        // Read back — priority selection should persist
+        let computed = get_character_db(&pool, "ch1").await.unwrap();
+        let priority = computed.base.priority_selection.unwrap();
+        assert_eq!(priority.metatype, PriorityLevel::D);
+        assert_eq!(priority.attributes, PriorityLevel::A);
+        assert_eq!(priority.magic_or_resonance, PriorityLevel::B);
+        assert_eq!(priority.skills, PriorityLevel::C);
+        assert_eq!(priority.resources, PriorityLevel::E);
+        assert_eq!(computed.computed_attributes.magic, Some(6));
+    }
+
+    #[tokio::test]
+    async fn test_skill_specialization_roundtrip() {
+        use personafix_core::model::skills::{Skill, Specialization};
+
+        let pool = setup_test_db().await;
+        create_campaign_db(&pool, "c1", "Campaign", "SR4")
+            .await
+            .unwrap();
+        create_character_db(
+            &pool,
+            "ch1",
+            "c1",
+            &Edition::SR4,
+            "Sniper",
+            &Metatype::Human,
+            None,
+        )
+        .await
+        .unwrap();
+
+        let base = CharacterBase {
+            id: "ch1".to_string(),
+            campaign_id: "c1".to_string(),
+            name: "Sniper".to_string(),
+            edition: Edition::SR4,
+            metatype: Metatype::Human,
+            racial_limits: None,
+            attributes: Attributes {
+                body: 4,
+                agility: 5,
+                reaction: 4,
+                strength: 3,
+                willpower: 3,
+                logic: 2,
+                intuition: 4,
+                charisma: 2,
+                edge: 3,
+                essence: 600,
+                magic: None,
+                resonance: None,
+            },
+            skills: vec![Skill {
+                id: "longarms".to_string(),
+                name: "Longarms".to_string(),
+                linked_attribute: "AGI".to_string(),
+                group: Some("Firearms".to_string()),
+                rating: 5,
+                specializations: vec![Specialization {
+                    name: "Sniper Rifles".to_string(),
+                    bonus: 2,
+                }],
+            }],
+            skill_groups: vec![],
+            qualities: vec![],
+            augmentations: vec![],
+            spells: vec![],
+            adept_powers: vec![],
+            complex_forms: vec![],
+            contacts: vec![],
+            weapons: vec![],
+            armor: vec![],
+            gear: vec![],
+            vehicles: vec![],
+            knowledge_skills: vec![],
+            priority_selection: None,
+            magic_tradition: None,
+            tradition_name: None,
+            notes: String::new(),
+        };
+
+        save_character_base_db(&pool, &base).await.unwrap();
+        let loaded = get_character_db(&pool, "ch1").await.unwrap();
+        let skill = loaded
+            .base
+            .skills
+            .iter()
+            .find(|s| s.id == "longarms")
+            .unwrap();
+        assert_eq!(skill.specializations.len(), 1);
+        assert_eq!(skill.specializations[0].name, "Sniper Rifles");
+        assert_eq!(skill.specializations[0].bonus, 2);
+    }
+
+    #[tokio::test]
+    async fn test_tradition_name_roundtrip() {
+        use personafix_core::model::magic::MagicTradition;
+        let pool = setup_test_db().await;
+        create_campaign_db(&pool, "c1", "Campaign", "SR4")
+            .await
+            .unwrap();
+        create_character_db(
+            &pool,
+            "ch1",
+            "c1",
+            &Edition::SR5,
+            "Magician",
+            &Metatype::Human,
+            None,
+        )
+        .await
+        .unwrap();
+
+        let base = CharacterBase {
+            id: "ch1".to_string(),
+            campaign_id: "c1".to_string(),
+            name: "Magician".to_string(),
+            edition: Edition::SR5,
+            metatype: Metatype::Human,
+            racial_limits: None,
+            attributes: Attributes {
+                body: 3,
+                agility: 3,
+                reaction: 3,
+                strength: 2,
+                willpower: 4,
+                logic: 4,
+                intuition: 4,
+                charisma: 3,
+                edge: 2,
+                essence: 600,
+                magic: Some(5),
+                resonance: None,
+            },
+            skills: vec![],
+            skill_groups: vec![],
+            qualities: vec![],
+            augmentations: vec![],
+            spells: vec![],
+            adept_powers: vec![],
+            complex_forms: vec![],
+            contacts: vec![],
+            weapons: vec![],
+            armor: vec![],
+            gear: vec![],
+            vehicles: vec![],
+            knowledge_skills: vec![],
+            priority_selection: None,
+            magic_tradition: Some(MagicTradition::Magician),
+            tradition_name: Some("Hermetic".to_string()),
+            notes: String::new(),
+        };
+
+        save_character_base_db(&pool, &base).await.unwrap();
+        let loaded = get_character_db(&pool, "ch1").await.unwrap();
+        assert_eq!(
+            loaded.base.tradition_name.as_deref(),
+            Some("Hermetic"),
+            "tradition_name should roundtrip through save/load"
+        );
+
+        // update via update_tradition_name_db
+        update_tradition_name_db(&pool, "ch1", Some("Shaman"))
+            .await
+            .unwrap();
+        let updated = get_character_db(&pool, "ch1").await.unwrap();
+        assert_eq!(
+            updated.base.tradition_name.as_deref(),
+            Some("Shaman"),
+            "tradition_name should be updatable"
+        );
+
+        // clear tradition name
+        update_tradition_name_db(&pool, "ch1", None).await.unwrap();
+        let cleared = get_character_db(&pool, "ch1").await.unwrap();
+        assert!(
+            cleared.base.tradition_name.is_none(),
+            "tradition_name should be clearable to None"
+        );
+    }
+
+    #[tokio::test]
+    async fn metavariants_survive_saving_and_listing() {
+        let pool = setup_test_db().await;
+        create_campaign_db(&pool, "c1", "C", "SR4").await.unwrap();
+        let limits = dryad();
+        create_character_db(
+            &pool,
+            "ch1",
+            "c1",
+            &Edition::SR4,
+            "Ivy",
+            &Metatype::Elf,
+            Some(&limits),
+        )
+        .await
+        .unwrap();
+        let base = get_character_db(&pool, "ch1").await.unwrap().base;
+        assert_eq!(base.attributes.agility, 3);
+        save_character_base_db(&pool, &base).await.unwrap();
+        let base = get_character_db(&pool, "ch1").await.unwrap().base;
+        assert_eq!(base.racial_limits, Some(limits));
+        let listed = list_characters_db(&pool, "c1").await.unwrap();
+        assert_eq!(listed[0].metavariant.as_deref(), Some("Dryad"));
+    }
+
+    #[tokio::test]
+    async fn metatypes_without_known_limits_are_refused() {
+        let pool = setup_test_db().await;
+        create_campaign_db(&pool, "c1", "C", "SR4").await.unwrap();
+        let naga = Metatype::from("Naga");
+        let result = create_character_db(&pool, "ch1", "c1", &Edition::SR4, "N", &naga, None).await;
+        assert!(result.unwrap_err().message.contains("Naga"));
+        assert!(list_characters_db(&pool, "c1").await.unwrap().is_empty());
+    }
+}

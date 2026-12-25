@@ -51,7 +51,7 @@ Cargo workspace with four crates:
 
 - **`crates/migrate`** — One-time XML -> SQLite migration binary for ChummerGenSR4/Chummer5a data files.
 
-- **`apps/desktop/src-tauri`** — Tauri 2.x desktop app. IPC commands in `commands.rs` (testable `*_db` functions + thin Tauri wrappers). State management in `state.rs`. React frontend in `apps/desktop/src/`.
+- **`apps/desktop/src-tauri`** — Tauri 2.x desktop app. IPC commands in `commands/` (testable `*_db` functions + thin Tauri wrappers). State management in `state.rs`. React frontend in `apps/desktop/src/`.
 
 Frontend: React 19 + TypeScript + Vite + Tailwind CSS + Zustand. Character store in `src/store/characterStore.ts`.
 
