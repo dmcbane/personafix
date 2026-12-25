@@ -3,9 +3,13 @@ use tauri::State;
 
 use personafix_core::model::{
     attributes::{Metatype, RacialLimits},
+    build::BuildSettings,
     edition::Edition,
 };
-use personafix_data::metatypes::{self, MetatypeOption};
+use personafix_data::{
+    build::{self, BuildPreset},
+    metatypes::{self, MetatypeOption},
+};
 
 use super::{parse_edition, rules_for_edition};
 use crate::error::AppError;
@@ -55,6 +59,34 @@ pub async fn list_metatypes(
     let edition = parse_edition(&edition)?;
     let pool = state.game_data_pool.read().await.clone();
     list_metatypes_db(pool.as_ref(), edition).await
+}
+
+/// Ways to build a new character: the presets in the loaded game data, or the edition's standard
+/// method when none is loaded.
+pub async fn list_build_presets_db(
+    game_data: Option<&SqlitePool>,
+    edition: Edition,
+) -> Result<Vec<BuildPreset>, AppError> {
+    let Some(pool) = game_data else {
+        return Ok(vec![BuildPreset {
+            settings: BuildSettings::standard(edition),
+            ignored: vec![],
+        }]);
+    };
+    build::presets(pool, edition).await.map_err(|e| AppError {
+        kind: "game_data".to_string(),
+        message: format!("Can't read build methods; rebuild the game data file: {e}"),
+    })
+}
+
+#[tauri::command]
+pub async fn list_build_presets(
+    edition: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<BuildPreset>, AppError> {
+    let edition = parse_edition(&edition)?;
+    let pool = state.game_data_pool.read().await.clone();
+    list_build_presets_db(pool.as_ref(), edition).await
 }
 
 #[cfg(test)]

@@ -252,6 +252,7 @@ mod tests {
             edition: Edition::SR4,
             metatype: Metatype::Human,
             racial_limits: None,
+            build: None,
             attributes: Attributes {
                 body: 4,
                 agility: 5,

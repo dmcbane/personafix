@@ -1,9 +1,11 @@
+use serde::Serialize;
 use sqlx::{FromRow, SqlitePool};
 use tauri::State;
 
 use personafix_core::ledger::projection;
 use personafix_core::model::{
     attributes::{Attributes, Metatype, RacialLimits},
+    build::Budget,
     character::{CharacterBase, CharacterDraft, CharacterSummary, ComputedCharacter},
     edition::Edition,
     validation::ValidationError,
@@ -126,6 +128,7 @@ pub async fn get_character_db(pool: &SqlitePool, id: &str) -> Result<ComputedCha
     #[derive(FromRow)]
     struct CharacterBaseRow {
         racial_limits_json: Option<String>,
+        build_json: Option<String>,
         attributes_json: String,
         skills_json: String,
         skill_groups_json: String,
@@ -147,7 +150,7 @@ pub async fn get_character_db(pool: &SqlitePool, id: &str) -> Result<ComputedCha
     }
 
     let row: CharacterBaseRow = sqlx::query_as(
-        "SELECT racial_limits_json, attributes_json, skills_json, skill_groups_json, knowledge_skills_json, \
+        "SELECT racial_limits_json, build_json, attributes_json, skills_json, skill_groups_json, knowledge_skills_json, \
              qualities_json, augmentations_json, spells_json, adept_powers_json, \
              complex_forms_json, contacts_json, weapons_json, armor_json, gear_json, \
              vehicles_json, priority_selection_json, magic_tradition, tradition_name, notes \
@@ -164,6 +167,11 @@ pub async fn get_character_db(pool: &SqlitePool, id: &str) -> Result<ComputedCha
         edition,
         metatype,
         racial_limits: read_limits(row.racial_limits_json)?,
+        build: row
+            .build_json
+            .as_deref()
+            .map(serde_json::from_str)
+            .transpose()?,
         attributes: serde_json::from_str(&row.attributes_json)?,
         skills: serde_json::from_str(&row.skills_json)?,
         skill_groups: serde_json::from_str(&row.skill_groups_json)?,
@@ -199,10 +207,20 @@ pub async fn get_character_db(pool: &SqlitePool, id: &str) -> Result<ComputedCha
     Ok(computed)
 }
 
-/// Validate a character draft using the appropriate edition's rules.
-pub fn validate_draft_with_rules(draft: &CharacterDraft) -> Result<Vec<ValidationError>, AppError> {
+/// What the builder shows about a draft.
+#[derive(Debug, Clone, Serialize)]
+pub struct DraftReview {
+    pub errors: Vec<ValidationError>,
+    pub budget: Vec<Budget>,
+}
+
+/// Check a character draft with its edition's rules, and total up what it has spent.
+pub fn review_draft_with_rules(draft: &CharacterDraft) -> Result<DraftReview, AppError> {
     let rules = rules_for_edition(&draft.edition)?;
-    Ok(rules.validate_creation(draft))
+    Ok(DraftReview {
+        errors: rules.validate_creation(draft),
+        budget: rules.budget(draft),
+    })
 }
 
 /// Save a finalized character base to the database (overwriting any existing base).
@@ -216,6 +234,7 @@ pub async fn save_character_base_db(
         .as_ref()
         .map(serde_json::to_string)
         .transpose()?;
+    let build_json = base.build.as_ref().map(serde_json::to_string).transpose()?;
     let attributes_json = serde_json::to_string(&base.attributes)?;
     let skills_json = serde_json::to_string(&base.skills)?;
     let skill_groups_json = serde_json::to_string(&base.skill_groups)?;
@@ -243,7 +262,7 @@ pub async fn save_character_base_db(
 
     sqlx::query(
         "UPDATE character_base SET \
-         metatype = ?, racial_limits_json = ?, attributes_json = ?, skills_json = ?, skill_groups_json = ?, \
+         metatype = ?, racial_limits_json = ?, build_json = ?, attributes_json = ?, skills_json = ?, skill_groups_json = ?, \
          knowledge_skills_json = ?, \
          qualities_json = ?, augmentations_json = ?, spells_json = ?, adept_powers_json = ?, \
          complex_forms_json = ?, contacts_json = ?, weapons_json = ?, armor_json = ?, \
@@ -253,6 +272,7 @@ pub async fn save_character_base_db(
     )
     .bind(&metatype_str)
     .bind(&limits_json)
+    .bind(&build_json)
     .bind(&attributes_json)
     .bind(&skills_json)
     .bind(&skill_groups_json)
@@ -371,8 +391,8 @@ pub async fn get_character(
 }
 
 #[tauri::command]
-pub fn validate_draft(draft: CharacterDraft) -> Result<Vec<ValidationError>, AppError> {
-    validate_draft_with_rules(&draft)
+pub fn review_draft(draft: CharacterDraft) -> Result<DraftReview, AppError> {
+    review_draft_with_rules(&draft)
 }
 
 #[tauri::command]
@@ -506,6 +526,7 @@ mod tests {
             edition: Edition::SR4,
             metatype: Metatype::Human,
             racial_limits: None,
+            build: None,
             attributes: Attributes {
                 body: 3,
                 agility: 3,
@@ -539,7 +560,7 @@ mod tests {
             creation_points_spent: 0,
             nuyen_spent: 0,
         };
-        let errors = validate_draft_with_rules(&draft).unwrap();
+        let errors = review_draft_with_rules(&draft).unwrap().errors;
         let real_errors: Vec<_> = errors
             .iter()
             .filter(|e| e.severity == personafix_core::model::validation::ValidationSeverity::Error)
@@ -557,6 +578,7 @@ mod tests {
             edition: Edition::SR4,
             metatype: Metatype::Human,
             racial_limits: None,
+            build: None,
             attributes: Attributes {
                 body: 8, // Over max of 6
                 agility: 1,
@@ -590,7 +612,7 @@ mod tests {
             creation_points_spent: 0,
             nuyen_spent: 0,
         };
-        let errors = validate_draft_with_rules(&draft).unwrap();
+        let errors = review_draft_with_rules(&draft).unwrap().errors;
         assert!(errors.iter().any(|e| e.field == "attributes.body"));
     }
 
@@ -621,6 +643,7 @@ mod tests {
             edition: Edition::SR4,
             metatype: Metatype::Human,
             racial_limits: None,
+            build: None,
             attributes: Attributes {
                 body: 4,
                 agility: 5,
@@ -699,6 +722,7 @@ mod tests {
             edition: Edition::SR4,
             metatype: Metatype::Human,
             racial_limits: None,
+            build: None,
             attributes: Attributes {
                 body: 5,
                 agility: 5,
@@ -790,6 +814,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_save_sr5_character_with_priority_selection() {
+        use personafix_core::model::build::{BuildMethod, BuildSettings};
         use personafix_core::model::priority::{PriorityLevel, PrioritySelection};
         use personafix_core::model::skills::Skill;
 
@@ -809,6 +834,11 @@ mod tests {
         .await
         .unwrap();
 
+        let build = BuildSettings {
+            method: BuildMethod::SumToTen,
+            sum_to_ten: 14,
+            ..BuildSettings::standard(Edition::SR5)
+        };
         let base = CharacterBase {
             id: "ch1".to_string(),
             campaign_id: "c1".to_string(),
@@ -816,6 +846,7 @@ mod tests {
             edition: Edition::SR5,
             metatype: Metatype::Human,
             racial_limits: None,
+            build: Some(build.clone()),
             attributes: Attributes {
                 body: 4,
                 agility: 5,
@@ -866,6 +897,7 @@ mod tests {
 
         // Read back — priority selection should persist
         let computed = get_character_db(&pool, "ch1").await.unwrap();
+        assert_eq!(computed.base.build, Some(build));
         let priority = computed.base.priority_selection.unwrap();
         assert_eq!(priority.metatype, PriorityLevel::D);
         assert_eq!(priority.attributes, PriorityLevel::A);
@@ -902,6 +934,7 @@ mod tests {
             edition: Edition::SR4,
             metatype: Metatype::Human,
             racial_limits: None,
+            build: None,
             attributes: Attributes {
                 body: 4,
                 agility: 5,
@@ -984,6 +1017,7 @@ mod tests {
             edition: Edition::SR5,
             metatype: Metatype::Human,
             racial_limits: None,
+            build: None,
             attributes: Attributes {
                 body: 3,
                 agility: 3,

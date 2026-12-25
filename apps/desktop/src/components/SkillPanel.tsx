@@ -1,7 +1,6 @@
 import { useState } from "react";
 import {
   useCharacterStore,
-  SR5_SKILL_POINTS,
   KNOWLEDGE_SKILL_CATEGORIES,
   type Skill,
   type KnowledgeSkill,
@@ -33,6 +32,7 @@ const FALLBACK_SKILLS = [
 
 export default function SkillPanel() {
   const draft = useCharacterStore((s) => s.draft);
+  const budget = useCharacterStore((s) => s.budget);
   const addSkill = useCharacterStore((s) => s.addSkill);
   const removeSkill = useCharacterStore((s) => s.removeSkill);
   const updateSkillRating = useCharacterStore((s) => s.updateSkillRating);
@@ -57,11 +57,10 @@ export default function SkillPanel() {
   const bpCost = draft.skills.reduce((total, s) => total + s.rating * 4, 0);
 
   const isSR5 = draft.edition === "SR5";
-  const sr5SkillSpent = draft.skills.reduce((sum, s) => sum + s.rating, 0);
-  const [sr5SkillAlloc, sr5GroupAlloc] =
-    isSR5 && draft.priority_selection
-      ? SR5_SKILL_POINTS[draft.priority_selection.skills]
-      : [0, 0];
+  const line = (key: string) => budget.find((b) => b.key === key);
+  const sr5SkillSpent = line("skills")?.spent ?? 0;
+  const sr5SkillAlloc = line("skills")?.available ?? 0;
+  const sr5GroupAlloc = line("skill_groups")?.available ?? 0;
 
   // Use game data if loaded, otherwise fallback
   const skillSource = gameDataLoaded

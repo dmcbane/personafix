@@ -15,6 +15,19 @@ pub struct Chum5Character {
     /// The metatype's karma cost.
     #[serde(default)]
     pub metatypebp: String,
+    #[serde(default)]
+    pub buildmethod: String,
+    #[serde(default)]
+    pub sumtoten: String,
+    #[serde(default)]
+    pub buildkarma: String,
+    /// Name of the priority table in files that don't have `prioritytable`.
+    #[serde(default)]
+    pub gameplayoption: String,
+    #[serde(default)]
+    pub prioritytable: String,
+    #[serde(default)]
+    pub contactmultiplier: String,
     #[serde(rename = "prioritymetatype", default)]
     pub priority_metatype: String,
     #[serde(rename = "priorityattributes", default)]

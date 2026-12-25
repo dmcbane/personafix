@@ -8,6 +8,8 @@ pub enum ImportError {
     Xml(#[from] quick_xml::DeError),
     #[error("Database error: {0}")]
     Db(#[from] sqlx::Error),
+    #[error("Game data: {0}")]
+    GameData(#[from] personafix_data::DataError),
     #[error("Invalid character data: {0}")]
     Invalid(String),
 }

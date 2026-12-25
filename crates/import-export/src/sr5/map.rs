@@ -5,6 +5,7 @@ use sqlx::SqlitePool;
 use personafix_core::model::{
     attributes::{Attributes, Metatype, RacialLimits},
     augmentations::{Augmentation, AugmentationGrade, AugmentationType},
+    build::{BuildMethod, BuildSettings},
     character::CharacterBase,
     contacts::Contact,
     edition::Edition,
@@ -28,7 +29,17 @@ pub async fn import_sr5(
     let game_qualities = load_qualities(pool, "SR5").await?;
 
     let metatype = parse_metatype(&chum.metatype)?;
-    let racial_limits = map_racial_limits(chum, &metatype)?;
+    let mut racial_limits = map_racial_limits(chum, &metatype)?;
+    if let Some(limits) = &mut racial_limits {
+        // The file has the limits but not what other priorities would have given.
+        let known = personafix_data::metatypes::list(pool, Edition::SR5).await?;
+        let known = known
+            .into_iter()
+            .map(|o| o.limits)
+            .find(|l| l.metatype == limits.metatype && l.metavariant == limits.metavariant);
+        limits.priority = known.map(|l| l.priority).unwrap_or_default();
+    }
+    let build = map_build(chum, pool).await?;
     let attributes = map_attributes(chum);
     let magic_tradition = detect_tradition(chum);
 
@@ -57,6 +68,7 @@ pub async fn import_sr5(
         edition: Edition::SR5,
         metatype,
         racial_limits,
+        build,
         attributes,
         skills,
         skill_groups: vec![],
@@ -189,7 +201,58 @@ fn detect_tradition(chum: &Chum5Character) -> Option<MagicTradition> {
     }
 }
 
-// -- Priority mapping --
+// -- Build method and priorities --
+
+/// None when the file doesn't record a build method.
+async fn map_build(
+    chum: &Chum5Character,
+    pool: &SqlitePool,
+) -> ImportResult<Option<BuildSettings>> {
+    if chum.buildmethod.is_empty() {
+        return Ok(None);
+    }
+    let mut build = BuildSettings::standard(Edition::SR5);
+    build.method = personafix_data::build::method(&chum.buildmethod)?;
+    let number = |field: &str, text: &str, default: i32| match text.trim() {
+        "" => Ok(default),
+        t => t
+            .parse()
+            .map_err(|_| ImportError::Invalid(format!("{field} is '{t}'"))),
+    };
+    build.sum_to_ten = number("sumtoten", &chum.sumtoten, build.sum_to_ten)?;
+    build.points = number("buildkarma", &chum.buildkarma, build.points)?;
+    build.contact_multiplier = number(
+        "contactmultiplier",
+        &chum.contactmultiplier,
+        build.contact_multiplier,
+    )?;
+    // Without a table of its own, the gameplay option names both the table and the limits.
+    let table = if chum.prioritytable.is_empty() {
+        &chum.gameplayoption
+    } else {
+        &chum.prioritytable
+    };
+    if !table.is_empty() && *table != build.name {
+        // A table the game data doesn't have is left empty rather than guessed. Only drafts are
+        // checked against it, and an imported character isn't one.
+        build.resources = personafix_data::build::resources(pool, Edition::SR5, table)
+            .await?
+            .unwrap_or_default();
+        build.name = table.clone();
+    }
+    if matches!(build.method, BuildMethod::Priority | BuildMethod::SumToTen) {
+        // Karma to spend and the limit on qualities are the same number in every preset.
+        build.quality_limit = build.points;
+    }
+    if build.method == BuildMethod::Priority {
+        // House arrays such as BCDEE aren't recorded; the levels in use are the array.
+        if let Some(selection) = map_priority(chum) {
+            build.priority_array = selection.levels().to_vec();
+            build.priority_array.sort();
+        }
+    }
+    Ok(Some(build))
+}
 
 fn map_priority(chum: &Chum5Character) -> Option<PrioritySelection> {
     let parse_level = |s: &str| match s

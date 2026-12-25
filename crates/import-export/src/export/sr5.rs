@@ -3,7 +3,11 @@ use std::collections::HashMap;
 use sqlx::SqlitePool;
 
 use personafix_core::model::{
-    character::CharacterBase, magic::MagicTradition, priority::PriorityLevel,
+    build::{BuildMethod, BuildSettings},
+    character::CharacterBase,
+    edition::Edition,
+    magic::MagicTradition,
+    priority::{PriorityLevel, PrioritySelection},
 };
 
 use personafix_core::rules::{sr5::SR5Rules, traits::CharacterRules};
@@ -27,13 +31,13 @@ async fn load_skill_suids(
     Ok(rows.into_iter().collect())
 }
 
-fn priority_str(level: PriorityLevel) -> &'static str {
-    match level {
-        PriorityLevel::A => "A",
-        PriorityLevel::B => "B",
-        PriorityLevel::C => "C",
-        PriorityLevel::D => "D",
-        PriorityLevel::E => "E",
+fn method_str(method: BuildMethod) -> &'static str {
+    match method {
+        BuildMethod::BuildPoints => "BP",
+        BuildMethod::Priority => "Priority",
+        BuildMethod::SumToTen => "SumtoTen",
+        BuildMethod::Karma => "Karma",
+        BuildMethod::LifeModules => "LifeModule",
     }
 }
 
@@ -61,19 +65,16 @@ fn build_xml(base: &CharacterBase, suid_by_name: &HashMap<String, String>) -> Im
     let attrs = &base.attributes;
     let (magenabled, adept, magician, technomancer) = magic_flags(base.magic_tradition);
 
-    let (pm, pa, ps, psk, pr) = base
-        .priority_selection
-        .as_ref()
-        .map(|p| {
-            (
-                priority_str(p.metatype),
-                priority_str(p.attributes),
-                priority_str(p.magic_or_resonance),
-                priority_str(p.skills),
-                priority_str(p.resources),
-            )
-        })
-        .unwrap_or(("E", "B", "C", "A", "D"));
+    let priority = |pick: fn(&PrioritySelection) -> PriorityLevel| {
+        base.priority_selection
+            .as_ref()
+            .map(|p| format!("{:?},{}", pick(p), pick(p).value()))
+            .unwrap_or_default()
+    };
+    let build = base
+        .build
+        .clone()
+        .unwrap_or_else(|| BuildSettings::standard(Edition::SR5));
 
     // Chummer counts points above the racial minimum, so both are needed to read a value back.
     let attribute_xml: String = [
@@ -105,6 +106,11 @@ fn build_xml(base: &CharacterBase, suid_by_name: &HashMap<String, String>) -> Im
   <metavariant>{}</metavariant>
   <metatypecategory>{}</metatypecategory>
   <metatypebp>{}</metatypebp>
+  <buildmethod>{}</buildmethod>
+  <sumtoten>{}</sumtoten>
+  <buildkarma>{}</buildkarma>
+  <contactmultiplier>{}</contactmultiplier>
+  <gameplayoption>{}</gameplayoption>
   <prioritymetatype>{}</prioritymetatype>
   <priorityattributes>{}</priorityattributes>
   <priorityspecial>{}</priorityspecial>
@@ -128,11 +134,16 @@ fn build_xml(base: &CharacterBase, suid_by_name: &HashMap<String, String>) -> Im
         escape_xml(limits.metavariant.as_deref().unwrap_or_default()),
         escape_xml(&limits.category),
         limits.cost,
-        pm,
-        pa,
-        ps,
-        psk,
-        pr,
+        method_str(build.method),
+        build.sum_to_ten,
+        build.points,
+        build.contact_multiplier,
+        escape_xml(&build.name),
+        priority(|p| p.metatype),
+        priority(|p| p.attributes),
+        priority(|p| p.magic_or_resonance),
+        priority(|p| p.skills),
+        priority(|p| p.resources),
         magenabled,
         adept,
         magician,

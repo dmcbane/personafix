@@ -7,6 +7,7 @@ import {
   type Edition,
   metatypeLabel,
   type MetatypeOption,
+  type BuildPreset,
 } from "./store/characterStore";
 import { useGameDataStore } from "./store/gameDataStore";
 import { useSettingsStore, FONT_SIZE_PX } from "./store/settingsStore";
@@ -57,6 +58,8 @@ function App() {
   const [edition, setEdition] = useState<Edition>("SR4");
   const [metatypes, setMetatypes] = useState<MetatypeOption[]>([]);
   const [metatypeIndex, setMetatypeIndex] = useState(0);
+  const [presets, setPresets] = useState<BuildPreset[]>([]);
+  const [presetIndex, setPresetIndex] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [gameDataPath, setGameDataPath] = useState("game_data.db");
 
@@ -85,6 +88,17 @@ function App() {
       .catch((err) => {
         if (!current) return;
         setMetatypes([]);
+        setError(fmtErr(err));
+      });
+    invoke<BuildPreset[]>("list_build_presets", { edition: activeEdition })
+      .then((options) => {
+        if (!current) return;
+        setPresets(options);
+        setPresetIndex(0);
+      })
+      .catch((err) => {
+        if (!current) return;
+        setPresets([]);
         setError(fmtErr(err));
       });
     return () => {
@@ -255,8 +269,9 @@ function App() {
   const handleStartBuilder = async () => {
     const characterEdition = activeEdition;
     const chosen = metatypes[metatypeIndex];
-    if (!chosen) {
-      setError("Choose a metatype first");
+    const preset = presets[presetIndex];
+    if (!chosen || !preset) {
+      setError("Choose a metatype and a build method first");
       return;
     }
     try {
@@ -265,7 +280,7 @@ function App() {
       // Non-fatal — panels fall back to seed data if db unavailable
     }
     try {
-      await startNewCharacter(characterEdition, chosen.limits, charName);
+      await startNewCharacter(characterEdition, chosen.limits, preset.settings, charName);
       setError(null);
     } catch (err) {
       setError(fmtErr(err));
@@ -481,6 +496,28 @@ function App() {
                     <p className="text-xs text-cyber-text-dim mt-1">
                       Comes with: {metatypes[metatypeIndex].qualities.join(", ")} (add these
                       yourself for now)
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <label className="text-xs text-cyber-text-dim block mb-1 font-mono">
+                    Build method
+                  </label>
+                  <select
+                    value={presetIndex}
+                    onChange={(e) => setPresetIndex(Number(e.target.value))}
+                    className="w-full bg-cyber-card border border-cyber-border rounded px-3 py-2 text-sm"
+                  >
+                    {presets.map((p, i) => (
+                      <option key={i} value={i}>
+                        {p.settings.name}
+                      </option>
+                    ))}
+                  </select>
+                  {(presets[presetIndex]?.ignored.length ?? 0) > 0 && (
+                    <p className="text-xs text-cyber-yellow mt-1">
+                      House rules not applied yet: {presets[presetIndex].ignored.join(", ")}
                     </p>
                   )}
                 </div>

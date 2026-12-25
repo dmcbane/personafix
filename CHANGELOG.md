@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.56.0] - 2026-12-25
+
+### Added
+- SR5 build methods: Sum-to-Ten, and priority presets with their own level arrays, money tables,
+  quality limits and contact points (Street Level, Prime Runner, High Life, …). House rules in a
+  preset that aren't applied yet are named when choosing it.
+- Characters keep the build method they were made with, including through Chummer import and export.
+- The bar at the bottom of the builder shows every budget, worked out by the rules engine.
+- An end-to-end test runs the real interface in headless Chrome against the real commands.
+
+### Fixed
+- Adept powers, complex forms and vehicles are listed for the character's own edition. SR4 showed
+  SR5 powers and complex forms, and both editions' vehicles.
+- Exporting a character without priorities no longer writes made-up ones.
+
 ## [0.55.1] - 2026-12-25
 
 ### Fixed

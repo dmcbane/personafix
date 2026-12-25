@@ -4,11 +4,9 @@ mod state;
 
 use state::AppState;
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
-pub fn run() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_shell::init())
-        .plugin(tauri_plugin_dialog::init())
+/// State and commands, for the app and for the end-to-end test's mock runtime.
+pub fn configure<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
+    builder
         .manage(AppState::new())
         .invoke_handler(tauri::generate_handler![
             commands::campaign::create_campaign,
@@ -19,7 +17,8 @@ pub fn run() {
             commands::ledger::apply_event,
             commands::ledger::get_ledger,
             commands::metatypes::list_metatypes,
-            commands::character::validate_draft,
+            commands::character::review_draft,
+            commands::metatypes::list_build_presets,
             commands::character::save_character_base,
             commands::game_data::load_game_data,
             commands::game_data::get_skills,
@@ -43,6 +42,13 @@ pub fn run() {
             commands::import_export::import_chummer_character,
             commands::import_export::export_chummer_character,
         ])
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    configure(tauri::Builder::default())
+        .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_dialog::init())
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

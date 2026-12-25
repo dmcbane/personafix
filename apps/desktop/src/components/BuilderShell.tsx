@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { metatypeLabel, useCharacterStore } from "../store/characterStore";
 import AttributePanel from "./AttributePanel";
 import SkillPanel from "./SkillPanel";
@@ -35,7 +35,9 @@ export default function BuilderShell({
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
-  console.log("[personafix] BuilderShell render, draft:", draft?.name, "campaignId:", campaignId);
+  useEffect(() => {
+    validate();
+  }, [draft, validate]);
 
   if (!draft) return null;
 

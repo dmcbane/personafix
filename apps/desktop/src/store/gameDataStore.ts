@@ -158,9 +158,9 @@ export const useGameDataStore = create<GameDataState>((set) => ({
           invoke<GameArmor[]>("get_armor", { edition }),
           invoke<GameAugmentation[]>("get_augmentations", { edition }),
           invoke<GameSpell[]>("get_spells", { edition }),
-          invoke<GameAdeptPower[]>("get_adept_powers"),
-          invoke<GameComplexForm[]>("get_complex_forms"),
-          invoke<GameVehicle[]>("get_vehicles"),
+          invoke<GameAdeptPower[]>("get_adept_powers", { edition }),
+          invoke<GameComplexForm[]>("get_complex_forms", { edition }),
+          invoke<GameVehicle[]>("get_vehicles", { edition }),
         ]);
 
       set({

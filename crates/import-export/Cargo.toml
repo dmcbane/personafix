@@ -8,6 +8,7 @@ repository.workspace = true
 
 [dependencies]
 personafix-core = { workspace = true }
+personafix-data = { workspace = true }
 quick-xml = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -16,6 +17,3 @@ tokio = { workspace = true }
 encoding_rs = { workspace = true }
 thiserror = { workspace = true }
 uuid = { version = "1", features = ["v4"] }
-
-[dev-dependencies]
-personafix-data = { workspace = true }

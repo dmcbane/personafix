@@ -63,7 +63,7 @@ Behaviour description for an independent implementation. "Chummer quirk" marks b
 | `skillwire` (7) | value | Skillwire rating. | A soft counts if its raw rating exceeds the natural rating. Activesoft result = min(soft rating, skillwire total); others = full rating. Chummer quirk: the capped result can be *below* natural (natural 3, soft 4, wires 2 gives 2). Gear softs must be equipped. |
 | `skillsoftaccess` (7) | empty | Lets skillsofts apply even without skillwires. | Chummer quirk: without skillwires, an Activesoft rated above natural gives 0. |
 | `adeptlinguistics` (1) | empty | First point of each Language knowledge skill is free. | |
-| `uneducated` (3) | empty | Double BP/karma cost: Technical Active, and Academic/Professional knowledge. | |
+| `uneducated` (3) | empty | Double BP/karma cost: Technical Active, and Academic/Professional knowledge. | Knowledge karma is doubled only in career mode; at creation see [creation-sr4.md](creation-sr4.md) 2.6. |
 | `uncouth` (1) | empty | Double cost for Social Active (skills and their improvement). | |
 | `infirm` (1) | empty | Double cost for Physical Active. | No effect on defaulting was found for these three. |
 

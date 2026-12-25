@@ -1,6 +1,7 @@
 use crate::model::{
     attributes::{Metatype, RacialLimits},
     augmentations::{Augmentation, Essence},
+    build::Budget,
     character::{CharacterBase, CharacterDraft, ComputedCharacter},
     improvements::Improvement,
     validation::ValidationError,
@@ -22,6 +23,9 @@ pub trait CharacterRules: Send + Sync {
 
     /// Calculate current essence given a list of augmentations.
     fn calculate_essence(&self, augmentations: &[Augmentation]) -> Essence;
+
+    /// What the draft has spent, and out of how much.
+    fn budget(&self, draft: &CharacterDraft) -> Vec<Budget>;
 
     /// Validate a character draft during creation. Returns all errors and warnings.
     fn validate_creation(&self, draft: &CharacterDraft) -> Vec<ValidationError>;

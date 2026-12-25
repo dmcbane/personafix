@@ -3,6 +3,7 @@ import {
   PRIORITY_LEVELS,
   PRIORITY_CATEGORIES,
   PRIORITY_TABLE,
+  PRIORITY_VALUE,
   sr5SpecialPoints,
   sr5StartingMagic,
   type PriorityCategory,
@@ -21,7 +22,6 @@ export default function PriorityPanel() {
   const draft = useCharacterStore((s) => s.draft);
   const setPriority = useCharacterStore((s) => s.setPriority);
   const setMagicTradition = useCharacterStore((s) => s.setMagicTradition);
-  const validate = useCharacterStore((s) => s.validate);
   const limits = useCharacterStore((s) => s.racialLimits);
 
   if (!draft || !draft.priority_selection) return null;
@@ -29,26 +29,28 @@ export default function PriorityPanel() {
   const selection = draft.priority_selection;
 
   const describe = (category: PriorityCategory, level: PriorityLevel): string => {
+    if (category === "resources") {
+      return `${(draft.build?.resources[level] ?? 0).toLocaleString()}¥`;
+    }
     if (category !== "metatype") return PRIORITY_TABLE[category][level];
     const points = limits && sr5SpecialPoints(limits, level);
     return points == null ? "Not available" : `${points} special`;
   };
 
-  const usedLevels = new Map<PriorityLevel, PriorityCategory>();
-  for (const cat of PRIORITY_CATEGORIES) {
-    const level = selection[cat.key];
-    usedLevels.set(level, cat.key);
-  }
+  const build = draft.build;
+  const sumToTen = build?.method === "SumToTen";
+  const total = PRIORITY_CATEGORIES.reduce((t, c) => t + PRIORITY_VALUE[selection[c.key]], 0);
+  const allowed = (level: PriorityLevel) =>
+    sumToTen ? 5 : (build?.priority_array ?? PRIORITY_LEVELS).filter((l) => l === level).length;
 
   const handleChange = (category: PriorityCategory, level: PriorityLevel) => {
-    const currentLevel = selection[category];
-    const otherCategory = usedLevels.get(level);
-
-    if (otherCategory && otherCategory !== category) {
-      setPriority(otherCategory, currentLevel);
+    if (selection[category] === level) return;
+    // With an array, taking a level that is used up trades places with a category that has it.
+    const holders = PRIORITY_CATEGORIES.filter((c) => selection[c.key] === level);
+    if (holders.length > 0 && holders.length >= allowed(level)) {
+      setPriority(holders[0].key, selection[category]);
     }
     setPriority(category, level);
-    validate();
   };
 
   return (
@@ -57,8 +59,20 @@ export default function PriorityPanel() {
         // Priority Selection
       </h2>
       <p className="text-sm text-cyber-text-dim mb-4 font-mono">
-        Assign each priority level (A-E) to exactly one category. Selecting a
-        level already in use will swap the two categories.
+        {sumToTen ? (
+          <>
+            Choose any levels that add up to {build?.sum_to_ten} (A = 4, B = 3, C = 2, D = 1, E = 0).
+            Total:{" "}
+            <span className={total === build?.sum_to_ten ? "text-cyber-green" : "text-cyber-red"}>
+              {total}
+            </span>
+          </>
+        ) : (
+          <>
+            Assign the levels {(build?.priority_array ?? PRIORITY_LEVELS).join(", ")}, one per
+            category. Selecting a level already in use will swap the two categories.
+          </>
+        )}
       </p>
 
       <div className="overflow-x-auto">
@@ -92,10 +106,11 @@ export default function PriorityPanel() {
                     <td key={level} className="py-2 px-1 text-center">
                       <button
                         onClick={() => handleChange(cat.key, level)}
+                        disabled={allowed(level) === 0}
                         className={`w-full px-2 py-1.5 rounded text-xs font-mono transition-all ${
                           isSelected
                             ? "bg-cyber-green-dim border border-cyber-green text-cyber-green shadow-glow font-semibold"
-                            : "bg-cyber-card border border-cyber-border text-cyber-text-dim hover:border-cyber-border-bright"
+                            : "bg-cyber-card border border-cyber-border text-cyber-text-dim hover:border-cyber-border-bright disabled:opacity-30"
                         }`}
                         title={description}
                       >
@@ -151,7 +166,7 @@ export default function PriorityPanel() {
                 <button
                   key={t.value}
                   disabled={starting === 0}
-                  onClick={() => { setMagicTradition(t.value); validate(); }}
+                  onClick={() => { setMagicTradition(t.value); }}
                   className={`text-left px-3 py-2 rounded border text-sm font-mono transition-all ${
                     isSelected
                       ? "bg-cyber-green-dim border-cyber-green text-cyber-green shadow-glow"

@@ -1,0 +1,95 @@
+// End-to-end checks of the builder. Started by src-tauri/tests/e2e.rs, which serves the app.
+// Screenshots go to $E2E_SHOTS if set.
+import { join } from "node:path";
+import { launch } from "./browser.mjs";
+
+const [url, gameData, temp] = process.argv.slice(2);
+const { page, close } = await launch(join(temp, "chrome"));
+
+// Tauri's own API, answered by the test's HTTP server instead of a window.
+await page.send("Page.addScriptToEvaluateOnNewDocument", {
+  source: `window.__TAURI_INTERNALS__ = {
+    invoke: async (cmd, args = {}) => {
+      if (cmd === "load_game_data") args = { ...args, path: ${JSON.stringify(gameData)} };
+      const reply = await fetch("/invoke", { method: "POST", body: JSON.stringify({ cmd, args }) });
+      const value = await reply.json();
+      if (!reply.ok) throw value;
+      return value;
+    },
+  };`,
+});
+
+const shot = async (name) => {
+  if (process.env.E2E_SHOTS) await page.screenshot(join(process.env.E2E_SHOTS, `${name}.png`));
+};
+
+async function newCampaign(edition) {
+  await page.send("Page.navigate", { url });
+  await page.click(edition);
+  await page.fill("Campaign name", `${edition} campaign`);
+  await page.click("Create");
+  await page.text("New Character");
+  await page.text("Loaded game data");
+}
+
+const steps = {
+  async "SR4 character is built, saved and reopened"() {
+    await newCampaign("SR4");
+    await page.text("89 powers, 0 complex forms, 482 vehicles for SR4");
+    await page.select("Ork");
+    await page.click("Start Building");
+    await page.text("BP: 20/400");
+    await page.click("+", 0);
+    await page.text("BP: 30/400");
+    await shot("sr4-builder");
+    await page.click("Save Character");
+    await page.text("Street Samurai");
+    await page.text("SR4 Ork");
+    await shot("sr4-sheet");
+  },
+
+  async "SR5 priorities trade places"() {
+    await newCampaign("SR5");
+    await page.select("Elf");
+    await page.click("Start Building");
+    await page.text("Attr: 0/20");
+    await page.text("Special: 0/8");
+    await page.click("24"); // attributes A; metatype takes B
+    await page.text("Attr: 0/24");
+    await page.text("Special: 0/6");
+    await shot("sr5-priority");
+  },
+
+  async "SR5 Sum-to-Ten allows repeated levels and checks the total"() {
+    await newCampaign("SR5");
+    await page.select("Sum-to-Ten");
+    await page.click("Start Building");
+    await page.text("Total: 10");
+    await page.click("24"); // attributes A as well
+    await page.text("Total: 11");
+    await page.text("Priorities add up to 11, not 10");
+    await page.click("5 special"); // metatype C
+    await page.text("Priorities add up to 9, not 10");
+    await page.click("50,000¥");
+    await page.text("Total: 10");
+    await page.text("¥: 0/50,000");
+    await shot("sr5-sum-to-ten");
+    await page.click("Save Character");
+    await page.text("SR5 Human");
+  },
+};
+
+let failed = 0;
+for (const [name, step] of Object.entries(steps)) {
+  try {
+    await step();
+    if (page.errors.length) throw new Error(`Console errors:\n${page.errors.join("\n")}`);
+    console.log(`ok   ${name}`);
+  } catch (error) {
+    failed++;
+    console.log(`FAIL ${name}\n${error.message}`);
+  }
+  page.errors.length = 0;
+}
+await close();
+process.exit(failed ? 1 : 0);

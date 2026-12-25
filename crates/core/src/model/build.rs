@@ -1,0 +1,117 @@
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
+use super::{edition::Edition, priority::PriorityLevel};
+
+/// How a new character is paid for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub enum BuildMethod {
+    BuildPoints,
+    /// One level of the priority array per category.
+    Priority,
+    /// Any levels whose values (A = 4 … E = 0) add up to a target.
+    SumToTen,
+    Karma,
+    LifeModules,
+}
+
+/// The creation rules a character was made under. Stored with the character, so it stays valid
+/// without the game data they came from.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct BuildSettings {
+    pub name: String,
+    pub method: BuildMethod,
+    /// Build points in SR4; karma in SR5.
+    pub points: i32,
+    /// What the levels must add up to with [`BuildMethod::SumToTen`].
+    pub sum_to_ten: i32,
+    /// The levels to hand out with [`BuildMethod::Priority`].
+    pub priority_array: Vec<PriorityLevel>,
+    /// Most points of positive, and of negative, qualities.
+    pub quality_limit: i32,
+    /// Free contact points per point of Charisma.
+    pub contact_multiplier: i32,
+    /// Nuyen from each resources priority.
+    pub resources: BTreeMap<PriorityLevel, i64>,
+}
+
+impl BuildSettings {
+    /// The rulebook's standard method, for characters that don't record one.
+    pub fn standard(edition: Edition) -> Self {
+        use PriorityLevel::{A, B, C, D, E};
+        let priority = BuildSettings {
+            name: "Standard".to_string(),
+            method: BuildMethod::Priority,
+            points: 25,
+            sum_to_ten: 10,
+            priority_array: vec![A, B, C, D, E],
+            quality_limit: 25,
+            contact_multiplier: 3,
+            resources: [
+                (A, 450_000),
+                (B, 275_000),
+                (C, 140_000),
+                (D, 50_000),
+                (E, 6_000),
+            ]
+            .into(),
+        };
+        match edition {
+            Edition::SR4 => BuildSettings {
+                method: BuildMethod::BuildPoints,
+                points: 400,
+                quality_limit: 35,
+                priority_array: vec![],
+                contact_multiplier: 0,
+                resources: BTreeMap::new(),
+                ..priority
+            },
+            Edition::SR5 | Edition::SR6 => priority,
+        }
+    }
+}
+
+/// One line of a new character's accounts.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Budget {
+    /// Stable identifier, e.g. "attributes".
+    pub key: String,
+    pub label: String,
+    pub spent: i64,
+    /// None: part of another line, shown for information.
+    pub available: Option<i64>,
+    /// Going over is allowed (the excess is paid some other way).
+    pub soft: bool,
+}
+
+impl Budget {
+    pub fn new(key: &str, label: &str, spent: impl Into<i64>, available: impl Into<i64>) -> Self {
+        Budget {
+            key: key.to_string(),
+            label: label.to_string(),
+            spent: spent.into(),
+            available: Some(available.into()),
+            soft: false,
+        }
+    }
+
+    pub fn part(key: &str, label: &str, spent: impl Into<i64>) -> Self {
+        Budget {
+            available: None,
+            ..Budget::new(key, label, spent, 0)
+        }
+    }
+
+    pub fn soft(self) -> Self {
+        Budget { soft: true, ..self }
+    }
+
+    pub fn is_over(&self) -> bool {
+        self.available.is_some_and(|a| self.spent > a)
+    }
+}

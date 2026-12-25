@@ -58,7 +58,7 @@ export const PRIORITY_CATEGORIES: {
 
 // Priority table data for display
 export const PRIORITY_TABLE: Record<
-  Exclude<PriorityCategory, "metatype">,
+  Exclude<PriorityCategory, "metatype" | "resources">,
   Record<PriorityLevel, string>
 > = {
   attributes: { A: "24", B: "20", C: "16", D: "14", E: "12" },
@@ -76,26 +76,6 @@ export const PRIORITY_TABLE: Record<
     D: "22/0",
     E: "18/0",
   },
-  resources: {
-    A: "450,000¥",
-    B: "275,000¥",
-    C: "140,000¥",
-    D: "50,000¥",
-    E: "6,000¥",
-  },
-};
-
-// SR5 priority numeric helpers (mirror Rust sr5_priority.rs constants)
-export const SR5_ATTR_POINTS: Record<PriorityLevel, number> = {
-  A: 24, B: 20, C: 16, D: 14, E: 12,
-};
-
-export const SR5_SKILL_POINTS: Record<PriorityLevel, [number, number]> = {
-  A: [46, 10], B: [36, 5], C: [28, 2], D: [22, 0], E: [18, 0],
-};
-
-export const SR5_RESOURCE_NUYEN: Record<PriorityLevel, number> = {
-  A: 450_000, B: 275_000, C: 140_000, D: 50_000, E: 6_000,
 };
 
 // Starting Magic or Resonance (mirrors sr5_priority::starting_magic). Missing: not available.
@@ -119,3 +99,6 @@ export function sr5StartingMagic(
 export function sr5SpecialPoints(limits: RacialLimits, level: PriorityLevel): number | null {
   return limits.priority.find((g) => g.level === level)?.special_points ?? null;
 }
+
+/** What each level is worth with Sum-to-Ten. */
+export const PRIORITY_VALUE: Record<PriorityLevel, number> = { A: 4, B: 3, C: 2, D: 1, E: 0 };

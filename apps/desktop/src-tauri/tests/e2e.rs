@@ -1,0 +1,136 @@
+//! Drives the real frontend in headless Chrome against the real command handlers. Only the window
+//! is replaced: Tauri's mock runtime answers the page's `invoke` calls over HTTP.
+//! The steps are in `apps/desktop/e2e/run.mjs`.
+
+use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use tauri::ipc::{CallbackFn, InvokeBody};
+use tauri::test::{INVOKE_KEY, get_ipc_response, mock_builder, mock_context, noop_assets};
+use tauri::webview::InvokeRequest;
+
+type Window = tauri::WebviewWindow<tauri::test::MockRuntime>;
+
+fn call(window: &Window, body: &str) -> (u16, String) {
+    let request: serde_json::Value = serde_json::from_str(body).unwrap();
+    let response = get_ipc_response(
+        window,
+        InvokeRequest {
+            cmd: request["cmd"].as_str().unwrap().to_string(),
+            callback: CallbackFn(0),
+            error: CallbackFn(1),
+            url: "tauri://localhost".parse().unwrap(),
+            body: InvokeBody::Json(request["args"].clone()),
+            headers: Default::default(),
+            invoke_key: INVOKE_KEY.to_string(),
+        },
+    );
+    match response {
+        Ok(body) => (
+            200,
+            body.deserialize::<serde_json::Value>().unwrap().to_string(),
+        ),
+        Err(error) => (500, error.to_string()),
+    }
+}
+
+/// `POST /invoke` runs a command; anything else is a file of the built frontend.
+fn answer(mut stream: TcpStream, window: &Window, dist: &Path) {
+    let mut reader = BufReader::new(stream.try_clone().unwrap());
+    let mut line = String::new();
+    if reader.read_line(&mut line).unwrap() == 0 {
+        return;
+    }
+    let path = line.split_whitespace().nth(1).unwrap().to_string();
+    let mut length = 0;
+    loop {
+        let mut header = String::new();
+        reader.read_line(&mut header).unwrap();
+        if let Some(value) = header.to_lowercase().strip_prefix("content-length:") {
+            length = value.trim().parse().unwrap();
+        }
+        if header.trim().is_empty() {
+            break;
+        }
+    }
+    let (status, kind, body) = if path == "/invoke" {
+        let mut body = vec![0; length];
+        reader.read_exact(&mut body).unwrap();
+        let (status, reply) = call(window, std::str::from_utf8(&body).unwrap());
+        (status, "application/json", reply.into_bytes())
+    } else {
+        let file = if path == "/" {
+            "index.html"
+        } else {
+            &path[1..]
+        };
+        let kind = match Path::new(file).extension().and_then(|e| e.to_str()) {
+            Some("html") => "text/html",
+            Some("js") => "text/javascript",
+            Some("css") => "text/css",
+            _ => "application/octet-stream",
+        };
+        match std::fs::read(dist.join(file)) {
+            Ok(body) => (200, kind, body),
+            Err(_) => (404, "text/plain", vec![]),
+        }
+    };
+    let sent = write!(
+        stream,
+        "HTTP/1.1 {status} -\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        body.len()
+    )
+    .and_then(|()| stream.write_all(&body));
+    // The browser drops connections it no longer needs, e.g. when a page closes.
+    if let Err(e) = sent
+        && !matches!(e.kind(), ErrorKind::BrokenPipe | ErrorKind::ConnectionReset)
+    {
+        panic!("{path}: {e}");
+    }
+}
+
+#[test]
+#[ignore = "needs Chrome, Node and game_data.db"]
+fn the_app_works_in_a_browser() {
+    let desktop = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+    let temp = tempfile::tempdir().unwrap();
+    // SAFETY: the only test in this process, and nothing else is running yet.
+    // Keeps test campaigns out of the real data directory.
+    unsafe { std::env::set_var("XDG_DATA_HOME", temp.path().join("data")) };
+
+    let dist = temp.path().join("dist");
+    let built = Command::new("npx")
+        .args(["vite", "build", "--logLevel", "error", "--outDir"])
+        .arg(&dist)
+        .current_dir(&desktop)
+        .status()
+        .unwrap();
+    assert!(built.success());
+
+    let app = personafix_desktop::configure(mock_builder())
+        .build(mock_context(noop_assets()))
+        .unwrap();
+    let window = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+        .build()
+        .unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let (window, dist) = (window.clone(), dist.clone());
+            std::thread::spawn(move || answer(stream.unwrap(), &window, &dist));
+        }
+    });
+
+    let result = Command::new("node")
+        .arg("e2e/run.mjs")
+        .arg(format!("http://127.0.0.1:{port}/"))
+        .arg(desktop.join("../../game_data.db").canonicalize().unwrap())
+        .arg(temp.path())
+        .current_dir(&desktop)
+        .status()
+        .unwrap();
+    assert!(result.success(), "see the messages from run.mjs above");
+}

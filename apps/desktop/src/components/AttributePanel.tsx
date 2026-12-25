@@ -1,9 +1,7 @@
 import {
   useCharacterStore,
   ATTRIBUTE_NAMES,
-  SR5_ATTR_POINTS,
   sr5StartingMagic,
-  sr5SpecialPoints,
   type AttributeName,
 } from "../store/characterStore";
 
@@ -21,6 +19,7 @@ const ATTR_LABELS: Record<AttributeName, string> = {
 
 export default function AttributePanel() {
   const draft = useCharacterStore((s) => s.draft);
+  const budget = useCharacterStore((s) => s.budget);
   const limits = useCharacterStore((s) => s.racialLimits);
   const setAttribute = useCharacterStore((s) => s.setAttribute);
   const setMagic = useCharacterStore((s) => s.setMagic);
@@ -41,28 +40,17 @@ export default function AttributePanel() {
   }, 0);
 
   const isSR5 = draft.edition === "SR5";
-  const sr5AttrSpent = isSR5
-    ? ATTRIBUTE_NAMES.filter((a) => a !== "edge").reduce((sum, attr) => {
-        return sum + (draft.attributes[attr] - limits[attr][0]);
-      }, 0)
-    : 0;
-  const sr5AttrAlloc = isSR5 && draft.priority_selection
-    ? SR5_ATTR_POINTS[draft.priority_selection.attributes]
-    : 0;
+  const line = (key: string) => budget.find((b) => b.key === key);
+  const sr5AttrSpent = line("attributes")?.spent ?? 0;
+  const sr5AttrAlloc = line("attributes")?.available ?? 0;
   const magicStarting = isSR5 && draft.priority_selection
     ? sr5StartingMagic(draft.priority_selection.magic_or_resonance, draft.magic_tradition)
     : 0;
   // Hard cap for magic/resonance is 6 for all SR5 metatypes.
   // Raising above starting costs special attribute points (tracked in SummaryBar).
   const magicPriorityMax = magicStarting > 0 ? 6 : 0;
-  const sr5SpecialPool = isSR5 && draft.priority_selection
-    ? (sr5SpecialPoints(limits, draft.priority_selection.metatype) ?? 0)
-    : 0;
-  const sr5EdgeSpecial = isSR5 ? Math.max(0, draft.attributes.edge - limits.edge[0]) : 0;
-  const sr5MagicSpecial = isSR5 && draft.attributes.magic != null
-    ? Math.max(0, draft.attributes.magic - magicStarting)
-    : 0;
-  const sr5SpecialSpent = sr5MagicSpecial + sr5EdgeSpecial;
+  const sr5SpecialPool = line("special")?.available ?? 0;
+  const sr5SpecialSpent = line("special")?.spent ?? 0;
 
   return (
     <div>
@@ -168,9 +156,9 @@ export default function AttributePanel() {
             <span className="text-cyber-text-dim text-xs ml-1 font-mono">
               {magicStarting}-{magicPriorityMax}
             </span>
-            {sr5MagicSpecial > 0 && (
+            {draft.attributes.magic! > magicStarting && (
               <span className={`text-xs font-mono ml-2 ${sr5SpecialSpent > sr5SpecialPool ? "text-cyber-red" : "text-cyber-yellow"}`}>
-                +{sr5MagicSpecial} SAP
+                +{draft.attributes.magic! - magicStarting} SAP
               </span>
             )}
           </div>

@@ -1,5 +1,6 @@
 pub mod attributes;
 pub mod augmentations;
+pub mod build;
 pub mod character;
 pub mod contacts;
 pub mod edition;

@@ -1,6 +1,7 @@
 use crate::model::{
-    attributes::{Attributes, Metatype, RacialLimits},
+    attributes::{Attributes, Metatype, PriorityGrant, RacialLimits},
     augmentations::{Augmentation, AugmentationGrade, Essence},
+    build::{Budget, BuildSettings},
     character::{CharacterBase, CharacterDraft, ComputedCharacter},
     edition::Edition,
     improvements::Improvement,
@@ -10,10 +11,7 @@ use crate::model::{
 
 use crate::engine::{resolver, stacker};
 
-use super::{
-    sr5_priority::{self, MAX_NEGATIVE_QUALITY_KARMA, MAX_POSITIVE_QUALITY_KARMA},
-    traits::CharacterRules,
-};
+use super::{sr5_priority, traits::CharacterRules};
 
 /// SR5 rules implementation using the Priority system.
 pub struct SR5Rules;
@@ -28,6 +26,44 @@ impl SR5Rules {
             AugmentationGrade::Delta => 50,
             AugmentationGrade::Used => 125,
         }
+    }
+}
+
+fn build_of(draft: &CharacterDraft) -> BuildSettings {
+    draft
+        .build
+        .clone()
+        .unwrap_or_else(|| BuildSettings::standard(Edition::SR5))
+}
+
+fn resources_of(build: &BuildSettings, level: PriorityLevel) -> i64 {
+    build.resources.get(&level).copied().unwrap_or(0)
+}
+
+/// None: the metatype isn't available at this priority.
+fn metatype_grant(limits: &RacialLimits, level: PriorityLevel) -> Option<PriorityGrant> {
+    let grants = if limits.priority.is_empty() && limits.metavariant.is_none() {
+        sr5_priority::core_metatype_grants(&limits.metatype)
+    } else {
+        limits.priority.clone()
+    };
+    grants.into_iter().find(|g| g.level == level)
+}
+
+/// Edge above the metatype's minimum, plus Magic or Resonance above the free starting value.
+fn special_points_spent(
+    draft: &CharacterDraft,
+    limits: &RacialLimits,
+    level: PriorityLevel,
+) -> i32 {
+    let edge = i32::from(draft.attributes.edge) - i32::from(limits.edge.0);
+    let starting = draft
+        .magic_tradition
+        .and_then(|t| sr5_priority::starting_magic(level, t));
+    let rating = draft.attributes.magic.or(draft.attributes.resonance);
+    match (starting, rating) {
+        (Some(starting), Some(rating)) => edge + i32::from(rating.saturating_sub(starting)),
+        _ => edge,
     }
 }
 
@@ -57,6 +93,74 @@ impl CharacterRules for SR5Rules {
         Essence(remaining)
     }
 
+    fn budget(&self, draft: &CharacterDraft) -> Vec<Budget> {
+        let limits = draft
+            .racial_limits
+            .clone()
+            .or_else(|| self.racial_limits(&draft.metatype));
+        let (Some(limits), Some(priority)) = (limits, &draft.priority_selection) else {
+            return vec![];
+        };
+        let build = build_of(draft);
+        let (skills, groups) = sr5_priority::skill_points(priority.skills);
+        let contacts: i32 = draft
+            .contacts
+            .iter()
+            .map(|c| i32::from(c.connection) + i32::from(c.loyalty))
+            .sum();
+        vec![
+            Budget::new(
+                "attributes",
+                "Attr",
+                sr5_priority::attribute_points_spent(draft, &limits),
+                sr5_priority::attribute_points(priority.attributes),
+            ),
+            Budget::new(
+                "special",
+                "Special",
+                special_points_spent(draft, &limits, priority.magic_or_resonance),
+                metatype_grant(&limits, priority.metatype).map_or(0, |g| g.special_points),
+            ),
+            Budget::new(
+                "skills",
+                "Skills",
+                sr5_priority::skill_points_spent(draft),
+                skills,
+            ),
+            Budget::new(
+                "skill_groups",
+                "Groups",
+                sr5_priority::skill_group_points_spent(draft),
+                groups,
+            ),
+            Budget::new(
+                "qualities.positive",
+                "Qual +",
+                sr5_priority::positive_quality_karma(draft),
+                build.quality_limit,
+            ),
+            Budget::new(
+                "qualities.negative",
+                "Qual −",
+                sr5_priority::negative_quality_karma(draft),
+                build.quality_limit,
+            ),
+            Budget::new(
+                "contacts",
+                "Contacts",
+                contacts,
+                i32::from(draft.attributes.charisma) * build.contact_multiplier,
+            )
+            .soft(),
+            Budget::new(
+                "resources",
+                "¥",
+                draft.nuyen_spent,
+                resources_of(&build, priority.resources),
+            ),
+        ]
+    }
+
     fn validate_creation(&self, draft: &CharacterDraft) -> Vec<ValidationError> {
         let mut errors = Vec::new();
         let Some(limits) = draft
@@ -82,8 +186,8 @@ impl CharacterRules for SR5Rules {
             return errors;
         };
 
-        // Validate priority selection (each level used exactly once)
-        let priority_errors = sr5_priority::validate_priority_selection(priority);
+        let build = build_of(draft);
+        let priority_errors = sr5_priority::validate_priority_selection(priority, &build);
         for msg in priority_errors {
             errors.push(ValidationError {
                 severity: ValidationSeverity::Error,
@@ -149,23 +253,25 @@ impl CharacterRules for SR5Rules {
 
         // Quality karma limits
         let pos_karma = sr5_priority::positive_quality_karma(draft);
-        if pos_karma > MAX_POSITIVE_QUALITY_KARMA {
+        if pos_karma > build.quality_limit {
             errors.push(ValidationError {
                 severity: ValidationSeverity::Error,
                 field: "qualities.positive".to_string(),
                 message: format!(
-                    "Positive quality karma ({pos_karma}) exceeds maximum ({MAX_POSITIVE_QUALITY_KARMA})"
+                    "Positive quality karma ({pos_karma}) exceeds maximum ({})",
+                    build.quality_limit
                 ),
             });
         }
 
         let neg_karma = sr5_priority::negative_quality_karma(draft);
-        if neg_karma > MAX_NEGATIVE_QUALITY_KARMA {
+        if neg_karma > build.quality_limit {
             errors.push(ValidationError {
                 severity: ValidationSeverity::Error,
                 field: "qualities.negative".to_string(),
                 message: format!(
-                    "Negative quality karma ({neg_karma}) exceeds maximum ({MAX_NEGATIVE_QUALITY_KARMA})"
+                    "Negative quality karma ({neg_karma}) exceeds maximum ({})",
+                    build.quality_limit
                 ),
             });
         }
@@ -183,7 +289,6 @@ impl CharacterRules for SR5Rules {
         const MAGIC_RESONANCE_MAX: u8 = 6;
         let level = priority.magic_or_resonance;
         let rating = draft.attributes.magic.or(draft.attributes.resonance);
-        let mut special_spent = i32::from(draft.attributes.edge) - i32::from(limits.edge.0);
         match draft.magic_tradition {
             _ if level == PriorityLevel::E => {}
             None => {
@@ -217,17 +322,13 @@ impl CharacterRules for SR5Rules {
                         "attributes.magic",
                         format!("Magic/resonance rating {v} is below its free starting {starting}"),
                     ),
-                    Some(v) => special_spent += i32::from(v - starting),
+                    Some(_) => {}
                 },
             },
         }
 
-        let grants = if limits.priority.is_empty() && limits.metavariant.is_none() {
-            sr5_priority::core_metatype_grants(&draft.metatype)
-        } else {
-            limits.priority.clone()
-        };
-        let grant = grants.iter().find(|g| g.level == priority.metatype);
+        let special_spent = special_points_spent(draft, &limits, level);
+        let grant = metatype_grant(&limits, priority.metatype);
         match grant {
             None => error(
                 "priority_selection",
@@ -257,8 +358,8 @@ impl CharacterRules for SR5Rules {
             });
         }
 
-        // Contacts: Charisma × 3 free points; excess overflows (Warning, not Error)
-        let contact_free_pool = draft.attributes.charisma as i32 * 3;
+        // Contacts: free points from Charisma; excess overflows (Warning, not Error)
+        let contact_free_pool = draft.attributes.charisma as i32 * build.contact_multiplier;
         let contact_points_spent: i32 = draft
             .contacts
             .iter()
@@ -276,7 +377,7 @@ impl CharacterRules for SR5Rules {
         }
 
         // Resource limit
-        let resource_limit = sr5_priority::resource_nuyen(priority.resources);
+        let resource_limit = resources_of(&build, priority.resources);
         if draft.nuyen_spent > resource_limit {
             errors.push(ValidationError {
                 severity: ValidationSeverity::Error,
@@ -520,7 +621,6 @@ fn validate_attribute_bounds(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::attributes::PriorityGrant;
     use crate::model::{
         augmentations::{AugmentationGrade, AugmentationType},
         contacts::Contact,
@@ -846,6 +946,52 @@ mod tests {
         );
     }
 
+    #[test]
+    fn budget_follows_the_build_settings() {
+        let mut draft = make_legal_human_draft();
+        let line = |draft: &CharacterDraft, key: &str| {
+            let lines = rules().budget(draft);
+            lines.into_iter().find(|b| b.key == key).unwrap()
+        };
+        assert_eq!(line(&draft, "attributes").available, Some(20));
+        assert_eq!(line(&draft, "special").available, Some(3));
+        let mut build = BuildSettings::standard(Edition::SR5);
+        build.quality_limit = 13;
+        build.contact_multiplier = 6;
+        build.resources = PriorityLevel::ALL.map(|l| (l, 7_000)).into();
+        draft.build = Some(build);
+        assert_eq!(line(&draft, "qualities.positive").available, Some(13));
+        assert_eq!(line(&draft, "resources").available, Some(7_000));
+        assert_eq!(
+            line(&draft, "contacts").available,
+            Some(i64::from(draft.attributes.charisma) * 6)
+        );
+        draft.nuyen_spent = 7_001;
+        assert_eq!(priority_fields(&draft), ["resources"]);
+    }
+
+    #[test]
+    fn every_overspent_budget_is_also_an_error() {
+        let mut draft = make_legal_human_draft();
+        assert_eq!(priority_fields(&draft), Vec::<String>::new());
+        assert!(!rules().budget(&draft).iter().any(Budget::is_over));
+        draft.nuyen_spent = 1_000_000;
+        draft.attributes.edge = 7;
+        draft.attributes.body = 6;
+        draft.attributes.strength = 6;
+        draft.attributes.charisma = 6;
+        draft.qualities = vec![
+            make_quality("P", QualityType::Positive, 40),
+            make_quality("N", QualityType::Negative, 40),
+        ];
+        let over = rules()
+            .budget(&draft)
+            .iter()
+            .filter(|b| b.is_over() && !b.soft)
+            .count();
+        assert_eq!(priority_fields(&draft).len(), over);
+    }
+
     fn priority_fields(draft: &CharacterDraft) -> Vec<String> {
         let errors = rules().validate_creation(draft);
         errors
@@ -1003,6 +1149,7 @@ mod tests {
             edition: Edition::SR5,
             metatype: Metatype::Human,
             racial_limits: None,
+            build: None,
             attributes: Attributes {
                 body: 4,      // +3
                 agility: 5,   // +4
@@ -1093,6 +1240,7 @@ mod tests {
             edition: Edition::SR5,
             metatype: draft.metatype.clone(),
             racial_limits: None,
+            build: None,
             attributes: draft.attributes.clone(),
             skills: draft.skills.clone(),
             skill_groups: vec![],
@@ -1135,6 +1283,7 @@ mod tests {
             edition: Edition::SR5,
             metatype: Metatype::Human,
             racial_limits: None,
+            build: None,
             attributes: Attributes {
                 body: 3,      // +2
                 agility: 3,   // +2
@@ -1189,6 +1338,7 @@ mod tests {
             edition: Edition::SR5,
             metatype: Metatype::Human,
             racial_limits: None,
+            build: None,
             attributes: Attributes {
                 body: 4,
                 agility: 4,

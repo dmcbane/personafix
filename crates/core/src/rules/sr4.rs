@@ -1,6 +1,7 @@
 use crate::model::{
     attributes::{Attributes, Metatype, RacialLimits},
     augmentations::{Augmentation, AugmentationGrade, Essence},
+    build::{Budget, BuildSettings},
     character::{CharacterBase, CharacterDraft, ComputedCharacter},
     edition::Edition,
     improvements::Improvement,
@@ -10,9 +11,7 @@ use crate::model::{
 use crate::engine::{resolver, stacker};
 
 use super::{
-    sr4_bp::{
-        self, MAX_NEGATIVE_QUALITY_BP, MAX_POSITIVE_QUALITY_BP, MAX_RESOURCE_BP, STANDARD_BP,
-    },
+    sr4_bp::{self, MAX_NEGATIVE_QUALITY_BP, MAX_POSITIVE_QUALITY_BP, MAX_RESOURCE_BP},
     traits::CharacterRules,
 };
 
@@ -31,6 +30,13 @@ impl SR4Rules {
             AugmentationGrade::Used => 125,
         }
     }
+}
+
+fn build_of(draft: &CharacterDraft) -> BuildSettings {
+    draft
+        .build
+        .clone()
+        .unwrap_or_else(|| BuildSettings::standard(Edition::SR4))
 }
 
 impl CharacterRules for SR4Rules {
@@ -58,6 +64,30 @@ impl CharacterRules for SR4Rules {
         }
 
         Essence(remaining)
+    }
+
+    fn budget(&self, draft: &CharacterDraft) -> Vec<Budget> {
+        let Some(limits) = draft
+            .racial_limits
+            .clone()
+            .or_else(|| self.racial_limits(&draft.metatype))
+        else {
+            return vec![];
+        };
+        let total = sr4_bp::bp_total(draft, &limits);
+        vec![
+            Budget::new("bp_total", "BP", total, build_of(draft).points),
+            Budget::part("metatype", "Metatype", limits.cost),
+            Budget::part(
+                "attributes",
+                "Attr",
+                sr4_bp::bp_cost_attributes(draft, &limits),
+            ),
+            Budget::part("skills", "Skills", sr4_bp::bp_cost_skills(draft)),
+            Budget::part("qualities", "Qual", sr4_bp::bp_cost_qualities(draft)),
+            Budget::part("contacts", "Contacts", sr4_bp::bp_cost_contacts(draft)),
+            Budget::part("resources", "Res", sr4_bp::bp_cost_resources(draft)),
+        ]
     }
 
     fn validate_creation(&self, draft: &CharacterDraft) -> Vec<ValidationError> {
@@ -95,12 +125,13 @@ impl CharacterRules for SR4Rules {
         }
 
         // BP budget
+        let build = build_of(draft);
         let total_bp = sr4_bp::bp_total(draft, &limits);
-        if total_bp > STANDARD_BP {
+        if total_bp > build.points {
             errors.push(ValidationError {
                 severity: ValidationSeverity::Error,
                 field: "bp_total".to_string(),
-                message: format!("Total BP ({total_bp}) exceeds maximum ({STANDARD_BP})"),
+                message: format!("Total BP ({total_bp}) exceeds maximum ({})", build.points),
             });
         }
 
@@ -765,6 +796,7 @@ mod tests {
             edition: Edition::SR4,
             metatype: Metatype::Human,
             racial_limits: None,
+            build: None,
             attributes: Attributes {
                 body: 5,
                 agility: 5,
@@ -862,6 +894,7 @@ mod tests {
             edition: Edition::SR4,
             metatype: draft.metatype.clone(),
             racial_limits: None,
+            build: None,
             attributes: draft.attributes.clone(),
             skills: draft.skills.clone(),
             skill_groups: draft.skill_groups.clone(),
@@ -907,6 +940,7 @@ mod tests {
             edition: Edition::SR4,
             metatype: Metatype::Human,
             racial_limits: None,
+            build: None,
             attributes: Attributes {
                 body: 3,
                 agility: 3,
@@ -953,6 +987,7 @@ mod tests {
             edition: Edition::SR4,
             metatype: Metatype::Human,
             racial_limits: None,
+            build: None,
             attributes: Attributes {
                 body: 4,
                 agility: 4,

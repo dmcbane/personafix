@@ -1,21 +1,16 @@
 //! SR5 Priority system helpers for character creation.
 //!
-//! Each priority level (A-E) is assigned to exactly one category (Metatype,
-//! Attributes, Magic/Resonance, Skills, Resources). Each level used exactly once.
+//! A priority level (A-E) is assigned to each category (Metatype, Attributes, Magic/Resonance,
+//! Skills, Resources). Which levels are allowed depends on the build settings.
 
 use crate::model::{
     attributes::{Metatype, PriorityGrant, RacialLimits},
+    build::{BuildMethod, BuildSettings},
     character::CharacterDraft,
     magic::MagicTradition,
     priority::{PriorityLevel, PrioritySelection},
     qualities::QualityType,
 };
-
-/// Maximum karma on positive qualities in SR5.
-pub const MAX_POSITIVE_QUALITY_KARMA: i32 = 25;
-
-/// Maximum karma on negative qualities in SR5.
-pub const MAX_NEGATIVE_QUALITY_KARMA: i32 = 25;
 
 /// Attribute points granted by each priority level.
 pub fn attribute_points(level: PriorityLevel) -> i32 {
@@ -36,17 +31,6 @@ pub fn skill_points(level: PriorityLevel) -> (i32, i32) {
         PriorityLevel::C => (28, 2),
         PriorityLevel::D => (22, 0),
         PriorityLevel::E => (18, 0),
-    }
-}
-
-/// Nuyen granted by each resource priority level.
-pub fn resource_nuyen(level: PriorityLevel) -> i64 {
-    match level {
-        PriorityLevel::A => 450_000,
-        PriorityLevel::B => 275_000,
-        PriorityLevel::C => 140_000,
-        PriorityLevel::D => 50_000,
-        PriorityLevel::E => 6_000,
     }
 }
 
@@ -85,38 +69,34 @@ pub fn starting_magic(level: PriorityLevel, tradition: MagicTradition) -> Option
     }
 }
 
-/// Validate that a priority selection uses each level exactly once.
-/// Returns a list of error messages (empty if valid).
-pub fn validate_priority_selection(selection: &PrioritySelection) -> Vec<String> {
-    let levels = [
-        selection.metatype,
-        selection.attributes,
-        selection.magic_or_resonance,
-        selection.skills,
-        selection.resources,
-    ];
-
+/// Check that the chosen levels are allowed by the build method. Returns error messages.
+pub fn validate_priority_selection(
+    selection: &PrioritySelection,
+    build: &BuildSettings,
+) -> Vec<String> {
+    if build.method == BuildMethod::SumToTen {
+        let sum: i32 = selection.levels().iter().map(|l| l.value()).sum();
+        if sum != build.sum_to_ten {
+            return vec![format!(
+                "Priorities add up to {sum}, not {}",
+                build.sum_to_ten
+            )];
+        }
+        return vec![];
+    }
+    let count = |levels: &[PriorityLevel], level| levels.iter().filter(|l| **l == level).count();
     let mut errors = Vec::new();
-    let mut seen = std::collections::HashSet::new();
-    for level in &levels {
-        if !seen.insert(level) {
-            errors.push(format!("Priority level {level:?} is used more than once"));
+    for level in PriorityLevel::ALL {
+        let used = count(&selection.levels(), level);
+        let allowed = count(&build.priority_array, level);
+        if used > allowed {
+            errors.push(format!(
+                "Priority level {level:?} is used {used} times; allowed: {allowed}"
+            ));
+        } else if used < allowed {
+            errors.push(format!("Priority level {level:?} is not assigned"));
         }
     }
-
-    // Check all 5 levels are present
-    for required in &[
-        PriorityLevel::A,
-        PriorityLevel::B,
-        PriorityLevel::C,
-        PriorityLevel::D,
-        PriorityLevel::E,
-    ] {
-        if !seen.contains(required) {
-            errors.push(format!("Priority level {required:?} is not assigned"));
-        }
-    }
-
     errors
 }
 
@@ -169,6 +149,7 @@ pub fn negative_quality_karma(draft: &CharacterDraft) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::edition::Edition;
 
     #[test]
     fn valid_priority_selection_passes() {
@@ -179,7 +160,9 @@ mod tests {
             skills: PriorityLevel::C,
             resources: PriorityLevel::E,
         };
-        assert!(validate_priority_selection(&sel).is_empty());
+        assert!(
+            validate_priority_selection(&sel, &BuildSettings::standard(Edition::SR5)).is_empty()
+        );
     }
 
     #[test]
@@ -191,7 +174,7 @@ mod tests {
             skills: PriorityLevel::C,
             resources: PriorityLevel::E,
         };
-        let errors = validate_priority_selection(&sel);
+        let errors = validate_priority_selection(&sel, &BuildSettings::standard(Edition::SR5));
         assert!(!errors.is_empty());
     }
 
@@ -207,6 +190,51 @@ mod tests {
 
     #[test]
     fn resource_nuyen_c_is_140k() {
-        assert_eq!(resource_nuyen(PriorityLevel::C), 140_000);
+        assert_eq!(
+            BuildSettings::standard(Edition::SR5).resources[&PriorityLevel::C],
+            140_000
+        );
+    }
+
+    fn select(levels: &str) -> PrioritySelection {
+        let l: Vec<PriorityLevel> = levels
+            .chars()
+            .map(|c| serde_json::from_value(c.to_string().into()).unwrap())
+            .collect();
+        PrioritySelection {
+            metatype: l[0],
+            attributes: l[1],
+            magic_or_resonance: l[2],
+            skills: l[3],
+            resources: l[4],
+        }
+    }
+
+    #[test]
+    fn sum_to_ten_allows_repeats_but_checks_the_total() {
+        let mut build = BuildSettings {
+            method: BuildMethod::SumToTen,
+            ..BuildSettings::standard(Edition::SR5)
+        };
+        assert!(validate_priority_selection(&select("EAEBB"), &build).is_empty());
+        assert_eq!(
+            validate_priority_selection(&select("AAEBB"), &build),
+            ["Priorities add up to 14, not 10"]
+        );
+        build.sum_to_ten = 14;
+        assert!(validate_priority_selection(&select("AAEBB"), &build).is_empty());
+    }
+
+    #[test]
+    fn priority_array_can_repeat_levels() {
+        use PriorityLevel::{C, D, E};
+        let build = BuildSettings {
+            priority_array: vec![C, C, D, D, E],
+            ..BuildSettings::standard(Edition::SR5)
+        };
+        assert!(validate_priority_selection(&select("DCEDC"), &build).is_empty());
+        let errors = validate_priority_selection(&select("ABCDE"), &build);
+        assert!(errors.contains(&"Priority level A is used 1 times; allowed: 0".to_string()));
+        assert!(errors.contains(&"Priority level C is not assigned".to_string()));
     }
 }

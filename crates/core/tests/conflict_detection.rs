@@ -32,6 +32,7 @@ fn legal_human_draft() -> CharacterDraft {
         edition: Edition::SR4,
         metatype: Metatype::Human,
         racial_limits: None,
+        build: None,
         attributes: Attributes {
             body: 3,
             agility: 3,

@@ -6,6 +6,8 @@ import type {
   Skill,
   Quality,
   LedgerEvent,
+  Budget,
+  BuildSettings,
   ValidationError,
   PriorityLevel,
   MagicTradition,
@@ -40,6 +42,7 @@ interface CharacterState {
   draft: CharacterDraft | null;
   racialLimits: RacialLimits | null;
   validationErrors: ValidationError[];
+  budget: Budget[];
   // Saved character (after finalization or load)
   savedCharacter: ComputedCharacter | null;
   // Characters in the active campaign
@@ -49,6 +52,7 @@ interface CharacterState {
   startNewCharacter: (
     edition: Edition,
     limits: RacialLimits,
+    build: BuildSettings,
     name: string,
   ) => Promise<void>;
   setAttribute: (attr: AttributeName, value: number) => void;
@@ -94,21 +98,36 @@ interface CharacterState {
   reset: () => void;
 }
 
+/** Keep a tradition if the level allows it, otherwise pick one that it does. */
+function defaultTradition(
+  level: PriorityLevel,
+  current: MagicTradition | null,
+): MagicTradition | null {
+  if (level === "E") return null;
+  const fits = (t: MagicTradition | null) => sr5StartingMagic(level, t) > 0;
+  if (fits(current)) return current;
+  return fits("Magician") ? "Magician" : "Adept";
+}
+
 export const useCharacterStore = create<CharacterState>((set, get) => ({
   draft: null,
   racialLimits: null,
   validationErrors: [],
+  budget: [],
   savedCharacter: null,
   characters: [],
 
-  startNewCharacter: async (edition, limits, name) => {
+  startNewCharacter: async (edition, limits, build, name) => {
     console.log("[personafix] startNewCharacter:", { edition, limits, name });
 
+    const levels = build.priority_array;
+    const tradition = edition === "SR5" ? defaultTradition(levels[2], "Magician") : null;
     const draft: CharacterDraft = {
       name,
       edition,
       metatype: limits.metatype,
       racial_limits: limits,
+      build,
       attributes: {
         body: limits.body[0],
         agility: limits.agility[0],
@@ -120,8 +139,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
         charisma: limits.charisma[0],
         edge: limits.edge[0],
         essence: 600,
-        // SR5 default magic priority is C (Magician 3); SR4 starts mundane
-        magic: edition === "SR5" ? sr5StartingMagic("C", "Magician") : null,
+        magic: sr5StartingMagic(levels[2], tradition) || null,
         resonance: null,
       },
       skills: [],
@@ -140,15 +158,14 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
       priority_selection:
         edition === "SR5"
           ? {
-              metatype: "A",
-              attributes: "B",
-              magic_or_resonance: "C",
-              skills: "D",
-              resources: "E",
+              metatype: levels[0],
+              attributes: levels[1],
+              magic_or_resonance: levels[2],
+              skills: levels[3],
+              resources: levels[4],
             }
           : null,
-      // SR5 default: priority C for magic = Magician. SR4 is mundane.
-      magic_tradition: edition === "SR5" ? "Magician" : null,
+      magic_tradition: tradition,
       tradition_name: null,
       creation_points_spent: 0,
       nuyen_spent: 0,
@@ -492,10 +509,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
     let newAttrs = draft.attributes;
     let newTradition = draft.magic_tradition;
     if (category === "magic_or_resonance") {
-      // Keep the tradition if the new level allows it, otherwise pick one that does.
-      const fits = (t: MagicTradition | null) => sr5StartingMagic(level, t) > 0;
-      if (level === "E") newTradition = null;
-      else if (!fits(newTradition)) newTradition = fits("Magician") ? "Magician" : "Adept";
+      newTradition = defaultTradition(level, newTradition);
       const startingMagic = sr5StartingMagic(level, newTradition) || null;
       const isTech = newTradition === "Technomancer";
       newAttrs = {
@@ -520,18 +534,19 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
     const { draft } = get();
     if (!draft) return;
     try {
-      console.log("[personafix] validate_draft calling IPC...");
-      const errors = await invoke<ValidationError[]>("validate_draft", {
+      const review = await invoke<{ errors: ValidationError[]; budget: Budget[] }>("review_draft", {
         draft,
       });
-      console.log("[personafix] validation result:", errors.length, "errors");
-      set({ validationErrors: errors });
+      // A newer draft has its own check on the way.
+      if (get().draft !== draft) return;
+      set({ validationErrors: review.errors, budget: review.budget });
     } catch (err) {
-      console.error("[personafix] validate_draft failed:", err);
+      if (get().draft !== draft) return;
       set({
         validationErrors: [
           { severity: "Error", field: "validation", message: `Couldn't check the character: ${fmtErr(err)}` },
         ],
+        budget: [],
       });
     }
   },
@@ -557,6 +572,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
       edition: draft.edition,
       metatype: draft.metatype,
       racial_limits: draft.racial_limits,
+      build: draft.build,
       attributes: draft.attributes,
       skills: draft.skills,
       skill_groups: draft.skill_groups,

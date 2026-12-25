@@ -119,6 +119,37 @@ export interface PrioritySelection {
   resources: PriorityLevel;
 }
 
+export type BuildMethod = "BuildPoints" | "Priority" | "SumToTen" | "Karma" | "LifeModules";
+
+/** The creation rules a character is made under; kept with the character. */
+export interface BuildSettings {
+  name: string;
+  method: BuildMethod;
+  points: number;
+  sum_to_ten: number;
+  priority_array: PriorityLevel[];
+  quality_limit: number;
+  contact_multiplier: number;
+  resources: Partial<Record<PriorityLevel, number>>;
+}
+
+export interface BuildPreset {
+  settings: BuildSettings;
+  /** House rules in the preset that personafix doesn't apply. */
+  ignored: string[];
+}
+
+/** One line of a draft's accounts, computed by the rules engine. */
+export interface Budget {
+  key: string;
+  label: string;
+  spent: number;
+  /** null: part of another line. */
+  available: number | null;
+  /** Going over is allowed. */
+  soft: boolean;
+}
+
 export type MagicTradition = "Magician" | "Adept" | "MysticAdept" | "Technomancer";
 
 export interface CharacterDraft {
@@ -126,6 +157,7 @@ export interface CharacterDraft {
   edition: "SR4" | "SR5";
   metatype: string;
   racial_limits: RacialLimits | null;
+  build: BuildSettings | null;
   attributes: Attributes;
   skills: Skill[];
   skill_groups: unknown[];

@@ -471,11 +471,16 @@ pub struct GameAdeptPower {
     pub page: String,
 }
 
-pub async fn query_adept_powers_db(pool: &SqlitePool) -> Result<Vec<GameAdeptPower>, AppError> {
-    let rows: Vec<(String, String, String, i32, String, String)> = sqlx::query_as(
-        "SELECT id, name, cost, levels, source, page \
-         FROM adept_powers WHERE edition = 'SR5' ORDER BY name",
+pub async fn query_adept_powers_db(
+    pool: &SqlitePool,
+    edition: &str,
+) -> Result<Vec<GameAdeptPower>, AppError> {
+    let rows: Vec<(String, String, String, String, String, String)> = sqlx::query_as(
+        "SELECT id, name, json_extract(data_json, '$.points'), \
+         json_extract(data_json, '$.levels'), source, page \
+         FROM catalog WHERE edition = ? AND kind = 'powers/powers' ORDER BY name",
     )
+    .bind(edition)
     .fetch_all(pool)
     .await?;
     Ok(rows
@@ -484,7 +489,8 @@ pub async fn query_adept_powers_db(pool: &SqlitePool) -> Result<Vec<GameAdeptPow
             id,
             name,
             cost,
-            levels: levels != 0,
+            // "yes"/"True", or the highest level.
+            levels: !matches!(levels.as_str(), "no" | "False"),
             source,
             page,
         })
@@ -492,9 +498,12 @@ pub async fn query_adept_powers_db(pool: &SqlitePool) -> Result<Vec<GameAdeptPow
 }
 
 #[tauri::command]
-pub async fn get_adept_powers(state: State<'_, AppState>) -> Result<Vec<GameAdeptPower>, AppError> {
+pub async fn get_adept_powers(
+    edition: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<GameAdeptPower>, AppError> {
     let pool = get_game_pool(&state).await?;
-    query_adept_powers_db(&pool).await
+    query_adept_powers_db(&pool, &edition).await
 }
 
 /// Complex form record from the game data DB.
@@ -510,11 +519,15 @@ pub struct GameComplexForm {
     pub page: String,
 }
 
-pub async fn query_complex_forms_db(pool: &SqlitePool) -> Result<Vec<GameComplexForm>, AppError> {
+pub async fn query_complex_forms_db(
+    pool: &SqlitePool,
+    edition: &str,
+) -> Result<Vec<GameComplexForm>, AppError> {
     let rows: Vec<(String, String, String, String, String, String, String)> = sqlx::query_as(
         "SELECT id, name, target, duration, fading, source, page \
-         FROM complex_forms WHERE edition = 'SR5' ORDER BY name",
+         FROM complex_forms WHERE edition = ? ORDER BY name",
     )
+    .bind(edition)
     .fetch_all(pool)
     .await?;
     Ok(rows
@@ -535,10 +548,11 @@ pub async fn query_complex_forms_db(pool: &SqlitePool) -> Result<Vec<GameComplex
 
 #[tauri::command]
 pub async fn get_complex_forms(
+    edition: String,
     state: State<'_, AppState>,
 ) -> Result<Vec<GameComplexForm>, AppError> {
     let pool = get_game_pool(&state).await?;
-    query_complex_forms_db(&pool).await
+    query_complex_forms_db(&pool, &edition).await
 }
 
 /// Vehicle record from the game data DB.
@@ -560,7 +574,10 @@ pub struct GameVehicle {
     pub page: String,
 }
 
-pub async fn query_vehicles_db(pool: &SqlitePool) -> Result<Vec<GameVehicle>, AppError> {
+pub async fn query_vehicles_db(
+    pool: &SqlitePool,
+    edition: &str,
+) -> Result<Vec<GameVehicle>, AppError> {
     type VehicleRow = (
         String,
         String,
@@ -578,8 +595,9 @@ pub async fn query_vehicles_db(pool: &SqlitePool) -> Result<Vec<GameVehicle>, Ap
     );
     let rows: Vec<VehicleRow> = sqlx::query_as(
         "SELECT id, name, handling, speed, acceleration, body, armor, pilot, sensor, \
-         availability, cost, source, page FROM vehicles ORDER BY name",
+         availability, cost, source, page FROM vehicles WHERE edition = ? ORDER BY name",
     )
+    .bind(edition)
     .fetch_all(pool)
     .await?;
     Ok(rows
@@ -622,9 +640,12 @@ pub async fn query_vehicles_db(pool: &SqlitePool) -> Result<Vec<GameVehicle>, Ap
 }
 
 #[tauri::command]
-pub async fn get_vehicles(state: State<'_, AppState>) -> Result<Vec<GameVehicle>, AppError> {
+pub async fn get_vehicles(
+    edition: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<GameVehicle>, AppError> {
     let pool = get_game_pool(&state).await?;
-    query_vehicles_db(&pool).await
+    query_vehicles_db(&pool, &edition).await
 }
 
 #[cfg(test)]
@@ -632,6 +653,23 @@ mod tests {
     use super::*;
     use crate::commands::test_support::setup_game_data_db;
     use std::path::PathBuf;
+
+    #[tokio::test]
+    #[ignore = "needs game_data.db"]
+    async fn lists_only_hold_the_edition_asked_for() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../game_data.db");
+        let pool = SqlitePool::connect(&format!("sqlite:{path}?mode=ro"))
+            .await
+            .unwrap();
+        for (edition, powers, forms, vehicles) in [("SR4", 89, 0, 482), ("SR5", 109, 38, 380)] {
+            let p = query_adept_powers_db(&pool, edition).await.unwrap();
+            let f = query_complex_forms_db(&pool, edition).await.unwrap();
+            let v = query_vehicles_db(&pool, edition).await.unwrap();
+            assert_eq!((p.len(), f.len(), v.len()), (powers, forms, vehicles));
+            let boost = p.iter().find(|p| p.name == "Attribute Boost").unwrap();
+            assert!(boost.levels);
+        }
+    }
 
     #[tokio::test]
     async fn test_query_skills_by_edition() {
@@ -748,7 +786,7 @@ mod tests {
             "Expected at least one Negative quality in SR4 data"
         );
 
-        let sr5_powers = query_adept_powers_db(&pool).await.unwrap();
+        let sr5_powers = query_adept_powers_db(&pool, "SR5").await.unwrap();
         assert!(
             !sr5_powers.is_empty(),
             "Expected non-empty SR5 adept powers from real game_data.db, got 0 rows"
@@ -764,7 +802,7 @@ mod tests {
             );
         }
 
-        let sr5_complex_forms = query_complex_forms_db(&pool).await.unwrap();
+        let sr5_complex_forms = query_complex_forms_db(&pool, "SR5").await.unwrap();
         assert!(
             !sr5_complex_forms.is_empty(),
             "Expected non-empty SR5 complex forms from real game_data.db, got 0 rows"
@@ -778,7 +816,7 @@ mod tests {
             );
         }
 
-        let vehicles = query_vehicles_db(&pool).await.unwrap();
+        let vehicles = query_vehicles_db(&pool, "SR5").await.unwrap();
         assert!(
             !vehicles.is_empty(),
             "Expected non-empty vehicles from real game_data.db, got 0 rows.\n\
