@@ -46,12 +46,19 @@ pub async fn import_sr5(
     let mut notes = vec![];
     let skills = map_skills(chum, &game_skills, &skill_groups, &mut notes)?;
     let knowledge_skills = map_kno_skills(&chum.newskills.knoskills.items);
-    let qualities = map_qualities(chum, &game_qualities);
+    let mut qualities = map_qualities(chum, &game_qualities);
+    for q in &mut qualities {
+        let kind = "qualities/qualities";
+        items::fill_bonus(&mut q.data, kind, &q.name, Edition::SR5, pool).await?;
+    }
     let grades = personafix_data::shop::grades(pool, Edition::SR5).await?;
     let mut items = items::read(&chum.raw, &grades, &mut notes);
     items.extend(items::custom(&chum.raw, &mut notes));
     let spells = map_spells(&chum.spells.items);
-    let adept_powers = map_powers(chum)?;
+    let mut adept_powers = map_powers(chum)?;
+    for p in &mut adept_powers {
+        items::fill_bonus(&mut p.data, "powers/powers", &p.name, Edition::SR5, pool).await?;
+    }
     let complex_forms = map_complex_forms(&chum.complexforms.items);
     let contacts = map_contacts(chum);
     let purchases = map_purchases(chum, magic_tradition)?;

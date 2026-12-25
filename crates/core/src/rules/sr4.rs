@@ -414,6 +414,7 @@ impl CharacterRules for SR4Rules {
             active_improvements: all_improvements,
             effects: sheet.effects,
             unapplied: sheet.unapplied,
+            pools: Default::default(),
             computed_attributes: attributes,
             validation_errors: Vec::new(),
             total_karma_earned: 0,

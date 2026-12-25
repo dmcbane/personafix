@@ -3,6 +3,7 @@ pub mod catalog;
 pub mod life_modules;
 pub mod metatypes;
 pub mod shop;
+pub mod skills;
 
 use personafix_core::model::{
     augmentations::Augmentation, edition::Edition, gear::*, magic::*, qualities::Quality,

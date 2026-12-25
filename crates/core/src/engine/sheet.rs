@@ -28,6 +28,7 @@ struct Source<'a> {
     bonus: &'a Value,
     rating: f64,
     choice: &'a str,
+    software: bool,
 }
 
 fn push<'a>(
@@ -45,6 +46,7 @@ fn push<'a>(
                 bonus,
                 rating: f64::from(rating.max(1)),
                 choice,
+                software: data["category"] == "Skillsofts" && bonus.get("selectskill").is_some(),
             });
         }
     }
@@ -52,7 +54,8 @@ fn push<'a>(
 
 fn from_item<'a>(item: &'a OwnedItem, out: &mut Vec<Source<'a>>) {
     // Weapons and vehicles, and what is fitted to them, affect themselves and not the character.
-    if !item.equipped || matches!(item.file(), "weapons" | "vehicles" | "lifestyles") {
+    // Drugs do nothing until taken.
+    if !item.equipped || matches!(item.file(), "weapons" | "vehicles" | "lifestyles" | "drugs") {
         return;
     }
     let asleep = item.field("category").contains("Foci") && !item.bonded;
@@ -77,6 +80,7 @@ fn sources(base: &CharacterBase) -> Vec<Source<'_>> {
             bonus,
             rating: 1.0,
             choice: "",
+            software: false,
         });
     }
     for q in &base.qualities {
@@ -234,6 +238,10 @@ pub fn compute(base: &CharacterBase, limits: Option<&RacialLimits>) -> Sheet {
             unapplied.extend(problems.map(|p| format!("{}: {p}", s.label)));
             for e in &mut compiled.effects {
                 e.source = s.label.clone();
+                // SR4 skill software only names its skill; the rating is the item's.
+                if s.software && e.kind == EffectKind::Skill {
+                    (e.kind, e.value) = (EffectKind::Activesoft, s.rating);
+                }
                 let attribute = matches!(
                     e.kind,
                     EffectKind::Attribute | EffectKind::ReplaceAttributeLimits
@@ -333,6 +341,17 @@ pub(crate) mod tests {
         let sheet = compute(&base(Edition::SR5), None);
         assert_eq!(sheet.attributes.agility, 3);
         assert!(sheet.effects.is_empty() && sheet.unapplied.is_empty());
+    }
+
+    #[test]
+    fn a_drug_in_the_pocket_does_nothing() {
+        let mut c = base(Edition::SR5);
+        let bonus = json!({"attribute": {"name": "REA", "value": "1"}});
+        let mut jazz = ware("Jazz", 0, bonus);
+        jazz.kind = "drugs/drugs".to_string();
+        jazz.equipped = true;
+        c.items.push(jazz);
+        assert_eq!(compute(&c, None).attributes.reaction, 3);
     }
 
     #[test]

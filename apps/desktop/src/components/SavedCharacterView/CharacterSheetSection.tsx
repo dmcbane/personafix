@@ -1,5 +1,6 @@
 import type { Dispatch, SetStateAction } from "react";
 import { type ComputedCharacter } from "../../store/characterStore";
+import { situationalText } from "../../store/helpers";
 import ItemName from "./ItemName";
 import SheetSection from "./SheetSection";
 
@@ -18,7 +19,9 @@ export default function CharacterSheetSection({
   hasPowers: boolean;
   hasForms: boolean;
 }) {
-  const { base, belongings, unapplied } = saved;
+  const { base, belongings, unapplied, pools } = saved;
+  const trained = pools.skills.filter((s) => !s.knowledge && s.rating > 0);
+  const knowledgePool = (name: string) => pools.skills.find((s) => s.knowledge && s.name === name)?.pool;
   return (
     <div className="bg-cyber-card border border-cyber-border rounded-lg p-4 mb-4">
       <button onClick={() => setShowSheet((s) => !s)}
@@ -44,21 +47,31 @@ export default function CharacterSheetSection({
               </div>
             </SheetSection>
           )}
-          {base.skills.length > 0 && (
+          {trained.length > 0 && (
             <SheetSection title="Active Skills">
               <div className="space-y-1">
-                {base.skills.map((skill) => (
-                  <div key={skill.id}>
+                {trained.map((skill) => (
+                  <div key={skill.name}>
                     <div className="flex items-center gap-2 bg-cyber-surface border border-cyber-border rounded px-3 py-1.5 text-sm">
                       <span className="flex-1 text-cyber-text">{skill.name}</span>
-                      <span className="text-xs font-mono text-cyber-text-dim">{skill.linked_attribute}</span>
-                      <span className="text-xs font-mono text-cyber-blue font-bold">{skill.rating}</span>
+                      <span className="text-xs font-mono text-cyber-text-dim">
+                        {skill.attribute} · rating {skill.rating}
+                        {skill.bonus !== 0 && ` · ${skill.bonus > 0 ? "+" : ""}${skill.bonus}`}
+                      </span>
+                      <span className="text-xs font-mono text-cyber-blue font-bold" title="Dice pool">
+                        {skill.pool ?? "can't be used"}
+                      </span>
                     </div>
                     {skill.specializations.map((sp) => (
                       <div key={sp.name} className="ml-4 text-xs font-mono text-cyber-blue/70 mt-0.5">
                         ↳ {sp.name} <span className="text-cyber-green">(+{sp.bonus})</span>
                       </div>
                     ))}
+                    {skill.situational.length > 0 && (
+                      <div className="ml-4 text-xs font-mono text-cyber-yellow/80 mt-0.5">
+                        {situationalText(skill.situational)}
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
@@ -176,7 +189,7 @@ export default function CharacterSheetSection({
                   <div key={k.name} className="flex items-center gap-2 bg-cyber-surface border border-cyber-border rounded px-3 py-1.5 text-sm">
                     <span className="flex-1 text-cyber-text">{[k.name, ...k.specializations.map((s) => s.name)].join(", ")}</span>
                     <span className="text-cyber-text-dim font-mono text-xs shrink-0">{k.category}</span>
-                    <span className="text-cyber-blue font-mono text-xs shrink-0">{k.native ? "Native" : k.rating}</span>
+                    <span className="text-cyber-blue font-mono text-xs shrink-0">{k.native ? "Native" : `rating ${k.rating}, ${knowledgePool(k.name)} dice`}</span>
                   </div>
                 ))}
               </div>

@@ -56,3 +56,12 @@ impl AppError {
         }
     }
 }
+
+impl From<personafix_data::DataError> for AppError {
+    fn from(e: personafix_data::DataError) -> Self {
+        AppError {
+            kind: "game_data".to_string(),
+            message: e.to_string(),
+        }
+    }
+}

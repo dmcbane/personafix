@@ -296,11 +296,50 @@ export interface Belongings {
   parts: { item_id: string; names: string[] }[];
 }
 
+/** A bonus for some uses only, so not included in the total. */
+export interface Situational {
+  value: number;
+  when: string;
+  source: string;
+}
+
+export interface SkillPool {
+  name: string;
+  attribute: string;
+  knowledge: boolean;
+  /** 0: untrained. */
+  rating: number;
+  bonus: number;
+  /** null: can't be tried. */
+  pool: number | null;
+  specializations: Specialization[];
+  situational: Situational[];
+}
+
+/** A limit, or a test made without a skill. */
+export interface Pool {
+  name: string;
+  value: number;
+  bonus: number;
+  immune: boolean;
+  situational: Situational[];
+}
+
+export interface Pools {
+  skills: SkillPool[];
+  /** Empty before SR5. */
+  limits: Pool[];
+  tests: Pool[];
+  wound_step: number;
+  wound_offset: number;
+}
+
 export interface ComputedCharacter {
   belongings: Belongings;
   validation_errors: ValidationError[];
   /** Bonuses in the game data that aren't applied yet. */
   unapplied: string[];
+  pools: Pools;
   /** SR4 only. */
   impact_armor: number | null;
   base: {

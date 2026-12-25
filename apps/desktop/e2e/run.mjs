@@ -93,8 +93,12 @@ const steps = {
     await page.click("Save Character");
     await shot("sr4-karma-sheet");
     await page.click("// Dice Roller");
-    await page.text("Hacking");
-    await page.text("Electronic Warfare");
+    await page.text("Hacking (3)"); // Logic 1 and the group at 2
+    await page.text("Electronic Warfare (3)");
+    await page.click("▼ untrained skills and other tests");
+    await page.text("Composure (2)");
+    await page.text("Computer (0)");
+    await shot("sr4-pools");
   },
 
   async "SR5 priorities trade places"() {

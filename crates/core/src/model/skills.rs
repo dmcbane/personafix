@@ -27,7 +27,7 @@ pub struct Skill {
     pub free_karma: u8,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct Specialization {
     pub name: String,

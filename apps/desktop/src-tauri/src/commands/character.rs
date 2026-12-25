@@ -4,7 +4,7 @@ use serde::Serialize;
 use sqlx::{FromRow, SqliteConnection, SqlitePool};
 use tauri::State;
 
-use personafix_core::engine::sheet;
+use personafix_core::engine::{pools, sheet};
 use personafix_core::ledger::{events::LedgerEvent, projection};
 use personafix_core::model::{
     attributes::{Attributes, Metatype, RacialLimits},
@@ -14,6 +14,7 @@ use personafix_core::model::{
     validation::ValidationError,
 };
 use personafix_core::rules::career::{StartingBalance, starting_balance};
+use personafix_data::skills;
 
 use super::ledger::{append_event, get_ledger_db};
 use super::metatypes::get_racial_limits_for;
@@ -253,6 +254,34 @@ pub async fn get_character_db(pool: &SqlitePool, id: &str) -> Result<ComputedCha
     Ok(computed)
 }
 
+/// The character with its dice pools, for which the game data lists the skills.
+pub async fn with_pools(
+    mut computed: ComputedCharacter,
+    game: Option<&SqlitePool>,
+) -> Result<ComputedCharacter, AppError> {
+    let facts = match game {
+        Some(pool) => skills::facts(pool, computed.base.edition).await?,
+        None => {
+            computed.unapplied.push(
+                "Skills learned as a group or not at all: the game data isn't loaded".to_string(),
+            );
+            vec![]
+        }
+    };
+    computed.pools = pools::of(&computed, &facts);
+    Ok(computed)
+}
+
+/// What the app shows for a saved character.
+pub async fn show_character(
+    state: &State<'_, AppState>,
+    id: &str,
+) -> Result<ComputedCharacter, AppError> {
+    let computed = get_character_db(&get_pool(state).await?, id).await?;
+    let game = state.game_data_pool.read().await.clone();
+    with_pools(computed, game.as_ref()).await
+}
+
 /// What the builder shows about a draft.
 #[derive(Debug, Clone, Serialize)]
 pub struct DraftReview {
@@ -471,8 +500,7 @@ pub async fn get_character(
     id: String,
     state: State<'_, AppState>,
 ) -> Result<ComputedCharacter, AppError> {
-    let pool = get_pool(&state).await?;
-    get_character_db(&pool, &id).await
+    show_character(&state, &id).await
 }
 
 #[tauri::command]
@@ -490,7 +518,7 @@ pub async fn save_new_character(
     let pool = get_pool(&state).await?;
     base.id = uuid::Uuid::new_v4().to_string();
     add_character_db(&pool, &base, &history).await?;
-    get_character_db(&pool, &base.id).await
+    show_character(&state, &base.id).await
 }
 
 #[cfg(test)]

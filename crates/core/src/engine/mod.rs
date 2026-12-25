@@ -2,6 +2,7 @@ pub mod armor;
 pub mod effects;
 pub mod expr;
 pub mod limbs;
+pub mod pools;
 pub mod prices;
 pub mod requirements;
 pub mod resolver;

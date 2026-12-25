@@ -3,6 +3,7 @@
 mod common;
 
 use common::{as_draft, sr4_saves};
+use personafix_core::model::edition::Edition;
 use personafix_core::rules::{sr4::SR4Rules, sr4_bp, traits::CharacterRules};
 
 #[tokio::test]
@@ -185,5 +186,63 @@ async fn what_is_left_over_explains_the_starting_nuyen() {
     }
     assert_eq!(checked, 133);
     assert!(priced > 200, "only {priced} own something");
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Every save records Chummer's dice pool for every skill in the game, trained or not.
+#[tokio::test]
+#[ignore = "needs vendor/"]
+async fn dice_pools_match_the_saves() {
+    use personafix_core::engine::pools;
+    let facts = personafix_data::skills::facts(&common::pool().await, Edition::SR4).await;
+    let facts = facts.unwrap();
+    let (mut checked, mut wrong) = (0, vec![]);
+    for (name, raw, base) in sr4_saves("").await {
+        let sheet = SR4Rules.apply_improvements(&base, &[]);
+        let ours = pools::of(&sheet, &facts).skills;
+        for s in raw["skills"]["skill"].as_array().unwrap() {
+            let text = |field: &str| s[field].as_str().unwrap_or_default();
+            let (skill, knowledge) = (text("name"), text("knowledge") == "True");
+            if skill.is_empty() || (knowledge && text("rating") == "0") {
+                continue; // native languages have no pool
+            }
+            let label = match text("exotic") {
+                "True" if !text("spec").is_empty() => format!("{skill} ({})", text("spec")),
+                _ => skill.to_string(),
+            };
+            let theirs: i32 = text("totalvalue").parse().unwrap();
+            let found = ours
+                .iter()
+                .find(|p| p.name == label && p.knowledge == knowledge);
+            checked += 1;
+            // Chummer writes 0 for what can't be tried.
+            let pool = found.map(|p| p.pool.unwrap_or(0));
+            if pool != Some(theirs) {
+                let detail = found.map(|p| (p.rating, p.bonus));
+                wrong.push(format!(
+                    "{name} {label}: ours {pool:?} {detail:?}, saved {theirs} (rating {})",
+                    text("rating")
+                ));
+            }
+        }
+    }
+    // What isn't applied yet, or is peculiar to the file, and how many skills it affects.
+    let known = [
+        ("Mystic Adept Combat Medic", 5), // Magic split between spells and powers
+        ("Thomas McAllister", 1),         // mentor spirit
+        ("Naga", 1),                      // mentor spirit
+        ("Street Shaman", 1),             // mentor spirit
+        ("Urban Anthropologist", 3),      // Resonance skills without Resonance
+        ("Antiquities and Oddities", 1),  // the same
+        ("Covert Ops Specialist", 1),     // saved before Incompetent did this
+        ("examples/Street Samurai", 1),   // the same
+        ("High Stakes Negotiator", 3),    // an old version capped other bonuses too
+    ];
+    for (name, count) in known {
+        let before = wrong.len();
+        wrong.retain(|w: &String| !w.contains(name));
+        assert_eq!(before - wrong.len(), count, "{name}");
+    }
+    assert_eq!(checked, 31404);
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }

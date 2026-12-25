@@ -4,7 +4,7 @@ use tauri::State;
 use personafix_core::ledger::events::LedgerEvent;
 use personafix_core::model::character::ComputedCharacter;
 
-use super::character::get_character_db;
+use super::character::show_character;
 use super::get_pool;
 use crate::error::AppError;
 use crate::state::AppState;
@@ -74,7 +74,7 @@ pub async fn apply_event(
 ) -> Result<ComputedCharacter, AppError> {
     let pool = get_pool(&state).await?;
     apply_event_db(&pool, &character_id, &event).await?;
-    get_character_db(&pool, &character_id).await
+    show_character(&state, &character_id).await
 }
 
 #[tauri::command]
@@ -91,6 +91,7 @@ mod tests {
     use super::*;
     use crate::commands::campaign::create_campaign_db;
     use crate::commands::character::create_character_db;
+    use crate::commands::character::get_character_db;
     use crate::commands::test_support::setup_test_db;
     use personafix_core::model::{attributes::Metatype, edition::Edition};
 

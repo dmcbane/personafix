@@ -1,4 +1,5 @@
 import { type ComputedCharacter } from "../../store/characterStore";
+import { situationalText } from "../../store/helpers";
 import { armorText } from "./items";
 import StatBox from "./StatBox";
 
@@ -9,7 +10,8 @@ export default function DerivedStatsSection({
   saved: ComputedCharacter;
   attrs: ComputedCharacter["computed_attributes"];
 }) {
-  const { belongings } = saved;
+  const { belongings, pools } = saved;
+  const immune = pools.tests.filter((t) => t.immune).map((t) => t.name.replace("Resist ", ""));
   return (
     <div className="bg-cyber-card border border-cyber-border rounded-lg p-4 mb-4">
       <h2 className="text-lg font-semibold mb-3 text-cyber-heading font-mono">// Derived Stats</h2>
@@ -28,7 +30,20 @@ export default function DerivedStatsSection({
             value={armorText(saved)}
           />
         )}
+        {pools.limits.map((l) => (
+          <StatBox key={l.name} label={`${l.name} limit`} value={l.value} />
+        ))}
       </div>
+      {pools.limits.some((l) => l.situational.length > 0) && (
+        <ul className="mt-3 text-xs font-mono text-cyber-text-dim">
+          {pools.limits.filter((l) => l.situational.length > 0).map((l) => (
+            <li key={l.name}>{l.name} limit: {situationalText(l.situational)}</li>
+          ))}
+        </ul>
+      )}
+      {immune.length > 0 && (
+        <p className="mt-2 text-xs font-mono text-cyber-green">Immune to {immune.join(", ")}</p>
+      )}
     </div>
   );
 }

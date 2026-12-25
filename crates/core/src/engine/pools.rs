@@ -1,0 +1,824 @@
+//! What a character rolls: skill dice pools, limits, and tests made with attributes alone.
+//! Rules are in section 3 of `docs/parity/effects-sr4.md` and `effects-sr5.md`. Wounds aren't
+//! included.
+
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
+use super::effects::{Effect, EffectKind, stack, total};
+use crate::model::{character::ComputedCharacter, edition::Edition, skills::Specialization};
+
+/// A skill as the game data has it.
+#[derive(Debug, Clone, Default)]
+pub struct SkillFacts {
+    pub name: String,
+    pub attribute: String,
+    pub category: String,
+    pub group: String,
+    /// Can be tried untrained.
+    pub defaults: bool,
+    pub exotic: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Pools {
+    /// Every active skill, trained or not, then the knowledge skills it has.
+    pub skills: Vec<SkillPool>,
+    /// None before SR5.
+    pub limits: Vec<Pool>,
+    pub tests: Vec<Pool>,
+    /// Boxes of damage on one monitor for each die lost.
+    pub wound_step: i32,
+    /// Boxes on each monitor that don't count.
+    pub wound_offset: i32,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct SkillPool {
+    /// Exotic skills include what they cover: "Exotic Melee Weapon (Whip)".
+    pub name: String,
+    pub attribute: String,
+    pub knowledge: bool,
+    /// 0: untrained.
+    pub rating: i32,
+    /// Dice from bonuses, included in `pool`.
+    pub bonus: i32,
+    /// None: can't be tried.
+    pub pool: Option<i32>,
+    pub specializations: Vec<Specialization>,
+    pub situational: Vec<Situational>,
+}
+
+/// A limit, or a test made without a skill.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Pool {
+    pub name: String,
+    pub value: i32,
+    /// How much of `value` is from bonuses.
+    pub bonus: i32,
+    /// No need to roll.
+    pub immune: bool,
+    pub situational: Vec<Situational>,
+}
+
+/// A bonus for some uses only, so not included.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Situational {
+    pub value: i32,
+    pub when: String,
+    pub source: String,
+}
+
+/// SR5 tests with their attributes, and the tags that add to them or make them unnecessary.
+/// A test without attributes is a bonus shared by others, not a test.
+const SR5_TESTS: &[(&str, &[&str], &str, &str)] = &[
+    ("Surprise", &["REA", "INT"], "surprise", ""),
+    (
+        "Resist judged intentions",
+        &["CHA", "WIL"],
+        "judgeintentionsdefense",
+        "",
+    ),
+    ("Recover from stun", &["BOD", "WIL"], "stuncmrecovery", ""),
+    (
+        "Recover from injury",
+        &["BOD", "BOD"],
+        "physicalcmrecovery",
+        "",
+    ),
+    ("Resist fatigue", &["BOD", "WIL"], "fatigueresist", ""),
+    ("Resist radiation", &["BOD", "WIL"], "radiationresist", ""),
+    ("Resist sonic attack", &["WIL"], "sonicresist", ""),
+    (
+        "Resist toxin: contact",
+        &["BOD", "WIL"],
+        "toxincontactresist",
+        "toxincontactimmune",
+    ),
+    (
+        "Resist toxin: ingested",
+        &["BOD", "WIL"],
+        "toxiningestionresist",
+        "toxiningestionimmune",
+    ),
+    (
+        "Resist toxin: inhaled",
+        &["BOD", "WIL"],
+        "toxininhalationresist",
+        "toxininhalationimmune",
+    ),
+    (
+        "Resist toxin: injected",
+        &["BOD", "WIL"],
+        "toxininjectionresist",
+        "toxininjectionimmune",
+    ),
+    (
+        "Resist disease: contact",
+        &["BOD", "WIL"],
+        "pathogencontactresist",
+        "pathogencontactimmune",
+    ),
+    (
+        "Resist disease: ingested",
+        &["BOD", "WIL"],
+        "pathogeningestionresist",
+        "pathogeningestionimmune",
+    ),
+    (
+        "Resist disease: inhaled",
+        &["BOD", "WIL"],
+        "pathogeninhalationresist",
+        "pathogeninhalationimmune",
+    ),
+    (
+        "Resist disease: injected",
+        &["BOD", "WIL"],
+        "pathogeninjectionresist",
+        "pathogeninjectionimmune",
+    ),
+    (
+        "Resist physical addiction",
+        &["BOD", "WIL"],
+        "physiologicaladdictionfirsttime",
+        "",
+    ),
+    (
+        "Resist physical addiction: addicted",
+        &["BOD", "WIL"],
+        "physiologicaladdictionalreadyaddicted",
+        "",
+    ),
+    (
+        "Resist mental addiction",
+        &["LOG", "WIL"],
+        "psychologicaladdictionfirsttime",
+        "",
+    ),
+    (
+        "Resist mental addiction: addicted",
+        &["LOG", "WIL"],
+        "psychologicaladdictionalreadyaddicted",
+        "",
+    ),
+    (SPELLS, &[], "spellresistance", ""),
+    (
+        "Resist direct mana spells",
+        &["WIL"],
+        "directmanaspellresist",
+        "",
+    ),
+    (
+        "Resist detection spells",
+        &["LOG", "WIL"],
+        "detectionspellresist",
+        "",
+    ),
+    (
+        "Resist mana illusions",
+        &["LOG", "WIL"],
+        "manaillusionresist",
+        "",
+    ),
+    (
+        "Resist physical illusions",
+        &["LOG", "INT"],
+        "physicalillusionresist",
+        "",
+    ),
+    (
+        "Resist mental manipulation",
+        &["LOG", "WIL"],
+        "mentalmanipulationresist",
+        "",
+    ),
+    (
+        "Resist physical manipulation",
+        &["BOD", "STR"],
+        "physicalmanipulationresist",
+        "",
+    ),
+    (
+        "Resist Decrease Body",
+        &["BOD", "WIL"],
+        "decreasebodresist",
+        "",
+    ),
+    (
+        "Resist Decrease Agility",
+        &["AGI", "WIL"],
+        "decreaseagiresist",
+        "",
+    ),
+    (
+        "Resist Decrease Reaction",
+        &["REA", "WIL"],
+        "decreaserearesist",
+        "",
+    ),
+    (
+        "Resist Decrease Strength",
+        &["STR", "WIL"],
+        "decreasestrresist",
+        "",
+    ),
+    (
+        "Resist Decrease Charisma",
+        &["CHA", "WIL"],
+        "decreasecharesist",
+        "",
+    ),
+    (
+        "Resist Decrease Intuition",
+        &["INT", "WIL"],
+        "decreaseintresist",
+        "",
+    ),
+    (
+        "Resist Decrease Logic",
+        &["LOG", "WIL"],
+        "decreaselogresist",
+        "",
+    ),
+    (
+        "Resist Decrease Willpower",
+        &["WIL", "WIL"],
+        "decreasewilresist",
+        "",
+    ),
+    ("Judge intentions", &[], "judgeintentionsoffense", ""),
+    ("Fading", &["RES", "WIL"], "fadingresist", ""),
+];
+const SPELLS: &str = "Spell resistance";
+
+/// The test an SR5 tag adds dice to.
+pub fn test_for(tag: &str) -> Option<&'static str> {
+    SR5_TESTS.iter().find(|t| t.2 == tag).map(|t| t.0)
+}
+
+/// The test an SR5 tag makes unnecessary.
+pub fn immunity_for(tag: &str) -> Option<&'static str> {
+    let named = |t: &&(&str, _, _, &str)| !t.3.is_empty() && t.3 == tag;
+    SR5_TESTS.iter().find(named).map(|t| t.0)
+}
+
+pub fn of(c: &ComputedCharacter, facts: &[SkillFacts]) -> Pools {
+    let limits = match c.base.edition {
+        Edition::SR4 => vec![],
+        _ => limits(c),
+    };
+    let sum = |kind| total(&c.effects, kind, c.base.edition) as i32;
+    Pools {
+        skills: skills(c, facts),
+        limits,
+        tests: tests(c),
+        wound_step: (3 + sum(EffectKind::WoundThreshold)).max(1),
+        wound_offset: sum(EffectKind::WoundOffset).max(0),
+    }
+}
+
+fn attribute(c: &ComputedCharacter, code: &str) -> i32 {
+    let a = &c.computed_attributes;
+    i32::from(match code {
+        "BOD" => a.body,
+        "AGI" => a.agility,
+        "REA" => a.reaction,
+        "STR" => a.strength,
+        "CHA" => a.charisma,
+        "INT" => a.intuition,
+        "LOG" => a.logic,
+        "WIL" => a.willpower,
+        "EDG" => a.edge,
+        "MAG" => a.magic.unwrap_or(0),
+        "RES" => a.resonance.unwrap_or(0),
+        _ => 0,
+    })
+}
+
+/// The game data's condition in words. Some are written out, others are keys such as
+/// `LimitCondition_SkillsActiveSwimming`.
+fn words(condition: &str) -> String {
+    let Some(key) = condition.strip_prefix("LimitCondition_") else {
+        return condition.to_string();
+    };
+    let key = ["SkillsActive", "SkillsKnowledge", "SkillGroup"]
+        .iter()
+        .find_map(|p| key.strip_prefix(p))
+        .unwrap_or(key);
+    let mut out = String::new();
+    for ch in key.chars() {
+        if ch.is_uppercase() && out.chars().last().is_some_and(char::is_lowercase) {
+            out.push(' ');
+        }
+        out.push(ch);
+    }
+    // Leave abbreviations such as INT alone.
+    let lower = |w: &str| match w.chars().nth(1) {
+        Some(c) if c.is_uppercase() => w.to_string(),
+        _ => w.to_lowercase(),
+    };
+    out.split(' ').map(lower).collect::<Vec<_>>().join(" ")
+}
+
+fn situational<'a>(effects: impl IntoIterator<Item = &'a Effect>) -> Vec<Situational> {
+    let some = effects.into_iter().filter(|e| !e.condition.is_empty());
+    some.map(|e| Situational {
+        value: e.value as i32,
+        when: words(&e.condition),
+        source: e.source.clone(),
+    })
+    .collect()
+}
+
+// -- Skills --
+
+struct Subject<'a> {
+    name: String,
+    attribute: &'a str,
+    category: &'a str,
+    group: &'a str,
+    defaults: bool,
+    exotic: bool,
+    knowledge: bool,
+    learned: i32,
+    specializations: Vec<Specialization>,
+}
+
+fn skills(c: &ComputedCharacter, facts: &[SkillFacts]) -> Vec<SkillPool> {
+    let base = &c.base;
+    let mut all = vec![];
+    for f in facts.iter().filter(|f| !f.exotic) {
+        let own = base.skills.iter().find(|s| s.name == f.name);
+        let groups = base.skill_groups.iter();
+        let groups = groups.filter(|g| g.skills.contains(&f.name));
+        let group = groups.map(|g| g.rating).max().unwrap_or(0);
+        all.push(Subject {
+            name: f.name.clone(),
+            attribute: &f.attribute,
+            category: &f.category,
+            group: &f.group,
+            defaults: f.defaults,
+            exotic: false,
+            knowledge: false,
+            learned: own.map_or(0, |s| s.rating).max(group).into(),
+            specializations: own.map(|s| s.specializations.clone()).unwrap_or_default(),
+        });
+    }
+    // Exotic ones, and any the game data doesn't have.
+    for s in &base.skills {
+        if facts.iter().any(|f| !f.exotic && f.name == s.name) {
+            continue;
+        }
+        let covers = s.specializations.first().filter(|_| s.exotic);
+        all.push(Subject {
+            name: covers.map_or(s.name.clone(), |x| format!("{} ({})", s.name, x.name)),
+            attribute: &s.linked_attribute,
+            category: &s.category,
+            group: "",
+            defaults: false,
+            exotic: s.exotic,
+            knowledge: false,
+            learned: s.rating.into(),
+            specializations: match s.exotic {
+                true => vec![],
+                false => s.specializations.clone(),
+            },
+        });
+    }
+    for k in base.knowledge_skills.iter().filter(|k| !k.native) {
+        all.push(Subject {
+            name: k.name.clone(),
+            attribute: match k.category.as_str() {
+                "Academic" | "Professional" => "LOG",
+                _ => "INT",
+            },
+            category: &k.category,
+            group: "",
+            defaults: false,
+            exotic: false,
+            knowledge: true,
+            learned: k.rating.into(),
+            specializations: k.specializations.clone(),
+        });
+    }
+    all.into_iter().map(|s| skill(c, s)).collect()
+}
+
+fn applies(e: &Effect, s: &Subject, edition: Edition) -> bool {
+    let named = match e.kind {
+        EffectKind::Skill => e.name == s.name,
+        EffectKind::SkillGroup => !s.group.is_empty() && e.name == s.group,
+        EffectKind::SkillCategory => e.name == s.category,
+        EffectKind::SkillAttribute => e.name == s.attribute,
+        EffectKind::PhysicalSkills => {
+            s.category == "Physical Active" && matches!(s.attribute, "BOD" | "AGI" | "REA" | "STR")
+        }
+        _ => false,
+    };
+    named
+        && match edition {
+            Edition::SR4 => !e.exclude.contains(&s.name),
+            _ => {
+                let mut excluded = e.exclude.split(',').map(str::trim);
+                !excluded.any(|x| x == s.name || x == s.category)
+            }
+        }
+}
+
+/// The rating skill software and hardwiring give.
+fn software(c: &ComputedCharacter, name: &str) -> i32 {
+    let edition = c.base.edition;
+    let best = |kind| {
+        let mine = c.effects.iter().filter(|e| e.kind == kind);
+        let mine = mine.filter(|e: &&Effect| e.name == name);
+        mine.map(|e| e.value as i32).max().unwrap_or(0)
+    };
+    let wires = total(&c.effects, EffectKind::Skillwire, edition) as i32;
+    let limit = match edition {
+        Edition::SR4 => wires,
+        _ => wires.min(total(&c.effects, EffectKind::SkillsoftAccess, edition) as i32),
+    };
+    best(EffectKind::Hardwire).max(best(EffectKind::Activesoft).min(limit))
+}
+
+fn skill(c: &ComputedCharacter, s: Subject) -> SkillPool {
+    let edition = c.base.edition;
+    let sr4 = edition == Edition::SR4;
+    let mine: Vec<&Effect> = c
+        .effects
+        .iter()
+        .filter(|e| applies(e, &s, edition))
+        .collect();
+    let always = || mine.iter().filter(|e| e.condition.is_empty());
+    let raised = always().filter(|e| e.to_base).map(|e| e.value).sum::<f64>() as i32;
+    let dice = always().filter(|e| !e.to_base).map(|e| {
+        // SR4 has groups that only the best bonus of counts, except for these.
+        let alone = matches!(e.kind, EffectKind::SkillGroup | EffectKind::PhysicalSkills);
+        let group = e.group.as_deref().filter(|_| sr4 && !alone && !s.exotic);
+        (e.value, group)
+    });
+    let dice = stack(dice, edition) as i32;
+
+    let soft = match s.knowledge {
+        true => 0,
+        false => software(c, &s.name),
+    };
+    let rating = if sr4 {
+        // Bonuses to a rating need one to add to, and stop at half as much again.
+        let plain = s.learned.max(soft);
+        (plain + raised).min(plain * 3 / 2).max(0)
+    } else {
+        match s.learned {
+            0 if raised <= 0 => soft,
+            n => (n + raised).max(soft),
+        }
+    };
+    let named = |kind, name: &str| {
+        let mut of_kind = c.effects.iter().filter(|e: &&Effect| e.kind == kind);
+        of_kind.any(|e| e.name == name)
+    };
+    let disabled = named(EffectKind::SkillDisabled, &s.name)
+        || (!s.group.is_empty() && named(EffectKind::SkillGroupDisabled, s.group));
+    // SR4's Incompetent lowers the highest rating possible, 6, to nothing.
+    let hopeless = sr4 && 6.0 + mine.iter().map(|e| e.max).sum::<f64>() <= 0.0;
+    let defaults = (s.defaults
+        || named(EffectKind::AllowDefaulting, &s.name)
+        || named(EffectKind::AllowDefaulting, ""))
+        && !named(EffectKind::NoDefaulting, s.category);
+    let attribute = attribute(c, s.attribute);
+    let pool = match rating {
+        _ if disabled || hopeless || (attribute <= 0 && !sr4) => None,
+        0 if !defaults => None,
+        0 if sr4 => Some(attribute - 1),
+        0 => Some(attribute + dice - 1),
+        _ => Some(rating + attribute + dice),
+    };
+    SkillPool {
+        name: s.name,
+        attribute: s.attribute.to_string(),
+        knowledge: s.knowledge,
+        rating,
+        bonus: if rating == 0 && sr4 { 0 } else { dice },
+        pool: pool.map(|p| p.max(0)),
+        specializations: s.specializations,
+        situational: situational(mine),
+    }
+}
+
+// -- Limits and tests --
+
+fn pool(c: &ComputedCharacter, name: &str, base: i32, matches: impl Fn(&Effect) -> bool) -> Pool {
+    let mine: Vec<&Effect> = c.effects.iter().filter(|e| matches(e)).collect();
+    let always = mine.iter().filter(|e| e.condition.is_empty());
+    let entries = always.map(|e| (e.value, e.group.as_deref()));
+    let bonus = stack(entries, c.base.edition) as i32;
+    Pool {
+        name: name.to_string(),
+        value: (base + bonus).max(0),
+        bonus,
+        immune: false,
+        situational: situational(mine),
+    }
+}
+
+fn limits(c: &ComputedCharacter) -> Vec<Pool> {
+    let a = |code| attribute(c, code);
+    let third = |sum: i32| sum.max(0).unsigned_abs().div_ceil(3) as i32;
+    let essence = c
+        .computed_attributes
+        .essence
+        .max(0)
+        .unsigned_abs()
+        .div_ceil(100) as i32;
+    let of = |name, sum, kind| pool(c, name, third(sum), move |e: &Effect| e.kind == kind);
+    let physical = 2 * a("STR") + a("BOD") + a("REA");
+    let mental = 2 * a("LOG") + a("INT") + a("WIL");
+    let social = 2 * a("CHA") + a("WIL") + essence;
+    let mut out = vec![
+        of("Physical", physical, EffectKind::PhysicalLimit),
+        of("Mental", mental, EffectKind::MentalLimit),
+        of("Social", social, EffectKind::SocialLimit),
+    ];
+    if c.computed_attributes.magic.is_some_and(|m| m > 0) {
+        out.push(Pool {
+            name: "Astral".to_string(),
+            value: out[1].value.max(out[2].value),
+            ..Pool::default()
+        });
+    }
+    out
+}
+
+fn tests(c: &ComputedCharacter) -> Vec<Pool> {
+    let sum = |codes: &[&str]| codes.iter().map(|code| attribute(c, code)).sum::<i32>();
+    let of = |name: &'static str, base, kind: Option<EffectKind>| {
+        pool(c, name, base, move |e| {
+            Some(e.kind) == kind || (e.kind == EffectKind::Test && e.name == name)
+        })
+    };
+    let judge = Some(EffectKind::JudgeIntentions);
+    let resist = Some(EffectKind::DamageResistance);
+    let dodge = Some(EffectKind::Dodge);
+    let armor = c.effective_armor as i32;
+    let sr4 = c.base.edition == Edition::SR4;
+    let mut out = vec![
+        of(
+            "Composure",
+            sum(&["WIL", "CHA"]),
+            Some(EffectKind::Composure),
+        ),
+        of("Judge intentions", sum(&["INT", "CHA"]), judge),
+        of("Memory", sum(&["LOG", "WIL"]), Some(EffectKind::Memory)),
+        of("Lift and carry", sum(&["STR", "BOD"]), None),
+    ];
+    if sr4 {
+        let impact = c.impact_armor.unwrap_or(c.effective_armor) as i32;
+        out.push(of("Defense", sum(&["REA"]), dodge));
+        out.push(of(
+            "Resist damage: ballistic",
+            sum(&["BOD"]) + armor,
+            resist,
+        ));
+        out.push(of("Resist damage: impact", sum(&["BOD"]) + impact, resist));
+        out.push(of("Recover from stun", sum(&["BOD", "WIL"]), None));
+        out.push(of("Recover from injury", sum(&["BOD", "BOD"]), None));
+        return out;
+    }
+    out.push(of("Defense", sum(&["REA", "INT"]), dodge));
+    out.push(of("Resist damage", sum(&["BOD"]) + armor, resist));
+    let against_spells = pool(c, SPELLS, 0, |e| {
+        e.kind == EffectKind::Test && e.name == SPELLS
+    });
+    for (name, codes, _, _) in SR5_TESTS.iter().filter(|t| !t.1.is_empty()) {
+        if *name == "Fading" && c.computed_attributes.resonance.is_none() {
+            continue;
+        }
+        let kind = (*name == "Resist judged intentions").then_some(EffectKind::JudgeIntentions);
+        let mut test = of(name, sum(codes), kind);
+        let magical = ["spells", "illusions", "manipulation", "Decrease"];
+        if magical.iter().any(|m| name.contains(m)) {
+            test.value += against_spells.bonus;
+            test.bonus += against_spells.bonus;
+        }
+        test.immune = c
+            .effects
+            .iter()
+            .any(|e| e.kind == EffectKind::Immunity && e.name == *name);
+        out.push(test);
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine::sheet::tests::base;
+    use crate::model::{qualities::Quality, skills::Skill};
+    use crate::rules::{sr4::SR4Rules, sr5::SR5Rules, traits::CharacterRules};
+    use serde_json::{Value, json};
+
+    fn facts() -> Vec<SkillFacts> {
+        let f = |name: &str, attribute: &str, category: &str, group: &str, defaults| SkillFacts {
+            name: name.to_string(),
+            attribute: attribute.to_string(),
+            category: category.to_string(),
+            group: group.to_string(),
+            defaults,
+            exotic: false,
+        };
+        vec![
+            f("Pistols", "AGI", "Combat Active", "Firearms", true),
+            f("Sneaking", "AGI", "Physical Active", "Stealth", true),
+            f("Medicine", "LOG", "Technical Active", "Biotech", false),
+            f("Con", "CHA", "Social Active", "Acting", true),
+        ]
+    }
+
+    /// A character with 3 in everything, Pistols 4, and one quality for each bonus.
+    fn pools(edition: Edition, bonuses: &[Value]) -> Pools {
+        let mut c = base(edition);
+        c.skills.push(Skill {
+            name: "Pistols".to_string(),
+            rating: 4,
+            ..Default::default()
+        });
+        for (i, bonus) in bonuses.iter().enumerate() {
+            c.qualities.push(Quality {
+                name: format!("Quality {i}"),
+                data: Some(json!({ "bonus": bonus })),
+                choice: "Pistols".to_string(),
+                ..Quality::default()
+            });
+        }
+        let sheet = match edition {
+            Edition::SR4 => SR4Rules.apply_improvements(&c, &[]),
+            _ => SR5Rules.apply_improvements(&c, &[]),
+        };
+        of(&sheet, &facts())
+    }
+
+    fn dice(p: &Pools, name: &str) -> Option<i32> {
+        p.skills.iter().find(|s| s.name == name).unwrap().pool
+    }
+
+    fn value(list: &[Pool], name: &str) -> i32 {
+        list.iter().find(|s| s.name == name).unwrap().value
+    }
+
+    #[test]
+    fn trained_untrained_and_impossible_skills() {
+        for edition in [Edition::SR4, Edition::SR5] {
+            let p = pools(edition, &[]);
+            assert_eq!(dice(&p, "Pistols"), Some(7));
+            assert_eq!(dice(&p, "Sneaking"), Some(2));
+            assert_eq!(dice(&p, "Medicine"), None);
+        }
+    }
+
+    #[test]
+    fn bonuses_for_the_skill_its_group_category_and_attribute_add_up() {
+        let all = [
+            json!({"specificskill": {"name": "Pistols", "bonus": "1"}}),
+            json!({"skillgroup": {"name": "Firearms", "bonus": "1"}}),
+            json!({"skillcategory": {"name": "Combat Active", "bonus": "1"}}),
+            json!({"skillattribute": {"name": "AGI", "bonus": "1"}}),
+            json!({"skillcategory": {"name": "Combat Active", "bonus": "5", "exclude": "Pistols"}}),
+        ];
+        for edition in [Edition::SR4, Edition::SR5] {
+            assert_eq!(dice(&pools(edition, &all), "Pistols"), Some(11));
+        }
+        // Untrained, SR5 counts bonuses and SR4 doesn't.
+        assert_eq!(dice(&pools(Edition::SR5, &all), "Sneaking"), Some(3));
+        assert_eq!(dice(&pools(Edition::SR4, &all), "Sneaking"), Some(2));
+    }
+
+    #[test]
+    fn only_sr4_groups_bonuses() {
+        let same = [
+            json!({"@unique": "x", "specificskill": {"name": "Pistols", "bonus": "1"}}),
+            json!({"@unique": "x", "skillcategory": {"name": "Combat Active", "bonus": "2"}}),
+        ];
+        assert_eq!(dice(&pools(Edition::SR4, &same), "Pistols"), Some(9));
+        assert_eq!(dice(&pools(Edition::SR5, &same), "Pistols"), Some(10));
+    }
+
+    #[test]
+    fn situational_bonuses_are_listed_and_not_added() {
+        let bonus = json!({
+            "skillcategory": {"name": "Combat Active", "bonus": "2",
+                "condition": "LimitCondition_SkillsActiveGymnasticsClimbing"},
+            "limitmodifier": {"limit": "Social", "value": "-1"},
+        });
+        let p = pools(Edition::SR5, &[bonus]);
+        let pistols = p.skills.iter().find(|s| s.name == "Pistols").unwrap();
+        assert_eq!(pistols.pool, Some(7));
+        assert_eq!(pistols.situational[0].when, "gymnastics climbing");
+        assert_eq!(pistols.situational[0].value, 2);
+        let social = p.limits.iter().find(|l| l.name == "Social").unwrap();
+        assert_eq!((social.value, social.situational[0].value), (5, -1));
+        assert_eq!(social.situational[0].when, "all tests");
+    }
+
+    #[test]
+    fn skills_can_be_closed_or_opened() {
+        let p = |bonus| pools(Edition::SR5, &[bonus]);
+        assert_eq!(
+            dice(&p(json!({"skilldisable": "Pistols"})), "Pistols"),
+            None
+        );
+        assert_eq!(
+            dice(&p(json!({"skillgroupdisable": "Acting"})), "Con"),
+            None
+        );
+        let closed = json!({"blockskillcategorydefaulting": "Social Active"});
+        assert_eq!(dice(&p(closed), "Con"), None);
+        let open = json!({"allowskilldefaulting": ""});
+        assert_eq!(dice(&p(open), "Medicine"), Some(2));
+    }
+
+    #[test]
+    fn skill_software_needs_wires_and_access() {
+        let soft = json!({"activesoft": {"val": "6"}});
+        let wires = json!({"skillwire": "5"});
+        let access = json!({"skillsoftaccess": "6"});
+        let p = pools(Edition::SR5, &[soft.clone(), wires.clone()]);
+        assert_eq!(dice(&p, "Pistols"), Some(7), "nothing reads the software");
+        let p = pools(Edition::SR5, &[soft, wires, access]);
+        assert_eq!(dice(&p, "Pistols"), Some(8));
+        let p = pools(Edition::SR5, &[json!({"hardwires": "6"})]);
+        assert_eq!(dice(&p, "Pistols"), Some(9));
+    }
+
+    #[test]
+    fn an_sr4_rating_grows_by_half_at_most() {
+        let bonus =
+            json!({"specificskill": {"name": "Pistols", "bonus": "3", "applytorating": "yes"}});
+        assert_eq!(
+            dice(
+                &pools(Edition::SR4, std::slice::from_ref(&bonus)),
+                "Pistols"
+            ),
+            Some(9)
+        );
+        assert_eq!(dice(&pools(Edition::SR5, &[bonus]), "Pistols"), Some(10));
+    }
+
+    #[test]
+    fn an_sr4_character_can_be_hopeless_at_something() {
+        let bonus = json!({"specificskill": {"name": "Sneaking", "max": "-6"}});
+        assert_eq!(dice(&pools(Edition::SR4, &[bonus]), "Sneaking"), None);
+    }
+
+    #[test]
+    fn limits_and_tests() {
+        let p = pools(
+            Edition::SR5,
+            &[json!({
+                "physicallimit": "1", "composure": "2", "toxincontactresist": "3",
+                "toxininhalationimmune": "", "spellresistance": "2",
+                "mentalmanipulationresist": "1", "judgeintentionsoffense": "1",
+                "damageresistance": "1", "dodge": "1",
+            })],
+        );
+        // (2x3 + 3 + 3) / 3 is 4; Social has Essence 6 in place of an attribute.
+        assert_eq!(value(&p.limits, "Physical"), 5);
+        assert_eq!(value(&p.limits, "Mental"), 4);
+        assert_eq!(value(&p.limits, "Social"), 5);
+        assert_eq!(p.limits.len(), 3, "nothing astral without Magic");
+        for (name, expected) in [
+            ("Composure", 8),
+            ("Judge intentions", 7),
+            ("Resist judged intentions", 6),
+            ("Resist toxin: contact", 9),
+            ("Resist toxin: injected", 6),
+            ("Resist mental manipulation", 9),
+            ("Resist direct mana spells", 5),
+            ("Resist damage", 4),
+            ("Defense", 7),
+        ] {
+            assert_eq!(value(&p.tests, name), expected, "{name}");
+        }
+        let inhaled = p.tests.iter().find(|t| t.name == "Resist toxin: inhaled");
+        assert!(inhaled.unwrap().immune);
+        assert!(pools(Edition::SR4, &[]).limits.is_empty());
+    }
+
+    #[test]
+    fn tolerating_pain_delays_the_penalties() {
+        let bonus = json!({"conditionmonitor": {"threshold": "1", "thresholdoffset": "2"}});
+        let p = pools(Edition::SR5, &[bonus]);
+        assert_eq!((p.wound_step, p.wound_offset), (4, 2));
+        let p = pools(Edition::SR5, &[]);
+        assert_eq!((p.wound_step, p.wound_offset), (3, 0));
+    }
+
+    #[test]
+    fn abbreviations_in_conditions_are_kept() {
+        assert_eq!(words("LimitCondition_AttribSkillINT"), "attrib skill INT");
+        assert_eq!(words("Urban"), "Urban");
+    }
+}

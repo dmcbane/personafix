@@ -2,8 +2,12 @@
 //! the same way.
 
 use personafix_core::engine::effects::CUSTOM;
+use personafix_core::model::edition::Edition;
 use personafix_core::model::items::{Grade, Grades, OwnedItem};
 use serde_json::{Value, json};
+use sqlx::SqlitePool;
+
+use crate::error::{ImportError, ImportResult};
 
 /// List element, item element and catalogue kind.
 const LISTS: [(&str, &str, &str); 22] = [
@@ -165,7 +169,11 @@ fn item(node: &Value, kind: &str, grades: &Grades, notes: &mut Vec<String>) -> O
         rating,
         grade,
         quantity,
-        choice: text(node, "extra").to_string(),
+        choice: match text(node, "extra") {
+            // SR4 files keep what was chosen for an implant with the side it's on.
+            "" if ware => text(node, "location").to_string(),
+            extra => extra.to_string(),
+        },
         included: flag("included") || flag("includedinparent"),
         equipped: text(node, "equipped") != "False",
         wireless: flag("wirelesson"),
@@ -187,6 +195,34 @@ pub(crate) fn snapshot(node: &Value) -> Option<Value> {
         fields.remove("notes");
     }
     data.is_object().then_some(data)
+}
+
+/// Takes the bonus from the catalogue where the file has none. SR4 files never have a quality's,
+/// and older SR5 files miss ones that were added later.
+pub(crate) async fn fill_bonus(
+    data: &mut Option<Value>,
+    kind: &str,
+    name: &str,
+    edition: Edition,
+    pool: &SqlitePool,
+) -> ImportResult<()> {
+    let Some(data) = data.as_mut().filter(|d| !d["bonus"].is_object()) else {
+        return Ok(());
+    };
+    let found: Option<String> = sqlx::query_scalar(
+        "SELECT data_json FROM catalog WHERE edition = ? AND kind = ? AND name = ?",
+    )
+    .bind(edition.to_string())
+    .bind(kind)
+    .bind(name)
+    .fetch_optional(pool)
+    .await?;
+    if let Some(json) = found {
+        let mut entry: Value = serde_json::from_str(&json)
+            .map_err(|e| ImportError::Invalid(format!("{name} in the game data: {e}")))?;
+        data["bonus"] = entry["bonus"].take();
+    }
+    Ok(())
 }
 
 #[cfg(test)]

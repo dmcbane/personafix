@@ -310,9 +310,9 @@ Ground rules for every item and every agent brief:
 - id: PA-2  status: done   deps: [PA-1]        desc: Generic catalogue holding every Chummer item and field.
 - id: PA-3  status: done   deps: [PA-2]        desc: Expression evaluator (ratings, costs, availability).
 - id: PA-4  status: done   deps: [PA-2, PA-3]  desc: Requirement evaluator (`required` / `forbidden`). **0.55.0.** Undecided conditions are listed in `crates/data/tests/requirement_coverage.rs`.
-- id: PA-5  status: todo   deps: [PA-2, PA-3]  desc: Structured effects from `<bonus>`, resolved from every owned item, plus generated coverage report with ratchet. **Status (0.53.0):** engine, stacking, limits and limbs done; see `docs/parity/coverage.md` for tags still unsupported. Not connected to the app yet.
+- id: PA-5  status: todo   deps: [PA-2, PA-3]  desc: Structured effects from `<bonus>`, resolved from every owned item, plus generated coverage report with ratchet. **Status (0.53.0):** engine, stacking, limits and limbs done; see `docs/parity/coverage.md` for tags still unsupported. On sheets since 0.59.0; skills, limits and attribute tests since 0.62.0.
 - id: PA-6  status: done   deps: [PA-2]        desc: Data-driven metatypes and metavariants (importer currently drops metavariant silently). **0.54.0.** Granting racial qualities waits for PA-8.
-- id: PA-7  status: todo   deps: [PA-2]        desc: Build method field: BP, Karma, Priority, Sum-to-Ten, Life Modules. SR5 special points and starting Magic done in 0.55.1; Sum-to-Ten and priority arrays done in 0.56.0. SR4 build points and Karma complete in 0.57.0. SR5 karma ledger and Karma builds done in 0.58.0 (all 27 saved balances and 34 Essence totals match; the samples include no Karma build, so that method is only unit-tested). Life Modules remain (`docs/parity/creation-*.md`).
+- id: PA-7  status: done   deps: [PA-2]        desc: Build method field: BP, Karma, Priority, Sum-to-Ten, Life Modules. SR5 special points and starting Magic done in 0.55.1; Sum-to-Ten and priority arrays done in 0.56.0. SR4 build points and Karma complete in 0.57.0. SR5 karma ledger and Karma builds done in 0.58.0 (all 27 saved balances and 34 Essence totals match; the samples include no Karma build, so that method is only unit-tested). Life Modules done in 0.61.0 (not exported to Chummer yet).
 - id: PA-8  status: todo   deps: [PA-5]        desc: Nested owned items and generic acquire/modify/remove ledger events. **0.59.0**: item trees, prices, effects on sheets, import and builder done; attributes match every save, and money matches 133 SR4 and 27 SR5 characters. Ledger events, shopping in play and opening balances done in 0.60.0. Left: capacity, mounts and vehicle weapon mounts; bonding foci (and its karma); custom drugs; schooling cost.
 - id: PA-9  status: done   deps: []            desc: Split `commands.rs`, `characterStore.ts`, `SavedCharacterView.tsx` by area. Left over: `commands/paths.rs` ignores errors in the recent-campaigns file and can overwrite an unreadable one.
 
@@ -322,7 +322,7 @@ Ground rules for every item and every agent brief:
 
 ## PC — Feature areas (template slice first, then parallel agents)
 - id: PC-1  status: todo   deps: [PA-5, PA-8, PA-9]  desc: TEMPLATE — SR5 qualities end to end.
-- id: PC-2  status: todo   deps: [PC-1]  desc: Creation methods for each edition.
+- id: PC-2  status: done   deps: [PC-1]  desc: Creation methods for each edition. See PA-7; SR6 is PC-15.
 - id: PC-3  status: todo   deps: [PC-1]  desc: Skills, groups, knowledge skills, specialisations, martial arts.
 - id: PC-4  status: todo   deps: [PC-1]  desc: Gear with nesting, commlinks/cyberdecks, programs, drugs.
 - id: PC-5  status: todo   deps: [PC-1]  desc: Weapons with accessories, ammo, recoil and range.

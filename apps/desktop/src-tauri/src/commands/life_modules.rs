@@ -28,7 +28,7 @@ pub async fn list_life_modules_db(
     let rules = rules_for_edition(&draft.edition)?;
     let essence = rules.essence(&draft.all_augmentations(), &draft.qualities);
     let facts = Facts::from_draft(draft, essence.as_f64());
-    list(pool, &facts).await.map_err(game_data)
+    list(pool, &facts).await.map_err(AppError::from)
 }
 
 pub fn with_life_modules(
@@ -42,13 +42,6 @@ pub fn with_life_modules(
     draft.purchases.life_modules = modules;
     let lost = life_modules::apply(&mut draft, &limits);
     Ok(WithModules { draft, lost })
-}
-
-fn game_data(error: personafix_data::DataError) -> AppError {
-    AppError {
-        kind: "game_data".to_string(),
-        message: error.to_string(),
-    }
 }
 
 #[tauri::command]
@@ -72,7 +65,7 @@ pub async fn offer_life_module(
     let id = uuid::Uuid::new_v4().to_string();
     offer(&pool, &module, &version, &answers, &id)
         .await
-        .map_err(game_data)
+        .map_err(AppError::from)
 }
 
 /// The draft with these modules instead of those it has.

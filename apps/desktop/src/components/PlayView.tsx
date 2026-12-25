@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { metatypeLabel, useCharacterStore } from "../store/characterStore";
+import { woundModifier } from "../store/helpers";
 import { rollPool, DieIcon, type RollResult } from "./DiceRoller";
 
 interface Props {
@@ -32,20 +33,22 @@ export default function PlayView({ onBack }: Props) {
   const [physFilled, setPhysFilled] = useState(0);
   const [stunFilled, setStunFilled] = useState(0);
   const [edgeSpent, setEdgeSpent] = useState(0);
-  const [dicePool, setDicePool] = useState(attrs.reaction + attrs.intuition);
+  const [dicePool, setDicePool] = useState(saved.initiative);
   const [rollResults, setRollResults] = useState<RollResult[]>([]);
   const [initScore, setInitScore] = useState<number | null>(null);
   const [initPass, setInitPass] = useState(1);
   const rollScrollRef = useRef<HTMLDivElement>(null);
 
-  const woundMod = -Math.floor((physFilled + stunFilled) / 3);
+  const woundMod = woundModifier(saved.pools, physFilled, stunFilled);
+  const sr4 = saved.base.edition === "SR4";
+  const initiative = Math.max(0, saved.initiative + woundMod);
   const edgeRemaining = edgeMax - edgeSpent;
 
   const rollInitiative = () => {
-    const base = attrs.reaction + attrs.intuition;
-    const dice = saved.initiative_dice;
-    const r = rollPool(dice, `Initiative (REA ${attrs.reaction} + INT ${attrs.intuition} + ${dice}d6)`);
-    const score = base + r.hits;
+    // SR4 rolls its Initiative and adds the hits; SR5 adds up its dice.
+    const dice = sr4 ? initiative : saved.initiative_dice;
+    const r = rollPool(dice, `Initiative (${dice}d6)`);
+    const score = initiative + (sr4 ? r.hits : r.dice.reduce((sum, d) => sum + d, 0));
     setInitScore(score);
     setInitPass(1);
     setRollResults((prev) => [...prev, r]);
@@ -143,7 +146,7 @@ export default function PlayView({ onBack }: Props) {
           <div className="bg-cyber-card border border-cyber-border rounded-lg p-4">
             <h2 className="text-sm font-semibold text-cyber-heading font-mono mb-3">// Initiative</h2>
             <div className="text-xs text-cyber-text-dim font-mono mb-3">
-              REA {attrs.reaction} + INT {attrs.intuition} + {saved.initiative_dice}d6
+              {sr4 ? `Initiative ${initiative}, ${saved.initiative_dice} passes` : `${initiative} + ${saved.initiative_dice}d6`}
             </div>
             <button
               onClick={rollInitiative}
@@ -177,7 +180,7 @@ export default function PlayView({ onBack }: Props) {
                 </div>
                 <div className="text-center">
                   <span className="text-lg font-bold font-mono text-cyber-blue">
-                    {Math.max(0, initScore - (initPass - 1) * 10)}
+                    {sr4 ? (initPass <= saved.initiative_dice ? initScore : 0) : Math.max(0, initScore - (initPass - 1) * 10)}
                   </span>
                   <span className="text-cyber-text-dim text-xs font-mono ml-1">this pass</span>
                 </div>

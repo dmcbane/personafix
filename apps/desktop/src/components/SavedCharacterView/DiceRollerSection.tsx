@@ -1,6 +1,31 @@
-import type { Dispatch, RefObject, SetStateAction } from "react";
-import { type ComputedCharacter, type Skill } from "../../store/characterStore";
+import { useState, type Dispatch, type RefObject, type SetStateAction } from "react";
+import { type ComputedCharacter } from "../../store/characterStore";
+import { situationalText } from "../../store/helpers";
+import type { Pools, Situational } from "../../store/types";
 import { type RollResult, DieIcon } from "../DiceRoller";
+
+interface Roll {
+  name: string;
+  pool: number;
+  situational: Situational[];
+}
+
+function Shortcuts({ title, rolls, roll }: { title: string; rolls: Roll[]; roll: (r: Roll) => void }) {
+  if (rolls.length === 0) return null;
+  return (
+    <div>
+      <p className="text-xs font-mono text-cyber-text-dim mb-2">{title}</p>
+      <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto">
+        {rolls.map((r) => (
+          <button key={r.name} onClick={() => roll(r)} title={situationalText(r.situational)}
+            className={`px-2 py-1 text-xs font-mono border rounded transition-colors hover:border-cyber-blue hover:text-cyber-blue ${r.situational.length > 0 ? "border-dashed border-cyber-yellow/60" : "border-cyber-border"}`}>
+            {r.name} ({r.pool})
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 export default function DiceRollerSection({
   attrs,
@@ -11,7 +36,7 @@ export default function DiceRollerSection({
   rollResults,
   diceScrollRef,
   handleRoll,
-  skillPools,
+  pools,
 }: {
   attrs: ComputedCharacter["computed_attributes"];
   showDice: boolean;
@@ -21,8 +46,20 @@ export default function DiceRollerSection({
   rollResults: RollResult[];
   diceScrollRef: RefObject<HTMLDivElement | null>;
   handleRoll: (pool: number, label: string) => void;
-  skillPools: { skill: Skill; pool: number }[];
+  pools: Pools;
 }) {
+  const [showAll, setShowAll] = useState(false);
+  const possible = pools.skills.flatMap((s) => (s.pool === null ? [] : [{ ...s, pool: s.pool }]));
+  const trained = possible.filter((s) => s.rating > 0).flatMap((s) => [
+    s,
+    ...s.specializations.map((x) => ({ ...s, name: `${s.name}: ${x.name}`, pool: s.pool + x.bonus })),
+  ]);
+  const untrained = possible.filter((s) => s.rating === 0);
+  const tests = pools.tests.filter((t) => !t.immune).map((t) => ({ ...t, pool: t.value }));
+  const roll = (r: Roll) => {
+    setDicePool(r.pool);
+    handleRoll(r.pool, `${r.name} (${r.pool})`);
+  };
   return (
     <div className="bg-cyber-card border border-cyber-border rounded-lg p-4 mb-4">
       <button onClick={() => setShowDice((s) => !s)}
@@ -52,21 +89,20 @@ export default function DiceRollerSection({
             </button>
           </div>
 
-          {/* Skill pool shortcuts */}
-          {skillPools.length > 0 && (
-            <div className="mb-3">
-              <p className="text-xs font-mono text-cyber-text-dim mb-2">Quick Roll</p>
-              <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto">
-                {skillPools.map(({ skill, pool }) => (
-                  <button key={skill.name}
-                    onClick={() => { setDicePool(pool); handleRoll(pool, `${skill.name} (${pool})`); }}
-                    className="px-2 py-1 text-xs font-mono border border-cyber-border hover:border-cyber-blue hover:text-cyber-blue rounded transition-colors">
-                    {skill.name} ({pool})
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
+          <div className="mb-3 space-y-2">
+            <Shortcuts title="Skills" rolls={trained} roll={roll} />
+            <button onClick={() => setShowAll((s) => !s)}
+              className="text-xs font-mono text-cyber-text-dim hover:text-cyber-text">
+              {showAll ? "▲ fewer rolls" : "▼ untrained skills and other tests"}
+            </button>
+            {showAll && (<>
+              <Shortcuts title="Untrained" rolls={untrained} roll={roll} />
+              <Shortcuts title="Other tests" rolls={tests} roll={roll} />
+            </>)}
+            <p className="text-xs text-cyber-text-dim">
+              Dotted ones have bonuses that apply only sometimes; hover to see them. Wounds aren't included.
+            </p>
+          </div>
 
           {/* Roll results */}
           <div ref={diceScrollRef} className="space-y-3">

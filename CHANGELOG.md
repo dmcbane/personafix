@@ -5,6 +5,30 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.62.0] - 2026-12-25
+
+### Added
+- Dice pools for every skill, with all bonuses: from gear, implants, qualities, powers, skill
+  software and hardwiring. Untrained skills are listed where they can be tried.
+- SR5 limits, and the tests made with attributes alone: composure, memory, defense, resisting
+  damage, toxins, diseases, addiction and spells, and recovery.
+- Bonuses that count only sometimes, such as +2 when climbing, are listed beside what they affect.
+
+### Changed
+- The play view rolls initiative by the edition's rules (SR5 adds its dice up; it counted hits),
+  and works out wound penalties for each monitor separately, with pain tolerance.
+
+### Fixed
+- Imported SR4 characters were missing every bonus from their qualities, and the skill chosen for
+  implants such as a reflex recorder. Import them again to get these.
+- Imported SR4 vampires and other infected paid for attribute points their infection gives.
+- A drug that is only carried no longer has an effect.
+
+### Known gaps
+- SR4 pools were compared with the 31,404 saved in Chummer's sample characters: all but 17 match,
+  and those have known causes, mostly mentor spirits and mystic adepts' split Magic. SR5 samples
+  save no pools, so SR5 is checked only against worked examples.
+
 ## [0.61.0] - 2026-12-25
 
 ### Added

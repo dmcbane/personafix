@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use crate::engine::pools::Pools;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -237,6 +238,9 @@ pub struct ComputedCharacter {
     pub effects: Vec<Effect>,
     /// Bonuses that aren't applied yet, worded for display.
     pub unapplied: Vec<String>,
+    /// What it rolls. Filled in by whoever has the game's list of skills.
+    #[serde(default)]
+    pub pools: Pools,
     /// All resolved improvements (from qualities, augmentations, gear, etc.).
     pub active_improvements: Vec<Improvement>,
     /// Final computed attributes after all improvements.

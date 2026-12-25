@@ -29,6 +29,26 @@ pub enum EffectKind {
     SkillCategory,
     /// Skills rolled with an attribute.
     SkillAttribute,
+    /// Physical active skills rolled with a physical attribute.
+    PhysicalSkills,
+    SkillDisabled,
+    SkillGroupDisabled,
+    /// Skills of a category that can't be tried untrained.
+    NoDefaulting,
+    /// Can be tried untrained; every skill if unnamed.
+    AllowDefaulting,
+    /// Highest rating of active skill software that works.
+    Skillwire,
+    /// Highest rating of skill software that can be read.
+    SkillsoftAccess,
+    /// Skill software, for the skill named.
+    Activesoft,
+    /// A skill's rating is at least this.
+    Hardwire,
+    /// Adds to the test named, one of [`super::pools`]'s.
+    Test,
+    /// Nothing to roll: the test named always succeeds.
+    Immunity,
     Armor,
     DamageResistance,
     /// Eases what wearing too much armor costs; negative.
@@ -155,24 +175,29 @@ pub enum Support {
 fn scalar_kind(tag: &str, edition: Edition) -> Option<(EffectKind, Support)> {
     use EffectKind::*;
     use Support::*;
+    if super::pools::test_for(tag).is_some() && edition != Edition::SR4 {
+        return Some((Test, Applied));
+    }
     Some(match tag {
+        "skillwire" => (Skillwire, Applied),
+        "skillsoftaccess" => (SkillsoftAccess, Applied),
         "initiative" => (Initiative, Applied),
         "initiativepass" | "initiativedice" => (InitiativeDice, Applied),
         "initiativepassadd" | "initiativediceadd" => (InitiativeDiceExtra, Applied),
         "armor" if edition != Edition::SR4 => (Armor, Applied),
-        "physicallimit" => (PhysicalLimit, Recorded),
-        "mentallimit" => (MentalLimit, Recorded),
-        "sociallimit" => (SocialLimit, Recorded),
+        "physicallimit" => (PhysicalLimit, Applied),
+        "mentallimit" => (MentalLimit, Applied),
+        "sociallimit" => (SocialLimit, Applied),
         "essencepenalty" | "essencepenaltyt100" => (Essence, Recorded),
-        "damageresistance" => (DamageResistance, Recorded),
+        "damageresistance" => (DamageResistance, Applied),
         "armorencumbrancepenalty" => (ArmorEncumbrance, Applied),
-        "dodge" => (Dodge, Recorded),
+        "dodge" => (Dodge, Applied),
         "reach" => (Reach, Recorded),
         "unarmeddv" => (UnarmedDamage, Recorded),
         "notoriety" => (Notoriety, Recorded),
-        "composure" => (Composure, Recorded),
-        "judgeintentions" => (JudgeIntentions, Recorded),
-        "memory" => (Memory, Recorded),
+        "composure" => (Composure, Applied),
+        "judgeintentions" => (JudgeIntentions, Applied),
+        "memory" => (Memory, Applied),
         "lifestylecost" => (LifestyleCost, Applied),
         "basiclifestylecost" => (BasicLifestyleCost, Applied),
         "genetechcostmultiplier" => (GenetechCost, Applied),
@@ -189,18 +214,37 @@ pub fn support(tag: &str, edition: Edition) -> Support {
         return support;
     }
     match tag {
-        "specificattribute" | "attribute" | "selectattribute" | "selectattributes"
-        | "replaceattributes" | "conditionmonitor" | "cyberseeker" | "armor" => Support::Applied,
-        "enableattribute"
-        | "addattribute"
+        "specificattribute"
+        | "attribute"
+        | "selectattribute"
+        | "selectattributes"
+        | "replaceattributes"
+        | "conditionmonitor"
+        | "cyberseeker"
+        | "armor"
         | "specificskill"
         | "skillgroup"
         | "skillcategory"
         | "skillattribute"
         | "skilllinkedattribute"
         | "selectskill"
-        | "enabletab"
-        | "selecttext" => Support::Recorded,
+        | "skillarticulation" => Support::Applied,
+        "selectskillgroup" if edition == Edition::SR4 => Support::Applied,
+        "limitmodifier"
+        | "skilldisable"
+        | "skillgroupdisable"
+        | "blockskillcategorydefaulting"
+        | "allowskilldefaulting"
+        | "hardwires"
+        | "activesoft"
+            if edition != Edition::SR4 =>
+        {
+            Support::Applied
+        }
+        _ if super::pools::immunity_for(tag).is_some() && edition != Edition::SR4 => {
+            Support::Applied
+        }
+        "enableattribute" | "addattribute" | "enabletab" | "selecttext" => Support::Recorded,
         _ => Support::Unsupported,
     }
 }
@@ -247,6 +291,9 @@ impl<V: Variables + ?Sized> Compiler<'_, V> {
                     .or_else(|| self.group(node)),
             };
             e.condition = attr(node, "condition").unwrap_or_default();
+            if kind == K::Test {
+                e.name = super::pools::test_for(tag).unwrap_or_default().to_string();
+            }
             if let Some(lifestyle) = attr(node, "lifestyle") {
                 e.name = lifestyle.to_string();
             }
@@ -341,8 +388,66 @@ impl<V: Variables + ?Sized> Compiler<'_, V> {
                     self.skill(tag, node, K::Skill, "val", Some(choice));
                 }
             }
-            _ => self.problem(format!("'{tag}' is not supported yet")),
+            "selectskillgroup" if self.ctx.edition == Edition::SR4 => {
+                if let Some(choice) = self.choice(tag) {
+                    self.skill(tag, node, K::SkillGroup, "bonus", Some(choice));
+                }
+            }
+            "skillarticulation" => {
+                let bonus = self.number(tag, node, &["bonus"]);
+                self.out
+                    .effects
+                    .push(Effect::new(K::PhysicalSkills, "", bonus));
+            }
+            _ if self.ctx.edition == Edition::SR4 => self.unsupported(tag),
+            "limitmodifier" => {
+                let limit = text(node, "limit");
+                let kind = match limit.as_str() {
+                    "Physical" => K::PhysicalLimit,
+                    "Mental" => K::MentalLimit,
+                    "Social" => K::SocialLimit,
+                    _ => return self.problem(format!("{tag}: there is no '{limit}' limit")),
+                };
+                let mut e = Effect::new(kind, "", self.number(tag, node, &["value"]));
+                // These are listed beside the limit, never added to it.
+                e.condition = match text(node, "condition") {
+                    c if c.is_empty() => "all tests".to_string(),
+                    c => c,
+                };
+                self.out.effects.push(e);
+            }
+            "skilldisable" => self.named(K::SkillDisabled, node),
+            "skillgroupdisable" => self.named(K::SkillGroupDisabled, node),
+            "blockskillcategorydefaulting" => self.named(K::NoDefaulting, node),
+            "allowskilldefaulting" => self.named(K::AllowDefaulting, node),
+            "hardwires" if attr(node, "knowledgeskill").is_some() => {
+                self.problem(format!("{tag}: knowledge skills aren't supported yet"));
+            }
+            "hardwires" | "activesoft" => {
+                if let Some(choice) = self.choice(tag) {
+                    let kind = match tag {
+                        "hardwires" => K::Hardwire,
+                        _ => K::Activesoft,
+                    };
+                    let rating = self.number(tag, node, &["", "val"]);
+                    self.out.effects.push(Effect::new(kind, choice, rating));
+                }
+            }
+            _ => match super::pools::immunity_for(tag) {
+                Some(test) => self.out.effects.push(Effect::new(K::Immunity, test, 0.0)),
+                None => self.unsupported(tag),
+            },
         }
+    }
+
+    fn unsupported(&mut self, tag: &str) {
+        self.problem(format!("'{tag}' is not supported yet"));
+    }
+
+    fn named(&mut self, kind: EffectKind, node: &Value) {
+        self.out
+            .effects
+            .push(Effect::new(kind, text(node, ""), 0.0));
     }
 
     fn attribute(&mut self, tag: &str, node: &Value, name: &str) {
@@ -385,7 +490,10 @@ impl<V: Variables + ?Sized> Compiler<'_, V> {
         e.to_base = is_yes(&text(node, "applytorating"));
         e.exclude = text(node, "exclude");
         e.condition = text(node, "condition");
-        e.group = self.group(node);
+        e.group = node
+            .get("name")
+            .and_then(|n| self.precedence(n))
+            .or_else(|| self.group(node));
         self.out.effects.push(e);
     }
 

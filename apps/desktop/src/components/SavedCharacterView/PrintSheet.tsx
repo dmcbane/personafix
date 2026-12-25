@@ -1,3 +1,4 @@
+import { situationalText } from "../../store/helpers";
 import { armorText, partsText } from "./items";
 import { metatypeLabel, type ComputedCharacter } from "../../store/characterStore";
 
@@ -18,7 +19,8 @@ export default function PrintSheet({
   hasPowers: boolean;
   hasForms: boolean;
 }) {
-  const { belongings } = saved;
+  const { belongings, pools } = saved;
+  const trained = pools.skills.filter((s) => !s.knowledge && s.rating > 0);
   return (
     <div id="print-sheet" style={{ display: "none" }}>
       <h1>{base.name}</h1>
@@ -49,6 +51,9 @@ export default function PrintSheet({
         <div className="attr-box"><div className="attr-label">Stun CM</div><div className="attr-value">{saved.stun_condition_monitor}</div></div>
         <div className="attr-box"><div className="attr-label">Initiative</div><div className="attr-value">{saved.initiative}+{saved.initiative_dice}d6</div></div>
         <div className="attr-box"><div className="attr-label">Karma / Nuyen</div><div className="attr-value">{saved.total_karma_earned - saved.total_karma_spent}k / ¥{saved.nuyen.toLocaleString()}</div></div>
+        {pools.limits.map((l) => (
+          <div key={l.name} className="attr-box"><div className="attr-label">{l.name} limit</div><div className="attr-value">{l.value}</div></div>
+        ))}
         {belongings.armor.length > 0 && <div className="attr-box"><div className="attr-label">Effective Armor</div><div className="attr-value">{armorText(saved)}</div></div>}
       </div>
 
@@ -66,14 +71,17 @@ export default function PrintSheet({
         ))}
       </>)}
 
-      {base.skills.length > 0 && (<>
+      {trained.length > 0 && (<>
         <h2>Skills</h2>
-        {base.skills.map((s) => (
+        {trained.map((s) => (
           <div key={s.name}>
-            <div className="item-row"><span>{s.name}</span><span>{s.rating} ({s.linked_attribute})</span></div>
+            <div className="item-row"><span>{s.name}</span><span>{s.pool ?? "–"} dice ({s.attribute}, rating {s.rating})</span></div>
             {s.specializations.map((sp) => (
-              <div key={sp.name} style={{ paddingLeft: "1rem", fontSize: "0.8em", color: "#7ec8e3" }}>↳ {sp.name} (+{sp.bonus})</div>
+              <div key={sp.name} style={{ paddingLeft: "1rem", fontSize: "0.8em", color: "#555" }}>↳ {sp.name} (+{sp.bonus})</div>
             ))}
+            {s.situational.length > 0 && (
+              <div style={{ paddingLeft: "1rem", fontSize: "0.8em", color: "#555" }}>{situationalText(s.situational)}</div>
+            )}
           </div>
         ))}
       </>)}

@@ -3,6 +3,8 @@
 //! The file's fields are described in `docs/parity/creation-sr4.md` section 3. Anything the
 //! character has that personafix can't hold yet is listed in its notes rather than dropped.
 
+use std::collections::HashMap;
+
 use personafix_core::engine::expr;
 use personafix_core::model::{
     attributes::{Attributes, Metatype, RacialLimits},
@@ -193,16 +195,27 @@ pub async fn import_sr4(
         }
         Ok(Some(attributes.value(code)? + lost))
     };
+    // What raises a minimum (being a vampire, say) is in the saved value. We add it ourselves.
+    let mut raised: HashMap<&str, i32> = HashMap::new();
+    for i in each(root, "improvements", "improvement") {
+        if text(i, "improvementttype") == "Attribute" && !text(i, "min").is_empty() {
+            *raised.entry(text(i, "improvedname")).or_default() += number(i, "min")?;
+        }
+    }
+    let bought = |code: &str| -> ImportResult<u8> {
+        let value = i32::from(attributes.value(code)?) - raised.get(code).copied().unwrap_or(0);
+        u8::try_from(value).map_err(|_| ImportError::Invalid(format!("{code} is {value}")))
+    };
     let attributes = Attributes {
-        body: attributes.value("BOD")?,
-        agility: attributes.value("AGI")?,
-        reaction: attributes.value("REA")?,
-        strength: attributes.value("STR")?,
-        willpower: attributes.value("WIL")?,
-        logic: attributes.value("LOG")?,
-        intuition: attributes.value("INT")?,
-        charisma: attributes.value("CHA")?,
-        edge: attributes.value("EDG")?,
+        body: bought("BOD")?,
+        agility: bought("AGI")?,
+        reaction: bought("REA")?,
+        strength: bought("STR")?,
+        willpower: bought("WIL")?,
+        logic: bought("LOG")?,
+        intuition: bought("INT")?,
+        charisma: bought("CHA")?,
+        edge: bought("EDG")?,
         essence: 600,
         magic: special("magenabled", "MAG")?,
         resonance: special("resenabled", "RES")?,
@@ -370,9 +383,9 @@ pub async fn import_sr4(
         });
     }
 
-    let adept_powers = each(root, "powers", "power")
-        .into_iter()
-        .map(|p| AdeptPower {
+    let mut adept_powers = vec![];
+    for p in each(root, "powers", "power") {
+        adept_powers.push(AdeptPower {
             id: text(p, "guid").to_string(),
             name: text(p, "name").to_string(),
             cost: (im.amount(p, "pointsperlevel") * 100.0).round() as i32,
@@ -383,11 +396,25 @@ pub async fn import_sr4(
             data: items::snapshot(p),
             choice: text(p, "extra").to_string(),
             ..Default::default()
-        })
-        .collect();
+        });
+    }
 
     let mut items = items::read(root, grades, &mut im.left_out);
     items.extend(items::custom(root, &mut im.left_out));
+
+    for q in &mut qualities {
+        items::fill_bonus(
+            &mut q.data,
+            "qualities/qualities",
+            &q.id,
+            Edition::SR4,
+            pool,
+        )
+        .await?;
+    }
+    for p in &mut adept_powers {
+        items::fill_bonus(&mut p.data, "powers/powers", &p.name, Edition::SR4, pool).await?;
+    }
 
     im.note_unsupported(root);
     for (quality, field) in [
