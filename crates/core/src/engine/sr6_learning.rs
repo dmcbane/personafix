@@ -6,6 +6,7 @@ use super::sr6::{
     ATTRIBUTES, EXPERT, LANGUAGE, LANGUAGE_LEVELS, SPECIAL, SPECIALIZED, Traits, attribute,
     skill_blocked,
 };
+use super::sr6_magic::{self, foci, grades, tradition::is_magical};
 use crate::ledger::events::LedgerEvent;
 use crate::model::{
     character::ComputedCharacter,
@@ -85,7 +86,10 @@ pub fn of(c: &ComputedCharacter, facts: &[SkillFacts], creation: bool) -> Learni
     let attributes = ATTRIBUTES.iter().chain(&SPECIAL);
     let attributes = attributes.filter_map(|(field, code, _)| {
         let value = attribute(&c.base.attributes, field)?;
-        let most = traits.attribute_range(limits?, field).1;
+        let mut most = traits.attribute_range(limits?, field).1;
+        if *field == "magic" && !creation {
+            most += grades::more_magic(&c.base);
+        }
         Some(Raise {
             attribute: code.to_string(),
             ..raise(field, value, most, None)
@@ -124,6 +128,9 @@ fn price(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<(i32, i32)
         }
         _ => Ok(r.karma),
     };
+    if let Some(paid) = sr6_magic::events::price(c, event)? {
+        return Ok(Some(paid));
+    }
     let unavailable = |what: &str| Err(format!("{what} isn't available for SR6 yet"));
     let paid = match event {
         LedgerEvent::AttributeImproved {
@@ -246,10 +253,28 @@ fn price(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<(i32, i32)
             return Err("SR6 gear is kept as items".to_string());
         }
         LedgerEvent::ItemMoved { .. } => return Ok(None),
-        LedgerEvent::ItemAcquired { nuyen, karma, .. }
-        | LedgerEvent::ItemChanged { nuyen, karma, .. } => {
+        LedgerEvent::ItemAcquired {
+            item, nuyen, karma, ..
+        } => {
             check_nuyen(*nuyen)?;
-            // Bonding a focus takes karma: that comes with magic.
+            if is_magical(&item.kind) {
+                return Err(format!("{} is only for the Awakened", item.name));
+            }
+            if foci::has_bonded(item) {
+                return Err(format!("{}: bond it once you have it", item.name));
+            }
+            (0, *karma)
+        }
+        LedgerEvent::ItemChanged {
+            nuyen,
+            karma,
+            change,
+            ..
+        } => {
+            check_nuyen(*nuyen)?;
+            if change.bonded == Some(true) {
+                return Err("Only the Awakened bond foci".to_string());
+            }
             (0, *karma)
         }
         LedgerEvent::ItemRemoved { nuyen, .. } => {
@@ -384,6 +409,30 @@ mod tests {
         assert_eq!(c.total_karma_spent, 15);
         let dig = &c.learning.skills[0];
         assert_eq!((dig.specialization, dig.expertise), (None, None));
+    }
+
+    #[test]
+    fn initiation_makes_room_for_more_magic() {
+        let mut c = miner(1);
+        c.magic_tradition = Some(MagicTradition::Magician);
+        c.attributes.magic = Some(6);
+        let raise = |from: u8| LedgerEvent::AttributeImproved {
+            attribute: "magic".to_string(),
+            from,
+            to: from + 1,
+            karma_cost: 5 * (i32::from(from) + 1),
+        };
+        let grade = LedgerEvent::Initiated {
+            new_grade: 1,
+            karma_cost: 11,
+            step: Default::default(),
+            nuyen: 0,
+        };
+        assert!(play(&c, &[raise(6)]).is_err());
+        let now = play(&c, &[grade.clone(), raise(6)]).unwrap();
+        assert_eq!(now.base.attributes.magic, Some(7));
+        assert_eq!(now.total_karma_spent, 46);
+        assert!(play(&c, &[grade, raise(6), raise(7)]).is_err());
     }
 
     #[test]

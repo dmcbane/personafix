@@ -8,6 +8,7 @@ export default function DraftMagic() {
   const character = useCharacterStore((s) => s.draft);
   const magic = useCharacterStore((s) => s.magic);
   const resonance = useCharacterStore((s) => s.resonance);
+  const sr6 = useCharacterStore((s) => s.sr6Magic);
   const store = useCharacterStore.getState;
   const owner = useMemo<MagicOwner | null>(() => {
     if (!character || !magic || !resonance) return null;
@@ -17,6 +18,7 @@ export default function DraftMagic() {
     return {
       character,
       magic,
+      sr6,
       resonance,
       karma: null,
       nuyen: null,
@@ -44,7 +46,7 @@ export default function DraftMagic() {
         if (form && lessons.length === 0) removeComplexForm(form.id);
       },
     };
-  }, [character, magic, resonance, store]);
+  }, [character, magic, sr6, resonance, store]);
   if (!owner) return null;
   return (
     <MagicOwnerContext.Provider value={owner}>

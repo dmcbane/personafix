@@ -6,6 +6,10 @@ use super::data::{Effect, When, effects, number, rules, text};
 use crate::engine::{
     pools::{Pools, Situational},
     sr6::ATTRIBUTES,
+    sr6_magic::{
+        foci,
+        tradition::{PREPARATION, SPIRIT},
+    },
 };
 use crate::model::{attributes::Attributes, items::OwnedItem};
 
@@ -55,7 +59,7 @@ fn note(item: &OwnedItem) -> Option<String> {
             item.name
         ));
     }
-    let known = rules.plain || item.data.get("effects").is_some();
+    let known = (rules.plain && !foci::is_told(item)) || item.data.get("effects").is_some();
     (item.data["effectInProse"] == true && !known)
         .then(|| format!("{}: not applied, see {source} p. {page}", item.name))
 }
@@ -92,6 +96,14 @@ fn combine<'a>(values: impl Iterator<Item = (&'a OwnedItem, &'a Effect, i32)>) -
     best.saturating_add(less).saturating_add(drugs)
 }
 
+/// Half of what there is, rounded up, so that it comes to 1.5 times as much (p. 157).
+fn limited(e: &Effect, value: i32, natural: i32) -> i32 {
+    match e.half_again {
+        true => value.min((natural + 1) / 2),
+        false => value,
+    }
+}
+
 const DRUG: &str = "drugs/drugs";
 
 impl<'a> Bonuses<'a> {
@@ -103,9 +115,25 @@ impl<'a> Bonuses<'a> {
         out
     }
 
+    /// With powers, which are items too when it comes to what they do.
+    pub fn with(mut self, powers: &'a [OwnedItem]) -> Self {
+        for power in powers {
+            self.add(power);
+        }
+        self
+    }
+
     fn add(&mut self, item: &'a OwnedItem) {
         let of_weapon = item.file() == "weapons";
-        if !item.in_use() || of_weapon || ["vehicles", "lifestyles"].contains(&item.file()) {
+        if !item.in_use()
+            || !foci::is_awake(item)
+            || of_weapon
+            || ["vehicles", "lifestyles"].contains(&item.file())
+        {
+            return;
+        }
+        // They do nothing to whoever has them.
+        if [SPIRIT, PREPARATION].contains(&item.kind.as_str()) {
             return;
         }
         if item.kind == DRUG && !item.active {
@@ -148,9 +176,13 @@ impl<'a> Bonuses<'a> {
         self.all.iter().map(|(item, e)| (*item, e))
     }
 
-    fn attribute(&self, field: &str) -> i32 {
-        let all = self.effects();
-        let all = all.filter_map(|(i, e)| e.attributes.get(field).map(|v| (i, e, *v)));
+    fn attribute(&self, field: &str, natural: u8) -> i32 {
+        let all = self.effects().map(|(i, e)| {
+            let chosen = i.choice.eq_ignore_ascii_case(field);
+            let chosen = if chosen { e.chosen_attribute } else { 0 };
+            let own = e.attributes.get(field).copied().unwrap_or(0);
+            (i, e, own.saturating_add(limited(e, chosen, natural.into())))
+        });
         combine(all).min(MOST)
     }
 
@@ -167,7 +199,7 @@ impl<'a> Bonuses<'a> {
             (&mut out.intuition, "intuition"),
             (&mut out.charisma, "charisma"),
         ] {
-            let now = i32::from(*value) + self.attribute(field);
+            let now = i32::from(*value) + self.attribute(field, *value);
             *value = now.clamp(0, 255) as u8;
         }
         out
@@ -266,13 +298,38 @@ impl<'a> Bonuses<'a> {
     }
 
     /// Ranks added to a skill chosen for something.
-    fn ranks(&self, skill: &str) -> i32 {
+    fn ranks(&self, skill: &str, rank: i32) -> i32 {
         let all = self.effects().filter(|(i, _)| i.choice == skill);
-        all.map(|(_, e)| e.chosen_skill).max().unwrap_or(0)
+        combine(all.map(|(i, e)| (i, e, limited(e, e.chosen_skill, rank))))
+    }
+
+    /// Boxes on each monitor before damage takes dice.
+    pub fn wound_offset(&self) -> i32 {
+        combine(self.effects().map(|(i, e)| (i, e, e.wound_offset)))
+    }
+
+    pub fn astral_defense_rating(&self) -> i32 {
+        combine(self.effects().map(|(i, e)| (i, e, e.astral_defense_rating)))
+    }
+
+    pub fn melee_damage(&self) -> i32 {
+        combine(self.effects().map(|(i, e)| (i, e, e.melee_damage)))
+    }
+
+    pub fn wielded_attack_rating(&self) -> i32 {
+        combine(self.effects().map(|(i, e)| (i, e, e.wielded_attack_rating)))
+    }
+
+    /// Dice for attacks with one weapon.
+    pub fn with_weapon(&self, name: &str) -> i32 {
+        let all = self.effects();
+        let all = all.filter(|(i, _)| i.choice.eq_ignore_ascii_case(name));
+        all.map(|(_, e)| e.chosen_weapon).max().unwrap_or(0)
     }
 
     /// Adds what skills and tests get.
     pub fn add_to(&self, pools: &mut Pools) {
+        pools.wound_offset = self.wound_offset();
         let skills = self.dice(|e| &e.skills);
         for skill in &mut pools.skills {
             let mine = skills.iter().filter(|(name, _, _)| *name == skill.name);
@@ -280,7 +337,7 @@ impl<'a> Bonuses<'a> {
             // Only a skill that it has can be improved.
             let ranks = match skill.rating {
                 0 => 0,
-                _ => self.ranks(&skill.name),
+                rank => self.ranks(&skill.name, rank),
             };
             skill.bonus = (ranks + always).min(MOST);
             skill.pool = skill.pool.map(|p| (p + skill.bonus).max(0));
@@ -335,7 +392,7 @@ mod tests {
     }
 
     fn agility(items: &[OwnedItem]) -> i32 {
-        Bonuses::of(items).attribute("agility")
+        Bonuses::of(items).attribute("agility", 3)
     }
 
     #[test]
@@ -453,5 +510,42 @@ mod tests {
         );
         // The same thing does both, so the better one is shown and the rank counts.
         assert_eq!((sniff.pool, sniff.bonus), (Some(6), 1));
+    }
+
+    #[test]
+    fn powers_raise_what_was_picked_by_half_at_most() {
+        let effects = json!({"effects": {"chosenAttribute": 1, "perRating": true,
+            "halfAgain": true, "woundOffset": 1, "meleeDamage": 1}});
+        let power = |choice: &str, rating| OwnedItem {
+            choice: choice.to_string(),
+            rating,
+            ..ware("Growth", effects.clone())
+        };
+        let powers = [power("Agility", 4)];
+        let of = |field, natural| Bonuses::of(&[]).with(&powers).attribute(field, natural);
+        assert_eq!([of("agility", 3), of("agility", 6)], [2, 3]);
+        assert_eq!(of("agility", 9), 4);
+        assert_eq!(of("body", 6), 0);
+        let bonuses = Bonuses::of(&powers);
+        assert_eq!((bonuses.wound_offset(), bonuses.melee_damage()), (4, 4));
+    }
+
+    #[test]
+    fn a_skill_gains_from_different_things_but_no_more_than_half() {
+        let of = |name: &str, rating, half: bool| OwnedItem {
+            choice: "Sniff".to_string(),
+            rating,
+            ..ware(
+                name,
+                json!({"effects": {"chosenSkill": 1, "perRating": true, "halfAgain": half}}),
+            )
+        };
+        let items = [of("Snout", 1, false), of("Knack", 3, true)];
+        let bonuses = Bonuses::of(&items);
+        assert_eq!(
+            [bonuses.ranks("Sniff", 2), bonuses.ranks("Sniff", 6)],
+            [2, 4]
+        );
+        assert_eq!(bonuses.ranks("Dig", 6), 0);
     }
 }

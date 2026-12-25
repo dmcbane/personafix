@@ -223,6 +223,31 @@ number after a slash), `isDrone`, `similarModels`. `vehicles/mods` have prices o
 | `streams/spirits` | Sprites, as formulas of the level `L`: `attack`, `sleaze`, `dataProcessing`, `firewall`, `res`, `initiative`, `skillList`, `powerList` |
 | `echoes/echoes`, `programs/programs` | Names only |
 
+### What magical things do
+
+Written by hand, like `effects`: `magic` in the entry, and `rules.pick` where something is chosen.
+A field that isn't listed here is an error.
+
+- Powers: `skillsAtPoints` and `pointsOtherwise` (hundredths) when the price depends on the skill;
+  `rolled` when Magic and its level are rolled; `drainPerLevel`, `initiativePerLevel`.
+- Spells: `coversArea` and `canCoverArea` when the range doesn't say so, `shiftArea`,
+  `drainPerHit` for each net hit used beyond the first, `attackRatings` added to Magic by range.
+- Metamagics: `drainDice` and `shieldDice` add the grade; `powerPoints`; `repeatable`.
+- Foci: `focus` says what each type helps with: `spells`, `rituals`, `counterspelling`,
+  `sustaining`, `preparations`, `disenchanting`, `drain`, `magic`, `summoning`, `banishing`,
+  `power`, `weapon`, or `told` for what isn't applied. The choice is written "type: kind", and the
+  type `""` is that of a focus with only one. `bondingKarma` is a formula.
+- Qualities: `forbids` (ids of metamagics), `sustains` (spells a level) up to `sustainsDrain`,
+  `hasMentor`.
+- Mentor spirits: `mentor` with `edge` (one is chosen), `knowledge`, `more`, `magician`, `adept`
+  (a list of sets of powers, one set is chosen), `drawback`, and `resisted` if it can be rolled
+  against.
+- Spirits: `ratingIs` is `force`. Their formulas use `F`.
+
+The app adds two of its own when something is chosen: `given`, the power in a focus, and `powers`,
+those that a mentor spirit can give. A preparation keeps the data of its spell, with `ampUp` and
+`moreArea` in `magic`.
+
 ## Everyday life
 
 - `drugs/drugs`: `vector`, `speedText`, `durationText`, `power` or `powerText`, `modifiers`

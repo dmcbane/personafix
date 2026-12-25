@@ -3,7 +3,7 @@
 use sqlx::SqlitePool;
 use tauri::State;
 
-use personafix_core::engine::{sr6, sr6_learning};
+use personafix_core::engine::{sr6, sr6_learning, sr6_magic::spells};
 use personafix_core::model::{
     character::{CharacterDraft, ComputedCharacter},
     edition::Edition,
@@ -57,6 +57,10 @@ pub async fn review(
     };
     let now = SR6Rules.apply_improvements(&draft.as_base(), &[]);
     let now = with_learning(now, game, true).await?;
+    let mut sr6_magic = now.sr6.and_then(|s| s.magic);
+    if let Some(magic) = &mut sr6_magic {
+        magic.start = Some(spells::start(&draft));
+    }
     let mut unapplied = now.unapplied;
     unapplied.extend(notes);
     Ok(DraftReview {
@@ -76,6 +80,7 @@ pub async fn review(
         resonance: Default::default(),
         critter: Default::default(),
         uncounted: Default::default(),
+        sr6_magic,
     })
 }
 

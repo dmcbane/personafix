@@ -13,6 +13,7 @@ use super::sr6_gear::{
     limbs::{self, Sr6Limb},
     rides::{self, Sr6Vehicle},
 };
+use super::sr6_magic::{self, Sr6Magic, powers};
 use crate::model::{
     attributes::{Attributes, RacialLimits},
     character::{CharacterBase, ComputedCharacter},
@@ -65,6 +66,9 @@ pub struct Sr6Sheet {
     pub weapons: Vec<Sr6Weapon>,
     #[serde(default)]
     pub vehicles: Vec<Sr6Vehicle>,
+    /// None: not Awakened.
+    #[serde(default)]
+    pub magic: Option<Sr6Magic>,
 }
 
 /// An attribute by its field or code. None: the character has none.
@@ -250,6 +254,8 @@ fn tests(a: &Attributes) -> Vec<Pool> {
     };
     vec![
         test("Defense", a.reaction, a.intuition),
+        // p. 108
+        test("Surprise", a.reaction, a.intuition),
         test("Resist damage", a.body, 0),
         // p. 67-68
         test("Composure", a.willpower, a.charisma),
@@ -286,23 +292,27 @@ pub fn pools(c: &ComputedCharacter, facts: &[SkillFacts]) -> Pools {
         wound_step: 3,
         wound_offset: 0,
     };
-    Bonuses::of(&c.base.items).add_to(&mut pools);
+    let powers = powers::as_items(&c.base);
+    Bonuses::of(&c.base.items).with(&powers).add_to(&mut pools);
     pools
 }
 
 /// Fills in what needs the pools.
 pub fn arm(c: &mut ComputedCharacter) {
+    let powers = powers::as_items(&c.base);
     let user = User {
         attributes: &c.computed_attributes,
         pools: &c.pools,
-        bonuses: &Bonuses::of(&c.base.items),
+        bonuses: &Bonuses::of(&c.base.items).with(&powers),
         items: &c.base.items,
     };
     c.drugs = drugs::of(&c.base.items);
     let weapons = arms::of(&user, &mut c.unapplied);
     let vehicles = rides::of(&user, &mut c.unapplied);
+    let magic = sr6_magic::of(c);
     if let Some(sheet) = &mut c.sr6 {
         (sheet.weapons, sheet.vehicles) = (weapons, vehicles);
+        sheet.magic = magic;
     }
 }
 
@@ -327,13 +337,15 @@ pub fn sheet(
         limbs: limbs::of(bonuses),
         weapons: vec![],
         vehicles: vec![],
+        magic: None,
     }
 }
 
 /// Notes on what the app can't apply, with where to read about it.
 pub fn unapplied(base: &CharacterBase) -> Vec<String> {
     let mut notes = Traits::of(&base.qualities).problems;
-    notes.extend(Bonuses::of(&base.items).notes);
+    let powers = powers::as_items(base);
+    notes.extend(Bonuses::of(&base.items).with(&powers).notes);
     notes.extend(without_rules(&base.items));
     for q in &base.qualities {
         let Some(data) = &q.data else {

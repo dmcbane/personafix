@@ -4,6 +4,8 @@ import { initiativeText, martialArts, powersNow, qualityLabel, situationalText, 
 import { armorText, partsText, essenceText } from "./items";
 import { formDetails, formLabel, formNumbers, initiativeLine, learnedLines } from "../resonance/text";
 import { sr6Stats } from "../sr6/Sheet";
+import { magicLines } from "../sr6/magicText";
+import { Fragment } from "react";
 import { weaponNumbers } from "../weaponNumbers";
 import { metatypeLabel, type ComputedCharacter } from "../../store/characterStore";
 
@@ -137,7 +139,7 @@ export default function PrintSheet({
         ))}
       </>)}
 
-      {hasSpells && base.spells.length > 0 && (<>
+      {!saved.sr6 && hasSpells && base.spells.length > 0 && (<>
         <h2>Spells</h2>
         {base.spells.map((s) => {
           const casting = saved.magic.spells.find((c) => c.id === s.id);
@@ -148,12 +150,19 @@ export default function PrintSheet({
         })}
       </>)}
 
-      {hasPowers && base.adept_powers.length > 0 && (<>
+      {!saved.sr6 && hasPowers && base.adept_powers.length > 0 && (<>
         <h2>Adept Powers</h2>
         {powersNow(saved).map((p) => (
           <div key={p.id} className="item-row"><span>{p.name}{p.levels ? ` ${p.level}` : ""}</span><span>{(p.cost / 100).toFixed(2)} PP</span></div>
         ))}
       </>)}
+
+      {magicLines(saved.sr6?.magic ?? null).map(([title, lines]) => (
+        <Fragment key={title}>
+          <h2>{title}</h2>
+          {lines.map(([name, details], i) => <div key={i} className="item-row"><span>{name}</span><span>{details}</span></div>)}
+        </Fragment>
+      ))}
 
       {hasForms && base.complex_forms.length > 0 && (<>
         <h2>Complex Forms</h2>

@@ -13,6 +13,8 @@ import { partsOf, essenceText } from "./items";
 import SheetSection from "./SheetSection";
 import WeaponList from "../WeaponList";
 import Sr6Vehicles from "../sr6/Vehicles";
+import { magicLines } from "../sr6/magicText";
+import { Line } from "../magic/parts";
 import Sr6Weapons from "../sr6/Weapons";
 import type { LedgerEvent, WeaponStats } from "../../store/types";
 
@@ -157,7 +159,7 @@ export default function CharacterSheetSection({
           )}
 
           {/* Spells */}
-          {hasSpells && base.spells.length > 0 && (
+          {!saved.sr6 && hasSpells && base.spells.length > 0 && (
             <SheetSection title="Spells">
               <div className="space-y-1">
                 {base.spells.map((s) => (
@@ -172,7 +174,7 @@ export default function CharacterSheetSection({
           )}
 
           {/* Adept Powers */}
-          {hasPowers && base.adept_powers.length > 0 && (
+          {!saved.sr6 && hasPowers && base.adept_powers.length > 0 && (
             <SheetSection title="Adept Powers">
               <div className="space-y-1">
                 {powersNow(saved).map((p) => (
@@ -187,6 +189,12 @@ export default function CharacterSheetSection({
               </div>
             </SheetSection>
           )}
+
+          {magicLines(saved.sr6?.magic ?? null).map(([title, lines]) => (
+            <SheetSection key={title} title={title}>
+              {lines.map(([name, details], i) => <Line key={i} name={name} details={details} />)}
+            </SheetSection>
+          ))}
 
           {/* Complex Forms */}
           {hasForms && base.complex_forms.length > 0 && (

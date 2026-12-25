@@ -13,7 +13,9 @@ use personafix_core::engine::{
     matrix, movement, pools,
     qualities::{Uncounted, uncounted},
     resonance::{self, Resonance},
-    sheet, vehicles,
+    sheet,
+    sr6_magic::Sr6Magic,
+    vehicles,
 };
 use personafix_core::ledger::{events::LedgerEvent, projection};
 use personafix_core::model::{
@@ -357,6 +359,8 @@ pub struct DraftReview {
     pub resonance: Resonance,
     pub critter: CritterPowers,
     pub uncounted: Uncounted,
+    /// SR6 only. None: not Awakened.
+    pub sr6_magic: Option<Sr6Magic>,
 }
 
 /// Check a character draft with its edition's rules, and total up what it has spent.
@@ -390,6 +394,7 @@ pub fn review_draft_with_rules(draft: &CharacterDraft) -> Result<DraftReview, Ap
         resonance: Resonance::default(),
         critter: CritterPowers::default(),
         uncounted: uncounted(draft),
+        sr6_magic: None,
     })
 }
 

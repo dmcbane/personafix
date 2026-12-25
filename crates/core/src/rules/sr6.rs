@@ -5,6 +5,7 @@ use crate::engine::sr6_gear::{
     armor,
     bonuses::{Bonuses, MOST_DICE},
 };
+use crate::engine::sr6_magic::powers;
 use crate::model::{
     attributes::{Metatype, RacialLimits},
     belongings::Belongings,
@@ -48,7 +49,8 @@ impl CharacterRules for SR6Rules {
         base: &CharacterBase,
         improvements: &[Improvement],
     ) -> ComputedCharacter {
-        let bonuses = Bonuses::of(&base.items);
+        let powers = powers::as_items(base);
+        let bonuses = Bonuses::of(&base.items).with(&powers);
         let mut attributes = bonuses.augmented(&base.attributes);
         let essence = base.essence();
         attributes.essence = essence.essence.0;
@@ -124,7 +126,7 @@ impl CharacterRules for SR6Rules {
         MOST_IN_PLAY
     }
 
-    /// p. 69
+    /// p. 68 and 167
     fn initiation_karma_cost(&self, grade: u8) -> u32 {
         10 + u32::from(grade)
     }

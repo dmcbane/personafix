@@ -15,6 +15,9 @@ import { rollPool, DieIcon, type RollResult } from "./DiceRoller";
 import WeaponList from "./WeaponList";
 import { fmtErr } from "../utils";
 
+/** Where projecting magicians act. */
+const ASTRAL = "Astral plane";
+
 interface Props {
   onBack: () => void;
 }
@@ -62,16 +65,19 @@ export default function PlayView({ onBack }: Props) {
   const sr4 = saved.base.edition === "SR4";
   // Another initiative counts in VR: a living persona's, or that of the device in use.
   const device = saved.matrix.initiative.filter((i) => i.mode !== "AR").map((i) => ({ ...i, name: i.mode }));
+  const away = saved.sr6?.magic?.astral?.projection;
+  const astral = away ? [{ name: ASTRAL, score: away.initiative, dice: away.initiative_dice }] : [];
   const matrix = saved.matrix.devices.some((d) => d.active) ? device : saved.resonance.persona?.initiatives ?? [];
+  const places = [...matrix, ...astral];
   const [where, setWhere] = useState("");
-  const here = matrix.find((i) => i.name === where) ?? { name: "", score: saved.initiative, dice: saved.initiative_dice };
+  const here = places.find((i) => i.name === where) ?? { name: "", score: saved.initiative, dice: saved.initiative_dice };
   const initiative = Math.max(0, here.score + (sr6 ? 0 : woundMod));
   const edgeRemaining = edgeMax - edgeSpent;
 
   const rollInitiative = () => {
     // SR4 rolls its Initiative and adds the hits; SR5 adds up its dice.
     const dice = sr4 ? initiative : here.dice;
-    const r = rollPool(dice, `${here.name ? "Matrix initiative" : "Initiative"} (${dice}d6)`);
+    const r = rollPool(dice, `${here.name === ASTRAL ? "Astral initiative" : here.name ? "Matrix initiative" : "Initiative"} (${dice}d6)`);
     const score = initiative + (sr4 ? r.hits : r.dice.reduce((sum, d) => sum + d, 0));
     setInitScore(score);
     setInitPass(1);
@@ -98,6 +104,7 @@ export default function PlayView({ onBack }: Props) {
     const r = rollPool(dice, label);
     setRollResults((prev) => [...prev, r]);
     setTimeout(() => rollScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" }), 50);
+    return r;
   };
 
   const togglePhys = (i: number) => change({ physical: physFilled === i + 1 ? i : i + 1 });
@@ -188,7 +195,7 @@ export default function PlayView({ onBack }: Props) {
             <div className="text-xs text-cyber-text-dim font-mono mb-3">
               {sr4 && "Initiative "}{initiativeLine({ ...here, score: initiative }, saved.base.edition)}
             </div>
-            {matrix.length > 0 && (
+            {places.length > 0 && (
               <select
                 aria-label="Where initiative is rolled"
                 value={where}
@@ -196,7 +203,7 @@ export default function PlayView({ onBack }: Props) {
                 className="w-full mb-3 bg-cyber-card border border-cyber-border rounded px-2 py-1 text-xs font-mono text-cyber-text"
               >
                 <option value="">Physical world</option>
-                {matrix.map((i) => <option key={i.name} value={i.name}>Matrix, {i.name.toLowerCase()}</option>)}
+                {places.map((i) => <option key={i.name} value={i.name}>{i.name === ASTRAL ? ASTRAL : `Matrix, ${i.name.toLowerCase()}`}</option>)}
               </select>
             )}
             <button
@@ -324,6 +331,7 @@ export default function PlayView({ onBack }: Props) {
         busy={loading}
         apply={(events) => void apply(events)}
         onRoll={(dice, label) => rollDice(label, dice)}
+        change={change}
         onDamage={(id, boxes) => change({ vehicles: { ...condition.vehicles, [id]: boxes } })}
       /> : <>
       <Casting

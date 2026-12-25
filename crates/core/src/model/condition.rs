@@ -19,4 +19,19 @@ pub struct Condition {
     pub matrix: BTreeMap<String, u32>,
     /// Boxes of damage, by the vehicle's id.
     pub vehicles: BTreeMap<String, u32>,
+    /// SR6: spells that are kept up now.
+    pub sustained: Vec<Sustained>,
+}
+
+/// A spell that is kept up.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(default)]
+pub struct Sustained {
+    pub name: String,
+    pub category: String,
+    /// With its adjustments.
+    pub drain: i32,
+    /// Id of the focus that does it. "": the caster.
+    pub focus: String,
 }

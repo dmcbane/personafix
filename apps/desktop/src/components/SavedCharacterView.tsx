@@ -262,6 +262,7 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
           <>
             <BelongingsSection saved={saved} applying={applying} apply={applyWithReload} />
             <Sr6Qualities saved={saved} applying={applying} apply={applyWithReload} />
+            {saved.sr6?.magic && <MagicSection saved={saved} />}
           </>
         ) : (
           <>

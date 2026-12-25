@@ -1,9 +1,12 @@
 import { createContext, useContext } from "react";
-import type { CharacterDraft, DraftAdeptPower, DraftComplexForm, DraftSpell, GradeStep, Magic, OwnedItem, Resonance } from "../../store/types";
+import type { CharacterDraft, DraftAdeptPower, DraftComplexForm, DraftSpell, GradeStep, Magic, OwnedItem, Resonance, Sr6Magic } from "../../store/types";
 
 /** Kinds of what the Awakened and technomancers have, in the game data. */
 export const TRADITION = "traditions/traditions";
 export const MENTOR = "mentors/mentors";
+export const METAMAGIC = "metamagic/metamagics";
+/** SR6: spells put into things. */
+export const PREPARATION = "magic/preparations";
 export const SPIRIT = "traditions/spirits";
 export const FETTER = "traditions/fettering";
 export const STREAM = "streams/traditions";
@@ -15,6 +18,8 @@ export const ECHO = "echoes/echoes";
 export interface MagicOwner {
   character: CharacterDraft;
   magic: Magic;
+  /** null for the other editions, and without magic. */
+  sr6: Sr6Magic | null;
   resonance: Resonance;
   /** Karma to spend; null for a draft, whose karma is counted elsewhere. */
   karma: number | null;
@@ -34,7 +39,7 @@ export interface MagicOwner {
   /** For a mystic adept; null: as many as the powers need. */
   setPowerPoints: (points: number | null) => void;
   addItem: (item: OwnedItem, karma: number, holderId?: string) => void;
-  changeItem: (item: Pick<OwnedItem, "id" | "name">, change: Partial<Pick<OwnedItem, "quantity" | "bonded">>, karma: number) => void;
+  changeItem: (item: Pick<OwnedItem, "id" | "name">, change: Partial<Pick<OwnedItem, "quantity" | "bonded" | "active">>, karma: number) => void;
   removeItem: (item: OwnedItem) => void;
   /** Another grade, of submersion for a technomancer, and what is learned with it. */
   initiate: (step: GradeStep, lesson: OwnedItem | null, karma: number, lessonKarma: number) => void;

@@ -33,6 +33,7 @@ export default function MagicSection({ saved }: { saved: ComputedCharacter }) {
       // The attributes as they are now, with what Essence loss took.
       character: { ...base, attributes: saved.computed_attributes, creation_points_spent: 0, nuyen_spent: 0 },
       magic,
+      sr6: saved.sr6?.magic ?? null,
       resonance,
       karma: saved.total_karma_earned - saved.total_karma_spent,
       nuyen: saved.nuyen,

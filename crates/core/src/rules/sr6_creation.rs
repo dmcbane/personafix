@@ -9,6 +9,7 @@ use crate::engine::sr6::{
     skill_blocked,
 };
 use crate::engine::sr6_gear::{essence, fit};
+use crate::engine::sr6_magic;
 use crate::model::{
     attributes::{PriorityGrant, RacialLimits},
     build::{Budget, BuildSettings},
@@ -162,6 +163,7 @@ impl Creation<'_> {
             + self.paid_qualities().map(|q| q.cost).sum::<i32>()
             + more_knowledge * KNOWLEDGE
             + self.grant().map_or(0, |g| g.karma)
+            + sr6_magic::foci::karma(&draft.items)
             + draft.purchases.nuyen_points.unwrap_or(0);
         Accounts {
             attribute_points: ATTRIBUTES.iter().map(|a| self.points(a.0)).sum(),
@@ -174,7 +176,7 @@ impl Creation<'_> {
     }
 
     fn free_knowledge(&self) -> i32 {
-        self.draft.attributes.logic.into()
+        i32::from(self.draft.attributes.logic) + sr6_magic::mentors::knowledge(&self.draft.items)
     }
 
     fn nuyen(&self) -> i64 {
@@ -517,6 +519,13 @@ pub fn validate(draft: &CharacterDraft) -> Vec<ValidationError> {
             c.check_qualities(&mut out);
             c.check_contacts(&mut out);
             c.check_gear(&mut out);
+            let magic = sr6_magic::creation::check(draft);
+            for (field, problem) in magic.errors {
+                out.error(field, problem);
+            }
+            for (field, note) in magic.warnings {
+                out.warning(field, note);
+            }
             c.check_budget(&mut out);
         }
     }
@@ -527,6 +536,7 @@ pub fn validate(draft: &CharacterDraft) -> Vec<ValidationError> {
 pub(crate) mod tests {
     use super::*;
     use crate::engine::sheet::tests::base;
+    use crate::engine::sr6_magic::tradition::tests::belief;
     use crate::model::{
         attributes::Metatype,
         contacts::Contact,
@@ -757,6 +767,7 @@ pub(crate) mod tests {
         let mut draft = blank();
         let chosen = draft.priority_selection.as_mut().unwrap();
         (chosen.magic_or_resonance, chosen.skills) = (C, E);
+        draft.items = vec![belief(json!({"traditionAttribute": "INT"}))];
         assert!(errors(&draft)[0].contains("choose a talent"));
         draft.magic_tradition = Some(MagicTradition::AspectedSorcery);
         draft.attributes.magic = Some(4);

@@ -14,6 +14,8 @@ use crate::engine::{expr, pools::Pools, sr6::attribute};
 use crate::model::{attributes::Attributes, items::OwnedItem};
 
 pub const RANGES: usize = 5;
+/// What lets someone choose between Stun and Physical damage without a weapon.
+const LETHAL_HANDS: &str = "lethal hands";
 
 /// None: it can't be used that far away.
 pub type AttackRatings = [Option<i32>; RANGES];
@@ -112,6 +114,7 @@ impl User<'_> {
 
     fn unarmed_damage(&self) -> Damage {
         let own = self.strength().div_ceil_two();
+        let more = self.bonuses.melee_damage();
         let mut out = Damage {
             value: Some(own),
             kind: "S".to_string(),
@@ -130,6 +133,10 @@ impl User<'_> {
                 out.kind = "P".to_string();
             }
         }
+        if out.kind == "S" && self.bonuses.gives(LETHAL_HANDS) {
+            out.kind = "S/P".to_string();
+        }
+        out.value = out.value.map(|v| v.saturating_add(more));
         out
     }
 
@@ -385,11 +392,20 @@ pub fn weapon(
     let fitting = loadable(item, &rules, user.items);
     let loaded = fitting.iter().find(|a| a.id == item.loaded).copied();
     let mut more_dice = changes.dice;
-    let mut from_ammunition = 0;
+    let mut from_use = 0;
+    if mounted.is_none() {
+        from_use += user.bonuses.wielded_attack_rating();
+        more_dice += user.bonuses.with_weapon(&item.name);
+        let close = rules.ammunition.is_empty() && ratings[1..].iter().all(Option::is_none);
+        if (close || rules.skill == "Close Combat") && !rules.thrown {
+            let more = user.bonuses.melee_damage();
+            damage.value = damage.value.map(|v| v.saturating_add(more));
+        }
+    }
     if let Some(ammunition) = loaded.filter(|_| rules.rounds.is_empty()) {
         for part in std::iter::once(ammunition).chain(&ammunition.children) {
             let more = number(part, "attackRatingModifier")?.unwrap_or(0.0);
-            from_ammunition += more.clamp(-100.0, 100.0) as i32;
+            from_use += more.clamp(-100.0, 100.0) as i32;
             let of_part = effects(part)?;
             more_dice += of_part.iter().map(|e| e.dice).sum::<i32>();
         }
@@ -413,7 +429,7 @@ pub fn weapon(
         // What a weapon can't reach, nothing makes it reach.
         *rating = rating.map(|r| match r {
             0 => 0,
-            r => (r + changes.ratings[range] + from_ammunition).max(0),
+            r => (r + changes.ratings[range] + from_use).max(0),
         });
     }
     let least = match rules.least_strength.as_str() {

@@ -8,13 +8,17 @@ use personafix_core::{
         pools::SkillFacts,
         sr6,
         sr6_gear::arms::{self, AttackRatings},
+        sr6_magic::{
+            foci, mentors, spirits,
+            tradition::{MENTOR, SPIRIT},
+        },
     },
     model::{
         build::BuildSettings,
         character::CharacterDraft,
         contacts::Contact,
-        items::{find, find_mut},
-        magic::MagicTradition,
+        items::{OwnedItem, find, find_mut},
+        magic::{AdeptPower, MagicTradition},
         priority::{PriorityLevel, PrioritySelection},
         qualities::Quality,
         skills::{KnowledgeSkill, Skill, Specialization},
@@ -26,7 +30,8 @@ use personafix_data::{
     metatypes::MetatypeOption,
     shop::Order,
     sr6::{QualityList, metatypes, presets, qualities, settle, skills},
-    sr6_shop::offer,
+    sr6_magic::{power, spell},
+    sr6_shop::{self, offer},
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -36,6 +41,24 @@ use sqlx::SqlitePool;
 struct Expected {
     characters: Vec<Sample>,
     examples: Vec<Example>,
+    /// The book's examples of using magic.
+    #[serde(rename = "magicExamples")]
+    magic: Vec<MagicExample>,
+}
+
+/// Someone who does something magical, and the numbers that the book works out.
+#[derive(Deserialize)]
+struct MagicExample {
+    name: String,
+    talent: MagicTradition,
+    attributes: BTreeMap<String, u8>,
+    skills: BTreeMap<String, u8>,
+    #[serde(default)]
+    things: Vec<Order>,
+    #[serde(default)]
+    spells: Vec<String>,
+    /// Paths into the magic part of the sheet, with what is there.
+    numbers: BTreeMap<String, Value>,
 }
 
 #[derive(Deserialize)]
@@ -54,6 +77,17 @@ struct Sample {
     qualities: Vec<SampleQuality>,
     contacts: Vec<(String, u8, u8)>,
     gear: Vec<Thing>,
+    /// By name, with levels and what was picked.
+    #[serde(default)]
+    powers: Vec<(String, u8, String)>,
+    /// What they cost, in hundredths, and what there is.
+    #[serde(default, rename = "powerPoints")]
+    power_points: Option<(i32, i32)>,
+    #[serde(default)]
+    spells: Vec<String>,
+    /// Tradition, mentor and the like.
+    #[serde(default)]
+    magical: Vec<Order>,
     /// Karma turned into nuyen, worked out from the nuyen it starts with.
     #[serde(rename = "nuyenKarma")]
     nuyen_karma: u32,
@@ -255,6 +289,22 @@ impl Game {
         draft
     }
 
+    async fn enchant(&self, draft: &mut CharacterDraft, things: &[Order], spells: &[String]) {
+        for order in things {
+            let mut n = draft.items.len();
+            let mut new_id = || {
+                n += 1;
+                format!("magic-{n}")
+            };
+            let offer = offer(&self.pool, draft, order, None, &mut new_id).await;
+            draft.items.push(offer.unwrap().item);
+        }
+        for name in spells {
+            let spell = spell(&self.pool, name, name.clone()).await.unwrap();
+            draft.spells.push(spell);
+        }
+    }
+
     /// Buys it as the shop does, with its parts.
     async fn buy(&self, draft: &mut CharacterDraft, thing: &Thing, id: &mut u32) {
         let mut open = vec![(thing, None::<String>)];
@@ -318,6 +368,16 @@ async fn the_printed_characters_can_be_built() {
         for thing in &sample.gear {
             game.buy(&mut draft, thing, &mut id).await;
         }
+        for (name, levels, choice) in &sample.powers {
+            let (power, _) = power(&game.pool, name, name.clone()).await.unwrap();
+            draft.adept_powers.push(AdeptPower {
+                rating: *levels,
+                choice: choice.clone(),
+                ..power
+            });
+        }
+        game.enchant(&mut draft, &sample.magical, &sample.spells)
+            .await;
         let errors = errors(&draft);
         for e in &errors {
             if !sample.problems.iter().any(|p| e.contains(p)) {
@@ -341,6 +401,12 @@ async fn the_printed_characters_can_be_built() {
         c.pools = sr6::pools(&c, &game.skills);
         sr6::arm(&mut c);
         let sheet = c.sr6.as_ref().unwrap();
+        let magic = sheet.magic.as_ref();
+        let points = magic.and_then(|m| m.power_points);
+        let points = points.map(|p| (p.used, p.available));
+        if points != sample.power_points {
+            wrong.push(format!("{}: power points {points:?}", sample.name));
+        }
         let nuyen = budget.iter().find(|b| b.key == "resources").unwrap();
         if nuyen.spent != sample.spent {
             let (now, known) = (nuyen.spent, sample.spent);
@@ -374,6 +440,11 @@ async fn the_printed_characters_can_be_built() {
                 println!("{}: {what} {value}, printed {printed}: {why}", sample.name);
             }
         }
+        // They are printed without what powers add.
+        let mut unaided = c.clone();
+        unaided.base.adept_powers.clear();
+        sr6::arm(&mut unaided);
+        let sheet = unaided.sr6.as_ref().unwrap();
         for (name, ratings, damage) in &sample.weapons {
             let mut all = sheet.weapons.iter();
             let weapon = all.find(|w| w.name == *name);
@@ -402,6 +473,120 @@ async fn the_printed_characters_can_be_built() {
     assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
 }
 
+/// Every mentor spirit in each way to have it, and a focus for every power.
+#[tokio::test]
+#[ignore = "needs game_data.db and the user's own SR6 book"]
+async fn everything_that_gives_powers_can_be_read() {
+    let expected: Expected = read("characters.json");
+    let game = game().await;
+    let mut draft = game.draft("Human", &expected.examples[0].priorities);
+    draft.attributes.magic = Some(6);
+    let order = |kind: &str, name: &str, choice: &str, rating: u8| -> Order {
+        let order = json!({"kind": kind, "name": name, "choice": choice, "rating": rating});
+        serde_json::from_value(order).unwrap()
+    };
+    let mut id = || "x".to_string();
+    for talent in [
+        MagicTradition::Magician,
+        MagicTradition::Adept,
+        MagicTradition::MysticAdept,
+    ] {
+        draft.magic_tradition = Some(talent);
+        for mentor in sr6_shop::list(&game.pool, MENTOR).await.unwrap() {
+            let ask = order(MENTOR, &mentor.name, "", 0);
+            let first = offer(&game.pool, &draft, &ask, None, &mut id)
+                .await
+                .unwrap();
+            for choice in first.pick.map_or(vec![String::new()], |p| p.options) {
+                let ask = order(MENTOR, &mentor.name, &choice, 0);
+                let item = offer(&game.pool, &draft, &ask, None, &mut id)
+                    .await
+                    .unwrap()
+                    .item;
+                mentors::gifts(&item, Some(talent)).unwrap();
+            }
+        }
+    }
+    for spirit in sr6_shop::list(&game.pool, SPIRIT).await.unwrap() {
+        for force in 1..=12 {
+            let ask = order(SPIRIT, &spirit.name, "", force);
+            let item = offer(&game.pool, &draft, &ask, None, &mut id)
+                .await
+                .unwrap()
+                .item;
+            assert_eq!(item.rating, i32::from(force));
+            spirits::sheet(&item, &Default::default()).unwrap();
+        }
+    }
+    let gear = sr6_shop::list(&game.pool, "gear/gears").await.unwrap();
+    let mut held = 0;
+    for focus in gear.iter().filter(|g| g.category == "Foci") {
+        let ask = order("gear/gears", &focus.name, "", 1);
+        let first = offer(&game.pool, &draft, &ask, None, &mut id)
+            .await
+            .unwrap();
+        for choice in first.pick.map_or(vec![String::new()], |p| p.options) {
+            let mut item = OwnedItem::default();
+            for force in 1..=12 {
+                let ask = order("gear/gears", &focus.name, &choice, force);
+                item = offer(&game.pool, &draft, &ask, None, &mut id)
+                    .await
+                    .unwrap()
+                    .item;
+                if foci::held(&item).is_ok() {
+                    break;
+                }
+            }
+            let label = item.label();
+            assert!(foci::is_focus(&item), "{label}");
+            foci::bonding(&item).unwrap();
+            held += foci::held(&item).expect(&label).len();
+        }
+    }
+    assert!(held > 20, "{held}");
+}
+
+#[tokio::test]
+#[ignore = "needs game_data.db and the user's own SR6 book"]
+async fn the_examples_of_magic_work() {
+    let expected: Expected = read("characters.json");
+    assert!(!expected.magic.is_empty());
+    let game = game().await;
+    let priorities = &expected.examples[0].priorities;
+    let mut wrong = vec![];
+    for example in &expected.magic {
+        let mut draft = game.draft("Human", priorities);
+        draft.magic_tradition = Some(example.talent);
+        let mut attributes = serde_json::to_value(&draft.attributes).unwrap();
+        for (name, value) in &example.attributes {
+            attributes[name] = json!(value);
+        }
+        draft.attributes = serde_json::from_value(attributes).unwrap();
+        for (name, rating) in &example.skills {
+            draft.skills.push(game.skill(&SampleSkill {
+                name: name.clone(),
+                rating: *rating,
+                karma: 0,
+                specialization: None,
+                specialization_karma: false,
+            }));
+        }
+        game.enchant(&mut draft, &example.things, &example.spells)
+            .await;
+        let mut c = SR6Rules.apply_improvements(&draft.as_base(), &[]);
+        c.pools = sr6::pools(&c, &game.skills);
+        sr6::arm(&mut c);
+        let magic = serde_json::to_value(c.sr6.unwrap().magic.unwrap()).unwrap();
+        for (path, value) in &example.numbers {
+            let found = magic.pointer(path);
+            if found != Some(value) {
+                wrong.push(format!("{} {path}: {found:?}, not {value}", example.name));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
+}
+
 #[tokio::test]
 #[ignore = "needs game_data.db and the user's own SR6 book"]
 async fn the_priority_examples_work() {
@@ -417,7 +602,7 @@ async fn the_priority_examples_work() {
         draft.attributes.magic = example.talent.and_then(|t| table.talent(level, t));
         let mut errors = errors(&draft);
         // They stop before the shopping.
-        errors.retain(|e| !e.contains("nuyen left"));
+        errors.retain(|e| !e.contains("nuyen left") && !e.contains("tradition"));
         assert!(errors.is_empty(), "{name}: {errors:?}");
         let budget = SR6Rules.budget(&draft);
         for (key, value) in &example.budget {

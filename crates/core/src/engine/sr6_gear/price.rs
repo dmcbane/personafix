@@ -1,6 +1,7 @@
 //! What an SR6 item costs, with everything in it.
 
 use super::data::{number, quantity};
+use crate::engine::sr6_magic::tradition::is_magical;
 use crate::model::{
     attributes::Metatype,
     items::{Grade, OwnedItem},
@@ -49,6 +50,7 @@ fn within(item: &OwnedItem, size: Size, grade: Option<&Grade>) -> Result<f64, St
     let quantity = quantity(item)?;
     let own = match item.included {
         true => 0.0,
+        false if is_magical(&item.kind) => 0.0,
         false => {
             let cost = number(item, "cost")?;
             let cost = cost.ok_or_else(|| format!("{}: the data has no price", item.name))?;

@@ -48,6 +48,16 @@ export async function spend(page) {
 const nuyenLeft = (page) =>
   page.until("the nuyen left", () => document.body.innerText.match(/Nuyen left:\s*(-?[\d,]+)¥/)?.[1]);
 
+/** Every magician needs one. */
+export async function followTradition(page) {
+  await page.click("Magic");
+  await page.until("the traditions", () =>
+    document.querySelector('select[aria-label="tradition"]')?.options.length > 1);
+  await pick(page, "tradition", 0);
+  await page.click("Follow tradition");
+  await page.text("dice against drain");
+}
+
 const available = (page) => number(page, "Available:");
 const scrollTo = (page, heading) =>
   page.evaluate((h) => {
@@ -101,8 +111,7 @@ export default ({ page, shot, newCampaign }) => ({
     await page.click("Raise nuyen: karma turned into nuyen");
     await page.click("Augs");
     await page.text("Essence: 6.00");
-    await page.click("Magic");
-    await page.text("not available for SR6 yet.");
+    await followTradition(page);
     await page.click("Contacts");
     await page.fill("Contact name", "Aunt");
     await page.click("Add Contact");
@@ -206,6 +215,7 @@ export default ({ page, shot, newCampaign }) => ({
     await shot("sr6char-metatype-qualities");
     await page.click("Gear");
     await spend(page);
+    await followTradition(page);
     await page.click("Save Character");
     await page.text("// Derived Stats");
     await page.text("Aspected Magician: Sorcery");

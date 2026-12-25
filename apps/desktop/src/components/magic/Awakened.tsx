@@ -1,4 +1,5 @@
 import { Foci, Spirits } from "./Bound";
+import Sr6Magic from "../sr6/Magic";
 import Forms from "../resonance/Forms";
 import LivingPersona from "../resonance/LivingPersona";
 import Initiation from "./Initiation";
@@ -15,6 +16,7 @@ export default function Awakened() {
   const adept = talent === "Adept" || talent === "MysticAdept";
   // Barehanded adepts.
   const touches = adept && character.qualities.some((q) => q.name === "Barehanded Adept");
+  if (character.edition === "SR6" && talent !== "Technomancer") return <Sr6Magic />;
   if (talent === "Technomancer") {
     return (
       <>

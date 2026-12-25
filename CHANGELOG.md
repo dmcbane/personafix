@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.75.0] - 2026-12-25
+
+### Added
+- SR6 magic for magicians, aspected magicians, adepts and mystic adepts: traditions, spells and
+  rituals with drain, adept powers, mentor spirits, foci, spirits, preparations, and initiation with
+  metamagics.
+- Play view for SR6 magic: cast, sustain, summon, prepare, and resist drain.
+- `vendor/sr6-book/corrections/sr6magic-effects.json` says what powers, foci, mentors and spirits do.
+
+### Not applied yet
+- What spells do, some drawbacks of mentor spirits, and effects on Edge. The sheet names them.
+- Damage of spirits, and the finished focus when one is made.
+
 ## [0.74.0] - 2026-12-25
 
 ### Added

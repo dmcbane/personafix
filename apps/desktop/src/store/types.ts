@@ -357,6 +357,156 @@ export interface Sr6Sheet {
   limbs: { name: string; agility: number; strength: number }[];
   weapons: Sr6Weapon[];
   vehicles: Sr6Vehicle[];
+  /** null: not Awakened. */
+  magic: Sr6Magic | null;
+}
+
+export interface Sr6Points {
+  used: number;
+  available: number;
+}
+
+/** What an Awakened character can do now. Dice don't count wounds and sustained spells. */
+export interface Sr6Magic {
+  magic: number;
+  lost: number;
+  grade: number;
+  /** `blocked`: why it can't be reached now, or "". */
+  next_grade: { grade: number; karma: number; blocked: string };
+  grade_drain: number;
+  grade_shield: number;
+  tradition: string | null;
+  mentor: { name: string; advantages: string[]; drawback: string; resist: number | null } | null;
+  /** Dice against drain. */
+  drain: number | null;
+  attack_rating: number | null;
+  adjustments: number;
+  spells: Sr6Spell[];
+  rituals: Sr6Ritual[];
+  /** Spells kept up without losing dice, up to that drain. */
+  sustains: number;
+  sustains_drain: number;
+  astral: Sr6Astral | null;
+  /** `by_kind`: more dice for one kind of spell or spirit. */
+  rolls: { name: string; pool: number; by_kind: [string, number][]; notes: string[] }[];
+  foci: Sr6Focus[];
+  preparations: Sr6Preparation[];
+  spirits: Sr6Spirit[];
+  /** null: the character can't summon. */
+  spirit_force: Sr6Points | null;
+  /** Only while the character is made. */
+  start: { spells: Sr6Points; most_for_powers: number } | null;
+  /** In hundredths; null for those without powers. */
+  power_points: Sr6Points | null;
+  powers: Sr6Power[];
+  power_drain: number | null;
+  problems: string[];
+}
+
+export interface Sr6Spell {
+  id: string;
+  name: string;
+  category: string;
+  keywords: string;
+  range: string;
+  /** I, L, S or P. */
+  duration: string;
+  mana: boolean;
+  drain: number;
+  pool: number | null;
+  attack_rating: number | null;
+  attack_ratings: (number | null)[];
+  /** Before net hits, or "". */
+  damage: string;
+  amp_up: boolean;
+  area: boolean;
+  radius: number;
+  shift: boolean;
+  drain_per_hit: number;
+}
+
+export interface Sr6Ritual {
+  id: string;
+  name: string;
+  keywords: string;
+  threshold: number;
+  reagents: number;
+  pool: number | null;
+  drain_dice: number;
+}
+
+export interface Sr6Astral {
+  assensing: number;
+  defense_rating: number;
+  defense: number;
+  resist: number;
+  unarmed: number | null;
+  unarmed_damage: number | null;
+  weapon: number | null;
+  /** null: can't leave the body. */
+  projection: { initiative: number; initiative_dice: number; hours: number } | null;
+}
+
+export interface Sr6Focus {
+  id: string;
+  name: string;
+  force: number;
+  bonded: boolean;
+  active: boolean;
+  karma: number;
+  /** Kind of spell it can keep up. */
+  sustains: string | null;
+}
+
+export interface Sr6Preparation {
+  id: string;
+  name: string;
+  trigger: string;
+  potency: number;
+  pool: number;
+  hours: number;
+  range: number;
+  damage: string;
+  radius: number;
+}
+
+export interface Sr6Spirit {
+  id: string;
+  name: string;
+  force: number;
+  services: number;
+  attributes: [string, number][];
+  initiative: number;
+  initiative_dice: number;
+  astral_initiative: number;
+  astral_initiative_dice: number;
+  monitor: number;
+  defense_rating: number;
+  skills: [string, number][];
+  powers: string[];
+  weaknesses: string[];
+  attacks: { name: string; damage: string; attack_ratings: (number | null)[] }[];
+}
+
+export interface Sr6Power {
+  id: string;
+  name: string;
+  level: number;
+  levels: boolean;
+  /** Hundredths of a power point. */
+  cost: number;
+  roll: number | null;
+  drain: number;
+  initiative: number;
+  activation: string;
+}
+
+/** A spell that is kept up, by the caster or by the focus with that id. */
+export interface Sustained {
+  name: string;
+  category: string;
+  drain: number;
+  focus: string;
 }
 
 export interface Sr6Vehicle {
@@ -762,6 +912,8 @@ export interface Condition {
   edge_gained?: number;
   matrix: Record<string, number>;
   vehicles: Record<string, number>;
+  /** SR6: spells kept up now. */
+  sustained?: Sustained[];
 }
 
 /** How fast a character is one way, in metres per combat turn. */

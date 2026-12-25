@@ -7,7 +7,7 @@ use personafix_data::{
     DataError,
     choices::Pick,
     magic::{self, MentorChoice},
-    shop,
+    shop, sr6_magic,
 };
 use serde::Serialize;
 use tauri::State;
@@ -33,8 +33,14 @@ pub async fn new_spell(
     name: String,
     state: State<'_, AppState>,
 ) -> Result<Learned<Spell>, AppError> {
-    except_sr6(edition, "Magic and Resonance")?;
     let pool = get_game_pool(&state).await?;
+    if edition == Edition::SR6 {
+        let learned = sr6_magic::spell(&pool, &name, new_id()).await?;
+        return Ok(Learned {
+            learned,
+            pick: None,
+        });
+    }
     let found = shop::describe(&pool, edition, "spells/spells", &name).await?;
     let learned = Spell::new(new_id(), found.data).map_err(DataError::Invalid)?;
     let pick = found.pick;
@@ -57,8 +63,11 @@ pub async fn new_power(
     name: String,
     state: State<'_, AppState>,
 ) -> Result<Learned<AdeptPower>, AppError> {
-    except_sr6(edition, "Magic and Resonance")?;
     let pool = get_game_pool(&state).await?;
+    if edition == Edition::SR6 {
+        let (learned, pick) = sr6_magic::power(&pool, &name, new_id()).await?;
+        return Ok(Learned { learned, pick });
+    }
     let found = shop::describe(&pool, edition, "powers/powers", &name).await?;
     let learned = AdeptPower::new(new_id(), found.data).map_err(DataError::Invalid)?;
     let pick = found.pick;

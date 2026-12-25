@@ -8,11 +8,17 @@ use personafix_core::engine::{
         data::{Picked, number, rules, rules_of},
         fit,
     },
+    sr6_magic::{
+        mentors,
+        tradition::{MENTOR, SPIRIT, is_magical},
+    },
 };
 use personafix_core::model::{
     character::CharacterDraft,
     edition::Edition,
     items::{Grade, OwnedItem, find, find_mut, move_to},
+    magic::power_key,
+    skills::Skill,
 };
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
@@ -22,12 +28,14 @@ use crate::{
     alter::{Alteration, Place},
     choices::Pick,
     shop::{self, Listing, Offer, Order, text},
+    sr6::split_name,
     vehicles::holder_of,
 };
 
 const SR6: Edition = Edition::SR6;
 /// The highest rating to choose when the book gives none.
 const RATINGS: u8 = 12;
+const POWERS: &str = "powers/powers";
 const STANDARD: &str = "Standard";
 
 fn invalid(message: impl Into<String>) -> DataError {
@@ -40,10 +48,17 @@ fn sold(data: &Value) -> bool {
     price.is_some() && data.get("partOf").is_none() && data["isGroup"] != true
 }
 
-/// Everything of one kind that can be bought by itself.
+/// Everything of one kind that can be bought by itself, or learned.
 pub async fn list(pool: &SqlitePool, kind: &str) -> DataResult<Vec<Listing>> {
     let mut out = vec![];
+    let learned = is_magical(kind) || ["spells/spells", POWERS].contains(&kind);
     for (listing, data) in shop::catalogue(pool, SR6, kind).await? {
+        if learned {
+            if data["notInBook"] != true {
+                out.push(listing);
+            }
+            continue;
+        }
         let only_in = !rules_of(&data, &listing.name)
             .map_err(invalid)?
             .fits
@@ -131,9 +146,9 @@ fn rating_range(item: &OwnedItem) -> DataResult<Option<(u8, u8)>> {
 }
 
 /// What the player can pick, and the data of each.
-async fn picks(
+pub(crate) async fn picks(
     pool: &SqlitePool,
-    draft: &CharacterDraft,
+    known: &[Skill],
     wanted: &Picked,
 ) -> DataResult<(Pick, Vec<(Listing, Value)>)> {
     let mut options = wanted.options.clone();
@@ -141,10 +156,13 @@ async fn picks(
     if !wanted.kind.is_empty() {
         entries = shop::catalogue(pool, SR6, &wanted.kind).await?;
         entries.retain(|(l, _)| wanted.category.is_empty() || l.category == wanted.category);
+        if wanted.kind == POWERS {
+            entries = Box::pin(each_power(pool, entries)).await?;
+        }
         options.extend(entries.iter().map(|(l, _)| l.name.clone()));
     }
     if !wanted.skills_of.is_empty() {
-        let own = draft.skills.iter().map(|s| &s.name);
+        let own = known.iter().map(|s| &s.name);
         let all = crate::sr6::skills(pool).await?;
         let all = all
             .iter()
@@ -163,6 +181,31 @@ async fn picks(
         parts: Default::default(),
     };
     Ok((pick, entries))
+}
+
+/// Every power once for each thing that it can be for.
+async fn each_power(
+    pool: &SqlitePool,
+    entries: Vec<(Listing, Value)>,
+) -> DataResult<Vec<(Listing, Value)>> {
+    let mut out = vec![];
+    for (listing, data) in entries.into_iter().filter(|e| e.1["notInBook"] != true) {
+        let wanted = rules_of(&data, &listing.name).map_err(invalid)?.pick;
+        let Some(wanted) = wanted else {
+            let given = json!({"name": listing.name, "data": data});
+            out.push((listing, given));
+            continue;
+        };
+        let name = split_name(&listing.name).0;
+        for choice in picks(pool, &[], &wanted).await?.0.options {
+            let one = Listing {
+                name: power_key(&name, &choice),
+                ..listing.clone()
+            };
+            out.push((one, json!({"name": name, "choice": choice, "data": data})));
+        }
+    }
+    Ok(out)
 }
 
 /// What the picked entry changes: a type of ammunition, or the focus that a formula is for.
@@ -227,6 +270,40 @@ async fn included(
     Ok(out)
 }
 
+/// Fills in the powers that a mentor spirit gives. What can be chosen depends on who has it.
+async fn mentor(
+    pool: &SqlitePool,
+    draft: &CharacterDraft,
+    order: &Order,
+    item: &mut OwnedItem,
+) -> DataResult<Option<Pick>> {
+    let rules = mentors::read(&item.data, &item.name).map_err(invalid)?;
+    let mut powers = json!({});
+    for (listing, data) in shop::catalogue(pool, SR6, POWERS).await? {
+        let name = split_name(&listing.name).0;
+        // Those that take a choice are printed with it.
+        for printed in [&listing.name, &name] {
+            if rules.adept.iter().flatten().any(|g| g.name == *printed) {
+                powers[printed] = data.clone();
+            }
+        }
+    }
+    item.data["powers"] = powers;
+    let ways = mentors::ways(&rules, draft.magic_tradition);
+    let options: Vec<String> = ways.into_iter().map(|w| w.label).collect();
+    let known = options.contains(&order.choice);
+    if !order.choice.is_empty() && !known {
+        let (name, choice) = (&item.name, &order.choice);
+        return Err(invalid(format!("{name}: '{choice}' can't be picked")));
+    }
+    item.choice = order.choice.clone();
+    Ok((options != [""]).then(|| Pick {
+        options,
+        open: false,
+        parts: Default::default(),
+    }))
+}
+
 /// As it would be bought. See [`shop::offer`].
 pub async fn offer(
     pool: &SqlitePool,
@@ -260,7 +337,7 @@ pub async fn offer(
 
     let mut pick = None;
     if let Some(wanted) = &rules.pick {
-        let (options, entries) = picks(pool, draft, wanted).await?;
+        let (options, entries) = picks(pool, &draft.skills, wanted).await?;
         let known = options.options.contains(&order.choice);
         if !order.choice.is_empty() && !known && !options.open {
             return Err(invalid(format!(
@@ -270,9 +347,20 @@ pub async fn offer(
         }
         item.choice = order.choice.clone();
         if let Some((_, data)) = entries.iter().find(|(l, _)| l.name == order.choice) {
-            merge(&mut item, data)?;
+            match wanted.kind.as_str() {
+                POWERS => item.data["given"] = json!([data]),
+                _ => merge(&mut item, data)?,
+            }
         }
         pick = Some(options);
+    }
+
+    if order.kind == MENTOR {
+        pick = mentor(pool, draft, order, &mut item).await?;
+    }
+    if order.kind == SPIRIT {
+        // Several optional powers. Whoever adds it checks them.
+        item.choice = order.choice.clone();
     }
 
     let mut allowed = vec![];
@@ -447,7 +535,9 @@ pub async fn alter(
         grades: all.into_iter().map(|g| g.name).collect(),
         pick: match rules(item).map_err(invalid)?.pick {
             // It is another thing to buy.
-            Some(p) if !item.included && p.kind.is_empty() => Some(picks(pool, draft, &p).await?.0),
+            Some(p) if !item.included && p.kind.is_empty() => {
+                Some(picks(pool, &draft.skills, &p).await?.0)
+            }
             _ => None,
         },
         places: match movable {
@@ -781,7 +871,7 @@ mod tests {
                     let (data_id, data) = shop::ordered(&game, SR6, kind, &wanted).await.unwrap();
                     let pick = rules_of(&data, &data_id).unwrap().pick;
                     if let Some(pick) = pick {
-                        let (pick, _) = picks(&game, &runner(), &pick).await.unwrap();
+                        let (pick, _) = picks(&game, &runner().skills, &pick).await.unwrap();
                         wanted.choice = pick.options.first().cloned().unwrap_or_default();
                         offer = ask(&game, &runner(), &wanted, None).await;
                     }

@@ -30,6 +30,7 @@ import type {
   Learning,
   Magic,
   Resonance,
+  Sr6Magic,
 } from "./types";
 import type {
   AttributeName,
@@ -62,6 +63,8 @@ interface CharacterState {
   unapplied: string[];
   /** What the draft can do with magic. null: not checked yet. */
   magic: Magic | null;
+  /** SR6. null: not Awakened, or not checked yet. */
+  sr6Magic: Sr6Magic | null;
   /** The same for a technomancer. */
   resonance: Resonance | null;
   critter: CritterPowers | null;
@@ -269,6 +272,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
   itemCosts: {},
   unapplied: [],
   magic: null,
+  sr6Magic: null,
   resonance: null,
   critter: null,
   uncounted: { ids: [], points: [0, 0] },
@@ -793,6 +797,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
         spells: DraftSpell[];
         items: OwnedItem[];
         magic: Magic;
+        sr6_magic: Sr6Magic | null;
         resonance: Resonance;
         critter: CritterPowers;
         uncounted: Uncounted;
@@ -801,7 +806,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
       });
       // A newer draft has its own check on the way.
       if (get().draft !== draft) return;
-      set({ validationErrors: review.errors, budget: review.budget, essence: review.essence, freeSkillRating: review.free_skill_rating, learning: review.learning, nativeLanguages: review.native_languages, itemCosts: review.item_costs, unapplied: review.unapplied, magic: review.magic, resonance: review.resonance, critter: review.critter, uncounted: review.uncounted });
+      set({ validationErrors: review.errors, budget: review.budget, essence: review.essence, freeSkillRating: review.free_skill_rating, learning: review.learning, nativeLanguages: review.native_languages, itemCosts: review.item_costs, unapplied: review.unapplied, magic: review.magic, sr6Magic: review.sr6_magic, resonance: review.resonance, critter: review.critter, uncounted: review.uncounted });
       // Those that come with its metatype and belongings may have changed.
       const { qualities, adept_powers, spells, items } = review;
       const settled = { qualities, adept_powers, spells, items };

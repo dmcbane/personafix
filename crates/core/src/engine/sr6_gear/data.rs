@@ -189,6 +189,8 @@ pub struct Effect {
     pub attributes: BTreeMap<String, i32>,
     pub initiative_dice: i32,
     pub defense_rating: i32,
+    /// On the astral plane (p. 157).
+    pub astral_defense_rating: i32,
     pub physical_boxes: i32,
     /// Dice for tests other than those of skills, by name.
     pub tests: BTreeMap<String, i32>,
@@ -197,6 +199,18 @@ pub struct Effect {
     pub situation: String,
     /// Added to the rank of the skill picked for it.
     pub chosen_skill: i32,
+    /// Added to the attribute picked for it.
+    pub chosen_attribute: i32,
+    /// What is added to those two can't be more than half of what the character has.
+    pub half_again: bool,
+    /// Boxes on each monitor before damage takes dice.
+    pub wound_offset: i32,
+    /// Added to the damage of attacks in close combat.
+    pub melee_damage: i32,
+    /// Added to the attack ratings of any weapon in the hands of the character.
+    pub wielded_attack_rating: i32,
+    /// Dice for attacks with the weapon picked for it, by name.
+    pub chosen_weapon: i32,
     /// Added to the attack rating of attacks without a weapon.
     pub unarmed_attack_rating: i32,
     /// What weapons can use, such as "smartlink".
@@ -231,8 +245,14 @@ pub fn effects(item: &OwnedItem) -> Result<Vec<Effect>, String> {
         for value in [
             &mut e.initiative_dice,
             &mut e.defense_rating,
+            &mut e.astral_defense_rating,
             &mut e.physical_boxes,
             &mut e.chosen_skill,
+            &mut e.chosen_attribute,
+            &mut e.wound_offset,
+            &mut e.melee_damage,
+            &mut e.wielded_attack_rating,
+            &mut e.chosen_weapon,
             &mut e.unarmed_attack_rating,
             &mut e.attack_rating,
             &mut e.dice,

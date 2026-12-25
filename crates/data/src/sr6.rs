@@ -305,7 +305,7 @@ pub struct Unavailable {
 }
 
 /// "Fear (Animal)" is a quality called "Fear" for which an animal has to be named.
-fn split_name(printed: &str) -> (String, Option<String>) {
+pub(crate) fn split_name(printed: &str) -> (String, Option<String>) {
     let Some((before, rest)) = printed.split_once('(') else {
         return (printed.to_string(), None);
     };

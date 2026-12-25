@@ -2,7 +2,10 @@ import { useState } from "react";
 import { qualityLabel } from "../../store/helpers";
 import type { ComputedCharacter, Condition, LedgerEvent, Quality } from "../../store/types";
 import StatBox from "../SavedCharacterView/StatBox";
+import type { RollResult } from "../DiceRoller";
 import Unapplied from "../Unapplied";
+import MagicPlay from "./MagicPlay";
+import { sustainPenalty } from "./magicText";
 import QualityPicker from "./QualityPicker";
 import { NotYet, RemoveButton, row } from "./ui";
 import Vehicles from "./Vehicles";
@@ -27,25 +30,32 @@ export function PlayCard({
   apply,
   onRoll,
   onDamage,
+  change,
 }: {
   saved: ComputedCharacter;
   wounds: number;
   busy: boolean;
   apply: (events: LedgerEvent[]) => void;
-  onRoll: (pool: number, label: string) => void;
+  onRoll: (pool: number, label: string) => RollResult;
+  change: (part: Partial<Condition>) => void;
   /** Saves how many boxes of a vehicle are filled. */
   onDamage: (id: string, boxes: number) => void;
 }) {
+  const magic = saved.sr6?.magic ?? null;
+  const hindered = wounds + sustainPenalty(magic, saved.condition.sustained ?? []);
   return (
+    <>
     <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4 space-y-3">
       <h2 className="text-sm font-semibold text-cyber-heading font-mono">// Combat</h2>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
         {sr6Stats(saved).map(([label, value]) => <StatBox key={label} label={label} value={value} />)}
       </div>
-      <Weapons weapons={saved.sr6?.weapons ?? []} wounds={wounds} busy={busy} apply={apply} onRoll={onRoll} playing />
-      <Vehicles vehicles={saved.sr6?.vehicles ?? []} wounds={wounds} busy={busy} apply={apply} onRoll={onRoll} damage={saved.condition.vehicles} onDamage={onDamage} playing />
-      <NotYet what="Magic and the Matrix are" />
+      <Weapons weapons={saved.sr6?.weapons ?? []} wounds={hindered} busy={busy} apply={apply} onRoll={onRoll} playing />
+      <Vehicles vehicles={saved.sr6?.vehicles ?? []} wounds={hindered} busy={busy} apply={apply} onRoll={onRoll} damage={saved.condition.vehicles} onDamage={onDamage} playing />
+      <NotYet what="The Matrix is" />
     </div>
+    {magic && <MagicPlay saved={saved} magic={magic} wounds={wounds} busy={busy} apply={apply} change={change} roll={onRoll} />}
+    </>
   );
 }
 
