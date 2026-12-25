@@ -5,6 +5,29 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.67.0] - 2026-12-25
+
+### Added
+- Traditions, mentor spirits with their choices, bound spirits and foci, while building and in play.
+- Initiation with group, ordeal and schooling, and the metamagic, art or power it teaches.
+- Spells, rituals, preparations and adept powers can be learned in play, with their karma.
+- Mystic adepts: SR4 divides Magic between spells and powers, SR5 buys power points.
+- The sheet shows spell and power dice and drain; in play they are rolled for the chosen Force.
+- Magic is read from both editions' files and written to Chummer5a files.
+
+### Fixed
+- Mentor Spirit couldn't be taken by a magician or adept built with priorities.
+- Qualities given by a tradition or mentor come and go with it.
+- The export refuses names from a character file that could change the structure of the XML.
+
+### Known gaps
+- 63 saved bonuses and 10 drain values were compared over 432 files; the files that differ are named
+  in the tests. Saves hold no spell pools or power point totals, so those rest on worked examples.
+- The cost of SR5 initiation is rounded up, as one saved character shows; the rule only says
+  "rounded".
+- Custom traditions can't choose their spirits, a grade's free lesson can't be a spell, and SR5
+  mystic adepts can't buy power points with karma in play.
+
 ## [0.66.0] - 2026-12-25
 
 Run `make migrate` once to rebuild the game data; without it SR4 weapons have no ranges.

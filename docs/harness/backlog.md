@@ -329,7 +329,7 @@ Ground rules for every item and every agent brief:
 - id: PC-6  status: done   deps: [PC-1]  desc: Armor and armor mods.
 - id: PC-7  status: todo   deps: [PC-1]  desc: Cyberware/bioware grades, capacity, suites, limbs.
 - id: PC-8  status: done   deps: [PC-1]  desc: Vehicles, drones, mods, weapon mounts. **0.65.0.** Left: rating changes in play, drone initiative, Matrix damage, Smartsoft, SR4 sensor upgrade and commlink limits. The shop lists same-named mods once, hiding the second Chameleon Coating.
-- id: PC-9  status: todo   deps: [PC-1]  desc: Magic: traditions, mentors, spirits, foci, rituals, initiation, metamagic, powers.
+- id: PC-9  status: done   deps: [PC-1]  desc: Magic: traditions, mentors, spirits, foci, rituals, initiation, metamagic, powers. **0.67.0.** Left: `unlockskills` (talent qualities say it is not applied), `limitspellcategory`, `allowspellcategory`, `allowspellrange`, `blockspelldescriptor`, `metamagiclimit`, `burnoutsway`, `essencepenaltymagonlyt100`, `freespiritpowerpoints`; custom traditions; a spell as a free lesson; SR5 power points bought in play.
 - id: PC-10 status: todo   deps: [PC-1]  desc: Resonance: streams, sprites, complex forms, submersion, echoes, paragons.
 - id: PC-11 status: todo   deps: [PC-1]  desc: Lifestyles, contacts, calendar, expenses, reputation.
 - id: PC-12 status: todo   deps: [PC-1]  desc: Critters, critter powers, A.I.s and other special metatypes.
