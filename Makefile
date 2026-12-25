@@ -80,7 +80,7 @@ fmt-check: check-deps ## Check formatting without modifying files
 migrate: check-deps ## Run the data migration tool (requires vendor/ repos)
 	cargo run --bin personafix-migrate -- \
 		--sr5-path vendor/chummer5a/Chummer/data \
-		--sr4-path vendor/chummer-sr4/bin/data \
+		--sr4-path vendor/ChummerGenSR4/bin/data \
 		--output game_data.db
 
 clean: ## Clean all build artifacts

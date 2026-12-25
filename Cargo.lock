@@ -2549,17 +2549,16 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
 name = "personafix-core"
-version = "0.50.0"
+version = "0.50.1"
 dependencies = [
  "serde",
- "serde_json",
  "thiserror 2.0.24",
  "ts-rs",
 ]
 
 [[package]]
 name = "personafix-data"
-version = "0.50.0"
+version = "0.50.1"
 dependencies = [
  "personafix-core",
  "serde",
@@ -2571,7 +2570,7 @@ dependencies = [
 
 [[package]]
 name = "personafix-desktop"
-version = "0.50.0"
+version = "0.50.1"
 dependencies = [
  "dirs 6.0.0",
  "personafix-core",
@@ -2591,7 +2590,7 @@ dependencies = [
 
 [[package]]
 name = "personafix-import-export"
-version = "0.50.0"
+version = "0.50.1"
 dependencies = [
  "encoding_rs",
  "personafix-core",
@@ -2606,11 +2605,10 @@ dependencies = [
 
 [[package]]
 name = "personafix-migrate"
-version = "0.50.0"
+version = "0.50.1"
 dependencies = [
  "clap",
  "personafix-core",
- "personafix-data",
  "quick-xml 0.39.4",
  "serde",
  "serde_json",

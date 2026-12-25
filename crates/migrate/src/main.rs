@@ -12,7 +12,7 @@ use error::MigrateResult;
 #[command(name = "personafix-migrate")]
 #[command(about = "Migrate Chummer XML game data to personafix SQLite format")]
 struct Cli {
-    /// Path to ChummerGenSR4 data directory (e.g. vendor/chummer-sr4/bin/data)
+    /// Path to ChummerGenSR4 data directory (e.g. vendor/ChummerGenSR4/bin/data)
     #[arg(long)]
     sr4_path: Option<PathBuf>,
 

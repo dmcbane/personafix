@@ -3,26 +3,25 @@ use std::collections::HashMap;
 use sqlx::SqlitePool;
 
 use personafix_core::model::{
-    character::CharacterBase,
-    magic::MagicTradition,
-    priority::PriorityLevel,
+    character::CharacterBase, magic::MagicTradition, priority::PriorityLevel,
 };
 
 use crate::error::ImportResult;
 
-pub async fn export_sr5(
-    base: &CharacterBase,
-    game_data_pool: &SqlitePool,
-) -> ImportResult<String> {
+pub async fn export_sr5(base: &CharacterBase, game_data_pool: &SqlitePool) -> ImportResult<String> {
     let suid_by_name = load_skill_suids(game_data_pool, "SR5").await?;
     Ok(build_xml(base, &suid_by_name))
 }
 
-async fn load_skill_suids(pool: &SqlitePool, edition: &str) -> ImportResult<HashMap<String, String>> {
-    let rows: Vec<(String, String)> = sqlx::query_as("SELECT name, id FROM skills_data WHERE edition = ?")
-        .bind(edition)
-        .fetch_all(pool)
-        .await?;
+async fn load_skill_suids(
+    pool: &SqlitePool,
+    edition: &str,
+) -> ImportResult<HashMap<String, String>> {
+    let rows: Vec<(String, String)> =
+        sqlx::query_as("SELECT name, id FROM skills_data WHERE edition = ?")
+            .bind(edition)
+            .fetch_all(pool)
+            .await?;
     Ok(rows.into_iter().collect())
 }
 
@@ -36,7 +35,9 @@ fn priority_str(level: PriorityLevel) -> &'static str {
     }
 }
 
-fn magic_flags(tradition: Option<MagicTradition>) -> (&'static str, &'static str, &'static str, &'static str) {
+fn magic_flags(
+    tradition: Option<MagicTradition>,
+) -> (&'static str, &'static str, &'static str, &'static str) {
     // (magenabled, adept, magician, technomancer)
     match tradition {
         Some(MagicTradition::Adept) => ("true", "true", "false", "false"),
@@ -51,15 +52,19 @@ fn build_xml(base: &CharacterBase, suid_by_name: &HashMap<String, String>) -> St
     let attrs = &base.attributes;
     let (magenabled, adept, magician, technomancer) = magic_flags(base.magic_tradition);
 
-    let (pm, pa, ps, psk, pr) = base.priority_selection.as_ref().map(|p| {
-        (
-            priority_str(p.metatype),
-            priority_str(p.attributes),
-            priority_str(p.magic_or_resonance),
-            priority_str(p.skills),
-            priority_str(p.resources),
-        )
-    }).unwrap_or(("E", "B", "C", "A", "D"));
+    let (pm, pa, ps, psk, pr) = base
+        .priority_selection
+        .as_ref()
+        .map(|p| {
+            (
+                priority_str(p.metatype),
+                priority_str(p.attributes),
+                priority_str(p.magic_or_resonance),
+                priority_str(p.skills),
+                priority_str(p.resources),
+            )
+        })
+        .unwrap_or(("E", "B", "C", "A", "D"));
 
     let mut xml = format!(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -96,10 +101,23 @@ fn build_xml(base: &CharacterBase, suid_by_name: &HashMap<String, String>) -> St
 "#,
         escape_xml(&base.name),
         base.metatype,
-        pm, pa, ps, psk, pr,
-        magenabled, adept, magician, technomancer,
-        attrs.body, attrs.agility, attrs.reaction, attrs.strength,
-        attrs.willpower, attrs.logic, attrs.intuition, attrs.charisma,
+        pm,
+        pa,
+        ps,
+        psk,
+        pr,
+        magenabled,
+        adept,
+        magician,
+        technomancer,
+        attrs.body,
+        attrs.agility,
+        attrs.reaction,
+        attrs.strength,
+        attrs.willpower,
+        attrs.logic,
+        attrs.intuition,
+        attrs.charisma,
         attrs.edge,
         attrs.magic.unwrap_or(0),
         attrs.resonance.unwrap_or(0),
@@ -108,8 +126,15 @@ fn build_xml(base: &CharacterBase, suid_by_name: &HashMap<String, String>) -> St
     // Skills
     xml.push_str("  <newskills>\n    <skills>\n");
     for skill in &base.skills {
-        let suid = suid_by_name.get(&skill.name).cloned().unwrap_or_else(|| skill.id.clone());
-        let spec = skill.specializations.first().map(|s| s.name.as_str()).unwrap_or("");
+        let suid = suid_by_name
+            .get(&skill.name)
+            .cloned()
+            .unwrap_or_else(|| skill.id.clone());
+        let spec = skill
+            .specializations
+            .first()
+            .map(|s| s.name.as_str())
+            .unwrap_or("");
         xml.push_str(&format!(
             "      <skill><suid>{}</suid><name>{}</name><base>{}</base><karma>0</karma><spec>{}</spec><specs></specs></skill>\n",
             escape_xml(&suid), escape_xml(&skill.name), skill.rating, escape_xml(spec)
@@ -130,7 +155,9 @@ fn build_xml(base: &CharacterBase, suid_by_name: &HashMap<String, String>) -> St
         let qtype = format!("{:?}", q.quality_type);
         xml.push_str(&format!(
             "    <quality><name>{}</name><type>{}</type><bp>{}</bp></quality>\n",
-            escape_xml(&q.name), qtype, q.cost
+            escape_xml(&q.name),
+            qtype,
+            q.cost
         ));
     }
     xml.push_str("  </qualities>\n");
@@ -149,7 +176,11 @@ fn build_xml(base: &CharacterBase, suid_by_name: &HashMap<String, String>) -> St
     // Spells
     xml.push_str("  <spells>\n");
     for s in &base.spells {
-        let t = if format!("{:?}", s.spell_type) == "Mana" { "M" } else { "P" };
+        let t = if format!("{:?}", s.spell_type) == "Mana" {
+            "M"
+        } else {
+            "P"
+        };
         xml.push_str(&format!(
             "    <spell><name>{}</name><category>{:?}</category><type>{}</type><drain>{}</drain></spell>\n",
             escape_xml(&s.name), s.category, t, escape_xml(&s.drain)
@@ -163,7 +194,8 @@ fn build_xml(base: &CharacterBase, suid_by_name: &HashMap<String, String>) -> St
         let cost = format!("{:.2}", p.cost as f64 / 100.0);
         xml.push_str(&format!(
             "    <power><name>{}</name><pointsperlevel>{}</pointsperlevel></power>\n",
-            escape_xml(&p.name), cost
+            escape_xml(&p.name),
+            cost
         ));
     }
     xml.push_str("  </powers>\n");
@@ -203,7 +235,8 @@ fn build_xml(base: &CharacterBase, suid_by_name: &HashMap<String, String>) -> St
     for a in &base.armor {
         xml.push_str(&format!(
             "    <armor><name>{}</name><armor>{}</armor></armor>\n",
-            escape_xml(&a.name), a.armor_value
+            escape_xml(&a.name),
+            a.armor_value
         ));
     }
     xml.push_str("  </armors>\n");
@@ -214,7 +247,9 @@ fn build_xml(base: &CharacterBase, suid_by_name: &HashMap<String, String>) -> St
         let rating = g.rating.map(|r| r.to_string()).unwrap_or_default();
         xml.push_str(&format!(
             "    <gear><name>{}</name><category>{}</category><rating>{}</rating></gear>\n",
-            escape_xml(&g.name), escape_xml(&g.category), rating
+            escape_xml(&g.name),
+            escape_xml(&g.category),
+            rating
         ));
     }
     xml.push_str("  </gears>\n");

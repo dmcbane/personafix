@@ -419,7 +419,10 @@ mod tests {
         assert!(!data.augmentations.is_empty());
         assert!(!data.spells.is_empty());
         assert!(!data.complex_forms.is_empty());
-        assert!(!data.vehicles.is_empty(), "SR5 vehicles should be non-empty");
+        assert!(
+            !data.vehicles.is_empty(),
+            "SR5 vehicles should be non-empty"
+        );
     }
 
     #[test]

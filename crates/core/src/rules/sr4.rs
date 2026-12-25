@@ -219,7 +219,13 @@ impl CharacterRules for SR4Rules {
         let armor_ratings: Vec<u32> = base
             .armor
             .iter()
-            .filter_map(|a| if a.armor_value > 0 { Some(a.armor_value as u32) } else { None })
+            .filter_map(|a| {
+                if a.armor_value > 0 {
+                    Some(a.armor_value as u32)
+                } else {
+                    None
+                }
+            })
             .collect();
         let effective_armor = self.effective_armor(&armor_ratings);
 

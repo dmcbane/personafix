@@ -313,7 +313,13 @@ impl CharacterRules for SR5Rules {
                 let ratings: Vec<u32> = base
                     .armor
                     .iter()
-                    .filter_map(|a| if a.armor_value > 0 { Some(a.armor_value as u32) } else { None })
+                    .filter_map(|a| {
+                        if a.armor_value > 0 {
+                            Some(a.armor_value as u32)
+                        } else {
+                            None
+                        }
+                    })
                     .collect();
                 self.effective_armor(&ratings)
             },
@@ -757,7 +763,7 @@ mod tests {
         });
         draft.magic_tradition = Some(MagicTradition::Magician);
         draft.attributes.magic = Some(5); // 2 points above starting 3
-        draft.attributes.edge = 3;        // 1 point above racial min 2
+        draft.attributes.edge = 3; // 1 point above racial min 2
         let errors = rules().validate_creation(&draft);
         assert!(
             errors.iter().any(|e| e.field == "special_attribute_pool"),
@@ -806,7 +812,9 @@ mod tests {
         });
         let errors = rules().validate_creation(&draft);
         assert!(
-            errors.iter().any(|e| e.field == "contacts" && e.severity == ValidationSeverity::Warning),
+            errors
+                .iter()
+                .any(|e| e.field == "contacts" && e.severity == ValidationSeverity::Warning),
             "Expected contacts overflow warning, got: {errors:?}"
         );
     }
@@ -827,7 +835,9 @@ mod tests {
         });
         let errors = rules().validate_creation(&draft);
         assert!(
-            !errors.iter().any(|e| e.field == "contacts" && e.severity == ValidationSeverity::Warning),
+            !errors
+                .iter()
+                .any(|e| e.field == "contacts" && e.severity == ValidationSeverity::Warning),
             "Should be within free pool, got: {errors:?}"
         );
     }

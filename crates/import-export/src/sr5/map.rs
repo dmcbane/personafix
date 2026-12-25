@@ -15,8 +15,8 @@ use personafix_core::model::{
     skills::{KnowledgeSkill, Skill, Specialization},
 };
 
-use crate::error::ImportResult;
-use super::parse::{parse_bool, parse_float, parse_int, Chum5Character};
+use super::parse::{Chum5Character, parse_bool, parse_float, parse_int};
+use crate::error::{ImportError, ImportResult};
 
 pub async fn import_sr5(
     chum: &Chum5Character,
@@ -27,8 +27,8 @@ pub async fn import_sr5(
     let game_skills = load_skills(pool, "SR5").await?;
     let game_qualities = load_qualities(pool, "SR5").await?;
 
-    let metatype = parse_metatype(&chum.metatype);
-    let attributes = map_attributes(&chum.attributes.items, &metatype);
+    let metatype = parse_metatype(&chum.metatype)?;
+    let attributes = map_attributes(chum);
     let magic_tradition = detect_tradition(chum);
 
     let skills = map_skills(&chum.newskills.skills.items, &game_skills);
@@ -48,7 +48,11 @@ pub async fn import_sr5(
     Ok(CharacterBase {
         id: character_id.to_string(),
         campaign_id: campaign_id.to_string(),
-        name: if chum.name.is_empty() { "Imported Character".to_string() } else { chum.name.clone() },
+        name: if chum.name.is_empty() {
+            "Imported Character".to_string()
+        } else {
+            chum.name.clone()
+        },
         edition: Edition::SR5,
         metatype,
         attributes,
@@ -74,17 +78,28 @@ pub async fn import_sr5(
 
 // -- Attribute mapping --
 
-fn map_attributes(attrs: &[super::parse::Chum5Attribute], metatype: &Metatype) -> Attributes {
+fn map_attributes(chum: &Chum5Character) -> Attributes {
     let mut map: HashMap<&str, i32> = HashMap::new();
-    for a in attrs {
+    for a in &chum.attributes.items {
         map.insert(a.name.as_str(), a.total());
     }
     let get = |key: &str| map.get(key).copied().unwrap_or(1).clamp(1, 12) as u8;
-    let get_opt = |key: &str| {
+    // Files list MAG/RES for everyone; they only count when the character is Awakened/Emerged.
+    let get_opt = |key: &str, enabled: bool| {
+        if !enabled {
+            return None;
+        }
         let v = map.get(key).copied().unwrap_or(0);
-        if v > 0 { Some(v.clamp(1, 12) as u8) } else { None }
+        if v > 0 {
+            Some(v.clamp(1, 12) as u8)
+        } else {
+            None
+        }
     };
-    let _ = metatype; // metatype-specific minimums are enforced at creation
+    let awakened = [&chum.magenabled, &chum.adept, &chum.magician]
+        .into_iter()
+        .any(|f| parse_bool(f));
+    let emerged = parse_bool(&chum.resenabled) || parse_bool(&chum.technomancer);
     Attributes {
         body: get("BOD"),
         agility: get("AGI"),
@@ -96,18 +111,21 @@ fn map_attributes(attrs: &[super::parse::Chum5Attribute], metatype: &Metatype) -
         charisma: get("CHA"),
         edge: get("EDG"),
         essence: 600,
-        magic: get_opt("MAG"),
-        resonance: get_opt("RES"),
+        magic: get_opt("MAG", awakened),
+        resonance: get_opt("RES", emerged),
     }
 }
 
-fn parse_metatype(s: &str) -> Metatype {
+pub fn parse_metatype(s: &str) -> ImportResult<Metatype> {
     match s.trim() {
-        "Elf" => Metatype::Elf,
-        "Dwarf" => Metatype::Dwarf,
-        "Ork" | "Orc" => Metatype::Ork,
-        "Troll" => Metatype::Troll,
-        _ => Metatype::Human,
+        "Human" => Ok(Metatype::Human),
+        "Elf" => Ok(Metatype::Elf),
+        "Dwarf" => Ok(Metatype::Dwarf),
+        "Ork" | "Orc" => Ok(Metatype::Ork),
+        "Troll" => Ok(Metatype::Troll),
+        other => Err(ImportError::Invalid(format!(
+            "metatype '{other}' is not supported yet"
+        ))),
     }
 }
 
@@ -127,7 +145,14 @@ fn detect_tradition(chum: &Chum5Character) -> Option<MagicTradition> {
 // -- Priority mapping --
 
 fn map_priority(chum: &Chum5Character) -> Option<PrioritySelection> {
-    let parse_level = |s: &str| match s.trim().to_uppercase().as_str() {
+    let parse_level = |s: &str| match s
+        .split(',')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_uppercase()
+        .as_str()
+    {
         "A" => Some(PriorityLevel::A),
         "B" => Some(PriorityLevel::B),
         "C" => Some(PriorityLevel::C),
@@ -138,7 +163,7 @@ fn map_priority(chum: &Chum5Character) -> Option<PrioritySelection> {
     let m = parse_level(&chum.priority_metatype)?;
     let a = parse_level(&chum.priority_attributes)?;
     let s = parse_level(&chum.priority_special)?;
-    let sk = parse_level(&chum.priority_skills)?;
+    let sk = parse_level(chum.priority_skills())?;
     let r = parse_level(&chum.priority_resources)?;
     Some(PrioritySelection {
         metatype: m,
@@ -159,29 +184,45 @@ fn map_skills(
         .iter()
         .filter(|s| s.total_rating() > 0 || !s.name.is_empty())
         .map(|s| {
-            let meta = game_skills.get(s.name.as_str())
+            let meta = game_skills
+                .get(s.name.as_str())
                 .or_else(|| game_skills.get(s.suid.as_str()));
-            let linked_attribute = meta.map(|m| m.linked_attribute.clone()).unwrap_or_else(|| "AGI".to_string());
+            let linked_attribute = meta
+                .map(|m| m.linked_attribute.clone())
+                .unwrap_or_else(|| "AGI".to_string());
             let group = meta.and_then(|m| m.group.clone());
-            let id = if !s.suid.is_empty() { s.suid.clone() } else { slugify(&s.name) };
+            let id = if !s.suid.is_empty() {
+                s.suid.clone()
+            } else {
+                slugify(&s.name)
+            };
             Skill {
                 id,
                 name: s.name.clone(),
                 linked_attribute,
                 group,
                 rating: s.total_rating(),
-                specializations: s.spec_names().into_iter().map(|n| Specialization { name: n, bonus: 2 }).collect(),
+                specializations: s
+                    .spec_names()
+                    .into_iter()
+                    .map(|n| Specialization { name: n, bonus: 2 })
+                    .collect(),
             }
         })
         .collect()
 }
 
 fn map_kno_skills(items: &[super::parse::Chum5KnoSkill]) -> Vec<KnowledgeSkill> {
-    items.iter()
+    items
+        .iter()
         .filter(|k| !k.name.is_empty())
         .map(|k| KnowledgeSkill {
             name: k.name.clone(),
-            category: if k.category.is_empty() { "Knowledge".to_string() } else { k.category.clone() },
+            category: if k.category.is_empty() {
+                "Knowledge".to_string()
+            } else {
+                k.category.clone()
+            },
             rating: k.total_rating(),
         })
         .collect()
@@ -189,12 +230,21 @@ fn map_kno_skills(items: &[super::parse::Chum5KnoSkill]) -> Vec<KnowledgeSkill> 
 
 // -- Qualities --
 
-fn map_qualities(items: &[super::parse::Chum5Quality], game_qualities: &HashMap<String, i32>) -> Vec<Quality> {
-    items.iter()
+fn map_qualities(
+    items: &[super::parse::Chum5Quality],
+    game_qualities: &HashMap<String, i32>,
+) -> Vec<Quality> {
+    items
+        .iter()
         .filter(|q| !q.name.is_empty())
         .map(|q| {
-            let quality_type = if q.quality_type == "Positive" { QualityType::Positive } else { QualityType::Negative };
-            let cost = game_qualities.get(q.name.as_str())
+            let quality_type = if q.quality_type == "Positive" {
+                QualityType::Positive
+            } else {
+                QualityType::Negative
+            };
+            let cost = game_qualities
+                .get(q.name.as_str())
                 .copied()
                 .unwrap_or_else(|| parse_int(&q.bp));
             Quality {
@@ -214,7 +264,8 @@ fn map_qualities(items: &[super::parse::Chum5Quality], game_qualities: &HashMap<
 // -- Augmentations --
 
 fn map_augmentations(items: &[super::parse::Chum5Cyberware]) -> Vec<Augmentation> {
-    items.iter()
+    items
+        .iter()
         .filter(|a| !a.name.is_empty())
         .map(|a| {
             let aug_type = if a.category.to_lowercase().contains("bio") {
@@ -250,7 +301,8 @@ fn map_augmentations(items: &[super::parse::Chum5Cyberware]) -> Vec<Augmentation
 // -- Spells --
 
 fn map_spells(items: &[super::parse::Chum5Spell]) -> Vec<Spell> {
-    items.iter()
+    items
+        .iter()
         .filter(|s| !s.name.is_empty())
         .map(|s| {
             let category = match s.category.as_str() {
@@ -260,7 +312,11 @@ fn map_spells(items: &[super::parse::Chum5Spell]) -> Vec<Spell> {
                 "Manipulation" => SpellCategory::Manipulation,
                 _ => SpellCategory::Combat,
             };
-            let spell_type = if s.spell_type == "M" { SpellType::Mana } else { SpellType::Physical };
+            let spell_type = if s.spell_type == "M" {
+                SpellType::Mana
+            } else {
+                SpellType::Physical
+            };
             Spell {
                 id: slugify(&s.name),
                 name: s.name.clone(),
@@ -280,7 +336,8 @@ fn map_spells(items: &[super::parse::Chum5Spell]) -> Vec<Spell> {
 // -- Adept Powers --
 
 fn map_powers(items: &[super::parse::Chum5Power]) -> Vec<AdeptPower> {
-    items.iter()
+    items
+        .iter()
         .filter(|p| !p.name.is_empty())
         .map(|p| {
             let cost = (parse_float(&p.pointsperlevel) * 100.0).round() as i32;
@@ -299,7 +356,8 @@ fn map_powers(items: &[super::parse::Chum5Power]) -> Vec<AdeptPower> {
 // -- Complex Forms --
 
 fn map_complex_forms(items: &[super::parse::Chum5ComplexForm]) -> Vec<ComplexForm> {
-    items.iter()
+    items
+        .iter()
         .filter(|f| !f.name.is_empty())
         .map(|f| ComplexForm {
             id: slugify(&f.name),
@@ -316,7 +374,8 @@ fn map_complex_forms(items: &[super::parse::Chum5ComplexForm]) -> Vec<ComplexFor
 // -- Contacts --
 
 fn map_contacts(items: &[super::parse::Chum5Contact]) -> Vec<Contact> {
-    items.iter()
+    items
+        .iter()
         .filter(|c| !c.name.is_empty())
         .map(|c| Contact {
             id: uuid::Uuid::new_v4().to_string(),
@@ -332,7 +391,8 @@ fn map_contacts(items: &[super::parse::Chum5Contact]) -> Vec<Contact> {
 // -- Equipment --
 
 fn map_weapons(items: &[super::parse::Chum5Weapon]) -> Vec<Weapon> {
-    items.iter()
+    items
+        .iter()
         .filter(|w| !w.name.is_empty())
         .map(|w| Weapon {
             id: slugify(&w.name),
@@ -352,7 +412,8 @@ fn map_weapons(items: &[super::parse::Chum5Weapon]) -> Vec<Weapon> {
 }
 
 fn map_armor(items: &[super::parse::Chum5Armor]) -> Vec<Armor> {
-    items.iter()
+    items
+        .iter()
         .filter(|a| !a.name.is_empty())
         .map(|a| Armor {
             id: slugify(&a.name),
@@ -367,10 +428,15 @@ fn map_armor(items: &[super::parse::Chum5Armor]) -> Vec<Armor> {
 }
 
 fn map_gear(items: &[super::parse::Chum5Gear]) -> Vec<GearItem> {
-    items.iter()
+    items
+        .iter()
         .filter(|g| !g.name.is_empty())
         .map(|g| {
-            let rating = if g.rating.is_empty() { None } else { g.rating.parse().ok() };
+            let rating = if g.rating.is_empty() {
+                None
+            } else {
+                g.rating.parse().ok()
+            };
             GearItem {
                 id: uuid::Uuid::new_v4().to_string(),
                 name: g.name.clone(),
@@ -386,7 +452,8 @@ fn map_gear(items: &[super::parse::Chum5Gear]) -> Vec<GearItem> {
 }
 
 fn map_vehicles(items: &[super::parse::Chum5Vehicle]) -> Vec<Vehicle> {
-    items.iter()
+    items
+        .iter()
         .filter(|v| !v.name.is_empty())
         .map(|v| Vehicle {
             id: slugify(&v.name),
@@ -414,7 +481,10 @@ struct GameSkillMeta {
     group: Option<String>,
 }
 
-async fn load_skills(pool: &SqlitePool, edition: &str) -> ImportResult<HashMap<String, GameSkillMeta>> {
+async fn load_skills(
+    pool: &SqlitePool,
+    edition: &str,
+) -> ImportResult<HashMap<String, GameSkillMeta>> {
     let rows: Vec<(String, String, String, Option<String>)> = sqlx::query_as(
         "SELECT id, name, linked_attribute, skill_group FROM skills_data WHERE edition = ?",
     )
@@ -425,12 +495,24 @@ async fn load_skills(pool: &SqlitePool, edition: &str) -> ImportResult<HashMap<S
     let mut by_name = HashMap::new();
     let mut by_id = HashMap::new();
     for (id, name, linked_attribute, group) in rows {
-        let meta = GameSkillMeta { linked_attribute: linked_attribute.clone(), group: group.clone() };
-        by_name.insert(name.clone(), GameSkillMeta { linked_attribute: linked_attribute.clone(), group: group.clone() });
+        let meta = GameSkillMeta {
+            linked_attribute: linked_attribute.clone(),
+            group: group.clone(),
+        };
+        by_name.insert(
+            name.clone(),
+            GameSkillMeta {
+                linked_attribute: linked_attribute.clone(),
+                group: group.clone(),
+            },
+        );
         by_id.insert(id.clone(), meta);
         // Also insert by suid without hyphens (some Chummer files strip hyphens)
         let clean_id = id.replace('-', "");
-        by_id.entry(clean_id).or_insert(GameSkillMeta { linked_attribute, group });
+        by_id.entry(clean_id).or_insert(GameSkillMeta {
+            linked_attribute,
+            group,
+        });
     }
     // Merge by_id into by_name (both keyed differently but same data)
     let mut merged: HashMap<String, GameSkillMeta> = by_name;
@@ -441,17 +523,72 @@ async fn load_skills(pool: &SqlitePool, edition: &str) -> ImportResult<HashMap<S
 }
 
 async fn load_qualities(pool: &SqlitePool, edition: &str) -> ImportResult<HashMap<String, i32>> {
-    let rows: Vec<(String, i32)> = sqlx::query_as(
-        "SELECT name, cost FROM qualities WHERE edition = ?",
-    )
-    .bind(edition)
-    .fetch_all(pool)
-    .await?;
+    let rows: Vec<(String, i32)> =
+        sqlx::query_as("SELECT name, cost FROM qualities WHERE edition = ?")
+            .bind(edition)
+            .fetch_all(pool)
+            .await?;
     Ok(rows.into_iter().collect())
 }
 
 // -- Utilities --
 
 fn slugify(s: &str) -> String {
-    s.to_lowercase().replace(' ', "-").replace(['\'', '.', ','], "")
+    s.to_lowercase()
+        .replace(' ', "-")
+        .replace(['\'', '.', ','], "")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sr5::parse_str;
+
+    fn chum(body: &str) -> Chum5Character {
+        parse_str(&format!("<character>{body}</character>")).expect("test XML should parse")
+    }
+
+    #[test]
+    fn attributes_include_the_metatype_minimum() {
+        let c = chum(
+            "<metatype>Troll</metatype><attributes>\
+             <attribute><name>BOD</name><metatypemin>5</metatypemin><base>2</base><karma>1</karma></attribute>\
+             </attributes>",
+        );
+        assert_eq!(map_attributes(&c).body, 8);
+    }
+
+    #[test]
+    fn mundane_characters_have_no_magic_even_if_the_file_lists_a_value() {
+        let attrs = "<attributes>\
+             <attribute><name>MAG</name><metatypemin>1</metatypemin><base>5</base></attribute>\
+             <attribute><name>RES</name><metatypemin>1</metatypemin><base>0</base></attribute>\
+             </attributes>";
+        let mundane = map_attributes(&chum(attrs));
+        assert_eq!((mundane.magic, mundane.resonance), (None, None));
+        let mage = map_attributes(&chum(&format!("<magenabled>True</magenabled>{attrs}")));
+        assert_eq!((mage.magic, mage.resonance), (Some(6), None));
+    }
+
+    #[test]
+    fn priorities_accept_the_letter_and_value_format() {
+        let c = chum(
+            "<prioritymetatype>C,2</prioritymetatype><priorityattributes>A,4</priorityattributes>\
+             <priorityspecial>D,1</priorityspecial><priorityskills>B,3</priorityskills>\
+             <priorityresources>E,0</priorityresources><priorityskills />",
+        );
+        let p = map_priority(&c).expect("priorities should map");
+        assert_eq!(p.metatype, PriorityLevel::C);
+        assert_eq!(p.attributes, PriorityLevel::A);
+        assert_eq!(p.magic_or_resonance, PriorityLevel::D);
+        assert_eq!(p.skills, PriorityLevel::B);
+        assert_eq!(p.resources, PriorityLevel::E);
+    }
+
+    #[test]
+    fn unsupported_metatype_is_an_error_not_a_human() {
+        assert!(matches!(parse_metatype("Ork"), Ok(Metatype::Ork)));
+        let err = parse_metatype("Shapeshifter: Vulpine").unwrap_err();
+        assert!(err.to_string().contains("Shapeshifter: Vulpine"), "{err}");
+    }
 }

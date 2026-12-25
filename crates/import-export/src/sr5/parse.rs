@@ -14,12 +14,16 @@ pub struct Chum5Character {
     pub priority_attributes: String,
     #[serde(rename = "priorityspecial", default)]
     pub priority_special: String,
+    /// Chummer5a reuses this element name: the priority value ("B,3") and, later, the
+    /// skills granted by the chosen magic talent. Read it via [`Self::priority_skills`].
     #[serde(rename = "priorityskills", default)]
-    pub priority_skills: String,
+    pub priority_skills_elements: Vec<Chum5PrioritySkills>,
     #[serde(rename = "priorityresources", default)]
     pub priority_resources: String,
     #[serde(default)]
     pub magenabled: String,
+    #[serde(default)]
+    pub resenabled: String,
     #[serde(default)]
     pub adept: String,
     #[serde(default)]
@@ -58,6 +62,23 @@ pub struct Chum5Character {
     pub vehicles: Chum5VehicleList,
 }
 
+impl Chum5Character {
+    /// The skills priority value (e.g. "B" or "B,3"); empty when none was saved.
+    pub fn priority_skills(&self) -> &str {
+        self.priority_skills_elements
+            .iter()
+            .map(|e| e.value.trim())
+            .find(|v| !v.is_empty())
+            .unwrap_or("")
+    }
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub struct Chum5PrioritySkills {
+    #[serde(rename = "$text", default)]
+    pub value: String,
+}
+
 // -- Attributes --
 
 #[derive(Debug, Default, Deserialize)]
@@ -70,6 +91,9 @@ pub struct Chum5Attributes {
 pub struct Chum5Attribute {
     #[serde(default)]
     pub name: String,
+    /// `base` and `karma` are points bought on top of this racial minimum.
+    #[serde(default)]
+    pub metatypemin: String,
     #[serde(default)]
     pub base: String,
     #[serde(default)]
@@ -78,7 +102,7 @@ pub struct Chum5Attribute {
 
 impl Chum5Attribute {
     pub fn total(&self) -> i32 {
-        parse_int(&self.base) + parse_int(&self.karma)
+        parse_int(&self.metatypemin) + parse_int(&self.base) + parse_int(&self.karma)
     }
 }
 

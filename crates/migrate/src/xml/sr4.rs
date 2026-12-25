@@ -271,7 +271,11 @@ fn parse_vehicles(path: &Path, _edition: &str) -> MigrateResult<Vec<ParsedVehicl
             sensor: v.sensor,
             availability: v.avail,
             cost: v.cost,
-            source: if v.source.is_empty() { "SR4".to_string() } else { v.source },
+            source: if v.source.is_empty() {
+                "SR4".to_string()
+            } else {
+                v.source
+            },
             page: v.page,
         })
         .collect())
@@ -283,7 +287,7 @@ mod tests {
     use std::path::PathBuf;
 
     fn sr4_data_dir() -> PathBuf {
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../vendor/chummer-sr4/bin/data")
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../vendor/ChummerGenSR4/bin/data")
     }
 
     #[test]
@@ -329,7 +333,10 @@ mod tests {
         assert!(!data.metatypes.is_empty());
         assert!(!data.skills.is_empty());
         assert!(!data.weapons.is_empty());
-        assert!(!data.vehicles.is_empty(), "SR4 vehicles should be non-empty");
+        assert!(
+            !data.vehicles.is_empty(),
+            "SR4 vehicles should be non-empty"
+        );
     }
 
     #[test]

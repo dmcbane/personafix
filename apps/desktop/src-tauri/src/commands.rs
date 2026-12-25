@@ -133,7 +133,11 @@ pub async fn open_campaign_db(pool: &SqlitePool) -> Result<Campaign, AppError> {
         sqlx::query_as("SELECT id, name, edition FROM campaigns LIMIT 1")
             .fetch_one(pool)
             .await?;
-    Ok(Campaign { id: row.0, name: row.1, edition: row.2 })
+    Ok(Campaign {
+        id: row.0,
+        name: row.1,
+        edition: row.2,
+    })
 }
 
 // -- JSON character backup / restore --
@@ -223,7 +227,11 @@ pub async fn import_chummer_character_db(
     use personafix_import_export::sr5;
 
     let path = std::path::Path::new(chum_path);
-    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_lowercase();
 
     let new_id = uuid::Uuid::new_v4().to_string();
 
@@ -235,15 +243,24 @@ pub async fn import_chummer_character_db(
             })?;
             // Create a placeholder record first so create_character_db sets up the row,
             // then import_sr5 builds the full CharacterBase and we overwrite with save.
-            let metatype = match chum.metatype.as_str() {
-                "Elf" => Metatype::Elf,
-                "Dwarf" => Metatype::Dwarf,
-                "Ork" | "Orc" => Metatype::Ork,
-                "Troll" => Metatype::Troll,
-                _ => Metatype::Human,
+            let metatype = sr5::map::parse_metatype(&chum.metatype).map_err(|e| AppError {
+                kind: "import".to_string(),
+                message: e.to_string(),
+            })?;
+            let char_name = if chum.name.is_empty() {
+                "Imported Character".to_string()
+            } else {
+                chum.name.clone()
             };
-            let char_name = if chum.name.is_empty() { "Imported Character".to_string() } else { chum.name.clone() };
-            create_character_db(campaign_pool, &new_id, campaign_id, &Edition::SR5, &char_name, &metatype).await?;
+            create_character_db(
+                campaign_pool,
+                &new_id,
+                campaign_id,
+                &Edition::SR5,
+                &char_name,
+                &metatype,
+            )
+            .await?;
 
             let base = sr5::map::import_sr5(&chum, game_data_pool, campaign_id, &new_id)
                 .await
@@ -476,8 +493,14 @@ pub async fn get_character_db(pool: &SqlitePool, id: &str) -> Result<ComputedCha
         armor: serde_json::from_str(&row.armor_json)?,
         gear: serde_json::from_str(&row.gear_json)?,
         vehicles: serde_json::from_str(&row.vehicles_json)?,
-        priority_selection: row.priority_selection_json.as_deref().and_then(|s| serde_json::from_str(s).ok()),
-        magic_tradition: row.magic_tradition.as_deref().and_then(|s| serde_json::from_str(s).ok()),
+        priority_selection: row
+            .priority_selection_json
+            .as_deref()
+            .and_then(|s| serde_json::from_str(s).ok()),
+        magic_tradition: row
+            .magic_tradition
+            .as_deref()
+            .and_then(|s| serde_json::from_str(s).ok()),
         tradition_name: row.tradition_name,
         notes: row.notes,
     };
@@ -901,10 +924,14 @@ pub async fn get_campaigns_dir() -> Result<String, AppError> {
 
 /// Returns true if any .srx file in `dir` has a campaign named `check`.
 async fn campaign_name_exists(dir: &Path, check: &str) -> bool {
-    let Ok(entries) = std::fs::read_dir(dir) else { return false };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return false;
+    };
     for entry in entries.flatten() {
         let path = entry.path();
-        if path.extension().and_then(|e| e.to_str()) != Some("srx") { continue; }
+        if path.extension().and_then(|e| e.to_str()) != Some("srx") {
+            continue;
+        }
         let url = format!("sqlite:{}?mode=ro", path.display());
         if let Ok(pool) = SqlitePool::connect(&url).await {
             let row: Option<(String,)> = sqlx::query_as("SELECT name FROM campaigns LIMIT 1")
@@ -912,7 +939,9 @@ async fn campaign_name_exists(dir: &Path, check: &str) -> bool {
                 .await
                 .unwrap_or(None);
             pool.close().await;
-            if matches!(&row, Some((n,)) if n == check) { return true; }
+            if matches!(&row, Some((n,)) if n == check) {
+                return true;
+            }
         }
     }
     false
@@ -920,11 +949,15 @@ async fn campaign_name_exists(dir: &Path, check: &str) -> bool {
 
 /// Returns `desired` if unique, else `desired (2)`, `desired (3)`, ...
 async fn pick_unique_name(dir: &Path, desired: &str) -> String {
-    if !campaign_name_exists(dir, desired).await { return desired.to_string(); }
+    if !campaign_name_exists(dir, desired).await {
+        return desired.to_string();
+    }
     let mut n = 2u32;
     loop {
         let candidate = format!("{desired} ({n})");
-        if !campaign_name_exists(dir, &candidate).await { return candidate; }
+        if !campaign_name_exists(dir, &candidate).await {
+            return candidate;
+        }
         n += 1;
     }
 }
@@ -1204,10 +1237,7 @@ pub struct GameArmor {
     pub page: String,
 }
 
-pub async fn query_armor_db(
-    pool: &SqlitePool,
-    edition: &str,
-) -> Result<Vec<GameArmor>, AppError> {
+pub async fn query_armor_db(pool: &SqlitePool, edition: &str) -> Result<Vec<GameArmor>, AppError> {
     let rows: Vec<(String, String, String, String, String, String, String)> = sqlx::query_as(
         "SELECT id, name, armor_value, availability, cost, source, page \
          FROM armor WHERE edition = ? ORDER BY name",
@@ -1217,15 +1247,17 @@ pub async fn query_armor_db(
     .await?;
     Ok(rows
         .into_iter()
-        .map(|(id, name, armor_value, availability, cost, source, page)| GameArmor {
-            id,
-            name,
-            armor_value,
-            availability,
-            cost,
-            source,
-            page,
-        })
+        .map(
+            |(id, name, armor_value, availability, cost, source, page)| GameArmor {
+                id,
+                name,
+                armor_value,
+                availability,
+                cost,
+                source,
+                page,
+            },
+        )
         .collect())
 }
 
@@ -1265,10 +1297,7 @@ type SpellRow = (
     String,
 );
 
-pub async fn query_spells_db(
-    pool: &SqlitePool,
-    edition: &str,
-) -> Result<Vec<GameSpell>, AppError> {
+pub async fn query_spells_db(pool: &SqlitePool, edition: &str) -> Result<Vec<GameSpell>, AppError> {
     let rows: Vec<SpellRow> = sqlx::query_as(
         "SELECT id, name, category, spell_type, range, damage, duration, drain, source, page \
          FROM spells WHERE edition = ? ORDER BY category, name",
@@ -1318,9 +1347,7 @@ pub struct GameAdeptPower {
     pub page: String,
 }
 
-pub async fn query_adept_powers_db(
-    pool: &SqlitePool,
-) -> Result<Vec<GameAdeptPower>, AppError> {
+pub async fn query_adept_powers_db(pool: &SqlitePool) -> Result<Vec<GameAdeptPower>, AppError> {
     let rows: Vec<(String, String, String, i32, String, String)> = sqlx::query_as(
         "SELECT id, name, cost, levels, source, page \
          FROM adept_powers WHERE edition = 'SR5' ORDER BY name",
@@ -1341,9 +1368,7 @@ pub async fn query_adept_powers_db(
 }
 
 #[tauri::command]
-pub async fn get_adept_powers(
-    state: State<'_, AppState>,
-) -> Result<Vec<GameAdeptPower>, AppError> {
+pub async fn get_adept_powers(state: State<'_, AppState>) -> Result<Vec<GameAdeptPower>, AppError> {
     let pool = get_game_pool(&state).await?;
     query_adept_powers_db(&pool).await
 }
@@ -1361,9 +1386,7 @@ pub struct GameComplexForm {
     pub page: String,
 }
 
-pub async fn query_complex_forms_db(
-    pool: &SqlitePool,
-) -> Result<Vec<GameComplexForm>, AppError> {
+pub async fn query_complex_forms_db(pool: &SqlitePool) -> Result<Vec<GameComplexForm>, AppError> {
     let rows: Vec<(String, String, String, String, String, String, String)> = sqlx::query_as(
         "SELECT id, name, target, duration, fading, source, page \
          FROM complex_forms WHERE edition = 'SR5' ORDER BY name",
@@ -1372,15 +1395,17 @@ pub async fn query_complex_forms_db(
     .await?;
     Ok(rows
         .into_iter()
-        .map(|(id, name, target, duration, fading, source, page)| GameComplexForm {
-            id,
-            name,
-            target,
-            duration,
-            fading,
-            source,
-            page,
-        })
+        .map(
+            |(id, name, target, duration, fading, source, page)| GameComplexForm {
+                id,
+                name,
+                target,
+                duration,
+                fading,
+                source,
+                page,
+            },
+        )
         .collect())
 }
 
@@ -1412,7 +1437,21 @@ pub struct GameVehicle {
 }
 
 pub async fn query_vehicles_db(pool: &SqlitePool) -> Result<Vec<GameVehicle>, AppError> {
-    type VehicleRow = (String, String, String, String, String, String, String, String, String, String, String, String, String);
+    type VehicleRow = (
+        String,
+        String,
+        String,
+        String,
+        String,
+        String,
+        String,
+        String,
+        String,
+        String,
+        String,
+        String,
+        String,
+    );
     let rows: Vec<VehicleRow> = sqlx::query_as(
         "SELECT id, name, handling, speed, acceleration, body, armor, pilot, sensor, \
          availability, cost, source, page FROM vehicles ORDER BY name",
@@ -1422,17 +1461,44 @@ pub async fn query_vehicles_db(pool: &SqlitePool) -> Result<Vec<GameVehicle>, Ap
     Ok(rows
         .into_iter()
         .map(
-            |(id, name, handling, speed, acceleration, body, armor, pilot, sensor, availability, cost, source, page)| {
-                GameVehicle { id, name, handling, speed, acceleration, body, armor, pilot, sensor, availability, cost, edition: String::new(), source, page }
+            |(
+                id,
+                name,
+                handling,
+                speed,
+                acceleration,
+                body,
+                armor,
+                pilot,
+                sensor,
+                availability,
+                cost,
+                source,
+                page,
+            )| {
+                GameVehicle {
+                    id,
+                    name,
+                    handling,
+                    speed,
+                    acceleration,
+                    body,
+                    armor,
+                    pilot,
+                    sensor,
+                    availability,
+                    cost,
+                    edition: String::new(),
+                    source,
+                    page,
+                }
             },
         )
         .collect())
 }
 
 #[tauri::command]
-pub async fn get_vehicles(
-    state: State<'_, AppState>,
-) -> Result<Vec<GameVehicle>, AppError> {
+pub async fn get_vehicles(state: State<'_, AppState>) -> Result<Vec<GameVehicle>, AppError> {
     let pool = get_game_pool(&state).await?;
     query_vehicles_db(&pool).await
 }
@@ -1529,7 +1595,9 @@ mod tests {
     #[tokio::test]
     async fn test_create_and_list_characters() {
         let pool = setup_test_db().await;
-        create_campaign_db(&pool, "c1", "Campaign", "SR4").await.unwrap();
+        create_campaign_db(&pool, "c1", "Campaign", "SR4")
+            .await
+            .unwrap();
 
         // Create two characters
         create_character_db(
@@ -1557,7 +1625,9 @@ mod tests {
     #[tokio::test]
     async fn test_create_character_sets_racial_minimum_attributes() {
         let pool = setup_test_db().await;
-        create_campaign_db(&pool, "c1", "Campaign", "SR4").await.unwrap();
+        create_campaign_db(&pool, "c1", "Campaign", "SR4")
+            .await
+            .unwrap();
 
         // Create an Ork (SR4: BOD 3-8, STR 3-8)
         create_character_db(
@@ -1580,7 +1650,9 @@ mod tests {
     #[tokio::test]
     async fn test_get_character_computes_derived_stats() {
         let pool = setup_test_db().await;
-        create_campaign_db(&pool, "c1", "Campaign", "SR4").await.unwrap();
+        create_campaign_db(&pool, "c1", "Campaign", "SR4")
+            .await
+            .unwrap();
         create_character_db(
             &pool,
             "ch1",
@@ -1607,7 +1679,9 @@ mod tests {
     #[tokio::test]
     async fn test_get_character_not_found() {
         let pool = setup_test_db().await;
-        create_campaign_db(&pool, "c1", "Campaign", "SR4").await.unwrap();
+        create_campaign_db(&pool, "c1", "Campaign", "SR4")
+            .await
+            .unwrap();
 
         let result = get_character_db(&pool, "nonexistent").await;
         assert!(result.is_err());
@@ -1618,7 +1692,9 @@ mod tests {
     #[tokio::test]
     async fn test_apply_event_and_get_character() {
         let pool = setup_test_db().await;
-        create_campaign_db(&pool, "c1", "Campaign", "SR4").await.unwrap();
+        create_campaign_db(&pool, "c1", "Campaign", "SR4")
+            .await
+            .unwrap();
         create_character_db(
             &pool,
             "ch1",
@@ -1654,7 +1730,9 @@ mod tests {
     #[tokio::test]
     async fn test_get_ledger_returns_events_in_order() {
         let pool = setup_test_db().await;
-        create_campaign_db(&pool, "c1", "Campaign", "SR4").await.unwrap();
+        create_campaign_db(&pool, "c1", "Campaign", "SR4")
+            .await
+            .unwrap();
         create_character_db(
             &pool,
             "ch1",
@@ -1702,7 +1780,9 @@ mod tests {
     #[tokio::test]
     async fn test_apply_event_persists_and_projects() {
         let pool = setup_test_db().await;
-        create_campaign_db(&pool, "c1", "Campaign", "SR4").await.unwrap();
+        create_campaign_db(&pool, "c1", "Campaign", "SR4")
+            .await
+            .unwrap();
         create_character_db(
             &pool,
             "ch1",
@@ -1738,7 +1818,9 @@ mod tests {
     #[tokio::test]
     async fn test_full_career_round_trip() {
         let pool = setup_test_db().await;
-        create_campaign_db(&pool, "c1", "Campaign", "SR4").await.unwrap();
+        create_campaign_db(&pool, "c1", "Campaign", "SR4")
+            .await
+            .unwrap();
         create_character_db(
             &pool,
             "ch1",
@@ -1925,7 +2007,9 @@ mod tests {
     #[tokio::test]
     async fn test_save_character_base_persists_skills() {
         let pool = setup_test_db().await;
-        create_campaign_db(&pool, "c1", "Campaign", "SR4").await.unwrap();
+        create_campaign_db(&pool, "c1", "Campaign", "SR4")
+            .await
+            .unwrap();
         create_character_db(
             &pool,
             "ch1",
@@ -2001,7 +2085,9 @@ mod tests {
         use personafix_core::model::skills::Skill;
 
         let pool = setup_test_db().await;
-        create_campaign_db(&pool, "c1", "Campaign", "SR4").await.unwrap();
+        create_campaign_db(&pool, "c1", "Campaign", "SR4")
+            .await
+            .unwrap();
         create_character_db(
             &pool,
             "ch1",
@@ -2114,7 +2200,9 @@ mod tests {
         use personafix_core::model::skills::Skill;
 
         let pool = setup_test_db().await;
-        create_campaign_db(&pool, "c1", "Campaign", "SR4").await.unwrap();
+        create_campaign_db(&pool, "c1", "Campaign", "SR4")
+            .await
+            .unwrap();
         create_character_db(&pool, "ch1", "c1", &Edition::SR5, "Adept", &Metatype::Human)
             .await
             .unwrap();
@@ -2361,7 +2449,12 @@ mod tests {
         for p in &sr5_powers {
             assert!(!p.name.is_empty(), "Adept power has empty name: {p:?}");
             let cost: f64 = p.cost.parse().unwrap_or(-1.0);
-            assert!(cost >= 0.0, "Adept power '{}' has invalid cost: '{}'", p.name, p.cost);
+            assert!(
+                cost >= 0.0,
+                "Adept power '{}' has invalid cost: '{}'",
+                p.name,
+                p.cost
+            );
         }
 
         let sr5_complex_forms = query_complex_forms_db(&pool).await.unwrap();
@@ -2371,7 +2464,11 @@ mod tests {
         );
         for f in &sr5_complex_forms {
             assert!(!f.name.is_empty(), "Complex form has empty name: {f:?}");
-            assert!(!f.fading.is_empty(), "Complex form '{}' has empty fading value", f.name);
+            assert!(
+                !f.fading.is_empty(),
+                "Complex form '{}' has empty fading value",
+                f.name
+            );
         }
 
         let vehicles = query_vehicles_db(&pool).await.unwrap();
@@ -2390,10 +2487,19 @@ mod tests {
         use personafix_core::model::skills::{Skill, Specialization};
 
         let pool = setup_test_db().await;
-        create_campaign_db(&pool, "c1", "Campaign", "SR4").await.unwrap();
-        create_character_db(&pool, "ch1", "c1", &Edition::SR4, "Sniper", &Metatype::Human)
+        create_campaign_db(&pool, "c1", "Campaign", "SR4")
             .await
             .unwrap();
+        create_character_db(
+            &pool,
+            "ch1",
+            "c1",
+            &Edition::SR4,
+            "Sniper",
+            &Metatype::Human,
+        )
+        .await
+        .unwrap();
 
         let base = CharacterBase {
             id: "ch1".to_string(),
@@ -2446,7 +2552,12 @@ mod tests {
 
         save_character_base_db(&pool, &base).await.unwrap();
         let loaded = get_character_db(&pool, "ch1").await.unwrap();
-        let skill = loaded.base.skills.iter().find(|s| s.id == "longarms").unwrap();
+        let skill = loaded
+            .base
+            .skills
+            .iter()
+            .find(|s| s.id == "longarms")
+            .unwrap();
         assert_eq!(skill.specializations.len(), 1);
         assert_eq!(skill.specializations[0].name, "Sniper Rifles");
         assert_eq!(skill.specializations[0].bonus, 2);
@@ -2456,10 +2567,19 @@ mod tests {
     async fn test_tradition_name_roundtrip() {
         use personafix_core::model::magic::MagicTradition;
         let pool = setup_test_db().await;
-        create_campaign_db(&pool, "c1", "Campaign", "SR4").await.unwrap();
-        create_character_db(&pool, "ch1", "c1", &Edition::SR5, "Magician", &Metatype::Human)
+        create_campaign_db(&pool, "c1", "Campaign", "SR4")
             .await
             .unwrap();
+        create_character_db(
+            &pool,
+            "ch1",
+            "c1",
+            &Edition::SR5,
+            "Magician",
+            &Metatype::Human,
+        )
+        .await
+        .unwrap();
 
         let base = CharacterBase {
             id: "ch1".to_string(),
@@ -2520,9 +2640,7 @@ mod tests {
         );
 
         // clear tradition name
-        update_tradition_name_db(&pool, "ch1", None)
-            .await
-            .unwrap();
+        update_tradition_name_db(&pool, "ch1", None).await.unwrap();
         let cleared = get_character_db(&pool, "ch1").await.unwrap();
         assert!(
             cleared.base.tradition_name.is_none(),
@@ -2532,13 +2650,14 @@ mod tests {
 
     #[tokio::test]
     async fn test_open_campaign_roundtrip() {
-        let tmp_path = std::env::temp_dir()
-            .join(format!("pf_test_{}.srx", uuid::Uuid::new_v4()));
+        let tmp_path = std::env::temp_dir().join(format!("pf_test_{}.srx", uuid::Uuid::new_v4()));
         let db_url = format!("sqlite:{}?mode=rwc", tmp_path.display());
 
         {
             let pool = SqlitePool::connect(&db_url).await.unwrap();
-            create_campaign_db(&pool, "c1", "My Campaign", "SR4").await.unwrap();
+            create_campaign_db(&pool, "c1", "My Campaign", "SR4")
+                .await
+                .unwrap();
             pool.close().await;
         }
 
@@ -2556,7 +2675,9 @@ mod tests {
         use personafix_core::model::skills::Skill;
 
         let pool = setup_test_db().await;
-        create_campaign_db(&pool, "c1", "Campaign", "SR4").await.unwrap();
+        create_campaign_db(&pool, "c1", "Campaign", "SR4")
+            .await
+            .unwrap();
         create_character_db(&pool, "ch1", "c1", &Edition::SR5, "Razor", &Metatype::Elf)
             .await
             .unwrap();
@@ -2584,8 +2705,7 @@ mod tests {
         .await
         .unwrap();
 
-        let tmp_path = std::env::temp_dir()
-            .join(format!("pf_test_{}.json", uuid::Uuid::new_v4()));
+        let tmp_path = std::env::temp_dir().join(format!("pf_test_{}.json", uuid::Uuid::new_v4()));
         export_character_json_db(&pool, "ch1", &tmp_path.to_string_lossy())
             .await
             .unwrap();
@@ -2600,7 +2720,11 @@ mod tests {
         assert_eq!(imported.base.metatype, Metatype::Elf);
         assert_eq!(imported.base.edition, Edition::SR5);
         assert!(
-            imported.base.skills.iter().any(|s| s.name == "Pistols" && s.rating == 6),
+            imported
+                .base
+                .skills
+                .iter()
+                .any(|s| s.name == "Pistols" && s.rating == 6),
             "imported character should have Pistols at rating 6"
         );
         assert_eq!(imported.total_karma_earned, 10);

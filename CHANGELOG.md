@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.50.1] - 2026-12-25
+
+### Fixed
+- Chummer 5 import no longer fails with ``duplicate field `priorityskills` ``; Chummer5a writes that
+  element twice. All 34 of Chummer5a's own test characters now parse.
+- Chummer 5 import now includes the metatype minimum in attribute values (previously imported too low).
+- Chummer 5 import now reads priorities saved as `"B,3"` (previously dropped).
+- Mundane characters no longer import with a Magic or Resonance rating.
+- Importing an unsupported metatype is now an error instead of silently producing a Human.
+- Installer version in `tauri.conf.json` now matches the project version (was 0.5.0).
+- Clippy and rustfmt failures on the current toolchain.
+
+### Changed
+- `make migrate` and the data tests read SR4 data from `vendor/ChummerGenSR4`.
+
+### Restored
+- `LICENSE-MIT`, `LICENSE-APACHE`, `icons/icon.png` and the implementation plan document.
+
 ## [0.50.0] - 2026-06-21
 
 ### Changed
