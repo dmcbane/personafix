@@ -26,9 +26,13 @@ export default function Initiation({ submersion = false }: { submersion?: boolea
   const sr5 = character.edition === "SR5";
   // Chummer leaves schooling out for technomancers unless a house rule adds it.
   const schools = sr5 && !submersion;
-  const { options, error } = useNames(character.edition, kind);
+  const { options: all, error } = useNames(character.edition, kind);
+  // Some traditions say what is learned at which grade.
+  const taught = (at: number) => (kind === "metamagic/metamagics" ? magic.metamagics : []).filter(([g]) => g === at).map(([, n]) => n);
+  const teaches = (at: number, lesson: string) => taught(at).length === 0 || taught(at).includes(lesson);
   const offer = useOffer(kind, name);
   const grade = (submersion ? character.purchases.submersions : character.purchases.initiations)?.length ?? 0;
+  const options = all.filter((o) => teaches(grade + 1, o.name) || (grade > 0 && teaches(grade, o.name)));
   const learned = character.items.filter((i) => i.kind in lessons);
   // One metamagic, art, echo or complex form comes free with each grade.
   const forms = character.complex_forms.filter((f) => f.free).length;
@@ -48,7 +52,7 @@ export default function Initiation({ submersion = false }: { submersion?: boolea
     setStep(PLAIN);
   };
   const takeGrade = () => {
-    initiate(step, lesson && { ...lesson, rating: grade + 1 }, price + (lesson ? extra(grade + 1) : 0));
+    initiate(step, lesson && { ...lesson, rating: grade + 1 }, price, lesson ? extra(grade + 1) : 0);
     done();
   };
   const learn = () => {
@@ -86,16 +90,19 @@ export default function Initiation({ submersion = false }: { submersion?: boolea
       )}
       <Problem text={error || offer.error} />
       <div className="flex flex-wrap items-center gap-3 mb-3">
-        <Button onClick={takeGrade} disabled={busy || tooHigh || (!!name && !ready) || !canPay(karma, total)}>
+        <Button onClick={takeGrade} disabled={busy || tooHigh || (!!name && !teaches(grade + 1, name)) || (!!name && !ready) || !canPay(karma, total)}>
           {submersion ? "Submerge" : "Initiate"} to grade {grade + 1}{lesson ? ` and learn ${lesson.name}` : ""} ({total} karma)
         </Button>
         {lesson && grade > 0 && (
-          <Button onClick={learn} disabled={busy || !canPay(karma, extra(grade))}>
+          <Button onClick={learn} disabled={busy || !teaches(grade, name) || !canPay(karma, extra(grade))}>
             Only learn {lesson.name} ({extra(grade)} karma)
           </Button>
         )}
         {undoGrade && grade > 0 && <Button onClick={undoGrade}>Undo grade {grade}</Button>}
       </div>
+      {taught(grade + 1).length > 0 && (
+        <p className="text-xs text-cyber-text-dim mb-2">The tradition teaches {taught(grade + 1).join(" or ")} at grade {grade + 1}.</p>
+      )}
       {tooHigh && (
         <p className="text-xs text-cyber-yellow mb-2">
           Grade {grade + 1} needs {submersion ? "RES" : "MAG"} of at least {grade + 1}.

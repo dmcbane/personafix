@@ -16,9 +16,13 @@ use ts_rs::TS;
 use super::expr::{self, Variables};
 use crate::model::edition::Edition;
 
+mod critter;
 mod magic;
+mod movement;
+mod qualities;
 mod resonance;
 pub mod skills;
+mod small;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -235,6 +239,38 @@ pub enum EffectKind {
     ResonanceRecovery,
     /// Complex forms and spells sustained without a penalty.
     FreeSustain,
+    /// Added to how fast the character moves the way named, and `aug` percent on top. `detail` is
+    /// "walk", "run" or "sprint"; empty for walking and running both.
+    Movement,
+    /// Takes the place of the metatype's rate.
+    MovementRate,
+    /// Only powers of critters of this category can be taken.
+    /// Nothing raises the attribute named above its natural maximum.
+    NoAugmentedMaximum,
+    /// Essence is added to the test named.
+    EssenceHeals,
+    /// The group of a skill with a reflex recorder is tried untrained at no penalty.
+    RecorderEasesGroup,
+    Ambidextrous,
+    /// Spells of a category, or categories, are all that can be learned.
+    OnlySpellCategory,
+    /// Can be learned in any case.
+    SpellCategoryAllowed,
+    SpellRangeAllowed,
+    SpellDescriptorBlocked,
+    /// The metamagics a tradition teaches at the grade in `value`.
+    OnlyMetamagic,
+    /// A quality, by name or id in the game data, that costs nothing.
+    FreeQuality,
+    /// SR4: build points of qualities that aren't counted.
+    FreePositiveQualities,
+    FreeNegativeQualities,
+    /// SR5: karma of mutations a changeling can have, each way.
+    MetagenicLimit,
+    /// SR5: how many special modifications weapons can have.
+    SpecialModifications,
+    CritterPowerCategory,
+    CritterPowerPoints,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -402,6 +438,18 @@ pub fn support(tag: &str, edition: Edition) -> Support {
     if let Some(support) = resonance::support(tag, edition) {
         return support;
     }
+    if let Some(support) = critter::support(tag, edition) {
+        return support;
+    }
+    if let Some(support) = qualities::support(tag, edition) {
+        return support;
+    }
+    if let Some(support) = small::support(tag, edition) {
+        return support;
+    }
+    if let Some(support) = movement::support(tag, edition) {
+        return support;
+    }
     match tag {
         "specificattribute"
         | "attribute"
@@ -515,7 +563,13 @@ impl<V: Variables + ?Sized> Compiler<'_, V> {
             }
             return self.out.effects.push(e);
         }
-        if self.magic(tag, node) || self.resonance(tag, node) {
+        if self.magic(tag, node)
+            || self.resonance(tag, node)
+            || self.movement(tag, node)
+            || self.critter(tag, node)
+            || self.qualities(tag, node)
+            || self.small(tag, node)
+        {
             return;
         }
         if super::essence::support(tag, self.ctx.edition).is_some() {
@@ -857,17 +911,20 @@ fn strip_amount(choice: &str) -> &str {
     choice.split('(').next().unwrap_or(choice).trim()
 }
 
-/// "BOD (2), AGI" → BOD, BOD, AGI: identical picks are stored once with a count.
+/// "BOD (2), AGI" → BOD, BOD, AGI: identical picks are stored once with a count. Something else
+/// that was picked along with them, such as a power, is left out.
 /// Stops just past `expected`: choices come from character files, so counts can't be trusted.
 fn expand_picks(choice: &str, expected: usize) -> Vec<&str> {
     choice
         .split(',')
+        // Every attribute has a code of three letters.
+        .filter(|part| strip_amount(part).len() == 3)
         .flat_map(|part| {
-            let count = part
+            let count: usize = part
                 .split_once('(')
                 .and_then(|(_, n)| n.trim_end_matches([')', ' ']).trim().parse().ok())
                 .unwrap_or(1);
-            std::iter::repeat_n(strip_amount(part), count)
+            std::iter::repeat_n(strip_amount(part), count.min(expected + 1))
         })
         .take(expected + 1)
         .collect()
@@ -995,6 +1052,9 @@ pub fn effective_limits(effects: &[Effect], code: &str, limits: Limits) -> Limit
         l.max += e.max;
         l.aug += e.max + e.aug;
     }
+    if mine(EffectKind::NoAugmentedMaximum).next().is_some() {
+        l.aug = l.aug.min(l.max);
+    }
     l
 }
 
@@ -1058,6 +1118,15 @@ mod tests {
         max: 6.0,
         aug: 10.0,
     };
+
+    #[test]
+    fn counts_in_a_pick_cannot_run_on() {
+        let huge = "Something (18446744073709551615)";
+        assert!(expand_picks(huge, 2).is_empty());
+        let mixed = format!("{huge}, BOD (2)");
+        assert_eq!(expand_picks(&mixed, 2), ["BOD", "BOD"]);
+        assert_eq!(expand_picks("BOD (18446744073709551615)", 2), ["BOD"; 3]);
+    }
 
     #[test]
     fn wired_reflexes_scales_with_rating() {

@@ -1,11 +1,28 @@
 // A minimal Chrome driver over the DevTools protocol, so the tests need no extra packages.
 import { spawn } from "node:child_process";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 
 const NAMES = ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "chrome"];
 
 const FLATPAKS = ["com.google.Chrome", "org.chromium.Chromium"];
+
+const PROFILE = "personafix-e2e-";
+
+/** Deletes the profiles of tests that have ended. The sandbox's /tmp is in memory, and keeps them. */
+function removeOldProfiles(tmp) {
+  if (!existsSync(tmp)) return;
+  for (const name of readdirSync(tmp)) {
+    const pid = Number(name.startsWith(PROFILE) && name.slice(PROFILE.length));
+    if (!pid) continue;
+    try {
+      process.kill(pid, 0); // Only asks whether it runs.
+    } catch (error) {
+      if (error.code !== "ESRCH") throw error;
+      rmSync(join(tmp, name), { recursive: true, force: true });
+    }
+  }
+}
 
 /** The command that starts Chrome, and a profile directory it can write to. */
 function findChrome(profile) {
@@ -18,7 +35,13 @@ function findChrome(profile) {
   for (const app of FLATPAKS) {
     if (existsSync(`/var/lib/flatpak/app/${app}`)) {
       // Its /tmp is private to the sandbox, so the test's own directory isn't visible there.
-      return { command: "flatpak", before: ["run", app], profile: `/tmp/personafix-e2e-${process.pid}` };
+      const tmp = join(process.env.XDG_RUNTIME_DIR ?? `/run/user/${process.getuid()}`, ".flatpak", app, "tmp");
+      removeOldProfiles(tmp);
+      const name = `${PROFILE}${process.pid}`;
+      return {
+        command: "flatpak", before: ["run", "--die-with-parent", app],
+        profile: `/tmp/${name}`, outside: join(tmp, name),
+      };
     }
   }
   throw new Error("Chrome not found; set CHROME to its path");
@@ -132,6 +155,7 @@ export async function launch(profile) {
     const gone = new Promise((resolve) => chrome.on("exit", resolve));
     await send("Browser.close").catch(() => {});
     await gone;
+    if (found.outside) rmSync(found.outside, { recursive: true, force: true, maxRetries: 5 });
   };
   return { page, close };
 }

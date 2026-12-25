@@ -11,11 +11,11 @@ use crate::model::{
 };
 
 use crate::engine::{
-    availability,
-    effects::EffectKind,
+    availability, critter,
+    effects::{Effect, EffectKind, total},
     fit,
     learning::{self, Trait},
-    magic, resolver,
+    magic, qualities, resolver,
     resonance::{self, SpecialLoss},
     sheet, stacker,
 };
@@ -418,6 +418,9 @@ impl CharacterRules for SR5Rules {
             );
         }
 
+        for message in critter::creation_problems(draft) {
+            error("critter", message);
+        }
         for (field, problem) in learning::creation_problems(draft) {
             error(field, problem);
         }
@@ -475,7 +478,10 @@ impl CharacterRules for SR5Rules {
                 format!("Essence is {:.2}; it must stay above 0", essence.as_f64()),
             );
         }
-        if let Some(limit) = sr5_karma::metagenic_limit(&draft.qualities) {
+        if let Some(problem) = qualities::special_modifications(&now.base) {
+            error("items", problem);
+        }
+        if let Some(limit) = qualities::metagenic_limit(&draft.qualities, &now.effects) {
             let (positive, negative) = (accounts.metagenic_positive, accounts.metagenic_negative);
             if positive.max(negative) > limit {
                 error(
@@ -533,12 +539,18 @@ impl CharacterRules for SR5Rules {
             base.purchases.special_start,
             &build,
         );
-        for (special, loss) in [
-            (&mut attributes.magic, left.magic_loss),
-            (&mut attributes.resonance, left.resonance_loss),
+        for (special, code, loss) in [
+            (&mut attributes.magic, "MAG", left.magic_loss),
+            (&mut attributes.resonance, "RES", left.resonance_loss),
         ] {
-            // Without a starting value the whole rating is at risk.
-            *special = special.map(|v| special_after_loss(v, start.unwrap_or(v), loss));
+            let mine = sheet.effects.iter().filter(|e| e.name == code);
+            let more: Vec<Effect> = mine.cloned().collect();
+            let more = total(&more, EffectKind::Attribute, Edition::SR5) as i32;
+            *special = special.map(|v| {
+                // Without a starting value the whole rating is at risk.
+                let left = special_after_loss(v, start.unwrap_or(v), loss);
+                (i32::from(left) + more).clamp(0, 255) as u8
+            });
         }
 
         let bonus = |kind: EffectKind| sheet.total(kind, Edition::SR5);
@@ -582,6 +594,9 @@ impl CharacterRules for SR5Rules {
             vehicles: Default::default(),
             matrix: Default::default(),
             drugs: Default::default(),
+            critter: Default::default(),
+            condition: Default::default(),
+            movement: Default::default(),
             learning: Default::default(),
             sr6: None,
             computed_attributes: attributes,

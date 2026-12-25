@@ -2,6 +2,9 @@ import { fmtErr } from "../utils";
 import { create } from "zustand";
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  Condition,
+  CritterPowers,
+  Uncounted,
   BuildMethod,
   LifeModule,
   RacialLimits,
@@ -61,6 +64,8 @@ interface CharacterState {
   magic: Magic | null;
   /** The same for a technomancer. */
   resonance: Resonance | null;
+  critter: CritterPowers | null;
+  uncounted: Uncounted;
   /** Raise or lower a trait by levels bought with karma, on top of points. */
   changeAttributeKarma: (attr: string, change: number) => void;
   changeSkillKarma: (skillId: string, change: number) => void;
@@ -130,9 +135,23 @@ interface CharacterState {
   applyEvent: (characterId: string, event: LedgerEvent) => Promise<void>;
   /** Several changes that belong together: all of them happen, or none. */
   applyEvents: (characterId: string, events: LedgerEvent[]) => Promise<void>;
+  /** Damage and spent Edge: shown at once, and saved after a moment without changes. */
+  setCondition: (condition: Condition) => void;
+  /** Why the last one couldn't be saved. */
+  conditionError: string;
   updateNotes: (characterId: string, notes: string) => Promise<void>;
   reset: () => void;
 }
+
+let unsaved: { save: () => Promise<void>; timer: ReturnType<typeof setTimeout> } | null = null;
+
+/** Saves damage and spent Edge now, before something that reads the saved character. */
+export async function saveCondition() {
+  if (!unsaved) return;
+  clearTimeout(unsaved.timer);
+  await unsaved.save();
+}
+window.addEventListener("pagehide", () => void saveCondition());
 
 interface StartingBalance {
   karma: number;
@@ -245,6 +264,8 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
   unapplied: [],
   magic: null,
   resonance: null,
+  critter: null,
+  uncounted: { ids: [], points: [0, 0] },
   savedCharacter: null,
   characters: [],
 
@@ -767,12 +788,14 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
         items: OwnedItem[];
         magic: Magic;
         resonance: Resonance;
+        critter: CritterPowers;
+        uncounted: Uncounted;
       }>("review_draft", {
         draft,
       });
       // A newer draft has its own check on the way.
       if (get().draft !== draft) return;
-      set({ validationErrors: review.errors, budget: review.budget, essence: review.essence, freeSkillRating: review.free_skill_rating, learning: review.learning, nativeLanguages: review.native_languages, itemCosts: review.item_costs, unapplied: review.unapplied, magic: review.magic, resonance: review.resonance });
+      set({ validationErrors: review.errors, budget: review.budget, essence: review.essence, freeSkillRating: review.free_skill_rating, learning: review.learning, nativeLanguages: review.native_languages, itemCosts: review.item_costs, unapplied: review.unapplied, magic: review.magic, resonance: review.resonance, critter: review.critter, uncounted: review.uncounted });
       // Those that come with its metatype and belongings may have changed.
       const { qualities, adept_powers, spells, items } = review;
       const settled = { qualities, adept_powers, spells, items };
@@ -850,11 +873,32 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
   },
 
   loadCharacter: async (id) => {
+    await saveCondition();
     const computed = await invoke<ComputedCharacter>("get_character", { id });
     set({ savedCharacter: computed, draft: null });
   },
 
+  conditionError: "",
+  setCondition: (condition) => {
+    const { savedCharacter } = get();
+    if (!savedCharacter) return;
+    set({ savedCharacter: { ...savedCharacter, condition } });
+    // Clicking through a row of boxes is one change in the character's history.
+    clearTimeout(unsaved?.timer);
+    const save = async () => {
+      unsaved = null;
+      try {
+        await invoke("record_condition", { characterId: savedCharacter.base.id, condition });
+        set({ conditionError: "" });
+      } catch (err) {
+        set({ conditionError: `Damage and Edge couldn't be saved: ${fmtErr(err)}` });
+      }
+    };
+    unsaved = { save, timer: setTimeout(() => void save(), 1000) };
+  },
+
   applyEvent: async (characterId, event) => {
+    await saveCondition();
     const computed = await invoke<ComputedCharacter>("apply_event", {
       characterId,
       event,
@@ -863,6 +907,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
   },
 
   applyEvents: async (characterId, events) => {
+    await saveCondition();
     const computed = await invoke<ComputedCharacter>("apply_events", { characterId, events });
     set({ savedCharacter: computed });
   },

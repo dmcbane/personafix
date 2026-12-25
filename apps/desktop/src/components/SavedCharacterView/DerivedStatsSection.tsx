@@ -1,6 +1,7 @@
 import { type ComputedCharacter } from "../../store/characterStore";
 import { initiativeText, situationalText } from "../../store/helpers";
 import { armorText } from "./items";
+import MovementLines from "../MovementLines";
 import StatBox from "./StatBox";
 import LivingPersona from "../resonance/LivingPersona";
 import { sr6Stats } from "../sr6/Sheet";
@@ -40,6 +41,7 @@ export default function DerivedStatsSection({
           <StatBox key={l.name} label={`${l.name} limit`} value={l.value} />
         ))}
       </div>
+      <div className="mt-4"><MovementLines saved={saved} /></div>
       <div className="mt-4"><LivingPersona resonance={saved.resonance} edition={saved.base.edition} /></div>
       {pools.limits.some((l) => l.situational.length > 0) && (
         <ul className="mt-3 text-xs font-mono text-cyber-text-dim">

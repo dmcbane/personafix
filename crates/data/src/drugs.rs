@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use sqlx::SqlitePool;
 
 use crate::{
-    DataError, DataResult,
+    DataError, DataResult, critter,
     shop::{self, text},
 };
 
@@ -83,6 +83,10 @@ pub async fn make(
 
 /// Puts the bonuses of the qualities a drug gives with it.
 pub async fn complete(pool: &SqlitePool, edition: Edition, data: &mut Value) -> DataResult<()> {
+    let powers = critter::of_drug(pool, edition, &data["bonus"]).await?;
+    if !powers.is_empty() {
+        data["powers"] = powers.into();
+    }
     let named = match &data["bonus"]["quality"] {
         Value::Null => return Ok(()),
         Value::Array(all) => all.clone(),
@@ -172,7 +176,6 @@ mod tests {
             );
             if effects {
                 with_effect += 1;
-                // Powers of critters are given to critters only, so far.
                 let powers = |p: &&String| !p.contains("'critterpowers'");
                 let left: Vec<_> = sheet.unapplied.iter().filter(powers).collect();
                 assert!(left.is_empty(), "{left:?}");

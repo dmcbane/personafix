@@ -1,4 +1,3 @@
-import { useState } from "react";
 import type { ComputedCharacter, LedgerEvent, MatrixDevice, OwnedItem } from "../store/types";
 
 type Change = Extract<LedgerEvent, { ItemChanged: unknown }>["ItemChanged"]["change"];
@@ -19,7 +18,8 @@ export default function MatrixCard({
   busy,
   apply,
   onRoll,
-  playing = false,
+  damage,
+  onDamage,
 }: {
   saved: ComputedCharacter;
   /** Dice lost to wounds, as a negative number. */
@@ -27,11 +27,12 @@ export default function MatrixCard({
   busy: boolean;
   apply: (events: LedgerEvent[]) => void;
   onRoll: (pool: number, label: string) => void;
-  /** Shows damage to mark. */
-  playing?: boolean;
+  /** Boxes of Matrix damage by device. */
+  damage?: Record<string, number>;
+  /** Marks damage. Without it, only the number of boxes is shown. */
+  onDamage?: (id: string, boxes: number) => void;
 }) {
   const { matrix, base } = saved;
-  const [damage, setDamage] = useState<Record<string, number>>({});
   const sr4 = base.edition === "SR4";
   const device = matrix.devices.find((d) => d.active);
   const changed = (id: string, name: string, change: Change): LedgerEvent => ({
@@ -50,7 +51,7 @@ export default function MatrixCard({
     [array[a], array[b]] = [array[b], array[a]];
     set(d, { array });
   };
-  const filled = device ? damage[device.item_id] ?? 0 : 0;
+  const filled = device ? damage?.[device.item_id] ?? 0 : 0;
 
   return (
     <div className="space-y-2 text-xs font-mono text-cyber-text-dim">
@@ -115,13 +116,13 @@ export default function MatrixCard({
               </label>
             )}
           </div>
-          {playing ? (
+          {onDamage ? (
             <div className="flex flex-wrap items-center gap-1">
               <span className="mr-1">Matrix damage</span>
               {Array.from({ length: device.boxes }).map((_, i) => (
                 <button
                   key={i}
-                  onClick={() => setDamage({ ...damage, [device.item_id]: filled === i + 1 ? i : i + 1 })}
+                  onClick={() => onDamage(device.item_id, filled === i + 1 ? i : i + 1)}
                   aria-label={`${device.name}: Matrix damage box ${i + 1}`}
                   className={`w-5 h-5 border rounded ${
                     i < filled ? "bg-cyber-red/20 border-cyber-red text-cyber-red" : "border-cyber-border"

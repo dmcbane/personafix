@@ -1,6 +1,7 @@
 //! What makes a character Awakened, for a Chummer5a file.
 
 use personafix_core::engine::{
+    critter::POWER,
     magic::{FETTER, MENTOR, SPIRIT, TRADITION},
     resonance::{ECHO, PARAGON, SPRITE, STREAM},
 };
@@ -13,11 +14,12 @@ use personafix_core::model::{
 use serde_json::Value;
 
 use super::sr5::{escape_xml, flag};
+use crate::critter;
 use crate::error::{ImportError, ImportResult};
 use crate::magic::SPIRITS;
 
 /// An element holding game data, as it was read: "@" marks an attribute, "$text" the text.
-pub(super) fn element(tag: &str, data: &Value) -> ImportResult<String> {
+pub(crate) fn element(tag: &str, data: &Value) -> ImportResult<String> {
     let tag = plain(tag)?;
     Ok(match data {
         Value::Null => format!("<{tag} />"),
@@ -56,7 +58,7 @@ fn plain(name: &str) -> ImportResult<&str> {
     }
 }
 
-fn leaf(tag: &str, text: &str) -> String {
+pub(crate) fn leaf(tag: &str, text: &str) -> String {
     format!("<{tag}>{}</{tag}>", escape_xml(text))
 }
 
@@ -193,7 +195,7 @@ fn spell(s: &Spell) -> String {
     format!("<spell>{out}</spell>")
 }
 
-fn power(p: &AdeptPower) -> String {
+fn power(p: &AdeptPower) -> ImportResult<String> {
     let points = |hundredths: i32| format!("{:.2}", f64::from(hundredths) / 100.0);
     let mut out = String::new();
     for (tag, text) in [
@@ -211,7 +213,10 @@ fn power(p: &AdeptPower) -> String {
     ] {
         out += &leaf(tag, text);
     }
-    format!("<power>{out}</power>")
+    if let Some(data) = &p.data {
+        out += &element("bonus", &data["bonus"])?;
+    }
+    Ok(format!("<power>{out}</power>"))
 }
 
 pub(super) fn xml(base: &CharacterBase) -> ImportResult<String> {
@@ -252,8 +257,9 @@ pub(super) fn xml(base: &CharacterBase) -> ImportResult<String> {
     ] {
         out += &list(tag, of(kind).map(|i| learned(one, i)))?;
     }
+    out += &list("critterpowers", of(POWER).map(critter::xml))?;
     out += &list("spells", base.spells.iter().map(spell).map(Ok))?;
-    out += &list("powers", base.adept_powers.iter().map(power).map(Ok))?;
+    out += &list("powers", base.adept_powers.iter().map(power))?;
     Ok(out)
 }
 

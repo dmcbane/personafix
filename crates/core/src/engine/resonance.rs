@@ -447,11 +447,11 @@ pub(super) fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option
                 c.computed_attributes.resonance,
             )?;
             let right = grade_karma(c.base.edition, *new_grade, *step);
-            // A lesson beyond one a grade is paid with it.
-            match *karma_cost == right + LESSON_KARMA {
-                true => Ok(Some(*karma_cost)),
-                false => priced(&format!("Grade {new_grade}"), right, *karma_cost),
-            }
+            priced(&format!("Grade {new_grade}"), right, *karma_cost)
+        }
+        LedgerEvent::ItemAcquired { item, karma, .. } if item.kind == ECHO => {
+            let right = if r.free_lessons > 0 { 0 } else { LESSON_KARMA };
+            priced(&item.name, right, *karma)
         }
         LedgerEvent::FormChanged { form, karma_cost } => {
             let name = &form.name;

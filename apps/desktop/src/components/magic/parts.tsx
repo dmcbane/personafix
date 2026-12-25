@@ -90,6 +90,8 @@ export function Stepper(props: { name: string; value: number; min: number; max: 
 }
 
 export interface Option {
+  /** What tells it from others of that name. */
+  value?: string;
   name: string;
   details: string;
 }
@@ -114,7 +116,7 @@ export function Finder(props: { what: string; options: Option[]; value: string; 
       <select aria-label={what} value={value} onChange={(e) => onChange(e.target.value)} className={`${FIELD} flex-1 min-w-48`}>
         <option value="">Choose from {shown.length}…</option>
         {shown.map((o) => (
-          <option key={o.name} value={o.name}>
+          <option key={o.value ?? o.name} value={o.value ?? o.name}>
             {o.details ? `${o.name} (${o.details})` : o.name}
           </option>
         ))}

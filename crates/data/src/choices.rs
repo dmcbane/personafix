@@ -11,7 +11,7 @@ use serde_json::Value;
 use sqlx::SqlitePool;
 
 use crate::{
-    DataError, DataResult, arms, magic,
+    DataError, DataResult, arms, critter, grants, magic,
     shop::{self, needs_choice},
     skills,
 };
@@ -21,6 +21,8 @@ pub struct Pick {
     pub options: Vec<String>,
     /// Anything else can be written too.
     pub open: bool,
+    /// Several picks that are written after each other, "BOD, WIL", instead of one of `options`.
+    pub parts: Vec<Vec<String>>,
 }
 
 const ATTRIBUTES: [&str; 11] = [
@@ -120,6 +122,7 @@ async fn ammunition(pool: &SqlitePool, edition: Edition, data: &Value) -> DataRe
     Ok(Some(Pick {
         options: options.into_iter().collect(),
         open: false,
+        ..Default::default()
     }))
 }
 
@@ -142,6 +145,7 @@ async fn knowledge(pool: &SqlitePool, edition: Edition, node: &Value) -> DataRes
     Ok(Pick {
         options,
         open: true,
+        ..Default::default()
     })
 }
 
@@ -201,12 +205,17 @@ pub async fn options(
     if data.get("spirits").is_some() && data["drain"] == "" {
         let options = magic::names(pool, edition, "traditions/drainattributes").await?;
         let open = options.is_empty();
-        return Ok(Some(Pick { options, open }));
+        return Ok(Some(Pick {
+            options,
+            open,
+            ..Default::default()
+        }));
     }
     if data.get("selectside").is_some() || data["bonus"].get("selectside").is_some() {
         return Ok(Some(Pick {
             options: vec!["Left".to_string(), "Right".to_string()],
             open: false,
+            ..Default::default()
         }));
     }
     if !needs_choice(data, edition) {
@@ -232,6 +241,7 @@ pub async fn options(
             return Ok(Some(Pick {
                 options,
                 open: false,
+                ..Default::default()
             }));
         }
     }
@@ -241,6 +251,7 @@ pub async fn options(
         return Ok(Some(Pick {
             options,
             open: false,
+            ..Default::default()
         }));
     }
     if let Some(node) = asked("dealerconnection") {
@@ -248,6 +259,29 @@ pub async fn options(
         return Ok(Some(Pick {
             options: all.filter_map(Value::as_str).map(str::to_string).collect(),
             open: false,
+            ..Default::default()
+        }));
+    }
+    if asked("selectarmor").is_some() {
+        let all = shop::catalogue(pool, edition, "armor/armors").await?;
+        let fits = |data: &Value| {
+            each(data["mods"].get("name"))
+                .iter()
+                .any(|n| *n == "Custom Fit")
+        };
+        let fitting = all.into_iter().filter(|(_, data)| fits(data));
+        return Ok(Some(Pick {
+            options: fitting.map(|(listing, _)| listing.name).collect(),
+            ..Default::default()
+        }));
+    }
+    if asked("selectlimit").is_some() {
+        let options = ["Physical", "Mental", "Social"]
+            .map(str::to_string)
+            .to_vec();
+        return Ok(Some(Pick {
+            options,
+            ..Default::default()
         }));
     }
     if let Some(node) = asked("selectcyberware") {
@@ -261,6 +295,23 @@ pub async fn options(
         return Ok(Some(Pick {
             options,
             open: false,
+            ..Default::default()
+        }));
+    }
+    let limit = asked("limitspellcategory").filter(|node| shop::text(node, "$text").is_empty());
+    if let Some(node) = limit.filter(|node| node.as_str().is_none_or(str::is_empty)) {
+        let mut options = magic::names(pool, edition, "spells/categories").await?;
+        options.retain(|o| !listed(node, "@exclude").contains(o));
+        if asked("limitspiritcategory").is_some_and(|node| node == "") {
+            let spirits = magic::names(pool, edition, "traditions/spirits").await?;
+            return Ok(Some(Pick {
+                parts: vec![options, spirits],
+                ..Default::default()
+            }));
+        }
+        return Ok(Some(Pick {
+            options,
+            ..Default::default()
         }));
     }
     if let Some(node) = asked("selectattribute") {
@@ -268,14 +319,31 @@ pub async fn options(
         return Ok(Some(Pick {
             options,
             open: false,
+            ..Default::default()
         }));
     }
+    let mut parts: Vec<Vec<String>> = vec![];
     if let Some(node) = asked("selectattributes") {
-        let picks = each(node.get("selectattribute"));
-        let options = picks.first().map(|p| attributes(p)).unwrap_or_default();
-        // Several are written as "BOD, AGI".
-        let open = picks.len() != 1;
-        return Ok(Some(Pick { options, open }));
+        let picks = each(node.get("selectattribute")).into_iter();
+        parts.extend(picks.map(attributes));
+    }
+    if asked("optionalpowers").is_some() {
+        parts.push(critter::optional(&data["bonus"]));
+    }
+    if asked("selectquality").is_some() {
+        parts.extend(grants::quality_picks(&data["bonus"]));
+    }
+    if parts.len() == 1 {
+        return Ok(Some(Pick {
+            options: parts.remove(0),
+            ..Default::default()
+        }));
+    }
+    if !parts.is_empty() {
+        return Ok(Some(Pick {
+            parts,
+            ..Default::default()
+        }));
     }
     let skill = ["selectskill", "hardwires", "activesoft"];
     if let Some(node) = skill.iter().find_map(|tag| asked(tag)) {
@@ -290,6 +358,7 @@ pub async fn options(
         return Ok(Some(Pick {
             options: options.collect(),
             open: false,
+            ..Default::default()
         }));
     }
     if let Some(node) = asked("skillsoft") {
@@ -300,6 +369,7 @@ pub async fn options(
         return Ok(Some(Pick {
             options,
             open: false,
+            ..Default::default()
         }));
     }
     // Several entries unlock them all; one with commas is a pick.
@@ -308,6 +378,7 @@ pub async fn options(
         return Ok(Some(Pick {
             options: list.split(',').map(|o| o.trim().to_string()).collect(),
             open: false,
+            ..Default::default()
         }));
     }
     if let Some(node) = asked("selectexpertise") {
@@ -316,6 +387,7 @@ pub async fn options(
         return Ok(Some(Pick {
             options: skill.map(|s| s.specializations).unwrap_or_default(),
             open: true,
+            ..Default::default()
         }));
     }
     if let Some(node) = asked("selectskillgroup").or(asked("skillgroupdisablechoice")) {
@@ -327,6 +399,7 @@ pub async fn options(
         return Ok(Some(Pick {
             options,
             open: false,
+            ..Default::default()
         }));
     }
     if let Some(node) = asked("selectpowers") {
@@ -339,6 +412,7 @@ pub async fn options(
         return Ok(Some(Pick {
             options,
             open: false,
+            ..Default::default()
         }));
     }
     if asked("spellcategorydrain").is_some() || asked("spellcategorydamage").is_some() {
@@ -347,18 +421,24 @@ pub async fn options(
         return Ok(Some(Pick {
             options,
             open: false,
+            ..Default::default()
         }));
     }
     if let Some(node) = asked("addspirit").or(asked("limitspiritcategory")) {
         let options = magic::names(pool, edition, "traditions/spirits").await?;
         // Several are written as "Spirit of Air, Spirit of Fire".
         let open = node.as_array().is_some_and(|all| all.len() > 1);
-        return Ok(Some(Pick { options, open }));
+        return Ok(Some(Pick {
+            options,
+            open,
+            ..Default::default()
+        }));
     }
     if asked("selectsprite").is_some() {
         return Ok(Some(Pick {
             options: sprites(pool, edition).await?,
             open: false,
+            ..Default::default()
         }));
     }
     if asked("actiondicepool").is_some() {
@@ -367,6 +447,7 @@ pub async fn options(
         return Ok(Some(Pick {
             options: all.into_iter().filter(rolled).collect(),
             open: false,
+            ..Default::default()
         }));
     }
     let options = match asked("selecttext") {
@@ -376,5 +457,6 @@ pub async fn options(
     Ok(Some(Pick {
         options,
         open: true,
+        ..Default::default()
     }))
 }

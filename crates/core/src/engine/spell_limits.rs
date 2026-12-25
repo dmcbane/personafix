@@ -1,0 +1,263 @@
+//! Which spells and metamagics a character's talent, tradition and qualities allow, and what
+//! learning them costs in play.
+
+use serde_json::Value;
+
+use super::effects::{Effect, EffectKind};
+use super::magic;
+use crate::ledger::events::LedgerEvent;
+use crate::model::{
+    character::{CharacterBase, ComputedCharacter},
+    edition::Edition,
+    magic::{MagicTradition, Spell},
+};
+
+const RITUALS: &str = "Rituals";
+const LESSONS: [&str; 2] = ["metamagic/metamagics", "metamagic/arts"];
+
+/// What an adept without the quality of that name may learn: rituals that aren't spells.
+fn adept(base: &CharacterBase) -> bool {
+    match base.edition {
+        Edition::SR5 => base.magic_tradition == Some(MagicTradition::Adept),
+        Edition::SR4 | Edition::SR6 => false,
+    }
+}
+
+fn named(effects: &[Effect], kind: EffectKind) -> impl Iterator<Item = &str> {
+    let all = effects.iter().filter(move |e| e.kind == kind);
+    all.map(|e| e.name.as_str())
+}
+
+/// Whether the character can learn a spell of this category, range and descriptors.
+pub fn allows(
+    base: &CharacterBase,
+    effects: &[Effect],
+    category: &str,
+    range: &str,
+    descriptors: &str,
+) -> bool {
+    let is = |kind, value: &str| named(effects, kind).any(|name| name == value);
+    if is(EffectKind::SpellCategoryAllowed, category) || is(EffectKind::SpellRangeAllowed, range) {
+        return true;
+    }
+    let adept = adept(base);
+    let mut barred = named(effects, EffectKind::SpellDescriptorBlocked);
+    if barred.any(|one| descriptors.contains(one)) || (adept && descriptors.contains("Spell")) {
+        return false;
+    }
+    let mut only: Vec<&str> = named(effects, EffectKind::OnlySpellCategory).collect();
+    only.extend(adept.then_some(RITUALS));
+    only.is_empty() || only.contains(&category)
+}
+
+pub fn allows_entry(base: &CharacterBase, effects: &[Effect], spell: &Value) -> bool {
+    let field = |key: &str| spell[key].as_str().unwrap_or_default();
+    let (category, range) = (field("category"), field("range"));
+    allows(base, effects, category, range, field("descriptor"))
+}
+
+fn allows_spell(base: &CharacterBase, effects: &[Effect], spell: &Spell) -> bool {
+    let (range, descriptors) = (&spell.range, &spell.descriptors);
+    allows(base, effects, spell.category.name(), range, descriptors)
+}
+
+/// The only metamagics a tradition teaches at some grades.
+pub fn metamagics(effects: &[Effect]) -> Vec<(i32, String)> {
+    let all = effects
+        .iter()
+        .filter(|e| e.kind == EffectKind::OnlyMetamagic);
+    all.map(|e| (e.value as i32, e.name.clone())).collect()
+}
+
+fn metamagic_allowed(effects: &[Effect], grade: i32, name: &str) -> Result<(), String> {
+    let all = metamagics(effects).into_iter();
+    let taught: Vec<String> = all.filter(|(g, _)| *g == grade).map(|(_, n)| n).collect();
+    match taught.is_empty() || taught.iter().any(|n| n == name) {
+        true => Ok(()),
+        false => Err(format!(
+            "At grade {grade} the tradition teaches only {}",
+            taught.join(", ")
+        )),
+    }
+}
+
+/// Spells and metamagics the character has and couldn't have learned.
+pub fn problems(c: &ComputedCharacter) -> Vec<(&'static str, String)> {
+    let mut out = vec![];
+    let own = c.base.spells.iter().filter(|s| !s.free);
+    for spell in own.filter(|s| !allows_spell(&c.base, &c.effects, s)) {
+        let message = format!("{} isn't a spell this character can learn", spell.name);
+        out.push(("spells", message));
+    }
+    for item in magic::lessons(&c.base, LESSONS[0]) {
+        if let Err(problem) = metamagic_allowed(&c.effects, item.rating, &item.name) {
+            out.push(("initiations", format!("{}: {problem}", item.name)));
+        }
+    }
+    out
+}
+
+/// The price of a spell, metamagic, art or enhancement learned in play. None: the event is about
+/// something else. `c.magic` must be filled in.
+pub(super) fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<i32>, String> {
+    let (name, right, says) = match event {
+        LedgerEvent::SpellLearned { spell, karma_cost } => {
+            if !allows_spell(&c.base, &c.effects, spell) {
+                let name = &spell.name;
+                return Err(format!("{name} isn't a spell this character can learn"));
+            }
+            let [plain, ritual, preparation] = c.magic.new_spell;
+            let right = match (spell.alchemical, spell.category.name()) {
+                (true, _) => preparation,
+                (false, RITUALS) => ritual,
+                (false, _) => plain,
+            };
+            (&spell.name, right, *karma_cost)
+        }
+        LedgerEvent::ItemAcquired { item, karma, .. } => {
+            let right = match item.kind.as_str() {
+                magic::ENHANCEMENT => magic::ENHANCEMENT_KARMA,
+                kind if LESSONS.contains(&kind) => {
+                    if kind == LESSONS[0] {
+                        metamagic_allowed(&c.effects, item.rating, &item.name)?;
+                    }
+                    let known = LESSONS.map(|kind| magic::lessons(&c.base, kind).count());
+                    match known.iter().sum::<usize>() < c.base.purchases.initiations.len() {
+                        true => 0,
+                        false => magic::LESSON_KARMA,
+                    }
+                }
+                _ => return Ok(None),
+            };
+            (&item.name, right, *karma)
+        }
+        _ => return Ok(None),
+    };
+    match right == says {
+        true => Ok(Some(right)),
+        false => Err(format!("{name} costs {right} karma")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine::sheet::tests::base;
+    use crate::model::{items::OwnedItem, qualities::Quality};
+    use crate::rules::{sr5::SR5Rules, traits::CharacterRules};
+    use serde_json::json;
+
+    fn with(bonus: Value, choice: &str) -> ComputedCharacter {
+        let mut c = base(Edition::SR5);
+        c.attributes.magic = Some(5);
+        c.magic_tradition = Some(MagicTradition::Magician);
+        c.qualities = vec![Quality {
+            name: "Q".to_string(),
+            choice: choice.to_string(),
+            data: Some(json!({ "bonus": bonus })),
+            ..Default::default()
+        }];
+        now(c)
+    }
+
+    fn now(c: CharacterBase) -> ComputedCharacter {
+        let mut now = SR5Rules.apply_improvements(&c, &[]);
+        now.magic = magic::of(&now);
+        now
+    }
+
+    fn can(c: &ComputedCharacter, category: &str, range: &str, descriptors: &str) -> bool {
+        allows(&c.base, &c.effects, category, range, descriptors)
+    }
+
+    #[test]
+    fn talents_and_traditions_limit_spells() {
+        let c = with(json!({}), "");
+        assert!(can(&c, "Combat", "LOS", ""));
+
+        let c = with(json!({"limitspellcategory": ""}), "Health");
+        assert!(can(&c, "Health", "T", "") && !can(&c, "Combat", "LOS", ""));
+        let c = with(json!({"limitspellcategory": ["Combat", "Health"]}), "");
+        assert!(can(&c, "Health", "T", "") && can(&c, "Combat", "LOS", ""));
+        assert!(!can(&c, "Illusion", "LOS", ""));
+
+        let hedge = json!({"allowspellcategory": "Rituals",
+            "limitspellcategory": {"@exclude": "Rituals"}});
+        let c = with(hedge, "Illusion");
+        assert!(can(&c, "Rituals", "Special", "Spell") && can(&c, "Illusion", "LOS", ""));
+        assert!(!can(&c, "Combat", "LOS", ""));
+    }
+
+    #[test]
+    fn adepts_learn_rituals_and_some_learn_touch_spells() {
+        let quality = json!({"limitspellcategory": "Rituals", "blockspelldescriptor": "Spell"});
+        for bonus in [quality, json!({})] {
+            let mut c = with(bonus, "").base;
+            c.magic_tradition = Some(MagicTradition::Adept);
+            let c = now(c);
+            assert!(can(&c, "Rituals", "Special", "Anchored"));
+            assert!(!can(&c, "Rituals", "Special", "Spell"));
+            assert!(!can(&c, "Health", "T", ""));
+        }
+        let mut c = with(json!({"allowspellrange": ["T", "T (A)"]}), "").base;
+        c.magic_tradition = Some(MagicTradition::Adept);
+        let c = now(c);
+        assert!(can(&c, "Health", "T", "") && !can(&c, "Combat", "LOS", ""));
+    }
+
+    #[test]
+    fn lessons_have_a_price() {
+        let taught =
+            json!({"metamagiclimit": {"metamagic": {"$text": "Centering", "@grade": "1"}}});
+        let mut c = with(taught, "").base;
+        let learn = |c: &CharacterBase, name: &str, grade, karma| {
+            let item = OwnedItem {
+                kind: LESSONS[0].to_string(),
+                name: name.to_string(),
+                rating: grade,
+                ..Default::default()
+            };
+            let event = LedgerEvent::ItemAcquired {
+                item: Box::new(item.clone()),
+                parent_id: None,
+                nuyen: 0,
+                karma,
+            };
+            check(&now(c.clone()), &event).map(|_| item)
+        };
+        assert!(
+            learn(&c, "Centering", 1, 0)
+                .unwrap_err()
+                .contains("15 karma")
+        );
+        c.purchases.initiations = vec![Default::default(); 2];
+        assert!(
+            learn(&c, "Masking", 1, 0)
+                .unwrap_err()
+                .contains("only Centering")
+        );
+        assert!(
+            learn(&c, "Centering", 1, 15)
+                .unwrap_err()
+                .contains("0 karma")
+        );
+        c.items = vec![learn(&c, "Centering", 1, 0).unwrap()];
+        c.items.push(learn(&c, "Masking", 2, 0).unwrap());
+        assert!(learn(&c, "Shielding", 2, 0).is_err());
+        assert!(learn(&c, "Shielding", 2, 15).is_ok());
+        assert_eq!(problems(&now(c.clone())), []);
+        c.items[1].rating = 1;
+        assert_eq!(problems(&now(c)).len(), 1);
+    }
+
+    #[test]
+    fn a_spell_costs_what_it_costs() {
+        let c = with(json!({}), "");
+        let learn = |karma_cost| LedgerEvent::SpellLearned {
+            spell: Box::default(),
+            karma_cost,
+        };
+        assert_eq!(check(&c, &learn(5)), Ok(Some(5)));
+        assert!(check(&c, &learn(0)).is_err());
+    }
+}

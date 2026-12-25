@@ -13,6 +13,8 @@ export default function Awakened() {
   const talent = character.magic_tradition;
   const casts = talent === "Magician" || talent === "MysticAdept";
   const adept = talent === "Adept" || talent === "MysticAdept";
+  // Barehanded adepts.
+  const touches = adept && character.qualities.some((q) => q.name === "Barehanded Adept");
   if (talent === "Technomancer") {
     return (
       <>
@@ -30,7 +32,7 @@ export default function Awakened() {
       {casts && <Tradition />}
       <Mentor />
       {adept && <Powers />}
-      {casts && <Spells />}
+      {(casts || touches) && <Spells />}
       {casts && <Spirits />}
       <Foci />
       <Initiation />

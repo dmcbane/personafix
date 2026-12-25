@@ -41,7 +41,7 @@ export default function Header({
         >
           ↓ JSON
         </button>
-        {base.edition !== "SR6" && <button
+        {base.edition === "SR5" && <button
           onClick={handleExportChummer}
           title="Export to Chummer5a"
           className="px-3 py-2 bg-cyber-card border border-cyber-border hover:border-cyber-border-bright text-cyber-text-dim hover:text-cyber-text rounded text-sm transition-colors font-mono"

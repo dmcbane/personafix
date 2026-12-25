@@ -32,8 +32,11 @@ export default function Spells() {
   const [how, setHow] = useState({ limited: false, extended: false, alchemical: false });
   const { edition } = character;
   const found = useAnswer<{ learned: DraftSpell; pick: Pick | null }>("new_spell", name ? { edition, name } : null);
-  const categories = [...new Set(known.map((s) => s.category))];
-  const options = known
+  // null: every one of them.
+  const allowed = useAnswer<string[] | null>("list_spells_allowed", { draft: character });
+  const learnable = known.filter((s) => !allowed.answer || allowed.answer.includes(s.name));
+  const categories = [...new Set(learnable.map((s) => s.category))];
+  const options = learnable
     .filter((s) => !category || s.category === category)
     .map((s) => ({ name: s.name, details: `${s.category}, ${s.drain}` }));
 
@@ -86,7 +89,7 @@ export default function Spells() {
           {twice && <span className="text-cyber-yellow">Known already.</span>}
         </div>
       )}
-      <Problem text={found.error} />
+      <Problem text={found.error || allowed.error} />
       {character.spells.map((s) => (
         <Line key={s.id} name={s.name} details={spellDetails(s)}>
           <CastingNumbers casting={magic.spells.find((c) => c.id === s.id)} />

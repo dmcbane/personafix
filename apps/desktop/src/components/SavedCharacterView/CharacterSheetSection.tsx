@@ -2,6 +2,7 @@ import type { Dispatch, SetStateAction } from "react";
 import { type ComputedCharacter } from "../../store/characterStore";
 import { martialArts, powersNow, qualityLabel, situationalText, softwareKnowledge, sr6Knowledge } from "../../store/helpers";
 import { CastingNumbers, spellDetails } from "../magic/Spells";
+import { PowerLines } from "../CritterPowers";
 import DrugList from "../DrugList";
 import MatrixCard from "../MatrixCard";
 import { FormNumbers } from "../resonance/Forms";
@@ -124,6 +125,12 @@ export default function CharacterSheetSection({
                   </div>
                 ))}
               </div>
+            </SheetSection>
+          )}
+
+          {saved.critter.powers.length > 0 && (
+            <SheetSection title="Critter Powers">
+              <PowerLines powers={saved.critter.powers} />
             </SheetSection>
           )}
 

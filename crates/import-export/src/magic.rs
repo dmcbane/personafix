@@ -14,6 +14,7 @@ use personafix_core::model::{
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
 
+use crate::critter;
 use crate::error::{ImportError, ImportResult};
 use crate::items::{each, snapshot, text};
 
@@ -264,6 +265,7 @@ pub(crate) fn grades(root: &Value) -> (Vec<GradeStep>, Vec<GradeStep>) {
 
 /// What was learned at each grade says so with its rating.
 pub(crate) fn number_grades(items: &mut [OwnedItem]) {
+    critter::settle(items);
     let learned = [
         "metamagic/metamagics",
         "metamagic/arts",

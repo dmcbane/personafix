@@ -183,7 +183,11 @@ async fn every_pick_that_needs_an_answer_has_one_to_give() {
         let pick = options(&pool, edition.parse().unwrap(), &data).await;
         if let Some(pick) = pick.unwrap() {
             asked += 1;
-            assert!(pick.open || !pick.options.is_empty(), "{edition} {name}");
+            let answered = match pick.parts.is_empty() {
+                true => pick.open || !pick.options.is_empty(),
+                false => pick.parts.iter().all(|options| !options.is_empty()),
+            };
+            assert!(answered, "{edition} {name}");
         }
     }
     assert!(asked > 500, "{asked}");

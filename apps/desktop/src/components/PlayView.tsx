@@ -1,10 +1,12 @@
-import { useRef, useState } from "react";
-import { metatypeLabel, useCharacterStore } from "../store/characterStore";
+import { useEffect, useRef, useState } from "react";
+import { metatypeLabel, saveCondition, useCharacterStore } from "../store/characterStore";
 import { woundModifier } from "../store/helpers";
 import Casting from "./magic/Casting";
-import type { LedgerEvent, WeaponStats } from "../store/types";
+import type { Condition, LedgerEvent, WeaponStats } from "../store/types";
 import DrugList from "./DrugList";
 import MatrixCard from "./MatrixCard";
+import { PowerLines } from "./CritterPowers";
+import MovementLines from "./MovementLines";
 import Threading from "./resonance/Threading";
 import { initiativeLine } from "./resonance/text";
 import { EdgeCounter, PlayCard } from "./sr6/Sheet";
@@ -34,6 +36,8 @@ function ConditionBox({ filled }: { filled: boolean }) {
 export default function PlayView({ onBack }: Props) {
   const saved = useCharacterStore((s) => s.savedCharacter);
   const applyEvents = useCharacterStore((s) => s.applyEvents);
+  const setCondition = useCharacterStore((s) => s.setCondition);
+  const conditionError = useCharacterStore((s) => s.conditionError);
   if (!saved) return null;
 
   const attrs = saved.computed_attributes;
@@ -41,10 +45,10 @@ export default function PlayView({ onBack }: Props) {
   const stunBoxes = saved.stun_condition_monitor;
   const edgeMax = attrs.edge;
 
-  const [vehicleDamage, setVehicleDamage] = useState<Record<string, number>>({});
-  const [physFilled, setPhysFilled] = useState(0);
-  const [stunFilled, setStunFilled] = useState(0);
-  const [edgeSpent, setEdgeSpent] = useState(0);
+  const { condition } = saved;
+  const { physical: physFilled, stun: stunFilled, edge_spent: edgeSpent } = condition;
+  const change = (part: Partial<Condition>) => setCondition({ ...condition, ...part });
+  useEffect(() => () => void saveCondition(), []);
   const [dicePool, setDicePool] = useState(saved.initiative);
   const [rollResults, setRollResults] = useState<RollResult[]>([]);
   const [initScore, setInitScore] = useState<number | null>(null);
@@ -96,8 +100,8 @@ export default function PlayView({ onBack }: Props) {
     setTimeout(() => rollScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" }), 50);
   };
 
-  const togglePhys = (i: number) => setPhysFilled((prev) => (prev === i + 1 ? i : i + 1));
-  const toggleStun = (i: number) => setStunFilled((prev) => (prev === i + 1 ? i : i + 1));
+  const togglePhys = (i: number) => change({ physical: physFilled === i + 1 ? i : i + 1 });
+  const toggleStun = (i: number) => change({ stun: stunFilled === i + 1 ? i : i + 1 });
 
   return (
     <div className="min-h-screen p-6 max-w-4xl mx-auto">
@@ -117,6 +121,7 @@ export default function PlayView({ onBack }: Props) {
         </button>
       </div>
 
+      {conditionError && <p className="text-cyber-red text-sm font-mono mb-4">{conditionError}</p>}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {/* Column 1: Condition Monitors */}
         <div className="space-y-4">
@@ -130,13 +135,13 @@ export default function PlayView({ onBack }: Props) {
             </div>
             <div className="flex flex-wrap gap-1 mb-2">
               {Array.from({ length: physBoxes }).map((_, i) => (
-                <button key={i} onClick={() => togglePhys(i)}>
+                <button key={i} aria-label={`Physical damage box ${i + 1}`} onClick={() => togglePhys(i)}>
                   <ConditionBox filled={i < physFilled} />
                 </button>
               ))}
             </div>
             <button
-              onClick={() => setPhysFilled(0)}
+              onClick={() => change({ physical: 0 })}
               className="text-xs font-mono text-cyber-text-dim hover:text-cyber-text transition-colors"
             >
               Clear
@@ -153,13 +158,13 @@ export default function PlayView({ onBack }: Props) {
             </div>
             <div className="flex flex-wrap gap-1 mb-2">
               {Array.from({ length: stunBoxes }).map((_, i) => (
-                <button key={i} onClick={() => toggleStun(i)}>
+                <button key={i} aria-label={`Stun damage box ${i + 1}`} onClick={() => toggleStun(i)}>
                   <ConditionBox filled={i < stunFilled} />
                 </button>
               ))}
             </div>
             <button
-              onClick={() => setStunFilled(0)}
+              onClick={() => change({ stun: 0 })}
               className="text-xs font-mono text-cyber-text-dim hover:text-cyber-text transition-colors"
             >
               Clear
@@ -246,14 +251,15 @@ export default function PlayView({ onBack }: Props) {
               {Array.from({ length: edgeMax }).map((_, i) => (
                 <button
                   key={i}
-                  onClick={() => setEdgeSpent(i < edgeSpent ? i : i + 1)}
+                  aria-label={`Edge ${i + 1}`}
+                  onClick={() => change({ edge_spent: i < edgeSpent ? i : i + 1 })}
                 >
                   <ConditionBox filled={i < edgeSpent} />
                 </button>
               ))}
             </div>
             <button
-              onClick={() => setEdgeSpent(0)}
+              onClick={() => change({ edge_spent: 0 })}
               className="text-xs font-mono text-cyber-text-dim hover:text-cyber-text transition-colors"
             >
               Reset
@@ -337,8 +343,15 @@ export default function PlayView({ onBack }: Props) {
             busy={loading}
             apply={(events) => void apply(events)}
             onRoll={(dice, label) => rollDice(label, dice)}
-            playing
+            damage={condition.matrix}
+            onDamage={(id, boxes) => change({ matrix: { ...condition.matrix, [id]: boxes } })}
           />
+        </div>
+      )}
+      {saved.critter.powers.length > 0 && (
+        <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4">
+          <h2 className="text-sm font-semibold text-cyber-heading font-mono mb-3">// Critter Powers</h2>
+          <PowerLines powers={saved.critter.powers} />
         </div>
       )}
       {saved.drugs.length > 0 && (
@@ -351,8 +364,8 @@ export default function PlayView({ onBack }: Props) {
         <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4 space-y-3">
           <h2 className="text-sm font-semibold text-cyber-heading font-mono">// Vehicles</h2>
           {saved.vehicles.map((v) => {
-            const filled = vehicleDamage[v.item_id] ?? v.damage;
-            const fill = (boxes: number) => setVehicleDamage((d) => ({ ...d, [v.item_id]: boxes }));
+            const filled = condition.vehicles[v.item_id] ?? v.damage;
+            const fill = (boxes: number) => change({ vehicles: { ...condition.vehicles, [v.item_id]: boxes } });
             return (
               <VehicleCard key={v.item_id} vehicle={v} onRoll={rollDice} busy={loading} onLoad={load}>
                 <div className="flex flex-wrap items-center gap-1">
@@ -404,6 +417,7 @@ export default function PlayView({ onBack }: Props) {
             </span>
           )}
         </div>
+        <div className="mt-3"><MovementLines saved={saved} /></div>
       </div>
     </div>
   );

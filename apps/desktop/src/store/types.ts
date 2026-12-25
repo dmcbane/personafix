@@ -112,6 +112,7 @@ export type LedgerEvent =
         karma: number;
       };
     }
+  | { ConditionChanged: { now: Condition } }
   | { ItemMoved: { item_id: string; item_name: string; parent_id: string | null } }
   | { ItemRemoved: { item_id: string; item_name: string; nuyen: number; reason: string } }
   | { KarmaReceived: { amount: number; reason: string; run_id: null } }
@@ -234,6 +235,8 @@ export interface Magic {
   next_grade: number[];
   /** Karma for another spell, ritual and preparation. */
   new_spell: [number, number, number];
+  /** The only metamagics that can be learned at some grades. */
+  metamagics: [number, string][];
 }
 
 export interface Casting {
@@ -631,6 +634,8 @@ export interface Raise {
   blocked: string;
   /** Price of a specialization; null if it can't have another. */
   specialization: number | null;
+  /** The skill group that raising or specializing it alone breaks for good; empty if none. */
+  breaks: string;
   /** SR6: price of turning a specialization into an expertise; null if there is none to turn. */
   expertise: number | null;
   suggestions: string[];
@@ -663,6 +668,59 @@ export interface MartialArts {
   maneuvers: OwnedItem[];
 }
 
+/** A power of critters as it is now. */
+export interface CritterPower {
+  /** Empty: it comes from a drug. */
+  item_id: string;
+  name: string;
+  choice: string;
+  /** 0: it has none. */
+  rating: number;
+  category: string;
+  details: string;
+  source: string;
+  page: string;
+  /** It goes only with what brought it. */
+  granted: boolean;
+}
+
+export interface CritterPowers {
+  powers: CritterPower[];
+  /** The character can take more. */
+  open: boolean;
+  categories: string[];
+  /** Power points used and in all, for SR4 free spirits. */
+  points: [number, number] | null;
+}
+
+/** What isn't counted against the limits on qualities. */
+export interface Uncounted {
+  /** Free ones, and the mutations of a changeling. */
+  ids: string[];
+  /** Build points off the positive and the negative ones. */
+  points: [number, number];
+}
+
+/** What play did to a character that wears off. The maps are by item id. */
+export interface Condition {
+  physical: number;
+  stun: number;
+  edge_spent: number;
+  matrix: Record<string, number>;
+  vehicles: Record<string, number>;
+}
+
+/** How fast a character is one way, in metres per combat turn. */
+export interface Movement {
+  /** The shape it is for. Empty: the only one. */
+  form: string;
+  way: "Ground" | "Swim" | "Fly";
+  walk: number;
+  run: number;
+  /** Metres more for each hit. */
+  sprint: number;
+}
+
 export interface ComputedCharacter {
   belongings: Belongings;
   validation_errors: ValidationError[];
@@ -676,6 +734,10 @@ export interface ComputedCharacter {
   learning: Learning;
   matrix: Matrix;
   drugs: DrugSheet[];
+  movement: Movement[];
+  critter: CritterPowers;
+  effects: { kind: string; name: string }[];
+  condition: Condition;
   /** SR4 only. */
   impact_armor: number | null;
   sr6: Sr6Sheet | null;

@@ -3,7 +3,9 @@
 
 use std::collections::BTreeMap;
 
-use personafix_core::engine::{effects::EffectKind, magic::SPIRIT, resonance::ECHO, sheet};
+use personafix_core::engine::{
+    effects::EffectKind, magic::SPIRIT, resonance::ECHO, sheet, spell_limits,
+};
 use personafix_core::model::{
     character::CharacterDraft,
     edition::Edition,
@@ -18,7 +20,7 @@ use sqlx::SqlitePool;
 use crate::{
     DataError, DataResult,
     choices::{Pick, options},
-    shop,
+    critter, presents, shop,
 };
 
 /// What a character should have and doesn't yet.
@@ -138,6 +140,11 @@ pub async fn missing(pool: &SqlitePool, character: &CharacterDraft) -> DataResul
             });
         }
     }
+    let powers = critter::brought(pool, character).await?;
+    let powers = critter::missing(pool, character, powers, &mut gifts.notes).await?;
+    gifts.items.extend(powers);
+    let presents = presents::missing(pool, character, &mut gifts.notes).await?;
+    gifts.items.extend(presents);
     for Brought {
         id,
         name,
@@ -205,6 +212,13 @@ pub async fn settle(pool: &SqlitePool, draft: &mut CharacterDraft) -> DataResult
     for tag in ["addmetamagic", "addecho", "addspell"] {
         ids.extend(brought(draft, tag).into_iter().map(|b| b.id));
     }
+    ids.extend(
+        critter::brought(pool, draft)
+            .await?
+            .into_iter()
+            .map(|w| w.id),
+    );
+    ids.extend(presents::ids(draft));
     let stays = |id: &String| !id.starts_with(GRANTED) || ids.contains(id);
     draft.items.retain(|i| stays(&i.id));
     draft.spells.retain(|s| stays(&s.id));
@@ -217,6 +231,21 @@ pub async fn settle(pool: &SqlitePool, draft: &mut CharacterDraft) -> DataResult
     draft.spells.extend(gifts.spells);
     draft.adept_powers.extend(gifts.powers);
     Ok(gifts.notes)
+}
+
+/// Names of the spells the character can learn. None: every one.
+pub async fn spells_allowed(
+    pool: &SqlitePool,
+    draft: &CharacterDraft,
+) -> DataResult<Option<Vec<String>>> {
+    let base = draft.as_base();
+    let effects = sheet::compute(&base, draft.racial_limits.as_ref()).effects;
+    let all = shop::catalogue(pool, draft.edition, "spells/spells").await?;
+    let count = all.len();
+    let can = |(_, data): &(_, Value)| spell_limits::allows_entry(&base, &effects, data);
+    let can: Vec<_> = all.into_iter().filter(can).collect();
+    let limited = can.len() < count;
+    Ok(limited.then(|| can.into_iter().map(|(listing, _)| listing.name).collect()))
 }
 
 /// One of the bonuses a mentor spirit or paragon offers. The player has one of each set.

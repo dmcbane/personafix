@@ -5,10 +5,13 @@ use sqlx::{FromRow, SqliteConnection, SqlitePool};
 use tauri::State;
 
 use personafix_core::engine::{
-    arms, drugs, knowledge,
+    arms,
+    critter::{self, CritterPowers},
+    drugs, knowledge,
     learning::{self, Learning},
     magic::{self, Magic},
-    matrix, pools,
+    matrix, movement, pools,
+    qualities::{Uncounted, uncounted},
     resonance::{self, Resonance},
     sheet, vehicles,
 };
@@ -24,7 +27,7 @@ use personafix_core::model::{
     validation::ValidationError,
 };
 use personafix_core::rules::career::{StartingBalance, starting_balance};
-use personafix_data::{grants, skills};
+use personafix_data::{DataError, grants, metatypes, skills};
 
 use super::ledger::{append_event, get_ledger_db};
 use super::metatypes::get_racial_limits_for;
@@ -303,6 +306,17 @@ pub async fn with_pools(
     };
     computed.matrix = matrix::of(&computed, &facts);
     computed.drugs = drugs::of(&computed);
+    computed.critter = critter::of(&computed);
+    if let Some(pool) = game {
+        let kin = computed.base.racial_limits.as_ref();
+        let kin = kin.and_then(|l| l.metavariant.as_deref());
+        let base = &computed.base;
+        match metatypes::rates(pool, base.edition, base.metatype.name(), kin).await {
+            Ok(rates) => computed.movement = movement::of(&computed, &rates),
+            Err(DataError::Invalid(problem)) => computed.unapplied.push(problem),
+            Err(e) => return Err(e.into()),
+        }
+    }
     Ok(computed)
 }
 
@@ -341,6 +355,8 @@ pub struct DraftReview {
     pub items: Vec<OwnedItem>,
     pub magic: Magic,
     pub resonance: Resonance,
+    pub critter: CritterPowers,
+    pub uncounted: Uncounted,
 }
 
 /// Check a character draft with its edition's rules, and total up what it has spent.
@@ -372,6 +388,8 @@ pub fn review_draft_with_rules(draft: &CharacterDraft) -> Result<DraftReview, Ap
         items: draft.items.clone(),
         magic: Magic::default(),
         resonance: Resonance::default(),
+        critter: CritterPowers::default(),
+        uncounted: uncounted(draft),
     })
 }
 
@@ -402,6 +420,7 @@ pub async fn review_draft_db(
     let now = with_pools(now, game).await?;
     review.magic = now.magic;
     review.resonance = now.resonance;
+    review.critter = now.critter;
     Ok(review)
 }
 

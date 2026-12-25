@@ -73,6 +73,8 @@ pub async fn review(
         items: draft.items,
         magic: Default::default(),
         resonance: Default::default(),
+        critter: Default::default(),
+        uncounted: Default::default(),
     })
 }
 

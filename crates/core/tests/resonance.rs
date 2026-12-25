@@ -444,13 +444,10 @@ fn what_a_new_technomancer_costs() {
 /// The game data has the living persona as gear too; it isn't something the player must add.
 #[test]
 fn the_persona_is_not_missing_gear() {
-    let gives = |gear: &str| {
-        let quality = quality("Technomancer", json!({"addgear": {"name": gear}}));
-        let c = character(Edition::SR5, json!({"qualities": [quality]}));
-        c.unapplied.len()
-    };
-    assert_eq!(gives("Living Persona"), 0);
-    assert_eq!(gives("Fake SIN"), 1);
+    let gear = json!({"addgear": {"name": "Living Persona"}});
+    let quality = quality("Technomancer", gear);
+    let c = character(Edition::SR5, json!({"qualities": [quality]}));
+    assert!(c.unapplied.is_empty());
 }
 
 /// One echo or complex form comes with each grade, and everything else has its price.

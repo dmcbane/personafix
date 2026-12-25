@@ -294,6 +294,8 @@ pub struct Chum5Improvement {
     pub val: String,
     #[serde(default)]
     pub enabled: String,
+    #[serde(rename = "improvementsource", default)]
+    pub source: String,
 }
 
 impl Chum5Character {

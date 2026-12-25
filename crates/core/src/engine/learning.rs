@@ -8,7 +8,7 @@ use ts_rs::TS;
 use super::effects::{Effect, EffectKind, Limits, effective_limits, skills::counts, stack};
 use super::knowledge::{CATEGORIES, native_languages};
 use super::pools::SkillFacts;
-use super::{magic, resonance, sheet};
+use super::{critter, magic, resonance, sheet, spell_limits};
 use crate::ledger::events::LedgerEvent;
 use crate::model::{
     character::{CharacterBase, CharacterDraft, ComputedCharacter},
@@ -43,6 +43,9 @@ pub struct Raise {
     pub blocked: String,
     /// Price of a specialization. None: it can't have another.
     pub specialization: Option<i32>,
+    /// The skill group that raising or specializing it alone breaks for good. Empty: none.
+    #[serde(default)]
+    pub breaks: String,
     /// SR6: price of turning a specialization into an expertise. None: it can't be done now.
     #[serde(default)]
     pub expertise: Option<i32>,
@@ -518,9 +521,27 @@ impl Learner<'_> {
                 false => self.another(&fact.name, from, has, &fact.category),
             },
             blocked,
+            breaks: self.breaks(fact),
             suggestions: self.suggestions(&fact.name, Some(fact)),
             ..Default::default()
         }
+    }
+
+    fn breaks(&self, fact: &SkillFacts) -> String {
+        match self.edition {
+            Edition::SR4 => {}
+            // Their groups are whole again once the skills are equal.
+            Edition::SR5 | Edition::SR6 => return String::new(),
+        }
+        let base = &self.c.base;
+        let mut groups = base.skill_groups.iter();
+        let whole = groups.find(|g| g.rating > 0 && g.skills.contains(&fact.name));
+        let alone = |skill: &String| {
+            let mut own = base.skills.iter();
+            own.any(|s| s.name == *skill && s.rating > 0)
+        };
+        let whole = whole.filter(|g| !g.skills.iter().any(alone));
+        whole.map(|g| g.name.clone()).unwrap_or_default()
     }
 
     fn skills(&self) -> Vec<Raise> {
@@ -757,6 +778,8 @@ pub fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<(), String> {
         _ => match magic::check_event(c, event)?
             .or(resonance::check(c, event)?)
             .or(martial_arts::check(c, event)?)
+            .or(critter::check(c, event)?)
+            .or(spell_limits::check(c, event)?)
         {
             Some(price) => afford(price),
             None => Ok(()),
@@ -1064,8 +1087,8 @@ mod tests {
                 assert_eq!(check(&c, &grade(1, 13)), Ok(()));
                 assert!(check(&c, &grade(1, 5)).unwrap_err().contains("13 karma"));
                 assert!(check(&c, &grade(2, 16)).unwrap_err().contains("grade 1"));
-                // With a lesson beyond the one that is free.
-                assert_eq!(check(&c, &grade(1, 28)), Ok(()));
+                // A lesson beyond the one that is free is paid for on its own.
+                assert!(check(&c, &grade(1, 28)).is_err());
                 c.purchases.initiations = vec![Default::default()];
                 c.purchases.submersions = vec![Default::default()];
                 assert!(check(&c, &grade(2, 16)).unwrap_err().contains("at least 2"));
@@ -1091,7 +1114,14 @@ mod tests {
         c.skills[0] = skill("Pistols", 3, &["Tasers"]);
         assert!(group(&c).blocked.contains("specialization"));
         // SR4 groups never come back.
+        let breaks =
+            |c: &CharacterBase| find(&computed(c).learning.skills, "Pistols").breaks.clone();
+        c.skills.clear();
+        assert_eq!(breaks(&c), "");
         c.edition = Edition::SR4;
+        assert_eq!(breaks(&c), "Firearms");
+        c.skills = vec![skill("Longarms", 3, &[])];
+        assert_eq!(breaks(&c), "");
         c.skill_groups.clear();
         c.skills = vec![skill("Pistols", 3, &[]), skill("Longarms", 3, &[])];
         assert!(group(&c).blocked.contains("one by one"));

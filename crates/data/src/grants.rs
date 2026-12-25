@@ -16,6 +16,9 @@ use sqlx::SqlitePool;
 
 use crate::{DataError, DataResult, magic, metatypes, shop};
 
+/// More of one quality than the game data ever brings. Ratings can come from a character file.
+const MOST_COPIES: u8 = 50;
+
 /// One quality that something brings.
 struct Grant {
     from: String,
@@ -25,6 +28,8 @@ struct Grant {
     choice: String,
     /// Comes even if the character couldn't take it.
     forced: bool,
+    /// It has to be paid for, with this much karma off. None: it is free.
+    discount: Option<i32>,
 }
 
 fn text<'a>(v: &'a Value, key: &str) -> &'a str {
@@ -32,25 +37,90 @@ fn text<'a>(v: &'a Value, key: &str) -> &'a str {
 }
 
 /// What a `<bonus>` brings.
-fn from_bonus(from: &str, source: &str, data: &Value, out: &mut Vec<Grant>) {
-    let list = match data.pointer("/bonus/addqualities/addquality") {
-        None => return,
-        Some(Value::Array(all)) => all.iter().collect(),
-        Some(one) => vec![one],
-    };
-    for node in list {
-        let name = node.as_str().unwrap_or_else(|| text(node, "$text"));
-        let copies = text(node, "@rating").parse().unwrap_or(1);
-        for _ in 0..copies {
+fn from_bonus(from: &str, source: &str, data: &Value, picked: &str, out: &mut Vec<Grant>) {
+    out.extend(chosen(
+        from,
+        source,
+        &data["bonus"]["selectquality"],
+        picked,
+    ));
+    for node in many(&data["bonus"]["addqualities"]["addquality"]) {
+        let name = name_of(node);
+        let copies: u64 = text(node, "@rating").parse().unwrap_or(1);
+        for _ in 0..copies.min(MOST_COPIES.into()) {
             out.push(Grant {
                 from: from.to_string(),
                 source: source.to_string(),
                 quality: name.to_string(),
                 choice: text(node, "@select").to_string(),
                 forced: text(node, "@forced") == "True",
+                discount: None,
             });
         }
     }
+}
+
+fn many(node: &Value) -> Vec<&Value> {
+    match node {
+        Value::Null => vec![],
+        Value::Array(all) => all.iter().collect(),
+        one => vec![one],
+    }
+}
+
+fn name_of(node: &Value) -> &str {
+    node.as_str().unwrap_or_else(|| text(node, "$text"))
+}
+
+/// For the second pick of [`quality_picks`]: nothing.
+const NONE: &str = "None";
+
+/// What there is to choose from when a bonus lets the player pick a quality. A second list is of
+/// drawbacks that make the first cheaper.
+pub(crate) fn quality_picks(bonus: &Value) -> Vec<Vec<String>> {
+    let node = &bonus["selectquality"];
+    let names = |node: &Value| {
+        many(node)
+            .into_iter()
+            .map(|n| name_of(n).to_string())
+            .collect()
+    };
+    let mut out: Vec<Vec<String>> = vec![names(&node["quality"])];
+    let mut cheaper: Vec<String> = names(&node["discountqualities"]["quality"]);
+    if !cheaper.is_empty() {
+        cheaper.insert(0, NONE.to_string());
+        out.push(cheaper);
+    }
+    out.retain(|list| !list.is_empty());
+    out
+}
+
+/// The qualities the player picked.
+fn chosen(from: &str, source: &str, node: &Value, picked: &str) -> Vec<Grant> {
+    let cheaper = many(&node["discountqualities"]["quality"]);
+    let (first, second) = match cheaper.is_empty() {
+        true => (picked, NONE),
+        false => picked.split_once(", ").unwrap_or((picked, NONE)),
+    };
+    let grant = |node: &Value, discount| Grant {
+        from: from.to_string(),
+        source: source.to_string(),
+        quality: name_of(node).to_string(),
+        choice: text(node, "@select").to_string(),
+        forced: text(node, "@forced") == "True",
+        discount,
+    };
+    let drawback = cheaper.into_iter().find(|n| name_of(n) == second);
+    let off = drawback.map_or(0, |n| text(n, "@discount").parse().unwrap_or(0));
+    let mut out = vec![];
+    for node in many(&node["quality"]) {
+        if name_of(node) == first {
+            let paid = text(node, "@contributetobp") == "True";
+            out.push(grant(node, paid.then_some(off)));
+        }
+    }
+    out.extend(drawback.map(|n| grant(n, None)));
+    out
 }
 
 fn from_items(items: &[OwnedItem], out: &mut Vec<Grant>) {
@@ -58,7 +128,7 @@ fn from_items(items: &[OwnedItem], out: &mut Vec<Grant>) {
     let worn = worn.filter(|i| !matches!(i.file(), "weapons" | "vehicles" | "drugs"));
     // What a spirit has is its own.
     for item in worn.filter(|i| i.kind != SPIRIT) {
-        from_bonus(&item.name, &item.id, &item.data, out);
+        from_bonus(&item.name, &item.id, &item.data, &item.choice, out);
         from_items(&item.children, out);
     }
 }
@@ -121,12 +191,13 @@ pub async fn settle(
                 quality,
                 choice,
                 forced: true,
+                discount: None,
             });
         }
     }
     for q in &draft.qualities {
         if let Some(data) = &q.data {
-            from_bonus(&q.name, &q.id, data, &mut waiting);
+            from_bonus(&q.name, &q.id, data, &q.choice, &mut waiting);
         }
     }
     from_items(&draft.items, &mut waiting);
@@ -140,6 +211,16 @@ pub async fn settle(
     draft.qualities.extend(given);
     notes.extend(magic::settle(pool, draft).await?);
     Ok(notes)
+}
+
+/// Karma for a quality that came with something in play. Few of those aren't free.
+pub fn karma_in_play(quality: &Quality) -> i32 {
+    let data = quality.data.as_ref();
+    let single = data.is_some_and(|d| text(d, "doublecareer") == "False");
+    match quality.free {
+        true => 0,
+        false => quality.cost.max(0) * if single { 1 } else { 2 },
+    }
 }
 
 fn same(a: &Quality, b: &Quality) -> bool {
@@ -161,8 +242,9 @@ pub async fn brought_by(
             id,
             name,
             data: Some(data),
+            choice,
             ..
-        }) => from_bonus(name, id, data, &mut waiting),
+        }) => from_bonus(name, id, data, choice, &mut waiting),
         New::Quality(_) => {}
     }
     let (mut given, notes) = give(pool, character, waiting, essence, true).await?;
@@ -225,12 +307,35 @@ async fn give(
                 "{from} brings qualities without end"
             )));
         }
+        if let Some(discount) = grant.discount {
+            quality.free = false;
+            quality.cost = (quality.cost + discount).max(0);
+        }
         quality.id = format!("{GRANTED}{}:{}", grant.source, given.len() + 1);
         if let Some(data) = &quality.data {
-            from_bonus(name, &quality.id, data, &mut waiting);
+            from_bonus(name, &quality.id, data, &quality.choice, &mut waiting);
         }
         with.qualities.push(quality.clone());
         given.push(quality);
     }
     Ok((given, notes))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_quality_is_not_given_without_end() {
+        let copies = |rating: &str| {
+            let quality = json!({"$text": "Again", "@rating": rating});
+            let data = json!({"bonus": {"addqualities": {"addquality": quality}}});
+            let mut out = vec![];
+            from_bonus("Endless", "", &data, "", &mut out);
+            out.len()
+        };
+        assert_eq!(copies("3"), 3);
+        assert_eq!(copies("60000"), usize::from(MOST_COPIES));
+    }
 }

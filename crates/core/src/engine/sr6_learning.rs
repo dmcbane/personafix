@@ -237,7 +237,8 @@ fn price(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<(i32, i32)
         | LedgerEvent::NuyenSpent { .. }
         | LedgerEvent::ContactAdded { .. }
         | LedgerEvent::ContactChanged { .. }
-        | LedgerEvent::ContactLost { .. } => return Ok(None),
+        | LedgerEvent::ContactLost { .. }
+        | LedgerEvent::ConditionChanged { .. } => return Ok(None),
         LedgerEvent::SkillGroupImproved { .. } => {
             return Err("SR6 has no skill groups".to_string());
         }

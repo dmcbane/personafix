@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::model::{
+    condition::Condition,
     items::{Grade, OwnedItem},
     magic::{AdeptPower, ComplexForm, GradeStep, Spell},
     qualities::Quality,
@@ -203,6 +204,8 @@ pub enum LedgerEvent {
         nuyen: i64,
         reason: String,
     },
+    /// Damage and spent Edge as they are now, all of them, so only the last one counts.
+    ConditionChanged { now: Condition },
 }
 
 /// The parts of an item that changed.

@@ -3,6 +3,7 @@ pub mod augmentations;
 pub mod belongings;
 pub mod build;
 pub mod character;
+pub mod condition;
 pub mod contacts;
 pub mod edition;
 pub mod gear;

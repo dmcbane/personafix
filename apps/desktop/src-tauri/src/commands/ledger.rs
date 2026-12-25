@@ -4,9 +4,11 @@ use tauri::State;
 use personafix_core::engine::learning;
 use personafix_core::ledger::events::LedgerEvent;
 use personafix_core::ledger::projection::project;
-use personafix_core::model::{character::ComputedCharacter, edition::Edition};
+use personafix_core::model::{
+    character::ComputedCharacter, condition::Condition, edition::Edition,
+};
 use personafix_data::{
-    grants::{New, brought_by},
+    grants::{self, New, brought_by},
     magic,
 };
 
@@ -99,7 +101,7 @@ pub async fn apply_with_grants(
                 .map(|quality| LedgerEvent::QualityAdded {
                     quality_id: quality.id.clone(),
                     quality_name: quality.name.clone(),
-                    karma_cost: 0,
+                    karma_cost: grants::karma_in_play(&quality),
                     quality: Some(Box::new(quality)),
                 }),
         );
@@ -199,6 +201,34 @@ pub async fn apply_events(
     Ok(computed)
 }
 
+/// Writes down damage and spent Edge, if they changed.
+pub async fn record_condition_db(
+    pool: &SqlitePool,
+    character_id: &str,
+    now: &Condition,
+) -> Result<(), AppError> {
+    let events = get_ledger_db(pool, character_id).await?;
+    let last = events.iter().rev().find_map(|e| match e {
+        LedgerEvent::ConditionChanged { now } => Some(now),
+        _ => None,
+    });
+    if last.unwrap_or(&Condition::default()) == now {
+        return Ok(());
+    }
+    let mut db = pool.acquire().await?;
+    let event = LedgerEvent::ConditionChanged { now: now.clone() };
+    append_event(&mut db, character_id, &event).await
+}
+
+#[tauri::command]
+pub async fn record_condition(
+    character_id: String,
+    condition: Condition,
+    state: State<'_, AppState>,
+) -> Result<(), AppError> {
+    record_condition_db(&get_pool(&state).await?, &character_id, &condition).await
+}
+
 #[tauri::command]
 pub async fn get_ledger(
     character_id: String,
@@ -254,6 +284,35 @@ mod tests {
         let computed = get_character_db(&pool, "ch1").await.unwrap();
         assert_eq!(computed.total_karma_earned, 10);
         assert_eq!(computed.total_karma_spent, 6);
+    }
+
+    #[tokio::test]
+    async fn damage_is_kept_and_written_only_when_it_changes() {
+        let pool = setup_test_db().await;
+        create_campaign_db(&pool, "c1", "Campaign", "SR5")
+            .await
+            .unwrap();
+        let (edition, human) = (&Edition::SR5, &Metatype::Human);
+        create_character_db(&pool, "ch1", "c1", edition, "Runner", human, None)
+            .await
+            .unwrap();
+        let hurt = Condition {
+            stun: 2,
+            vehicles: [("van".to_string(), 4)].into(),
+            ..Default::default()
+        };
+        for now in [&Condition::default(), &hurt, &hurt] {
+            record_condition_db(&pool, "ch1", now).await.unwrap();
+        }
+        assert_eq!(get_ledger_db(&pool, "ch1").await.unwrap().len(), 1);
+        let now = get_character_db(&pool, "ch1").await.unwrap().condition;
+        assert_eq!(now, hurt);
+        // Healed again.
+        record_condition_db(&pool, "ch1", &Condition::default())
+            .await
+            .unwrap();
+        let now = get_character_db(&pool, "ch1").await.unwrap().condition;
+        assert_eq!(now, Condition::default());
     }
 
     #[tokio::test]

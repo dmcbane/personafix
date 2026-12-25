@@ -10,7 +10,7 @@ interface BlockedQuality {
   reasons: string[];
 }
 
-type Offered = Omit<Quality, "id"> & Partial<Pick<GameQuality, "most" | "double_career">>;
+type Offered = Omit<Quality, "id"> & { game_id?: string } & Partial<Pick<GameQuality, "most" | "double_career">>;
 
 const FALLBACK_QUALITIES: Offered[] = [
   { name: "Ambidextrous", quality_type: "Positive", cost: 5, source: "SR4", page: "90", improvements: [], incompatible_with: [] },
@@ -88,6 +88,7 @@ export default function QualityPicker({
 
   const all: Offered[] = gameDataLoaded
     ? gameQualities.map((gq) => ({
+        game_id: gq.id,
         name: gq.name,
         // Chummer5a XML uses "Metatype Positive" / "Metatype Negative" as category names
         // in addition to plain "Positive" / "Negative" — normalize to the two canonical values.
@@ -118,7 +119,7 @@ export default function QualityPicker({
 
   const handleAdd = () => {
     if (!offered || tooDear || blocked[offered.name]) return;
-    const { most: _most, double_career: _double, ...quality } = offered;
+    const { most: _most, double_career: _double, game_id: _id, ...quality } = offered;
     const id = offered.name.toLowerCase().replace(/ /g, "_").replace(/[()]/g, "");
     const taken = new Set(character.qualities.map((q) => q.id));
     let copy = 1;

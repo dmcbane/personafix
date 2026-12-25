@@ -37,7 +37,7 @@ export interface MagicOwner {
   changeItem: (item: Pick<OwnedItem, "id" | "name">, change: Partial<Pick<OwnedItem, "quantity" | "bonded">>, karma: number) => void;
   removeItem: (item: OwnedItem) => void;
   /** Another grade, of submersion for a technomancer, and what is learned with it. */
-  initiate: (step: GradeStep, lesson: OwnedItem | null, karma: number) => void;
+  initiate: (step: GradeStep, lesson: OwnedItem | null, karma: number, lessonKarma: number) => void;
   /** null: a grade can't be undone. */
   undoGrade: (() => void) | null;
 }

@@ -76,6 +76,8 @@ fn measure(edition: Edition, data: &str, filter: Filter) -> (String, BTreeSet<St
                 .map_or(1, |p| p.as_array().map_or(1, Vec::len));
             let choice = match block.get("actiondicepool") {
                 Some(_) => "Data Spike".to_string(),
+                None if block.get("limitspellcategory").is_some() => "Health".to_string(),
+                None if block.get("selectlimit").is_some() => "Mental".to_string(),
                 None => format!("BOD ({picks})"),
             };
             let ctx = Context {

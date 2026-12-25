@@ -18,9 +18,11 @@ use crate::model::{
 
 use super::{martial_arts, sr5::SR5Rules, sr5_priority, traits::CharacterRules};
 use crate::engine::{
+    critter,
     effects::{Effect, EffectKind, total},
     learning::{self, Trait, exact_cost, round_up},
     magic,
+    qualities::{is_free, metagenic_limit},
     resonance::{self, FORM_KARMA, SpecialLoss},
 };
 
@@ -362,10 +364,12 @@ impl Calculator<'_> {
     }
 
     fn qualities_and_magic(&self, out: &mut Accounts) {
-        let changeling = metagenic_limit(&self.draft.qualities).is_some();
+        let changeling = metagenic_limit(&self.draft.qualities, &self.effects).is_some();
         let paid = |kind: QualityType| {
             let all = self.draft.qualities.iter();
-            all.filter(move |q| q.quality_type == kind && !q.free && !(changeling && q.metagenic))
+            all.filter(move |q| {
+                q.quality_type == kind && !is_free(q, &self.effects) && !(changeling && q.metagenic)
+            })
         };
         let sum = |all: &mut dyn Iterator<Item = &Quality>| all.map(|q| q.cost.abs()).sum::<i32>();
         let groups = self.draft.contacts.iter().filter(|c| c.group && !c.free);
@@ -433,6 +437,11 @@ impl Calculator<'_> {
                 "Initiation",
                 magic::grades_karma(draft.edition, steps) + magic::learned_karma(&now.base),
             ),
+            (
+                "critter_powers",
+                "Critter powers",
+                critter::karma_spent(&now.base),
+            ),
             // Keeping a sprite costs less than keeping a spirit.
             ("sprites", "Sprites", tasks + kept),
             (
@@ -482,13 +491,6 @@ impl Calculator<'_> {
         out.nuyen = granted + i64::from(karma) * NUYEN_PER_KARMA;
         out.karma.push(("nuyen", "Nuyen", karma));
     }
-}
-
-/// Karma of mutations a changeling can have, each way: 30 for every class in the game data. None:
-/// not a changeling.
-pub fn metagenic_limit(qualities: &[Quality]) -> Option<i32> {
-    let changeling = |q: &Quality| q.name.starts_with("Changeling");
-    qualities.iter().any(changeling).then_some(30)
 }
 
 fn contact_points(contact: &Contact) -> i32 {

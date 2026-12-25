@@ -1,5 +1,6 @@
 //! Metatypes and metavariants from the game-data catalogue.
 
+use personafix_core::engine::movement::Rates;
 use personafix_core::model::{
     attributes::{Metatype, PriorityGrant, RacialLimits},
     edition::Edition,
@@ -117,13 +118,27 @@ fn bonus_of(data: &Value) -> Option<Value> {
     data.get("bonus").filter(|b| b.is_object()).cloned()
 }
 
-/// A metatype's or metavariant's own entry. None: it isn't in the game data.
+/// A metatype's entry, or its metavariant's. None: it isn't in the game data.
 async fn find(
     pool: &SqlitePool,
     edition: Edition,
     metatype: &str,
     metavariant: Option<&str>,
 ) -> DataResult<Option<Value>> {
+    let found = with_variant(pool, edition, metatype, metavariant).await?;
+    Ok(match (found, metavariant) {
+        (Some((_, own)), Some(_)) => own,
+        (found, _) => found.map(|(data, _)| data),
+    })
+}
+
+/// The entries of a metatype and its metavariant.
+async fn with_variant(
+    pool: &SqlitePool,
+    edition: Edition,
+    metatype: &str,
+    metavariant: Option<&str>,
+) -> DataResult<Option<(Value, Option<Value>)>> {
     let row: Option<(String,)> = sqlx::query_as(
         "SELECT data_json FROM catalog WHERE edition = ? AND name = ? \
          AND kind IN ('metatypes/metatypes', 'critters/metatypes') ORDER BY kind DESC",
@@ -135,14 +150,88 @@ async fn find(
     let Some((json,)) = row else { return Ok(None) };
     let data: Value =
         serde_json::from_str(&json).map_err(|e| DataError::Invalid(format!("{metatype}: {e}")))?;
-    let Some(variant) = metavariant else {
-        return Ok(Some(data));
-    };
     let variants = many(data.pointer("/metavariants/metavariant"));
     let found = variants
         .into_iter()
-        .find(|v| field(v, "name") == Some(variant));
-    Ok(found.cloned())
+        .find(|v| metavariant.is_some() && field(v, "name") == metavariant)
+        .cloned();
+    Ok(Some((data, found)))
+}
+
+/// How fast a metatype moves, once for each form it has. Empty: the rules don't say, as for A.I.s.
+pub async fn rates(
+    pool: &SqlitePool,
+    edition: Edition,
+    metatype: &str,
+    metavariant: Option<&str>,
+) -> DataResult<Vec<Rates>> {
+    let found = with_variant(pool, edition, metatype, metavariant).await?;
+    let Some((data, variant)) = found else {
+        return Err(DataError::Invalid(format!(
+            "How fast it moves: {metatype} isn't in the game data"
+        )));
+    };
+    // Few metavariants say; the rest move like their metatype.
+    let own = variant.as_ref();
+    let get = |key: &str| own.and_then(|v| v.get(key)).or_else(|| data.get(key));
+    let result = match edition {
+        Edition::SR4 => sr4_rates(get("movement").and_then(Value::as_str).unwrap_or("")),
+        Edition::SR5 => sr5_rates(["walk", "run", "sprint"].map(get)),
+        Edition::SR6 => Ok(vec![]),
+    };
+    result.map_err(|text| DataError::Invalid(format!("{metatype}: movement is '{text}'")))
+}
+
+/// "8/20, Swim 4". The error is what can't be read.
+pub fn sr4_rates(movement: &str) -> Result<Vec<Rates>, String> {
+    if matches!(movement, "Special" | "") {
+        return Ok(vec![]);
+    }
+    let mut out = Rates::default();
+    for part in movement.split(',').map(str::trim) {
+        let (way, numbers) = match part.split_once(' ') {
+            None => (0, part),
+            Some(("Swim", numbers)) => (1, numbers),
+            Some(("Fly", numbers)) => (2, numbers),
+            Some(_) => return Err(part.to_string()),
+        };
+        let mut numbers = numbers.split('/').map(str::parse::<f64>);
+        let mut next = || numbers.next().unwrap_or(Ok(0.0));
+        out.walk[way] = next().map_err(|_| part.to_string())?;
+        out.run[way] = next().map_err(|_| part.to_string())?;
+    }
+    Ok(vec![out])
+}
+
+/// Walking, running and sprinting, each "ground/swim/fly". Shapeshifters have a second set.
+fn sr5_rates(speeds: [Option<&Value>; 3]) -> Result<Vec<Rates>, String> {
+    let set = |key: &str| -> Result<Option<Rates>, String> {
+        let mut read = [[0.0; 3]; 3];
+        for (numbers, speed) in read.iter_mut().zip(speeds) {
+            let plain = speed.and_then(Value::as_str).filter(|_| key == "$text");
+            let Some(text) = plain.or_else(|| field(speed?, key)) else {
+                return Ok(None);
+            };
+            for (n, one) in text.split('/').take(3).enumerate() {
+                numbers[n] = one.trim().parse().map_err(|_| text.to_string())?;
+            }
+        }
+        let [walk, run, sprint] = read;
+        Ok(Some(Rates {
+            walk,
+            run,
+            sprint,
+            ..Default::default()
+        }))
+    };
+    let named = |rates: Rates, form: &str| Rates {
+        form: form.to_string(),
+        ..rates
+    };
+    Ok(match (set("$text")?, set("@alt")?) {
+        (Some(own), Some(other)) => vec![named(own, "Animal form"), named(other, "Metahuman form")],
+        (own, _) => own.into_iter().collect(),
+    })
 }
 
 /// What a metatype gives besides attributes. None: nothing, or it isn't in the game data.
@@ -173,6 +262,26 @@ pub async fn qualities(
         ))
     });
     Ok(named.collect())
+}
+
+/// Powers of critters it has: a metavariant's are on top of its metatype's.
+pub(crate) async fn powers(
+    pool: &SqlitePool,
+    edition: Edition,
+    metatype: &str,
+    metavariant: Option<&str>,
+) -> DataResult<Vec<Value>> {
+    let Some((data, own)) = with_variant(pool, edition, metatype, metavariant).await? else {
+        return Ok(vec![]);
+    };
+    let both = [Some(data), own].into_iter().flatten();
+    let powers = |d: Value| {
+        many(d.pointer("/powers/power"))
+            .into_iter()
+            .cloned()
+            .collect()
+    };
+    Ok(both.flat_map(|d| -> Vec<Value> { powers(d) }).collect())
 }
 
 fn racial(data: &Value) -> Vec<&Value> {
@@ -257,7 +366,28 @@ mod tests {
     use super::*;
     use crate::catalog::{Filter, load_dir, xml_to_json};
     use personafix_core::rules::{sr4::SR4Rules, sr5::SR5Rules, traits::CharacterRules};
+    use serde_json::json;
     use std::path::Path;
+
+    #[test]
+    fn movement_is_read_in_every_form() {
+        let sr4 = &sr4_rates("3/6, Fly 18/80").unwrap()[0];
+        assert_eq!((sr4.walk, sr4.run), ([3.0, 0.0, 18.0], [6.0, 0.0, 80.0]));
+        assert_eq!(sr4_rates("8/20, Swim 4").unwrap()[0].walk[1], 4.0);
+        assert!(sr4_rates("Special").unwrap().is_empty());
+        assert_eq!(sr4_rates("Roll 3/20").unwrap_err(), "Roll 3/20");
+
+        let wolf = json!({ "$text": "1/1/0", "@alt": "2/1/0" });
+        let both = sr5_rates([Some(&wolf); 3]).unwrap();
+        let read: Vec<_> = both.iter().map(|r| (r.form.as_str(), r.walk[0])).collect();
+        assert_eq!(read, [("Animal form", 1.0), ("Metahuman form", 2.0)]);
+        let plain = json!("0.5/1/2");
+        assert_eq!(
+            sr5_rates([Some(&plain); 3]).unwrap()[0].sprint,
+            [0.5, 1.0, 2.0]
+        );
+        assert!(sr5_rates([None; 3]).unwrap().is_empty());
+    }
 
     const LIMITS: &str = "<bodmin>1</bodmin><bodmax>6</bodmax><agimin>2</agimin><agimax>7</agimax>\
         <reamin>1</reamin><reamax>6</reamax><strmin>1</strmin><strmax>6</strmax>\

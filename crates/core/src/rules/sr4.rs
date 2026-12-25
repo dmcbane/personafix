@@ -10,7 +10,7 @@ use crate::model::{
 };
 
 use crate::engine::{
-    availability,
+    availability, critter,
     effects::EffectKind,
     fit,
     learning::{self, Trait},
@@ -243,6 +243,9 @@ impl CharacterRules for SR4Rules {
             error("availability", problem);
         }
 
+        for message in critter::creation_problems(draft) {
+            error("critter", message);
+        }
         for (field, problem) in learning::creation_problems(draft) {
             error(field, problem);
         }
@@ -387,6 +390,9 @@ impl CharacterRules for SR4Rules {
             vehicles: Default::default(),
             matrix: Default::default(),
             drugs: Default::default(),
+            critter: Default::default(),
+            condition: Default::default(),
+            movement: Default::default(),
             learning: Default::default(),
             sr6: None,
             computed_attributes: attributes,

@@ -2,12 +2,13 @@
 
 use personafix_core::engine::{
     availability,
+    critter::POWER,
     drugs::DRUG,
     effects::{Context, compile},
     expr::{self, Cost},
     fit,
     market::{self, Dealer},
-    vehicles,
+    qualities, vehicles,
 };
 use personafix_core::model::{
     character::CharacterDraft,
@@ -23,6 +24,7 @@ use sqlx::SqlitePool;
 use crate::{
     DataError, DataResult,
     choices::{Pick, options},
+    critter,
     drugs::{self, Recipe},
     vehicles as mounts,
 };
@@ -223,6 +225,9 @@ pub async fn offer(
     if kind == DRUG {
         drugs::complete(pool, edition, &mut data).await?;
     }
+    if kind == POWER {
+        critter::price(pool, draft, &mut data).await?;
+    }
     let mut allowed = vec![];
     let grade = match &order.grade {
         Some(wanted) => {
@@ -381,7 +386,6 @@ pub async fn offer(
     if mounts.len() < 2 {
         mounts.clear();
     }
-    let unknown = gun.map_or(Default::default(), |gun| fit::weapons::suited(gun, &item).1);
     // Priced as part of the character: what it is in, and qualities, can change the price.
     let fitted = holder.is_some();
     match &mut holder {
@@ -407,11 +411,7 @@ pub async fn offer(
     let mut notes: Vec<String> = data_of_picks(&item.data)
         .map(|category| format!("Comes with your pick of {category}: add it yourself."))
         .collect();
-    if unknown.contains("specialmodificationlimit") {
-        notes.push(
-            "Needs a quality that allows special modifications: check that yourself.".to_string(),
-        );
-    }
+    notes.extend(qualities::special_modifications(&after.as_base()));
     if item.file() == "vehicles" && !text(&item.data, "limit").is_empty() {
         notes.push(format!("For {}.", text(&item.data, "limit")));
     }
@@ -422,13 +422,6 @@ pub async fn offer(
         let known = availability::problems(draft);
         let new = availability::problems(&after).into_iter();
         notes.extend(new.filter(|p| !known.contains(p)));
-    }
-    if item
-        .grade
-        .as_ref()
-        .is_some_and(|g| g.name.starts_with("Greyware"))
-    {
-        notes.push("Greyware also takes a point of Magic, which isn't counted.".to_string());
     }
     Ok(Offer {
         item,
@@ -581,6 +574,8 @@ pub(crate) fn rating_range(
     ]);
     let limit = |field: &str| match text(data, field) {
         "" => Ok(None),
+        // Powers of critters have a rating without a limit.
+        "True" | "yes" => Ok(Some(20)),
         text => expr::evaluate(text, vars.as_slice())
             .map(|v| Some(v.clamp(0.0, 255.0) as u8))
             .map_err(|e| DataError::Invalid(format!("{}: {field}: {e}", order.name))),
@@ -808,6 +803,7 @@ pub async fn grades(pool: &SqlitePool, edition: Edition) -> DataResult<Grades> {
                 essence: number("ess")?,
                 avail: number("avail")? as i32,
                 name: name.clone(),
+                bonus: data["bonus"].clone(),
             };
             let file = kind.split('/').next().unwrap_or_default().to_string();
             Ok(((file, name), grade))

@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.73.0] - 2026-12-25
+
+### Added
+- Speeds for walking, running, sprinting, swimming and flying.
+- Critter powers of the Infected, shapeshifters, free spirits and drug takers, with a choice where
+  there is one.
+- Qualities that switch off, grant or pay for others; limits on spells and metamagics; a price for
+  metamagics and echoes learned without a new grade; Greyware's loss of Magic; small SR5 bonuses.
+- SR4 asks before raising one skill breaks its group.
+- The Chummer5a export contains parts of items, bonuses, life modules and damage.
+
+### Fixed
+- Damage and spent Edge stay with the character when you leave the play view (SR6 Edge doesn't yet).
+- A crafted character file could hang the app with a huge number of qualities.
+- SR4 characters can no longer be exported as SR5 files.
+- The browser test cleans up after itself.
+
 ## [0.72.0] - 2026-12-25
 
 ### Added

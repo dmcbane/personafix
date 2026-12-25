@@ -213,6 +213,10 @@ pub struct Grade {
     /// Added to the availability.
     #[serde(default)]
     pub avail: i32,
+    /// What it does to whoever has something of it, as in the game data.
+    #[serde(default, skip_serializing_if = "Value::is_null")]
+    #[ts(type = "unknown")]
+    pub bonus: Value,
 }
 
 /// Grades by data file ("cyberware" or "bioware") and name.

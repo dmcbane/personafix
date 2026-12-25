@@ -49,7 +49,9 @@ pub fn support(tag: &str, edition: Edition) -> Option<Support> {
         "knowledgeskillkarmacostmin" => Some(Support::Recorded),
         // Offered as a choice.
         "addskillspecializationoption" => Some(Support::Recorded),
-        "nativelanguagelimit"
+        // One power of critters has SR4's.
+        "uneducated"
+        | "nativelanguagelimit"
         | "selectexpertise"
         | "swapskillattribute"
         | "swapskillspecattribute"
@@ -117,7 +119,14 @@ impl<V: Variables + ?Sized> Compiler<'_, V> {
             "uneducated" | "uncouth" | "infirm" => {
                 for category in hard_categories(tag) {
                     out.push(Effect::new(K::CategoryKarmaPercent, *category, 200.0));
-                    out.push(Effect::new(K::NoGroups, *category, 0.0));
+                    match self.ctx.edition {
+                        Edition::SR4 => out.push(Effect::new(K::NoGroups, *category, 0.0)),
+                        Edition::SR5 | Edition::SR6 => {
+                            let more = K::SpecializationKarmaPercent;
+                            out.push(Effect::new(more, *category, 200.0));
+                            out.push(Effect::new(K::NoDefaulting, *category, 0.0));
+                        }
+                    }
                 }
             }
             "swapskillattribute" if self.ctx.edition == Edition::SR4 => {

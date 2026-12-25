@@ -2,7 +2,7 @@ import type { ComputedCharacter } from "../store/types";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
-import { useCharacterStore, type LedgerEvent } from "../store/characterStore";
+import { saveCondition, useCharacterStore, type LedgerEvent } from "../store/characterStore";
 import { type RollResult, rollPool } from "./DiceRoller";
 import { fmtErr } from "../utils";
 import Header from "./SavedCharacterView/Header";
@@ -64,6 +64,7 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
   const loadLedger = useCallback(async () => {
     setLedgerLoading(true);
     try {
+      await saveCondition();
       const events = await invoke<LedgerEvent[]>("get_ledger", { characterId });
       setLedgerEvents(events);
     } catch (err) {
@@ -87,6 +88,7 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
         defaultPath: `${base.name.replace(/\s+/g, "_")}.json`,
       });
       if (!outPath) return;
+      await saveCondition();
       await invoke("export_character_json", { characterId: base.id, outPath });
     } catch (err) {
       setExportError(fmtErr(err));
@@ -102,6 +104,7 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
         defaultPath: `${base.name.replace(/\s+/g, "_")}.chum5`,
       });
       if (!outPath) return;
+      await saveCondition();
       await invoke("export_chummer_character", { characterId: base.id, outPath });
     } catch (err) {
       setExportError(fmtErr(err));

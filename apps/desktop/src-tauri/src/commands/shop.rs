@@ -1,5 +1,6 @@
 use personafix_core::model::{character::CharacterDraft, edition::Edition};
 use personafix_data::alter::{self, Alteration};
+use personafix_data::critter::{self, PowerOffer};
 use personafix_data::drugs::{self, Lab};
 use personafix_data::martial_arts::{self, MartialArts};
 use personafix_data::shop::{self, Listing, Offer, Order, Trait};
@@ -92,6 +93,16 @@ pub async fn alter_item(
     alter::alter(&pool, &draft, &item, rating, grade.as_deref(), career)
         .await
         .map_err(AppError::from)
+}
+
+/// Powers of critters the character could take, with their price.
+#[tauri::command]
+pub async fn list_critter_powers(
+    draft: CharacterDraft,
+    state: State<'_, AppState>,
+) -> Result<Vec<PowerOffer>, AppError> {
+    let pool = get_game_pool(&state).await?;
+    critter::offers(&pool, &draft).await.map_err(AppError::from)
 }
 
 /// What drugs can be made of.

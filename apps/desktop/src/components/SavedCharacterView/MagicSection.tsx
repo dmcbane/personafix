@@ -49,11 +49,11 @@ export default function MagicSection({ saved }: { saved: ComputedCharacter }) {
         apply({ ItemChanged: { item_id: item.id, item_name: item.name, change, nuyen: 0, karma } }),
       removeItem: (item) =>
         apply({ ItemRemoved: { item_id: item.id, item_name: item.name, nuyen: 0, reason: "Left behind" } }),
-      initiate: (step, lesson, karma_cost) => {
+      initiate: (step, lesson, karma_cost, lessonKarma) => {
         const taken = emerged ? base.purchases.submersions : base.purchases.initiations;
         const entry = { new_grade: (taken?.length ?? 0) + 1, karma_cost, step, nuyen: step.schooling ? SCHOOLING : 0 };
         const grade: LedgerEvent = emerged ? { Submerged: entry } : { Initiated: entry };
-        return apply(grade, ...(lesson ? [acquired(lesson, 0)] : []));
+        return apply(grade, ...(lesson ? [acquired(lesson, lessonKarma)] : []));
       },
       undoGrade: null,
     };

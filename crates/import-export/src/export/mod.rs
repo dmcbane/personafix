@@ -1,3 +1,4 @@
+mod belongings;
 mod drugs;
-mod magic;
+pub(crate) mod magic;
 pub mod sr5;

@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use serde_json::Value;
 use sqlx::SqlitePool;
 
 use personafix_core::engine::{
@@ -21,7 +22,7 @@ use personafix_core::model::{
 use super::parse::{Chum5Character, Chum5Spec, number, parse_bool, parse_int};
 use crate::error::{ImportError, ImportResult};
 use crate::{items, magic, resonance};
-use personafix_core::model::items::OwnedItem;
+use personafix_core::model::{items::OwnedItem, life_modules::LifeModule};
 use personafix_data::{martial_arts, skills::fill_categories};
 
 pub async fn import_sr5(
@@ -102,7 +103,8 @@ pub async fn import_sr5(
     }
     let complex_forms = resonance::forms(&chum.raw, pool, Edition::SR5, &mut notes).await?;
     let contacts = map_contacts(chum);
-    let purchases = map_purchases(chum, magic_tradition)?;
+    let mut purchases = map_purchases(chum, magic_tradition)?;
+    purchases.life_modules = life_modules(chum);
     let notes = if notes.is_empty() {
         String::new()
     } else {
@@ -360,7 +362,8 @@ fn map_skill_groups(
     let mut groups = vec![];
     for g in &chum.newskills.groups.items {
         let free = chum.improved("SkillGroupBase", Some(&g.name))?
-            + chum.improved("SkillGroupLevel", Some(&g.name))?;
+            + chum.improved("SkillGroupLevel", Some(&g.name))?
+            - taught(chum, &g.name)?;
         let karma = parse_int(&g.karma);
         let total = parse_int(&g.base) + karma + free;
         if total <= 0 {
@@ -604,6 +607,18 @@ fn map_purchases(
 
 // -- Qualities --
 
+/// Levels of a skill group from a mentor spirit, which the sheet adds itself.
+fn taught(chum: &Chum5Character, group: &str) -> ImportResult<i32> {
+    let mut levels = 0;
+    for i in &chum.improvements.items {
+        let mentor = i.source == "MentorSpirit" && i.enabled != "False";
+        if mentor && i.kind == "SkillGroupLevel" && i.improvedname == group {
+            levels += number(&i.val, 0)? as i32;
+        }
+    }
+    Ok(levels)
+}
+
 /// The named entries of a list, as they are in the file.
 fn raw<'a>(chum: &'a Chum5Character, list: &str, item: &str) -> Vec<&'a serde_json::Value> {
     let mut entries = items::each(&chum.raw, list, item);
@@ -611,10 +626,36 @@ fn raw<'a>(chum: &'a Chum5Character, list: &str, item: &str) -> Vec<&'a serde_js
     entries
 }
 
+/// How files mark qualities that are life modules.
+pub(crate) const LIFE_MODULE: &str = "LifeModule";
+
+/// What they gave is in the rest of the file already.
+fn life_modules(chum: &Chum5Character) -> Vec<LifeModule> {
+    let all = raw(chum, "qualities", "quality").into_iter();
+    let modules = all.filter(|q| items::text(q, "qualitytype") == LIFE_MODULE);
+    let one = |q: &Value| {
+        let field = |name: &str| items::text(q, name).to_string();
+        LifeModule {
+            id: field("guid"),
+            module_id: field("sourceid"),
+            name: field("name"),
+            version: field("extra"),
+            stage: field("stage"),
+            karma: parse_int(&field("bp")),
+            source: field("source"),
+            page: field("page"),
+            grants: vec![],
+            notes: vec!["Imported: what it gave is on the sheet already".to_string()],
+        }
+    };
+    modules.map(one).collect()
+}
+
 fn map_qualities(chum: &Chum5Character, game_qualities: &HashMap<String, i32>) -> Vec<Quality> {
     let named = chum.qualities.items.iter().filter(|q| !q.name.is_empty());
     let mut qualities: Vec<Quality> = named
         .zip(raw(chum, "qualities", "quality"))
+        .filter(|(q, _)| q.quality_type != LIFE_MODULE)
         .map(|(q, node)| {
             let quality_type = if q.quality_type == "Positive" {
                 QualityType::Positive

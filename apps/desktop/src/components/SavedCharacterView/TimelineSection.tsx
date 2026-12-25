@@ -2,6 +2,10 @@ import type { Dispatch, SetStateAction } from "react";
 import { type LedgerEvent } from "../../store/characterStore";
 import { formatEvent } from "./formatEvent";
 
+/** Only the last of several notes on damage in a row. */
+const foldDamage = (events: LedgerEvent[]) =>
+  events.filter((e, i) => !("ConditionChanged" in e && events[i + 1] && "ConditionChanged" in events[i + 1]));
+
 export default function TimelineSection({
   showLedger,
   setShowLedger,
@@ -29,7 +33,7 @@ export default function TimelineSection({
           )}
           {!ledgerLoading && ledgerEvents.length > 0 && (
             <div className="space-y-1 max-h-64 overflow-y-auto">
-              {ledgerEvents.map((evt, i) => {
+              {foldDamage(ledgerEvents).map((evt, i) => {
                 const { label, detail, color } = formatEvent(evt);
                 return (
                   <div key={i} className="bg-cyber-surface border border-cyber-border rounded px-3 py-1.5 flex items-center justify-between">

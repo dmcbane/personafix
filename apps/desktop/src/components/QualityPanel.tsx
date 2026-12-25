@@ -1,7 +1,9 @@
 import { qualityLabel } from "../store/helpers";
+import CritterPowersBlock from "./CritterPowers";
 import Unapplied from "./Unapplied";
 import QualityPicker from "./QualityPicker";
 import { useCharacterStore } from "../store/characterStore";
+import type { Quality } from "../store/types";
 import { useGameDataStore } from "../store/gameDataStore";
 
 export default function QualityPanel() {
@@ -9,6 +11,10 @@ export default function QualityPanel() {
   const unapplied = useCharacterStore((s) => s.unapplied);
   const addQuality = useCharacterStore((s) => s.addQuality);
   const removeQuality = useCharacterStore((s) => s.removeQuality);
+  const uncounted = useCharacterStore((s) => s.uncounted);
+  const critter = useCharacterStore((s) => s.critter);
+  const addItem = useCharacterStore((s) => s.addItem);
+  const removeItem = useCharacterStore((s) => s.removeItem);
   const validate = useCharacterStore((s) => s.validate);
   const gameQualities = useGameDataStore((s) => s.qualities);
   const gameDataLoaded = useGameDataStore((s) => s.loaded);
@@ -25,12 +31,14 @@ export default function QualityPanel() {
   // Ratings in SR4 martial arts count against the same limit.
   const arts = sr4 ? draft.items.filter((i) => i.kind === "martialarts/martialarts") : [];
   const artCost = arts.reduce((sum, a) => sum + a.rating * 5 * factor, 0);
+  const free = (q: Quality) => q.free || uncounted.ids.includes(q.id);
+  const counted = (q: Quality) => !q.outside_limit && !free(q);
   const posCost = draft.qualities
-    .filter((q) => q.quality_type === "Positive" && !q.outside_limit && !q.free)
-    .reduce((sum, q) => sum + Math.abs(q.cost) * factor, artCost);
+    .filter((q) => q.quality_type === "Positive" && counted(q))
+    .reduce((sum, q) => sum + Math.abs(q.cost) * factor, artCost - uncounted.points[0] * factor);
   const negCost = draft.qualities
-    .filter((q) => q.quality_type === "Negative" && !q.outside_limit && !q.free)
-    .reduce((sum, q) => sum + Math.abs(q.cost) * factor, 0);
+    .filter((q) => q.quality_type === "Negative" && counted(q))
+    .reduce((sum, q) => sum + Math.abs(q.cost) * factor, -uncounted.points[1] * factor);
 
   return (
     <div>
@@ -85,11 +93,11 @@ export default function QualityPanel() {
                 {qualityLabel(q)}
               </span>
               <span className="text-cyber-text-dim font-mono text-xs">
-                {q.free ? "free" : `${q.cost * factor} ${costUnit}`}
+                {free(q) && !q.metagenic ? "free" : `${q.cost * factor} ${costUnit}`}
               </span>
               <button
-                disabled={q.free}
-                title={q.free ? "Comes with something else, such as the metatype" : undefined}
+                disabled={q.free || q.id.startsWith("granted:")}
+                title={q.free || q.id.startsWith("granted:") ? "Comes with something else, such as the metatype" : undefined}
                 onClick={() => { removeQuality(q.id); validate(); }}
                 className="disabled:opacity-30 text-cyber-red hover:text-cyber-red/80 ml-2 transition-colors"
               >
@@ -97,6 +105,18 @@ export default function QualityPanel() {
               </button>
             </div>
           ))}
+        </div>
+      )}
+      {critter && (
+        <div className="mt-6">
+          <CritterPowersBlock
+            character={draft}
+            critter={critter}
+            karma={null}
+            busy={false}
+            add={(item) => addItem(item, null)}
+            remove={(p) => removeItem(p.item_id)}
+          />
         </div>
       )}
       <Unapplied unapplied={unapplied} />

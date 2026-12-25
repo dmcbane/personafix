@@ -1,14 +1,17 @@
 use std::collections::{BTreeMap, HashMap};
 
+use serde_json::{Map, Value, json};
 use sqlx::SqlitePool;
 
 use personafix_core::model::{
-    belongings::Belongings,
     build::{BuildMethod, BuildSettings},
     character::CharacterBase,
+    condition::Condition,
     edition::Edition,
+    life_modules::LifeModule,
     magic::MagicTradition,
     priority::{PriorityLevel, PrioritySelection},
+    qualities::Quality,
     skills::Specialization,
 };
 
@@ -16,12 +19,22 @@ use personafix_core::rules::{
     martial_arts::ART, sr5::SR5Rules, sr5_karma::special_start, traits::CharacterRules,
 };
 
-use super::magic;
+use super::{belongings, magic};
 use crate::error::{ImportError, ImportResult};
+use crate::sr5::map::LIFE_MODULE;
 
 pub async fn export_sr5(base: &CharacterBase, game_data_pool: &SqlitePool) -> ImportResult<String> {
+    export_hurt(base, &Condition::default(), game_data_pool).await
+}
+
+/// With the damage the character has.
+pub async fn export_hurt(
+    base: &CharacterBase,
+    condition: &Condition,
+    game_data_pool: &SqlitePool,
+) -> ImportResult<String> {
     let suid_by_name = load_skill_suids(game_data_pool, "SR5").await?;
-    build_xml(base, &suid_by_name)
+    build_xml(base, condition, &suid_by_name)
 }
 
 async fn load_skill_suids(
@@ -64,7 +77,11 @@ fn magic_flags(
     }
 }
 
-fn build_xml(base: &CharacterBase, suid_by_name: &HashMap<String, String>) -> ImportResult<String> {
+fn build_xml(
+    base: &CharacterBase,
+    condition: &Condition,
+    suid_by_name: &HashMap<String, String>,
+) -> ImportResult<String> {
     let limits = base
         .racial_limits
         .clone()
@@ -165,6 +182,8 @@ fn build_xml(base: &CharacterBase, suid_by_name: &HashMap<String, String>) -> Im
   <magician>{}</magician>
   <technomancer>{}</technomancer>
   <resenabled>{}</resenabled>
+  <physicalcmfilled>{}</physicalcmfilled>
+  <stuncmfilled>{}</stuncmfilled>
   <nuyen>0</nuyen>
   <karma>0</karma>
   <totalkarma>0</totalkarma>
@@ -193,6 +212,8 @@ fn build_xml(base: &CharacterBase, suid_by_name: &HashMap<String, String>) -> Im
         magician,
         technomancer,
         flag(attrs.resonance.is_some()),
+        condition.physical,
+        condition.stun,
         attribute_xml,
         magic_xml,
         resonance_xml,
@@ -290,10 +311,11 @@ fn build_xml(base: &CharacterBase, suid_by_name: &HashMap<String, String>) -> Im
             cost => cost,
         };
         xml.push_str(&format!(
-            "    <martialart><name>{}</name><sourceid>{}</sourceid><cost>{}</cost><isquality>{}</isquality>\
+            "    <martialart><name>{}</name><sourceid>{}</sourceid><rating>{}</rating><cost>{}</cost><isquality>{}</isquality>\
              <martialarttechniques>{}</martialarttechniques></martialart>\n",
             escape_xml(&art.name),
             escape_xml(&art.catalog_id),
+            art.rating,
             escape_xml(cost),
             flag(art.field("isquality") == "True"),
             techniques.collect::<String>()
@@ -314,42 +336,15 @@ fn build_xml(base: &CharacterBase, suid_by_name: &HashMap<String, String>) -> Im
 
     // Qualities
     xml.push_str("  <qualities>\n");
-    for q in &base.qualities {
-        xml.push_str(&format!(
-            "    <quality><name>{}</name><extra>{}</extra><bp>{}</bp><contributetolimit>{}</contributetolimit><canbuywithspellpoints>{}</canbuywithspellpoints><metagenetic>{}</metagenetic><qualitytype>{:?}</qualitytype><qualitysource>{}</qualitysource><source>{}</source><page>{}</page></quality>\n",
-            escape_xml(&q.name),
-            escape_xml(&q.choice),
-            q.cost,
-            flag(!q.outside_limit),
-            flag(q.spell_points),
-            flag(q.metagenic),
-            q.quality_type,
-            if q.free { "Metatype" } else { "Selected" },
-            escape_xml(&q.source),
-            escape_xml(&q.page),
-        ));
+    let modules = base.purchases.life_modules.iter().map(life_module);
+    for entry in modules.chain(base.qualities.iter().map(quality)) {
+        xml.push_str(&format!("    {}\n", magic::element("quality", &entry)?));
     }
     xml.push_str("  </qualities>\n");
+    improvements.push_str(&belongings::custom(&base.items)?);
     xml.push_str(&format!(
         "  <improvements>\n{improvements}  </improvements>\n"
     ));
-
-    // Belongings are written without what is fitted in them.
-    let belongings = Belongings::of(base);
-    // Cyberwares
-    xml.push_str("  <cyberwares>\n");
-    for a in &belongings.augmentations {
-        let ess = format!("{:.2}", a.essence_cost as f64 / 100.0);
-        let grade = match a.ungraded {
-            true => "None".to_string(),
-            false => format!("{:?}", a.grade),
-        };
-        xml.push_str(&format!(
-            "    <cyberware><name>{}</name><improvementsource>{:?}</improvementsource><grade>{}</grade><ess>{}</ess></cyberware>\n",
-            escape_xml(&a.name), a.augmentation_type, grade, ess
-        ));
-    }
-    xml.push_str("  </cyberwares>\n");
 
     // Complex forms
     xml.push_str("  <complexforms>\n");
@@ -373,58 +368,122 @@ fn build_xml(base: &CharacterBase, suid_by_name: &HashMap<String, String>) -> Im
     }
     xml.push_str("  </contacts>\n");
 
-    // Weapons
-    xml.push_str("  <weapons>\n");
-    for w in &belongings.weapons {
-        xml.push_str(&format!(
-            "    <weapon><name>{}</name><category>{}</category><damage>{}</damage><ap>{}</ap><mode>{}</mode><ammo>{}</ammo></weapon>\n",
-            escape_xml(&w.name), escape_xml(&w.category), escape_xml(&w.damage), escape_xml(&w.ap), escape_xml(&w.mode), escape_xml(&w.ammo)
-        ));
-    }
-    xml.push_str("  </weapons>\n");
-
-    // Armors
-    xml.push_str("  <armors>\n");
-    for a in &belongings.armor {
-        xml.push_str(&format!(
-            "    <armor><name>{}</name><armor>{}</armor></armor>\n",
-            escape_xml(&a.name),
-            a.armor_value
-        ));
-    }
-    xml.push_str("  </armors>\n");
-
-    // Gears
-    xml.push_str("  <gears>\n");
-    for g in &belongings.gear {
-        let rating = g.rating.map(|r| r.to_string()).unwrap_or_default();
-        let item = base.items.iter().find(|i| i.id == g.id);
-        let focus = item.map_or(String::new(), |i| {
-            let choice = escape_xml(&i.choice);
-            format!("<extra>{choice}</extra><bonded>{}</bonded>", flag(i.bonded))
-        });
-        xml.push_str(&format!(
-            "    <gear><name>{}</name><category>{}</category><rating>{}</rating>{focus}</gear>\n",
-            escape_xml(&g.name),
-            escape_xml(&g.category),
-            rating
-        ));
-    }
-    xml.push_str("  </gears>\n");
+    let old = old_belongings(base);
+    xml.push_str(&belongings::xml(&base.items, condition, &old)?);
     xml.push_str(&super::drugs::xml(&base.items)?);
-
-    // Vehicles
-    xml.push_str("  <vehicles>\n");
-    for v in &belongings.vehicles {
-        xml.push_str(&format!(
-            "    <vehicle><name>{}</name><handling>{}</handling><speed>{}</speed><accel>{}</accel><body>{}</body><pilot>{}</pilot><sensor>{}</sensor></vehicle>\n",
-            escape_xml(&v.name), escape_xml(&v.handling), v.speed, v.acceleration, v.body, v.pilot, v.sensor
-        ));
-    }
-    xml.push_str("  </vehicles>\n");
 
     xml.push_str("</character>\n");
     Ok(xml)
+}
+
+/// Belongings from before items were kept with their game data, by the list they go in.
+fn old_belongings(base: &CharacterBase) -> BTreeMap<&'static str, String> {
+    let mut out: BTreeMap<&str, String> = BTreeMap::new();
+    let mut add = |list, entry: String| out.entry(list).or_default().push_str(&entry);
+    for a in &base.augmentations {
+        let ess = format!("{:.2}", a.essence_cost as f64 / 100.0);
+        let grade = match a.ungraded {
+            true => "None".to_string(),
+            false => format!("{:?}", a.grade),
+        };
+        add(
+            "cyberwares",
+            format!(
+                "    <cyberware><name>{}</name><improvementsource>{:?}</improvementsource><grade>{}</grade><ess>{}</ess></cyberware>\n",
+                escape_xml(&a.name),
+                a.augmentation_type,
+                grade,
+                ess
+            ),
+        );
+    }
+    for w in &base.weapons {
+        add(
+            "weapons",
+            format!(
+                "    <weapon><name>{}</name><category>{}</category><damage>{}</damage><ap>{}</ap><mode>{}</mode><ammo>{}</ammo></weapon>\n",
+                escape_xml(&w.name),
+                escape_xml(&w.category),
+                escape_xml(&w.damage),
+                escape_xml(&w.ap),
+                escape_xml(&w.mode),
+                escape_xml(&w.ammo)
+            ),
+        );
+    }
+    for a in &base.armor {
+        add(
+            "armors",
+            format!(
+                "    <armor><name>{}</name><armor>{}</armor></armor>\n",
+                escape_xml(&a.name),
+                a.armor_value
+            ),
+        );
+    }
+    for g in &base.gear {
+        let rating = g.rating.map(|r| r.to_string()).unwrap_or_default();
+        add(
+            "gears",
+            format!(
+                "    <gear><name>{}</name><category>{}</category><rating>{}</rating></gear>\n",
+                escape_xml(&g.name),
+                escape_xml(&g.category),
+                rating
+            ),
+        );
+    }
+    for v in &base.vehicles {
+        add(
+            "vehicles",
+            format!(
+                "    <vehicle><name>{}</name><handling>{}</handling><speed>{}</speed><accel>{}</accel><body>{}</body><pilot>{}</pilot><sensor>{}</sensor></vehicle>\n",
+                escape_xml(&v.name),
+                escape_xml(&v.handling),
+                v.speed,
+                v.acceleration,
+                v.body,
+                v.pilot,
+                v.sensor
+            ),
+        );
+    }
+    out
+}
+
+fn quality(q: &Quality) -> Value {
+    let mut out = match &q.data {
+        Some(Value::Object(data)) => data.clone(),
+        _ => Map::new(),
+    };
+    // Entries of the catalogue have it by another name.
+    if let Some(id) = out.remove("id") {
+        out.entry("sourceid").or_insert(id);
+    }
+    let source = if q.free { "Metatype" } else { "Selected" };
+    let mut set = |field: &str, value: String| out.insert(field.to_string(), json!(value));
+    set("name", q.name.clone());
+    set("extra", q.choice.clone());
+    set("bp", q.cost.to_string());
+    set("contributetolimit", flag(!q.outside_limit).to_string());
+    set("canbuywithspellpoints", flag(q.spell_points).to_string());
+    set("metagenic", flag(q.metagenic).to_string());
+    set("metagenetic", flag(q.metagenic).to_string());
+    set("qualitytype", format!("{:?}", q.quality_type));
+    set("qualitysource", source.to_string());
+    set("source", q.source.clone());
+    set("page", q.page.clone());
+    Value::Object(out)
+}
+
+/// What a module gave is written where it is.
+fn life_module(m: &LifeModule) -> Value {
+    json!({
+        "sourceid": m.module_id, "guid": m.id, "name": m.name, "extra": m.version,
+        "bp": m.karma.to_string(), "contributetobp": "True", "contributetolimit": "False",
+        "qualitytype": LIFE_MODULE, "qualitysource": LIFE_MODULE, "stage": m.stage,
+        "source": m.source, "page": m.page,
+    })
 }
 
 pub(super) fn flag(value: bool) -> &'static str {

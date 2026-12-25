@@ -4,7 +4,10 @@ use serde_json::Value;
 
 use super::{Compiler, Effect, EffectKind as K, Support, each, text};
 use crate::engine::expr::Variables;
-use crate::model::{edition::Edition, magic::power_key};
+use crate::model::{
+    edition::Edition,
+    magic::{SpellCategory, power_key},
+};
 
 pub(super) fn support(tag: &str, edition: Edition) -> Option<Support> {
     Some(match tag {
@@ -27,6 +30,15 @@ pub(super) fn support(tag: &str, edition: Edition) -> Option<Support> {
         | "addmetamagic"
         | "addspell"
         | "magicianswaydiscount" => Support::Applied,
+        "limitspellcategory"
+        | "allowspellcategory"
+        | "allowspellrange"
+        | "blockspelldescriptor"
+        | "metamagiclimit"
+            if edition == Edition::SR5 =>
+        {
+            Support::Applied
+        }
         "selecttradition" => Support::Recorded,
         _ => return None,
     })
@@ -39,6 +51,31 @@ impl<V: Variables + ?Sized> Compiler<'_, V> {
             return false;
         }
         match tag {
+            "limitspellcategory" => {
+                let named = match text(node, "") {
+                    named if named.is_empty() => self.choice(tag).unwrap_or_default(),
+                    named => named,
+                };
+                // What kind of spirit can be picked along with it.
+                let is = |name: &&str| SpellCategory::ALL.iter().any(|c| c.name() == *name);
+                let picked = named.split(',').map(str::trim).filter(is);
+                let picked = picked.map(|name| Effect::new(K::OnlySpellCategory, name, 0.0));
+                let known = self.out.effects.len();
+                self.out.effects.extend(picked);
+                if self.out.effects.len() == known && !named.is_empty() {
+                    self.problem(format!("{tag}: '{named}' names no kind of spell"));
+                }
+            }
+            "allowspellcategory" => self.named(K::SpellCategoryAllowed, node),
+            "allowspellrange" => self.named(K::SpellRangeAllowed, node),
+            "blockspelldescriptor" => self.named(K::SpellDescriptorBlocked, node),
+            "metamagiclimit" => {
+                for one in node.get("metamagic").map(each).unwrap_or_default() {
+                    let grade = self.number(tag, one, &["@grade"]);
+                    let e = Effect::new(K::OnlyMetamagic, text(one, ""), grade);
+                    self.out.effects.push(e);
+                }
+            }
             "drainresist" => self.amount(K::DrainResistance, "", tag, node, &[""]),
             "adeptpowerpoints" => self.amount(K::PowerPoints, "", tag, node, &[""]),
             "drainvalue" => {

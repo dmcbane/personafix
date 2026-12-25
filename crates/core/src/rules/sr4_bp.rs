@@ -5,7 +5,9 @@
 use super::{martial_arts, sr4::SR4Rules, traits::CharacterRules};
 use crate::engine::{
     effects::{Effect, EffectKind},
-    learning, magic, resonance,
+    learning, magic,
+    qualities::allowance,
+    resonance,
 };
 use crate::model::{
     attributes::RacialLimits, build::BuildMethod, character::CharacterDraft,
@@ -179,7 +181,7 @@ pub fn cost_knowledge(draft: &CharacterDraft) -> i32 {
     }
 }
 
-/// Points of one kind of quality. `limited`: only those that count against the limit.
+/// Points of one kind of quality, without those that are free. `limited`: only those that count against the limit.
 pub fn quality_points(draft: &CharacterDraft, kind: QualityType, limited: bool) -> i32 {
     let points: i32 = draft
         .qualities
@@ -187,7 +189,7 @@ pub fn quality_points(draft: &CharacterDraft, kind: QualityType, limited: bool) 
         .filter(|q| q.quality_type == kind && !q.free && !(limited && q.outside_limit))
         .map(|q| q.cost.abs())
         .sum();
-    points * method(draft).point
+    (points - allowance(draft, kind)) * method(draft).point
 }
 
 /// Negative qualities give points back.

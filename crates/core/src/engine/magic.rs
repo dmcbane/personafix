@@ -12,6 +12,7 @@ use super::{
     pools::attribute,
     requirements::{Facts, check},
     sheet::natural,
+    spell_limits,
 };
 use crate::ledger::events::LedgerEvent;
 use crate::model::{
@@ -52,6 +53,9 @@ pub struct Magic {
     pub next_grade: Vec<i32>,
     /// Karma for another spell, ritual and preparation in play.
     pub new_spell: [i32; 3],
+    /// The only metamagics that can be learned at some grades.
+    #[serde(default)]
+    pub metamagics: Vec<(i32, String)>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
@@ -120,6 +124,7 @@ pub fn of(c: &ComputedCharacter) -> Magic {
         foci: foci(c),
         next_grade: next_grade(&c.base),
         new_spell: SPELL_KINDS.map(|kind| one_spell_karma(c, kind, SPELL_KARMA)),
+        metamagics: spell_limits::metamagics(&c.effects),
     }
 }
 
@@ -771,19 +776,25 @@ pub fn grades_karma(edition: Edition, steps: &[GradeStep]) -> i32 {
     numbered.map(|(s, g)| grade_karma(edition, g, *s)).sum()
 }
 
-const LESSON_KARMA: i32 = 15;
-const ENHANCEMENT_KARMA: i32 = 2;
+pub(super) const LESSON_KARMA: i32 = 15;
+pub(super) const ENHANCEMENT_KARMA: i32 = 2;
+pub(super) const ENHANCEMENT: &str = "powers/enhancements";
+
+/// Metamagics and the like of a kind that didn't come with something.
+pub(super) fn lessons<'a>(
+    base: &'a CharacterBase,
+    kind: &'a str,
+) -> impl Iterator<Item = &'a OwnedItem> {
+    all_of(base, kind).filter(|i| !i.id.starts_with(GRANTED))
+}
 
 /// Karma for metamagics beyond one a grade, and for enhancements. Those that came with something
 /// are free.
 pub fn learned_karma(base: &CharacterBase) -> i32 {
-    let bought = |kind: &str| {
-        let all = all_of(base, kind).filter(|i| !i.id.starts_with(GRANTED));
-        all.count() as i32
-    };
+    let bought = |kind: &str| lessons(base, kind).count() as i32;
     let lessons = bought("metamagic/metamagics") + bought("metamagic/arts");
     let grades = base.purchases.initiations.len() as i32;
-    LESSON_KARMA * (lessons - grades).max(0) + ENHANCEMENT_KARMA * bought("powers/enhancements")
+    LESSON_KARMA * (lessons - grades).max(0) + ENHANCEMENT_KARMA * bought(ENHANCEMENT)
 }
 
 // -- Checks --
@@ -824,8 +835,7 @@ pub(super) fn check_event(
     let taken = c.base.purchases.initiations.len();
     next_grade_allowed(*new_grade, taken, "Magic", c.computed_attributes.magic)?;
     let right = grade_karma(c.base.edition, *new_grade, *step);
-    // A lesson beyond the one a grade teaches, or an enhancement, is paid with it.
-    match [0, LESSON_KARMA, ENHANCEMENT_KARMA].contains(&(karma_cost - right)) {
+    match *karma_cost == right {
         true => Ok(Some(*karma_cost)),
         false => Err(format!("Grade {new_grade} costs {right} karma")),
     }
@@ -885,6 +895,7 @@ pub fn problems(c: &ComputedCharacter) -> Vec<(&'static str, String)> {
         let message = format!("{bound} spirits are bound; Charisma allows {charisma}");
         out.push(("spirits", message));
     }
+    out.extend(spell_limits::problems(c));
     let mut qualities = base.qualities.iter();
     let follows = qualities.find(|q| q.name.starts_with("Mentor Spirit"));
     match (follows, all_of(base, MENTOR).next()) {

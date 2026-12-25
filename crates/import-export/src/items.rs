@@ -16,7 +16,7 @@ use sqlx::SqlitePool;
 use crate::error::{ImportError, ImportResult};
 
 /// List element, item element and catalogue kind.
-const LISTS: [(&str, &str, &str); 26] = [
+pub(crate) const LISTS: [(&str, &str, &str); 26] = [
     ("cyberwares", "cyberware", "cyberware/cyberwares"),
     ("children", "cyberware", "cyberware/cyberwares"),
     ("children", "gear", "gear/gears"),
@@ -129,7 +129,7 @@ pub fn custom(root: &Value, notes: &mut Vec<String>) -> Vec<OwnedItem> {
 }
 
 /// Id of the ammunition in a weapon. SR4 has a field for it, SR5 a list of clips.
-fn loaded(node: &Value) -> String {
+pub(crate) fn loaded(node: &Value) -> String {
     let slot = text(node, "activeammoslot").parse().unwrap_or(1).max(1);
     let clips = each(node, "clips", "clip");
     let clip = clips.get(slot - 1).map(|c| text(c, "id"));

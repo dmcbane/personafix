@@ -209,8 +209,14 @@ function Row({
   onSpecialize: (name: string) => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
+  const [asked, setAsked] = useState(false);
   const [name, setName] = useState("");
   const price = r.specialization;
+  const warning = r.breaks && (
+    <p className="text-xs text-cyber-red">
+      This breaks the {r.breaks} group for good: from then on its skills are raised one by one.
+    </p>
+  );
   return (
     <div className="bg-cyber-surface border border-cyber-border rounded px-2 py-1">
       <div className="flex items-center gap-2">
@@ -219,7 +225,7 @@ function Row({
           {has.length > 0 && <span className="text-xs font-mono text-cyber-blue/70 ml-2">{has.join(", ")}</span>}
         </span>
         <span className="text-xs font-mono text-cyber-blue">{r.from}</span>
-        <RaiseButton raise={r} onRaise={onRaise} {...shared} />
+        <RaiseButton raise={r} onRaise={r.breaks ? () => setAsked(true) : onRaise} {...shared} />
         {r.expertise !== null && experts.map((s) => (
           <button
             key={s}
@@ -242,6 +248,23 @@ function Row({
           </button>
         )}
       </div>
+      {asked && r.breaks && (
+        <div className="flex items-center gap-2 mt-1">
+          <div className="flex-1">{warning}</div>
+          <button
+            disabled={shared.applying || r.karma > shared.left}
+            onClick={() => {
+              setAsked(false);
+              onRaise();
+            }}
+            className={button}
+          >
+            Raise {r.name} alone
+          </button>
+          <button onClick={() => setAsked(false)} className={button}>Keep the group</button>
+        </div>
+      )}
+      {open && price !== null && warning}
       {open && price !== null && (
         <div className="flex gap-2 mt-1">
           <Suggest

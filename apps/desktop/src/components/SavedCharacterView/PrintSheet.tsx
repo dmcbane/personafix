@@ -1,3 +1,5 @@
+import { powerLabel } from "../CritterPowers";
+import { movementLabel, movementText } from "../MovementLines";
 import { initiativeText, martialArts, powersNow, qualityLabel, situationalText, softwareKnowledge, sr6Knowledge, traditionLabel } from "../../store/helpers";
 import { armorText, partsText, essenceText } from "./items";
 import { formDetails, formLabel, formNumbers, initiativeLine, learnedLines } from "../resonance/text";
@@ -67,6 +69,20 @@ export default function PrintSheet({
           <div key={a.against} className="attr-box"><div className="attr-label">Armor vs {a.against}</div><div className="attr-value">{a.rating}</div></div>
         ))}
       </div>
+
+      {saved.critter.powers.length > 0 && (<>
+        <h2>Critter Powers</h2>
+        {saved.critter.powers.map((p, i) => (
+          <div key={p.item_id || i} className="item-row"><span>{powerLabel(p)}</span><span>{p.details}</span></div>
+        ))}
+      </>)}
+
+      {saved.movement.length > 0 && (<>
+        <h2>Movement per combat turn</h2>
+        {saved.movement.map((m) => (
+          <div key={m.form + m.way} className="item-row"><span>{movementLabel(m)}</span><span>{movementText(m)}</span></div>
+        ))}
+      </>)}
 
       {base.qualities.length > 0 && (<>
         <h2>Qualities</h2>

@@ -5,6 +5,7 @@
 use serde_json::{Value, json};
 
 use super::armor::{self, Worn};
+use super::critter::{self, POWER};
 use super::drugs;
 use super::effects::{
     Context, Effect, EffectKind, Limits, attribute_total, compile, effective_limits, total,
@@ -12,6 +13,7 @@ use super::effects::{
 use super::limbs::{self, LimbAttribute};
 use super::magic::{self, FETTER, SPIRIT};
 use super::pairs;
+use super::qualities;
 use super::resonance::{ECHO, SPRITE};
 use crate::model::{
     attributes::{Attributes, RacialLimits},
@@ -113,6 +115,9 @@ fn from_item<'a>(item: &'a OwnedItem, wares: &[&OwnedItem], out: &mut Vec<Source
 }
 
 /// Drugs do nothing until taken.
+/// More of one quality than the game data ever brings. Ratings can come from a character file.
+const MOST_COPIES: i64 = 50;
+
 fn from_drug<'a>(item: &'a OwnedItem, out: &mut Vec<Source<'a>>) {
     if !item.active {
         return;
@@ -128,9 +133,16 @@ fn from_drug<'a>(item: &'a OwnedItem, out: &mut Vec<Source<'a>>) {
     );
     // Qualities it gives for a while.
     for quality in item.data["brings"].as_array().into_iter().flatten() {
-        for _ in 0..quality["rating"].as_i64().unwrap_or(1).max(1) {
+        for _ in 0..quality["rating"]
+            .as_i64()
+            .unwrap_or(1)
+            .clamp(1, MOST_COPIES)
+        {
             push(out, &item.name, quality, 1, "", false);
         }
+    }
+    for (power, rating, choice) in critter::given_by(item) {
+        push(out, &item.name, power, rating, choice, false);
     }
     for source in &mut out[start..] {
         source.drug = Some(item.field("category"));
@@ -155,24 +167,23 @@ fn sources(base: &CharacterBase) -> Vec<Source<'_>> {
             drug: None,
         });
     }
+    let belongings = from_items(base);
+    let bonuses: Vec<_> = belongings
+        .iter()
+        .map(|s| (s.label.as_str(), s.bonus))
+        .collect();
     for q in &base.qualities {
-        if let Some(data) = &q.data {
+        if let (Some(data), None) = (&q.data, qualities::off(q, &bonuses)) {
             push(&mut out, &q.name, data, 0, &q.choice, false);
+            // What only the first of several levels does.
+            let first = base.qualities.iter().find(|other| other.name == q.name);
+            let once = &data["firstlevelbonus"];
+            if once.is_object() && first.is_some_and(|first| std::ptr::eq(first, q)) {
+                push_bonus(&mut out, &q.name, once, 1, &q.choice);
+            }
         }
     }
-    let wares = pairs::wares(&base.items);
-    for item in base.items.iter().filter(|i| !pairs::unplugged(i)) {
-        let first = out.len();
-        from_item(item, &wares, &mut out);
-        // Echoes go by the grade the character has now, not the one they were learned at.
-        for source in out[first..].iter_mut().filter(|_| item.kind == ECHO) {
-            source.rating = base.purchases.submersions.len().max(1) as f64;
-        }
-    }
-    for pair in pairs::pairs(&wares) {
-        let item = pair.item;
-        push_bonus(&mut out, &item.name, pair.bonus, item.rating, &item.choice);
-    }
+    out.extend(belongings);
     for form in &base.complex_forms {
         if let Some(data) = &form.data {
             let (rating, choice) = (form.rating.into(), form.choice.as_str());
@@ -187,6 +198,53 @@ fn sources(base: &CharacterBase) -> Vec<Source<'_>> {
             for source in &mut out[first..] {
                 source.power = Some(p);
             }
+        }
+    }
+    out
+}
+
+/// Bonuses of what the character carries and has built in.
+fn from_items(base: &CharacterBase) -> Vec<Source<'_>> {
+    let mut out = vec![];
+    let wares = pairs::wares(&base.items);
+    let raised = critter::raised(base);
+    for item in base.items.iter().filter(|i| !pairs::unplugged(i)) {
+        let first = out.len();
+        from_item(item, &wares, &mut out);
+        // What is built into it has its grade too, but was put in with it.
+        let grade = item.grade.as_ref().filter(|_| item.in_use());
+        if let Some((name, bonus)) = grade.map(|g| (&g.name, &g.bonus))
+            && bonus.is_object()
+        {
+            let label = format!("{} ({name})", item.name);
+            push_bonus(&mut out, &label, bonus, 1, "");
+        }
+        // Echoes go by the grade the character has now, not the one they were learned at.
+        for source in out[first..].iter_mut().filter(|_| item.kind == ECHO) {
+            source.rating = base.purchases.submersions.len().max(1) as f64;
+        }
+        for source in out[first..].iter_mut().filter(|_| item.kind == POWER) {
+            source.rating += f64::from(raised.get(&item.name).copied().unwrap_or(0));
+        }
+    }
+    for pair in pairs::pairs(&wares) {
+        let item = pair.item;
+        push_bonus(&mut out, &item.name, pair.bonus, item.rating, &item.choice);
+    }
+    out
+}
+
+/// "Celerity: switched off by Muscle Toner"
+fn switched_off(base: &CharacterBase) -> Vec<String> {
+    let belongings = from_items(base);
+    let bonuses: Vec<_> = belongings
+        .iter()
+        .map(|s| (s.label.as_str(), s.bonus))
+        .collect();
+    let mut out = vec![];
+    for q in &base.qualities {
+        if let Some(by) = qualities::off(q, &bonuses) {
+            out.push(format!("{}: switched off by {by}", q.name));
         }
     }
     out
@@ -391,6 +449,18 @@ fn totals(
     out
 }
 
+/// Agility as the rest of the body has it, whatever its limbs are.
+pub(super) fn agility_without_limbs(
+    base: &CharacterBase,
+    limits: Option<&RacialLimits>,
+    effects: &[Effect],
+) -> i32 {
+    let own = base.attributes.agility;
+    let range = metatype_limits(limits, "AGI", own, base.edition);
+    let points = f64::from(own) - range.min;
+    attribute_total(effects, "AGI", points, range, base.edition)
+}
+
 pub struct Sheet {
     pub attributes: Attributes,
     pub effects: Vec<Effect>,
@@ -493,6 +563,7 @@ pub fn compute(base: &CharacterBase, limits: Option<&RacialLimits>) -> Sheet {
     if !settled {
         unapplied.push("bonuses that depend on each other don't settle on a value".to_string());
     }
+    unapplied.extend(switched_off(base));
     unapplied.extend(armor::problems(base));
     unapplied.extend(drugs::problems(base));
     unapplied.dedup();
@@ -557,6 +628,20 @@ pub(crate) mod tests {
         let sheet = compute(&base(Edition::SR5), None);
         assert_eq!(sheet.attributes.agility, 3);
         assert!(sheet.effects.is_empty() && sheet.unapplied.is_empty());
+    }
+
+    #[test]
+    fn a_drug_cannot_bring_a_quality_without_end() {
+        let mut c = base(Edition::SR5);
+        let bonus = json!({"attribute": {"name": "BOD", "val": "1"}});
+        c.items.push(OwnedItem {
+            name: "Endless".to_string(),
+            kind: "drugs/drugs".to_string(),
+            active: true,
+            data: json!({"brings": [{"name": "Again", "rating": 60_000, "bonus": bonus}]}),
+            ..Default::default()
+        });
+        assert!(sources(&c).len() <= MOST_COPIES as usize + 2);
     }
 
     #[test]

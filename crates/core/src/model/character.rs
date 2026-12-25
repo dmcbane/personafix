@@ -1,8 +1,9 @@
 use std::collections::HashMap;
 
 use crate::engine::{
-    arms::Arms, drugs::DrugSheet, learning::Learning, magic::Magic, matrix::Matrix, pools::Pools,
-    resonance::Resonance, sr6::Sr6Sheet, vehicles::VehicleSheet,
+    arms::Arms, critter::CritterPowers, drugs::DrugSheet, learning::Learning, magic::Magic,
+    matrix::Matrix, movement::Movement, pools::Pools, resonance::Resonance, sr6::Sr6Sheet,
+    vehicles::VehicleSheet,
 };
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -18,6 +19,7 @@ use super::{
     augmentations::Augmentation,
     belongings::Belongings,
     build::{BuildSettings, Purchases},
+    condition::Condition,
     contacts::Contact,
     edition::Edition,
     gear::{Armor, GearItem, Vehicle, Weapon},
@@ -301,6 +303,14 @@ pub struct ComputedCharacter {
     /// Drugs it has or took. Filled in with `matrix`.
     #[serde(default)]
     pub drugs: Vec<DrugSheet>,
+    #[serde(default)]
+    pub critter: CritterPowers,
+    /// Damage and spent Edge.
+    #[serde(default)]
+    pub condition: Condition,
+    /// How fast it is on foot, in water and in the air. Filled in with `matrix`.
+    #[serde(default)]
+    pub movement: Vec<Movement>,
     /// What karma can raise. Filled in after `pools`.
     #[serde(default)]
     pub learning: Learning,

@@ -3,7 +3,7 @@ use sqlx::SqlitePool;
 use tauri::State;
 
 use personafix_core::ledger::events::LedgerEvent;
-use personafix_core::model::character::CharacterBase;
+use personafix_core::model::{character::CharacterBase, condition::Condition, edition::Edition};
 
 use super::character::{add_character_db, get_character_base_db, get_character_db};
 use super::ledger::get_ledger_db;
@@ -165,7 +165,8 @@ pub async fn import_chummer_character_db(
     Ok(new_id)
 }
 
-/// The karma and nuyen a character already in play has. One still being created has none.
+/// The karma and nuyen a character already in play has, and its damage. One still being created has
+/// no karma or nuyen.
 fn carried_over(file: &serde_json::Value) -> Result<Vec<LedgerEvent>, AppError> {
     let text = |field: &str| {
         file.get(field)
@@ -173,8 +174,22 @@ fn carried_over(file: &serde_json::Value) -> Result<Vec<LedgerEvent>, AppError> 
             .unwrap_or("")
             .trim()
     };
+    let boxes = |field: &str| match text(field) {
+        "" => Ok(0),
+        value => value.parse::<u32>().map_err(|_| AppError {
+            kind: "import".to_string(),
+            message: format!("the file's {field} is '{value}'"),
+        }),
+    };
+    let condition = Condition {
+        physical: boxes("physicalcmfilled")?,
+        stun: boxes("stuncmfilled")?,
+        ..Default::default()
+    };
+    let hurt = condition != Condition::default();
+    let hurt = hurt.then_some(LedgerEvent::ConditionChanged { now: condition });
     if text("created") != "True" {
-        return Ok(vec![]);
+        return Ok(hurt.into_iter().collect());
     }
     let amount = |field: &str| match text(field) {
         "" => Ok(0.0),
@@ -212,7 +227,7 @@ fn carried_over(file: &serde_json::Value) -> Result<Vec<LedgerEvent>, AppError> 
             description: reason(),
         }),
     };
-    Ok(karma.into_iter().chain(nuyen).collect())
+    Ok(karma.into_iter().chain(nuyen).chain(hurt).collect())
 }
 
 pub async fn export_chummer_character_db(
@@ -221,11 +236,16 @@ pub async fn export_chummer_character_db(
     character_id: &str,
     out_path: &str,
 ) -> Result<(), AppError> {
-    use personafix_import_export::export::sr5::export_sr5;
+    use personafix_import_export::export::sr5::export_hurt;
 
     let computed = get_character_db(campaign_pool, character_id).await?;
-    except_sr6(computed.base.edition, "Chummer files")?;
-    let xml = export_sr5(&computed.base, game_data_pool)
+    if computed.base.edition != Edition::SR5 {
+        return Err(AppError {
+            kind: "export".to_string(),
+            message: "Only SR5 characters can be saved as Chummer files".to_string(),
+        });
+    }
+    let xml = export_hurt(&computed.base, &computed.condition, game_data_pool)
         .await
         .map_err(|e| AppError {
             kind: "export".to_string(),
@@ -289,7 +309,6 @@ mod tests {
     use crate::commands::ledger::apply_event_db;
     use crate::commands::test_support::{dryad, setup_game_data_db, setup_test_db};
     use personafix_core::model::attributes::Metatype;
-    use personafix_core::model::edition::Edition;
 
     #[tokio::test]
     async fn an_sr6_campaign_takes_no_chummer_files() {
@@ -300,6 +319,25 @@ mod tests {
         let refused = import_chummer_character_db(&pool, &game, "c1", "x.chum5").await;
         let message = refused.unwrap_err().message;
         assert!(message.contains("not available for SR6 yet"), "{message}");
+    }
+
+    #[tokio::test]
+    async fn only_sr5_characters_become_chummer_files() {
+        let pool = setup_test_db().await;
+        create_campaign_db(&pool, "c1", "Campaign", "SR4")
+            .await
+            .unwrap();
+        let (sr4, human) = (Edition::SR4, Metatype::Human);
+        create_character_db(&pool, "ch1", "c1", &sr4, "Razor", &human, None)
+            .await
+            .unwrap();
+        let game = setup_game_data_db().await;
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("razor.chum5");
+        let refused =
+            export_chummer_character_db(&pool, &game, "ch1", path.to_str().unwrap()).await;
+        assert!(refused.unwrap_err().message.contains("Only SR5"));
+        assert!(!path.exists());
     }
 
     #[tokio::test]
@@ -436,6 +474,10 @@ mod tests {
         assert_eq!(events[0]["KarmaReceived"]["amount"], 3);
         assert_eq!(events[1]["NuyenSpent"]["amount"], 151);
         assert!(read("True", "lots", "0").is_err());
+        let hurt = json!({"created": "False", "karma": "9", "stuncmfilled": "2"});
+        let events = serde_json::to_value(carried_over(&hurt).unwrap()).unwrap();
+        assert_eq!(events[0]["ConditionChanged"]["now"]["stun"], 2);
+        assert_eq!(events.as_array().unwrap().len(), 1);
     }
 
     #[tokio::test]

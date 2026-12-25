@@ -7,7 +7,9 @@ use ts_rs::TS;
 
 use super::effects::{Effect, EffectKind, stack, total};
 use super::{knowledge, learning, magic, resonance};
-use crate::model::{character::ComputedCharacter, edition::Edition, skills::Specialization};
+use crate::model::{
+    character::ComputedCharacter, edition::Edition, items::OwnedItem, skills::Specialization,
+};
 
 /// A skill as the game data has it.
 #[derive(Debug, Clone, Default)]
@@ -411,7 +413,32 @@ fn skills(c: &ComputedCharacter, facts: &[SkillFacts]) -> Vec<SkillPool> {
             specializations: k.specializations.clone(),
         });
     }
-    all.into_iter().map(|s| skill(c, s)).collect()
+    let eased = eased(c, facts);
+    let one = |s: Subject| {
+        let eased = eased.contains(&s.group) || eased.contains(&s.name.as_str());
+        skill(c, s, eased)
+    };
+    all.into_iter().map(one).collect()
+}
+
+/// Skills, and groups of skills, that are tried untrained at no penalty thanks to a reflex
+/// recorder.
+fn eased<'a>(c: &'a ComputedCharacter, facts: &'a [SkillFacts]) -> Vec<&'a str> {
+    let helps = |e: &Effect| e.kind == EffectKind::RecorderEasesGroup;
+    if !c.effects.iter().any(helps) {
+        return vec![];
+    }
+    let recorder = |i: &&OwnedItem| i.in_use() && i.name.starts_with("Reflex Recorder");
+    let recorded = c.base.items.iter().filter(recorder);
+    let recorded = recorded
+        .map(|i| i.choice.as_str())
+        .filter(|s| !s.is_empty());
+    let group = |skill| {
+        let fact = facts.iter().find(|f| f.name == skill);
+        let group = fact.map(|f| f.group.as_str());
+        group.filter(|g| !g.is_empty()).unwrap_or(skill)
+    };
+    recorded.map(group).collect()
 }
 
 fn applies(e: &Effect, s: &Subject, edition: Edition) -> bool {
@@ -452,7 +479,7 @@ fn software(c: &ComputedCharacter, name: &str) -> i32 {
     best(EffectKind::Hardwire).max(best(EffectKind::Activesoft).min(limit))
 }
 
-fn skill(c: &ComputedCharacter, s: Subject) -> SkillPool {
+fn skill(c: &ComputedCharacter, s: Subject, eased: bool) -> SkillPool {
     let edition = c.base.edition;
     let sr4 = edition == Edition::SR4;
     let mine: Vec<&Effect> = c
@@ -513,7 +540,7 @@ fn skill(c: &ComputedCharacter, s: Subject) -> SkillPool {
         _ if disabled || hopeless || locked || (attribute <= 0 && !sr4) => None,
         0 if !defaults => None,
         0 if sr4 => Some(attribute - 1),
-        0 => Some(attribute + dice - 1),
+        0 => Some(attribute + dice - i32::from(!eased)),
         _ => Some(rating + attribute + dice),
     };
     let specializations = specializations(c, &s.name, s.specializations);
@@ -671,6 +698,13 @@ fn tests(c: &ComputedCharacter) -> Vec<Pool> {
         if magical.iter().any(|m| name.contains(m)) {
             test.value += against_spells.bonus;
             test.bonus += against_spells.bonus;
+        }
+        let heals = |e: &Effect| e.kind == EffectKind::EssenceHeals && e.name == *name;
+        if c.effects.iter().any(heals) {
+            // Only whole points count.
+            let essence = c.computed_attributes.essence.max(0) / 100;
+            test.value += essence;
+            test.bonus += essence;
         }
         test.immune = c
             .effects

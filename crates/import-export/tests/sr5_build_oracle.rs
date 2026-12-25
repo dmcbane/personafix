@@ -98,10 +98,7 @@ async fn priorities_give_what_chummer_saved() {
             .unwrap();
         assert_eq!(again.build, base.build, "{name}");
         let budget_again = SR5Rules.budget(&as_draft(&again));
-        for b in budget
-            .iter()
-            .filter(|b| b.key != "resources" && b.key != "karma")
-        {
+        for b in budget.iter().filter(|b| b.key != "karma") {
             let other = budget_again.iter().find(|o| o.key == b.key).unwrap();
             if other.spent != b.spent {
                 wrong.push(format!(

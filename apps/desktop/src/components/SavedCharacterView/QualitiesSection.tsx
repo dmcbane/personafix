@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import type { ComputedCharacter, LedgerEvent, Quality } from "../../store/types";
 import { qualityLabel } from "../../store/helpers";
+import CritterPowersBlock from "../CritterPowers";
 import QualityPicker from "../QualityPicker";
 import Unapplied from "../Unapplied";
 
@@ -25,8 +26,8 @@ export default function QualitiesSection({
   );
 
   // Twice what it costs at creation; drawbacks gained in play give nothing.
-  const inPlay = (q: { cost: number; quality_type: string; double_career?: boolean }) =>
-    q.quality_type === "Positive" ? Math.max(0, q.cost) * (q.double_career === false ? 1 : 2) : 0;
+  const inPlay = (q: { name: string; game_id?: string; cost: number; quality_type: string; double_career?: boolean }) =>
+    saved.effects.some((e) => e.kind === "FreeQuality" && [q.name, q.game_id].includes(e.name)) ? 0 : q.quality_type === "Positive" ? Math.max(0, q.cost) * (q.double_career === false ? 1 : 2) : 0;
 
   const startRemoving = (q: Quality) => {
     setPrice(q.quality_type === "Negative" && !q.free ? Math.abs(q.cost) * 2 : 0);
@@ -119,6 +120,17 @@ export default function QualitiesSection({
               </li>
             ))}
           </ul>
+          <div className="mt-4">
+            <CritterPowersBlock
+              character={character}
+              critter={saved.critter}
+              karma={karma}
+              busy={applying}
+              career
+              add={(item, cost) => void apply({ ItemAcquired: { item, parent_id: null, nuyen: 0, karma: cost } })}
+              remove={(p) => void apply({ ItemRemoved: { item_id: p.item_id, item_name: p.name, nuyen: 0, reason: "Left behind" } })}
+            />
+          </div>
           <Unapplied unapplied={saved.unapplied} />
         </div>
       )}

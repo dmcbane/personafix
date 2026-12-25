@@ -7,6 +7,7 @@
 use crate::engine::{magic, resonance};
 use crate::model::{
     character::{CharacterBase, ComputedCharacter},
+    condition::Condition,
     contacts::Contact,
     edition::Edition,
     gear::GearItem,
@@ -31,6 +32,7 @@ pub fn project(
     let mut karma_earned: i32 = 0;
     let mut karma_spent: i32 = 0;
     let mut nuyen: i64 = 0;
+    let mut condition = Condition::default();
     // As many as the powers needed when play started; powers learned since don't add to them.
     let mystic = base.magic_tradition == Some(MagicTradition::MysticAdept);
     let mystic = mystic && matches!(base.edition, Edition::SR4 | Edition::SR5);
@@ -379,6 +381,8 @@ pub fn project(
                 nuyen += received;
             }
 
+            LedgerEvent::ConditionChanged { now } => condition.clone_from(now),
+
             LedgerEvent::QualityRemoved {
                 quality_id,
                 quality_name,
@@ -404,6 +408,7 @@ pub fn project(
     computed.total_karma_earned = karma_earned;
     computed.total_karma_spent = karma_spent;
     computed.nuyen = nuyen;
+    computed.condition = condition;
     computed.initiation_grade = working.purchases.initiations.len() as u8;
     computed.submersion_grade = working.purchases.submersions.len() as u8;
     let magical = match computed.base.edition {
@@ -603,6 +608,24 @@ mod tests {
             total(&[raise, spent("body 3 → 4"), spent("body 3 → 4")]),
             40
         );
+    }
+
+    #[test]
+    fn the_last_condition_counts() {
+        let hurt = |physical, edge_spent| LedgerEvent::ConditionChanged {
+            now: Condition {
+                physical,
+                edge_spent,
+                ..Default::default()
+            },
+        };
+        let computed = project(&make_base(), &[hurt(3, 1), hurt(5, 0)], &SR4Rules);
+        assert_eq!(
+            (computed.condition.physical, computed.condition.edge_spent),
+            (5, 0)
+        );
+        // The monitor itself doesn't change.
+        assert_eq!(computed.physical_condition_monitor, 10);
     }
 
     #[test]

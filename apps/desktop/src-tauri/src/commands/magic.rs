@@ -1,4 +1,5 @@
 use personafix_core::model::{
+    character::CharacterDraft,
     edition::Edition,
     magic::{AdeptPower, ComplexForm, Spell},
 };
@@ -38,6 +39,16 @@ pub async fn new_spell(
     let learned = Spell::new(new_id(), found.data).map_err(DataError::Invalid)?;
     let pick = found.pick;
     Ok(Learned { learned, pick })
+}
+
+/// Names of the spells the character can learn. None: every one.
+#[tauri::command]
+pub async fn list_spells_allowed(
+    draft: CharacterDraft,
+    state: State<'_, AppState>,
+) -> Result<Option<Vec<String>>, AppError> {
+    let pool = get_game_pool(&state).await?;
+    Ok(magic::spells_allowed(&pool, &draft).await?)
 }
 
 #[tauri::command]
