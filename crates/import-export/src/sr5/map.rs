@@ -5,7 +5,7 @@ use sqlx::SqlitePool;
 use personafix_core::model::{
     attributes::{Attributes, Metatype, RacialLimits},
     augmentations::{Augmentation, AugmentationGrade, AugmentationType},
-    build::{BuildMethod, BuildSettings},
+    build::{BuildMethod, BuildSettings, OtherPurchase, Purchases},
     character::CharacterBase,
     contacts::Contact,
     edition::Edition,
@@ -13,10 +13,10 @@ use personafix_core::model::{
     magic::{AdeptPower, ComplexForm, MagicTradition, Spell, SpellCategory, SpellType},
     priority::{PriorityLevel, PrioritySelection},
     qualities::{Quality, QualityType},
-    skills::{KnowledgeSkill, Skill, Specialization},
+    skills::{KnowledgeSkill, Skill, SkillGroup, Specialization},
 };
 
-use super::parse::{Chum5Character, parse_bool, parse_float, parse_int};
+use super::parse::{Chum5Character, Chum5Gear, Chum5Spec, number, parse_bool, parse_int};
 use crate::error::{ImportError, ImportResult};
 
 pub async fn import_sr5(
@@ -43,18 +43,26 @@ pub async fn import_sr5(
     let attributes = map_attributes(chum);
     let magic_tradition = detect_tradition(chum);
 
-    let skills = map_skills(&chum.newskills.skills.items, &game_skills);
+    let skill_groups = map_skill_groups(chum, &game_skills)?;
+    let mut notes = vec![];
+    let skills = map_skills(chum, &game_skills, &skill_groups, &mut notes)?;
     let knowledge_skills = map_kno_skills(&chum.newskills.knoskills.items);
     let qualities = map_qualities(&chum.qualities.items, &game_qualities);
-    let augmentations = map_augmentations(&chum.cyberwares.items);
+    let augmentations = map_augmentations(&chum.cyberwares.items, &mut notes);
     let spells = map_spells(&chum.spells.items);
-    let adept_powers = map_powers(&chum.powers.items);
+    let adept_powers = map_powers(&chum.powers.items)?;
     let complex_forms = map_complex_forms(&chum.complexforms.items);
     let contacts = map_contacts(&chum.contacts.items);
-    let weapons = map_weapons(&chum.weapons.items);
-    let armor = map_armor(&chum.armors.items);
-    let gear = map_gear(&chum.gears.items);
-    let vehicles = map_vehicles(&chum.vehicles.items);
+    let weapons = map_weapons(&chum.weapons.items, &mut notes);
+    let armor = map_armor(&chum.armors.items, &mut notes);
+    let gear = map_gear(&chum.gears.items, &mut notes);
+    let vehicles = map_vehicles(&chum.vehicles.items, &mut notes);
+    let purchases = map_purchases(chum, magic_tradition)?;
+    let notes = if notes.is_empty() {
+        String::new()
+    } else {
+        format!("Not imported from Chummer:\n- {}", notes.join("\n- "))
+    };
     let priority_selection = map_priority(chum);
 
     Ok(CharacterBase {
@@ -69,10 +77,10 @@ pub async fn import_sr5(
         metatype,
         racial_limits,
         build,
-        purchases: Default::default(),
+        purchases,
         attributes,
         skills,
-        skill_groups: vec![],
+        skill_groups,
         knowledge_skills,
         qualities,
         augmentations,
@@ -87,7 +95,7 @@ pub async fn import_sr5(
         priority_selection,
         magic_tradition,
         tradition_name: None,
-        notes: String::new(),
+        notes,
     })
 }
 
@@ -287,39 +295,123 @@ fn map_priority(chum: &Chum5Character) -> Option<PrioritySelection> {
 
 // -- Skills --
 
-fn map_skills(
-    items: &[super::parse::Chum5Skill],
+fn rating(total: i32) -> u8 {
+    total.clamp(0, 12) as u8
+}
+
+fn map_skill_groups(
+    chum: &Chum5Character,
     game_skills: &HashMap<String, GameSkillMeta>,
-) -> Vec<Skill> {
-    items
-        .iter()
-        .filter(|s| s.total_rating() > 0 || !s.name.is_empty())
-        .map(|s| {
-            let meta = game_skills
-                .get(s.name.as_str())
-                .or_else(|| game_skills.get(s.suid.as_str()));
-            let linked_attribute = meta
-                .map(|m| m.linked_attribute.clone())
-                .unwrap_or_else(|| "AGI".to_string());
-            let group = meta.and_then(|m| m.group.clone());
-            let id = if !s.suid.is_empty() {
-                s.suid.clone()
-            } else {
-                slugify(&s.name)
-            };
-            Skill {
-                id,
-                name: s.name.clone(),
-                linked_attribute,
-                group,
-                rating: s.total_rating(),
-                specializations: s
-                    .spec_names()
-                    .into_iter()
-                    .map(|n| Specialization { name: n, bonus: 2 })
-                    .collect(),
-                ..Default::default()
+) -> ImportResult<Vec<SkillGroup>> {
+    let mut groups = vec![];
+    for g in &chum.newskills.groups.items {
+        let free = chum.improved("SkillGroupBase", Some(&g.name))?
+            + chum.improved("SkillGroupLevel", Some(&g.name))?;
+        let karma = parse_int(&g.karma);
+        let total = parse_int(&g.base) + karma + free;
+        if total <= 0 {
+            continue;
+        }
+        let members = game_skills.values();
+        let members = members.filter(|m| m.group.as_deref() == Some(&g.name));
+        let mut skills: Vec<String> = members.map(|m| m.name.clone()).collect();
+        skills.sort();
+        skills.dedup();
+        if skills.is_empty() {
+            return Err(ImportError::Invalid(format!(
+                "the game data has no skills in the group '{}'",
+                g.name
+            )));
+        }
+        groups.push(SkillGroup {
+            name: g.name.clone(),
+            skills,
+            rating: rating(total),
+            karma: rating(karma),
+            free: rating(free),
+        });
+    }
+    Ok(groups)
+}
+
+/// Skills raised or specialized on their own. Chummer lists every skill, and leaves out the names.
+fn map_skills(
+    chum: &Chum5Character,
+    game_skills: &HashMap<String, GameSkillMeta>,
+    groups: &[SkillGroup],
+    notes: &mut Vec<String>,
+) -> ImportResult<Vec<Skill>> {
+    let mut skills = vec![];
+    for s in &chum.newskills.skills.items {
+        let meta = game_skills
+            .get(s.suid.as_str())
+            .or_else(|| game_skills.get(s.name.as_str()));
+        let mut specializations = map_specs(s.specs.items.as_slice(), &s.spec, &s.buywithkarma);
+        let (mut points, karma) = (parse_int(&s.base), parse_int(&s.karma));
+        let Some(name) = meta
+            .map(|m| &m.name)
+            .or(Some(&s.name).filter(|n| !n.is_empty()))
+        else {
+            if points + karma > 0 || !specializations.is_empty() {
+                notes.push(format!("a skill that isn't in the game data ({})", s.suid));
             }
+            continue;
+        };
+        let free = chum.improved("SkillBase", Some(name))?;
+        let free_karma = chum.improved("SkillLevel", Some(name))?;
+        let group = groups.iter().find(|g| g.skills.contains(name));
+        if group.is_some_and(|g| g.rating > g.karma) {
+            // The group's points take the place of the skill's own.
+            points = 0;
+        }
+        if points + karma + free + free_karma == 0 && specializations.is_empty() {
+            continue;
+        }
+        let exotic = name.starts_with("Exotic ");
+        if exotic && !s.specific.is_empty() {
+            specializations = map_specs(&[], &s.specific, "");
+        }
+        let group_rating = group.map_or(0, |g| i32::from(g.rating));
+        skills.push(Skill {
+            id: if s.suid.is_empty() {
+                slugify(name)
+            } else {
+                s.suid.clone()
+            },
+            name: name.clone(),
+            linked_attribute: meta
+                .map_or("AGI", |m| m.linked_attribute.as_str())
+                .to_string(),
+            group: meta.and_then(|m| m.group.clone()),
+            rating: rating(group_rating + points + karma + free + free_karma),
+            specializations,
+            category: s.skillcategory.clone(),
+            exotic,
+            karma: rating(karma),
+            free: rating(free),
+            free_karma: rating(free_karma),
+        });
+    }
+    Ok(skills)
+}
+
+fn map_specs(specs: &[Chum5Spec], legacy: &str, with_karma: &str) -> Vec<Specialization> {
+    let mut found: Vec<_> = specs
+        .iter()
+        .filter(|s| !s.name.is_empty())
+        .map(|s| (s.name.clone(), parse_bool(&s.free)))
+        .collect();
+    if found.is_empty() && !legacy.is_empty() {
+        found.push((legacy.to_string(), false));
+    }
+    let karma = parse_bool(with_karma);
+    found
+        .into_iter()
+        .map(|(name, free)| Specialization {
+            name,
+            bonus: 2,
+            karma,
+            free,
         })
         .collect()
 }
@@ -328,17 +420,146 @@ fn map_kno_skills(items: &[super::parse::Chum5KnoSkill]) -> Vec<KnowledgeSkill> 
     items
         .iter()
         .filter(|k| !k.name.is_empty())
-        .map(|k| KnowledgeSkill {
-            name: k.name.clone(),
-            category: if k.category.is_empty() {
-                "Knowledge".to_string()
-            } else {
-                k.category.clone()
-            },
-            rating: k.total_rating(),
-            ..Default::default()
+        .map(|k| {
+            let karma = parse_int(&k.karma);
+            let total = parse_int(&k.base) + karma;
+            KnowledgeSkill {
+                name: k.name.clone(),
+                category: if k.category.is_empty() {
+                    "Knowledge".to_string()
+                } else {
+                    k.category.clone()
+                },
+                rating: rating(total),
+                specializations: map_specs(&k.specs.items, "", &k.buywithkarma),
+                // Native languages are the ones without a rating.
+                native: k.category == "Language" && total == 0,
+                karma: rating(karma),
+            }
         })
         .collect()
+}
+
+// -- Purchases --
+
+pub(crate) const ATTRIBUTES: [(&str, &str); 11] = [
+    ("BOD", "body"),
+    ("AGI", "agility"),
+    ("REA", "reaction"),
+    ("STR", "strength"),
+    ("WIL", "willpower"),
+    ("LOG", "logic"),
+    ("INT", "intuition"),
+    ("CHA", "charisma"),
+    ("EDG", "edge"),
+    ("MAG", "magic"),
+    ("RES", "resonance"),
+];
+
+fn map_purchases(
+    chum: &Chum5Character,
+    tradition: Option<MagicTradition>,
+) -> ImportResult<Purchases> {
+    let saved = |text: &str| -> ImportResult<Option<i32>> {
+        match text.trim() {
+            "" => Ok(None),
+            text => Ok(Some(number(text, 0)? as i32)),
+        }
+    };
+    let mut out = Purchases {
+        nuyen_points: saved(&chum.nuyenbp)?,
+        power_points: saved(&chum.magsplitadept)?.map(rating),
+        ..Default::default()
+    };
+    // Extra spells and forms came with initiation, or from something else that made them free.
+    let free = |grade: &str, bonus: &str| parse_int(grade) != 0 || parse_bool(bonus);
+    let spells = chum.spells.items.iter();
+    let spells = spells.filter(|s| free(&s.grade, &s.freebonus)).count() as i32;
+    let forms = chum.complexforms.items.iter();
+    let forms = forms.filter(|f| free(&f.grade, "")).count() as i32;
+    out.free_spells = saved(&chum.spelllimit)?.map(|n| n + spells);
+    out.free_forms = saved(&chum.cfplimit)?.map(|n| n + forms);
+
+    for (code, name) in ATTRIBUTES {
+        let Some(a) = chum.attributes.items.iter().find(|a| a.name == code) else {
+            continue;
+        };
+        let karma = parse_int(&a.karma);
+        if karma > 0 {
+            out.attribute_karma.insert(name.to_string(), rating(karma));
+        }
+        let free = chum.improved("Attributelevel", Some(code))?;
+        if free > 0 {
+            out.attribute_free.insert(name.to_string(), rating(free));
+        }
+        let own = match tradition {
+            Some(MagicTradition::Technomancer) => "RES",
+            _ => "MAG",
+        };
+        if tradition.is_some() && code == own && !a.metatypemin.is_empty() {
+            out.special_start = Some(rating(parse_int(&a.metatypemin)));
+        }
+    }
+
+    let mut other = |kind: &str, name: &str, karma: i32| {
+        if karma != 0 {
+            out.other.push(OtherPurchase {
+                kind: kind.to_string(),
+                name: name.to_string(),
+                karma,
+            });
+        }
+    };
+    for (kind, name) in [
+        ("FreePositiveQualities", "Free positive qualities"),
+        (
+            "FreeNegativeQualities",
+            "Negative qualities that give no karma",
+        ),
+    ] {
+        other("Allowance", name, -chum.improved(kind, None)?);
+    }
+    for art in &chum.martialarts.items {
+        if !parse_bool(&art.isquality) {
+            let techniques = art.martialarttechniques.items.len() as i32;
+            let cost = number(&art.cost, 0)? as i32;
+            other("Martial art", &art.name, cost + 5 * (techniques - 1).max(0));
+        }
+    }
+    for spirit in &chum.spirits.items {
+        let fettered = i32::from(parse_bool(&spirit.fettered));
+        let karma = parse_int(&spirit.services) + 3 * fettered * parse_int(&spirit.force);
+        other("Spirit", &spirit.name, karma);
+    }
+    let mut gear: Vec<&Chum5Gear> = chum.gears.items.iter().collect();
+    while let Some(item) = gear.pop() {
+        gear.extend(&item.children.items);
+        if parse_bool(&item.bonded) {
+            let force = parse_int(&item.rating);
+            other("Focus", &item.name, force * focus_multiplier(&item.name));
+        }
+    }
+    Ok(out)
+}
+
+/// Karma per point of Force to bond a focus.
+fn focus_multiplier(name: &str) -> i32 {
+    const THREE: [&str; 7] = [
+        "Weapon Focus",
+        "Alchemical",
+        "Centering",
+        "Disenchanting",
+        "Flexible Signature",
+        "Masking",
+        "Spell Shaping",
+    ];
+    if name.starts_with("Power Focus") {
+        6
+    } else if THREE.iter().any(|t| name.starts_with(t)) {
+        3
+    } else {
+        2
+    }
 }
 
 // -- Qualities --
@@ -356,10 +577,12 @@ fn map_qualities(
             } else {
                 QualityType::Negative
             };
-            let cost = game_qualities
-                .get(q.name.as_str())
-                .copied()
-                .unwrap_or_else(|| parse_int(&q.bp));
+            // What was paid, which can differ from the catalogue (levels, house rules).
+            let cost = match q.bp.trim() {
+                "" => game_qualities.get(q.name.as_str()).copied().unwrap_or(0),
+                bp => parse_int(bp),
+            };
+            let source = q.qualitysource.as_str();
             Quality {
                 id: slugify(&q.name),
                 name: q.name.clone(),
@@ -369,7 +592,10 @@ fn map_qualities(
                 page: q.page.clone(),
                 improvements: vec![],
                 incompatible_with: vec![],
-                ..Default::default()
+                free: source.starts_with("Metatype") || source == "Heritage",
+                outside_limit: q.contributetolimit == "False",
+                metagenic: parse_bool(&q.metagenetic),
+                spell_points: parse_bool(&q.canbuywithspellpoints),
             }
         })
         .collect()
@@ -377,39 +603,59 @@ fn map_qualities(
 
 // -- Augmentations --
 
-fn map_augmentations(items: &[super::parse::Chum5Cyberware]) -> Vec<Augmentation> {
-    items
-        .iter()
-        .filter(|a| !a.name.is_empty())
-        .map(|a| {
-            let aug_type = if a.category.to_lowercase().contains("bio") {
+/// A price or other number from the file. One that can't be worked out is noted, not taken as 0
+/// in silence.
+fn amount(text: &str, rating: i32, of: &str, notes: &mut Vec<String>) -> f64 {
+    number(text, rating).unwrap_or_else(|e| {
+        notes.push(format!("{of}: {e}"));
+        0.0
+    })
+}
+
+fn map_augmentations(
+    items: &[super::parse::Chum5Cyberware],
+    notes: &mut Vec<String>,
+) -> Vec<Augmentation> {
+    let mut out = vec![];
+    for a in items.iter().filter(|a| !a.name.is_empty()) {
+        let bioware = a.improvementsource == "Bioware" || a.category.to_lowercase().contains("bio");
+        let (grade, markup) = match a.grade.as_str() {
+            "Alpha" | "Alphaware" => (AugmentationGrade::Alpha, 1.2),
+            "Beta" | "Betaware" => (AugmentationGrade::Beta, 1.5),
+            "Delta" | "Deltaware" => (AugmentationGrade::Delta, 2.5),
+            "Used" | "Usedware" => (AugmentationGrade::Used, 0.75),
+            "" | "None" | "Standard" => (AugmentationGrade::Standard, 1.0),
+            other => {
+                notes.push(format!("{}: the grade {other}", a.name));
+                (AugmentationGrade::Standard, 1.0)
+            }
+        };
+        let rating = parse_int(&a.rating);
+        let essence = amount(&a.ess, rating, &a.name, notes);
+        let cost = amount(&a.cost, rating, &a.name, notes);
+        out.push(Augmentation {
+            id: slugify(&a.name),
+            name: if rating > 0 {
+                format!("{} {rating}", a.name)
+            } else {
+                a.name.clone()
+            },
+            augmentation_type: if bioware {
                 AugmentationType::Bioware
             } else {
                 AugmentationType::Cyberware
-            };
-            let grade = match a.grade.as_str() {
-                "Alpha" | "Alphaware" => AugmentationGrade::Alpha,
-                "Beta" | "Betaware" => AugmentationGrade::Beta,
-                "Delta" | "Deltaware" => AugmentationGrade::Delta,
-                "Used" | "Usedware" => AugmentationGrade::Used,
-                _ => AugmentationGrade::Standard,
-            };
-            let essence_cost = (parse_float(&a.ess) * 100.0).round() as i32;
-            let cost = parse_int(&a.cost) as i64;
-            Augmentation {
-                id: slugify(&a.name),
-                name: a.name.clone(),
-                augmentation_type: aug_type,
-                grade,
-                essence_cost,
-                availability: a.availability.clone(),
-                cost,
-                source: a.source.clone(),
-                page: a.page.clone(),
-                improvements: vec![],
-            }
-        })
-        .collect()
+            },
+            grade,
+            ungraded: a.grade == "None",
+            essence_cost: (essence * 100.0).round() as i32,
+            availability: a.availability.clone(),
+            cost: (cost * markup).round() as i64,
+            source: a.source.clone(),
+            page: a.page.clone(),
+            improvements: vec![],
+        });
+    }
+    out
 }
 
 // -- Spells --
@@ -449,21 +695,22 @@ fn map_spells(items: &[super::parse::Chum5Spell]) -> Vec<Spell> {
 
 // -- Adept Powers --
 
-fn map_powers(items: &[super::parse::Chum5Power]) -> Vec<AdeptPower> {
+fn map_powers(items: &[super::parse::Chum5Power]) -> ImportResult<Vec<AdeptPower>> {
+    let hundredths = |text: &str| number(text, 0).map(|n| (n * 100.0).round() as i32);
     items
         .iter()
         .filter(|p| !p.name.is_empty())
         .map(|p| {
-            let cost = (parse_float(&p.pointsperlevel) * 100.0).round() as i32;
-            AdeptPower {
+            Ok(AdeptPower {
                 id: slugify(&p.name),
                 name: p.name.clone(),
-                cost,
-                levels: false,
+                cost: hundredths(&p.pointsperlevel)?,
+                levels: parse_bool(&p.levels),
                 source: p.source.clone(),
                 page: p.page.clone(),
-                rating: parse_int(&p.rating).clamp(0, 12) as u8,
-            }
+                rating: rating(parse_int(&p.rating)),
+                extra_cost: hundredths(&p.extrapointcost)?,
+            })
         })
         .collect()
 }
@@ -496,10 +743,14 @@ fn map_contacts(items: &[super::parse::Chum5Contact]) -> Vec<Contact> {
         .map(|c| Contact {
             id: uuid::Uuid::new_v4().to_string(),
             name: c.name.clone(),
-            connection: parse_int(&c.connection).clamp(1, 6) as u8,
+            connection: parse_int(&c.connection).clamp(1, 12) as u8,
             loyalty: parse_int(&c.loyalty).clamp(1, 6) as u8,
             archetype: c.role.clone(),
             notes: String::new(),
+            free: parse_bool(&c.free),
+            family: parse_bool(&c.family),
+            blackmail: parse_bool(&c.blackmail),
+            group: parse_bool(&c.group),
             ..Default::default()
         })
         .collect()
@@ -507,7 +758,7 @@ fn map_contacts(items: &[super::parse::Chum5Contact]) -> Vec<Contact> {
 
 // -- Equipment --
 
-fn map_weapons(items: &[super::parse::Chum5Weapon]) -> Vec<Weapon> {
+fn map_weapons(items: &[super::parse::Chum5Weapon], notes: &mut Vec<String>) -> Vec<Weapon> {
     items
         .iter()
         .filter(|w| !w.name.is_empty())
@@ -521,30 +772,30 @@ fn map_weapons(items: &[super::parse::Chum5Weapon]) -> Vec<Weapon> {
             recoil_comp: 0,
             ammo: w.ammo.clone(),
             availability: w.availability.clone(),
-            cost: parse_int(&w.cost) as i64,
+            cost: amount(&w.cost, 0, &w.name, notes) as i64,
             source: w.source.clone(),
             page: w.page.clone(),
         })
         .collect()
 }
 
-fn map_armor(items: &[super::parse::Chum5Armor]) -> Vec<Armor> {
+fn map_armor(items: &[super::parse::Chum5Armor], notes: &mut Vec<String>) -> Vec<Armor> {
     items
         .iter()
         .filter(|a| !a.name.is_empty())
         .map(|a| Armor {
             id: slugify(&a.name),
             name: a.name.clone(),
-            armor_value: parse_int(&a.armor_value),
+            armor_value: amount(&a.armor_value, 0, &a.name, notes) as i32,
             availability: a.availability.clone(),
-            cost: parse_int(&a.cost) as i64,
+            cost: amount(&a.cost, 0, &a.name, notes) as i64,
             source: a.source.clone(),
             page: a.page.clone(),
         })
         .collect()
 }
 
-fn map_gear(items: &[super::parse::Chum5Gear]) -> Vec<GearItem> {
+fn map_gear(items: &[super::parse::Chum5Gear], notes: &mut Vec<String>) -> Vec<GearItem> {
     items
         .iter()
         .filter(|g| !g.name.is_empty())
@@ -559,8 +810,9 @@ fn map_gear(items: &[super::parse::Chum5Gear]) -> Vec<GearItem> {
                 name: g.name.clone(),
                 category: g.category.clone(),
                 rating,
-                availability: String::new(),
-                cost: 0,
+                availability: g.availability.clone(),
+                cost: (amount(&g.cost, parse_int(&g.rating), &g.name, notes)
+                    * amount(&g.qty, 0, &g.name, notes).max(1.0)) as i64,
                 source: g.source.clone(),
                 page: g.page.clone(),
             }
@@ -568,7 +820,7 @@ fn map_gear(items: &[super::parse::Chum5Gear]) -> Vec<GearItem> {
         .collect()
 }
 
-fn map_vehicles(items: &[super::parse::Chum5Vehicle]) -> Vec<Vehicle> {
+fn map_vehicles(items: &[super::parse::Chum5Vehicle], notes: &mut Vec<String>) -> Vec<Vehicle> {
     items
         .iter()
         .filter(|v| !v.name.is_empty())
@@ -580,11 +832,11 @@ fn map_vehicles(items: &[super::parse::Chum5Vehicle]) -> Vec<Vehicle> {
             speed: parse_int(&v.speed),
             acceleration: parse_int(&v.acceleration),
             body: parse_int(&v.body),
-            armor: 0,
+            armor: parse_int(&v.armor),
             pilot: parse_int(&v.pilot),
             sensor: parse_int(&v.sensor),
-            availability: String::new(),
-            cost: 0,
+            availability: v.availability.clone(),
+            cost: amount(&v.cost, 0, &v.name, notes) as i64,
             source: v.source.clone(),
             page: v.page.clone(),
         })
@@ -594,10 +846,12 @@ fn map_vehicles(items: &[super::parse::Chum5Vehicle]) -> Vec<Vehicle> {
 // -- Game data helpers --
 
 struct GameSkillMeta {
+    name: String,
     linked_attribute: String,
     group: Option<String>,
 }
 
+/// Skills by name and by id, with and without hyphens (some files strip them).
 async fn load_skills(
     pool: &SqlitePool,
     edition: &str,
@@ -608,35 +862,18 @@ async fn load_skills(
     .bind(edition)
     .fetch_all(pool)
     .await?;
-
-    let mut by_name = HashMap::new();
-    let mut by_id = HashMap::new();
+    let mut skills = HashMap::new();
     for (id, name, linked_attribute, group) in rows {
-        let meta = GameSkillMeta {
-            linked_attribute: linked_attribute.clone(),
-            group: group.clone(),
-        };
-        by_name.insert(
-            name.clone(),
-            GameSkillMeta {
+        let group = group.filter(|g| !g.is_empty());
+        for key in [name.clone(), id.clone(), id.replace('-', "")] {
+            skills.entry(key).or_insert(GameSkillMeta {
+                name: name.clone(),
                 linked_attribute: linked_attribute.clone(),
                 group: group.clone(),
-            },
-        );
-        by_id.insert(id.clone(), meta);
-        // Also insert by suid without hyphens (some Chummer files strip hyphens)
-        let clean_id = id.replace('-', "");
-        by_id.entry(clean_id).or_insert(GameSkillMeta {
-            linked_attribute,
-            group,
-        });
+            });
+        }
     }
-    // Merge by_id into by_name (both keyed differently but same data)
-    let mut merged: HashMap<String, GameSkillMeta> = by_name;
-    for (k, v) in by_id {
-        merged.entry(k).or_insert(v);
-    }
-    Ok(merged)
+    Ok(skills)
 }
 
 async fn load_qualities(pool: &SqlitePool, edition: &str) -> ImportResult<HashMap<String, i32>> {

@@ -1296,6 +1296,7 @@ mod tests {
             source: "SR4".to_string(),
             page: "1".to_string(),
             improvements: vec![],
+            ungraded: false,
         }
     }
 

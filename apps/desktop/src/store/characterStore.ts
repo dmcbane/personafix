@@ -43,6 +43,16 @@ interface CharacterState {
   racialLimits: RacialLimits | null;
   validationErrors: ValidationError[];
   budget: Budget[];
+  /** Rating of the skills that come free with an SR5 magic priority. */
+  freeSkillRating: number;
+  /** Raise or lower a trait by levels bought with karma, on top of points. */
+  changeAttributeKarma: (attr: string, change: number) => void;
+  changeSkillKarma: (skillId: string, change: number) => void;
+  changeGroupKarma: (name: string, change: number) => void;
+  changeKnowledgeKarma: (name: string, change: number) => void;
+  setSpecializationKarma: (skillId: string, name: string, karma: boolean) => void;
+  /** Take a skill as one that comes free with the priority; 0 to stop. */
+  setFreeSkill: (skillId: string, rating: number) => void;
   /** Essence left in the draft, in hundredths, worked out by the rules engine. */
   essence: number;
   // Saved character (after finalization or load)
@@ -117,22 +127,35 @@ function defaultTradition(
   return fits("Magician") ? "Magician" : "Adept";
 }
 
-const SR4_TALENTS: Record<string, MagicTradition> = {
+const TALENTS: Record<string, MagicTradition> = {
   Magician: "Magician",
   Adept: "Adept",
   "Mystic Adept": "MysticAdept",
   Technomancer: "Technomancer",
 };
 
-/** What a quality changes by awakening an SR4 character; undefined if it doesn't. */
-function sr4Talent(draft: CharacterDraft, quality: string | undefined) {
-  const tradition = draft.edition === "SR4" && quality ? SR4_TALENTS[quality] : undefined;
+/** SR5 without priorities: everything is bought with karma. */
+export function isPointBuy(draft: CharacterDraft): boolean {
+  return draft.edition === "SR5" && draft.build?.method === "Karma";
+}
+
+/** What a quality changes by awakening the character; undefined if it doesn't. With SR5
+ *  priorities the priority decides instead. */
+function talent(draft: CharacterDraft, quality: string | undefined) {
+  const byQuality = draft.edition === "SR4" || isPointBuy(draft);
+  const tradition = byQuality && quality ? TALENTS[quality] : undefined;
   if (!tradition) return undefined;
   const tech = tradition === "Technomancer";
   return {
     magic_tradition: tradition,
     attributes: { ...draft.attributes, magic: tech ? null : 1, resonance: tech ? 1 : null },
   };
+}
+
+/** The trait with levels bought with karma added or taken away. */
+function withKarma<T extends { rating: number; karma?: number }>(trait: T, change: number) {
+  const karma = Math.max(0, (trait.karma ?? 0) + change);
+  return { ...trait, karma, rating: trait.rating + karma - (trait.karma ?? 0) };
 }
 
 /** Without the talent there is nothing to cast with. */
@@ -150,6 +173,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
   validationErrors: [],
   budget: [],
   essence: 600,
+  freeSkillRating: 0,
   savedCharacter: null,
   characters: [],
 
@@ -157,7 +181,8 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
     console.log("[personafix] startNewCharacter:", { edition, limits, name });
 
     const levels = build.priority_array;
-    const tradition = edition === "SR5" ? defaultTradition(levels[2], "Magician") : null;
+    const priorities = edition === "SR5" && build.method !== "Karma";
+    const tradition = priorities ? defaultTradition(levels[2], "Magician") : null;
     const draft: CharacterDraft = {
       name,
       edition,
@@ -193,7 +218,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
       gear: [],
       vehicles: [],
       priority_selection:
-        edition === "SR5"
+        priorities
           ? {
               metatype: levels[0],
               attributes: levels[1],
@@ -220,11 +245,17 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
   },
 
   setAttribute: (attr, value) => {
-    const { draft } = get();
+    const { draft, racialLimits } = get();
     if (!draft) return;
+    const karma = draft.purchases.attribute_karma ?? {};
+    const most = value - (racialLimits?.[attr][0] ?? 0);
     set({
       draft: {
         ...draft,
+        purchases: {
+          ...draft.purchases,
+          attribute_karma: { ...karma, [attr]: Math.min(karma[attr] ?? 0, Math.max(0, most)) },
+        },
         attributes: { ...draft.attributes, [attr]: value },
       },
     });
@@ -299,15 +330,86 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
   setSkillGroup: (name, members, rating) => {
     const { draft } = get();
     if (!draft) return;
+    const old = draft.skill_groups.find((g) => g.name === name);
     const others = draft.skill_groups.filter((g) => g.name !== name);
+    const karma = Math.min(old?.karma ?? 0, rating);
+    // A group covers its skills, so they aren't also bought one by one. In SR5 a skill can be
+    // raised above its group, and keeps those levels when the group changes.
+    const raised = draft.edition === "SR5" && old;
+    const skills = draft.skills.flatMap((s) => {
+      if (!members.includes(s.name) || (rating === 0 && !raised)) return [s];
+      const own = raised ? s.rating - old.rating : 0;
+      return own > 0 ? [{ ...s, rating: rating + own }] : [];
+    });
     set({
       draft: {
         ...draft,
-        skill_groups: rating > 0 ? [...others, { name, skills: members, rating }] : others,
-        // A group covers its skills, so they aren't also bought one by one.
-        skills: rating > 0 ? draft.skills.filter((s) => !members.includes(s.name)) : draft.skills,
+        skill_groups: rating > 0 ? [...others, { name, skills: members, rating, karma }] : others,
+        skills,
       },
     });
+  },
+
+  changeAttributeKarma: (attr, change) => {
+    const { draft } = get();
+    if (!draft) return;
+    const all = draft.purchases.attribute_karma ?? {};
+    const karma = (all[attr] ?? 0) + change;
+    const value = draft.attributes[attr as AttributeName] ?? 0;
+    if (karma < 0) return;
+    set({
+      draft: {
+        ...draft,
+        attributes: { ...draft.attributes, [attr]: value + change },
+        purchases: { ...draft.purchases, attribute_karma: { ...all, [attr]: karma } },
+      },
+    });
+  },
+
+  changeSkillKarma: (skillId, change) => {
+    const { draft } = get();
+    if (!draft) return;
+    set({ draft: { ...draft, skills: draft.skills.map((s) => (s.id === skillId ? withKarma(s, change) : s)) } });
+  },
+
+  changeGroupKarma: (name, change) => {
+    const { draft, setSkillGroup } = get();
+    const group = draft?.skill_groups.find((g) => g.name === name);
+    if (!group) return;
+    const { rating, karma } = withKarma(group, change);
+    setSkillGroup(name, group.skills, rating);
+    const changed = get().draft;
+    if (!changed) return;
+    set({
+      draft: {
+        ...changed,
+        skill_groups: changed.skill_groups.map((g) => (g.name === name ? { ...g, karma } : g)),
+      },
+    });
+  },
+
+  changeKnowledgeKarma: (name, change) => {
+    const { draft } = get();
+    if (!draft) return;
+    const skills = draft.knowledge_skills.map((s) => (s.name === name ? withKarma(s, change) : s));
+    set({ draft: { ...draft, knowledge_skills: skills } });
+  },
+
+  setSpecializationKarma: (skillId, name, karma) => {
+    const { draft } = get();
+    if (!draft) return;
+    const change = (s: Skill): Skill => ({
+      ...s,
+      specializations: s.specializations.map((sp) => (sp.name === name ? { ...sp, karma } : sp)),
+    });
+    set({ draft: { ...draft, skills: draft.skills.map((s) => (s.id === skillId ? change(s) : s)) } });
+  },
+
+  setFreeSkill: (skillId, rating) => {
+    const { draft } = get();
+    if (!draft) return;
+    const change = (s: Skill): Skill => ({ ...s, free: rating, rating: Math.max(s.rating, rating) });
+    set({ draft: { ...draft, skills: draft.skills.map((s) => (s.id === skillId ? change(s) : s)) } });
   },
 
   setNuyenPoints: (points) => {
@@ -323,7 +425,9 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
       draft: {
         ...draft,
         skills: draft.skills.map((s) =>
-          s.id === skillId ? { ...s, rating } : s,
+          s.id === skillId
+            ? { ...s, rating, karma: Math.min(s.karma ?? 0, rating), free: Math.min(s.free ?? 0, rating) }
+            : s,
         ),
       },
     });
@@ -367,7 +471,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
     set({
       draft: {
         ...draft,
-        ...sr4Talent(draft, quality.name),
+        ...talent(draft, quality.name),
         qualities: [...draft.qualities, quality],
       },
     });
@@ -379,7 +483,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
     set({
       draft: {
         ...draft,
-        ...(sr4Talent(draft, draft.qualities.find((q) => q.id === qualityId)?.name) && NO_TALENT(draft)),
+        ...(talent(draft, draft.qualities.find((q) => q.id === qualityId)?.name) && NO_TALENT(draft)),
         qualities: draft.qualities.filter((q) => q.id !== qualityId),
       },
     });
@@ -605,12 +709,13 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
         errors: ValidationError[];
         budget: Budget[];
         essence: number;
+        free_skill_rating: number;
       }>("review_draft", {
         draft,
       });
       // A newer draft has its own check on the way.
       if (get().draft !== draft) return;
-      set({ validationErrors: review.errors, budget: review.budget, essence: review.essence });
+      set({ validationErrors: review.errors, budget: review.budget, essence: review.essence, freeSkillRating: review.free_skill_rating });
     } catch (err) {
       if (get().draft !== draft) return;
       set({

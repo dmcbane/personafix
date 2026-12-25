@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use sqlx::SqlitePool;
 
@@ -8,9 +8,10 @@ use personafix_core::model::{
     edition::Edition,
     magic::MagicTradition,
     priority::{PriorityLevel, PrioritySelection},
+    skills::Specialization,
 };
 
-use personafix_core::rules::{sr5::SR5Rules, traits::CharacterRules};
+use personafix_core::rules::{sr5::SR5Rules, sr5_karma::special_start, traits::CharacterRules};
 
 use crate::error::{ImportError, ImportResult};
 
@@ -77,26 +78,53 @@ fn build_xml(base: &CharacterBase, suid_by_name: &HashMap<String, String>) -> Im
         .unwrap_or_else(|| BuildSettings::standard(Edition::SR5));
 
     // Chummer counts points above the racial minimum, so both are needed to read a value back.
+    let attribute = |code: &str, name: &str, value: u8, (min, max): (u8, u8)| {
+        let recorded = |map: &BTreeMap<String, u8>| i32::from(map.get(name).copied().unwrap_or(0));
+        let karma = recorded(&base.purchases.attribute_karma);
+        let free = recorded(&base.purchases.attribute_free);
+        let points = i32::from(value) - i32::from(min) - karma - free;
+        format!(
+            "    <attribute><name>{code}</name><metatypemin>{min}</metatypemin>\
+             <metatypemax>{max}</metatypemax><base>{points}</base><karma>{karma}</karma></attribute>\n"
+        )
+    };
     let attribute_xml: String = [
-        ("BOD", attrs.body, limits.body),
-        ("AGI", attrs.agility, limits.agility),
-        ("REA", attrs.reaction, limits.reaction),
-        ("STR", attrs.strength, limits.strength),
-        ("WIL", attrs.willpower, limits.willpower),
-        ("LOG", attrs.logic, limits.logic),
-        ("INT", attrs.intuition, limits.intuition),
-        ("CHA", attrs.charisma, limits.charisma),
-        ("EDG", attrs.edge, limits.edge),
+        ("BOD", "body", attrs.body, limits.body),
+        ("AGI", "agility", attrs.agility, limits.agility),
+        ("REA", "reaction", attrs.reaction, limits.reaction),
+        ("STR", "strength", attrs.strength, limits.strength),
+        ("WIL", "willpower", attrs.willpower, limits.willpower),
+        ("LOG", "logic", attrs.logic, limits.logic),
+        ("INT", "intuition", attrs.intuition, limits.intuition),
+        ("CHA", "charisma", attrs.charisma, limits.charisma),
+        ("EDG", "edge", attrs.edge, limits.edge),
     ]
     .into_iter()
-    .map(|(name, value, (min, max))| {
-        let base = i32::from(value) - i32::from(min);
-        format!(
-            "    <attribute><name>{name}</name><metatypemin>{min}</metatypemin>\
-             <metatypemax>{max}</metatypemax><base>{base}</base><karma>0</karma></attribute>\n"
-        )
-    })
+    .map(|(code, name, value, range)| attribute(code, name, value, range))
     .collect();
+    let start = special_start(
+        base.magic_tradition,
+        base.priority_selection.as_ref(),
+        base.purchases.special_start,
+        &build,
+    );
+    let special = |code: &str, name: &str, value: Option<u8>| {
+        let min = start.filter(|_| value.is_some()).unwrap_or(0);
+        attribute(code, name, value.unwrap_or(0), (min, min.max(6)))
+    };
+    let magic_xml = special("MAG", "magic", attrs.magic);
+    let resonance_xml = special("RES", "resonance", attrs.resonance);
+
+    let p = &base.purchases;
+    let number = |value: Option<i32>| value.map(|v| v.to_string()).unwrap_or_default();
+    let purchases = [
+        ("nuyenbp", number(p.nuyen_points)),
+        ("spelllimit", number(p.free_spells)),
+        ("cfplimit", number(p.free_forms)),
+        ("magsplitadept", number(p.power_points.map(i32::from))),
+    ]
+    .map(|(tag, value)| format!("  <{tag}>{value}</{tag}>\n"))
+    .concat();
 
     let mut xml = format!(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -125,10 +153,8 @@ fn build_xml(base: &CharacterBase, suid_by_name: &HashMap<String, String>) -> Im
   <totalkarma>0</totalkarma>
   <attributes>
 {}    <attribute><name>ESS</name><base>6</base><karma>0</karma></attribute>
-    <attribute><name>MAG</name><base>{}</base><karma>0</karma></attribute>
-    <attribute><name>RES</name><base>{}</base><karma>0</karma></attribute>
-  </attributes>
-"#,
+{}{}  </attributes>
+{}"#,
         escape_xml(&base.name),
         escape_xml(base.metatype.name()),
         escape_xml(limits.metavariant.as_deref().unwrap_or_default()),
@@ -149,55 +175,133 @@ fn build_xml(base: &CharacterBase, suid_by_name: &HashMap<String, String>) -> Im
         magician,
         technomancer,
         attribute_xml,
-        attrs.magic.unwrap_or(0),
-        attrs.resonance.unwrap_or(0),
+        magic_xml,
+        resonance_xml,
+        purchases,
     );
 
-    // Skills
+    // Skills. Free levels are improvements in Chummer, not part of the skill.
+    let mut improvements = String::new();
+    let mut improve = |kind: &str, name: &str, value: u8| {
+        if value > 0 {
+            improvements.push_str(&format!(
+                "    <improvement><improvedname>{}</improvedname><val>{value}</val>\
+                 <improvementttype>{kind}</improvementttype>\
+                 <improvementsource>Custom</improvementsource><enabled>True</enabled></improvement>\n",
+                escape_xml(name)
+            ));
+        }
+    };
+    for (code, name) in crate::sr5::map::ATTRIBUTES {
+        let free = base.purchases.attribute_free.get(name).copied();
+        improve("Attributelevel", code, free.unwrap_or(0));
+    }
     xml.push_str("  <newskills>\n    <skills>\n");
     for skill in &base.skills {
         let suid = suid_by_name
             .get(&skill.name)
             .cloned()
             .unwrap_or_else(|| skill.id.clone());
-        let spec = skill
-            .specializations
-            .first()
-            .map(|s| s.name.as_str())
-            .unwrap_or("");
+        improve("SkillBase", &skill.name, skill.free);
+        improve("SkillLevel", &skill.name, skill.free_karma);
+        let groups = base.skill_groups.iter();
+        let group = groups
+            .filter(|g| g.skills.contains(&skill.name))
+            .map(|g| g.rating)
+            .max();
+        let own = skill
+            .rating
+            .saturating_sub(group.unwrap_or(0))
+            .saturating_sub(skill.free)
+            .saturating_sub(skill.free_karma)
+            .saturating_sub(skill.karma);
+        let specific = skill.specializations.first().filter(|_| skill.exotic);
+        let specs = if skill.exotic {
+            &[]
+        } else {
+            skill.specializations.as_slice()
+        };
         xml.push_str(&format!(
-            "      <skill><suid>{}</suid><name>{}</name><base>{}</base><karma>0</karma><spec>{}</spec><specs></specs></skill>\n",
-            escape_xml(&suid), escape_xml(&skill.name), skill.rating, escape_xml(spec)
+            "      <skill><suid>{}</suid><name>{}</name><skillcategory>{}</skillcategory><base>{own}</base><karma>{}</karma><buywithkarma>{}</buywithkarma><specific>{}</specific><specs>{}</specs></skill>\n",
+            escape_xml(&suid),
+            escape_xml(&skill.name),
+            escape_xml(&skill.category),
+            skill.karma,
+            flag(specs.iter().any(|s| s.karma)),
+            escape_xml(specific.map_or("", |s| s.name.as_str())),
+            specs_xml(specs),
         ));
     }
-    xml.push_str("    </skills>\n    <knoskills>\n");
+    xml.push_str("    </skills>\n    <groups>\n");
+    for g in &base.skill_groups {
+        improve("SkillGroupBase", &g.name, g.free);
+        xml.push_str(&format!(
+            "      <group><name>{}</name><base>{}</base><karma>{}</karma></group>\n",
+            escape_xml(&g.name),
+            g.rating.saturating_sub(g.free).saturating_sub(g.karma),
+            g.karma
+        ));
+    }
+    xml.push_str("    </groups>\n    <knoskills>\n");
     for k in &base.knowledge_skills {
         xml.push_str(&format!(
-            "      <skill><name>{}</name><base>{}</base><karma>0</karma><category>{}</category></skill>\n",
-            escape_xml(&k.name), k.rating, escape_xml(&k.category)
+            "      <skill><name>{}</name><base>{}</base><karma>{}</karma><buywithkarma>{}</buywithkarma><type>{}</type><specs>{}</specs></skill>\n",
+            escape_xml(&k.name),
+            k.rating.saturating_sub(k.karma),
+            k.karma,
+            flag(k.specializations.iter().any(|s| s.karma)),
+            escape_xml(&k.category),
+            specs_xml(&k.specializations),
         ));
     }
     xml.push_str("    </knoskills>\n  </newskills>\n");
 
+    // Other things karma went on. Chummer works these out from items we don't keep in full.
+    xml.push_str("  <martialarts>\n");
+    for o in p.other.iter().filter(|o| o.kind == "Martial art") {
+        xml.push_str(&format!(
+            "    <martialart><name>{}</name><cost>{}</cost><isquality>False</isquality></martialart>\n",
+            escape_xml(&o.name),
+            o.karma
+        ));
+    }
+    xml.push_str("  </martialarts>\n  <spirits>\n");
+    for o in p.other.iter().filter(|o| o.kind == "Spirit") {
+        xml.push_str(&format!(
+            "    <spirit><name>{}</name><services>{}</services></spirit>\n",
+            escape_xml(&o.name),
+            o.karma
+        ));
+    }
+    xml.push_str("  </spirits>\n");
+
     // Qualities
     xml.push_str("  <qualities>\n");
     for q in &base.qualities {
-        let qtype = format!("{:?}", q.quality_type);
         xml.push_str(&format!(
-            "    <quality><name>{}</name><type>{}</type><bp>{}</bp></quality>\n",
+            "    <quality><name>{}</name><bp>{}</bp><contributetolimit>{}</contributetolimit><canbuywithspellpoints>{}</canbuywithspellpoints><metagenetic>{}</metagenetic><qualitytype>{:?}</qualitytype><qualitysource>{}</qualitysource><source>{}</source><page>{}</page></quality>\n",
             escape_xml(&q.name),
-            qtype,
-            q.cost
+            q.cost,
+            flag(!q.outside_limit),
+            flag(q.spell_points),
+            flag(q.metagenic),
+            q.quality_type,
+            if q.free { "Metatype" } else { "Selected" },
+            escape_xml(&q.source),
+            escape_xml(&q.page),
         ));
     }
     xml.push_str("  </qualities>\n");
+    xml.push_str(&format!(
+        "  <improvements>\n{improvements}  </improvements>\n"
+    ));
 
     // Cyberwares
     xml.push_str("  <cyberwares>\n");
     for a in &base.augmentations {
         let ess = format!("{:.2}", a.essence_cost as f64 / 100.0);
         xml.push_str(&format!(
-            "    <cyberware><name>{}</name><category>{:?}</category><grade>{:?}</grade><ess>{}</ess></cyberware>\n",
+            "    <cyberware><name>{}</name><improvementsource>{:?}</improvementsource><grade>{:?}</grade><ess>{}</ess></cyberware>\n",
             escape_xml(&a.name), a.augmentation_type, a.grade, ess
         ));
     }
@@ -212,7 +316,7 @@ fn build_xml(base: &CharacterBase, suid_by_name: &HashMap<String, String>) -> Im
             "P"
         };
         xml.push_str(&format!(
-            "    <spell><name>{}</name><category>{:?}</category><type>{}</type><drain>{}</drain></spell>\n",
+            "    <spell><name>{}</name><category>{:?}</category><type>{}</type><dv>{}</dv></spell>\n",
             escape_xml(&s.name), s.category, t, escape_xml(&s.drain)
         ));
     }
@@ -223,9 +327,11 @@ fn build_xml(base: &CharacterBase, suid_by_name: &HashMap<String, String>) -> Im
     for p in &base.adept_powers {
         let cost = format!("{:.2}", p.cost as f64 / 100.0);
         xml.push_str(&format!(
-            "    <power><name>{}</name><pointsperlevel>{}</pointsperlevel><rating>{}</rating></power>\n",
+            "    <power><name>{}</name><pointsperlevel>{}</pointsperlevel><extrapointcost>{:.2}</extrapointcost><levels>{}</levels><rating>{}</rating></power>\n",
             escape_xml(&p.name),
             cost,
+            f64::from(p.extra_cost) / 100.0,
+            flag(p.levels),
             p.rating.max(1)
         ));
     }
@@ -245,8 +351,8 @@ fn build_xml(base: &CharacterBase, suid_by_name: &HashMap<String, String>) -> Im
     xml.push_str("  <contacts>\n");
     for c in &base.contacts {
         xml.push_str(&format!(
-            "    <contact><name>{}</name><role>{}</role><connection>{}</connection><loyalty>{}</loyalty></contact>\n",
-            escape_xml(&c.name), escape_xml(&c.archetype), c.connection, c.loyalty
+            "    <contact><name>{}</name><role>{}</role><connection>{}</connection><loyalty>{}</loyalty><free>{}</free><family>{}</family><blackmail>{}</blackmail><group>{}</group></contact>\n",
+            escape_xml(&c.name), escape_xml(&c.archetype), c.connection, c.loyalty, flag(c.free), flag(c.family), flag(c.blackmail), flag(c.group)
         ));
     }
     xml.push_str("  </contacts>\n");
@@ -289,7 +395,7 @@ fn build_xml(base: &CharacterBase, suid_by_name: &HashMap<String, String>) -> Im
     xml.push_str("  <vehicles>\n");
     for v in &base.vehicles {
         xml.push_str(&format!(
-            "    <vehicle><name>{}</name><handling>{}</handling><speed>{}</speed><acceleration>{}</acceleration><body>{}</body><pilot>{}</pilot><sensor>{}</sensor></vehicle>\n",
+            "    <vehicle><name>{}</name><handling>{}</handling><speed>{}</speed><accel>{}</accel><body>{}</body><pilot>{}</pilot><sensor>{}</sensor></vehicle>\n",
             escape_xml(&v.name), escape_xml(&v.handling), v.speed, v.acceleration, v.body, v.pilot, v.sensor
         ));
     }
@@ -297,6 +403,21 @@ fn build_xml(base: &CharacterBase, suid_by_name: &HashMap<String, String>) -> Im
 
     xml.push_str("</character>\n");
     Ok(xml)
+}
+
+fn flag(value: bool) -> &'static str {
+    if value { "True" } else { "False" }
+}
+
+fn specs_xml(specs: &[Specialization]) -> String {
+    let one = |s: &Specialization| {
+        let name = escape_xml(&s.name);
+        format!(
+            "<spec><name>{name}</name><free>{}</free></spec>",
+            flag(s.free)
+        )
+    };
+    specs.iter().map(one).collect()
 }
 
 fn escape_xml(s: &str) -> String {

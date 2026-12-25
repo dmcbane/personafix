@@ -1,22 +1,132 @@
 use crate::model::{
     attributes::{Attributes, Metatype, PriorityGrant, RacialLimits},
-    augmentations::{Augmentation, AugmentationGrade, Essence},
+    augmentations::{Augmentation, AugmentationGrade, AugmentationType, Essence},
     build::{Budget, BuildSettings},
     character::{CharacterBase, CharacterDraft, ComputedCharacter},
     edition::Edition,
     improvements::Improvement,
+    magic::MagicTradition,
     priority::PriorityLevel,
+    qualities::Quality,
     validation::{ValidationError, ValidationSeverity},
 };
 
 use crate::engine::{resolver, stacker};
 
-use super::{sr5_priority, traits::CharacterRules};
+use super::{
+    sr5_karma::{self, Accounts, is_point_buy, special_after_loss, special_start},
+    sr5_priority,
+    traits::CharacterRules,
+};
 
 /// SR5 rules implementation using the Priority system.
 pub struct SR5Rules;
 
 impl SR5Rules {
+    /// Skills that came free must be what the magic priority gives.
+    fn validate_free_skills(
+        &self,
+        draft: &CharacterDraft,
+        level: PriorityLevel,
+        error: &mut dyn FnMut(&str, String),
+    ) {
+        let (count, rating) = draft
+            .magic_tradition
+            .map_or((0, 0), |t| sr5_priority::free_skills(level, t));
+        let free = draft.skills.iter().filter(|s| s.free > 0);
+        if free.clone().count() > count {
+            error(
+                "skills",
+                format!(
+                    "The magic priority gives {count} free skills, not {}",
+                    free.clone().count()
+                ),
+            );
+        }
+        for skill in free.filter(|s| s.free > rating || s.free > s.rating) {
+            error(
+                &format!("skills.{}", skill.name),
+                format!(
+                    "{} is free up to rating {rating}, not {}",
+                    skill.name, skill.free
+                ),
+            );
+        }
+    }
+
+    fn validate_magic(
+        &self,
+        draft: &CharacterDraft,
+        build: &BuildSettings,
+        error: &mut dyn FnMut(&str, String),
+    ) {
+        const MAXIMUM: u8 = 6;
+        let priority = draft.priority_selection.as_ref();
+        let priority = priority.filter(|_| !is_point_buy(build));
+        let level = priority.map(|p| p.magic_or_resonance);
+        let rating = draft.attributes.magic.or(draft.attributes.resonance);
+        let Some(tradition) = draft.magic_tradition else {
+            if level.is_some_and(|l| l != PriorityLevel::E) {
+                error(
+                    "magic_tradition",
+                    "Awakened tradition must be chosen (Magician, Adept, Mystic Adept, or Technomancer)"
+                        .to_string(),
+                );
+                if rating.is_none() {
+                    error(
+                        "attributes.magic",
+                        "Magic or resonance attribute is required".to_string(),
+                    );
+                }
+            }
+            return;
+        };
+        if level == Some(PriorityLevel::E) {
+            return;
+        }
+        let recorded = draft.purchases.special_start;
+        let Some(starting) = special_start(Some(tradition), priority, recorded, build) else {
+            error(
+                "magic_tradition",
+                format!("{tradition:?} is not available at priority {level:?}"),
+            );
+            return;
+        };
+        match rating {
+            None => error(
+                "attributes.magic",
+                format!("Magic or resonance attribute is required (starting {starting})"),
+            ),
+            Some(v) if v > MAXIMUM => error(
+                "attributes.magic",
+                format!("Magic/resonance rating {v} exceeds maximum {MAXIMUM}"),
+            ),
+            Some(v) if v < starting => error(
+                "attributes.magic",
+                format!("Magic/resonance rating {v} is below its free starting {starting}"),
+            ),
+            Some(v) => {
+                let essence = self.essence(&draft.augmentations, &draft.qualities);
+                let magic = special_after_loss(v, starting, essence);
+                let points = match tradition {
+                    MagicTradition::Adept => magic,
+                    MagicTradition::MysticAdept => sr5_karma::power_points(draft).min(magic),
+                    MagicTradition::Magician | MagicTradition::Technomancer => return,
+                };
+                let used = sr5_karma::power_cost(draft);
+                if used > i32::from(points) * 100 {
+                    error(
+                        "adept_powers",
+                        format!(
+                            "Powers cost {:.2} power points; there are {points}",
+                            f64::from(used) / 100.0
+                        ),
+                    );
+                }
+            }
+        }
+    }
+
     /// Grade multiplier for essence cost (same as SR4).
     fn grade_multiplier(grade: AugmentationGrade) -> i32 {
         match grade {
@@ -36,10 +146,6 @@ fn build_of(draft: &CharacterDraft) -> BuildSettings {
         .unwrap_or_else(|| BuildSettings::standard(Edition::SR5))
 }
 
-fn resources_of(build: &BuildSettings, level: PriorityLevel) -> i64 {
-    build.resources.get(&level).copied().unwrap_or(0)
-}
-
 /// None: the metatype isn't available at this priority.
 fn metatype_grant(limits: &RacialLimits, level: PriorityLevel) -> Option<PriorityGrant> {
     let grants = if limits.priority.is_empty() && limits.metavariant.is_none() {
@@ -50,20 +156,31 @@ fn metatype_grant(limits: &RacialLimits, level: PriorityLevel) -> Option<Priorit
     grants.into_iter().find(|g| g.level == level)
 }
 
-/// Edge above the metatype's minimum, plus Magic or Resonance above the free starting value.
-fn special_points_spent(
-    draft: &CharacterDraft,
-    limits: &RacialLimits,
-    level: PriorityLevel,
-) -> i32 {
-    let edge = i32::from(draft.attributes.edge) - i32::from(limits.edge.0);
-    let starting = draft
-        .magic_tradition
-        .and_then(|t| sr5_priority::starting_magic(level, t));
-    let rating = draft.attributes.magic.or(draft.attributes.resonance);
-    match (starting, rating) {
-        (Some(starting), Some(rating)) => edge + i32::from(rating.saturating_sub(starting)),
-        _ => edge,
+/// The draft's accounts, with the metatype's limits and what its priority gives. Both grants are
+/// None in a karma build.
+struct Creation {
+    build: BuildSettings,
+    accounts: Accounts,
+    grant: Option<PriorityGrant>,
+}
+
+fn creation(draft: &CharacterDraft, limits: &RacialLimits) -> Creation {
+    let build = build_of(draft);
+    let priority = draft.priority_selection.as_ref();
+    let grant = priority
+        .filter(|_| !is_point_buy(&build))
+        .and_then(|p| metatype_grant(limits, p.metatype));
+    let metatype_karma = match &grant {
+        Some(grant) => grant.karma,
+        None if is_point_buy(&build) => limits.cost,
+        None => 0,
+    };
+    let essence = SR5Rules.essence(&draft.augmentations, &draft.qualities);
+    let accounts = sr5_karma::accounts(draft, limits, &build, essence, metatype_karma);
+    Creation {
+        build,
+        accounts,
+        grant,
     }
 }
 
@@ -83,14 +200,54 @@ impl CharacterRules for SR5Rules {
     }
 
     fn calculate_essence(&self, augmentations: &[Augmentation]) -> Essence {
-        let mut remaining = Essence::MAX.0;
+        self.essence(augmentations, &[])
+    }
 
-        for aug in augmentations {
-            let adjusted = (aug.essence_cost * Self::grade_multiplier(aug.grade)) / 100;
-            remaining -= adjusted;
+    fn essence(&self, augmentations: &[Augmentation], qualities: &[Quality]) -> Essence {
+        let has = |name: &str| qualities.iter().any(|q| q.name == name);
+        // Older data misspells the name.
+        let biocompatible = |ware: &str| {
+            has(&format!("Biocompatibility ({ware})")) || has(&format!("Biocompatability ({ware})"))
+        };
+        let total = |kind: AugmentationType, name: &str| -> i32 {
+            let mut percent = 100;
+            if biocompatible(name) {
+                percent -= 10;
+            }
+            if has("'Ware Intolerance") {
+                percent += 20;
+            }
+            // Adapsin only helps the body accept cyberware.
+            let adapsin = augmentations.iter().any(|a| a.name == "Adapsin");
+            let scale = if adapsin && kind == AugmentationType::Cyberware {
+                90
+            } else {
+                100
+            };
+            let of_kind = augmentations.iter().filter(|a| a.augmentation_type == kind);
+            of_kind
+                .map(|a| {
+                    if a.ungraded {
+                        return a.essence_cost;
+                    }
+                    let grade = Self::grade_multiplier(a.grade) + percent - 100;
+                    // Each item is rounded to two decimals.
+                    (a.essence_cost * grade * scale + 5_000).div_euclid(10_000)
+                })
+                .sum()
+        };
+        let mut cyberware = total(AugmentationType::Cyberware, "Cyberware");
+        let mut bioware = total(AugmentationType::Bioware, "Bioware");
+        if has("Sensitive System") {
+            cyberware *= 2;
         }
-
-        Essence(remaining)
+        if has("Prototype Transhuman") {
+            // The first point of graded bioware is free.
+            let genetic = augmentations.iter().filter(|a| a.ungraded);
+            let genetic: i32 = genetic.map(|a| a.essence_cost).sum();
+            bioware = (bioware - genetic - 100).max(0) + genetic;
+        }
+        Essence(Essence::MAX.0 - cyberware - bioware)
     }
 
     fn budget(&self, draft: &CharacterDraft) -> Vec<Budget> {
@@ -98,67 +255,101 @@ impl CharacterRules for SR5Rules {
             .racial_limits
             .clone()
             .or_else(|| self.racial_limits(&draft.metatype));
-        let (Some(limits), Some(priority)) = (limits, &draft.priority_selection) else {
+        let Some(limits) = limits else {
             return vec![];
         };
-        let build = build_of(draft);
-        let (skills, groups) = sr5_priority::skill_points(priority.skills);
-        let contacts: i32 = draft
-            .contacts
-            .iter()
-            .map(|c| i32::from(c.connection) + i32::from(c.loyalty))
-            .sum();
-        vec![
-            Budget::new(
-                "attributes",
-                "Attr",
-                sr5_priority::attribute_points_spent(draft, &limits),
-                sr5_priority::attribute_points(priority.attributes),
-            ),
-            Budget::new(
-                "special",
-                "Special",
-                special_points_spent(draft, &limits, priority.magic_or_resonance),
-                metatype_grant(&limits, priority.metatype).map_or(0, |g| g.special_points),
-            ),
-            Budget::new(
-                "skills",
-                "Skills",
-                sr5_priority::skill_points_spent(draft),
-                skills,
-            ),
-            Budget::new(
-                "skill_groups",
-                "Groups",
-                sr5_priority::skill_group_points_spent(draft),
-                groups,
-            ),
+        let Creation {
+            build,
+            accounts,
+            grant,
+        } = creation(draft, &limits);
+        let mut lines = vec![Budget::new(
+            "karma",
+            "Karma",
+            accounts.karma_spent(),
+            build.points,
+        )];
+        // Knowledge beyond its own points is paid with skill points, where there are any.
+        let extra_knowledge = (accounts.knowledge_points - accounts.knowledge_pool).max(0);
+        if is_point_buy(&build) {
+            for (key, label) in [
+                ("attributes", "Attr"),
+                ("skills", "Skills"),
+                ("skill_groups", "Groups"),
+                ("spells", "Spells"),
+                ("complex_forms", "Forms"),
+            ] {
+                lines.push(Budget::part(key, label, accounts.karma_on(key)));
+            }
+        } else if let Some(priority) = &draft.priority_selection {
+            let (skills, groups) = sr5_priority::skill_points(priority.skills);
+            lines.extend([
+                Budget::new(
+                    "attributes",
+                    "Attr",
+                    accounts.attribute_points,
+                    sr5_priority::attribute_points(priority.attributes),
+                ),
+                Budget::new(
+                    "special",
+                    "Special",
+                    accounts.special_points,
+                    grant.map_or(0, |g| g.special_points),
+                ),
+                Budget::new(
+                    "skills",
+                    "Skills",
+                    accounts.skill_points + extra_knowledge,
+                    skills,
+                ),
+                Budget::new("skill_groups", "Groups", accounts.group_points, groups),
+            ]);
+            if let Some(tradition) = draft.magic_tradition {
+                let level = priority.magic_or_resonance;
+                let (count, _) = sr5_priority::free_skills(level, tradition);
+                if count > 0 {
+                    let used = draft.skills.iter().filter(|s| s.free > 0).count();
+                    let line = Budget::new("free_skills", "Free skills", used as i64, count as i64);
+                    lines.push(line);
+                }
+            }
+        } else {
+            return vec![];
+        }
+        let knowledge = Budget::new(
+            "knowledge",
+            "Knowledge",
+            accounts.knowledge_points,
+            accounts.knowledge_pool,
+        );
+        lines.extend([
+            if is_point_buy(&build) {
+                knowledge
+            } else {
+                knowledge.soft()
+            },
             Budget::new(
                 "qualities.positive",
                 "Qual +",
-                sr5_priority::positive_quality_karma(draft),
+                accounts.positive_qualities,
                 build.quality_limit,
             ),
             Budget::new(
                 "qualities.negative",
                 "Qual −",
-                sr5_priority::negative_quality_karma(draft),
+                accounts.negative_qualities,
                 build.quality_limit,
             ),
             Budget::new(
                 "contacts",
                 "Contacts",
-                contacts,
-                i32::from(draft.attributes.charisma) * build.contact_multiplier,
+                accounts.contact_points,
+                accounts.contact_pool,
             )
             .soft(),
-            Budget::new(
-                "resources",
-                "¥",
-                draft.gear_cost(),
-                resources_of(&build, priority.resources),
-            ),
-        ]
+            Budget::new("resources", "¥", draft.gear_cost(), accounts.nuyen),
+        ]);
+        lines
     }
 
     fn validate_creation(&self, draft: &CharacterDraft) -> Vec<ValidationError> {
@@ -175,106 +366,23 @@ impl CharacterRules for SR5Rules {
             });
             return errors;
         };
-
-        // Priority selection must be present
-        let Some(ref priority) = draft.priority_selection else {
+        let Creation {
+            build,
+            accounts,
+            grant,
+        } = creation(draft, &limits);
+        let point_buy = is_point_buy(&build);
+        let priority = draft.priority_selection.as_ref().filter(|_| !point_buy);
+        if priority.is_none() && !point_buy {
             errors.push(ValidationError {
                 severity: ValidationSeverity::Error,
                 field: "priority_selection".to_string(),
                 message: "Priority selection is required for SR5 character creation".to_string(),
             });
             return errors;
-        };
-
-        let build = build_of(draft);
-        let priority_errors = sr5_priority::validate_priority_selection(priority, &build);
-        for msg in priority_errors {
-            errors.push(ValidationError {
-                severity: ValidationSeverity::Error,
-                field: "priority_selection".to_string(),
-                message: msg,
-            });
         }
 
-        // Attribute bounds
         validate_attribute_bounds(&mut errors, &draft.attributes, &limits);
-
-        // Attribute points budget
-        let attr_allocated = sr5_priority::attribute_points(priority.attributes);
-        let attr_spent = sr5_priority::attribute_points_spent(draft, &limits);
-        if attr_spent > attr_allocated {
-            errors.push(ValidationError {
-                severity: ValidationSeverity::Error,
-                field: "attributes".to_string(),
-                message: format!(
-                    "Attribute points spent ({attr_spent}) exceed allocation ({attr_allocated})"
-                ),
-            });
-        }
-
-        // Skill points budget
-        let (skill_allocated, group_allocated) = sr5_priority::skill_points(priority.skills);
-        let skill_spent = sr5_priority::skill_points_spent(draft);
-        let group_spent = sr5_priority::skill_group_points_spent(draft);
-        if skill_spent > skill_allocated {
-            errors.push(ValidationError {
-                severity: ValidationSeverity::Error,
-                field: "skills".to_string(),
-                message: format!(
-                    "Skill points spent ({skill_spent}) exceed allocation ({skill_allocated})"
-                ),
-            });
-        }
-        if group_spent > group_allocated {
-            errors.push(ValidationError {
-                severity: ValidationSeverity::Error,
-                field: "skill_groups".to_string(),
-                message: format!(
-                    "Skill group points spent ({group_spent}) exceed allocation ({group_allocated})"
-                ),
-            });
-        }
-
-        // Skill rating caps
-        for skill in &draft.skills {
-            if skill.rating > self.max_skill_rating_at_creation() {
-                errors.push(ValidationError {
-                    severity: ValidationSeverity::Error,
-                    field: format!("skills.{}", skill.name),
-                    message: format!(
-                        "Skill {} rating {} exceeds creation maximum of {}",
-                        skill.name,
-                        skill.rating,
-                        self.max_skill_rating_at_creation()
-                    ),
-                });
-            }
-        }
-
-        // Quality karma limits
-        let pos_karma = sr5_priority::positive_quality_karma(draft);
-        if pos_karma > build.quality_limit {
-            errors.push(ValidationError {
-                severity: ValidationSeverity::Error,
-                field: "qualities.positive".to_string(),
-                message: format!(
-                    "Positive quality karma ({pos_karma}) exceeds maximum ({})",
-                    build.quality_limit
-                ),
-            });
-        }
-
-        let neg_karma = sr5_priority::negative_quality_karma(draft);
-        if neg_karma > build.quality_limit {
-            errors.push(ValidationError {
-                severity: ValidationSeverity::Error,
-                field: "qualities.negative".to_string(),
-                message: format!(
-                    "Negative quality karma ({neg_karma}) exceeds maximum ({})",
-                    build.quality_limit
-                ),
-            });
-        }
 
         let mut error = |field: &str, message: String| {
             errors.push(ValidationError {
@@ -283,112 +391,118 @@ impl CharacterRules for SR5Rules {
                 message,
             });
         };
-
-        // Magic or Resonance: the priority gives a free starting value; raising it further costs
-        // special attribute points.
-        const MAGIC_RESONANCE_MAX: u8 = 6;
-        let level = priority.magic_or_resonance;
-        let rating = draft.attributes.magic.or(draft.attributes.resonance);
-        match draft.magic_tradition {
-            _ if level == PriorityLevel::E => {}
-            None => {
-                error(
-                    "magic_tradition",
-                    "Awakened tradition must be chosen (Magician, Adept, Mystic Adept, or Technomancer)"
-                        .to_string(),
-                );
-                if rating.is_none() {
-                    error(
-                        "attributes.magic",
-                        "Magic or resonance attribute is required".to_string(),
-                    );
-                }
+        if let Some(priority) = priority {
+            for message in sr5_priority::validate_priority_selection(priority, &build) {
+                error("priority_selection", message);
             }
-            Some(tradition) => match sr5_priority::starting_magic(level, tradition) {
-                None => error(
-                    "magic_tradition",
-                    format!("{tradition:?} is not available at priority {level:?}"),
+            if grant.is_none() {
+                let name = limits.metavariant.as_deref();
+                error(
+                    "priority_selection",
+                    format!(
+                        "{} is not available at metatype priority {:?}",
+                        name.unwrap_or(draft.metatype.name()),
+                        priority.metatype
+                    ),
+                );
+            }
+            self.validate_free_skills(draft, priority.magic_or_resonance, &mut error);
+        }
+        let spent = accounts.karma_spent();
+        if spent > build.points {
+            error(
+                "karma",
+                format!(
+                    "Karma spent ({spent}) exceeds the {} available",
+                    build.points
                 ),
-                Some(starting) => match rating {
-                    None => error(
-                        "attributes.magic",
-                        format!("Magic or resonance attribute is required (starting {starting})"),
-                    ),
-                    Some(v) if v > MAGIC_RESONANCE_MAX => error(
-                        "attributes.magic",
-                        format!("Magic/resonance rating {v} exceeds maximum {MAGIC_RESONANCE_MAX}"),
-                    ),
-                    Some(v) if v < starting => error(
-                        "attributes.magic",
-                        format!("Magic/resonance rating {v} is below its free starting {starting}"),
-                    ),
-                    Some(_) => {}
-                },
-            },
+            );
+        }
+        let karma = draft.purchases.nuyen_points.unwrap_or(0);
+        if karma > build.max_nuyen_karma {
+            error(
+                "resources",
+                format!(
+                    "At most {} karma can be turned into nuyen, not {karma}",
+                    build.max_nuyen_karma
+                ),
+            );
         }
 
-        let special_spent = special_points_spent(draft, &limits, level);
-        let grant = metatype_grant(&limits, priority.metatype);
-        match grant {
-            None => error(
-                "priority_selection",
-                format!(
-                    "{} is not available at metatype priority {:?}",
-                    limits
-                        .metavariant
-                        .as_deref()
-                        .unwrap_or(draft.metatype.name()),
-                    priority.metatype
-                ),
-            ),
-            Some(g) if special_spent > g.special_points => error(
-                "special_attribute_pool",
-                format!(
-                    "Special attribute points spent ({special_spent}) exceed pool ({})",
-                    g.special_points
-                ),
-            ),
-            Some(_) => {}
-        }
-        if let Some(karma) = grant.map(|g| g.karma).filter(|k| *k > 0) {
-            errors.push(ValidationError {
-                severity: ValidationSeverity::Warning,
-                field: "priority_selection".to_string(),
-                message: format!("This metatype costs {karma} extra karma"),
-            });
+        for line in self.budget(draft).iter().filter(|l| l.is_over() && !l.soft) {
+            let available = line.available.unwrap_or(0);
+            let (field, what) = match line.key.as_str() {
+                "attributes" => ("attributes", "Attribute points"),
+                "special" if grant.is_some() => {
+                    ("special_attribute_pool", "Special attribute points")
+                }
+                "skills" => ("skills", "Skill points"),
+                "skill_groups" => ("skill_groups", "Skill group points"),
+                "knowledge" => ("skills.knowledge", "Knowledge points"),
+                "qualities.positive" => ("qualities.positive", "Karma for positive qualities"),
+                "qualities.negative" => ("qualities.negative", "Karma from negative qualities"),
+                "resources" => ("resources", "Nuyen"),
+                // Reported above.
+                _ => continue,
+            };
+            error(
+                field,
+                format!("{what} spent ({}) exceed {available}", line.spent),
+            );
         }
 
-        // Contacts: free points from Charisma; excess overflows (Warning, not Error)
-        let contact_free_pool = draft.attributes.charisma as i32 * build.contact_multiplier;
-        let contact_points_spent: i32 = draft
-            .contacts
-            .iter()
-            .map(|c| c.connection as i32 + c.loyalty as i32)
-            .sum();
-        if contact_points_spent > contact_free_pool {
-            let overflow = contact_points_spent - contact_free_pool;
+        let max = self.max_skill_rating_at_creation();
+        for skill in &draft.skills {
+            let field = format!("skills.{}", skill.name);
+            if skill.rating > max {
+                error(
+                    &field,
+                    format!(
+                        "Skill {} rating {} exceeds creation maximum of {max}",
+                        skill.name, skill.rating
+                    ),
+                );
+            }
+            if skill.specializations.len() > 1 {
+                error(
+                    &field,
+                    format!("{} can have one specialization at creation", skill.name),
+                );
+            }
+        }
+
+        let a = &draft.attributes;
+        let at_maximum = [
+            (a.body, limits.body),
+            (a.agility, limits.agility),
+            (a.reaction, limits.reaction),
+            (a.strength, limits.strength),
+            (a.willpower, limits.willpower),
+            (a.logic, limits.logic),
+            (a.intuition, limits.intuition),
+            (a.charisma, limits.charisma),
+        ];
+        let at_maximum = at_maximum.iter().filter(|(v, (_, max))| v >= max).count();
+        if at_maximum > 1 {
+            error(
+                "attributes",
+                format!("Only one attribute can be at its maximum, not {at_maximum}"),
+            );
+        }
+
+        self.validate_magic(draft, &build, &mut error);
+
+        if accounts.contact_points > accounts.contact_pool {
+            let overflow = accounts.contact_points - accounts.contact_pool;
             errors.push(ValidationError {
                 severity: ValidationSeverity::Warning,
                 field: "contacts".to_string(),
                 message: format!(
-                    "Contact points ({contact_points_spent}) exceed free pool ({contact_free_pool}); {overflow} point(s) cost 1 karma each"
+                    "Contact points ({}) exceed free pool ({}); {overflow} point(s) cost 1 karma each",
+                    accounts.contact_points, accounts.contact_pool
                 ),
             });
         }
-
-        // Resource limit
-        let resource_limit = resources_of(&build, priority.resources);
-        if draft.gear_cost() > resource_limit {
-            errors.push(ValidationError {
-                severity: ValidationSeverity::Error,
-                field: "resources".to_string(),
-                message: format!(
-                    "Nuyen spent ({}) exceeds priority allocation ({resource_limit})",
-                    draft.gear_cost()
-                ),
-            });
-        }
-
         errors
     }
 
@@ -403,11 +517,20 @@ impl CharacterRules for SR5Rules {
         let computed_attributes =
             stacker::apply_improvements_to_attributes(&base.attributes, &all_improvements);
 
-        let essence = self.calculate_essence(&base.augmentations);
+        let essence = self.essence(&base.augmentations, &base.qualities);
         let mut final_attributes = computed_attributes;
         final_attributes.essence = essence.0;
+        let build = base.build.clone();
+        let build = build.unwrap_or_else(|| BuildSettings::standard(Edition::SR5));
+        let start = special_start(
+            base.magic_tradition,
+            base.priority_selection.as_ref(),
+            base.purchases.special_start,
+            &build,
+        );
         for special in [&mut final_attributes.magic, &mut final_attributes.resonance] {
-            *special = special.map(|v| v.saturating_sub(essence.special_loss()));
+            // Without a starting value the whole rating is at risk.
+            *special = special.map(|v| special_after_loss(v, start.unwrap_or(v), essence));
         }
 
         let phys_cm = self.physical_condition_monitor(final_attributes.body);
@@ -632,6 +755,11 @@ mod tests {
         qualities::{Quality, QualityType},
         skills::Skill,
     };
+    use crate::model::{
+        build::BuildMethod,
+        magic::AdeptPower,
+        skills::{SkillGroup, Specialization},
+    };
 
     fn rules() -> SR5Rules {
         SR5Rules
@@ -824,7 +952,7 @@ mod tests {
             skills: PriorityLevel::C,
             resources: PriorityLevel::E, // 6,000¥ limit
         });
-        draft.nuyen_spent = 10_000;
+        draft.nuyen_spent = 27_000; // 1,000¥ more than 10 karma can add
         let errors = rules().validate_creation(&draft);
         assert!(errors.iter().any(|e| e.field == "resources"));
     }
@@ -970,8 +1098,152 @@ mod tests {
             line(&draft, "contacts").available,
             Some(i64::from(draft.attributes.charisma) * 6)
         );
-        draft.nuyen_spent = 7_001;
+        draft.nuyen_spent = 7_001; // paid with 1 karma
+        assert_eq!(line(&draft, "resources").available, Some(9_000));
+        draft.nuyen_spent = 27_001;
         assert_eq!(priority_fields(&draft), ["resources"]);
+    }
+
+    fn karma_on(draft: &CharacterDraft, key: &str) -> i32 {
+        let limits = rules().racial_limits(&draft.metatype).unwrap();
+        creation(draft, &limits).accounts.karma_on(key)
+    }
+
+    #[test]
+    fn karma_goes_on_top_of_points() {
+        let mut draft = make_legal_human_draft();
+        let points = |draft: &CharacterDraft, key: &str| {
+            let lines = rules().budget(draft);
+            lines.into_iter().find(|b| b.key == key).unwrap().spent
+        };
+        let before = points(&draft, "attributes");
+        draft.attributes.body = 5;
+        draft.purchases.attribute_karma = [("body".to_string(), 2)].into();
+        assert_eq!(points(&draft, "attributes"), before); // 3 by points, as before
+        assert_eq!(karma_on(&draft, "attributes"), 5 * 4 + 5 * 5);
+
+        draft.skills = vec![Skill {
+            karma: 1,
+            specializations: vec![Specialization {
+                name: "Revolvers".to_string(),
+                bonus: 2,
+                karma: true,
+                free: false,
+            }],
+            ..make_skill("Pistols", "AGI", 4)
+        }];
+        assert_eq!(points(&draft, "skills"), 3);
+        assert_eq!(karma_on(&draft, "skills"), 2 * 4 + 7);
+
+        // Raised further than its group.
+        draft.skill_groups = vec![SkillGroup {
+            name: "Firearms".to_string(),
+            skills: vec!["Pistols".to_string(), "Longarms".to_string()],
+            rating: 3,
+            karma: 1,
+            free: 0,
+        }];
+        assert_eq!(points(&draft, "skills"), 0);
+        assert_eq!(points(&draft, "skill_groups"), 2);
+        assert_eq!(karma_on(&draft, "skill_groups"), 5 * 3);
+        assert_eq!(karma_on(&draft, "skills"), 2 * 4 + 7);
+    }
+
+    #[test]
+    fn free_priority_skills_cost_nothing_and_are_limited() {
+        let mut draft = make_legal_human_draft();
+        draft
+            .priority_selection
+            .as_mut()
+            .unwrap()
+            .magic_or_resonance = PriorityLevel::B;
+        draft.magic_tradition = Some(MagicTradition::Magician);
+        let free = |name: &str, free: u8| Skill {
+            free,
+            ..make_skill(name, "MAG", 4)
+        };
+        draft.skills = vec![free("Spellcasting", 4), free("Summoning", 4)];
+        let spent = |draft: &CharacterDraft| {
+            let lines = rules().budget(draft);
+            lines.into_iter().find(|b| b.key == "skills").unwrap().spent
+        };
+        assert_eq!(spent(&draft), 0);
+        assert!(!priority_fields(&draft).contains(&"skills".to_string()));
+        draft.skills.push(free("Binding", 4));
+        assert!(priority_fields(&draft).contains(&"skills".to_string()));
+    }
+
+    #[test]
+    fn a_karma_build_pays_karma_for_everything() {
+        let mut draft = make_legal_human_draft();
+        draft.priority_selection = None;
+        draft.build = Some(BuildSettings {
+            method: BuildMethod::Karma,
+            points: 800,
+            max_nuyen_karma: 235,
+            ..BuildSettings::standard(Edition::SR5)
+        });
+        draft.attributes = Attributes {
+            body: 3,
+            agility: 1,
+            reaction: 1,
+            strength: 1,
+            willpower: 1,
+            logic: 1,
+            intuition: 1,
+            charisma: 1,
+            edge: 3,
+            essence: 600,
+            magic: Some(3),
+            resonance: None,
+        };
+        draft.magic_tradition = Some(MagicTradition::MysticAdept);
+        assert_eq!(
+            karma_on(&draft, "attributes"),
+            5 * (2 + 3) + 5 * 3 + 5 * (2 + 3)
+        );
+        draft.skills = vec![make_skill("Pistols", "AGI", 3)];
+        draft.skill_groups = vec![];
+        assert_eq!(karma_on(&draft, "skills"), 2 * (1 + 2 + 3));
+        draft.nuyen_spent = 9_000;
+        assert_eq!(karma_on(&draft, "nuyen"), 5);
+        assert!(!priority_fields(&draft).contains(&"priority_selection".to_string()));
+        // Powers are bought with power points, 5 karma each.
+        draft.adept_powers = vec![AdeptPower {
+            name: "Improved Reflexes".to_string(),
+            cost: 100,
+            rating: 1,
+            extra_cost: 50,
+            ..Default::default()
+        }];
+        assert_eq!(karma_on(&draft, "power_points"), 10);
+        draft.build.as_mut().unwrap().points = 60;
+        assert!(priority_fields(&draft).contains(&"karma".to_string()));
+    }
+
+    #[test]
+    fn karma_bought_magic_survives_essence_loss() {
+        // Resonance 3 by priority and 1 by karma, with 5 points of Essence gone.
+        assert_eq!(special_after_loss(4, 3, Essence(100)), 1);
+        assert_eq!(special_after_loss(4, 4, Essence(590)), 3);
+    }
+
+    #[test]
+    fn qualities_change_what_augmentations_cost() {
+        let mut ware = make_aug("Arm", 100, AugmentationGrade::Used);
+        let named = |name: &str| make_quality(name, QualityType::Positive, 5);
+        let essence = |ware: &Augmentation, name: &str| {
+            let left = rules().essence(std::slice::from_ref(ware), &[named(name)]);
+            600 - left.0
+        };
+        assert_eq!(essence(&ware, "Other"), 125);
+        assert_eq!(essence(&ware, "Biocompatibility (Cyberware)"), 115);
+        assert_eq!(essence(&ware, "Biocompatibility (Bioware)"), 125);
+        assert_eq!(essence(&ware, "Sensitive System"), 250);
+        ware.augmentation_type = AugmentationType::Bioware;
+        assert_eq!(essence(&ware, "Prototype Transhuman"), 25);
+        ware.ungraded = true;
+        assert_eq!(essence(&ware, "Prototype Transhuman"), 100);
     }
 
     #[test]
@@ -988,12 +1260,11 @@ mod tests {
             make_quality("P", QualityType::Positive, 40),
             make_quality("N", QualityType::Negative, 40),
         ];
-        let over = rules()
-            .budget(&draft)
-            .iter()
-            .filter(|b| b.is_over() && !b.soft)
-            .count();
-        assert_eq!(priority_fields(&draft).len(), over);
+        let over = rules().budget(&draft);
+        let over = over.iter().filter(|b| b.is_over() && !b.soft).count();
+        let maximum = |f: &String| f.starts_with("attributes.");
+        let fields = priority_fields(&draft);
+        assert_eq!(fields.iter().filter(|f| !maximum(f)).count(), over + 1); // two at maximum
     }
 
     fn priority_fields(draft: &CharacterDraft) -> Vec<String> {
@@ -1061,8 +1332,8 @@ mod tests {
         draft.attributes.edge = 5;
         draft.racial_limits = Some(limits);
         assert_eq!(priority_fields(&draft), ["special_attribute_pool"]);
-        let all = rules().validate_creation(&draft);
-        assert!(all.iter().any(|e| e.message.contains("5 extra karma")));
+        let before = rules().budget(&make_legal_human_draft())[0].spent;
+        assert_eq!(rules().budget(&draft)[0].spent, before + 5);
     }
 
     #[test]
@@ -1222,11 +1493,11 @@ mod tests {
 
         // Validate attribute points: 21 spent ≤ 24 (Priority A)
         let limits = rules().racial_limits(&Metatype::Human).unwrap();
-        let attr_spent = sr5_priority::attribute_points_spent(&draft, &limits);
+        let attr_spent = creation(&draft, &limits).accounts.attribute_points;
         assert_eq!(attr_spent, 21);
 
         // Validate skill points: 27 spent ≤ 28 (Priority C)
-        let skill_spent = sr5_priority::skill_points_spent(&draft);
+        let skill_spent = creation(&draft, &limits).accounts.skill_points;
         assert_eq!(skill_spent, 27);
 
         // Validate — should have no errors
@@ -1422,6 +1693,7 @@ mod tests {
             source: "SR5".to_string(),
             page: "1".to_string(),
             improvements: vec![],
+            ungraded: false,
         }
     }
 

@@ -19,6 +19,9 @@ export interface GameQuality {
   source: string;
   page: string;
   incompatible_with: string[];
+  outside_limit: boolean;
+  metagenic: boolean;
+  spell_points: boolean;
 }
 
 export interface GameWeapon {
@@ -79,6 +82,7 @@ export interface GameAdeptPower {
   levels: boolean;
   source: string;
   page: string;
+  extra_cost: string;
 }
 
 export interface GameComplexForm {

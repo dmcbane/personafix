@@ -39,6 +39,12 @@ pub struct GameQuality {
     pub source: String,
     pub page: String,
     pub incompatible_with: Vec<String>,
+    /// Doesn't count to the limit on qualities.
+    pub outside_limit: bool,
+    /// A mutation.
+    pub metagenic: bool,
+    /// Free spells can pay for it.
+    pub spell_points: bool,
 }
 
 /// Weapon record from the game data DB.
@@ -112,32 +118,49 @@ pub async fn query_qualities_db(
     pool: &SqlitePool,
     edition: &str,
 ) -> Result<Vec<GameQuality>, AppError> {
-    let rows: Vec<(String, String, String, i32, String, String, String)> = sqlx::query_as(
-        "SELECT id, name, quality_type, cost, source, page, incompatible_with_json \
-         FROM qualities WHERE edition = ? ORDER BY quality_type, name",
-    )
-    .bind(edition)
-    .fetch_all(pool)
-    .await?;
-
-    Ok(rows
-        .into_iter()
+    type Row = (
+        String,
+        String,
+        String,
+        i32,
+        String,
+        String,
+        String,
+        bool,
+        bool,
+        bool,
+    );
+    let flag = |field: &str, value: &str| {
+        format!("COALESCE(json_extract(c.data_json, '$.{field}'), '') = '{value}'")
+    };
+    let sql = format!(
+        "SELECT q.id, q.name, q.quality_type, q.cost, q.source, q.page, q.incompatible_with_json, \
+         {}, {}, {} FROM qualities q LEFT JOIN catalog c \
+         ON c.edition = q.edition AND c.kind = 'qualities/qualities' AND c.id = q.id \
+         WHERE q.edition = ? ORDER BY q.quality_type, q.name",
+        flag("contributetolimit", "False"),
+        flag("metagenic", "True"),
+        flag("canbuywithspellpoints", "True"),
+    );
+    let rows: Vec<Row> = sqlx::query_as(&sql).bind(edition).fetch_all(pool).await?;
+    rows.into_iter()
         .map(
-            |(id, name, quality_type, cost, source, page, incompat_json)| {
-                let incompatible_with: Vec<String> =
-                    serde_json::from_str(&incompat_json).unwrap_or_default();
-                GameQuality {
+            |(id, name, quality_type, cost, source, page, incompatible, outside, meta, spells)| {
+                Ok(GameQuality {
                     id,
                     name,
                     quality_type,
                     cost,
                     source,
                     page,
-                    incompatible_with,
-                }
+                    incompatible_with: serde_json::from_str(&incompatible)?,
+                    outside_limit: outside,
+                    metagenic: meta,
+                    spell_points: spells,
+                })
             },
         )
-        .collect())
+        .collect()
 }
 
 pub async fn query_weapons_db(
@@ -480,6 +503,8 @@ pub struct GameAdeptPower {
     pub name: String,
     /// Power point cost as decimal string (e.g. "0.25", "1.00").
     pub cost: String,
+    /// Paid once on top, e.g. "0.5".
+    pub extra_cost: String,
     pub levels: bool,
     pub source: String,
     pub page: String,
@@ -489,8 +514,9 @@ pub async fn query_adept_powers_db(
     pool: &SqlitePool,
     edition: &str,
 ) -> Result<Vec<GameAdeptPower>, AppError> {
-    let rows: Vec<(String, String, String, String, String, String)> = sqlx::query_as(
+    let rows: Vec<(String, String, String, String, String, String, String)> = sqlx::query_as(
         "SELECT id, name, json_extract(data_json, '$.points'), \
+         COALESCE(json_extract(data_json, '$.extrapointcost'), '0'), \
          json_extract(data_json, '$.levels'), source, page \
          FROM catalog WHERE edition = ? AND kind = 'powers/powers' ORDER BY name",
     )
@@ -499,15 +525,18 @@ pub async fn query_adept_powers_db(
     .await?;
     Ok(rows
         .into_iter()
-        .map(|(id, name, cost, levels, source, page)| GameAdeptPower {
-            id,
-            name,
-            cost,
-            // "yes"/"True", or the highest level.
-            levels: !matches!(levels.as_str(), "no" | "False"),
-            source,
-            page,
-        })
+        .map(
+            |(id, name, cost, extra_cost, levels, source, page)| GameAdeptPower {
+                id,
+                name,
+                cost,
+                extra_cost,
+                // "yes"/"True", or the highest level.
+                levels: !matches!(levels.as_str(), "no" | "False"),
+                source,
+                page,
+            },
+        )
         .collect())
 }
 

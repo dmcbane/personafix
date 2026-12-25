@@ -1,4 +1,7 @@
+use personafix_core::engine::expr;
 use serde::Deserialize;
+
+use crate::error::{ImportError, ImportResult};
 
 /// Root element of a Chummer5a .chum5 character file.
 #[derive(Debug, Default, Deserialize)]
@@ -80,6 +83,20 @@ pub struct Chum5Character {
     pub gears: Chum5GearList,
     #[serde(default)]
     pub vehicles: Chum5VehicleList,
+    #[serde(default)]
+    pub improvements: Chum5ImprovementList,
+    #[serde(default)]
+    pub martialarts: Chum5MartialArtList,
+    #[serde(default)]
+    pub spirits: Chum5SpiritList,
+    #[serde(default)]
+    pub nuyenbp: String,
+    #[serde(default)]
+    pub spelllimit: String,
+    #[serde(default)]
+    pub cfplimit: String,
+    #[serde(default)]
+    pub magsplitadept: String,
 }
 
 impl Chum5Character {
@@ -143,6 +160,8 @@ pub struct Chum5NewSkills {
     #[serde(default)]
     pub skills: Chum5SkillList,
     #[serde(default)]
+    pub groups: Chum5SkillGroupList,
+    #[serde(default)]
     pub knoskills: Chum5KnoSkillList,
 }
 
@@ -156,6 +175,13 @@ pub struct Chum5SkillList {
 pub struct Chum5Skill {
     #[serde(default)]
     pub suid: String,
+    #[serde(default)]
+    pub buywithkarma: String,
+    #[serde(default)]
+    pub skillcategory: String,
+    /// What an exotic skill covers.
+    #[serde(default)]
+    pub specific: String,
     #[serde(default)]
     pub name: String,
     #[serde(default)]
@@ -171,10 +197,6 @@ pub struct Chum5Skill {
 }
 
 impl Chum5Skill {
-    pub fn total_rating(&self) -> u8 {
-        (parse_int(&self.base) + parse_int(&self.karma)).clamp(0, 12) as u8
-    }
-
     pub fn spec_names(&self) -> Vec<String> {
         let mut specs: Vec<String> = self
             .specs
@@ -200,6 +222,8 @@ pub struct Chum5SpecList {
 pub struct Chum5Spec {
     #[serde(default)]
     pub name: String,
+    #[serde(default)]
+    pub free: String,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -217,13 +241,112 @@ pub struct Chum5KnoSkill {
     #[serde(default)]
     pub karma: String,
     #[serde(default)]
+    pub buywithkarma: String,
+    #[serde(default)]
+    pub specs: Chum5SpecList,
+    #[serde(rename = "type", alias = "category", default)]
     pub category: String,
 }
 
-impl Chum5KnoSkill {
-    pub fn total_rating(&self) -> u8 {
-        (parse_int(&self.base) + parse_int(&self.karma)).clamp(0, 12) as u8
+#[derive(Debug, Default, Deserialize)]
+pub struct Chum5SkillGroupList {
+    #[serde(rename = "group", default)]
+    pub items: Vec<Chum5SkillGroup>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub struct Chum5SkillGroup {
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub base: String,
+    #[serde(default)]
+    pub karma: String,
+}
+
+// -- Improvements --
+
+#[derive(Debug, Default, Deserialize)]
+pub struct Chum5ImprovementList {
+    #[serde(rename = "improvement", default)]
+    pub items: Vec<Chum5Improvement>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub struct Chum5Improvement {
+    /// Spelled with three t's in the files.
+    #[serde(rename = "improvementttype", default)]
+    pub kind: String,
+    #[serde(default)]
+    pub improvedname: String,
+    #[serde(default)]
+    pub val: String,
+    #[serde(default)]
+    pub enabled: String,
+}
+
+impl Chum5Character {
+    /// The sum of the enabled improvements of a kind, for one thing or for everything.
+    pub fn improved(&self, kind: &str, name: Option<&str>) -> ImportResult<i32> {
+        let mut total = 0.0;
+        for i in &self.improvements.items {
+            let named = name.is_none_or(|n| n == i.improvedname);
+            if i.kind == kind && named && i.enabled != "False" {
+                total += number(&i.val, 0)?;
+            }
+        }
+        Ok(total as i32)
     }
+}
+
+// -- Martial arts and spirits --
+
+#[derive(Debug, Default, Deserialize)]
+pub struct Chum5MartialArtList {
+    #[serde(rename = "martialart", default)]
+    pub items: Vec<Chum5MartialArt>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub struct Chum5MartialArt {
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub cost: String,
+    #[serde(default)]
+    pub isquality: String,
+    #[serde(default)]
+    pub martialarttechniques: Chum5TechniqueList,
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub struct Chum5TechniqueList {
+    #[serde(rename = "martialarttechnique", default)]
+    pub items: Vec<Chum5Technique>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub struct Chum5Technique {
+    #[serde(default)]
+    pub name: String,
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub struct Chum5SpiritList {
+    #[serde(rename = "spirit", default)]
+    pub items: Vec<Chum5Spirit>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub struct Chum5Spirit {
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub services: String,
+    #[serde(default)]
+    pub force: String,
+    #[serde(default)]
+    pub fettered: String,
 }
 
 // -- Qualities --
@@ -239,8 +362,16 @@ pub struct Chum5Quality {
     #[serde(default)]
     pub name: String,
     /// "Positive" or "Negative"
-    #[serde(rename = "type", default)]
+    #[serde(rename = "qualitytype", alias = "type", default)]
     pub quality_type: String,
+    #[serde(default)]
+    pub qualitysource: String,
+    #[serde(default)]
+    pub contributetolimit: String,
+    #[serde(default)]
+    pub canbuywithspellpoints: String,
+    #[serde(default)]
+    pub metagenetic: String,
     #[serde(default)]
     pub bp: String,
     #[serde(default)]
@@ -261,12 +392,17 @@ pub struct Chum5CyberwareList {
 pub struct Chum5Cyberware {
     #[serde(default)]
     pub name: String,
-    /// "Cyberware" or "Bioware"
+    /// "Cyberware" or "Bioware"; missing in older files.
+    #[serde(default)]
+    pub improvementsource: String,
+    #[serde(default)]
+    pub rating: String,
+    /// The section of the catalogue, e.g. "Bodyware".
     #[serde(default)]
     pub category: String,
     #[serde(default)]
     pub grade: String,
-    /// Essence cost as decimal string (e.g. "2.00").
+    /// Essence, as a number or a formula ("Rating * 0.2").
     #[serde(default)]
     pub ess: String,
     #[serde(default)]
@@ -302,8 +438,12 @@ pub struct Chum5Spell {
     pub damage: String,
     #[serde(default)]
     pub duration: String,
-    #[serde(default)]
+    #[serde(rename = "dv", alias = "drain", default)]
     pub drain: String,
+    #[serde(default)]
+    pub grade: String,
+    #[serde(default)]
+    pub freebonus: String,
     #[serde(default)]
     pub source: String,
     #[serde(default)]
@@ -326,6 +466,10 @@ pub struct Chum5Power {
     #[serde(default)]
     pub pointsperlevel: String,
     #[serde(default)]
+    pub levels: String,
+    #[serde(default)]
+    pub extrapointcost: String,
+    #[serde(default)]
     pub rating: String,
     #[serde(default)]
     pub source: String,
@@ -345,6 +489,8 @@ pub struct Chum5ComplexFormList {
 pub struct Chum5ComplexForm {
     #[serde(default)]
     pub name: String,
+    #[serde(default)]
+    pub grade: String,
     #[serde(default)]
     pub target: String,
     #[serde(default)]
@@ -376,6 +522,14 @@ pub struct Chum5Contact {
     pub connection: String,
     #[serde(default)]
     pub loyalty: String,
+    #[serde(default)]
+    pub free: String,
+    #[serde(default)]
+    pub family: String,
+    #[serde(default)]
+    pub blackmail: String,
+    #[serde(default)]
+    pub group: String,
 }
 
 // -- Weapons --
@@ -452,6 +606,18 @@ pub struct Chum5Gear {
     #[serde(default)]
     pub rating: String,
     #[serde(default)]
+    pub cost: String,
+    #[serde(default)]
+    pub qty: String,
+    #[serde(default)]
+    pub bonded: String,
+    #[serde(default)]
+    pub extra: String,
+    #[serde(rename = "avail", default)]
+    pub availability: String,
+    #[serde(default)]
+    pub children: Chum5GearList,
+    #[serde(default)]
     pub source: String,
     #[serde(default)]
     pub page: String,
@@ -473,8 +639,14 @@ pub struct Chum5Vehicle {
     pub handling: String,
     #[serde(default)]
     pub speed: String,
-    #[serde(default)]
+    #[serde(rename = "accel", alias = "acceleration", default)]
     pub acceleration: String,
+    #[serde(default)]
+    pub armor: String,
+    #[serde(default)]
+    pub cost: String,
+    #[serde(rename = "avail", default)]
+    pub availability: String,
     #[serde(default)]
     pub body: String,
     #[serde(default)]
@@ -493,8 +665,14 @@ pub fn parse_int(s: &str) -> i32 {
     s.trim().parse().unwrap_or(0)
 }
 
-pub fn parse_float(s: &str) -> f64 {
-    s.trim().parse().unwrap_or(0.0)
+/// A number, or a formula that may use the item's rating. Blank is 0.
+pub fn number(text: &str, rating: i32) -> ImportResult<f64> {
+    let text = text.trim().trim_start_matches('+');
+    if text.is_empty() {
+        return Ok(0.0);
+    }
+    expr::evaluate(text, &[("Rating", f64::from(rating))])
+        .map_err(|e| ImportError::Invalid(e.to_string()))
 }
 
 pub fn parse_bool(s: &str) -> bool {

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { metatypeLabel, useCharacterStore } from "../store/characterStore";
+import { isPointBuy, metatypeLabel, useCharacterStore } from "../store/characterStore";
 import AttributePanel from "./AttributePanel";
 import SkillPanel from "./SkillPanel";
 import QualityPanel from "./QualityPanel";
@@ -41,7 +41,7 @@ export default function BuilderShell({
 
   if (!draft) return null;
 
-  const isSR5 = draft.edition === "SR5";
+  const isSR5 = draft.edition === "SR5" && !isPointBuy(draft);
 
   const tabs: { key: Tab; label: string }[] = [
     ...(isSR5 ? [{ key: "priority" as Tab, label: "Priority" }] : []),

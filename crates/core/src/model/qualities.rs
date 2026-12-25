@@ -30,4 +30,10 @@ pub struct Quality {
     /// Paid for, but not counted against the limit on qualities.
     #[serde(default)]
     pub outside_limit: bool,
+    /// SR5: a mutation. Those of a changeling are balanced against each other, not paid for.
+    #[serde(default)]
+    pub metagenic: bool,
+    /// SR5: free spells can pay for it, 5 karma each.
+    #[serde(default)]
+    pub spell_points: bool,
 }

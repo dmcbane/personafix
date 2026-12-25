@@ -95,7 +95,7 @@ mod tests {
         assert_eq!(bod.total(), 4);
         assert_eq!(chum.newskills.skills.items.len(), 1);
         assert_eq!(chum.newskills.skills.items[0].name, "Pistols");
-        assert_eq!(chum.newskills.skills.items[0].total_rating(), 6);
+        assert_eq!(chum.newskills.skills.items[0].base, "6");
         assert_eq!(
             chum.newskills.skills.items[0].spec_names(),
             vec!["Heavy Pistols"]

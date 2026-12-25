@@ -99,6 +99,41 @@ const steps = {
     await shot("sr5-priority");
   },
 
+  async "SR5 points and karma are spent side by side"() {
+    await newCampaign("SR5");
+    await page.click("Start Building");
+    await page.click("Attributes");
+    await page.click("+", 0);
+    await page.text("Attr: 1/20");
+    await page.text("Karma: 0/25");
+    await page.click("Raise BOD with karma"); // 2 to 3
+    await page.text("Karma: 15/25");
+    await page.text("Attr: 1/20");
+    await shot("sr5-karma-on-points");
+  },
+
+  async "SR5 karma build pays for a magician"() {
+    await newCampaign("SR5");
+    await page.select("Point Buy");
+    await page.click("Start Building");
+    await page.text("Karma: 0/800");
+    await page.click("Qualities");
+    await page.select("+ Magician");
+    await page.click("Add");
+    await page.text("Karma: 30/800");
+    await page.text("Qual +: 0/25"); // outside the limit
+    await page.click("Attributes");
+    await page.click("+", 0);
+    await page.text("Karma: 40/800");
+    await page.click("Skills");
+    await page.select("Spellcasting");
+    await page.click("Add");
+    await page.text("Karma: 42/800");
+    await shot("sr5-karma");
+    await page.click("Save Character");
+    await page.text("SR5 Human");
+  },
+
   async "SR5 Sum-to-Ten allows repeated levels and checks the total"() {
     await newCampaign("SR5");
     await page.select("Sum-to-Ten");

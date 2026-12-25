@@ -77,10 +77,10 @@ export default function QualityPanel() {
   const limit = draft.build?.quality_limit ?? (sr4 ? 35 : 25);
 
   const posCost = draft.qualities
-    .filter((q) => q.quality_type === "Positive")
+    .filter((q) => q.quality_type === "Positive" && !q.outside_limit)
     .reduce((sum, q) => sum + Math.abs(q.cost) * factor, 0);
   const negCost = draft.qualities
-    .filter((q) => q.quality_type === "Negative")
+    .filter((q) => q.quality_type === "Negative" && !q.outside_limit)
     .reduce((sum, q) => sum + Math.abs(q.cost) * factor, 0);
 
   const qualitySource: Omit<Quality, "id">[] = gameDataLoaded
@@ -94,6 +94,9 @@ export default function QualityPanel() {
         page: gq.page,
         improvements: [],
         incompatible_with: gq.incompatible_with,
+        outside_limit: gq.outside_limit,
+        metagenic: gq.metagenic,
+        spell_points: gq.spell_points,
       }))
     : FALLBACK_QUALITIES;
 

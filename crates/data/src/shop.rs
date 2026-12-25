@@ -19,6 +19,8 @@ pub struct Quote {
     /// None: the item has no rating.
     pub max_rating: Option<u8>,
     pub min_rating: u8,
+    /// Genetic work, which has no grade.
+    pub ungraded: bool,
 }
 
 fn grade_name(edition: Edition, grade: AugmentationGrade) -> &'static str {
@@ -69,7 +71,8 @@ pub async fn quote(
     ];
     let invalid = |e: expr::ExprError| DataError::Invalid(format!("{name}: {e}"));
 
-    let markup = match grade {
+    let ungraded = field("forcegrade") == "None";
+    let markup = match grade.filter(|_| !ungraded) {
         None => 1.0,
         Some(grade) => {
             let file = kind.split('/').next().unwrap_or_default();
@@ -104,6 +107,7 @@ pub async fn quote(
         essence,
         max_rating,
         min_rating,
+        ungraded,
     })
 }
 

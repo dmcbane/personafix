@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   useCharacterStore,
+  isPointBuy,
   type DraftSpell,
   type DraftAdeptPower,
   type DraftComplexForm,
@@ -118,7 +119,7 @@ export default function MagicPanel() {
   // Power point pool = magic rating; each power costs centessences / 100
   const totalPowerPoints = magicRating;
   const spentPowerPoints = draft.adept_powers.reduce(
-    (acc, p) => acc + ppFromCentessence(p.cost) * Math.max(1, p.rating),
+    (acc, p) => acc + ppFromCentessence((p.extra_cost ?? 0) + p.cost * Math.max(1, p.rating)),
     0
   );
   const remainingPP = totalPowerPoints - spentPowerPoints;
@@ -193,6 +194,7 @@ export default function MagicPanel() {
       name: gp.name,
       // Convert decimal string "0.25" → centessence integer 25 to match Rust i32
       cost: Math.round(parseFloat(gp.cost) * 100),
+      extra_cost: Math.round(parseFloat(gp.extra_cost) * 100),
       levels: gp.levels,
       rating: 1,
       source: gp.source,
@@ -208,7 +210,9 @@ export default function MagicPanel() {
       <div>
         <h2 className="text-xl font-semibold mb-4 text-cyber-heading">// Magic</h2>
         <div className="text-cyber-yellow text-sm font-mono bg-cyber-yellow-dim/20 border border-cyber-yellow/30 rounded px-3 py-2">
-          Choose an awakened tradition in the Priority tab to unlock Magic options.
+          {isPointBuy(draft)
+            ? "Take the Magician, Adept, Mystic Adept or Technomancer quality to unlock Magic options."
+            : "Choose an awakened tradition in the Priority tab to unlock Magic options."}
         </div>
       </div>
     );

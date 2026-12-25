@@ -4,6 +4,7 @@ use crate::model::{
     build::Budget,
     character::{CharacterBase, CharacterDraft, ComputedCharacter},
     improvements::Improvement,
+    qualities::Quality,
     validation::ValidationError,
 };
 
@@ -23,6 +24,11 @@ pub trait CharacterRules: Send + Sync {
 
     /// Calculate current essence given a list of augmentations.
     fn calculate_essence(&self, augmentations: &[Augmentation]) -> Essence;
+
+    /// Essence left once qualities that change what augmentations cost are counted.
+    fn essence(&self, augmentations: &[Augmentation], _qualities: &[Quality]) -> Essence {
+        self.calculate_essence(augmentations)
+    }
 
     /// What the draft has spent, and out of how much.
     fn budget(&self, draft: &CharacterDraft) -> Vec<Budget>;

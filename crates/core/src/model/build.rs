@@ -37,6 +37,13 @@ pub struct BuildSettings {
     pub contact_multiplier: i32,
     /// Nuyen from each resources priority.
     pub resources: BTreeMap<PriorityLevel, i64>,
+    /// SR5: most karma that can be turned into nuyen.
+    #[serde(default = "default_max_nuyen_karma")]
+    pub max_nuyen_karma: i32,
+}
+
+fn default_max_nuyen_karma() -> i32 {
+    10
 }
 
 impl BuildSettings {
@@ -70,6 +77,7 @@ impl BuildSettings {
                 (E, 6_000),
             ]
             .into(),
+            max_nuyen_karma: default_max_nuyen_karma(),
         };
         match edition {
             Edition::SR4 => BuildSettings {
@@ -93,6 +101,37 @@ pub struct Purchases {
     /// Points turned into nuyen. None: as many as the gear costs.
     #[serde(default)]
     pub nuyen_points: Option<i32>,
+    /// SR5: levels bought with karma, by attribute ("body", "magic", …).
+    #[serde(default)]
+    pub attribute_karma: BTreeMap<String, u8>,
+    /// SR5: levels that came free, by attribute.
+    #[serde(default)]
+    pub attribute_free: BTreeMap<String, u8>,
+    /// SR5: Magic or Resonance before any points. None: what the priority or a karma build gives.
+    #[serde(default)]
+    pub special_start: Option<u8>,
+    /// SR5: spells that cost no karma. None: what the priority gives.
+    #[serde(default)]
+    pub free_spells: Option<i32>,
+    /// SR5: complex forms that cost no karma. None: what the priority gives.
+    #[serde(default)]
+    pub free_forms: Option<i32>,
+    /// SR5: a mystic adept's power points. None: as many as the powers cost.
+    #[serde(default)]
+    pub power_points: Option<u8>,
+    /// SR5: anything else karma was spent on, such as bonding a focus.
+    #[serde(default)]
+    pub other: Vec<OtherPurchase>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct OtherPurchase {
+    /// What sort of thing it is, e.g. "Focus".
+    pub kind: String,
+    pub name: String,
+    /// Negative: karma gained.
+    pub karma: i32,
 }
 
 /// One line of a new character's accounts.

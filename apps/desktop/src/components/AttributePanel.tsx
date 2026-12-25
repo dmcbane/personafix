@@ -1,5 +1,7 @@
+import KarmaStepper from "./KarmaStepper";
 import {
   useCharacterStore,
+  isPointBuy,
   ATTRIBUTE_NAMES,
   sr5StartingMagic,
   type AttributeName,
@@ -24,6 +26,7 @@ export default function AttributePanel() {
   const setAttribute = useCharacterStore((s) => s.setAttribute);
   const setMagic = useCharacterStore((s) => s.setMagic);
   const setResonance = useCharacterStore((s) => s.setResonance);
+  const changeKarma = useCharacterStore((s) => s.changeAttributeKarma);
   const validate = useCharacterStore((s) => s.validate);
 
   if (!draft || !limits) return null;
@@ -33,7 +36,9 @@ export default function AttributePanel() {
     validate();
   };
 
-  const isSR5 = draft.edition === "SR5";
+  const pointBuy = isPointBuy(draft);
+  const isSR5 = draft.edition === "SR5" && !pointBuy;
+  const attributeKarma = draft.purchases.attribute_karma ?? {};
   const line = (key: string) => budget.find((b) => b.key === key);
   const sr5AttrSpent = line("attributes")?.spent ?? 0;
   const sr5AttrAlloc = line("attributes")?.available ?? 0;
@@ -53,9 +58,9 @@ export default function AttributePanel() {
       <h2 className="text-xl font-semibold mb-4 text-cyber-heading">
         // Attributes
       </h2>
-      {draft.edition === "SR4" && (
+      {!isSR5 && (
         <p className="text-sm text-cyber-text-dim mb-4 font-mono">
-          {draft.build?.method === "Karma" ? "Karma" : "BP"} spent:{" "}
+          {pointBuy || draft.build?.method === "Karma" ? "Karma" : "BP"} spent:{" "}
           <span className="text-cyber-green">{line("attributes")?.spent ?? 0}</span>
         </p>
       )}
@@ -109,6 +114,14 @@ export default function AttributePanel() {
               <span className="text-cyber-text-dim text-xs ml-1 font-mono">
                 {min}-{max}
               </span>
+              {isSR5 && (
+                <KarmaStepper
+                  name={ATTR_LABELS[attr]}
+                  value={attributeKarma[attr] ?? 0}
+                  canRaise={value < max}
+                  onChange={(change) => changeKarma(attr, change)}
+                />
+              )}
             </div>
           );
         })}
@@ -156,8 +169,16 @@ export default function AttributePanel() {
             </span>
             {isSR5 && curVal > magicStarting && (
               <span className={`text-xs font-mono ml-2 ${sr5SpecialSpent > sr5SpecialPool ? "text-cyber-red" : "text-cyber-yellow"}`}>
-                +{curVal - magicStarting} SAP
+                +{curVal - magicStarting}
               </span>
+            )}
+            {isSR5 && (
+              <KarmaStepper
+                name={attrLabel}
+                value={attributeKarma[isTech ? "resonance" : "magic"] ?? 0}
+                canRaise={curVal < magicPriorityMax}
+                onChange={(change) => changeKarma(isTech ? "resonance" : "magic", change)}
+              />
             )}
           </div>
           {isSR5 && (

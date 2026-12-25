@@ -28,7 +28,7 @@ async fn priorities_give_what_chummer_saved() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let url = format!("sqlite:{}?mode=ro", root.join("game_data.db").display());
     let pool = SqlitePool::connect(&url).await.unwrap();
-    let (mut checked, mut sum_to_ten, mut wrong) = (0, 0, Vec::new());
+    let (mut checked, mut sum_to_ten, mut in_creation, mut wrong) = (0, 0, 0, Vec::new());
     for entry in std::fs::read_dir(root.join("vendor/chummer5a/Chummer.Tests/TestFiles")).unwrap() {
         let path = entry.unwrap().path();
         if path.extension().and_then(|e| e.to_str()) != Some("chum5") {
@@ -51,6 +51,7 @@ async fn priorities_give_what_chummer_saved() {
             wrong.push(format!("{name}: {error}"));
         }
         let raw = xml_to_json(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        let created = raw["created"] == "True";
         let saved = |field: &str| raw[field].as_str().unwrap().parse::<i64>().unwrap();
         let budget = SR5Rules.budget(&as_draft(&base));
         let line = |key: &str| -> &Budget { budget.iter().find(|b| b.key == key).unwrap() };
@@ -64,14 +65,72 @@ async fn priorities_give_what_chummer_saved() {
             }
         }
 
+        for key in ["attributes", "special"] {
+            let used = line(key);
+            // The points left over are saved too, but only as "special" and "attributes" of
+            // characters in creation; those spend all they have, give or take one.
+            if !created && used.is_over() {
+                wrong.push(format!(
+                    "{name}: {key} {} of {:?}",
+                    used.spent, used.available
+                ));
+            }
+        }
+        let essence = SR5Rules
+            .apply_improvements(&base, &[])
+            .computed_attributes
+            .essence;
+        let saved_essence: f64 = raw["totaless"].as_str().unwrap().parse().unwrap();
+        if (f64::from(essence) / 100.0 - saved_essence).abs() > 0.011 {
+            wrong.push(format!(
+                "{name}: Essence {essence}, Chummer {saved_essence}"
+            ));
+        }
+        if !created {
+            in_creation += 1;
+            let mut left = build.points - line("karma").spent as i32;
+            // Their settings let them take more negative qualities, for no more karma.
+            left -= (line("qualities.negative").spent as i32 - build.quality_limit).max(0);
+            if i64::from(left) != saved("karma") {
+                wrong.push(format!(
+                    "{name}: {left} karma left, Chummer {}",
+                    saved("karma")
+                ));
+            }
+        }
+
         // The build survives an export and a new import.
         let xml = export_sr5(&base, &pool).await.unwrap();
         let again = sr5::map::import_sr5(&sr5::parse_str(&xml).unwrap(), &pool, "c", "id")
             .await
             .unwrap();
         assert_eq!(again.build, base.build, "{name}");
+        let budget_again = SR5Rules.budget(&as_draft(&again));
+        for b in budget
+            .iter()
+            .filter(|b| b.key != "resources" && b.key != "karma")
+        {
+            let other = budget_again.iter().find(|o| o.key == b.key).unwrap();
+            if other.spent != b.spent {
+                wrong.push(format!(
+                    "{name}: {} {} after export, was {}",
+                    b.key, other.spent, b.spent
+                ));
+            }
+        }
         assert_eq!(base.edition, Edition::SR5);
     }
-    assert_eq!((checked, sum_to_ten), (34, 31));
+    assert_eq!((checked, sum_to_ten, in_creation), (34, 31, 27));
+    // Not mistakes of ours, as far as the files show.
+    let known = [
+        // A group contact worth 7 points that the rules charge for and the saved balance didn't.
+        "Ushi Resub: -7 karma left, Chummer 0",
+        // The player left 0.4 of Prototype Transhuman's free bioware unused.
+        "Blindfire: Essence 110, Chummer 0.7",
+    ];
+    for one in known {
+        let found = wrong.iter().position(|w| w == one);
+        wrong.remove(found.unwrap_or_else(|| panic!("no longer differs: {one}")));
+    }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }

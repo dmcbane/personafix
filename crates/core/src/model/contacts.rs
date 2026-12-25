@@ -18,4 +18,13 @@ pub struct Contact {
     pub enemy: bool,
     #[serde(default)]
     pub free: bool,
+    /// SR5: 1 point more.
+    #[serde(default)]
+    pub family: bool,
+    /// SR5: 2 points more.
+    #[serde(default)]
+    pub blackmail: bool,
+    /// SR5: a whole group, paid for like a positive quality.
+    #[serde(default)]
+    pub group: bool,
 }

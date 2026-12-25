@@ -1,10 +1,12 @@
 import { useState } from "react";
 import {
   useCharacterStore,
+  isPointBuy,
   KNOWLEDGE_SKILL_CATEGORIES,
   type Skill,
   type KnowledgeSkill,
 } from "../store/characterStore";
+import KarmaStepper from "./KarmaStepper";
 import { useGameDataStore } from "../store/gameDataStore";
 
 const FALLBACK_SKILLS = [
@@ -41,6 +43,12 @@ export default function SkillPanel() {
   const removeSpecialization = useCharacterStore((s) => s.removeSpecialization);
   const addKnowledgeSkill = useCharacterStore((s) => s.addKnowledgeSkill);
   const removeKnowledgeSkill = useCharacterStore((s) => s.removeKnowledgeSkill);
+  const changeSkillKarma = useCharacterStore((s) => s.changeSkillKarma);
+  const changeGroupKarma = useCharacterStore((s) => s.changeGroupKarma);
+  const changeKnowledgeKarma = useCharacterStore((s) => s.changeKnowledgeKarma);
+  const setSpecializationKarma = useCharacterStore((s) => s.setSpecializationKarma);
+  const setFreeSkill = useCharacterStore((s) => s.setFreeSkill);
+  const freeSkillRating = useCharacterStore((s) => s.freeSkillRating);
   const validate = useCharacterStore((s) => s.validate);
   const gameSkills = useGameDataStore((s) => s.skills);
   const gameDataLoaded = useGameDataStore((s) => s.loaded);
@@ -59,7 +67,10 @@ export default function SkillPanel() {
 
   const maxRating = 6;
 
-  const isSR5 = draft.edition === "SR5";
+  const pointBuy = isPointBuy(draft);
+  const sr5 = draft.edition === "SR5";
+  // With priorities, points and karma are spent separately.
+  const isSR5 = sr5 && !pointBuy;
   const line = (key: string) => budget.find((b) => b.key === key);
   const sr5SkillSpent = line("skills")?.spent ?? 0;
   const sr5SkillAlloc = line("skills")?.available ?? 0;
@@ -77,11 +88,20 @@ export default function SkillPanel() {
   for (const s of skillSource) {
     if (s.group) groups.set(s.group, [...(groups.get(s.group) ?? []), s.name]);
   }
-  const grouped = new Set(draft.skill_groups.flatMap((g) => g.skills));
-  const maxGroupRating = isSR5 ? 6 : 4;
+  const groupRating = new Map(
+    draft.skill_groups.flatMap((g) => g.skills.map((name) => [name, g.rating] as const)),
+  );
+  // The priority's free skills are magical or matrix ones; an adept can choose any.
+  const canBeFree = (category: string) =>
+    draft.magic_tradition === "Adept" ||
+    (draft.magic_tradition === "Technomancer"
+      ? ["Resonance Active", "Technical Active"].includes(category)
+      : category === "Magical Active");
+  const maxGroupRating = sr5 ? 6 : 4;
 
   const availableSkills = skillSource
-    .filter((cs) => !grouped.has(cs.name))
+    // In SR5 a skill can be raised above its group.
+    .filter((cs) => sr5 || !groupRating.has(cs.name))
     .filter((cs) => !draft.skills.some((s) => s.name === cs.name))
     .filter((cs) => attrFilter === "all" || cs.attr === attrFilter)
     .filter((cs) =>
@@ -97,7 +117,8 @@ export default function SkillPanel() {
       name: skillDef.name,
       linked_attribute: skillDef.attr,
       group: skillDef.group,
-      rating: 1,
+      rating: (groupRating.get(skillDef.name) ?? 0) + 1,
+      karma: isSR5 && groupRating.has(skillDef.name) ? 1 : 0,
       specializations: [],
       category: skillDef.category,
       exotic: skillDef.name.startsWith("Exotic "),
@@ -137,9 +158,9 @@ export default function SkillPanel() {
         // Skills
       </h2>
       <div className="flex gap-4 text-sm text-cyber-text-dim mb-4 font-mono">
-        {draft.edition === "SR4" && (
+        {!isSR5 && (
           <span>
-            {draft.build?.method === "Karma" ? "Karma" : "BP"} spent:{" "}
+            {pointBuy || draft.build?.method === "Karma" ? "Karma" : "BP"} spent:{" "}
             <span className="text-cyber-green">{line("skills")?.spent ?? 0}</span>
           </span>
         )}
@@ -256,9 +277,9 @@ export default function SkillPanel() {
                 </span>
                 <button
                   onClick={() =>
-                    handleRatingChange(skill.id, Math.max(1, skill.rating - 1))
+                    handleRatingChange(skill.id, skill.rating - 1)
                   }
-                  disabled={skill.rating <= 1}
+                  disabled={skill.rating <= (groupRating.get(skill.name) ?? 0) + 1}
                   className="w-7 h-7 rounded bg-cyber-surface border border-cyber-border hover:border-cyber-green-dim disabled:opacity-30 text-sm text-cyber-text transition-colors"
                 >
                   -
@@ -278,6 +299,25 @@ export default function SkillPanel() {
                 >
                   +
                 </button>
+                {isSR5 && (
+                  <KarmaStepper
+                    name={skill.name}
+                    value={skill.karma ?? 0}
+                    canRaise={skill.rating < maxRating}
+                    onChange={(change) => changeSkillKarma(skill.id, change)}
+                  />
+                )}
+                {isSR5 && freeSkillRating > 0 && canBeFree(skill.category) && (
+                  <label className="flex items-center gap-1 text-xs font-mono text-cyber-text-dim">
+                    <input
+                      type="checkbox"
+                      aria-label={`${skill.name} free with priority`}
+                      checked={(skill.free ?? 0) > 0}
+                      onChange={(e) => setFreeSkill(skill.id, e.target.checked ? freeSkillRating : 0)}
+                    />
+                    free at {freeSkillRating}
+                  </label>
+                )}
                 <button
                   onClick={() => {
                     removeSkill(skill.id);
@@ -297,6 +337,15 @@ export default function SkillPanel() {
                       className="inline-flex items-center gap-1 text-xs font-mono bg-cyber-surface border border-cyber-border rounded px-2 py-0.5 text-cyber-blue"
                     >
                       {sp.name} (+{sp.bonus})
+                      {isSR5 && (
+                        <button
+                          onClick={() => setSpecializationKarma(skill.id, sp.name, !sp.karma)}
+                          className="text-cyber-purple hover:underline"
+                          title="Change how it is paid for"
+                        >
+                          {sp.karma ? "7 karma" : "1 point"}
+                        </button>
+                      )}
                       <button
                         onClick={() => removeSpecialization(skill.id, sp.name)}
                         className="text-cyber-red/70 hover:text-cyber-red ml-0.5"
@@ -400,6 +449,14 @@ export default function SkillPanel() {
                 >
                   +
                 </button>
+                {isSR5 && (
+                  <KarmaStepper
+                    name={g.name}
+                    value={g.karma ?? 0}
+                    canRaise={g.rating < maxGroupRating}
+                    onChange={(change) => changeGroupKarma(g.name, change)}
+                  />
+                )}
                 <button
                   onClick={() => setSkillGroup(g.name, g.skills, 0)}
                   aria-label={`Remove ${g.name}`}
@@ -489,6 +546,14 @@ export default function SkillPanel() {
                   <span className="text-cyber-text-dim font-mono text-xs">({[k.category, ...k.specializations.map((sp) => sp.name)].join(", ")})</span>
                 </span>
                 <div className="flex items-center gap-2">
+                  {sr5 && !k.native && (
+                    <KarmaStepper
+                      name={k.name}
+                      value={k.karma ?? 0}
+                      canRaise={k.rating < maxRating}
+                      onChange={(change) => changeKnowledgeKarma(k.name, change)}
+                    />
+                  )}
                   <span className="font-mono text-cyber-heading">{k.native ? "Native" : k.rating}</span>
                   <button
                     onClick={() => removeKnowledgeSkill(k.name)}

@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.58.0] - 2026-12-25
+
+### Added
+- SR5 Karma builds ("Point Buy" and its variants), with no priorities.
+- SR5 characters account for all their karma. Attributes, skills, groups, knowledge skills and
+  specializations can be raised with karma on top of points, and a skill above its group.
+- Skills that come free with an SR5 magic priority.
+- Up to 10 karma (or the preset's limit) turns into nuyen when the gear costs more than the priority
+  gives. Spells, complex forms, contacts and mystic adepts' power points beyond the free ones cost
+  karma.
+- SR5 rules on one attribute at its maximum, one specialization per skill, and power points.
+
+### Fixed
+- Importing `.chum5` files: skills had no names, skill groups were lost, every quality counted as
+  negative, bioware became cyberware, spells had no drain, and prices or Essence given as formulas
+  became 0. What can't be imported is listed in the character's notes.
+- Exporting to `.chum5` keeps skill groups, specializations and what was bought with karma.
+- SR5 Essence: Biocompatibility, 'Ware Intolerance, Sensitive System, Prototype Transhuman and
+  Adapsin count, and genetic work has no grade.
+
 ## [0.57.1] - 2026-12-25
 
 ### Fixed

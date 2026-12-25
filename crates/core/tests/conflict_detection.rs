@@ -95,6 +95,7 @@ fn augmentation(id: &str, essence_cost: i32) -> Augmentation {
         source: "SR4".to_string(),
         page: "1".to_string(),
         improvements: vec![],
+        ungraded: false,
     }
 }
 

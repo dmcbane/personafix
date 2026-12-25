@@ -21,7 +21,7 @@ pub struct BuildPreset {
 }
 
 /// Settings that personafix uses, or that don't change any rule.
-const APPLIED: [&str; 12] = [
+const APPLIED: [&str; 13] = [
     "id",
     "name",
     "gameplayoptionname",
@@ -34,13 +34,15 @@ const APPLIED: [&str; 12] = [
     "qualitykarmalimit",
     "contactpointsexpression",
     "customdatadirectorynames",
+    "nuyenmaxbp",
 ];
 
 /// Build methods the rules engine can check.
-const SUPPORTED: [BuildMethod; 3] = [
+const SUPPORTED: [BuildMethod; 4] = [
     BuildMethod::BuildPoints,
     BuildMethod::Priority,
     BuildMethod::SumToTen,
+    BuildMethod::Karma,
 ];
 
 /// The presets that can be used for a new character. An edition without any in the data gets its
@@ -147,6 +149,7 @@ fn from_item(
             .collect::<Result<_, _>>()?,
         quality_limit: number(item, name, "qualitykarmalimit")?,
         contact_multiplier,
+        max_nuyen_karma: number(item, name, "nuyenmaxbp")?,
         resources: tables
             .get(table)
             .cloned()
@@ -202,7 +205,7 @@ mod tests {
     fn item() -> Value {
         json!({
             "name": "Mine", "buildmethod": "SumtoTen", "buildpoints": "35", "sumtoten": "14",
-            "priorityarray": "BCDEE", "prioritytable": "Rich", "qualitykarmalimit": "30",
+            "priorityarray": "BCDEE", "prioritytable": "Rich", "qualitykarmalimit": "30", "nuyenmaxbp": "10",
             "contactpointsexpression": "{CHAUnaug} * 6", "limbcount": "5"
         })
     }

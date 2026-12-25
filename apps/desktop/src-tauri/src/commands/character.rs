@@ -221,15 +221,22 @@ pub struct DraftReview {
     pub budget: Vec<Budget>,
     /// Essence left, in hundredths.
     pub essence: i32,
+    /// Rating of the skills that come free with an SR5 magic priority.
+    pub free_skill_rating: u8,
 }
 
 /// Check a character draft with its edition's rules, and total up what it has spent.
 pub fn review_draft_with_rules(draft: &CharacterDraft) -> Result<DraftReview, AppError> {
     let rules = rules_for_edition(&draft.edition)?;
+    let priority = draft.priority_selection.as_ref();
+    let free_skill_rating = priority.zip(draft.magic_tradition).map_or(0, |(p, t)| {
+        personafix_core::rules::sr5_priority::free_skills(p.magic_or_resonance, t).1
+    });
     Ok(DraftReview {
         errors: rules.validate_creation(draft),
         budget: rules.budget(draft),
-        essence: rules.calculate_essence(&draft.augmentations).0,
+        essence: rules.essence(&draft.augmentations, &draft.qualities).0,
+        free_skill_rating,
     })
 }
 
@@ -982,6 +989,7 @@ mod tests {
                 specializations: vec![Specialization {
                     name: "Sniper Rifles".to_string(),
                     bonus: 2,
+                    ..Default::default()
                 }],
                 ..Default::default()
             }],

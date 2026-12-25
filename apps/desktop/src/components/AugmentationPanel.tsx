@@ -73,6 +73,7 @@ export default function AugmentationPanel() {
       augmentation_type: ga.augmentation_type as AugmentationType,
       grade,
       essence_cost: quoted.quote.essence,
+      ungraded: quoted.quote.ungraded,
       availability: ga.availability,
       cost: quoted.cost,
       source: ga.source,
@@ -84,7 +85,7 @@ export default function AugmentationPanel() {
   };
 
   const previewEssence = quoted.quote
-    ? gradedEssence(quoted.quote.essence, grade, draft.edition)
+    ? gradedEssence(quoted.quote.essence, quoted.quote.ungraded ? "Standard" : grade, draft.edition)
     : null;
 
   return (
@@ -183,7 +184,7 @@ export default function AugmentationPanel() {
               <span className="font-mono text-xs text-cyber-text-dim shrink-0">
                 {a.cost.toLocaleString()}¥ · {GRADE_LABEL[a.grade]}{" "}
                 <span className="text-cyber-blue">
-                  -{(gradedEssence(a.essence_cost, a.grade, draft.edition) / 100).toFixed(2)}E
+                  -{(gradedEssence(a.essence_cost, a.ungraded ? "Standard" : a.grade, draft.edition) / 100).toFixed(2)}E
                 </span>
               </span>
               <button

@@ -16,6 +16,15 @@ pub struct Skill {
     /// Covers one unusual weapon or vehicle, named by the specialization, which is free.
     #[serde(default)]
     pub exotic: bool,
+    /// SR5: how much of `rating` was bought with karma, not points.
+    #[serde(default)]
+    pub karma: u8,
+    /// SR5: how much of `rating` came free, below any points (a priority's magic skills).
+    #[serde(default)]
+    pub free: u8,
+    /// SR5: how much of `rating` came free on top of the points (life modules).
+    #[serde(default)]
+    pub free_karma: u8,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
@@ -24,15 +33,27 @@ pub struct Specialization {
     pub name: String,
     /// +2 dice bonus in both editions.
     pub bonus: u8,
+    /// SR5: bought with karma, not a skill point.
+    #[serde(default)]
+    pub karma: bool,
+    #[serde(default)]
+    pub free: bool,
 }
 
-/// SR4 has explicit skill groups; SR5 collapsed them.
-#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+/// Skills learned together. In SR5 a member can be raised further by listing it as a skill too,
+/// with its whole rating.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct SkillGroup {
     pub name: String,
     pub skills: Vec<String>,
     pub rating: u8,
+    /// SR5: how much of `rating` was bought with karma, not points.
+    #[serde(default)]
+    pub karma: u8,
+    /// SR5: how much of `rating` came free.
+    #[serde(default)]
+    pub free: u8,
 }
 
 /// A player-defined knowledge or language skill.
@@ -49,4 +70,7 @@ pub struct KnowledgeSkill {
     /// Spoken from childhood: no rating and no cost.
     #[serde(default)]
     pub native: bool,
+    /// SR5: how much of `rating` was bought with karma, not points.
+    #[serde(default)]
+    pub karma: u8,
 }

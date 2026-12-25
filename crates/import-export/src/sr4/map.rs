@@ -117,6 +117,7 @@ impl Importer {
             source: text(item, "source").to_string(),
             page: text(item, "page").to_string(),
             improvements: vec![],
+            ungraded: false,
         }
     }
 
@@ -284,6 +285,7 @@ pub fn import_sr4(
             name => vec![Specialization {
                 name: name.to_string(),
                 bonus: 2,
+                ..Default::default()
             }],
         };
         let (name, category) = (text(s, "name"), text(s, "skillcategory"));
@@ -298,6 +300,7 @@ pub fn import_sr4(
                 rating,
                 specializations,
                 native: category == "Language" && rating == 0,
+                ..Default::default()
             });
         } else if rating > 0 && !flag(s, "grouped") {
             // Files list every skill in the game; grouped ones are paid for by their group.
@@ -314,6 +317,7 @@ pub fn import_sr4(
                 specializations,
                 category: category.to_string(),
                 exotic,
+                ..Default::default()
             });
         }
     }
@@ -329,6 +333,7 @@ pub fn import_sr4(
                     .filter(|s| text(s, "skillgroup") == name)
                     .map(|s| text(s, "name").to_string())
                     .collect(),
+                ..Default::default()
             });
         }
     }
@@ -358,6 +363,7 @@ pub fn import_sr4(
             incompatible_with: vec![],
             free: text(q, "qualitysource").starts_with("Metatype"),
             outside_limit: text(q, "contributetolimit") == "False",
+            ..Default::default()
         });
     }
 
@@ -382,6 +388,7 @@ pub fn import_sr4(
             group_rating,
             enemy: text(c, "type") == "Enemy",
             free: flag(c, "free"),
+            ..Default::default()
         });
     }
 
@@ -440,6 +447,7 @@ pub fn import_sr4(
             source: text(p, "source").to_string(),
             page: text(p, "page").to_string(),
             rating: text(p, "rating").parse().unwrap_or(0),
+            ..Default::default()
         })
         .collect();
 
@@ -561,6 +569,7 @@ pub fn import_sr4(
         build: Some(build(root)?),
         purchases: Purchases {
             nuyen_points: Some(number(root, "nuyenbp")?),
+            ..Default::default()
         },
         attributes,
         skills,

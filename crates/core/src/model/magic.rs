@@ -43,7 +43,7 @@ pub struct Spell {
     pub page: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct AdeptPower {
     pub id: String,
@@ -56,11 +56,14 @@ pub struct AdeptPower {
     /// Levels taken; 0 means 1 (powers from before levels were recorded).
     #[serde(default)]
     pub rating: u8,
+    /// Paid once, on top of the cost of each level.
+    #[serde(default)]
+    pub extra_cost: i32,
 }
 
 impl AdeptPower {
     pub fn total_cost(&self) -> i32 {
-        self.cost * i32::from(self.rating.max(1))
+        self.extra_cost + self.cost * i32::from(self.rating.max(1))
     }
 }
 

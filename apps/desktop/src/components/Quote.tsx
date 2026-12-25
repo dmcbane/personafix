@@ -9,6 +9,7 @@ interface Quote {
   essence: number;
   max_rating: number | null;
   min_rating: number;
+  ungraded: boolean;
 }
 
 /** The chosen item's price, with the rating and price the player picks. */

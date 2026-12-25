@@ -42,21 +42,34 @@ export interface MetatypeOption {
   qualities: string[];
 }
 
+export interface Specialization {
+  name: string;
+  bonus: number;
+  /** SR5: bought with karma, not a skill point. */
+  karma?: boolean;
+}
+
 export interface Skill {
   id: string;
   name: string;
   linked_attribute: string;
   group: string | null;
   rating: number;
-  specializations: { name: string; bonus: number }[];
+  specializations: Specialization[];
   category: string;
   exotic: boolean;
+  /** SR5: how much of the rating was bought with karma. */
+  karma?: number;
+  /** SR5: how much of the rating came free with the priority. */
+  free?: number;
 }
 
 export interface SkillGroup {
   name: string;
   skills: string[];
   rating: number;
+  /** SR5: how much of the rating was bought with karma. */
+  karma?: number;
 }
 
 export interface Quality {
@@ -68,6 +81,9 @@ export interface Quality {
   page: string;
   improvements: unknown[];
   incompatible_with: string[];
+  outside_limit?: boolean;
+  metagenic?: boolean;
+  spell_points?: boolean;
 }
 
 // Subset of Rust's LedgerEvent enum (externally tagged serde format)
@@ -130,6 +146,12 @@ export interface PrioritySelection {
 export type BuildMethod = "BuildPoints" | "Priority" | "SumToTen" | "Karma" | "LifeModules";
 
 /** The creation rules a character is made under; kept with the character. */
+export interface Purchases {
+  nuyen_points: number | null;
+  /** SR5: levels bought with karma, by attribute. */
+  attribute_karma?: Record<string, number>;
+}
+
 export interface BuildSettings {
   name: string;
   method: BuildMethod;
@@ -138,6 +160,7 @@ export interface BuildSettings {
   priority_array: PriorityLevel[];
   quality_limit: number;
   contact_multiplier: number;
+  max_nuyen_karma: number;
   resources: Partial<Record<PriorityLevel, number>>;
 }
 
@@ -166,7 +189,7 @@ export interface CharacterDraft {
   metatype: string;
   racial_limits: RacialLimits | null;
   build: BuildSettings | null;
-  purchases: { nuyen_points: number | null };
+  purchases: Purchases;
   attributes: Attributes;
   skills: Skill[];
   skill_groups: SkillGroup[];
@@ -241,6 +264,8 @@ export interface DraftAugmentation {
   source: string;
   page: string;
   improvements: unknown[];
+  /** Genetic work, which has no grade. */
+  ungraded?: boolean;
 }
 
 export interface DraftWeapon {
@@ -283,9 +308,11 @@ export interface KnowledgeSkill {
   name: string;
   category: string;
   rating: number;
-  specializations: { name: string; bonus: number }[];
+  specializations: Specialization[];
   /** Spoken from childhood: no rating and no cost. */
   native: boolean;
+  /** SR5: how much of the rating was bought with karma. */
+  karma?: number;
 }
 
 export interface DraftVehicle {
@@ -326,6 +353,8 @@ export interface DraftAdeptPower {
   rating: number;
   source: string;
   page: string;
+  /** Paid once, in hundredths, on top of each level. */
+  extra_cost?: number;
 }
 
 export interface DraftComplexForm {

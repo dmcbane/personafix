@@ -4,12 +4,10 @@
 //! Skills, Resources). Which levels are allowed depends on the build settings.
 
 use crate::model::{
-    attributes::{Metatype, PriorityGrant, RacialLimits},
+    attributes::{Metatype, PriorityGrant},
     build::{BuildMethod, BuildSettings},
-    character::CharacterDraft,
     magic::MagicTradition,
     priority::{PriorityLevel, PrioritySelection},
-    qualities::QualityType,
 };
 
 /// Attribute points granted by each priority level.
@@ -69,6 +67,36 @@ pub fn starting_magic(level: PriorityLevel, tradition: MagicTradition) -> Option
     }
 }
 
+/// Spells, or a technomancer's complex forms, that come free with the priority.
+pub fn free_spells_or_forms(level: PriorityLevel, tradition: MagicTradition) -> i32 {
+    use MagicTradition::{Magician, MysticAdept, Technomancer};
+    use PriorityLevel::{A, B, C};
+    match (tradition, level) {
+        (Magician | MysticAdept, A) => 10,
+        (Magician | MysticAdept, B) | (Technomancer, A) => 7,
+        (Magician | MysticAdept, C) => 5,
+        (Technomancer, B) => 4,
+        (Technomancer, C) => 3,
+        _ => 0,
+    }
+}
+
+/// Skills that come free with the priority: how many, and at which rating.
+pub fn free_skills(level: PriorityLevel, tradition: MagicTradition) -> (usize, u8) {
+    use MagicTradition::{Adept, Magician, MysticAdept, Technomancer};
+    use PriorityLevel::{A, B, C};
+    match (tradition, level) {
+        (Magician | MysticAdept, A) => (2, 5),
+        (Magician | MysticAdept, B) => (2, 4),
+        (Technomancer, A) => (3, 5),
+        (Technomancer, B) => (3, 4),
+        (Technomancer, C) => (3, 2),
+        (Adept, B) => (1, 4),
+        (Adept, C) => (1, 2),
+        _ => (0, 0),
+    }
+}
+
 /// Check that the chosen levels are allowed by the build method. Returns error messages.
 pub fn validate_priority_selection(
     selection: &PrioritySelection,
@@ -98,52 +126,6 @@ pub fn validate_priority_selection(
         }
     }
     errors
-}
-
-/// Count attribute points spent above racial minimums.
-pub fn attribute_points_spent(draft: &CharacterDraft, limits: &RacialLimits) -> i32 {
-    let mut spent = 0i32;
-    spent += draft.attributes.body as i32 - limits.body.0 as i32;
-    spent += draft.attributes.agility as i32 - limits.agility.0 as i32;
-    spent += draft.attributes.reaction as i32 - limits.reaction.0 as i32;
-    spent += draft.attributes.strength as i32 - limits.strength.0 as i32;
-    spent += draft.attributes.willpower as i32 - limits.willpower.0 as i32;
-    spent += draft.attributes.logic as i32 - limits.logic.0 as i32;
-    spent += draft.attributes.intuition as i32 - limits.intuition.0 as i32;
-    spent += draft.attributes.charisma as i32 - limits.charisma.0 as i32;
-    // Edge is bought separately in SR5 (special attribute points from metatype priority)
-    // but we validate it against racial limits
-    spent
-}
-
-/// Count skill points spent (individual skill rating points).
-pub fn skill_points_spent(draft: &CharacterDraft) -> i32 {
-    draft.skills.iter().map(|s| s.rating as i32).sum()
-}
-
-/// Count skill group points spent.
-pub fn skill_group_points_spent(draft: &CharacterDraft) -> i32 {
-    draft.skill_groups.iter().map(|g| g.rating as i32).sum()
-}
-
-/// Karma spent on positive qualities.
-pub fn positive_quality_karma(draft: &CharacterDraft) -> i32 {
-    draft
-        .qualities
-        .iter()
-        .filter(|q| q.quality_type == QualityType::Positive)
-        .map(|q| q.cost)
-        .sum()
-}
-
-/// Karma from negative qualities (absolute value).
-pub fn negative_quality_karma(draft: &CharacterDraft) -> i32 {
-    draft
-        .qualities
-        .iter()
-        .filter(|q| q.quality_type == QualityType::Negative)
-        .map(|q| q.cost.abs())
-        .sum()
 }
 
 #[cfg(test)]

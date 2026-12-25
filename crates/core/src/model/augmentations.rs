@@ -34,6 +34,9 @@ pub struct Augmentation {
     pub source: String,
     pub page: String,
     pub improvements: Vec<Improvement>,
+    /// Genetic work: it has no grade, and nothing changes its Essence cost.
+    #[serde(default)]
+    pub ungraded: bool,
 }
 
 /// Computed essence value. Stored as centessence to avoid floating point.

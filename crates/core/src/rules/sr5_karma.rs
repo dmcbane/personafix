@@ -1,0 +1,414 @@
+//! What an SR5 character in creation costs, in points and in karma.
+//!
+//! Ratings in a draft are final values. The levels bought with karma are recorded beside them; the
+//! rest, less anything free, was bought with priority points. A karma build has no points, so there
+//! everything that isn't free is karma.
+
+use crate::model::{
+    attributes::RacialLimits,
+    augmentations::Essence,
+    build::{BuildMethod, BuildSettings},
+    character::CharacterDraft,
+    contacts::Contact,
+    magic::MagicTradition,
+    priority::PrioritySelection,
+    qualities::{Quality, QualityType},
+    skills::{Skill, SkillGroup, Specialization},
+};
+
+use super::sr5_priority;
+
+const SPECIALIZATION: i32 = 7;
+const SPELL: i32 = 5;
+const COMPLEX_FORM: i32 = 4;
+const POWER_POINT: i32 = 5;
+const NUYEN_PER_KARMA: i64 = 2_000;
+
+/// Cost of going from one level to another at 1 karma per point of each new level.
+fn steps(from: i32, to: i32) -> i32 {
+    let sum = |n: i32| n.max(0) * (n.max(0) + 1) / 2;
+    (sum(to) - sum(from)).max(0)
+}
+
+/// `value` percent, rounded to nearest.
+fn percent(value: i32, percent: i32) -> i32 {
+    (value * percent + 50).div_euclid(100)
+}
+
+/// How a rating was paid for, apart from what came free.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+struct Levels {
+    points: i32,
+    karma: i32,
+}
+
+/// The accounts of a draft. Points are what was used, not what is left.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Accounts {
+    pub attribute_points: i32,
+    pub special_points: i32,
+    pub skill_points: i32,
+    pub group_points: i32,
+    pub knowledge_points: i32,
+    pub knowledge_pool: i32,
+    pub contact_points: i32,
+    pub contact_pool: i32,
+    /// Qualities that count to the limit.
+    pub positive_qualities: i32,
+    pub negative_qualities: i32,
+    /// Nuyen from priority and karma together.
+    pub nuyen: i64,
+    /// Karma by what it was spent on: key, label and amount. Negative: gained.
+    pub karma: Vec<(&'static str, &'static str, i32)>,
+}
+
+impl Accounts {
+    pub fn karma_spent(&self) -> i32 {
+        self.karma.iter().map(|(_, _, karma)| karma).sum()
+    }
+
+    pub fn karma_on(&self, key: &str) -> i32 {
+        let lines = self.karma.iter().filter(|(k, _, _)| *k == key);
+        lines.map(|(_, _, karma)| karma).sum()
+    }
+}
+
+/// True for builds without priorities, where everything is bought with karma.
+pub fn is_point_buy(build: &BuildSettings) -> bool {
+    matches!(build.method, BuildMethod::Karma | BuildMethod::LifeModules)
+}
+
+/// Magic or Resonance before points and karma. None: the character has neither.
+pub fn special_start(
+    tradition: Option<MagicTradition>,
+    priority: Option<&PrioritySelection>,
+    recorded: Option<u8>,
+    build: &BuildSettings,
+) -> Option<u8> {
+    let tradition = tradition?;
+    recorded.or_else(|| {
+        if is_point_buy(build) {
+            return Some(1);
+        }
+        sr5_priority::starting_magic(priority?.magic_or_resonance, tradition)
+    })
+}
+
+/// Magic or Resonance once Essence is lost. The loss comes off the starting value, which can't go
+/// below 0, so levels bought on top of it are kept.
+pub fn special_after_loss(value: u8, start: u8, essence: Essence) -> u8 {
+    let start = start.min(value);
+    start.saturating_sub(essence.special_loss()) + (value - start)
+}
+
+pub fn accounts(
+    draft: &CharacterDraft,
+    limits: &RacialLimits,
+    build: &BuildSettings,
+    essence: Essence,
+    metatype_karma: i32,
+) -> Accounts {
+    let calc = Calculator {
+        draft,
+        limits,
+        point_buy: is_point_buy(build),
+        build,
+        loss: i32::from(essence.special_loss()),
+    };
+    let mut out = Accounts::default();
+    out.karma.push(("metatype", "Metatype", metatype_karma));
+    calc.attributes(&mut out);
+    calc.skills(&mut out);
+    calc.knowledge(&mut out);
+    calc.qualities_and_magic(&mut out);
+    calc.contacts(&mut out);
+    calc.nuyen(&mut out);
+    let other = draft.purchases.other.iter().map(|o| o.karma).sum();
+    out.karma.push(("other", "Other", other));
+    out
+}
+
+struct Calculator<'a> {
+    draft: &'a CharacterDraft,
+    limits: &'a RacialLimits,
+    build: &'a BuildSettings,
+    point_buy: bool,
+    /// Magic or Resonance lost with Essence.
+    loss: i32,
+}
+
+impl Calculator<'_> {
+    fn has_quality(&self, name: &str) -> bool {
+        self.draft.qualities.iter().any(|q| q.name == name)
+    }
+
+    /// Splits levels that weren't free into points and karma.
+    fn split(&self, bought: i32, karma: u8) -> Levels {
+        let bought = bought.max(0);
+        let karma = if self.point_buy {
+            bought
+        } else {
+            i32::from(karma).min(bought)
+        };
+        Levels {
+            points: bought - karma,
+            karma,
+        }
+    }
+
+    fn attributes(&self, out: &mut Accounts) {
+        let (a, l) = (&self.draft.attributes, self.limits);
+        let mut karma = 0;
+        for (name, value, limit) in [
+            ("body", a.body, l.body),
+            ("agility", a.agility, l.agility),
+            ("reaction", a.reaction, l.reaction),
+            ("strength", a.strength, l.strength),
+            ("willpower", a.willpower, l.willpower),
+            ("logic", a.logic, l.logic),
+            ("intuition", a.intuition, l.intuition),
+            ("charisma", a.charisma, l.charisma),
+        ] {
+            let (levels, cost) = self.attribute(name, value, limit, 0);
+            out.attribute_points += levels.points;
+            karma += cost;
+        }
+        let (levels, cost) = self.attribute("edge", a.edge, l.edge, 0);
+        out.special_points += levels.points;
+        karma += cost;
+        let start = special_start(
+            self.draft.magic_tradition,
+            self.draft.priority_selection.as_ref(),
+            self.draft.purchases.special_start,
+            self.build,
+        );
+        for (name, value) in [("magic", a.magic), ("resonance", a.resonance)] {
+            if let (Some(start), Some(value)) = (start, value) {
+                let (levels, cost) = self.attribute(name, value, (start, start.max(6)), self.loss);
+                out.special_points += levels.points;
+                karma += cost;
+            }
+        }
+        out.karma.push(("attributes", "Attributes", karma));
+    }
+
+    /// Each level costs 5 karma times its value. Karma goes on top of points and free levels.
+    fn attribute(&self, name: &str, value: u8, (min, max): (u8, u8), loss: i32) -> (Levels, i32) {
+        let recorded =
+            |map: &std::collections::BTreeMap<String, u8>| map.get(name).copied().unwrap_or(0);
+        let free = recorded(&self.draft.purchases.attribute_free).min(max.saturating_sub(min));
+        let bought = i32::from(value) - i32::from(min) - i32::from(free);
+        let levels = self.split(bought, recorded(&self.draft.purchases.attribute_karma));
+        let base = (i32::from(min) - loss).max(0) + i32::from(free) + levels.points;
+        (levels, 5 * steps(base, base + levels.karma))
+    }
+
+    fn group_of(&self, skill: &str) -> Option<&SkillGroup> {
+        let mut groups = self.draft.skill_groups.iter();
+        groups.find(|g| g.skills.iter().any(|s| s == skill))
+    }
+
+    fn specializations(&self, all: &[Specialization]) -> Levels {
+        let mut out = Levels::default();
+        for spec in all.iter().filter(|s| !s.free) {
+            if spec.karma || self.point_buy {
+                out.karma += SPECIALIZATION;
+            } else {
+                out.points += 1;
+            }
+        }
+        out
+    }
+
+    fn skills(&self, out: &mut Accounts) {
+        let mut karma = 0;
+        for skill in &self.draft.skills {
+            let cost = self.skill(skill);
+            let (points, price) = self.category_percent(&skill.category);
+            out.skill_points += percent(cost.points, points);
+            karma += percent(cost.karma, price);
+        }
+        out.karma.push(("skills", "Skills", karma));
+
+        let mut karma = 0;
+        for group in &self.draft.skill_groups {
+            let bought = i32::from(group.rating) - i32::from(group.free);
+            let levels = self.split(bought, group.karma);
+            out.group_points += levels.points;
+            // Karma levels are priced at the top of the lowest member.
+            let member = |name: &String| {
+                let own = self.draft.skills.iter().find(|s| s.name == *name);
+                own.map_or(group.rating, |s| s.rating.max(group.rating))
+            };
+            let lowest = group.skills.iter().map(member).min();
+            let top = i32::from(lowest.unwrap_or(group.rating));
+            karma += 5 * steps(top - levels.karma, top);
+        }
+        out.karma.push(("skill_groups", "Skill groups", karma));
+    }
+
+    fn skill(&self, skill: &Skill) -> Levels {
+        let group = self.group_of(&skill.name).map_or(0, |g| g.rating);
+        let free = i32::from(skill.free) + i32::from(skill.free_karma);
+        let rating = i32::from(skill.rating);
+        let levels = self.split(rating - i32::from(group) - free, skill.karma);
+        let specs = if skill.exotic {
+            Levels::default()
+        } else {
+            self.specializations(&skill.specializations)
+        };
+        Levels {
+            points: levels.points + specs.points,
+            karma: 2 * steps(rating - levels.karma, rating) + specs.karma,
+        }
+    }
+
+    /// What qualities do to the price of a category, in percent: points, karma.
+    fn category_percent(&self, category: &str) -> (i32, i32) {
+        let points = match category {
+            "Academic" if self.has_quality("College Education") => 50,
+            "Language" if self.has_quality("Linguist") => 50,
+            "Street" if self.has_quality("School of Hard Knocks") => 50,
+            "Professional" if self.has_quality("Technical School Education") => 50,
+            "Social Active" if self.has_quality("Uncouth") => 200,
+            _ => 100,
+        };
+        let karma = match category {
+            "Academic" if self.has_quality("College Education") => 50,
+            "Social Active" if self.has_quality("Uncouth") => 200,
+            "Professional" | "Academic" | "Technical Active" if self.has_quality("Uneducated") => {
+                200
+            }
+            _ => 100,
+        };
+        (points, karma)
+    }
+
+    /// Knowledge has its own free points in every kind of build, so karma is always chosen.
+    fn knowledge(&self, out: &mut Accounts) {
+        let mut karma = 0;
+        for skill in self.draft.knowledge_skills.iter().filter(|s| !s.native) {
+            let rating = i32::from(skill.rating);
+            let bought = i32::from(skill.karma).min(rating);
+            let specs = skill.specializations.iter().filter(|s| !s.free);
+            let (by_karma, by_points): (Vec<_>, Vec<_>) = specs.partition(|s| s.karma);
+            let (points, price) = self.category_percent(&skill.category);
+            let used = rating - bought + by_points.len() as i32;
+            out.knowledge_points += percent(used, points);
+            let cost = steps(rating - bought, rating) + SPECIALIZATION * by_karma.len() as i32;
+            karma += percent(cost, price);
+        }
+        let a = &self.draft.attributes;
+        out.knowledge_pool = 2 * (i32::from(a.intuition) + i32::from(a.logic));
+        out.karma.push(("knowledge", "Knowledge", karma));
+    }
+
+    fn qualities_and_magic(&self, out: &mut Accounts) {
+        let changeling = self
+            .draft
+            .qualities
+            .iter()
+            .any(|q| q.name.starts_with("Changeling"));
+        let paid = |kind: QualityType| {
+            let all = self.draft.qualities.iter();
+            all.filter(move |q| q.quality_type == kind && !q.free && !(changeling && q.metagenic))
+        };
+        let sum = |all: &mut dyn Iterator<Item = &Quality>| all.map(|q| q.cost.abs()).sum::<i32>();
+        let groups = self.draft.contacts.iter().filter(|c| c.group && !c.free);
+        let groups: i32 = groups.map(contact_points).sum();
+
+        out.positive_qualities =
+            sum(&mut paid(QualityType::Positive).filter(|q| !q.outside_limit)) + groups;
+        out.negative_qualities = sum(&mut paid(QualityType::Negative).filter(|q| !q.outside_limit));
+        let positive = sum(&mut paid(QualityType::Positive)) + groups;
+        let negative = sum(&mut paid(QualityType::Negative));
+        out.karma
+            .push(("qualities.positive", "Positive qualities", positive));
+        out.karma
+            .push(("qualities.negative", "Negative qualities", -negative));
+
+        let draft = self.draft;
+        let level = draft.priority_selection.as_ref();
+        let level = level.filter(|_| !self.point_buy);
+        let granted = level.zip(draft.magic_tradition).map_or(0, |(p, t)| {
+            sr5_priority::free_spells_or_forms(p.magic_or_resonance, t)
+        });
+        let technomancer = draft.magic_tradition == Some(MagicTradition::Technomancer);
+        let (spells, forms) = if technomancer {
+            (0, granted)
+        } else {
+            (granted, 0)
+        };
+        let mut spells = draft.purchases.free_spells.unwrap_or(spells);
+        let forms = draft.purchases.free_forms.unwrap_or(forms);
+
+        // Free spells can pay for mastery qualities instead.
+        let mastery = sum(&mut paid(QualityType::Positive).filter(|q| q.spell_points));
+        let swapped = spells.min(mastery / 5).max(0);
+        spells -= swapped;
+        out.karma.push(("mastery", "Mastery", -5 * swapped));
+        let extra = (draft.spells.len() as i32 - spells).max(0);
+        out.karma.push(("spells", "Spells", SPELL * extra));
+        let extra = (draft.complex_forms.len() as i32 - forms).max(0);
+        out.karma
+            .push(("complex_forms", "Complex forms", COMPLEX_FORM * extra));
+        if draft.magic_tradition == Some(MagicTradition::MysticAdept) {
+            let points = i32::from(power_points(draft));
+            out.karma
+                .push(("power_points", "Power points", POWER_POINT * points));
+        }
+    }
+
+    fn contacts(&self, out: &mut Accounts) {
+        let charisma = i32::from(self.draft.attributes.charisma);
+        let friends = self.has_quality("Friends in High Places");
+        let (mut ordinary, mut high) = (0, 0);
+        for contact in self.draft.contacts.iter().filter(|c| !c.free && !c.group) {
+            if friends && contact.connection >= 8 {
+                high += contact_points(contact);
+            } else {
+                ordinary += contact_points(contact);
+            }
+        }
+        out.contact_points = ordinary;
+        out.contact_pool = charisma * self.build.contact_multiplier;
+        let karma = (ordinary - out.contact_pool).max(0) + (high - charisma * 4).max(0);
+        out.karma.push(("contacts", "Contacts", karma));
+    }
+
+    fn nuyen(&self, out: &mut Accounts) {
+        let priority = self.draft.priority_selection.as_ref();
+        let priority = priority.filter(|_| !self.point_buy);
+        let granted = priority.and_then(|p| self.build.resources.get(&p.resources));
+        let granted = granted.copied().unwrap_or(0);
+        let karma = self.draft.purchases.nuyen_points.unwrap_or_else(|| {
+            let missing = (self.draft.gear_cost() - granted).max(0);
+            let needed = (missing + NUYEN_PER_KARMA - 1) / NUYEN_PER_KARMA;
+            i32::try_from(needed)
+                .unwrap_or(i32::MAX)
+                .min(self.build.max_nuyen_karma)
+        });
+        out.nuyen = granted + i64::from(karma) * NUYEN_PER_KARMA;
+        out.karma.push(("nuyen", "Nuyen", karma));
+    }
+}
+
+fn contact_points(contact: &Contact) -> i32 {
+    i32::from(contact.connection)
+        + i32::from(contact.loyalty)
+        + i32::from(contact.family)
+        + 2 * i32::from(contact.blackmail)
+}
+
+/// Hundredths of a power point used by adept powers.
+pub fn power_cost(draft: &CharacterDraft) -> i32 {
+    draft.adept_powers.iter().map(|p| p.total_cost()).sum()
+}
+
+/// A mystic adept's power points: those recorded, or enough for the powers.
+pub fn power_points(draft: &CharacterDraft) -> u8 {
+    draft.purchases.power_points.unwrap_or_else(|| {
+        let needed = (power_cost(draft).max(0) + 99) / 100;
+        u8::try_from(needed).unwrap_or(u8::MAX)
+    })
+}
