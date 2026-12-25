@@ -308,7 +308,7 @@ Ground rules for every item and every agent brief:
 ## PA — Foundations (serial)
 - id: PA-1  status: done   deps: []            desc: `Edition::SR6` through model, schema and loaders.
 - id: PA-2  status: done   deps: [PA-1]        desc: Generic catalogue holding every Chummer item and field.
-- id: PA-3  status: todo   deps: [PA-2]        desc: Expression evaluator (ratings, costs, availability).
+- id: PA-3  status: done   deps: [PA-2]        desc: Expression evaluator (ratings, costs, availability).
 - id: PA-4  status: todo   deps: [PA-2, PA-3]  desc: Requirement evaluator (`required` / `forbidden`).
 - id: PA-5  status: todo   deps: [PA-2, PA-3]  desc: Structured effects from `<bonus>`, resolved from every owned item, plus generated coverage report with ratchet.
 - id: PA-6  status: todo   deps: [PA-2]        desc: Data-driven metatypes and metavariants (importer currently drops metavariant silently).

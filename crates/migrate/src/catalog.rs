@@ -410,4 +410,59 @@ mod tests {
         );
         assert!(sr6.items.iter().all(|i| i.source != "SR5"));
     }
+
+    /// Every price, availability, essence and capacity formula in the real data must evaluate.
+    #[test]
+    #[ignore = "requires vendor/ Chummer data — run with: cargo test -- --ignored"]
+    fn every_item_formula_evaluates() {
+        use personafix_core::engine::expr;
+
+        struct AnyKnown;
+        impl expr::Variables for AnyKnown {
+            fn get(&self, name: &str) -> Option<f64> {
+                expr::KNOWN_NAMES.contains(&name).then_some(1.0)
+            }
+        }
+        // Oddities in the published data. The app reports these on the item itself.
+        const ODDITIES: [&str; 4] = [
+            "12F or Gear",
+            "12R or Gear",
+            "24FF",
+            "FixedValues([1000],[2000],[3000],[8000],[10000],[12000])",
+        ];
+
+        let mut checked = 0;
+        let mut failures = BTreeMap::new();
+        for dir in ["ChummerGenSR4/bin/data", "chummer5a/Chummer/data"] {
+            for item in load_dir(&vendor(dir), Filter::Everything).unwrap().items {
+                for field in ["cost", "avail", "ess", "capacity"] {
+                    let formula = text(&item.data, field);
+                    // A spirit's "ess" is its Essence attribute, not a price in Essence.
+                    let is_spirit = item.kind == "traditions/spirits";
+                    if formula.is_empty() || is_spirit || ODDITIES.contains(&formula.trim()) {
+                        continue;
+                    }
+                    checked += 1;
+                    let result = match field {
+                        "cost" => expr::cost(&formula, &AnyKnown).map(|_| ()),
+                        "avail" => expr::availability(&formula, &AnyKnown).map(|_| ()),
+                        "capacity" => expr::capacity(&formula, &AnyKnown).map(|_| ()),
+                        _ => expr::evaluate(&formula, &AnyKnown).map(|_| ()),
+                    };
+                    if let Err(e) = result {
+                        failures.insert(
+                            format!("{field}: {e}"),
+                            format!("{} {}", item.kind, item.name),
+                        );
+                    }
+                }
+            }
+        }
+        assert!(checked > 10_000, "only {checked} formulas checked");
+        assert!(
+            failures.is_empty(),
+            "{} of {checked}: {failures:#?}",
+            failures.len()
+        );
+    }
 }
