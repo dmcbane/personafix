@@ -559,6 +559,15 @@ mod tests {
     }
 
     #[test]
+    fn older_files_already_include_the_minimum() {
+        let c = chum(
+            "<attributes><attribute><name>BOD</name><metatypemin>1</metatypemin>\
+             <value>3</value><base>3</base><karma>0</karma></attribute></attributes>",
+        );
+        assert_eq!(map_attributes(&c).body, 3);
+    }
+
+    #[test]
     fn mundane_characters_have_no_magic_even_if_the_file_lists_a_value() {
         let attrs = "<attributes>\
              <attribute><name>MAG</name><metatypemin>1</metatypemin><base>5</base></attribute>\

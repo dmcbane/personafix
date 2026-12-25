@@ -11,6 +11,9 @@ pub enum MigrateError {
     #[error("database error: {0}")]
     Database(#[from] sqlx::Error),
 
+    #[error(transparent)]
+    Data(#[from] personafix_data::DataError),
+
     #[error("migration error: {0}")]
     Migrate(#[from] sqlx::migrate::MigrateError),
 

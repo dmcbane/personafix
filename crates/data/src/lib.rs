@@ -1,3 +1,5 @@
+pub mod catalog;
+
 use personafix_core::model::{
     augmentations::Augmentation, edition::Edition, gear::*, magic::*, qualities::Quality,
     skills::Skill,
@@ -13,6 +15,10 @@ pub enum DataError {
     Database(#[from] sqlx::Error),
     #[error("not found: {entity} with id {id}")]
     NotFound { entity: String, id: String },
+    #[error("I/O error: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("{0}")]
+    Invalid(String),
 }
 
 pub type DataResult<T> = Result<T, DataError>;

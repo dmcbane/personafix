@@ -1,4 +1,3 @@
-mod catalog;
 mod db;
 mod error;
 mod xml;
@@ -8,6 +7,7 @@ use std::path::PathBuf;
 use clap::Parser;
 
 use error::MigrateResult;
+use personafix_data::catalog;
 
 #[derive(Parser)]
 #[command(name = "personafix-migrate")]

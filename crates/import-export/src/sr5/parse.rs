@@ -94,6 +94,9 @@ pub struct Chum5Attribute {
     /// `base` and `karma` are points bought on top of this racial minimum.
     #[serde(default)]
     pub metatypemin: String,
+    /// Only written by older versions (seen in 5.183, gone by 5.202), which include the minimum in `base`.
+    #[serde(default)]
+    pub value: Option<String>,
     #[serde(default)]
     pub base: String,
     #[serde(default)]
@@ -102,7 +105,12 @@ pub struct Chum5Attribute {
 
 impl Chum5Attribute {
     pub fn total(&self) -> i32 {
-        parse_int(&self.metatypemin) + parse_int(&self.base) + parse_int(&self.karma)
+        let minimum = if self.value.is_some() {
+            0
+        } else {
+            parse_int(&self.metatypemin)
+        };
+        minimum + parse_int(&self.base) + parse_int(&self.karma)
     }
 }
 

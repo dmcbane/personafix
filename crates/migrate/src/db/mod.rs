@@ -1,8 +1,8 @@
 use std::path::Path;
 
+use personafix_data::catalog::CatalogItem;
 use sqlx::SqlitePool;
 
-use crate::catalog::CatalogItem;
 use crate::error::MigrateResult;
 use crate::xml::ParsedGameData;
 

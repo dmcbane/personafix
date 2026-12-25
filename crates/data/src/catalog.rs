@@ -11,7 +11,7 @@ use quick_xml::Reader;
 use quick_xml::events::{BytesStart, Event};
 use serde_json::{Map, Value};
 
-use crate::error::{MigrateError, MigrateResult};
+use crate::{DataError, DataResult};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct CatalogItem {
@@ -58,14 +58,14 @@ pub struct Catalog {
 }
 
 /// Load every `*.xml` file in a data directory.
-pub fn load_dir(dir: &Path, filter: Filter) -> MigrateResult<Catalog> {
+pub fn load_dir(dir: &Path, filter: Filter) -> DataResult<Catalog> {
     let mut paths: Vec<_> = std::fs::read_dir(dir)?
         .map(|e| e.map(|e| e.path()))
         .collect::<Result<_, _>>()?;
     paths.retain(|p| p.extension().is_some_and(|e| e == "xml"));
     paths.sort();
     if paths.is_empty() {
-        return Err(MigrateError::Other(format!(
+        return Err(DataError::Invalid(format!(
             "no XML files in {}",
             dir.display()
         )));
@@ -80,7 +80,7 @@ pub fn load_dir(dir: &Path, filter: Filter) -> MigrateResult<Catalog> {
             .to_string();
         let raw = std::fs::read_to_string(&path)?;
         let (xml, conflicts) = resolve_conflicts(&raw)
-            .map_err(|e| MigrateError::Other(format!("{}: {e}", path.display())))?;
+            .map_err(|e| DataError::Invalid(format!("{}: {e}", path.display())))?;
         if conflicts > 0 {
             catalog.warnings.push(format!(
                 "{}: {conflicts} unresolved merge conflict(s); used the repository's own side",
@@ -88,7 +88,7 @@ pub fn load_dir(dir: &Path, filter: Filter) -> MigrateResult<Catalog> {
             ));
         }
         let items = parse_items(&stem, &xml)
-            .map_err(|e| MigrateError::Other(format!("{}: {e}", path.display())))?;
+            .map_err(|e| DataError::Invalid(format!("{}: {e}", path.display())))?;
         catalog
             .items
             .extend(items.into_iter().filter(|i| filter.keeps(i)));
@@ -197,6 +197,14 @@ fn text(data: &Value, field: &str) -> String {
             .to_string(),
         _ => String::new(),
     }
+}
+
+/// Convert one XML document to JSON using the catalogue's conventions (see [`Node::to_json`]).
+/// Returns the content of the root element.
+pub fn xml_to_json(xml: &str) -> DataResult<Value> {
+    parse_xml(xml)
+        .map(|root| root.to_json())
+        .map_err(DataError::Invalid)
 }
 
 // -- Minimal XML tree --

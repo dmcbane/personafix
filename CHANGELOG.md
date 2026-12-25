@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.53.0] - 2026-12-25
+
+### Added
+- Effects engine in the core crate: turns the `<bonus>` data of qualities, ware, powers and gear into
+  effects, with the SR4 and SR5 stacking rules, attribute limits and cyberlimb averaging. Tags it
+  doesn't understand are reported. Not yet used by the UI.
+- Check against Chummer 5: attribute totals for all 34 of its sample characters.
+- `docs/parity/`: specifications of every bonus tag, and a generated coverage report.
+
+### Fixed
+- Chummer 5 files from older versions imported every attribute one or more points too high.
+
 ## [0.52.0] - 2026-12-25
 
 ### Added
