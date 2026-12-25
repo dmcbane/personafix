@@ -15,6 +15,8 @@ export function formatEvent(evt: LedgerEvent): { label: string; detail: string; 
   if ("ItemAcquired" in evt) return { label: `+ ${evt.ItemAcquired.item.name}`, detail: `¥${evt.ItemAcquired.nuyen.toLocaleString()}`, color: "text-cyber-green" };
   if ("ItemChanged" in evt) return { label: evt.ItemChanged.item_name, detail: describeChange(evt.ItemChanged.change), color: "text-cyber-blue" };
   if ("ItemRemoved" in evt) return { label: `− ${evt.ItemRemoved.item_name}`, detail: evt.ItemRemoved.nuyen ? `${evt.ItemRemoved.reason}, ¥${evt.ItemRemoved.nuyen.toLocaleString()}` : evt.ItemRemoved.reason, color: "text-cyber-red" };
+  if ("QualityAdded" in evt) return { label: `+ ${evt.QualityAdded.quality_name}`, detail: evt.QualityAdded.quality?.free ? "Comes with something else" : `${evt.QualityAdded.karma_cost}k`, color: "text-cyber-green" };
+  if ("QualityRemoved" in evt) return { label: `− ${evt.QualityRemoved.quality_name}`, detail: `${evt.QualityRemoved.karma_cost}k`, color: "text-cyber-red" };
   return { label: "Event", detail: JSON.stringify(evt), color: "text-cyber-text-dim" };
 }
 

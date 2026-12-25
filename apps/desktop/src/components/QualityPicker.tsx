@@ -1,0 +1,183 @@
+import { TraitChoice, useTrait } from "./useTrait";
+import { useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import type { CharacterDraft, Quality } from "../store/types";
+import { useGameDataStore, type GameQuality } from "../store/gameDataStore";
+import { fmtErr } from "../utils";
+
+interface BlockedQuality {
+  name: string;
+  reasons: string[];
+}
+
+type Offered = Omit<Quality, "id"> & Partial<Pick<GameQuality, "most" | "double_career">>;
+
+const FALLBACK_QUALITIES: Offered[] = [
+  { name: "Ambidextrous", quality_type: "Positive", cost: 5, source: "SR4", page: "90", improvements: [], incompatible_with: [] },
+  { name: "Analytical Mind", quality_type: "Positive", cost: 5, source: "SR4", page: "90", improvements: [], incompatible_with: [] },
+  { name: "Aptitude", quality_type: "Positive", cost: 10, source: "SR4", page: "90", improvements: [], incompatible_with: [] },
+  { name: "Lucky", quality_type: "Positive", cost: 20, source: "SR4", page: "90", improvements: [], incompatible_with: ["bad_luck"] },
+  { name: "Toughness", quality_type: "Positive", cost: 10, source: "SR4", page: "90", improvements: [], incompatible_with: [] },
+  { name: "High Pain Tolerance", quality_type: "Positive", cost: 5, source: "SR4", page: "90", improvements: [], incompatible_with: [] },
+  { name: "Magic Resistance", quality_type: "Positive", cost: 5, source: "SR4", page: "90", improvements: [], incompatible_with: [] },
+  { name: "Addiction (Mild)", quality_type: "Negative", cost: 5, source: "SR4", page: "91", improvements: [], incompatible_with: [] },
+  { name: "Addiction (Moderate)", quality_type: "Negative", cost: 10, source: "SR4", page: "91", improvements: [], incompatible_with: [] },
+  { name: "Bad Luck", quality_type: "Negative", cost: 20, source: "SR4", page: "91", improvements: [], incompatible_with: ["lucky"] },
+  { name: "SINner", quality_type: "Negative", cost: 5, source: "SR4", page: "91", improvements: [], incompatible_with: [] },
+  { name: "Gremlins", quality_type: "Negative", cost: 5, source: "SR4", page: "91", improvements: [], incompatible_with: [] },
+  { name: "Combat Paralysis", quality_type: "Negative", cost: 20, source: "SR4", page: "91", improvements: [], incompatible_with: [] },
+];
+
+const FILTER_BTN = (active: boolean) =>
+  `px-2.5 py-1 rounded text-xs font-mono transition-all ${
+    active
+      ? "bg-cyber-green-dim border border-cyber-green text-cyber-green shadow-glow"
+      : "bg-cyber-card border border-cyber-border text-cyber-text-dim hover:border-cyber-border-bright"
+  }`;
+
+/** Finds a quality for a character, being built or in play, and says what stands in the way. */
+export default function QualityPicker({
+  character,
+  career = false,
+  price,
+  busy = false,
+  onAdd,
+}: {
+  character: CharacterDraft;
+  career?: boolean;
+  /** What it would cost, worded for display. */
+  price: (quality: Offered) => string;
+  busy?: boolean;
+  onAdd: (quality: Quality, offered: Offered) => void;
+}) {
+  const gameQualities = useGameDataStore((s) => s.qualities);
+  const gameDataLoaded = useGameDataStore((s) => s.loaded);
+
+  const [filter, setFilter] = useState<"All" | "Positive" | "Negative">("All");
+  const [search, setSearch] = useState("");
+  const [selected, setSelected] = useState("");
+  const [blocked, setBlocked] = useState<Record<string, string>>({});
+  const [checkError, setCheckError] = useState<string | null>(null);
+  const picked = useTrait(gameDataLoaded ? character.edition : "", "qualities/qualities", selected);
+
+  // Requirements depend on the whole character, so check again whenever it changes.
+  useEffect(() => {
+    if (!gameDataLoaded) return;
+    let current = true;
+    invoke<BlockedQuality[]>("check_qualities", { draft: character, career })
+      .then((list) => {
+        if (!current) return;
+        setBlocked(Object.fromEntries(list.map((b) => [b.name, b.reasons.join("; ")])));
+        setCheckError(null);
+      })
+      .catch((err) => {
+        if (!current) return;
+        setBlocked({});
+        setCheckError(fmtErr(err));
+      });
+    return () => {
+      current = false;
+    };
+  }, [character, career, gameDataLoaded]);
+
+  const all: Offered[] = gameDataLoaded
+    ? gameQualities.map((gq) => ({
+        name: gq.name,
+        // Chummer5a XML uses "Metatype Positive" / "Metatype Negative" as category names
+        // in addition to plain "Positive" / "Negative" — normalize to the two canonical values.
+        quality_type: (gq.quality_type.includes("Positive") ? "Positive" : "Negative") as "Positive" | "Negative",
+        cost: gq.cost,
+        source: gq.source,
+        page: gq.page,
+        improvements: [],
+        incompatible_with: gq.incompatible_with,
+        outside_limit: gq.outside_limit,
+        metagenic: gq.metagenic,
+        spell_points: gq.spell_points,
+        most: gq.most,
+        double_career: gq.double_career,
+      }))
+    : FALLBACK_QUALITIES;
+
+  const owned = (name: string) => character.qualities.filter((q) => q.name === name).length;
+  const available = all.filter(
+    (q) =>
+      (q.most === null || owned(q.name) < (q.most ?? 1)) &&
+      (filter === "All" || q.quality_type === filter) &&
+      (search === "" || q.name.toLowerCase().includes(search.toLowerCase())),
+  );
+
+  const handleAdd = () => {
+    const offered = available.find((q) => q.name === selected);
+    if (!offered || blocked[offered.name]) return;
+    const { most: _most, double_career: _double, ...quality } = offered;
+    const id = offered.name.toLowerCase().replace(/ /g, "_").replace(/[()]/g, "");
+    const taken = new Set(character.qualities.map((q) => q.id));
+    let copy = 1;
+    while (taken.has(copy > 1 ? `${id}#${copy}` : id)) copy += 1;
+    onAdd(
+      {
+        ...quality,
+        data: picked.trait?.data ?? null,
+        choice: picked.choice,
+        id: copy > 1 ? `${id}#${copy}` : id,
+      },
+      offered,
+    );
+    setSelected("");
+  };
+
+  return (
+    <div>
+      {/* Type filter */}
+      <div className="flex gap-1.5 mb-3 flex-wrap">
+        {(["All", "Positive", "Negative"] as const).map((f) => (
+          <button key={f} onClick={() => { setFilter(f); setSelected(""); }}
+            className={FILTER_BTN(filter === f)}>
+            {f}
+          </button>
+        ))}
+      </div>
+
+      {/* Search + select + Add */}
+      <div className="flex gap-2 mb-6">
+        <input
+          type="text"
+          value={search}
+          onChange={(e) => { setSearch(e.target.value); setSelected(""); }}
+          placeholder="Search qualities…"
+          className="bg-cyber-card border border-cyber-border rounded px-3 py-1.5 text-sm w-40"
+        />
+        <select
+          value={selected}
+          onChange={(e) => setSelected(e.target.value)}
+          className="bg-cyber-card border border-cyber-border rounded px-3 py-1.5 text-sm flex-1 text-cyber-text"
+        >
+          <option value="">Select a quality…</option>
+          {available.map((q) => (
+            <option key={q.name} value={q.name} disabled={!!blocked[q.name]}>
+              {q.quality_type === "Positive" ? "+" : "-"} {q.name} ({price(q)})
+              {blocked[q.name] ? ` — ${blocked[q.name]}` : ""}
+            </option>
+          ))}
+        </select>
+        <button
+          onClick={handleAdd}
+          disabled={busy || !selected || (gameDataLoaded && !picked.ready)}
+          className="px-4 py-1.5 bg-cyber-green-dim hover:bg-cyber-green/20 border border-cyber-green-dim hover:border-cyber-green rounded text-sm disabled:opacity-50 text-cyber-green font-mono transition-all"
+        >
+          Add
+        </button>
+      </div>
+
+      <TraitChoice picked={picked} />
+
+      {checkError && (
+        <p className="text-cyber-red text-xs font-mono mb-4">
+          Couldn't check quality requirements: {checkError}
+        </p>
+      )}
+
+    </div>
+  );
+}

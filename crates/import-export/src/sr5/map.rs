@@ -584,7 +584,7 @@ fn raw<'a>(chum: &'a Chum5Character, list: &str, item: &str) -> Vec<&'a serde_js
 
 fn map_qualities(chum: &Chum5Character, game_qualities: &HashMap<String, i32>) -> Vec<Quality> {
     let named = chum.qualities.items.iter().filter(|q| !q.name.is_empty());
-    named
+    let mut qualities: Vec<Quality> = named
         .zip(raw(chum, "qualities", "quality"))
         .map(|(q, node)| {
             let quality_type = if q.quality_type == "Positive" {
@@ -615,7 +615,9 @@ fn map_qualities(chum: &Chum5Character, game_qualities: &HashMap<String, i32>) -
                 choice: items::text(node, "extra").to_string(),
             }
         })
-        .collect()
+        .collect();
+    items::number_copies(&mut qualities);
+    qualities
 }
 
 // -- Spells --

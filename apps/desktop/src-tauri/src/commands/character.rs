@@ -11,10 +11,11 @@ use personafix_core::model::{
     build::Budget,
     character::{CharacterBase, CharacterDraft, CharacterSummary, ComputedCharacter},
     edition::Edition,
+    qualities::Quality,
     validation::ValidationError,
 };
 use personafix_core::rules::career::{StartingBalance, starting_balance};
-use personafix_data::skills;
+use personafix_data::{grants, skills};
 
 use super::ledger::{append_event, get_ledger_db};
 use super::metatypes::get_racial_limits_for;
@@ -295,6 +296,8 @@ pub struct DraftReview {
     pub item_costs: HashMap<String, f64>,
     /// Bonuses that aren't applied yet.
     pub unapplied: Vec<String>,
+    /// Its qualities, with those that come with its metatype and belongings.
+    pub qualities: Vec<Quality>,
 }
 
 /// Check a character draft with its edition's rules, and total up what it has spent.
@@ -313,7 +316,24 @@ pub fn review_draft_with_rules(draft: &CharacterDraft) -> Result<DraftReview, Ap
         free_skill_rating,
         item_costs: draft.item_costs(),
         unapplied: sheet::compute(&draft.as_base(), draft.racial_limits.as_ref()).unapplied,
+        qualities: draft.qualities.clone(),
     })
+}
+
+/// Gives the draft the qualities that come with what it has, then checks it.
+pub async fn review_draft_db(
+    game: Option<&SqlitePool>,
+    mut draft: CharacterDraft,
+) -> Result<DraftReview, AppError> {
+    let Some(game) = game else {
+        return review_draft_with_rules(&draft);
+    };
+    let rules = rules_for_edition(&draft.edition)?;
+    let essence = rules.essence(&draft.all_augmentations(), &draft.qualities);
+    let notes = grants::settle(game, &mut draft, essence.as_f64()).await?;
+    let mut review = review_draft_with_rules(&draft)?;
+    review.unapplied.extend(notes);
+    Ok(review)
 }
 
 /// What a finished draft takes into play; the player rolls the dice.
@@ -504,8 +524,12 @@ pub async fn get_character(
 }
 
 #[tauri::command]
-pub fn review_draft(draft: CharacterDraft) -> Result<DraftReview, AppError> {
-    review_draft_with_rules(&draft)
+pub async fn review_draft(
+    draft: CharacterDraft,
+    state: State<'_, AppState>,
+) -> Result<DraftReview, AppError> {
+    let game = state.game_data_pool.read().await.clone();
+    review_draft_db(game.as_ref(), draft).await
 }
 
 /// Saves a finished draft. `base` has no id yet; `history` is what it starts play with.

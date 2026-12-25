@@ -228,7 +228,8 @@ pub fn support(tag: &str, edition: Edition) -> Support {
         | "skillattribute"
         | "skilllinkedattribute"
         | "selectskill"
-        | "skillarticulation" => Support::Applied,
+        | "skillarticulation"
+        | "addqualities" => Support::Applied,
         "selectskillgroup" if edition == Edition::SR4 => Support::Applied,
         "limitmodifier"
         | "skilldisable"
@@ -348,6 +349,8 @@ impl<V: Variables + ?Sized> Compiler<'_, V> {
                     self.out.effects.push(e);
                 }
             }
+            // Those qualities are added to the character, with bonuses of their own.
+            "addqualities" => {}
             "selecttext" => {
                 if let Some(choice) = self.choice(tag) {
                     self.out.effects.push(Effect::new(K::Choice, choice, 0.0));

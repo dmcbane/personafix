@@ -1,0 +1,141 @@
+//! What the player can pick for something that asks, such as the skill of a reflex recorder.
+
+use personafix_core::{engine::pools::SkillFacts, model::edition::Edition};
+use serde::Serialize;
+use serde_json::Value;
+use sqlx::SqlitePool;
+
+use crate::{DataResult, shop::needs_choice, skills};
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct Pick {
+    pub options: Vec<String>,
+    /// Anything else can be written too.
+    pub open: bool,
+}
+
+const ATTRIBUTES: [&str; 11] = [
+    "BOD", "AGI", "REA", "STR", "CHA", "INT", "LOG", "WIL", "EDG", "MAG", "RES",
+];
+
+/// Repeated elements arrive as arrays, single ones bare.
+fn each(v: Option<&Value>) -> Vec<&Value> {
+    match v {
+        None => vec![],
+        Some(Value::Array(items)) => items.iter().collect(),
+        Some(one) => vec![one],
+    }
+}
+
+/// A comma-separated list. SR4's data misspells the vehicle category.
+fn listed(node: &Value, field: &str) -> Vec<String> {
+    let text = node.get(field).and_then(Value::as_str).unwrap_or_default();
+    let parts = text.split(',').map(str::trim).filter(|s| !s.is_empty());
+    parts.map(|s| s.replace("Vechicle", "Vehicle")).collect()
+}
+
+fn attributes(node: &Value) -> Vec<String> {
+    let named = |field| -> Vec<&str> {
+        let list = each(node.get(field)).into_iter();
+        list.filter_map(Value::as_str).collect()
+    };
+    let (only, not) = (named("attribute"), named("excludeattribute"));
+    let fits = |code: &&&str| (only.is_empty() || only.contains(code)) && !not.contains(code);
+    let all = ATTRIBUTES.iter().filter(fits);
+    all.map(|code| code.to_string()).collect()
+}
+
+fn skill_fits(node: &Value, skill: &SkillFacts) -> bool {
+    let mut categories = listed(node, "@skillcategory");
+    let more = node.pointer("/skillcategories/category");
+    categories.extend(
+        each(more)
+            .into_iter()
+            .filter_map(Value::as_str)
+            .map(str::to_string),
+    );
+    let within = |list: Vec<String>, value: &String| list.is_empty() || list.contains(value);
+    !skill.exotic
+        && within(categories, &skill.category)
+        && within(listed(node, "@skillgroup"), &skill.group)
+        && within(listed(node, "@limittoskill"), &skill.name)
+        && within(listed(node, "@limittoattribute"), &skill.attribute)
+        && !listed(node, "@excludecategory").contains(&skill.category)
+}
+
+async fn knowledge(pool: &SqlitePool, edition: Edition, node: &Value) -> DataResult<Pick> {
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT name, category FROM catalog
+         WHERE edition = ? AND kind = 'skills/knowledgeskills' ORDER BY name",
+    )
+    .bind(edition.to_string())
+    .fetch_all(pool)
+    .await?;
+    let categories = listed(node, "@skillcategory");
+    let fits = |c: &String| categories.is_empty() || categories.contains(c);
+    let mut options = listed(node, "@limittoskill");
+    if options.is_empty() {
+        let rows = rows.into_iter().filter(|(_, category)| fits(category));
+        options = rows.map(|(name, _)| name).collect();
+    }
+    Ok(Pick {
+        options,
+        open: true,
+    })
+}
+
+/// What can be picked for an item, quality or power. None: it doesn't ask.
+pub async fn options(
+    pool: &SqlitePool,
+    edition: Edition,
+    data: &Value,
+) -> DataResult<Option<Pick>> {
+    if !needs_choice(data, edition) {
+        return Ok(None);
+    }
+    let asked = |tag: &str| {
+        let bonuses = ["bonus", "wirelessbonus"].iter().map(|b| &data[*b][tag]);
+        bonuses.into_iter().find(|v| !v.is_null())
+    };
+    if let Some(node) = asked("selectattribute") {
+        let options = attributes(node);
+        return Ok(Some(Pick {
+            options,
+            open: false,
+        }));
+    }
+    if let Some(node) = asked("selectattributes") {
+        let picks = each(node.get("selectattribute"));
+        let options = picks.first().map(|p| attributes(p)).unwrap_or_default();
+        // Several are written as "BOD, AGI".
+        let open = picks.len() != 1;
+        return Ok(Some(Pick { options, open }));
+    }
+    let skill = ["selectskill", "hardwires", "activesoft"];
+    if let Some(node) = skill.iter().find_map(|tag| asked(tag)) {
+        if node.get("@knowledgeskills").is_some() {
+            return knowledge(pool, edition, node).await.map(Some);
+        }
+        let all = skills::facts(pool, edition).await?.into_iter();
+        let options = all.filter(|s| skill_fits(node, s)).map(|s| s.name);
+        return Ok(Some(Pick {
+            options: options.collect(),
+            open: false,
+        }));
+    }
+    if let Some(node) = asked("selectskillgroup") {
+        let all = skills::facts(pool, edition).await?.into_iter();
+        let fitting = all.filter(|s| !s.group.is_empty() && skill_fits(node, s));
+        let mut options: Vec<String> = fitting.map(|s| s.group).collect();
+        options.sort();
+        options.dedup();
+        return Ok(Some(Pick {
+            options,
+            open: false,
+        }));
+    }
+    Ok(Some(Pick {
+        options: vec![],
+        open: true,
+    }))
+}

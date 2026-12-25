@@ -1,5 +1,5 @@
 import { type ComputedCharacter } from "../../store/characterStore";
-import { situationalText } from "../../store/helpers";
+import { initiativeText, situationalText } from "../../store/helpers";
 import { armorText } from "./items";
 import StatBox from "./StatBox";
 
@@ -18,7 +18,7 @@ export default function DerivedStatsSection({
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
         <StatBox label="Physical CM" value={saved.physical_condition_monitor} />
         <StatBox label="Stun CM" value={saved.stun_condition_monitor} />
-        <StatBox label="Initiative" value={`${saved.initiative} + ${saved.initiative_dice}d6`} />
+        <StatBox label="Initiative" value={initiativeText(saved)} />
         <StatBox label="Essence" value={(attrs.essence / 100).toFixed(2)} accent="blue" />
         {attrs.magic !== null && <StatBox label="Magic" value={attrs.magic} accent="purple" />}
         {attrs.resonance !== null && <StatBox label="Resonance" value={attrs.resonance} accent="blue" />}

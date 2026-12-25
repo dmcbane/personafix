@@ -44,3 +44,53 @@ pub struct Quality {
     #[serde(default)]
     pub choice: String,
 }
+
+/// How the ids of qualities start that came with something else: then the id of that, and a number.
+pub const GRANTED: &str = "granted:";
+
+/// Takes away one quality, and what it brought.
+pub fn remove(qualities: &mut Vec<Quality>, id: &str) -> bool {
+    // Older files can hold two with one id; only one is meant.
+    let Some(at) = qualities.iter().position(|q| q.id == id) else {
+        return false;
+    };
+    qualities.remove(at);
+    remove_from(qualities, id);
+    true
+}
+
+/// Takes away the qualities that came with the thing with this id.
+pub fn remove_from(qualities: &mut Vec<Quality>, id: &str) {
+    let start = format!("{GRANTED}{id}:");
+    while let Some(q) = qualities.iter().find(|q| q.id.starts_with(&start)) {
+        let id = q.id.clone();
+        remove(qualities, &id);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_a_quality_brought_goes_with_it() {
+        let ids = [
+            "a",
+            "granted:a:1",
+            "granted:granted:a:1:2",
+            "granted:ab:1",
+            "a",
+        ];
+        let mut all: Vec<Quality> = ids
+            .iter()
+            .map(|id| Quality {
+                id: id.to_string(),
+                ..Default::default()
+            })
+            .collect();
+        assert!(remove(&mut all, "a"));
+        let left: Vec<&str> = all.iter().map(|q| q.id.as_str()).collect();
+        assert_eq!(left, ["granted:ab:1", "a"]);
+        assert!(!remove(&mut all, "b"));
+    }
+}

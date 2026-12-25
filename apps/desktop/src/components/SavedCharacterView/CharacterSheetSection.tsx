@@ -1,6 +1,6 @@
 import type { Dispatch, SetStateAction } from "react";
 import { type ComputedCharacter } from "../../store/characterStore";
-import { situationalText } from "../../store/helpers";
+import { qualityLabel, situationalText } from "../../store/helpers";
 import ItemName from "./ItemName";
 import SheetSection from "./SheetSection";
 
@@ -87,8 +87,8 @@ export default function CharacterSheetSection({
                     <span className={`text-xs font-mono px-1.5 py-0.5 rounded shrink-0 ${q.quality_type === "Positive" ? "bg-cyber-green-dim/30 text-cyber-green border border-cyber-green-dim" : "bg-cyber-red-dim/30 text-cyber-red border border-cyber-red-dim"}`}>
                       {q.quality_type === "Positive" ? "+" : "−"}
                     </span>
-                    <span className="flex-1 text-cyber-text">{q.name}</span>
-                    <span className="text-cyber-text-dim font-mono text-xs shrink-0">{q.cost} {base.edition === "SR4" ? "BP" : "karma"}</span>
+                    <span className="flex-1 text-cyber-text">{qualityLabel(q)}</span>
+                    <span className="text-cyber-text-dim font-mono text-xs shrink-0">{q.free ? "free" : `${q.cost} ${base.edition === "SR4" ? "BP" : "karma"}`}</span>
                   </div>
                 ))}
               </div>

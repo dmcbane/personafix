@@ -1,9 +1,12 @@
 //! Reads a Chummer file's belongings, with everything fitted in them. SR4 and SR5 files nest items
 //! the same way.
 
+use std::collections::HashMap;
+
 use personafix_core::engine::effects::CUSTOM;
 use personafix_core::model::edition::Edition;
 use personafix_core::model::items::{Grade, Grades, OwnedItem};
+use personafix_core::model::qualities::Quality;
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
 
@@ -225,9 +228,32 @@ pub(crate) async fn fill_bonus(
     Ok(())
 }
 
+/// Gives further copies of a quality ids of their own, so one of them can be bought off.
+pub fn number_copies(qualities: &mut [Quality]) {
+    let mut seen: HashMap<String, usize> = HashMap::new();
+    for quality in qualities {
+        let copies = seen.entry(quality.id.clone()).or_default();
+        *copies += 1;
+        if *copies > 1 {
+            quality.id = format!("{}#{copies}", quality.id);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn copies_of_a_quality_get_ids_of_their_own() {
+        let named = |id: &str| Quality {
+            id: id.to_string(),
+            ..Default::default()
+        };
+        let mut all = ["a", "b", "a", "a"].map(named);
+        number_copies(&mut all);
+        assert_eq!(all, ["a", "b", "a#2", "a#3"].map(named));
+    }
     use personafix_data::catalog::xml_to_json;
 
     #[test]

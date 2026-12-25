@@ -131,7 +131,7 @@ const steps = {
     await page.click("Start Building");
     await page.click("Qualities");
     await page.select("+ Exceptional Attribute");
-    await page.fill("AGI", "BOD");
+    await page.select("BOD");
     await page.click("Add");
     await page.text("Exceptional Attribute (BOD)");
     await page.click("Augs");
@@ -165,6 +165,32 @@ const steps = {
     await page.click("// Karma Improvements");
     await page.text("STR 1"); // the arm doesn't count
     await shot("sr5-career");
+  },
+
+  async "SR5 racial qualities come free and others can be repeated or changed in play"() {
+    await newCampaign("SR5");
+    await page.select("Elf");
+    await page.click("Start Building");
+    await page.click("Qualities");
+    await page.text("+ Low-Light Vision free");
+    await page.select("+ Will to Live");
+    await page.click("Add");
+    await page.select("+ Will to Live");
+    await page.click("Add");
+    await page.text("Positive: 6/25 karma");
+    await shot("sr5-qualities");
+    await page.click("Save Character");
+    await page.click("// Change Qualities");
+    await page.text("Available: 7 karma");
+    await page.select("+ Will to Live (6 karma)");
+    await page.click("Add");
+    await page.text("Available: 1 karma");
+    await page.click("Remove Low-Light Vision");
+    await page.click("Remove", 0);
+    await page.click("// Career Timeline");
+    await page.text("− Low-Light Vision");
+    await page.text("+ Will to Live 6k");
+    await shot("sr5-qualities-career");
   },
 
   async "SR5 karma build pays for a magician"() {

@@ -22,6 +22,10 @@ export interface GameQuality {
   outside_limit: boolean;
   metagenic: boolean;
   spell_points: boolean;
+  /** How many times it can be taken; null for any number. */
+  most: number | null;
+  /** Costs double after creation. */
+  double_career: boolean;
 }
 
 export interface GameWeapon {

@@ -14,7 +14,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::SqlitePool;
 
-use crate::{DataError, DataResult};
+use crate::{
+    DataError, DataResult,
+    choices::{Pick, options},
+};
 
 fn grade_name(edition: Edition, grade: AugmentationGrade) -> &'static str {
     match (grade, edition) {
@@ -88,7 +91,7 @@ pub struct Offer {
     /// Genetic work, which has no grade.
     pub ungraded: bool,
     /// It asks for something to be picked, such as an attribute.
-    pub needs_choice: bool,
+    pub pick: Option<Pick>,
     /// What it comes with that has to be added by hand.
     pub notes: Vec<String>,
 }
@@ -167,7 +170,7 @@ pub async fn offer(
         });
     }
     let ungraded = text(&data, "forcegrade") == "None";
-    let needs_choice = needs_choice(&data, edition);
+    let pick = options(pool, edition, &data).await?;
     let essence = essence * grade.as_ref().map_or(1.0, |g| g.essence);
     let item = OwnedItem {
         id: new_id(),
@@ -208,13 +211,13 @@ pub async fn offer(
         },
         rating_range,
         ungraded,
-        needs_choice,
+        pick,
         notes,
     })
 }
 
 /// Whether its bonuses ask for something to be picked.
-fn needs_choice(data: &Value, edition: Edition) -> bool {
+pub(crate) fn needs_choice(data: &Value, edition: Edition) -> bool {
     let bonuses = ["bonus", "wirelessbonus"].map(|b| data.get(b).filter(|b| b.is_object()));
     bonuses.into_iter().flatten().any(|bonus| {
         let context = Context {
@@ -230,7 +233,8 @@ fn needs_choice(data: &Value, edition: Edition) -> bool {
 #[derive(Debug, Clone, Serialize)]
 pub struct Trait {
     pub data: Value,
-    pub needs_choice: bool,
+    /// It asks for something to be picked.
+    pub pick: Option<Pick>,
 }
 
 /// `kind` is "qualities/qualities" or "powers/powers".
@@ -242,7 +246,7 @@ pub async fn describe(
 ) -> DataResult<Trait> {
     let (_, data) = entry(pool, edition, kind, name).await?;
     Ok(Trait {
-        needs_choice: needs_choice(&data, edition),
+        pick: options(pool, edition, &data).await?,
         data,
     })
 }
@@ -632,9 +636,9 @@ mod tests {
     async fn traits_say_whether_they_need_a_choice() {
         let (pool, kind) = (game().await, "qualities/qualities");
         let picked = describe(&pool, Edition::SR5, kind, "Exceptional Attribute").await;
-        assert!(picked.unwrap().needs_choice);
+        assert!(picked.unwrap().pick.is_some());
         let plain = describe(&pool, Edition::SR5, kind, "Ambidextrous").await;
-        assert!(!plain.unwrap().needs_choice);
+        assert!(!plain.unwrap().pick.is_some());
         assert!(describe(&pool, Edition::SR5, kind, "Nope").await.is_err());
     }
 

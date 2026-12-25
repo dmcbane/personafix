@@ -710,12 +710,17 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
         free_skill_rating: number;
         item_costs: Record<string, number>;
         unapplied: string[];
+        qualities: Quality[];
       }>("review_draft", {
         draft,
       });
       // A newer draft has its own check on the way.
       if (get().draft !== draft) return;
       set({ validationErrors: review.errors, budget: review.budget, essence: review.essence, freeSkillRating: review.free_skill_rating, itemCosts: review.item_costs, unapplied: review.unapplied });
+      // Those that come with its metatype and belongings may have changed.
+      if (JSON.stringify(review.qualities) !== JSON.stringify(draft.qualities)) {
+        set({ draft: { ...draft, qualities: review.qualities } });
+      }
     } catch (err) {
       if (get().draft !== draft) return;
       set({

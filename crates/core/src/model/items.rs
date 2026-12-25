@@ -99,11 +99,12 @@ pub fn find_mut<'a>(items: &'a mut [OwnedItem], id: &str) -> Option<&'a mut Owne
     None
 }
 
-/// Takes the item with this id out, from any depth. False: there is none.
-pub fn remove(items: &mut Vec<OwnedItem>, id: &str) -> bool {
-    let before = items.len();
-    items.retain(|i| i.id != id);
-    items.len() < before || items.iter_mut().any(|i| remove(&mut i.children, id))
+/// Takes the item with this id out, from any depth.
+pub fn take(items: &mut Vec<OwnedItem>, id: &str) -> Option<OwnedItem> {
+    if let Some(at) = items.iter().position(|i| i.id == id) {
+        return Some(items.remove(at));
+    }
+    items.iter_mut().find_map(|i| take(&mut i.children, id))
 }
 
 impl OwnedItem {

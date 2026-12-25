@@ -11,6 +11,7 @@ import DerivedStatsSection from "./SavedCharacterView/DerivedStatsSection";
 import CareerSection from "./SavedCharacterView/CareerSection";
 import DiceRollerSection from "./SavedCharacterView/DiceRollerSection";
 import BelongingsSection from "./SavedCharacterView/BelongingsSection";
+import QualitiesSection from "./SavedCharacterView/QualitiesSection";
 import CharacterSheetSection from "./SavedCharacterView/CharacterSheetSection";
 import NotesSection from "./SavedCharacterView/NotesSection";
 import TimelineSection from "./SavedCharacterView/TimelineSection";
@@ -291,6 +292,7 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
 
         {/* Full Character Sheet (collapsible) */}
         <BelongingsSection saved={saved} applying={applying} apply={applyWithReload} />
+        <QualitiesSection saved={saved} applying={applying} apply={applyWithReload} />
 
         <CharacterSheetSection
           saved={saved}

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { AugmentationGrade, OwnedItem } from "../store/types";
 import { fmtErr } from "../utils";
+import ChoiceField, { undecided, type Pick } from "./ChoiceField";
 import ItemTree from "./ItemTree";
 import Unapplied from "./Unapplied";
 import { useItemOwner } from "./itemOwner";
@@ -21,7 +22,7 @@ interface Offer {
   essence: number;
   rating_range: [number, number] | null;
   ungraded: boolean;
-  needs_choice: boolean;
+  pick: Pick | null;
   notes: string[];
 }
 
@@ -182,7 +183,7 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
         </select>
         <button
           onClick={add}
-          disabled={!offer || busy || (nuyen !== null && offer.cost > nuyen)}
+          disabled={!offer || busy || undecided(offer.pick, want.choice) || (nuyen !== null && offer.cost > nuyen)}
           className="px-4 py-1.5 bg-cyber-green-dim hover:bg-cyber-green/20 border border-cyber-green-dim hover:border-cyber-green rounded text-sm disabled:opacity-50 text-cyber-green font-mono transition-all"
         >
           Add
@@ -244,17 +245,12 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
               />
             </label>
           )}
-          {offer?.needs_choice && (
-            <label className="flex items-center gap-2">
-              For which one?
-              <input
-                type="text"
-                value={want.choice}
-                onChange={(e) => setWant({ ...want, choice: e.target.value })}
-                placeholder="AGI, Pistols…"
-                className={`${FIELD} w-32`}
-              />
-            </label>
+          {offer?.pick && (
+            <ChoiceField
+              pick={offer.pick}
+              value={want.choice}
+              onChange={(choice) => setWant({ ...want, choice })}
+            />
           )}
           {offer && (
             <span>

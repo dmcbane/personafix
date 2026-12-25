@@ -1,0 +1,124 @@
+import { useMemo, useState } from "react";
+import type { ComputedCharacter, LedgerEvent, Quality } from "../../store/types";
+import { qualityLabel } from "../../store/helpers";
+import QualityPicker from "../QualityPicker";
+
+/** Gains, and buys off, qualities in play. Each change goes in the ledger. */
+export default function QualitiesSection({
+  saved,
+  applying,
+  apply,
+}: {
+  saved: ComputedCharacter;
+  applying: boolean;
+  apply: (event: LedgerEvent) => Promise<void>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [leaving, setLeaving] = useState<Quality | null>(null);
+  const [price, setPrice] = useState(0);
+  const { base } = saved;
+  const karma = saved.total_karma_earned - saved.total_karma_spent;
+  const character = useMemo(
+    () => ({ ...base, creation_points_spent: 0, nuyen_spent: 0 }),
+    [base],
+  );
+
+  // Twice what it costs at creation; drawbacks gained in play give nothing.
+  const inPlay = (q: { cost: number; quality_type: string; double_career?: boolean }) =>
+    q.quality_type === "Positive" ? Math.max(0, q.cost) * (q.double_career === false ? 1 : 2) : 0;
+
+  const startRemoving = (q: Quality) => {
+    setPrice(q.quality_type === "Negative" && !q.free ? Math.abs(q.cost) * 2 : 0);
+    setLeaving(q);
+  };
+
+  const remove = async () => {
+    if (!leaving) return;
+    await apply({
+      QualityRemoved: { quality_id: leaving.id, quality_name: leaving.name, karma_cost: price },
+    });
+    setLeaving(null);
+  };
+
+  return (
+    <div className="bg-cyber-card border border-cyber-border rounded-lg p-4 mb-4">
+      <button
+        onClick={() => setOpen((o) => !o)}
+        className="text-lg font-semibold text-cyber-heading font-mono flex items-center gap-2 w-full text-left"
+      >
+        // Change Qualities
+        <span className="text-xs text-cyber-text-dim ml-auto">{open ? "▲ collapse" : "▼ expand"}</span>
+      </button>
+      {open && (
+        <div className="mt-4">
+          <p className="text-xs text-cyber-text-dim font-mono mb-3">
+            Available: <span className="text-cyber-green">{karma}</span> karma
+          </p>
+          {leaving && (
+            <div className="flex items-center gap-3 flex-wrap mb-4 text-sm text-cyber-text border border-cyber-red/50 rounded p-3">
+              <span>Remove {leaving.name}, with anything it brought?</span>
+              <label className="flex items-center gap-2">
+                For
+                <input
+                  type="number"
+                  min={0}
+                  value={price}
+                  onChange={(e) => setPrice(Math.max(0, Math.round(Number(e.target.value))))}
+                  className="w-20 bg-cyber-surface border border-cyber-border rounded px-2 py-1"
+                />
+                karma
+              </label>
+              <button
+                onClick={remove}
+                disabled={applying || price > karma}
+                className="text-cyber-red font-mono hover:underline disabled:opacity-30"
+              >
+                Remove
+              </button>
+              <button onClick={() => setLeaving(null)} className="text-cyber-text-dim font-mono hover:underline">
+                Keep
+              </button>
+            </div>
+          )}
+          <QualityPicker
+            character={character}
+            career
+            busy={applying}
+            price={(q) => `${inPlay(q)} karma`}
+            onAdd={(quality, offered) => {
+              void apply({
+                QualityAdded: {
+                  quality_id: quality.id,
+                  quality_name: quality.name,
+                  karma_cost: inPlay(offered),
+                  quality,
+                },
+              });
+            }}
+          />
+          <ul className="space-y-1">
+            {base.qualities.map((q) => (
+              <li
+                key={q.id}
+                className="flex items-center gap-2 bg-cyber-surface border border-cyber-border rounded px-3 py-1.5 text-sm"
+              >
+                <span className={q.quality_type === "Positive" ? "text-cyber-green" : "text-cyber-red"}>
+                  {q.quality_type === "Positive" ? "+" : "−"}
+                </span>
+                <span className="flex-1">{qualityLabel(q)}</span>
+                <button
+                  aria-label={`Remove ${q.name}`}
+                  disabled={applying}
+                  onClick={() => startRemoving(q)}
+                  className="text-cyber-red hover:text-cyber-red/80 disabled:opacity-30"
+                >
+                  X
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}

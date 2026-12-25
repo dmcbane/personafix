@@ -7,7 +7,7 @@ use personafix_core::engine::requirements::{Facts, check};
 use personafix_core::model::{
     edition::Edition,
     life_modules::{LifeModule, ModuleGrant},
-    qualities::{Quality, QualityType},
+    qualities::Quality,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -534,26 +534,7 @@ impl<'a> Reader<'a> {
             let given = self.ask(None, &name, vec![], Some("Left open"));
             given.unwrap_or("").to_string()
         };
-        let karma = text(&data, "karma");
-        let cost: i32 = karma
-            .parse()
-            .map_err(|_| DataError::Invalid(format!("{name}: karma '{karma}'")))?;
-        Ok(Some(Quality {
-            id: String::new(),
-            quality_type: if text(&data, "category").contains("Negative") {
-                QualityType::Negative
-            } else {
-                QualityType::Positive
-            },
-            cost,
-            source: text(&data, "source").to_string(),
-            page: text(&data, "page").to_string(),
-            free: true,
-            data: Some(data),
-            choice,
-            name,
-            ..Default::default()
-        }))
+        crate::grants::quality(Edition::SR5, data, choice).map(Some)
     }
 
     fn quality(&mut self, node: &Value) -> DataResult<()> {

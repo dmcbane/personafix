@@ -313,6 +313,8 @@ pub async fn import_sr4(
         });
     }
 
+    items::number_copies(&mut qualities);
+
     let mut contacts = Vec::new();
     for c in each(root, "contacts", "contact") {
         let mut group_rating = 0;

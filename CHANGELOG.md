@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.63.0] - 2026-12-25
+
+### Added
+- Qualities that come with a metatype, an implant or another quality are given free, and leave
+  with what brought them, both while building and in play.
+- Qualities can be gained and bought off in play, at double cost, from the "Change Qualities"
+  section. The cost of buying one off can be changed.
+- Qualities that can be taken more than once, such as Will to Live, can be.
+- What a quality, power or item applies to is picked from a list of what it allows, instead of
+  typed. Free text is still possible where the rules leave it open.
+
+### Changed
+- SR4 sheets show Initiative with passes, not with SR5's extra dice.
+
+### Known gaps
+- Traditions and mentor spirits don't bring their qualities yet; they arrive with the magic update.
+- Characters made before this version don't get their metatype's qualities by themselves. They can
+  be added under "Change Qualities", with the karma this costs given back under "Career".
+
 ## [0.62.0] - 2026-12-25
 
 ### Added

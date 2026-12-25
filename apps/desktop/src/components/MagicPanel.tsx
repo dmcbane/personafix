@@ -299,7 +299,7 @@ export default function MagicPanel() {
             </select>
             <button
               onClick={handleAddPower}
-              disabled={!picked.trait}
+              disabled={!picked.ready}
               className="px-4 py-1.5 bg-cyber-green-dim hover:bg-cyber-green/20 border border-cyber-green-dim hover:border-cyber-green rounded text-sm disabled:opacity-50 text-cyber-green font-mono transition-all"
             >
               Add

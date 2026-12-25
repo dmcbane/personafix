@@ -227,6 +227,41 @@ pub struct CharacterBase {
     pub essence_hole: i32,
 }
 
+impl CharacterBase {
+    /// The character as the builder would have it, to check choices against.
+    pub fn as_draft(&self) -> CharacterDraft {
+        let base = self.clone();
+        CharacterDraft {
+            name: base.name,
+            edition: base.edition,
+            metatype: base.metatype,
+            racial_limits: base.racial_limits,
+            build: base.build,
+            purchases: base.purchases,
+            attributes: base.attributes,
+            skills: base.skills,
+            skill_groups: base.skill_groups,
+            knowledge_skills: base.knowledge_skills,
+            qualities: base.qualities,
+            augmentations: base.augmentations,
+            spells: base.spells,
+            adept_powers: base.adept_powers,
+            complex_forms: base.complex_forms,
+            contacts: base.contacts,
+            weapons: base.weapons,
+            armor: base.armor,
+            gear: base.gear,
+            vehicles: base.vehicles,
+            items: base.items,
+            priority_selection: base.priority_selection,
+            magic_tradition: base.magic_tradition,
+            tradition_name: base.tradition_name,
+            creation_points_spent: 0,
+            nuyen_spent: 0,
+        }
+    }
+}
+
 /// Fully computed character state — the projection of base + all ledger events.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]

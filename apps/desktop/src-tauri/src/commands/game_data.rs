@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use super::rules_for_edition;
 use personafix_core::engine::requirements::{Facts, check};
 use personafix_core::model::character::CharacterDraft;
+use personafix_data::grants;
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
 use tauri::State;
@@ -45,6 +46,10 @@ pub struct GameQuality {
     pub metagenic: bool,
     /// Free spells can pay for it.
     pub spell_points: bool,
+    /// How many times it can be taken. None: any number.
+    pub most: Option<u32>,
+    /// Costs double after creation, as most do.
+    pub double_career: bool,
 }
 
 /// Weapon record from the game data DB.
@@ -129,23 +134,39 @@ pub async fn query_qualities_db(
         bool,
         bool,
         bool,
+        bool,
+        String,
     );
     let flag = |field: &str, value: &str| {
         format!("COALESCE(json_extract(c.data_json, '$.{field}'), '') = '{value}'")
     };
     let sql = format!(
         "SELECT q.id, q.name, q.quality_type, q.cost, q.source, q.page, q.incompatible_with_json, \
-         {}, {}, {} FROM qualities q LEFT JOIN catalog c \
+         {}, {}, {}, {}, COALESCE(json_extract(c.data_json, '$.limit'), '') FROM qualities q LEFT JOIN catalog c \
          ON c.edition = q.edition AND c.kind = 'qualities/qualities' AND c.id = q.id \
          WHERE q.edition = ? ORDER BY q.quality_type, q.name",
         flag("contributetolimit", "False"),
         flag("metagenic", "True"),
         flag("canbuywithspellpoints", "True"),
+        flag("doublecareer", "False"),
     );
     let rows: Vec<Row> = sqlx::query_as(&sql).bind(edition).fetch_all(pool).await?;
     rows.into_iter()
         .map(
-            |(id, name, quality_type, cost, source, page, incompatible, outside, meta, spells)| {
+            |(
+                id,
+                name,
+                quality_type,
+                cost,
+                source,
+                page,
+                incompatible,
+                outside,
+                meta,
+                spells,
+                single,
+                limit,
+            )| {
                 Ok(GameQuality {
                     id,
                     name,
@@ -157,6 +178,8 @@ pub async fn query_qualities_db(
                     outside_limit: outside,
                     metagenic: meta,
                     spell_points: spells,
+                    most: grants::most(&serde_json::json!({ "limit": limit })),
+                    double_career: !single,
                 })
             },
         )
@@ -310,6 +333,7 @@ pub struct BlockedQuality {
 pub async fn check_qualities_db(
     game_data: &SqlitePool,
     draft: &CharacterDraft,
+    career: bool,
 ) -> Result<Vec<BlockedQuality>, AppError> {
     let rows: Vec<(String, String)> = sqlx::query_as(
         "SELECT name, data_json FROM catalog \
@@ -323,7 +347,8 @@ pub async fn check_qualities_db(
     let essence = rules
         .essence(&draft.all_augmentations(), &draft.qualities)
         .as_f64();
-    let facts = Facts::from_draft(draft, essence);
+    let mut facts = Facts::from_draft(draft, essence);
+    facts.career = career;
 
     // Two books can print a quality under one name; it is blocked only if every version is.
     let mut results: BTreeMap<String, Vec<String>> = BTreeMap::new();
@@ -356,10 +381,11 @@ pub async fn check_qualities_db(
 #[tauri::command]
 pub async fn check_qualities(
     draft: CharacterDraft,
+    career: bool,
     state: State<'_, AppState>,
 ) -> Result<Vec<BlockedQuality>, AppError> {
     let pool = get_game_pool(&state).await?;
-    check_qualities_db(&pool, &draft).await
+    check_qualities_db(&pool, &draft, career).await
 }
 
 #[tauri::command]
@@ -979,7 +1005,7 @@ mod tests {
         let blocked = |d: CharacterDraft| {
             let pool = pool.clone();
             async move {
-                let list = check_qualities_db(&pool, &d).await.unwrap();
+                let list = check_qualities_db(&pool, &d, false).await.unwrap();
                 list.into_iter()
                     .map(|b| format!("{}: {}", b.name, b.reasons.join("; ")))
                     .collect::<Vec<_>>()
@@ -1008,7 +1034,7 @@ mod tests {
             ("SR4", "Toughness", "Human-Looking"),
             ("SR5", "Toughness", "Human-Looking"),
         ] {
-            let list = check_qualities_db(&pool, &draft(edition, "Human", &[]))
+            let list = check_qualities_db(&pool, &draft(edition, "Human", &[]), false)
                 .await
                 .unwrap();
             for b in list.iter().step_by(list.len() / 12 + 1) {

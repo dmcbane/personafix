@@ -1,4 +1,4 @@
-import { situationalText } from "../../store/helpers";
+import { initiativeText, qualityLabel, situationalText } from "../../store/helpers";
 import { armorText, partsText } from "./items";
 import { metatypeLabel, type ComputedCharacter } from "../../store/characterStore";
 
@@ -49,7 +49,7 @@ export default function PrintSheet({
       <div className="grid-2">
         <div className="attr-box"><div className="attr-label">Physical CM</div><div className="attr-value">{saved.physical_condition_monitor}</div></div>
         <div className="attr-box"><div className="attr-label">Stun CM</div><div className="attr-value">{saved.stun_condition_monitor}</div></div>
-        <div className="attr-box"><div className="attr-label">Initiative</div><div className="attr-value">{saved.initiative}+{saved.initiative_dice}d6</div></div>
+        <div className="attr-box"><div className="attr-label">Initiative</div><div className="attr-value">{initiativeText(saved)}</div></div>
         <div className="attr-box"><div className="attr-label">Karma / Nuyen</div><div className="attr-value">{saved.total_karma_earned - saved.total_karma_spent}k / ¥{saved.nuyen.toLocaleString()}</div></div>
         {pools.limits.map((l) => (
           <div key={l.name} className="attr-box"><div className="attr-label">{l.name} limit</div><div className="attr-value">{l.value}</div></div>
@@ -60,7 +60,7 @@ export default function PrintSheet({
       {base.qualities.length > 0 && (<>
         <h2>Qualities</h2>
         {base.qualities.map((q) => (
-          <div key={q.id} className="item-row"><span>{q.name}</span><span>{q.quality_type} ({q.cost} {base.edition === "SR4" ? "BP" : "karma"})</span></div>
+          <div key={q.id} className="item-row"><span>{qualityLabel(q)}</span><span>{q.quality_type} ({q.free ? "free" : `${q.cost} ${base.edition === "SR4" ? "BP" : "karma"}`})</span></div>
         ))}
       </>)}
 

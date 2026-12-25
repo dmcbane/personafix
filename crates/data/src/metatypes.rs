@@ -114,8 +114,8 @@ fn bonus_of(data: &Value) -> Option<Value> {
     data.get("bonus").filter(|b| b.is_object()).cloned()
 }
 
-/// What a metatype gives besides attributes. None: nothing, or it isn't in the game data.
-pub async fn bonus(
+/// A metatype's or metavariant's own entry. None: it isn't in the game data.
+async fn find(
     pool: &SqlitePool,
     edition: Edition,
     metatype: &str,
@@ -133,13 +133,50 @@ pub async fn bonus(
     let data: Value =
         serde_json::from_str(&json).map_err(|e| DataError::Invalid(format!("{metatype}: {e}")))?;
     let Some(variant) = metavariant else {
-        return Ok(bonus_of(&data));
+        return Ok(Some(data));
     };
     let variants = many(data.pointer("/metavariants/metavariant"));
     let found = variants
         .into_iter()
         .find(|v| field(v, "name") == Some(variant));
-    Ok(found.and_then(bonus_of))
+    Ok(found.cloned())
+}
+
+/// What a metatype gives besides attributes. None: nothing, or it isn't in the game data.
+pub async fn bonus(
+    pool: &SqlitePool,
+    edition: Edition,
+    metatype: &str,
+    metavariant: Option<&str>,
+) -> DataResult<Option<Value>> {
+    let entry = find(pool, edition, metatype, metavariant).await?;
+    Ok(entry.as_ref().and_then(bonus_of))
+}
+
+/// The qualities a metatype comes with, and what is picked for each.
+pub async fn qualities(
+    pool: &SqlitePool,
+    edition: Edition,
+    metatype: &str,
+    metavariant: Option<&str>,
+) -> DataResult<Vec<(String, String)>> {
+    let entry = find(pool, edition, metatype, metavariant).await?;
+    let all = entry.as_ref().map(racial).unwrap_or_default();
+    let named = all.into_iter().filter_map(|q| {
+        let name = q.as_str().or_else(|| field(q, "$text"))?;
+        Some((
+            name.to_string(),
+            field(q, "@select").unwrap_or_default().to_string(),
+        ))
+    });
+    Ok(named.collect())
+}
+
+fn racial(data: &Value) -> Vec<&Value> {
+    ["positive", "negative"]
+        .iter()
+        .flat_map(|sign| many(data.pointer(&format!("/qualities/{sign}/quality"))))
+        .collect()
 }
 
 /// SR4 metavariants leave out the limits they share with their metatype, hence `parent`.
@@ -192,9 +229,8 @@ fn option(
         },
         source: get("source").unwrap_or_default().to_string(),
         page: get("page").unwrap_or_default().to_string(),
-        qualities: ["positive", "negative"]
-            .iter()
-            .flat_map(|sign| many(data.pointer(&format!("/qualities/{sign}/quality"))))
+        qualities: racial(data)
+            .into_iter()
             .filter_map(|q| q.as_str().or_else(|| field(q, "$text")))
             .map(str::to_string)
             .collect(),

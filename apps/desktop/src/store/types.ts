@@ -148,7 +148,16 @@ export type LedgerEvent =
     }
   | { ContactLost: { contact_id: string; reason: string } }
   | { Initiated: { new_grade: number; karma_cost: number } }
-  | { Submerged: { new_grade: number; karma_cost: number } };
+  | { Submerged: { new_grade: number; karma_cost: number } }
+  | {
+      QualityAdded: {
+        quality_id: string;
+        quality_name: string;
+        karma_cost: number;
+        quality: Quality | null;
+      };
+    }
+  | { QualityRemoved: { quality_id: string; quality_name: string; karma_cost: number } };
 
 export interface ValidationError {
   severity: "Error" | "Warning";

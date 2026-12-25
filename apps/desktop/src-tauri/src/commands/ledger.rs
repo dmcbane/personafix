@@ -2,10 +2,12 @@ use sqlx::{SqliteConnection, SqlitePool};
 use tauri::State;
 
 use personafix_core::ledger::events::LedgerEvent;
+use personafix_core::ledger::projection::project;
 use personafix_core::model::character::ComputedCharacter;
+use personafix_data::grants::{New, brought_by};
 
-use super::character::show_character;
-use super::get_pool;
+use super::character::{get_character_base_db, show_character};
+use super::{get_pool, rules_for_edition};
 use crate::error::AppError;
 use crate::state::AppState;
 
@@ -50,6 +52,48 @@ pub async fn apply_event_db(
     append_event(&mut db, character_id, event).await
 }
 
+/// Writes an event, and one for each quality that comes with what it adds: all of them, or none.
+pub async fn apply_with_grants(
+    pool: &SqlitePool,
+    game: &SqlitePool,
+    character_id: &str,
+    event: &LedgerEvent,
+) -> Result<(), AppError> {
+    let new = match event {
+        LedgerEvent::ItemAcquired { item, .. } => New::Item(item),
+        LedgerEvent::QualityAdded {
+            quality: Some(quality),
+            ..
+        } => New::Quality(quality),
+        _ => return apply_event_db(pool, character_id, event).await,
+    };
+    let base = get_character_base_db(pool, character_id).await?;
+    let rules = rules_for_edition(&base.edition)?;
+    let mut events = get_ledger_db(pool, character_id).await?;
+    events.push(event.clone());
+    let after = project(&base, &events, rules.as_ref());
+    let essence = f64::from(after.computed_attributes.essence) / 100.0;
+    let (brought, notes) = brought_by(game, &after.base.as_draft(), new, essence).await?;
+    // Nothing is written yet, so the player can still decide.
+    if !notes.is_empty() {
+        return Err(AppError::validation(notes.join("; ")));
+    }
+
+    let mut db = pool.begin().await?;
+    append_event(&mut db, character_id, event).await?;
+    for quality in brought {
+        let event = LedgerEvent::QualityAdded {
+            quality_id: quality.id.clone(),
+            quality_name: quality.name.clone(),
+            karma_cost: 0,
+            quality: Some(Box::new(quality)),
+        };
+        append_event(&mut db, character_id, &event).await?;
+    }
+    db.commit().await?;
+    Ok(())
+}
+
 pub async fn get_ledger_db(
     pool: &SqlitePool,
     character_id: &str,
@@ -73,7 +117,11 @@ pub async fn apply_event(
     state: State<'_, AppState>,
 ) -> Result<ComputedCharacter, AppError> {
     let pool = get_pool(&state).await?;
-    apply_event_db(&pool, &character_id, &event).await?;
+    let game = state.game_data_pool.read().await.clone();
+    match game {
+        Some(game) => apply_with_grants(&pool, &game, &character_id, &event).await?,
+        None => apply_event_db(&pool, &character_id, &event).await?,
+    }
     show_character(&state, &character_id).await
 }
 
@@ -94,6 +142,7 @@ mod tests {
     use crate::commands::character::get_character_db;
     use crate::commands::test_support::setup_test_db;
     use personafix_core::model::{attributes::Metatype, edition::Edition};
+    use personafix_data::shop;
 
     #[tokio::test]
     async fn test_apply_event_and_get_character() {
@@ -306,6 +355,55 @@ mod tests {
 
         let events = get_ledger_db(&pool, "ch1").await.unwrap();
         assert_eq!(events.len(), 7);
+    }
+
+    #[tokio::test]
+    #[ignore = "needs game_data.db"]
+    async fn implants_bring_and_take_qualities_in_play() {
+        let pool = setup_test_db().await;
+        let game = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../game_data.db");
+        let game = SqlitePool::connect(&format!("sqlite:{game}?mode=ro"))
+            .await
+            .unwrap();
+        create_campaign_db(&pool, "c1", "Campaign", "SR5")
+            .await
+            .unwrap();
+        let sr5 = Edition::SR5;
+        create_character_db(&pool, "ch1", "c1", &sr5, "Runner", &Metatype::Human, None)
+            .await
+            .unwrap();
+        let base = get_character_base_db(&pool, "ch1").await.unwrap();
+        let order = serde_json::from_value(serde_json::json!({
+            "kind": "bioware/biowares", "name": "Neuro Retention Amplification", "rating": 0,
+        }));
+        let mut id = || "nra".to_string();
+        let (draft, order) = (base.as_draft(), order.unwrap());
+        let offer = shop::offer(&game, &draft, &order, None, &mut id);
+        let bought = LedgerEvent::ItemAcquired {
+            item: Box::new(offer.await.unwrap().item),
+            parent_id: None,
+            nuyen: 0,
+            karma: 0,
+        };
+        apply_with_grants(&pool, &game, "ch1", &bought)
+            .await
+            .unwrap();
+        let has = get_character_db(&pool, "ch1").await.unwrap().base.qualities;
+        assert_eq!(has.len(), 1);
+        assert_eq!(has[0].name, "Photographic Memory");
+        assert!(has[0].data.is_some());
+
+        let removed = LedgerEvent::ItemRemoved {
+            item_id: "nra".to_string(),
+            item_name: String::new(),
+            nuyen: 0,
+            reason: String::new(),
+        };
+        apply_with_grants(&pool, &game, "ch1", &removed)
+            .await
+            .unwrap();
+        let after = get_character_db(&pool, "ch1").await.unwrap();
+        assert!(after.base.qualities.is_empty());
     }
 
     #[tokio::test]

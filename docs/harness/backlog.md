@@ -321,7 +321,7 @@ Ground rules for every item and every agent brief:
 - id: PB-2  status: done   deps: [PA-5, PA-6]  desc: SR4 `.chum` import, checked the same way against the bundled NPC saves. **0.57.0**: all 398 saves import; 14 of 16 archetypes total 400 BP, the other 2 predate the Uncouth cost. Items inside items, foci, spirits, martial arts, initiation and lifestyles are listed in the notes, not imported (PA-8 and later).
 
 ## PC — Feature areas (template slice first, then parallel agents)
-- id: PC-1  status: todo   deps: [PA-5, PA-8, PA-9]  desc: TEMPLATE — SR5 qualities end to end.
+- id: PC-1  status: done   deps: [PA-5, PA-8, PA-9]  desc: TEMPLATE — SR5 qualities end to end.
 - id: PC-2  status: done   deps: [PC-1]  desc: Creation methods for each edition. See PA-7; SR6 is PC-15.
 - id: PC-3  status: todo   deps: [PC-1]  desc: Skills, groups, knowledge skills, specialisations, martial arts.
 - id: PC-4  status: todo   deps: [PC-1]  desc: Gear with nesting, commlinks/cyberdecks, programs, drugs.

@@ -1,9 +1,19 @@
-import type { Pools, Situational } from "./types";
+import type { ComputedCharacter, Pools, Quality, Situational } from "./types";
 
 export function metatypeLabel(metatype: string, metavariant?: string | null): string {
   return metavariant ? `${metatype} (${metavariant})` : metatype;
 }
 
+/** A quality with what was picked for it. SR4 imports have that in the name already. */
+export function qualityLabel({ name, choice }: Quality): string {
+  return choice && !name.endsWith(`(${choice})`) ? `${name} (${choice})` : name;
+}
+
+/** SR4 rolls Initiative itself and acts several times; SR5 adds dice to it. */
+export function initiativeText({ base, initiative, initiative_dice: dice }: ComputedCharacter): string {
+  if (base.edition !== "SR4") return `${initiative} + ${dice}d6`;
+  return `${initiative}, ${dice} pass${dice === 1 ? "" : "es"}`;
+}
 
 const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`);
 

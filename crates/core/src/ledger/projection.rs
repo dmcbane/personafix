@@ -9,7 +9,8 @@ use crate::model::{
     contacts::Contact,
     gear::GearItem,
     items,
-    qualities::{Quality, QualityType},
+    items::OwnedItem,
+    qualities::{self, Quality, QualityType},
     skills::{Skill, SkillGroup},
     validation::{ValidationError, ValidationSeverity},
 };
@@ -105,7 +106,7 @@ pub fn project(
                 let before = working.gear.len();
                 working.gear.retain(|g| g.id != *item_id);
                 let listed = working.gear.len() < before;
-                if !listed && !items::remove(&mut working.items, item_id) {
+                if !listed && !lose_item(&mut working, item_id) {
                     problems.push(format!("{item_name} was lost, but wasn't there"));
                 }
                 keep_essence_loss(&mut working, essence, rules);
@@ -236,7 +237,7 @@ pub fn project(
                 ..
             } => {
                 let before = essence_left(&working, rules);
-                if !items::remove(&mut working.items, item_id) {
+                if !lose_item(&mut working, item_id) {
                     problems.push(format!("{item_name} was removed, but wasn't there"));
                 }
                 keep_essence_loss(&mut working, before, rules);
@@ -245,10 +246,12 @@ pub fn project(
 
             LedgerEvent::QualityRemoved {
                 quality_id,
+                quality_name,
                 karma_cost,
-                ..
             } => {
-                working.qualities.retain(|q| q.id != *quality_id);
+                if !qualities::remove(&mut working.qualities, quality_id) {
+                    problems.push(format!("{quality_name} was removed, but wasn't there"));
+                }
                 karma_spent += karma_cost;
             }
         }
@@ -353,6 +356,21 @@ fn apply_attribute_change(base: &mut CharacterBase, attribute: &str, new_value: 
     true
 }
 
+/// Takes an item away, with what is in it and the qualities they brought.
+fn lose_item(working: &mut CharacterBase, id: &str) -> bool {
+    fn forget(qualities: &mut Vec<Quality>, item: &OwnedItem) {
+        qualities::remove_from(qualities, &item.id);
+        for part in &item.children {
+            forget(qualities, part);
+        }
+    }
+    let Some(item) = items::take(&mut working.items, id) else {
+        return false;
+    };
+    forget(&mut working.qualities, &item);
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -360,7 +378,6 @@ mod tests {
     use crate::model::{
         attributes::{Attributes, Metatype},
         edition::Edition,
-        items::OwnedItem,
     };
     use crate::rules::sr4::SR4Rules;
 
@@ -832,6 +849,25 @@ mod tests {
         assert_eq!(computed.base.attributes.body, 5);
         assert!(computed.base.qualities.is_empty() && computed.base.contacts.is_empty());
         assert!(computed.validation_errors.is_empty());
+    }
+
+    #[test]
+    fn qualities_leave_with_the_implant_that_brought_them() {
+        let mut base = make_base();
+        base.items = vec![item("arm", vec![item("chip", vec![])])];
+        let named = |id: &str| Quality {
+            id: id.to_string(),
+            ..Default::default()
+        };
+        base.qualities = vec![named("granted:chip:1"), named("lucky")];
+        let sold = LedgerEvent::ItemRemoved {
+            item_id: "arm".to_string(),
+            item_name: "arm".to_string(),
+            nuyen: 0,
+            reason: "Sold".to_string(),
+        };
+        let computed = project(&base, &[sold], &SR4Rules);
+        assert_eq!(computed.base.qualities, vec![named("lucky")]);
     }
 
     #[test]
