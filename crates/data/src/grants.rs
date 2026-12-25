@@ -126,7 +126,7 @@ pub async fn settle(
     }
     from_items(&draft.items, &mut waiting);
 
-    let (given, notes) = give(pool, draft, waiting, essence).await?;
+    let (given, notes) = give(pool, draft, waiting, essence, false).await?;
     // Whoever paid for one that can be had only once gets that back.
     draft.qualities.retain(|q| {
         let once = q.data.as_ref().map_or(1, |d| most(d).unwrap_or(0)) == 1;
@@ -159,7 +159,7 @@ pub async fn brought_by(
         }) => from_bonus(name, id, data, &mut waiting),
         New::Quality(_) => {}
     }
-    let (mut given, notes) = give(pool, character, waiting, essence).await?;
+    let (mut given, notes) = give(pool, character, waiting, essence, true).await?;
     given.retain(|g| {
         let once = g.data.as_ref().is_some_and(|d| most(d) == Some(1));
         !(once && character.qualities.iter().any(|q| same(g, q)))
@@ -178,6 +178,7 @@ async fn give(
     character: &CharacterDraft,
     mut waiting: Vec<Grant>,
     essence: f64,
+    career: bool,
 ) -> DataResult<(Vec<Quality>, Vec<String>)> {
     let edition = character.edition;
     // With what is given so far, which can rule out what comes next.
@@ -196,7 +197,8 @@ async fn give(
             let mut open = found.data.clone();
             // Hidden ones can't be chosen, but do come with things.
             open.as_object_mut().map(|o| o.remove("hide"));
-            let facts = Facts::from_draft(&with, essence);
+            let mut facts = Facts::from_draft(&with, essence);
+            facts.career = career;
             let blocked = check(&open, "quality", &facts).blocked;
             if !blocked.is_empty() {
                 notes.push(format!(

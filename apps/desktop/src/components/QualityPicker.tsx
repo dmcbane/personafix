@@ -40,6 +40,7 @@ export default function QualityPicker({
   character,
   career = false,
   price,
+  affordable = () => true,
   busy = false,
   onAdd,
 }: {
@@ -47,6 +48,7 @@ export default function QualityPicker({
   career?: boolean;
   /** What it would cost, worded for display. */
   price: (quality: Offered) => string;
+  affordable?: (quality: Offered) => boolean;
   busy?: boolean;
   onAdd: (quality: Quality, offered: Offered) => void;
 }) {
@@ -107,9 +109,11 @@ export default function QualityPicker({
       (search === "" || q.name.toLowerCase().includes(search.toLowerCase())),
   );
 
+  const offered = available.find((q) => q.name === selected);
+  const tooDear = !!offered && !affordable(offered);
+
   const handleAdd = () => {
-    const offered = available.find((q) => q.name === selected);
-    if (!offered || blocked[offered.name]) return;
+    if (!offered || tooDear || blocked[offered.name]) return;
     const { most: _most, double_career: _double, ...quality } = offered;
     const id = offered.name.toLowerCase().replace(/ /g, "_").replace(/[()]/g, "");
     const taken = new Set(character.qualities.map((q) => q.id));
@@ -163,13 +167,16 @@ export default function QualityPicker({
         </select>
         <button
           onClick={handleAdd}
-          disabled={busy || !selected || (gameDataLoaded && !picked.ready)}
+          disabled={busy || !selected || tooDear || (gameDataLoaded && !picked.ready)}
           className="px-4 py-1.5 bg-cyber-green-dim hover:bg-cyber-green/20 border border-cyber-green-dim hover:border-cyber-green rounded text-sm disabled:opacity-50 text-cyber-green font-mono transition-all"
         >
           Add
         </button>
       </div>
 
+      {tooDear && offered && (
+        <p className="text-cyber-red text-xs font-mono mb-3">Not enough karma: it costs {price(offered)}.</p>
+      )}
       <TraitChoice picked={picked} />
 
       {checkError && (

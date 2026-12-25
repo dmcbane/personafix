@@ -185,6 +185,9 @@ const steps = {
     await page.select("+ Will to Live (6 karma)");
     await page.click("Add");
     await page.text("Available: 1 karma");
+    await page.select("+ Agile Defender");
+    await page.text("Not enough karma");
+    await page.until("Add to be off", () => [...document.querySelectorAll("button")].some((b) => b.innerText === "Add" && b.disabled));
     await page.click("Remove Low-Light Vision");
     await page.click("Remove", 0);
     await page.click("// Career Timeline");

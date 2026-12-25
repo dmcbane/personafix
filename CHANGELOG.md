@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.63.2] - 2026-12-25
+
+### Fixed
+- A quality can't be gained in play without the karma for it.
+- An implant or quality is no longer refused in play because the character can't have a quality it
+  brings. It is bought without that quality, and the sheet says so.
+
+### Checked
+- The qualities metatypes give match those marked as racial in Chummer's samples: 49 in SR4 files
+  and all in SR5 files. Most SR4 samples were saved before Chummer recorded them.
+
 ## [0.63.1] - 2026-12-25
 
 ### Fixed

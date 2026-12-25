@@ -53,19 +53,23 @@ pub async fn apply_event_db(
 }
 
 /// Writes an event, and one for each quality that comes with what it adds: all of them, or none.
+/// Says which qualities the character can't have.
 pub async fn apply_with_grants(
     pool: &SqlitePool,
     game: &SqlitePool,
     character_id: &str,
     event: &LedgerEvent,
-) -> Result<(), AppError> {
+) -> Result<Vec<String>, AppError> {
     let new = match event {
         LedgerEvent::ItemAcquired { item, .. } => New::Item(item),
         LedgerEvent::QualityAdded {
             quality: Some(quality),
             ..
         } => New::Quality(quality),
-        _ => return apply_event_db(pool, character_id, event).await,
+        _ => {
+            apply_event_db(pool, character_id, event).await?;
+            return Ok(vec![]);
+        }
     };
     let base = get_character_base_db(pool, character_id).await?;
     let rules = rules_for_edition(&base.edition)?;
@@ -74,10 +78,6 @@ pub async fn apply_with_grants(
     let after = project(&base, &events, rules.as_ref());
     let essence = f64::from(after.computed_attributes.essence) / 100.0;
     let (brought, notes) = brought_by(game, &after.base.as_draft(), new, essence).await?;
-    // Nothing is written yet, so the player can still decide.
-    if !notes.is_empty() {
-        return Err(AppError::validation(notes.join("; ")));
-    }
 
     let mut db = pool.begin().await?;
     append_event(&mut db, character_id, event).await?;
@@ -91,7 +91,7 @@ pub async fn apply_with_grants(
         append_event(&mut db, character_id, &event).await?;
     }
     db.commit().await?;
-    Ok(())
+    Ok(notes)
 }
 
 pub async fn get_ledger_db(
@@ -118,11 +118,16 @@ pub async fn apply_event(
 ) -> Result<ComputedCharacter, AppError> {
     let pool = get_pool(&state).await?;
     let game = state.game_data_pool.read().await.clone();
-    match game {
+    let notes = match game {
         Some(game) => apply_with_grants(&pool, &game, &character_id, &event).await?,
-        None => apply_event_db(&pool, &character_id, &event).await?,
-    }
-    show_character(&state, &character_id).await
+        None => {
+            apply_event_db(&pool, &character_id, &event).await?;
+            vec![]
+        }
+    };
+    let mut computed = show_character(&state, &character_id).await?;
+    computed.unapplied.extend(notes);
+    Ok(computed)
 }
 
 #[tauri::command]
@@ -404,6 +409,46 @@ mod tests {
             .unwrap();
         let after = get_character_db(&pool, "ch1").await.unwrap();
         assert!(after.base.qualities.is_empty());
+    }
+
+    #[tokio::test]
+    #[ignore = "needs game_data.db"]
+    async fn a_quality_that_cant_be_had_doesnt_stop_the_purchase() {
+        let pool = setup_test_db().await;
+        let game = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../game_data.db");
+        let game = SqlitePool::connect(&format!("sqlite:{game}?mode=ro"))
+            .await
+            .unwrap();
+        create_campaign_db(&pool, "c1", "Campaign", "SR5")
+            .await
+            .unwrap();
+        let sr5 = Edition::SR5;
+        create_character_db(&pool, "ch1", "c1", &sr5, "Runner", &Metatype::Human, None)
+            .await
+            .unwrap();
+        // Ex-Con brings SINner (Criminal), which can't go with another SIN.
+        for name in ["SINner (National)", "Ex-Con"] {
+            let found = shop::describe(&game, sr5, "qualities/qualities", name).await;
+            let quality = personafix_core::model::qualities::Quality {
+                id: name.to_string(),
+                name: name.to_string(),
+                data: Some(found.unwrap().data),
+                ..Default::default()
+            };
+            let event = LedgerEvent::QualityAdded {
+                quality_id: quality.id.clone(),
+                quality_name: quality.name.clone(),
+                karma_cost: 0,
+                quality: Some(Box::new(quality)),
+            };
+            let notes = apply_with_grants(&pool, &game, "ch1", &event)
+                .await
+                .unwrap();
+            assert_eq!(notes.len(), usize::from(name == "Ex-Con"), "{notes:?}");
+        }
+        let has = get_character_db(&pool, "ch1").await.unwrap().base.qualities;
+        let names: Vec<&str> = has.iter().map(|q| q.name.as_str()).collect();
+        assert_eq!(names, ["SINner (National)", "Ex-Con"]);
     }
 
     #[tokio::test]

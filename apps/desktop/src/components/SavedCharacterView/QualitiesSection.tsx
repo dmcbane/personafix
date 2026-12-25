@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import type { ComputedCharacter, LedgerEvent, Quality } from "../../store/types";
 import { qualityLabel } from "../../store/helpers";
 import QualityPicker from "../QualityPicker";
+import Unapplied from "../Unapplied";
 
 /** Gains, and buys off, qualities in play. Each change goes in the ledger. */
 export default function QualitiesSection({
@@ -84,6 +85,7 @@ export default function QualitiesSection({
             character={character}
             career
             busy={applying}
+            affordable={(q) => inPlay(q) <= karma}
             price={(q) => `${inPlay(q)} karma`}
             onAdd={(quality, offered) => {
               void apply({
@@ -117,6 +119,7 @@ export default function QualitiesSection({
               </li>
             ))}
           </ul>
+          <Unapplied unapplied={saved.unapplied} />
         </div>
       )}
     </div>
