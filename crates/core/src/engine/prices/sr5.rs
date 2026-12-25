@@ -4,7 +4,7 @@ use super::{GEAR, LifestyleChange, Modifiers, Price, WARE, WEAPONS, children, fo
 use crate::model::items::OwnedItem;
 
 const MOUNTS: [&str; 1] = ["vehicles/weaponmounts"];
-const VEHICLE_MODS: [&str; 1] = ["vehicles/mods"];
+const VEHICLE_MODS: [&str; 2] = ["vehicles/mods", "vehicles/weaponmountmods"];
 const WEEKS_PER_MONTH: f64 = 4.348_12;
 
 pub fn total(item: &OwnedItem, modifiers: &Modifiers) -> Price {
@@ -318,7 +318,7 @@ fn vehicle(item: &OwnedItem, modifiers: &Modifiers) -> Price {
         min: (stat(item, "pilot")?.max(1.0), body.max(1.0)),
         max: (f64::MAX, (2.0 * body).max(1.0)),
     };
-    let modification = |m: &OwnedItem, holder: f64| -> Price {
+    let modification = |m: &OwnedItem, holder: f64, slots: f64| -> Price {
         let mut price = 0.0;
         // Limits may be a number, or count wheels or seats.
         let rated = match item_limit(m) {
@@ -328,7 +328,11 @@ fn vehicle(item: &OwnedItem, modifiers: &Modifiers) -> Price {
             Some(_) => rating(m, 0.0, &stats)?,
         };
         let mut vars = stats.to_vec();
-        vars.extend([("Rating", rated), ("Parent Cost", holder)]);
+        vars.extend([
+            ("Rating", rated),
+            ("Parent Cost", holder),
+            ("Parent Slots", slots),
+        ]);
         let full = formula(m, m.field("cost"), &vars)?;
         if !m.included {
             price += full * discount(m);
@@ -346,9 +350,11 @@ fn vehicle(item: &OwnedItem, modifiers: &Modifiers) -> Price {
     };
 
     let mut total = own + sum(children(item, &GEAR).map(|g| gear(g, None, 0.0)))?;
-    total += sum(children(item, &VEHICLE_MODS).map(|m| modification(m, own)))?;
+    total += sum(children(item, &VEHICLE_MODS).map(|m| modification(m, own, 0.0)))?;
     for mount in children(item, &MOUNTS) {
         let mut price = 0.0;
+        let parts = children(mount, &MOUNTS).chain([mount]);
+        let slots = sum(parts.map(|p| stat(p, "slots")))?;
         if !(has(mount, "included") || mount.included || has(mount, "freecost")) {
             price = formula(mount, mount.field("cost"), &stats)?;
             for option in children(mount, &MOUNTS).filter(|o| !o.included) {
@@ -358,7 +364,7 @@ fn vehicle(item: &OwnedItem, modifiers: &Modifiers) -> Price {
         }
         total += price;
         total += sum(children(mount, &WEAPONS).map(weapon))?;
-        total += sum(children(mount, &VEHICLE_MODS).map(|m| modification(m, price)))?;
+        total += sum(children(mount, &VEHICLE_MODS).map(|m| modification(m, price, slots)))?;
     }
     Ok(total)
 }

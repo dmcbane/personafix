@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { metatypeLabel, useCharacterStore } from "../store/characterStore";
 import { woundModifier } from "../store/helpers";
+import VehicleCard from "./VehicleCard";
 import { rollPool, DieIcon, type RollResult } from "./DiceRoller";
 
 interface Props {
@@ -30,6 +31,7 @@ export default function PlayView({ onBack }: Props) {
   const stunBoxes = saved.stun_condition_monitor;
   const edgeMax = attrs.edge;
 
+  const [vehicleDamage, setVehicleDamage] = useState<Record<string, number>>({});
   const [physFilled, setPhysFilled] = useState(0);
   const [stunFilled, setStunFilled] = useState(0);
   const [edgeSpent, setEdgeSpent] = useState(0);
@@ -55,8 +57,8 @@ export default function PlayView({ onBack }: Props) {
     setTimeout(() => rollScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" }), 50);
   };
 
-  const rollDice = () => {
-    const r = rollPool(dicePool, `${dicePool}d6`);
+  const rollDice = (label = `${dicePool}d6`, dice = dicePool) => {
+    const r = rollPool(dice, label);
     setRollResults((prev) => [...prev, r]);
     setTimeout(() => rollScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" }), 50);
   };
@@ -229,7 +231,7 @@ export default function PlayView({ onBack }: Props) {
             />
             <span className="text-cyber-text-dim text-xs font-mono">dice</span>
             <button
-              onClick={rollDice}
+              onClick={() => rollDice()}
               className="px-4 py-1 bg-cyber-green-dim hover:bg-cyber-green/20 border border-cyber-green-dim hover:border-cyber-green rounded text-sm font-mono text-cyber-green transition-all"
             >
               Roll
@@ -264,6 +266,35 @@ export default function PlayView({ onBack }: Props) {
           )}
         </div>
       </div>
+
+      {saved.vehicles.length > 0 && (
+        <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4 space-y-3">
+          <h2 className="text-sm font-semibold text-cyber-heading font-mono">// Vehicles</h2>
+          {saved.vehicles.map((v) => {
+            const filled = vehicleDamage[v.item_id] ?? v.damage;
+            const fill = (boxes: number) => setVehicleDamage((d) => ({ ...d, [v.item_id]: boxes }));
+            return (
+              <VehicleCard key={v.item_id} vehicle={v} onRoll={rollDice}>
+                <div className="flex flex-wrap items-center gap-1">
+                  {Array.from({ length: v.condition_monitor }).map((_, i) => (
+                    <button
+                      key={i}
+                      onClick={() => fill(filled === i + 1 ? i : i + 1)}
+                      aria-label={`${v.name}: damage box ${i + 1}`}
+                    >
+                      <ConditionBox filled={i < filled} />
+                    </button>
+                  ))}
+                  <span className="ml-2 text-xs font-mono text-cyber-text-dim">
+                    {filled}/{v.condition_monitor}
+                    {filled >= v.condition_monitor && " wrecked"}
+                  </span>
+                </div>
+              </VehicleCard>
+            );
+          })}
+        </div>
+      )}
 
       {/* Quick stats bar */}
       <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-3">

@@ -10,3 +10,4 @@ pub mod resolver;
 pub mod sheet;
 pub mod stacker;
 pub mod validator;
+pub mod vehicles;

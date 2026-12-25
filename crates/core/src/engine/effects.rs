@@ -242,6 +242,7 @@ pub fn support(tag: &str, edition: Edition) -> Support {
         {
             Support::Applied
         }
+        _ if super::vehicles::applies(tag, edition) => Support::Applied,
         _ if super::pools::immunity_for(tag).is_some() && edition != Edition::SR4 => {
             Support::Applied
         }

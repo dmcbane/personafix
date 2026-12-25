@@ -5,6 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.65.0] - 2026-12-25
+
+### Added
+- Vehicles and drones show their numbers with mods: Handling, Speed, Acceleration, Body, Armor,
+  Pilot, Sensor, Seats, damage boxes and slots, on the sheet and in the play view.
+- Pools for driving, gunnery, jumping in and drones acting alone, with Handling and Sensor limits
+  in SR5, control rigs and autosofts. In the play view a click rolls them.
+- SR5 weapon mounts are built from the parts the rules allow, with their price and availability.
+  Mounts hold one weapon each, and vehicles are sold with their weapons in place.
+- The shop lists only what suits a vehicle, mount, sensor or drone arm, and says when mods take
+  more slots than there are. Parts can be fitted, taken off and sold in play.
+
+### Fixed
+- Imported vehicle mods and mounts that aren't installed no longer count.
+
+### Known gaps
+- Chummer's files don't store numbers after mods, or vehicle pools, so these are checked only with
+  worked examples. All 57 vehicles in the samples can be worked out.
+- Changing a mod's rating in play means selling and buying it again. Drone initiative, Matrix
+  damage, Smartsoft and SR4's sensor upgrade mod and commlink upgrade limits are missing.
+- Vehicle weapons show their own damage and AP, without ammunition or accessories.
+
 ## [0.64.0] - 2026-12-25
 
 ### Added

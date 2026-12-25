@@ -6,6 +6,7 @@ pub mod life_modules;
 pub mod metatypes;
 pub mod shop;
 pub mod skills;
+pub mod vehicles;
 
 use personafix_core::model::{
     augmentations::Augmentation, edition::Edition, gear::*, magic::*, qualities::Quality,

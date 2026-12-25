@@ -4,7 +4,7 @@ use serde::Serialize;
 use sqlx::{FromRow, SqliteConnection, SqlitePool};
 use tauri::State;
 
-use personafix_core::engine::{pools, sheet};
+use personafix_core::engine::{pools, sheet, vehicles};
 use personafix_core::ledger::{events::LedgerEvent, projection};
 use personafix_core::model::{
     attributes::{Attributes, Metatype, RacialLimits},
@@ -270,6 +270,7 @@ pub async fn with_pools(
         }
     };
     computed.pools = pools::of(&computed, &facts);
+    computed.vehicles = vehicles::of(&computed);
     Ok(computed)
 }
 

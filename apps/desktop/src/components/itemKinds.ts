@@ -1,3 +1,5 @@
+import type { OwnedItem } from "../store/types";
+
 /** Catalogue kinds, as the player knows them. */
 export const KINDS: Record<string, string> = {
   "weapons/weapons": "Weapons",
@@ -8,6 +10,8 @@ export const KINDS: Record<string, string> = {
   "gear/gears": "Gear",
   "vehicles/vehicles": "Vehicles",
   "vehicles/mods": "Vehicle mods",
+  "vehicles/weaponmounts": "Weapon mounts",
+  "vehicles/weaponmountmods": "Mount mods",
   "cyberware/cyberwares": "Cyberware",
   "bioware/biowares": "Bioware",
   "lifestyles/lifestyles": "Lifestyles",
@@ -19,12 +23,25 @@ const PARTS: Record<string, string[]> = {
   "armor/armors": ["armor/mods", "gear/gears"],
   "gear/gears": ["gear/gears"],
   "cyberware/cyberwares": ["cyberware/cyberwares", "gear/gears"],
-  "vehicles/vehicles": ["vehicles/mods", "gear/gears"],
+  "vehicles/vehicles": ["vehicles/mods", "vehicles/weaponmounts", "gear/gears"],
+  "vehicles/weaponmounts": ["weapons/weapons", "vehicles/weaponmountmods"],
   "vehicles/mods": ["weapons/weapons", "cyberware/cyberwares"],
 };
 
-/** What can go in an item of this kind. */
-export function partKinds(kind: string, edition: string): string[] {
-  // SR5 only has accessories.
-  return (PARTS[kind] ?? []).filter((k) => k !== "weapons/mods" || edition === "SR4");
+/** A mount is its size; the rest of what makes it up is fitted in it, and named by its choice. */
+export function isMountOption(item: OwnedItem): boolean {
+  return item.kind === "vehicles/weaponmounts" && !["Size", ""].includes(String(item.data.category ?? ""));
+}
+
+/** What can go in this item. */
+export function partKinds(item: OwnedItem, edition: string): string[] {
+  if (isMountOption(item)) return [];
+  const armed = /^(Weapon Mount|Mechanical Arm)/.test(item.name) || !!item.data.weaponmountcategories;
+  return (PARTS[item.kind] ?? []).filter((kind) => {
+    // SR5 only has accessories, and SR4's weapon mounts are vehicle mods.
+    if (kind === "weapons/mods") return edition === "SR4";
+    if (kind === "vehicles/weaponmounts") return edition === "SR5";
+    if (item.kind !== "vehicles/mods") return true;
+    return kind === "weapons/weapons" ? armed : !!item.data.subsystems;
+  });
 }

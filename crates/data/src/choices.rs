@@ -5,7 +5,11 @@ use serde::Serialize;
 use serde_json::Value;
 use sqlx::SqlitePool;
 
-use crate::{DataResult, shop::needs_choice, skills};
+use crate::{
+    DataResult,
+    shop::{self, needs_choice},
+    skills,
+};
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct Pick {
@@ -84,6 +88,24 @@ async fn knowledge(pool: &SqlitePool, edition: Edition, node: &Value) -> DataRes
     })
 }
 
+/// Names of the entries a text choice points to: "/chummer/weapons/weapon[type = 'Melee']".
+async fn entries(pool: &SqlitePool, edition: Edition, node: &Value) -> DataResult<Vec<String>> {
+    let field = |name| node.get(name).and_then(Value::as_str).unwrap_or_default();
+    let file = field("@xml").trim_end_matches(".xml");
+    let (path, filter) = field("@xpath")
+        .split_once('[')
+        .unwrap_or((field("@xpath"), ""));
+    let filter = filter.trim_end_matches(']').split_once('=');
+    let filter = filter.map(|(f, v)| (f.trim(), v.trim().trim_matches(['\'', '"'])));
+    let Some(list) = path.split('/').nth(2).filter(|_| !file.is_empty()) else {
+        return Ok(vec![]);
+    };
+    let all = shop::catalogue(pool, edition, &format!("{file}/{list}")).await?;
+    let fits = |data: &Value| filter.is_none_or(|(field, value)| shop::text(data, field) == value);
+    let fitting = all.into_iter().filter(|(_, data)| fits(data));
+    Ok(fitting.map(|(listing, _)| listing.name).collect())
+}
+
 /// What can be picked for an item, quality or power. None: it doesn't ask.
 pub async fn options(
     pool: &SqlitePool,
@@ -134,8 +156,12 @@ pub async fn options(
             open: false,
         }));
     }
+    let options = match asked("selecttext") {
+        Some(node) => entries(pool, edition, node).await?,
+        None => vec![],
+    };
     Ok(Some(Pick {
-        options: vec![],
+        options,
         open: true,
     }))
 }

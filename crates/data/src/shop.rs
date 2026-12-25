@@ -3,7 +3,7 @@
 use personafix_core::engine::{
     effects::{Context, compile},
     expr::{self, Cost},
-    fit,
+    fit, vehicles,
 };
 use personafix_core::model::{
     augmentations::AugmentationGrade,
@@ -18,6 +18,7 @@ use sqlx::SqlitePool;
 use crate::{
     DataError, DataResult,
     choices::{Pick, options},
+    vehicles as mounts,
 };
 
 fn grade_name(edition: Edition, grade: AugmentationGrade) -> &'static str {
@@ -32,7 +33,7 @@ fn grade_name(edition: Edition, grade: AugmentationGrade) -> &'static str {
 }
 
 /// An item's id and data.
-async fn entry(
+pub(crate) async fn entry(
     pool: &SqlitePool,
     edition: Edition,
     kind: &str,
@@ -93,23 +94,25 @@ pub struct Offer {
     pub ungraded: bool,
     /// It asks for something to be picked, such as an attribute.
     pub pick: Option<Pick>,
+    /// "12R"; empty if it isn't known. Only for vehicles and what is fitted in them.
+    pub availability: String,
     /// What it comes with that has to be added by hand.
     pub notes: Vec<String>,
 }
 
-/// An item from the catalogue, ready to be owned, with the parts it comes with. `holder` is the id
-/// of the item it would be fitted in; `new_id` must give a new id each time.
+/// An item from the catalogue, ready to be owned, with the parts it comes with. `holder_id`
+/// is the item it would be fitted in; `new_id` must give a new id each time.
 pub async fn offer(
     pool: &SqlitePool,
     draft: &CharacterDraft,
     order: &Order,
-    holder: Option<&str>,
+    holder_id: Option<&str>,
     new_id: &mut (dyn FnMut() -> String + Send),
 ) -> DataResult<Offer> {
     let Order { kind, name, .. } = order;
     let edition = draft.edition;
     let mut after = draft.clone();
-    let mut holder = match holder {
+    let mut holder = match holder_id {
         None => None,
         Some(id) => Some(find_mut(&mut after.items, id).ok_or_else(|| {
             DataError::Invalid(format!("the item {name} would go in isn't there any more"))
@@ -150,7 +153,17 @@ pub async fn offer(
         data["cost"] = Value::from(price.to_string());
     }
 
-    let mut children = included_mounts(&data, kind, new_id);
+    let mut choice = order.choice.clone();
+    let mut children = match kind.as_str() {
+        vehicles::VEHICLE => mounts::included_mounts(pool, edition, &data, new_id).await?,
+        vehicles::MOUNT => {
+            let (chosen, options) =
+                mounts::build_mount(pool, draft, name, holder_id, &choice, new_id).await?;
+            choice = chosen;
+            options
+        }
+        _ => vec![],
+    };
     for part in comes_with(&data, kind) {
         let (catalog_id, mut data) = entry(pool, edition, part.kind, &part.name).await?;
         data["cost"] = Value::from("0");
@@ -170,6 +183,9 @@ pub async fn offer(
             ..Default::default()
         });
     }
+    if kind == vehicles::VEHICLE {
+        mounts::arm(&mut children);
+    }
     let ungraded = text(&data, "forcegrade") == "None";
     let pick = options(pool, edition, &data).await?;
     let essence = essence * grade.as_ref().map_or(1.0, |g| g.essence);
@@ -181,7 +197,7 @@ pub async fn offer(
         rating: rating.into(),
         grade,
         quantity: order.quantity,
-        choice: order.choice.clone(),
+        choice,
         data,
         children,
         ..Default::default()
@@ -198,9 +214,19 @@ pub async fn offer(
         return Err(DataError::Invalid(format!("no price for {problem}")));
     }
     let cost = cost - before;
+    let vehicle = holder_id.and_then(|id| mounts::vehicle_of(&draft.items, id));
+    let availability = match item.file() {
+        // As the data has it, if it can't be worked out: one entry is "24FF".
+        "vehicles" => mounts::availability(&item, vehicle, edition)
+            .unwrap_or_else(|_| item.field("avail").to_string()),
+        _ => String::new(),
+    };
     let mut notes: Vec<String> = data_of_picks(&item.data)
         .map(|category| format!("Comes with your pick of {category}: add it yourself."))
         .collect();
+    if item.file() == "vehicles" && !text(&item.data, "limit").is_empty() {
+        notes.push(format!("For {}.", text(&item.data, "limit")));
+    }
     let full = fit::problems(&draft.items, edition);
     let too_much = fit::problems(&after.items, edition).into_iter();
     notes.extend(too_much.filter(|p| !full.contains(p)));
@@ -216,6 +242,7 @@ pub async fn offer(
         rating_range,
         ungraded,
         pick,
+        availability,
         notes,
     })
 }
@@ -273,7 +300,12 @@ fn rating_range(
         let first = text.split('/').next().unwrap_or_default().trim();
         first.parse::<f64>().unwrap_or(0.0)
     };
-    let vars = [
+    // The first of a name counts: a vehicle's numbers with what is fitted already.
+    let vehicle = holder.filter(|h| h.kind == vehicles::VEHICLE);
+    let mut vars = vehicle.map_or(vec![], |v| {
+        vehicles::variables(v, draft.edition, None).to_vec()
+    });
+    vars.extend([
         ("Parent Rating", holder.map_or(0.0, |h| h.rating.into())),
         ("AGIMinimum", limb_min("minagility")),
         ("STRMinimum", limb_min("minstrength")),
@@ -288,10 +320,10 @@ fn rating_range(
         ("Sensor", stat("sensor")),
         // Wheels: how many there are isn't in the data.
         ("qty", 20.0),
-    ];
+    ]);
     let limit = |field: &str| match text(data, field) {
         "" => Ok(None),
-        text => expr::evaluate(text, &vars)
+        text => expr::evaluate(text, vars.as_slice())
             .map(|v| Some(v.clamp(0.0, 255.0) as u8))
             .map_err(|e| DataError::Invalid(format!("{}: {field}: {e}", order.name))),
     };
@@ -300,6 +332,9 @@ fn rating_range(
     let Some(max) = max.filter(|r| *r > 0) else {
         return Ok(None);
     };
+    // Formulas can name a limit that this vehicle is above already.
+    let highest = vehicle.and_then(|v| vehicles::highest_rating(v, data));
+    let max = highest.map_or(max, |h| max.min(h as u8));
     let min = limit("minrating")?.unwrap_or(1).clamp(1, max);
     Ok(Some((min, max)))
 }
@@ -308,29 +343,6 @@ fn rating_range(
 fn data_of_picks(data: &Value) -> impl Iterator<Item = &str> {
     let picks = data.pointer("/selectmodsfromcategory/category");
     picks.and_then(Value::as_str).into_iter()
-}
-
-/// The weapon mounts a vehicle is sold with. The data describes them instead of naming them.
-fn included_mounts(data: &Value, kind: &str, new_id: &mut dyn FnMut() -> String) -> Vec<OwnedItem> {
-    let mounts = match data.pointer("/weaponmounts/weaponmount") {
-        Some(Value::Array(all)) => all.iter().collect(),
-        Some(one) if kind == "vehicles/vehicles" => vec![one],
-        _ => vec![],
-    };
-    let mount = |m: &Value| {
-        let parts = ["size", "visibility", "flexibility", "control"].map(|f| text(m, f));
-        let parts: Vec<_> = parts.into_iter().filter(|p| !p.is_empty()).collect();
-        OwnedItem {
-            id: new_id(),
-            kind: "vehicles/weaponmounts".to_string(),
-            name: format!("Weapon Mount ({})", parts.join(", ")),
-            choice: text(m, "allowedweapons").to_string(),
-            included: true,
-            data: m.clone(),
-            ..Default::default()
-        }
-    };
-    mounts.into_iter().map(mount).collect()
 }
 
 struct Part {
@@ -419,6 +431,16 @@ pub struct Listing {
 
 /// Everything of one kind that can be bought.
 pub async fn list(pool: &SqlitePool, edition: Edition, kind: &str) -> DataResult<Vec<Listing>> {
+    let all = catalogue(pool, edition, kind).await?;
+    Ok(all.into_iter().map(|(listing, _)| listing).collect())
+}
+
+/// The same with the data of each.
+pub(crate) async fn catalogue(
+    pool: &SqlitePool,
+    edition: Edition,
+    kind: &str,
+) -> DataResult<Vec<(Listing, Value)>> {
     let rows: Vec<(String, String, String, String)> = sqlx::query_as(
         "SELECT name, category, source, data_json FROM catalog \
          WHERE edition = ? AND kind = ? ORDER BY name, rowid",
@@ -427,24 +449,25 @@ pub async fn list(pool: &SqlitePool, edition: Edition, kind: &str) -> DataResult
     .bind(kind)
     .fetch_all(pool)
     .await?;
-    let mut out: Vec<Listing> = vec![];
+    let mut out: Vec<(Listing, Value)> = vec![];
     for (name, category, source, json) in rows {
         let data: Value =
             serde_json::from_str(&json).map_err(|e| DataError::Invalid(format!("{name}: {e}")))?;
         // Items marked hidden only come with something else. Orders go by name, so list it once.
-        if data.get("hide").is_some() || out.last().is_some_and(|l| l.name == name) {
+        if data.get("hide").is_some() || out.last().is_some_and(|(l, _)| l.name == name) {
             continue;
         }
-        out.push(Listing {
+        let listing = Listing {
             name,
             category,
             source,
-        });
+        };
+        out.push((listing, data));
     }
     Ok(out)
 }
 
-fn text<'a>(data: &'a Value, field: &str) -> &'a str {
+pub(crate) fn text<'a>(data: &'a Value, field: &str) -> &'a str {
     data.get(field).and_then(Value::as_str).unwrap_or("").trim()
 }
 
@@ -479,18 +502,18 @@ pub async fn grades(pool: &SqlitePool, edition: Edition) -> DataResult<Grades> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use serde_json::json;
 
-    async fn game() -> SqlitePool {
+    pub(crate) async fn game() -> SqlitePool {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../game_data.db");
         SqlitePool::connect(&format!("sqlite:{path}?mode=ro"))
             .await
             .unwrap()
     }
 
-    fn order(kind: &str, name: &str, rating: u8) -> Order {
+    pub(crate) fn order(kind: &str, name: &str, rating: u8) -> Order {
         Order {
             kind: kind.to_string(),
             name: name.to_string(),
@@ -502,7 +525,7 @@ mod tests {
         }
     }
 
-    fn human(edition: Edition) -> CharacterDraft {
+    pub(crate) fn human(edition: Edition) -> CharacterDraft {
         let json = json!({
             "name": "", "edition": edition, "metatype": "Human", "racial_limits": null,
             "attributes": {
@@ -518,7 +541,7 @@ mod tests {
         serde_json::from_value(json).unwrap()
     }
 
-    async fn ask(
+    pub(crate) async fn ask(
         pool: &SqlitePool,
         draft: &CharacterDraft,
         order: &Order,
@@ -533,7 +556,7 @@ mod tests {
     }
 
     /// Buys it, and gives its id.
-    async fn add(
+    pub(crate) async fn add(
         pool: &SqlitePool,
         draft: &mut CharacterDraft,
         order: &Order,
@@ -629,7 +652,7 @@ mod tests {
                 .count()
         };
         assert_eq!(count("vehicles/weaponmounts"), 2);
-        assert_eq!(count("weapons/weapons"), 2);
+        assert_eq!(count("weapons/weapons"), 0, "they are in the mounts");
         let survivalist = order("armor/armors", "Ares Armored Survivalist", 0);
         let offer = ask(&pool, &draft, &survivalist, None).await.unwrap();
         assert!(offer.notes[0].contains("Custom Liners"));
@@ -685,6 +708,7 @@ mod tests {
             ("weapons/mods", Some(("weapons/weapons", "Ares Alpha"))),
             ("armor/mods", Some(("armor/armors", "Armor Jacket"))),
             ("vehicles/mods", Some(("vehicles/vehicles", ""))),
+            ("vehicles/weaponmounts", Some(("vehicles/vehicles", ""))),
         ];
         let (mut bought, mut parts, mut failed) = (0, 0, vec![]);
         for edition in [Edition::SR4, Edition::SR5] {

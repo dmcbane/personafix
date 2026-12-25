@@ -343,12 +343,62 @@ export interface Pools {
   wound_offset: number;
 }
 
+/** `dice` is null if it can't be tried. */
+export interface VehiclePool {
+  name: string;
+  dice: number | null;
+  /** What limits the hits, in SR5. */
+  limit: string;
+  made_of: string;
+}
+
+/** A vehicle or drone with its mods counted. */
+export interface VehicleSheet {
+  item_id: string;
+  name: string;
+  category: string;
+  drone: boolean;
+  stats: Record<
+    | "handling"
+    | "offroad_handling"
+    | "speed"
+    | "offroad_speed"
+    | "accel"
+    | "offroad_accel"
+    | "body"
+    | "armor"
+    | "pilot"
+    | "sensor"
+    | "seats"
+    | "device_rating",
+    number
+  >;
+  /** SR4 only. */
+  matrix: { response: number; system: number; firewall: number; signal: number } | null;
+  condition_monitor: number;
+  matrix_monitor: number | null;
+  damage: number;
+  slots: { name: string; used: number; total: number }[];
+  weapons: {
+    item_id: string;
+    name: string;
+    mount: string;
+    damage: string;
+    ap: string;
+    mode: string;
+    pools: VehiclePool[];
+  }[];
+  pools: VehiclePool[];
+  problems: string[];
+}
+
 export interface ComputedCharacter {
   belongings: Belongings;
   validation_errors: ValidationError[];
   /** Bonuses in the game data that aren't applied yet. */
   unapplied: string[];
   pools: Pools;
+  vehicles: VehicleSheet[];
   /** SR4 only. */
   impact_armor: number | null;
   base: {

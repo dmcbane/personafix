@@ -1,5 +1,6 @@
 use personafix_core::model::{character::CharacterDraft, edition::Edition};
 use personafix_data::shop::{self, Listing, Offer, Order, Trait};
+use personafix_data::vehicles::{self, MountOption};
 use tauri::State;
 
 use super::get_game_pool;
@@ -15,6 +16,34 @@ pub async fn list_items(
 ) -> Result<Vec<Listing>, AppError> {
     let pool = get_game_pool(&state).await?;
     shop::list(&pool, edition, &kind)
+        .await
+        .map_err(AppError::from)
+}
+
+/// Everything of a kind that can go in the item with the id `holder`.
+#[tauri::command]
+pub async fn list_parts(
+    draft: CharacterDraft,
+    kind: String,
+    holder: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<Listing>, AppError> {
+    let pool = get_game_pool(&state).await?;
+    vehicles::list_parts(&pool, &draft, &kind, &holder)
+        .await
+        .map_err(AppError::from)
+}
+
+/// What a weapon mount of one size can be made of, in the vehicle with the id `holder`.
+#[tauri::command]
+pub async fn mount_options(
+    draft: CharacterDraft,
+    size: String,
+    holder: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<MountOption>, AppError> {
+    let pool = get_game_pool(&state).await?;
+    vehicles::mount_options(&pool, &draft, &size, Some(&holder))
         .await
         .map_err(AppError::from)
 }

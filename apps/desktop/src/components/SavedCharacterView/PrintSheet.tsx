@@ -142,10 +142,10 @@ export default function PrintSheet({
         ))}
       </>)}
 
-      {belongings.vehicles.length > 0 && (<>
+      {saved.vehicles.length > 0 && (<>
         <h2>Vehicles</h2>
-        {belongings.vehicles.map((v) => (
-          <div key={v.id} className="item-row"><span>{v.name}{partsText(belongings, v.id)}</span><span>Bod {v.body} / Han {v.handling} / Pil {v.pilot}</span></div>
+        {saved.vehicles.map((v) => (
+          <div key={v.item_id} className="item-row"><span>{v.name}{partsText(belongings, v.item_id)}</span><span>Bod {v.stats.body} / Arm {v.stats.armor} / Han {v.stats.handling} / Pil {v.stats.pilot} / Sen {v.stats.sensor}</span></div>
         ))}
       </>)}
 

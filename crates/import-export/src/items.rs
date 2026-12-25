@@ -173,6 +173,16 @@ fn item(node: &Value, kind: &str, grades: &Grades, notes: &mut Vec<String>) -> O
         grade,
         quantity,
         choice: match text(node, "extra") {
+            // A weapon mount is its size, with its other options as parts.
+            "" if kind == "vehicles/weaponmounts" => {
+                let options = children
+                    .iter()
+                    .filter(|c| c.kind == kind && c.name != "None");
+                options
+                    .map(|c| c.name.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            }
             // SR4 files keep what was chosen for an implant with the side it's on.
             "" if ware => text(node, "location").to_string(),
             extra => extra.to_string(),
@@ -181,7 +191,10 @@ fn item(node: &Value, kind: &str, grades: &Grades, notes: &mut Vec<String>) -> O
         included: flag("included")
             || flag("includedinparent")
             || !text(node, "parentid").is_empty(),
-        equipped: text(node, "equipped") != "False",
+        // SR4 vehicle mods are "installed", and older SR5 weapon mounts have a slip in the name.
+        equipped: ["equipped", "installed", "equuipped"]
+            .iter()
+            .all(|field| text(node, field) != "False"),
         wireless: flag("wirelesson"),
         bonded: flag("bonded"),
         prototype: match text(node, "prototypetranshuman") {
@@ -294,6 +307,20 @@ mod tests {
             ("bioware/biowares", &None)
         );
         assert_eq!(ammo.quantity, 30.0);
+    }
+
+    #[test]
+    fn vehicle_parts_that_arent_fitted_are_known() {
+        let root = xml_to_json(
+            "<character><vehicles><vehicle><name>Van</name><mods><mod><name>Winch</name>\
+             <installed>False</installed></mod></mods><weaponmounts><weaponmount>\
+             <name>Heavy</name><equuipped>False</equuipped></weaponmount></weaponmounts>\
+             </vehicle></vehicles></character>",
+        )
+        .unwrap();
+        let van = &read(&root, &Grades::new(), &mut vec![])[0];
+        assert!(van.equipped && van.children.iter().all(|c| !c.equipped));
+        assert_eq!(van.children.len(), 2);
     }
 
     #[test]

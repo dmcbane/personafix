@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { AugmentationGrade, OwnedItem } from "../store/types";
 import { fmtErr } from "../utils";
 import ChoiceField, { undecided, type Pick } from "./ChoiceField";
+import MountOptions from "./MountOptions";
 import ItemTree from "./ItemTree";
 import Unapplied from "./Unapplied";
 import { useItemOwner } from "./itemOwner";
@@ -23,6 +24,8 @@ interface Offer {
   rating_range: [number, number] | null;
   ungraded: boolean;
   pick: Pick | null;
+  /** Empty if it isn't known. */
+  availability: string;
   notes: string[];
 }
 
@@ -62,22 +65,27 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
 
   const edition = draft.edition;
 
-  useEffect(() => {
-    setList([]);
-    if (!edition) return;
-    let current = true;
-    invoke<Listing[]>("list_items", { edition, kind })
-      .then((l) => current && setList(l))
-      .catch((err) => current && setError(fmtErr(err)));
-    return () => {
-      current = false;
-    };
-  }, [edition, kind]);
 
   // In SR5 the outermost item's grade counts for everything in it.
   const ware = kind.startsWith("cyberware") || kind.startsWith("bioware");
   const graded = ware && (!holder || edition === "SR4");
   const holderId = holder?.id ?? null;
+  useEffect(() => {
+    setList([]);
+    if (!edition) return;
+    let current = true;
+    const listing = holderId
+      ? invoke<Listing[]>("list_parts", { draft, kind, holder: holderId })
+      : invoke<Listing[]>("list_items", { edition, kind });
+    listing
+      .then((l) => current && setList(l))
+      .catch((err) => current && setError(fmtErr(err)));
+    return () => {
+      current = false;
+    };
+    // Only what the holder is matters, not what else changes in the draft.
+  }, [edition, kind, holderId]);
+
   useEffect(() => {
     setOffer(null);
     setError("");
@@ -114,7 +122,7 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
     addItem(offer.item, holderId, offer.cost);
     pick("");
   };
-  const tabs = holder ? partKinds(holder.kind, draft.edition) : kinds;
+  const tabs = holder ? partKinds(holder, draft.edition) : kinds;
   const [minRating, maxRating] = offer?.rating_range ?? [0, 0];
 
   return (
@@ -124,8 +132,7 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
       {holder && (
         <div className="flex items-center gap-3 mb-3 text-sm text-cyber-text">
           <span>
-            Adding to <strong>{holder.name}</strong>. Check capacity and mounts yourself: they
-            aren't checked yet.
+            Adding to <strong>{holder.name}</strong>.
           </span>
           <button onClick={() => open(kinds[0], null)} className={TAB(false)}>
             Done
@@ -245,6 +252,15 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
               />
             </label>
           )}
+          {offer && holderId && kind === "vehicles/weaponmounts" && (
+            <MountOptions
+              draft={draft}
+              size={name}
+              holder={holderId}
+              mount={offer.item}
+              onChange={(choice) => setWant({ ...want, choice })}
+            />
+          )}
           {offer?.pick && (
             <ChoiceField
               pick={offer.pick}
@@ -255,6 +271,11 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
           {offer && (
             <span>
               Cost: <span className="text-cyber-blue">{offer.cost.toLocaleString()}¥</span>
+            </span>
+          )}
+          {offer?.availability && (
+            <span>
+              Availability: <span className="text-cyber-blue">{offer.availability}</span>
             </span>
           )}
           {offer && offer.essence !== 0 && (
@@ -274,7 +295,7 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
         </p>
       ))}
 
-      <ItemTree kinds={kinds} onFit={(item) => open(partKinds(item.kind, draft.edition)[0], item)} />
+      <ItemTree kinds={kinds} onFit={(item) => open(partKinds(item, draft.edition)[0], item)} />
       <Unapplied unapplied={unapplied} />
     </div>
   );

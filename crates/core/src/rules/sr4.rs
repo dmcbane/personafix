@@ -418,6 +418,7 @@ impl CharacterRules for SR4Rules {
             effects: sheet.effects,
             unapplied: sheet.unapplied,
             pools: Default::default(),
+            vehicles: Default::default(),
             computed_attributes: attributes,
             validation_errors: Vec::new(),
             total_karma_earned: 0,

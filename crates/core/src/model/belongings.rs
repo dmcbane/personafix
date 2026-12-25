@@ -1,6 +1,7 @@
 //! Belongings as lists, for the rules and for display: the lists older characters have, and
 //! the items newer ones have, together.
 
+use crate::engine::fit::vehicles::is_mount_option;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -214,7 +215,8 @@ impl Belongings {
 }
 
 fn collect_names(item: &OwnedItem, out: &mut Vec<String>) {
-    for child in &item.children {
+    // What a weapon mount is made of is in its own label.
+    for child in item.children.iter().filter(|c| !is_mount_option(c)) {
         out.push(child.label());
         collect_names(child, out);
     }

@@ -1,6 +1,6 @@
 import type { OwnedItem } from "../store/types";
 import { useItemOwner } from "./itemOwner";
-import { partKinds } from "./itemKinds";
+import { isMountOption, partKinds } from "./itemKinds";
 
 function details(item: OwnedItem): string {
   const grade = item.grade && item.grade.name !== "Standard" ? item.grade.name : "";
@@ -16,6 +16,7 @@ function Row({ item, depth, onFit }: { item: OwnedItem; depth: number; onFit: (i
   const edition = character.edition;
   const cost = costs[item.id];
   const wearable = depth === 0 && item.kind === "armor/armors";
+  const fitted = item.kind === "vehicles/mods" || item.kind === "vehicles/weaponmounts";
   return (
     <>
       <div
@@ -26,7 +27,7 @@ function Row({ item, depth, onFit }: { item: OwnedItem; depth: number; onFit: (i
           <span className="text-cyber-text">{item.name}</span>
           <span className="text-cyber-text-dim font-mono text-xs ml-2">{details(item)}</span>
         </div>
-        {wearable && (
+        {(wearable || (fitted && !item.included)) && (
           <label className="flex items-center gap-1 text-xs text-cyber-text-dim">
             <input
               type="checkbox"
@@ -34,13 +35,13 @@ function Row({ item, depth, onFit }: { item: OwnedItem; depth: number; onFit: (i
               disabled={busy}
               onChange={(e) => update(item, { equipped: e.target.checked })}
             />
-            Worn
+            {wearable ? "Worn" : "Fitted"}
           </label>
         )}
         {cost !== undefined && (
           <span className="font-mono text-xs text-cyber-blue">{cost.toLocaleString()}¥</span>
         )}
-        {partKinds(item.kind, edition).length > 0 && (
+        {partKinds(item, edition).length > 0 && (
           <button
             onClick={() => onFit(item)}
             aria-label={`Add a part to ${item.name}`}
@@ -58,7 +59,7 @@ function Row({ item, depth, onFit }: { item: OwnedItem; depth: number; onFit: (i
           X
         </button>
       </div>
-      {item.children.map((child) => (
+      {item.children.filter((c) => !isMountOption(c)).map((child) => (
         <Row key={child.id} item={child} depth={depth + 1} onFit={onFit} />
       ))}
     </>

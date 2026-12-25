@@ -1,7 +1,9 @@
 import type { Dispatch, SetStateAction } from "react";
 import { type ComputedCharacter } from "../../store/characterStore";
 import { qualityLabel, situationalText } from "../../store/helpers";
+import VehicleCard from "../VehicleCard";
 import ItemName from "./ItemName";
+import { partsOf } from "./items";
 import SheetSection from "./SheetSection";
 
 export default function CharacterSheetSection({
@@ -228,16 +230,11 @@ export default function CharacterSheetSection({
           )}
 
           {/* Vehicles */}
-          {belongings.vehicles.length > 0 && (
+          {saved.vehicles.length > 0 && (
             <SheetSection title="Vehicles">
-              <div className="space-y-1">
-                {belongings.vehicles.map((v) => (
-                  <div key={v.id} className="flex items-center gap-2 bg-cyber-surface border border-cyber-border rounded px-3 py-1.5 text-sm">
-                    <ItemName item={v} belongings={belongings} />
-                    <span className="text-cyber-text-dim font-mono text-xs shrink-0">
-                      Bod {v.body} / Han {v.handling} / Pil {v.pilot}
-                    </span>
-                  </div>
+              <div className="space-y-2">
+                {saved.vehicles.map((v) => (
+                  <VehicleCard key={v.item_id} vehicle={v} parts={partsOf(belongings, v.item_id)} />
                 ))}
               </div>
             </SheetSection>
