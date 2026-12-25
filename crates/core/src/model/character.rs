@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 
 use crate::engine::{
-    arms::Arms, learning::Learning, magic::Magic, pools::Pools, resonance::Resonance,
-    vehicles::VehicleSheet,
+    arms::Arms, drugs::DrugSheet, learning::Learning, magic::Magic, matrix::Matrix, pools::Pools,
+    resonance::Resonance, vehicles::VehicleSheet,
 };
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -295,6 +295,12 @@ pub struct ComputedCharacter {
     /// Its vehicles and drones with their mods. Filled in after `pools`.
     #[serde(default)]
     pub vehicles: Vec<VehicleSheet>,
+    /// Commlinks and decks, and what they're used for. Filled in after `pools`.
+    #[serde(default)]
+    pub matrix: Matrix,
+    /// Drugs it has or took. Filled in with `matrix`.
+    #[serde(default)]
+    pub drugs: Vec<DrugSheet>,
     /// What karma can raise. Filled in after `pools`.
     #[serde(default)]
     pub learning: Learning,

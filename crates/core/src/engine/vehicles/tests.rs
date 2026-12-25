@@ -1,9 +1,12 @@
 //! Saved files hold only a vehicle's own numbers, not what its mods make of them, so these are
 //! worked by hand from the rules.
 
+use std::collections::HashMap;
+
 use serde_json::json;
 
 use super::*;
+use crate::engine::effects::{Effect, EffectKind};
 use crate::engine::fit;
 use crate::engine::pools::SkillPool;
 use crate::engine::sheet::tests::base;
@@ -357,7 +360,7 @@ fn drones_act_with_their_pilot_and_software() {
             soft("[Weapon] Targeting Autosoft", 4, "Ares Alpha"),
         ],
     );
-    let all = of(&owner(Edition::SR5, vec![v]));
+    let all = sheets(&owner(Edition::SR5, vec![v]));
     let v = &all[0];
     let defense = pool(&v.pools, "Defense, by itself");
     assert_eq!(
@@ -381,6 +384,51 @@ fn drones_act_with_their_pilot_and_software() {
 }
 
 #[test]
+fn weapons_count_what_is_on_them_and_the_vehicle() {
+    let part = |name: &str, more: Value| item("weapons/accessories", name, 0, more);
+    let gun = json!({"category": "Assault Rifles", "type": "Ranged", "damage": "11P", "ap": "-2",
+        "accuracy": "5", "ammo": "30(c)", "mode": "SA/BF", "rc": "1"});
+    let mut gun = with(
+        item("weapons/weapons", "Rifle", 0, gun),
+        vec![
+            part("Smartgun System", json!({"accuracy": "2"})),
+            part("Grip", json!({"rc": "1"})),
+        ],
+    );
+    let mut rounds = item(
+        "gear/gears",
+        "Ammo: APDS",
+        0,
+        json!({
+        "category": "Ammunition", "ammoforweapontype": "gun", "weaponbonus": {"ap": "-4"}}),
+    );
+    rounds.id = "apds".to_string();
+    rounds.choice = "Assault Rifles".to_string();
+    gun.loaded = "apds".to_string();
+    let blade = json!({"category": "Blades", "type": "Melee", "damage": "({STR}+3)P", "ap": "-3",
+        "accuracy": "Physical", "reach": "1"});
+    let blade = item("weapons/weapons", "Blade", 0, blade);
+    let mut c = owner(Edition::SR5, vec![with(drone(), vec![rounds, gun, blade])]);
+    // The character's own strength and tricks have nothing to do with it.
+    c.computed_attributes.strength = 9;
+    c.effects = vec![Effect::new(EffectKind::Reach, "", 3.0)];
+    let types = HashMap::from([("Assault Rifles".to_string(), "gun".to_string())]);
+    let facts = Facts {
+        weapon_types: types,
+        ..Default::default()
+    };
+    let v = of(&c, &facts).remove(0);
+    let gun = &v.weapons[0];
+    assert_eq!((gun.damage.as_str(), gun.ap.as_str()), ("11P", "-6"));
+    assert_eq!(gun.numbers.parts, ["Smartgun System", "Grip"]);
+    assert_eq!(pool(&gun.pools, "By itself").limit, "Accuracy 7");
+    let blade = &v.weapons[1];
+    assert_eq!(blade.damage, format!("{}P", v.stats.body + 3));
+    assert_eq!(blade.numbers.accuracy, v.stats.handling.to_string());
+    assert_eq!(blade.numbers.reach, Some(1));
+}
+
+#[test]
 fn a_console_shares_its_software() {
     let soft = item(
         "gear/gears",
@@ -394,7 +442,7 @@ fn a_console_shares_its_software() {
         0,
         json!({"category": "Rigger Command Consoles"}),
     );
-    let all = of(&owner(
+    let all = sheets(&owner(
         Edition::SR5,
         vec![drone(), with(console, vec![soft])],
     ));
@@ -412,14 +460,14 @@ fn driving_uses_the_skill_and_handling() {
     };
     let mut c = owner(Edition::SR5, vec![car()]);
     c.pools.skills = vec![skill.clone()];
-    let drive = of(&c)[0].pools[0].clone();
+    let drive = sheets(&c)[0].pools[0].clone();
     assert_eq!(
         (drive.dice, drive.limit.as_str()),
         (Some(9), "Handling 4/3")
     );
     let mut c = owner(Edition::SR4, vec![sr4_car()]);
     c.pools.skills = vec![skill];
-    let drive = of(&c)[0].pools[0].clone();
+    let drive = sheets(&c)[0].pools[0].clone();
     assert_eq!(
         (drive.dice, drive.limit.as_str()),
         (Some(10), ""),
@@ -443,7 +491,7 @@ fn what_isnt_fitted_isnt_there() {
         ],
     );
     let look = |v: OwnedItem| {
-        let v = of(&owner(Edition::SR5, vec![v])).remove(0);
+        let v = sheets(&owner(Edition::SR5, vec![v])).remove(0);
         let used = v.slots[0].used;
         (
             v.weapons.len(),
@@ -485,7 +533,7 @@ fn a_control_rig_helps_when_jumped_in() {
         );
         let mut c = owner(edition, vec![vehicle, rig]);
         c.pools = pools_of(&c, std::slice::from_ref(&facts));
-        let pools = of(&c).remove(0).pools;
+        let pools = sheets(&c).remove(0).pools;
         let jumped = pool(&pools, "Pilot Ground Craft, jumped in");
         assert_eq!(
             (jumped.dice, jumped.limit.as_str()),
@@ -514,7 +562,7 @@ fn sr4_drones_look_with_sensors_and_steer_by_handling() {
             item("weapons/weapons", "Ares Alpha", 0, gun),
         ],
     );
-    let v = of(&owner(Edition::SR4, vec![v])).remove(0);
+    let v = sheets(&owner(Edition::SR4, vec![v])).remove(0);
     assert_eq!(pool(&v.pools, "Notice, by itself").dice, Some(4 + 3));
     assert_eq!(pool(&v.pools, "Maneuver, by itself").dice, Some(2 + 3 + 1));
     let shot = pool(&v.weapons[0].pools, "By itself");
@@ -523,4 +571,8 @@ fn sr4_drones_look_with_sensors_and_steer_by_handling() {
         shot.made_of,
         "needs a Targeting autosoft (it has one for Machine Guns)"
     );
+}
+
+fn sheets(c: &ComputedCharacter) -> Vec<VehicleSheet> {
+    of(c, &Facts::default())
 }

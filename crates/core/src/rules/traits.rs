@@ -1,10 +1,8 @@
 use crate::model::{
     attributes::{Metatype, RacialLimits},
-    augmentations::{Augmentation, Essence},
     build::Budget,
     character::{CharacterBase, CharacterDraft, ComputedCharacter},
     improvements::Improvement,
-    qualities::Quality,
     validation::ValidationError,
 };
 
@@ -21,14 +19,6 @@ pub trait CharacterRules: Send + Sync {
 
     /// Karma cost to raise an attribute from one rating to another.
     fn karma_cost_attribute(&self, from: u8, to: u8) -> u32;
-
-    /// Calculate current essence given a list of augmentations.
-    fn calculate_essence(&self, augmentations: &[Augmentation]) -> Essence;
-
-    /// Essence left once qualities that change what augmentations cost are counted.
-    fn essence(&self, augmentations: &[Augmentation], _qualities: &[Quality]) -> Essence {
-        self.calculate_essence(augmentations)
-    }
 
     /// What the draft has spent, and out of how much.
     fn budget(&self, draft: &CharacterDraft) -> Vec<Budget>;

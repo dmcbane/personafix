@@ -1,6 +1,9 @@
 use personafix_core::model::{character::CharacterDraft, edition::Edition};
+use personafix_data::alter::{self, Alteration};
+use personafix_data::drugs::{self, Lab};
 use personafix_data::martial_arts::{self, MartialArts};
 use personafix_data::shop::{self, Listing, Offer, Order, Trait};
+use personafix_data::suites;
 use personafix_data::vehicles::{self, MountOption};
 use tauri::State;
 
@@ -60,9 +63,37 @@ pub async fn offer_item(
 ) -> Result<Offer, AppError> {
     let pool = get_game_pool(&state).await?;
     let mut new_id = || uuid::Uuid::new_v4().to_string();
+    if order.kind == suites::SUITE {
+        return suites::offer(&pool, &draft, &order, &mut new_id)
+            .await
+            .map_err(AppError::from);
+    }
     shop::offer(&pool, &draft, &order, holder.as_deref(), &mut new_id)
         .await
         .map_err(AppError::from)
+}
+
+/// What can be changed about an owned item, and what another rating or grade would cost.
+#[tauri::command]
+pub async fn alter_item(
+    draft: CharacterDraft,
+    item: String,
+    rating: Option<u8>,
+    grade: Option<String>,
+    career: bool,
+    state: State<'_, AppState>,
+) -> Result<Alteration, AppError> {
+    let pool = get_game_pool(&state).await?;
+    alter::alter(&pool, &draft, &item, rating, grade.as_deref(), career)
+        .await
+        .map_err(AppError::from)
+}
+
+/// What drugs can be made of.
+#[tauri::command]
+pub async fn drug_lab(edition: Edition, state: State<'_, AppState>) -> Result<Lab, AppError> {
+    let pool = get_game_pool(&state).await?;
+    drugs::lab(&pool, edition).await.map_err(AppError::from)
 }
 
 /// Every martial art with what it teaches, and SR4's maneuvers.

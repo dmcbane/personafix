@@ -1,14 +1,18 @@
+pub mod alter;
 pub mod arms;
 pub mod build;
 pub mod catalog;
 pub mod choices;
+pub mod drugs;
 pub mod grants;
 pub mod life_modules;
 pub mod magic;
 pub mod martial_arts;
+pub mod matrix;
 pub mod metatypes;
 pub mod shop;
 pub mod skills;
+pub mod suites;
 pub mod vehicles;
 
 use personafix_core::model::{

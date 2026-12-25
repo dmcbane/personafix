@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use ts_rs::TS;
 
+use super::arms::{self, Facts, WeaponStats};
 use super::expr;
 use super::pools::{Pools, SkillPool};
 use crate::model::{character::ComputedCharacter, edition::Edition, items::OwnedItem};
@@ -115,6 +116,8 @@ pub struct VehicleWeapon {
     pub damage: String,
     pub ap: String,
     pub mode: String,
+    /// All its numbers. Its own pool there means nothing.
+    pub numbers: WeaponStats,
     pub pools: Vec<VehiclePool>,
 }
 
@@ -517,26 +520,26 @@ pub fn slots(vehicle: &OwnedItem, edition: Edition) -> Result<Vec<Slots>, String
 // -- The sheet --
 
 /// Every vehicle and drone the character has. Its pools must be filled in first.
-pub fn of(c: &ComputedCharacter) -> Vec<VehicleSheet> {
+pub fn of(c: &ComputedCharacter, facts: &Facts) -> Vec<VehicleSheet> {
     if c.base.edition == Edition::SR6 {
         return vec![];
     }
     let mut out = vec![];
-    collect(&c.base.items, c, &mut out);
+    collect(&c.base.items, c, facts, &mut out);
     out
 }
 
 /// Some gear and augmentations come with a vehicle.
-fn collect(items: &[OwnedItem], c: &ComputedCharacter, out: &mut Vec<VehicleSheet>) {
+fn collect(items: &[OwnedItem], c: &ComputedCharacter, facts: &Facts, out: &mut Vec<VehicleSheet>) {
     for item in items {
         if item.kind == VEHICLE {
-            out.push(sheet(item, c));
+            out.push(sheet(item, c, facts));
         }
-        collect(&item.children, c, out);
+        collect(&item.children, c, facts, out);
     }
 }
 
-fn sheet(vehicle: &OwnedItem, c: &ComputedCharacter) -> VehicleSheet {
+fn sheet(vehicle: &OwnedItem, c: &ComputedCharacter, facts: &Facts) -> VehicleSheet {
     let edition = c.base.edition;
     let (stats, mut problems) = stats(vehicle, edition, None);
     let slots = slots(vehicle, edition).unwrap_or_else(|problem| {
@@ -592,6 +595,7 @@ fn sheet(vehicle: &OwnedItem, c: &ComputedCharacter) -> VehicleSheet {
         c,
         vehicle,
         stats: &stats,
+        facts,
         softs: autosofts(vehicle, &c.base.items),
     };
     let weapons = rolls.weapons();
@@ -625,7 +629,7 @@ fn autosofts<'a>(vehicle: &'a OwnedItem, owned: &'a [OwnedItem]) -> Vec<&'a Owne
     fn within<'a>(items: &'a [OwnedItem], out: &mut Vec<&'a OwnedItem>) {
         for item in items
             .iter()
-            .filter(|i| i.kind == "gear/gears" && i.equipped)
+            .filter(|i| i.kind == "gear/gears" && i.in_use())
         {
             if item.field("category").starts_with("Autosofts") {
                 out.push(item);
@@ -635,7 +639,7 @@ fn autosofts<'a>(vehicle: &'a OwnedItem, owned: &'a [OwnedItem]) -> Vec<&'a Owne
     }
     let mut out = vec![];
     within(&vehicle.children, &mut out);
-    let console = |i: &&OwnedItem| i.field("category") == "Rigger Command Consoles" && i.equipped;
+    let console = |i: &&OwnedItem| i.field("category") == "Rigger Command Consoles" && i.in_use();
     for console in owned.iter().filter(console) {
         within(&console.children, &mut out);
     }
@@ -670,6 +674,7 @@ struct Rolls<'a> {
     c: &'a ComputedCharacter,
     vehicle: &'a OwnedItem,
     stats: &'a Stats,
+    facts: &'a Facts,
     softs: Vec<&'a OwnedItem>,
 }
 
@@ -857,23 +862,29 @@ impl Rolls<'_> {
             }
         }
         let weapon = |(mount, w): (String, &OwnedItem)| {
-            let (damage, ap) = weapon_numbers(w);
+            let user = arms::Mounted {
+                vehicle: self.vehicle,
+                body: self.stats.body,
+                handling: self.stats.handling,
+            };
+            let numbers = arms::mounted(self.c, &user, w, self.facts);
             VehicleWeapon {
                 item_id: w.id.clone(),
                 name: w.label(),
                 mount,
-                damage,
-                ap,
-                mode: w.field("mode").to_string(),
-                pools: self.attack(w),
+                damage: numbers.damage.clone(),
+                ap: numbers.ap.clone(),
+                mode: numbers.modes.clone(),
+                pools: self.attack(w, &numbers.accuracy),
+                numbers,
             }
         };
         found.into_iter().map(weapon).collect()
     }
 
-    fn attack(&self, weapon: &OwnedItem) -> Vec<VehiclePool> {
+    fn attack(&self, weapon: &OwnedItem, accuracy: &str) -> Vec<VehiclePool> {
         let mut out = vec![];
-        let limit = format!("Accuracy {}", weapon.field("accuracy"));
+        let limit = format!("Accuracy {accuracy}");
         if let Some(gunnery) = self.skill("Gunnery")
             && let Some(dice) = gunnery.pool
         {
@@ -936,13 +947,6 @@ fn armed<'a>(part: &'a OwnedItem, holder: &str, out: &mut Vec<(String, &'a Owned
             _ => armed(child, holder, out),
         }
     }
-}
-
-/// Damage and AP. The game data's own, until weapons are worked out with their accessories:
-/// this is the only place to change then.
-fn weapon_numbers(weapon: &OwnedItem) -> (String, String) {
-    let of = |field| weapon.field(field).to_string();
-    (of("damage"), of("ap"))
 }
 
 #[cfg(test)]

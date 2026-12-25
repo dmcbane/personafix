@@ -1,10 +1,7 @@
 //! What can go in a vehicle, and weapon mounts, which are put together from parts.
 
 use personafix_core::engine::{
-    expr::{self, ExprError, Legality},
-    fit::vehicles as fit,
-    requirements::details_match,
-    vehicles as rules,
+    fit::vehicles as fit, requirements::details_match, vehicles as rules,
 };
 use personafix_core::model::{
     character::CharacterDraft,
@@ -72,7 +69,17 @@ fn texts(node: Option<&Value>) -> Vec<&str> {
     }
 }
 
-fn goes_in(
+/// What an item is in.
+pub(crate) fn holder_of<'a>(items: &'a [OwnedItem], id: &str) -> Option<&'a OwnedItem> {
+    items
+        .iter()
+        .find_map(|i| match i.children.iter().any(|c| c.id == id) {
+            true => Some(i),
+            false => holder_of(&i.children, id),
+        })
+}
+
+pub(crate) fn goes_in(
     kind: &str,
     part: &Value,
     holder: &OwnedItem,
@@ -302,37 +309,6 @@ pub async fn included_mounts(
         out.push(mount);
     }
     Ok(out)
-}
-
-/// A mount's options add to the availability of its size.
-pub(crate) fn availability(
-    item: &OwnedItem,
-    vehicle: Option<&OwnedItem>,
-    edition: Edition,
-) -> Result<String, ExprError> {
-    let mut vars = match vehicle {
-        Some(vehicle) => rules::variables(vehicle, edition, None).to_vec(),
-        None => vec![],
-    };
-    vars.push(("Rating", item.rating.into()));
-    let mut out = expr::availability(item.field("avail"), vars.as_slice())?;
-    if item.kind == rules::MOUNT {
-        for option in item.children.iter().filter(|c| c.kind == rules::MOUNT) {
-            let more = expr::availability(option.field("avail"), vars.as_slice())?;
-            out.value += more.value;
-            out.legality = match (out.legality, more.legality) {
-                (Legality::Forbidden, _) | (_, Legality::Forbidden) => Legality::Forbidden,
-                (Legality::Restricted, _) | (_, Legality::Restricted) => Legality::Restricted,
-                _ => Legality::Legal,
-            };
-        }
-    }
-    let letter = match out.legality {
-        Legality::Legal => "",
-        Legality::Restricted => "R",
-        Legality::Forbidden => "F",
-    };
-    Ok(format!("{}{letter}", out.value))
 }
 
 /// Puts the weapons a vehicle is sold with in its mounts: the first free one that takes it, or

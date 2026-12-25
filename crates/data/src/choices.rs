@@ -186,7 +186,9 @@ async fn entries(pool: &SqlitePool, edition: Edition, node: &Value) -> DataResul
         filters.is_empty() || any.any(|(field, value)| shop::text(data, field) == *value)
     };
     let fitting = all.into_iter().filter(|(_, data)| fits(data));
-    Ok(fitting.map(|(listing, _)| plain(listing.name)).collect())
+    let mut names: Vec<String> = fitting.map(|(listing, _)| plain(listing.name)).collect();
+    names.dedup();
+    Ok(names)
 }
 
 /// What can be picked for an item, quality or power. None: it doesn't ask.
@@ -200,6 +202,12 @@ pub async fn options(
         let options = magic::names(pool, edition, "traditions/drainattributes").await?;
         let open = options.is_empty();
         return Ok(Some(Pick { options, open }));
+    }
+    if data.get("selectside").is_some() || data["bonus"].get("selectside").is_some() {
+        return Ok(Some(Pick {
+            options: vec!["Left".to_string(), "Right".to_string()],
+            open: false,
+        }));
     }
     if !needs_choice(data, edition) {
         return ammunition(pool, edition, data).await;
@@ -226,6 +234,34 @@ pub async fn options(
                 open: false,
             }));
         }
+    }
+    if edition != Edition::SR4 && asked("blackmarketdiscount").is_some() {
+        let kind = "options/blackmarketpipelinecategories";
+        let options = magic::names(pool, edition, kind).await?;
+        return Ok(Some(Pick {
+            options,
+            open: false,
+        }));
+    }
+    if let Some(node) = asked("dealerconnection") {
+        let all = each(node.get("category")).into_iter();
+        return Ok(Some(Pick {
+            options: all.filter_map(Value::as_str).map(str::to_string).collect(),
+            open: false,
+        }));
+    }
+    if let Some(node) = asked("selectcyberware") {
+        let all = shop::catalogue(pool, edition, "cyberware/cyberwares").await?;
+        let only = shop::text(node, "category");
+        let fitting = all
+            .into_iter()
+            .filter(|(l, _)| only.is_empty() || l.category == only);
+        let mut options: Vec<String> = fitting.map(|(l, _)| l.name).collect();
+        options.dedup();
+        return Ok(Some(Pick {
+            options,
+            open: false,
+        }));
     }
     if let Some(node) = asked("selectattribute") {
         let options = attributes(node);

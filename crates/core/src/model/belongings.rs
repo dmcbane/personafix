@@ -240,6 +240,7 @@ mod tests {
                 name: "Alphaware".to_string(),
                 cost: 1.2,
                 essence: 0.8,
+                ..Default::default()
             }),
             data: json!({"ess": "2", "cost": "39000", "bonus": {
                 "specificattribute": {"name": "REA", "val": "Rating"},

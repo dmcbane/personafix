@@ -48,7 +48,7 @@ const KINDS: [(&str, EffectKind, bool); 16] = [
 ];
 
 /// Where the file and the rules disagree, and why.
-const DIFFERENT: [(&str, &str); 6] = [
+const DIFFERENT: [(&str, &str); 5] = [
     // Saved before Chummer knew what these coats and suits do for concealment, which the items in
     // the same files do list.
     ("Another Rainy Night/", "Concealability"),
@@ -56,8 +56,6 @@ const DIFFERENT: [(&str, &str); 6] = [
     // Saved with an empty bonus for Critical Strike and Killing Hands; ours is the catalogue's.
     ("SR4 NPCs/Triad Posse Lieutenant", "UnarmedDamage"),
     ("SR4 NPCs/Triad Posse Lieutenant", "UnarmedPhysical"),
-    // Two sets of claws, feet and hands, work as a pair. Bonuses for pairs aren't read yet.
-    ("Ocelot2.0", "Reach"),
     // The liner is in armor that isn't worn, but its bonus was saved as active.
     ("Mittens Chargen", "SpecialArmor"),
 ];
@@ -131,7 +129,7 @@ async fn bonuses_match_the_saves() {
         let known = |(file, kind): &(&str, &str)| w.starts_with(file) && w.contains(kind);
         !DIFFERENT.iter().any(known)
     });
-    assert_eq!((compared, all - wrong.len()), (249, 18));
+    assert_eq!((compared, all - wrong.len()), (249, 17));
     assert!(wrong.is_empty(), "{}\n{}", wrong.len(), wrong.join("\n"));
 }
 

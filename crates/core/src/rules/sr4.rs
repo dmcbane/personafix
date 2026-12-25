@@ -1,6 +1,5 @@
 use crate::model::{
     attributes::{Attributes, Metatype, RacialLimits},
-    augmentations::{Augmentation, AugmentationGrade, AugmentationType, Essence},
     belongings::Belongings,
     build::{Budget, BuildSettings},
     character::{CharacterBase, CharacterDraft, ComputedCharacter},
@@ -11,6 +10,7 @@ use crate::model::{
 };
 
 use crate::engine::{
+    availability,
     effects::EffectKind,
     fit,
     learning::{self, Trait},
@@ -21,20 +21,6 @@ use super::{martial_arts, sr4_bp, traits::CharacterRules};
 
 /// SR4 rules implementation using the Build Point system.
 pub struct SR4Rules;
-
-impl SR4Rules {
-    /// Grade multiplier for essence cost calculation (in hundredths).
-    /// Standard=100, Alpha=80, Beta=70, Delta=50, Used=120.
-    fn grade_multiplier(grade: AugmentationGrade) -> i32 {
-        match grade {
-            AugmentationGrade::Standard => 100,
-            AugmentationGrade::Alpha => 80,
-            AugmentationGrade::Beta => 70,
-            AugmentationGrade::Delta => 50,
-            AugmentationGrade::Used => 120,
-        }
-    }
-}
 
 fn build_of(draft: &CharacterDraft) -> BuildSettings {
     draft
@@ -56,25 +42,6 @@ impl CharacterRules for SR4Rules {
     fn karma_cost_attribute(&self, from: u8, to: u8) -> u32 {
         let any = Trait::Attribute("");
         learning::cost(any, from.into(), to.into(), &[], Edition::SR4, true) as u32
-    }
-
-    fn calculate_essence(&self, augmentations: &[Augmentation]) -> Essence {
-        // Cyberware and bioware are added up separately, and the smaller total counts half.
-        let total = |kind: AugmentationType| -> i32 {
-            augmentations
-                .iter()
-                .filter(|a| a.augmentation_type == kind)
-                .map(|a| {
-                    a.essence_cost
-                        * a.grade_percent
-                            .unwrap_or_else(|| Self::grade_multiplier(a.grade))
-                })
-                .sum()
-        };
-        let cyberware = total(AugmentationType::Cyberware);
-        let bioware = total(AugmentationType::Bioware);
-        let used = cyberware.max(bioware) + cyberware.min(bioware) / 2;
-        Essence(Essence::MAX.0 - used / 100)
     }
 
     fn budget(&self, draft: &CharacterDraft) -> Vec<Budget> {
@@ -272,6 +239,9 @@ impl CharacterRules for SR4Rules {
         for problem in fit::problems(&draft.items, draft.edition) {
             error("items", problem);
         }
+        for problem in availability::problems(draft) {
+            error("availability", problem);
+        }
 
         for (field, problem) in learning::creation_problems(draft) {
             error(field, problem);
@@ -315,7 +285,7 @@ impl CharacterRules for SR4Rules {
         }
 
         // Essence overage: augmentations cannot collectively cost more than 6.00 essence.
-        let remaining_essence = self.calculate_essence(&draft.all_augmentations());
+        let remaining_essence = draft.essence().essence;
         if remaining_essence.0 <= 0 {
             errors.push(ValidationError {
                 severity: ValidationSeverity::Error,
@@ -368,12 +338,11 @@ impl CharacterRules for SR4Rules {
         let mut attributes =
             stacker::apply_improvements_to_attributes(&sheet.attributes, &all_improvements);
 
-        let essence = self.essence(&base.all_augmentations(), &base.qualities);
-        let essence = Essence(essence.0 - base.essence_hole);
-        attributes.essence = essence.0;
-        for special in [&mut attributes.magic, &mut attributes.resonance] {
-            *special = special.map(|v| v.saturating_sub(essence.special_loss()));
-        }
+        let left = base.essence();
+        attributes.essence = left.essence.0;
+        attributes.magic = (attributes.magic).map(|v| v.saturating_sub(left.magic_loss));
+        attributes.resonance =
+            (attributes.resonance).map(|v| v.saturating_sub(left.resonance_loss));
 
         let bonus = |kind: EffectKind| sheet.total(kind, Edition::SR4);
         let boxes =
@@ -416,6 +385,8 @@ impl CharacterRules for SR4Rules {
             resonance: Default::default(),
             arms: Default::default(),
             vehicles: Default::default(),
+            matrix: Default::default(),
+            drugs: Default::default(),
             learning: Default::default(),
             computed_attributes: attributes,
             validation_errors: Vec::new(),
@@ -585,7 +556,7 @@ fn validate_attribute_bounds(
 mod tests {
     use super::*;
     use crate::model::{
-        augmentations::{AugmentationGrade, AugmentationType},
+        augmentations::{Augmentation, AugmentationGrade, AugmentationType},
         contacts::Contact,
         qualities::{Quality, QualityType},
         skills::Skill,
@@ -629,62 +600,6 @@ mod tests {
     // -- Essence tests --
 
     #[test]
-    fn essence_no_augmentations() {
-        assert_eq!(rules().calculate_essence(&[]), Essence::MAX);
-    }
-
-    #[test]
-    fn essence_standard_grade() {
-        let augs = vec![make_aug(
-            "Wired Reflexes 1",
-            200,
-            AugmentationGrade::Standard,
-        )];
-        let essence = rules().calculate_essence(&augs);
-        assert_eq!(essence, Essence(400)); // 600 - 200 = 400
-    }
-
-    #[test]
-    fn essence_alpha_grade() {
-        let augs = vec![make_aug("Cybereyes", 50, AugmentationGrade::Alpha)];
-        let essence = rules().calculate_essence(&augs);
-        // 50 × 0.8 = 40 centessence
-        assert_eq!(essence, Essence(560)); // 600 - 40
-    }
-
-    #[test]
-    fn essence_beta_grade() {
-        let augs = vec![make_aug("Cybereyes", 100, AugmentationGrade::Beta)];
-        let essence = rules().calculate_essence(&augs);
-        // 100 × 0.7 = 70
-        assert_eq!(essence, Essence(530)); // 600 - 70
-    }
-
-    #[test]
-    fn essence_delta_grade() {
-        let augs = vec![make_aug("Cybereyes", 100, AugmentationGrade::Delta)];
-        let essence = rules().calculate_essence(&augs);
-        // 100 × 0.5 = 50
-        assert_eq!(essence, Essence(550)); // 600 - 50
-    }
-
-    #[test]
-    fn essence_used_grade() {
-        let augs = vec![make_aug("Used Arm", 100, AugmentationGrade::Used)];
-        let essence = rules().calculate_essence(&augs);
-        // 100 × 1.25 = 120
-        assert_eq!(essence, Essence(480)); // 600 - 125
-    }
-
-    #[test]
-    fn the_smaller_of_cyberware_and_bioware_counts_half() {
-        let mut bio = make_aug("Synaptic Booster", 100, AugmentationGrade::Standard);
-        bio.augmentation_type = AugmentationType::Bioware;
-        let cyber = make_aug("Wired Reflexes", 200, AugmentationGrade::Standard);
-        assert_eq!(rules().calculate_essence(&[cyber, bio]).0, 350);
-    }
-
-    #[test]
     fn lost_essence_lowers_magic() {
         let mut base = make_base_character();
         base.attributes.magic = Some(5);
@@ -697,17 +612,6 @@ mod tests {
         assert_eq!(magic(&base), Some(4));
         base.augmentations[0].essence_cost = 600;
         assert_eq!(magic(&base), Some(0));
-    }
-
-    #[test]
-    fn essence_multiple_augmentations() {
-        let augs = vec![
-            make_aug("Wired Reflexes 1", 200, AugmentationGrade::Standard),
-            make_aug("Cybereyes", 50, AugmentationGrade::Alpha),
-        ];
-        let essence = rules().calculate_essence(&augs);
-        // 200 + 40 = 240 total cost
-        assert_eq!(essence, Essence(360)); // 600 - 240
     }
 
     // -- Racial limits tests --

@@ -109,22 +109,11 @@ async fn skills_essence_and_magic_match_the_saves() {
         }
     }
     assert_eq!(both_kinds, 59);
-    // Their qualities or cyberware packages change Essence or Magic, which isn't applied yet.
-    let known = [
-        "Rainwalker",
-        "The Iron Horse",
-        "Troll Samurai",
-        "Ork Street Samurai",
-        "Human Street Samurai",
-        "Teresa Castillo",
-        "Vampire Adepts",
-    ];
-    for name in known {
-        let found = wrong
-            .iter()
-            .position(|w| w.contains(&format!("/{name}.chum")));
-        wrong.remove(found.unwrap_or_else(|| panic!("{name} matches now; drop it from the list")));
-    }
+    // A bonus typed in by hand, not from the game data.
+    let typed = wrong
+        .iter()
+        .position(|w| w.contains("/Vampire Adepts.chum: MAG Some(9), saved 10"));
+    wrong.remove(typed.expect("Vampire Adepts match now; drop them from the list"));
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 

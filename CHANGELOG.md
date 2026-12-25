@@ -5,6 +5,31 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.70.0] - 2026-12-25
+
+### Added
+- Commlinks, decks and consoles with their Matrix numbers, programs, initiative, damage and dice.
+  SR5 decks can swap their attributes, and be overclocked.
+- Drugs can be bought, taken and wear off, with their effects on the sheet. SR5 drugs can be made
+  from components.
+- Every grade of cyberware and bioware, with qualities that limit grades or change Essence, sides
+  and pairs, modular limbs, and SR4 suites.
+- Availability is shown in the shop, and checked against the limit for new characters, with
+  restricted gear and discounts from the black market and dealers.
+- In play, ratings and grades can be improved and items moved or left at home.
+- Vehicle weapons count their accessories and ammunition, and paired weapons their bonus.
+
+### Fixed
+- The shop hid the second of two items with one name.
+
+### Known gaps
+- Availability, Essence, Magic, Resonance and Matrix bonuses match the saves, apart from the files
+  named in the tests. Saves hold no Matrix totals or drugs, so those rest on worked examples.
+- The data has no effects for SR4 drugs. Greyware's Magic loss is only noted.
+- Implants and gear that a quality brings (`addware`, `addgear`) have to be added by hand.
+- The price of a home-made drug is multiplied by its grade, as the data says; Chummer doesn't.
+- The export for Chummer5a writes gear without its bonuses.
+
 ## [0.69.0] - 2026-12-25
 
 ### Added

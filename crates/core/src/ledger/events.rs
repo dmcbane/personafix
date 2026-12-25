@@ -180,6 +180,14 @@ pub enum LedgerEvent {
         #[serde(default)]
         karma: i32,
     },
+    /// An item put in another one, or taken out of it, with what is in it.
+    ItemMoved {
+        item_id: String,
+        item_name: String,
+        /// Id of the item it goes in. None: carried by itself.
+        #[serde(default)]
+        parent_id: Option<String>,
+    },
     /// An item sold, lost or taken out, with what is in it.
     ItemRemoved {
         item_id: String,
@@ -204,6 +212,10 @@ pub struct ItemChange {
     pub wireless: Option<bool>,
     pub bonded: Option<bool>,
     pub loaded: Option<String>,
+    pub active: Option<bool>,
+    pub stored: Option<String>,
+    pub array: Option<Vec<usize>>,
+    pub overclocked: Option<String>,
 }
 
 impl ItemChange {
@@ -220,8 +232,22 @@ impl ItemChange {
         set(&mut item.wireless, &self.wireless);
         set(&mut item.bonded, &self.bonded);
         set(&mut item.loaded, &self.loaded);
-        if self.grade.is_some() {
-            item.grade.clone_from(&self.grade);
+        set(&mut item.active, &self.active);
+        set(&mut item.stored, &self.stored);
+        set(&mut item.array, &self.array);
+        set(&mut item.overclocked, &self.overclocked);
+        if let Some(grade) = &self.grade {
+            regrade(item, grade);
+        }
+    }
+}
+
+/// Parts an augmentation came with share its grade.
+fn regrade(item: &mut OwnedItem, grade: &Grade) {
+    item.grade = Some(grade.clone());
+    for part in item.children.iter_mut().filter(|p| p.included) {
+        if part.grade.is_some() {
+            regrade(part, grade);
         }
     }
 }

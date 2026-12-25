@@ -1,46 +1,49 @@
 import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import type { AugmentationGrade, OwnedItem } from "../store/types";
+import type { OwnedItem } from "../store/types";
 import { fmtErr } from "../utils";
 import ChoiceField, { undecided, type Pick } from "./ChoiceField";
 import MountOptions from "./MountOptions";
 import ItemTree from "./ItemTree";
 import Unapplied from "./Unapplied";
 import { useItemOwner } from "./itemOwner";
-import { KINDS, partKinds } from "./itemKinds";
+import DrugLab, { type Recipe } from "./DrugLab";
+import { KINDS, partKinds, soldIn } from "./itemKinds";
 
 interface Listing {
+  id: string;
   name: string;
+  /** The name, with what tells it from others of that name. */
+  label: string;
   category: string;
   source: string;
 }
 
 interface Offer {
   item: OwnedItem;
+  /** The rest of a set. */
+  also: OwnedItem[];
   cost: number;
   price_range: [number, number] | null;
   /** In hundredths. */
   essence: number;
   rating_range: [number, number] | null;
-  ungraded: boolean;
+  /** Empty if it has none. */
+  grades: string[];
   pick: Pick | null;
   /** Free places on the weapon, if there are several to choose from. */
   mounts: string[];
   /** Empty if it isn't known. */
   availability: string;
+  /** Those who would take 10% off. */
+  dealers: string[];
   notes: string[];
 }
 
-const GRADES: Record<AugmentationGrade, string> = {
-  Standard: "Standard",
-  Alpha: "Alphaware",
-  Beta: "Betaware",
-  Delta: "Deltaware",
-  Used: "Used",
-};
-
 /** What the player has typed or picked for the item on offer. */
-const BLANK = { rating: 1, price: null as number | null, choice: "", mount: "", quantity: 1 };
+const BLANK = { rating: 1, price: null as number | null, choice: "", mount: "", quantity: 1, dealer: "" };
+
+const EMPTY: Recipe = { parts: [], grade: "Standard" };
 
 const FIELD = "bg-cyber-card border border-cyber-border rounded px-2 py-1 text-sm text-cyber-text";
 
@@ -59,17 +62,22 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
   const [list, setList] = useState<Listing[]>([]);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
-  const [name, setName] = useState("");
-  const [grade, setGrade] = useState<AugmentationGrade>("Standard");
+  const [id, setId] = useState("");
+  const [grade, setGrade] = useState("Standard");
   const [want, setWant] = useState(BLANK);
+  const [recipe, setRecipe] = useState<Recipe | null>(null);
+  const [ownName, setOwnName] = useState("");
   const [offer, setOffer] = useState<Offer | null>(null);
   const [error, setError] = useState("");
 
   const edition = draft.edition;
-
+  const career = nuyen !== null;
+  const listed = list.find((l) => l.id === id)?.name ?? "";
+  const making = recipe !== null && recipe.parts.length > 0;
+  const name = recipe ? (making ? ownName.trim() || "Home-made drug" : "") : listed;
 
   // In SR5 the outermost item's grade counts for everything in it.
-  const ware = kind.startsWith("cyberware") || kind.startsWith("bioware");
+  const ware = kind === "cyberware/cyberwares" || kind.startsWith("bioware");
   const graded = ware && (!holder || edition === "SR4");
   const holderId = holder?.id ?? null;
   useEffect(() => {
@@ -93,14 +101,14 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
     setError("");
     if (!name) return;
     let current = true;
-    const order = { ...want, kind, name, grade: graded ? grade : null };
+    const order = { ...want, kind, name, id, career, recipe, grade: graded ? grade : null };
     invoke<Offer>("offer_item", { draft, order, holder: holderId })
       .then((o) => current && setOffer(o))
       .catch((err) => current && setError(fmtErr(err)));
     return () => {
       current = false;
     };
-  }, [draft, kind, name, want, grade, graded, holderId]);
+  }, [draft, kind, name, id, recipe, career, want, grade, graded, holderId]);
 
   const categories = useMemo(() => [...new Set(list.map((l) => l.category))].filter(Boolean).sort(), [list]);
   const shown = list.filter(
@@ -109,7 +117,7 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
   );
 
   const pick = (next: string) => {
-    setName(next);
+    setId(next);
     setWant(BLANK);
   };
   const open = (nextKind: string, nextHolder: OwnedItem | null) => {
@@ -117,14 +125,16 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
     setHolder(nextHolder);
     setSearch("");
     setCategory("");
+    setRecipe(null);
     pick("");
   };
   const add = () => {
     if (!offer) return;
-    addItem(offer.item, holderId, offer.cost);
+    addItem(offer.item, holderId, offer.cost, offer.also);
+    if (recipe) setRecipe(EMPTY);
     pick("");
   };
-  const tabs = holder ? partKinds(holder, draft.edition) : kinds;
+  const tabs = holder ? partKinds(holder, draft.edition) : kinds.filter((k) => soldIn(k, edition));
   const [minRating, maxRating] = offer?.rating_range ?? [0, 0];
 
   return (
@@ -149,6 +159,29 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
           </button>
         ))}
       </div>
+
+      {kind === "drugs/drugs" && (
+        <button
+          onClick={() => {
+            setRecipe(recipe ? null : EMPTY);
+            pick("");
+          }}
+          className={`${TAB(recipe !== null)} mb-3`}
+        >
+          Make your own
+        </button>
+      )}
+      {recipe && (
+        <DrugLab
+          edition={edition}
+          name={ownName}
+          recipe={recipe}
+          onChange={(next, made) => {
+            setOwnName(next);
+            setRecipe(made);
+          }}
+        />
+      )}
 
       <div className="flex gap-2 mb-3 flex-wrap">
         <input
@@ -179,14 +212,14 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
         )}
         <select
           aria-label={KINDS[kind]}
-          value={name}
+          value={id}
           onChange={(e) => pick(e.target.value)}
           className={`${FIELD} flex-1 min-w-48`}
         >
           <option value="">Choose from {shown.length}…</option>
           {shown.map((l) => (
-            <option key={l.name} value={l.name}>
-              {l.name}
+            <option key={l.id} value={l.id}>
+              {l.label}
             </option>
           ))}
         </select>
@@ -200,20 +233,18 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
       </div>
 
       {error && <p className="text-cyber-red text-xs font-mono mb-4">{error}</p>}
-      {(offer || graded) && (
+      {offer && (
         <div className="flex items-center gap-4 flex-wrap text-xs font-mono text-cyber-text-dim mb-4">
-          {graded && !offer?.ungraded && (
+          {offer.grades.length > 0 && (
             <label className="flex items-center gap-2">
               Grade
               <select
-                value={grade}
-                onChange={(e) => setGrade(e.target.value as AugmentationGrade)}
+                value={offer.item.grade?.name ?? grade}
+                onChange={(e) => setGrade(e.target.value)}
                 className={FIELD}
               >
-                {Object.entries(GRADES).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
+                {offer.grades.map((g) => (
+                  <option key={g}>{g}</option>
                 ))}
               </select>
             </label>
@@ -231,7 +262,7 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
               />
             </label>
           )}
-          {kind === "gear/gears" && offer && (
+          {["gear/gears", "drugs/drugs"].includes(kind) && offer && (
             <label className="flex items-center gap-2">
               Quantity
               <input
@@ -285,6 +316,21 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
               onChange={(choice) => setWant({ ...want, choice })}
             />
           )}
+          {offer.dealers.length > 0 && (
+            <label className="flex items-center gap-2">
+              10% off from
+              <select
+                value={want.dealer}
+                onChange={(e) => setWant({ ...want, dealer: e.target.value })}
+                className={FIELD}
+              >
+                <option value="">Nobody</option>
+                {offer.dealers.map((d) => (
+                  <option key={d}>{d}</option>
+                ))}
+              </select>
+            </label>
+          )}
           {offer && (
             <span>
               Cost: <span className="text-cyber-blue">{offer.cost.toLocaleString()}¥</span>
@@ -303,6 +349,11 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
         </div>
       )}
 
+      {offer && offer.also.length > 0 && (
+        <p className="text-xs text-cyber-text-dim mb-4">
+          With {[offer.item, ...offer.also].map((i) => [i.name, i.rating > 0 && i.rating].filter(Boolean).join(" ")).join(", ")}
+        </p>
+      )}
       {offer && nuyen !== null && offer.cost > nuyen && (
         <p className="text-cyber-red text-xs font-mono mb-4">Only {nuyen.toLocaleString()}¥ left.</p>
       )}

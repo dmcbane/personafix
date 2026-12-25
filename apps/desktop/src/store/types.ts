@@ -105,11 +105,12 @@ export type LedgerEvent =
       ItemChanged: {
         item_id: string;
         item_name: string;
-        change: Partial<Pick<OwnedItem, "rating" | "grade" | "quantity" | "choice" | "equipped" | "wireless" | "bonded" | "loaded">>;
+        change: Partial<Pick<OwnedItem, "rating" | "grade" | "quantity" | "choice" | "equipped" | "wireless" | "bonded" | "loaded" | "active" | "stored" | "array" | "overclocked">>;
         nuyen: number;
         karma: number;
       };
     }
+  | { ItemMoved: { item_id: string; item_name: string; parent_id: string | null } }
   | { ItemRemoved: { item_id: string; item_name: string; nuyen: number; reason: string } }
   | { KarmaReceived: { amount: number; reason: string; run_id: null } }
   | { KarmaSpent: { amount: number; description: string } }
@@ -386,7 +387,7 @@ export interface OwnedItem {
   name: string;
   /** 0: it has no rating. */
   rating: number;
-  grade: { name: string; cost: number; essence: number } | null;
+  grade: { name: string; cost: number; essence: number; avail?: number } | null;
   quantity: number;
   choice: string;
   included: boolean;
@@ -395,6 +396,13 @@ export interface OwnedItem {
   bonded: boolean;
   /** Weapons only: id of the ammunition in it. */
   loaded: string;
+  /** A device in use, or a drug that is working. */
+  active: boolean;
+  /** Where it was left; "" if it is carried. */
+  stored: string;
+  /** SR5: which value of the device's array each Matrix attribute has. */
+  array: number[];
+  overclocked: string;
   prototype: boolean | null;
   discounted: boolean;
   data: Record<string, unknown>;
@@ -528,10 +536,43 @@ export interface VehicleSheet {
     damage: string;
     ap: string;
     mode: string;
+    /** With its accessories and ammunition. */
+    numbers: WeaponStats;
     pools: VehiclePool[];
   }[];
   pools: VehiclePool[];
   problems: string[];
+}
+
+export interface MatrixDevice {
+  item_id: string;
+  name: string;
+  active: boolean;
+  attributes: { name: string; value: number }[];
+  /** 0 in SR4. */
+  device_rating: number;
+  programs: { item_id: string; name: string; running: boolean }[];
+  running: string[];
+  program_limit: number;
+  boxes: number;
+  can_swap: boolean;
+  /** null: the character can't. */
+  overclocked: string | null;
+}
+
+export interface Matrix {
+  devices: MatrixDevice[];
+  initiative: { mode: string; score: number; dice: number }[];
+  pools: { name: string; dice: number; limit_name: string; limit: number }[];
+  problems: string[];
+}
+
+export interface DrugSheet {
+  item_id: string;
+  name: string;
+  quantity: number;
+  taken: boolean;
+  facts: string[];
 }
 
 /** Something karma can raise by one level. */
@@ -592,6 +633,8 @@ export interface ComputedCharacter {
   arms: Arms;
   vehicles: VehicleSheet[];
   learning: Learning;
+  matrix: Matrix;
+  drugs: DrugSheet[];
   /** SR4 only. */
   impact_armor: number | null;
   base: {
@@ -644,7 +687,10 @@ export interface DraftAugmentation {
   name: string;
   augmentation_type: AugmentationType;
   grade: AugmentationGrade;
+  /** Before its grade. */
   essence_cost: number;
+  /** Percent its grade makes of that. */
+  grade_percent?: number | null;
   availability: string;
   cost: number;
   source: string;

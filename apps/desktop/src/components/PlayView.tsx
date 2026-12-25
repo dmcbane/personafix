@@ -2,9 +2,11 @@ import { useRef, useState } from "react";
 import { metatypeLabel, useCharacterStore } from "../store/characterStore";
 import { woundModifier } from "../store/helpers";
 import Casting from "./magic/Casting";
+import type { LedgerEvent, WeaponStats } from "../store/types";
+import DrugList from "./DrugList";
+import MatrixCard from "./MatrixCard";
 import Threading from "./resonance/Threading";
 import { initiativeLine } from "./resonance/text";
-import type { WeaponStats } from "../store/types";
 import VehicleCard from "./VehicleCard";
 import { rollPool, DieIcon, type RollResult } from "./DiceRoller";
 import WeaponList from "./WeaponList";
@@ -30,7 +32,7 @@ function ConditionBox({ filled }: { filled: boolean }) {
 
 export default function PlayView({ onBack }: Props) {
   const saved = useCharacterStore((s) => s.savedCharacter);
-  const applyEvent = useCharacterStore((s) => s.applyEvent);
+  const applyEvents = useCharacterStore((s) => s.applyEvents);
   if (!saved) return null;
 
   const attrs = saved.computed_attributes;
@@ -52,8 +54,9 @@ export default function PlayView({ onBack }: Props) {
 
   const woundMod = woundModifier(saved.pools, physFilled, stunFilled);
   const sr4 = saved.base.edition === "SR4";
-  // A technomancer has another initiative in the Matrix.
-  const matrix = saved.resonance.persona?.initiatives ?? [];
+  // Another initiative counts in VR: a living persona's, or that of the device in use.
+  const device = saved.matrix.initiative.filter((i) => i.mode !== "AR").map((i) => ({ ...i, name: i.mode }));
+  const matrix = saved.matrix.devices.some((d) => d.active) ? device : saved.resonance.persona?.initiatives ?? [];
   const [where, setWhere] = useState("");
   const here = matrix.find((i) => i.name === where) ?? { name: "", score: saved.initiative, dice: saved.initiative_dice };
   const initiative = Math.max(0, here.score + woundMod);
@@ -70,19 +73,20 @@ export default function PlayView({ onBack }: Props) {
     setTimeout(() => rollScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" }), 50);
   };
 
-  const load = async (weapon: WeaponStats, loaded: string) => {
+  const apply = async (events: LedgerEvent[]) => {
     setLoading(true);
     setError("");
     try {
-      await applyEvent(saved.base.id, {
-        ItemChanged: { item_id: weapon.id, item_name: weapon.name, change: { loaded }, nuyen: 0, karma: 0 },
-      });
+      await applyEvents(saved.base.id, events);
     } catch (err) {
       setError(fmtErr(err));
     } finally {
       setLoading(false);
     }
   };
+
+  const load = (weapon: WeaponStats, loaded: string) =>
+    void apply([{ ItemChanged: { item_id: weapon.id, item_name: weapon.name, change: { loaded }, nuyen: 0, karma: 0 } }]);
 
   const rollDice = (label = `${dicePool}d6`, dice = dicePool) => {
     const r = rollPool(dice, label);
@@ -318,8 +322,27 @@ export default function PlayView({ onBack }: Props) {
       <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4">
         <h2 className="text-sm font-semibold text-cyber-heading font-mono mb-3">// Weapons</h2>
         {error && <p className="text-cyber-red text-xs font-mono mb-2">{error}</p>}
-        <WeaponList arms={saved.arms} wounds={woundMod} busy={loading} onRoll={(dice, label) => rollDice(label, dice)} onLoad={(w, a) => void load(w, a)} />
+        <WeaponList arms={saved.arms} wounds={woundMod} busy={loading} onRoll={(dice, label) => rollDice(label, dice)} onLoad={load} />
       </div>
+      {saved.matrix.devices.length > 0 && (
+        <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4">
+          <h2 className="text-sm font-semibold text-cyber-heading font-mono mb-3">// Matrix</h2>
+          <MatrixCard
+            saved={saved}
+            wounds={woundMod}
+            busy={loading}
+            apply={(events) => void apply(events)}
+            onRoll={(dice, label) => rollDice(label, dice)}
+            playing
+          />
+        </div>
+      )}
+      {saved.drugs.length > 0 && (
+        <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4">
+          <h2 className="text-sm font-semibold text-cyber-heading font-mono mb-3">// Drugs</h2>
+          <DrugList drugs={saved.drugs} busy={loading} apply={(events) => void apply(events)} />
+        </div>
+      )}
       {saved.vehicles.length > 0 && (
         <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4 space-y-3">
           <h2 className="text-sm font-semibold text-cyber-heading font-mono">// Vehicles</h2>
@@ -327,7 +350,7 @@ export default function PlayView({ onBack }: Props) {
             const filled = vehicleDamage[v.item_id] ?? v.damage;
             const fill = (boxes: number) => setVehicleDamage((d) => ({ ...d, [v.item_id]: boxes }));
             return (
-              <VehicleCard key={v.item_id} vehicle={v} onRoll={rollDice}>
+              <VehicleCard key={v.item_id} vehicle={v} onRoll={rollDice} busy={loading} onLoad={load}>
                 <div className="flex flex-wrap items-center gap-1">
                   {Array.from({ length: v.condition_monitor }).map((_, i) => (
                     <button

@@ -1,5 +1,5 @@
 import { initiativeText, martialArts, powersNow, qualityLabel, situationalText, softwareKnowledge } from "../../store/helpers";
-import { armorText, partsText } from "./items";
+import { armorText, partsText, essenceText } from "./items";
 import { formDetails, formLabel, formNumbers, initiativeLine, learnedLines } from "../resonance/text";
 import { weaponNumbers } from "../weaponNumbers";
 import { metatypeLabel, type ComputedCharacter } from "../../store/characterStore";
@@ -74,7 +74,7 @@ export default function PrintSheet({
       {belongings.augmentations.length > 0 && (<>
         <h2>Augmentations</h2>
         {belongings.augmentations.map((a) => (
-          <div key={a.id} className="item-row"><span>{a.name}{partsText(belongings, a.id)}</span><span>{a.augmentation_type} · {a.grade} · {(a.essence_cost / 100).toFixed(2)}E</span></div>
+          <div key={a.id} className="item-row"><span>{a.name}{partsText(belongings, a.id)}</span><span>{a.augmentation_type} · {a.grade} · {essenceText(a)}E</span></div>
         ))}
       </>)}
 
@@ -188,6 +188,16 @@ export default function PrintSheet({
         ))}
       </>)}
 
+      {saved.matrix.devices.filter((d) => d.active).map((d) => (
+        <p key={d.item_id}>
+          <strong>Matrix, {d.name}:</strong> {d.attributes.map((a) => `${a.name} ${a.value}`).join(", ")}
+          {"; "}{saved.matrix.initiative.map((m) => `${m.mode} initiative ${base.edition === "SR4" ? `${m.score} (${m.dice} passes)` : `${m.score}+${m.dice}d6`}`).join(", ")}
+          {d.running.length > 0 && `; running ${d.running.join(", ")}`}
+        </p>
+      ))}
+      {saved.drugs.map((d) => (
+        <p key={d.item_id}><strong>{d.name}:</strong> {d.facts.join("; ")}</p>
+      ))}
       {saved.vehicles.length > 0 && (<>
         <h2>Vehicles</h2>
         {saved.vehicles.map((v) => (

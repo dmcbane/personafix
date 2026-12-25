@@ -11,6 +11,8 @@ const KINDS = [
   "bioware/biowares",
   "vehicles/vehicles",
   "lifestyles/lifestyles",
+  "drugs/drugs",
+  "cyberware/suites",
 ];
 
 /** Buys, changes and sells what a character in play owns. Each change goes in the ledger. */
@@ -21,7 +23,7 @@ export default function BelongingsSection({
 }: {
   saved: ComputedCharacter;
   applying: boolean;
-  apply: (event: LedgerEvent) => Promise<void>;
+  apply: (...events: LedgerEvent[]) => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
   const [leaving, setLeaving] = useState<OwnedItem | null>(null);
@@ -34,10 +36,15 @@ export default function BelongingsSection({
       unapplied: saved.unapplied,
       nuyen: saved.nuyen,
       busy: applying,
-      add: (item, parent_id, cost) =>
-        void apply({ ItemAcquired: { item, parent_id, nuyen: Math.ceil(cost), karma: 0 } }),
-      update: (item, change) =>
-        void apply({ ItemChanged: { item_id: item.id, item_name: item.name, change, nuyen: 0, karma: 0 } }),
+      add: (item, parent_id, cost, also) =>
+        void apply(
+          { ItemAcquired: { item, parent_id, nuyen: Math.ceil(cost), karma: 0 } },
+          ...also.map((i) => ({ ItemAcquired: { item: i, parent_id, nuyen: 0, karma: 0 } })),
+        ),
+      update: (item, change, cost) =>
+        void apply({ ItemChanged: { item_id: item.id, item_name: item.name, change, nuyen: Math.ceil(cost), karma: 0 } }),
+      move: (item, parent_id) =>
+        void apply({ ItemMoved: { item_id: item.id, item_name: item.name, parent_id } }),
       remove: (item) => {
         setPrice(0);
         setLeaving(item);

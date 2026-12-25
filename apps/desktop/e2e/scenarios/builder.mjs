@@ -102,7 +102,8 @@ export default ({ page, shot, newCampaign }) => ({
     await page.text("Exceptional Attribute (BOD)");
     await page.click("Augs");
     await page.select("Obvious Full Arm");
-    await page.text("Cost: 15,000¥ Essence: 1.00");
+    await page.text("Cost: 15,000¥ Availability: 4 Essence: 1.00");
+    await page.select("Left");
     await page.click("Add");
     await page.click("Add a part to Obvious Full Arm");
     await page.select("Customized Strength");
@@ -114,7 +115,7 @@ export default ({ page, shot, newCampaign }) => ({
     await shot("sr5-arm");
     await page.click("Save Character");
     await page.click("// Character Sheet");
-    await page.text("Obvious Full Arm with Customized Strength 4");
+    await page.text("Obvious Full Arm (Left) with Customized Strength 4");
     await shot("sr5-arm-sheet");
 
     // In play: starting money, then buying, taking off and selling.

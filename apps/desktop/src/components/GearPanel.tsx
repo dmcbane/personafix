@@ -7,6 +7,7 @@ const KINDS = [
   "gear/gears",
   "vehicles/vehicles",
   "lifestyles/lifestyles",
+  "drugs/drugs",
 ];
 
 export default function GearPanel() {

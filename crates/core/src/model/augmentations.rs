@@ -53,12 +53,6 @@ pub struct Essence(pub i32);
 impl Essence {
     pub const MAX: Essence = Essence(600);
 
-    /// Points of Magic or Resonance lost: one for each point of Essence, or part of one.
-    pub fn special_loss(self) -> u8 {
-        let lost = (Self::MAX.0 - self.0).max(0);
-        u8::try_from((lost + 99) / 100).unwrap_or(u8::MAX)
-    }
-
     pub fn as_f64(self) -> f64 {
         self.0 as f64 / 100.0
     }

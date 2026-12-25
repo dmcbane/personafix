@@ -16,7 +16,7 @@ use sqlx::SqlitePool;
 use crate::error::{ImportError, ImportResult};
 
 /// List element, item element and catalogue kind.
-const LISTS: [(&str, &str, &str); 25] = [
+const LISTS: [(&str, &str, &str); 26] = [
     ("cyberwares", "cyberware", "cyberware/cyberwares"),
     ("children", "cyberware", "cyberware/cyberwares"),
     ("children", "gear", "gear/gears"),
@@ -27,6 +27,7 @@ const LISTS: [(&str, &str, &str); 25] = [
     ("underbarrel", "weapon", "weapons/weapons"),
     ("accessories", "accessory", "weapons/accessories"),
     ("weaponmods", "weaponmod", "weapons/mods"),
+    ("drugs", "drug", "drugs/drugs"),
     ("vehicles", "vehicle", "vehicles/vehicles"),
     ("mods", "mod", "vehicles/mods"),
     ("weaponmounts", "weaponmount", "vehicles/weaponmounts"),
@@ -233,7 +234,10 @@ fn item(node: &Value, kind: &str, grades: &Grades, notes: &mut Vec<String>) -> O
         }),
     };
     let rating = number("rating", 0.0) as i32;
-    let quantity = number("qty", 1.0);
+    let quantity = match kind {
+        "drugs/drugs" => number("quantity", 1.0),
+        _ => number("qty", 1.0),
+    };
     let ware = matches!(kind, "cyberware/cyberwares" | "bioware/biowares");
     let grade = match text(node, "grade") {
         _ if !ware => None,
@@ -249,6 +253,7 @@ fn item(node: &Value, kind: &str, grades: &Grades, notes: &mut Vec<String>) -> O
                     name: "Standard".to_string(),
                     cost: 1.0,
                     essence: 1.0,
+                    ..Default::default()
                 }
             }))
         }
@@ -303,6 +308,13 @@ fn item(node: &Value, kind: &str, grades: &Grades, notes: &mut Vec<String>) -> O
         },
         bonded: flag("bonded"),
         loaded: loaded(node),
+        active: flag("active"),
+        stored: String::new(),
+        array: vec![],
+        overclocked: match text(node, "overclocked") {
+            "None" => String::new(),
+            attribute => attribute.to_string(),
+        },
         prototype: match text(node, "prototypetranshuman") {
             "" => None,
             value => Some(value == "True"),
@@ -396,6 +408,7 @@ mod tests {
             name: "Alphaware".to_string(),
             cost: 1.2,
             essence: 0.8,
+            ..Default::default()
         };
         let grades = Grades::from([(
             ("cyberware".to_string(), "Alphaware".to_string()),

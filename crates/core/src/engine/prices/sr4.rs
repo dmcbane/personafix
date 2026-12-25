@@ -29,6 +29,11 @@ pub fn total(item: &OwnedItem, modifiers: &Modifiers) -> Price {
         "cyberware/cyberwares" | "bioware/biowares" => ware(item, modifiers),
         "gear/gears" => gear(item, None),
         "weapons/weapons" => weapon(item),
+        // Taken off a weapon.
+        "weapons/accessories" => {
+            let own = formula(item, item.field("cost"), &[("Rating", rating(item))])?;
+            Ok(discount(item, own) + carried(item)?)
+        }
         "armor/armors" => armor(item),
         "vehicles/vehicles" => vehicle(item, modifiers),
         "lifestyles/lifestyles" => lifestyle(item, modifiers),
@@ -283,6 +288,7 @@ mod tests {
             name: "Alphaware".to_string(),
             cost: 2.0,
             essence: 0.8,
+            ..Default::default()
         });
         let kind = "cyberware/cyberwares";
         let mut strong = item(

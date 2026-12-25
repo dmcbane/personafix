@@ -32,6 +32,7 @@ export default function SavedCharacterView({ onPlayMode }: Props) {
 function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter }) {
   const reset = useCharacterStore((s) => s.reset);
   const applyEvent = useCharacterStore((s) => s.applyEvent);
+  const applyEvents = useCharacterStore((s) => s.applyEvents);
   const updateNotes = useCharacterStore((s) => s.updateNotes);
 
   const [karmaAmount, setKarmaAmount] = useState(5);
@@ -106,11 +107,12 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
     }
   };
 
-  const applyWithReload = async (event: LedgerEvent) => {
+  const applyWithReload = async (...events: LedgerEvent[]) => {
     setApplying(true);
     setEventError(null);
     try {
-      await applyEvent(characterId, event);
+      if (events.length === 1) await applyEvent(characterId, events[0]);
+      else await applyEvents(characterId, events);
     } catch (err) {
       setEventError(fmtErr(err));
     } finally {
@@ -264,6 +266,7 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
           hasPowers={hasPowers}
           hasForms={hasForms}
           applying={applying}
+          apply={(events) => void applyWithReload(...events)}
           onRoll={(pool, label) => {
             setShowDice(true);
             handleRoll(pool, label);

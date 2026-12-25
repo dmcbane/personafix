@@ -148,6 +148,42 @@ pub fn of(c: &ComputedCharacter, facts: &Facts) -> Arms {
     }
 }
 
+/// A vehicle with a weapon on it.
+pub struct Mounted<'a> {
+    pub vehicle: &'a OwnedItem,
+    pub body: i32,
+    pub handling: i32,
+}
+
+/// Numbers of a weapon on a vehicle, which uses its Body for Strength and its Handling for the
+/// Physical limit. None of the character's bonuses count.
+pub fn mounted(
+    c: &ComputedCharacter,
+    on: &Mounted,
+    weapon: &OwnedItem,
+    facts: &Facts,
+) -> WeaponStats {
+    let mut user = c.clone();
+    user.effects.clear();
+    user.computed_attributes.strength = on.body.clamp(0, 255) as u8;
+    user.pools.limits = vec![pools::Pool {
+        name: "Physical".to_string(),
+        value: on.handling,
+        ..Default::default()
+    }];
+    user.base.weapons.clear();
+    // Ammunition can be in the vehicle.
+    user.base.items.extend(on.vehicle.children.iter().cloned());
+    let held = Held {
+        item: weapon.clone(),
+        limb: None,
+        holder: None,
+    };
+    let mut out = User { c: &user, facts }.stats(&held);
+    (out.pool, out.specialization) = (None, String::new());
+    out
+}
+
 struct User<'a> {
     c: &'a ComputedCharacter,
     facts: &'a Facts,
@@ -311,7 +347,7 @@ impl Gathered<'_> {
     fn add(&mut self, items: &[OwnedItem], limb: Option<(i32, i32)>, holder: Option<&OwnedItem>) {
         for item in items {
             // Weapons on a vehicle are its own.
-            if item.file() == "vehicles" {
+            if item.file() == "vehicles" || !item.stored.is_empty() {
                 continue;
             }
             let limb = limb.or_else(|| (self.limb_of)(item));

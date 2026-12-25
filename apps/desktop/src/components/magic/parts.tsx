@@ -150,7 +150,8 @@ export const Problem = ({ text }: { text: string }) =>
 /** Names of everything of a kind in the game data. */
 export function useNames(edition: string, kind: string) {
   const { answer, error } = useAnswer<{ name: string }[]>("list_items", { edition, kind });
-  return { options: (answer ?? []).map(({ name }) => ({ name, details: "" })), error };
+  const names = [...new Set((answer ?? []).map((a) => a.name))];
+  return { options: names.map((name) => ({ name, details: "" })), error };
 }
 
 /** Whether something can be paid for; a draft's karma is checked elsewhere. */

@@ -148,6 +148,7 @@ fn build_xml(base: &CharacterBase, suid_by_name: &HashMap<String, String>) -> Im
   <sumtoten>{}</sumtoten>
   <buildkarma>{}</buildkarma>
   <contactmultiplier>{}</contactmultiplier>
+  <maxavail>{}</maxavail>
   <gameplayoption>{}</gameplayoption>
   <prioritymetatype>{}</prioritymetatype>
   <priorityattributes>{}</priorityattributes>
@@ -175,6 +176,7 @@ fn build_xml(base: &CharacterBase, suid_by_name: &HashMap<String, String>) -> Im
         build.sum_to_ten,
         build.points,
         build.contact_multiplier,
+        build.max_availability,
         escape_xml(&build.name),
         priority(|p| p.metatype),
         priority(|p| p.attributes),
@@ -333,9 +335,13 @@ fn build_xml(base: &CharacterBase, suid_by_name: &HashMap<String, String>) -> Im
     xml.push_str("  <cyberwares>\n");
     for a in &belongings.augmentations {
         let ess = format!("{:.2}", a.essence_cost as f64 / 100.0);
+        let grade = match a.ungraded {
+            true => "None".to_string(),
+            false => format!("{:?}", a.grade),
+        };
         xml.push_str(&format!(
-            "    <cyberware><name>{}</name><improvementsource>{:?}</improvementsource><grade>{:?}</grade><ess>{}</ess></cyberware>\n",
-            escape_xml(&a.name), a.augmentation_type, a.grade, ess
+            "    <cyberware><name>{}</name><improvementsource>{:?}</improvementsource><grade>{}</grade><ess>{}</ess></cyberware>\n",
+            escape_xml(&a.name), a.augmentation_type, grade, ess
         ));
     }
     xml.push_str("  </cyberwares>\n");
@@ -400,6 +406,7 @@ fn build_xml(base: &CharacterBase, suid_by_name: &HashMap<String, String>) -> Im
         ));
     }
     xml.push_str("  </gears>\n");
+    xml.push_str(&super::drugs::xml(&base.items)?);
 
     // Vehicles
     xml.push_str("  <vehicles>\n");

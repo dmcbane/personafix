@@ -2,14 +2,16 @@
 //! the attributes and derived values. Rules are in `docs/parity/effects-sr4.md` and
 //! `effects-sr5.md`.
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::armor::{self, Worn};
+use super::drugs;
 use super::effects::{
     Context, Effect, EffectKind, Limits, attribute_total, compile, effective_limits, total,
 };
 use super::limbs::{self, LimbAttribute};
 use super::magic::{self, FETTER, SPIRIT};
+use super::pairs;
 use super::resonance::{ECHO, SPRITE};
 use crate::model::{
     attributes::{Attributes, RacialLimits},
@@ -35,6 +37,8 @@ struct Source<'a> {
     power: Option<&'a AdeptPower>,
     /// Part of armor: what it adds against one kind of damage counts with that piece.
     armor: bool,
+    /// Category of the drug it comes from.
+    drug: Option<&'a str>,
 }
 
 fn push<'a>(
@@ -55,15 +59,37 @@ fn push<'a>(
                 software: data["category"] == "Skillsofts",
                 power: None,
                 armor: false,
+                drug: None,
             });
         }
     }
 }
 
-fn from_item<'a>(item: &'a OwnedItem, out: &mut Vec<Source<'a>>) {
+fn push_bonus<'a>(
+    out: &mut Vec<Source<'a>>,
+    label: &str,
+    bonus: &'a Value,
+    rating: i32,
+    choice: &'a str,
+) {
+    out.push(Source {
+        label: label.to_string(),
+        bonus,
+        rating: f64::from(rating.max(1)),
+        choice,
+        software: false,
+        power: None,
+        armor: false,
+        drug: None,
+    });
+}
+
+fn from_item<'a>(item: &'a OwnedItem, wares: &[&OwnedItem], out: &mut Vec<Source<'a>>) {
     // Weapons and vehicles, and what is fitted to them, affect themselves and not the character.
-    // Drugs do nothing until taken.
-    if !item.equipped || matches!(item.file(), "weapons" | "vehicles" | "lifestyles" | "drugs") {
+    if drugs::is_drug(item) {
+        return from_drug(item, out);
+    }
+    if !item.in_use() || matches!(item.file(), "weapons" | "vehicles" | "lifestyles") {
         return;
     }
     if matches!(item.kind.as_str(), SPIRIT | FETTER | SPRITE) {
@@ -73,13 +99,41 @@ fn from_item<'a>(item: &'a OwnedItem, out: &mut Vec<Source<'a>>) {
     if !asleep {
         let (data, choice) = (&item.data, item.choice.as_str());
         let start = out.len();
-        push(out, &item.name, data, item.rating, choice, item.wireless);
+        match pairs::linked(item, wares) {
+            Some(bonus) => push_bonus(out, &item.name, bonus, item.rating, choice),
+            None => push(out, &item.name, data, item.rating, choice, item.wireless),
+        }
         for source in &mut out[start..] {
             source.armor = item.file() == "armor";
         }
     }
     for child in &item.children {
-        from_item(child, out);
+        from_item(child, wares, out);
+    }
+}
+
+/// Drugs do nothing until taken.
+fn from_drug<'a>(item: &'a OwnedItem, out: &mut Vec<Source<'a>>) {
+    if !item.active {
+        return;
+    }
+    let start = out.len();
+    push(
+        out,
+        &item.name,
+        &item.data,
+        item.rating,
+        &item.choice,
+        false,
+    );
+    // Qualities it gives for a while.
+    for quality in item.data["brings"].as_array().into_iter().flatten() {
+        for _ in 0..quality["rating"].as_i64().unwrap_or(1).max(1) {
+            push(out, &item.name, quality, 1, "", false);
+        }
+    }
+    for source in &mut out[start..] {
+        source.drug = Some(item.field("category"));
     }
 }
 
@@ -98,6 +152,7 @@ fn sources(base: &CharacterBase) -> Vec<Source<'_>> {
             software: false,
             power: None,
             armor: false,
+            drug: None,
         });
     }
     for q in &base.qualities {
@@ -105,13 +160,18 @@ fn sources(base: &CharacterBase) -> Vec<Source<'_>> {
             push(&mut out, &q.name, data, 0, &q.choice, false);
         }
     }
-    for item in &base.items {
+    let wares = pairs::wares(&base.items);
+    for item in base.items.iter().filter(|i| !pairs::unplugged(i)) {
         let first = out.len();
-        from_item(item, &mut out);
+        from_item(item, &wares, &mut out);
         // Echoes go by the grade the character has now, not the one they were learned at.
         for source in out[first..].iter_mut().filter(|_| item.kind == ECHO) {
             source.rating = base.purchases.submersions.len().max(1) as f64;
         }
+    }
+    for pair in pairs::pairs(&wares) {
+        let item = pair.item;
+        push_bonus(&mut out, &item.name, pair.bonus, item.rating, &item.choice);
     }
     for form in &base.complex_forms {
         if let Some(data) = &form.data {
@@ -126,6 +186,38 @@ fn sources(base: &CharacterBase) -> Vec<Source<'_>> {
             push(&mut out, &p.name, data, p.rating.into(), &p.choice, false);
             for source in &mut out[first..] {
                 source.power = Some(p);
+            }
+        }
+    }
+    out
+}
+
+/// Effects of the tags wanted only, with attributes at their natural values.
+pub(super) fn effects_of(
+    base: &CharacterBase,
+    wanted: &dyn Fn(&str, &Value) -> bool,
+) -> Vec<Effect> {
+    let values = natural(&base.attributes);
+    let mut out = vec![];
+    for source in sources(base) {
+        let Some(tags) = source.bonus.as_object() else {
+            continue;
+        };
+        for (tag, payload) in tags {
+            let nodes: Vec<&Value> = match payload {
+                Value::Array(all) => all.iter().collect(),
+                one => vec![one],
+            };
+            for node in nodes.into_iter().filter(|n| wanted(tag, n)) {
+                let mut vars = vec![("Rating", source.rating)];
+                vars.extend(values.iter().map(|(code, v)| (*code, f64::from(*v))));
+                let context = Context {
+                    edition: base.edition,
+                    vars: vars.as_slice(),
+                    choice: Some(source.choice),
+                };
+                // What can't be used is reported by `compute`.
+                out.extend(compile(&json!({ tag.as_str(): node }), &context).effects);
             }
         }
     }
@@ -157,21 +249,35 @@ pub(super) fn weapons_given(base: &CharacterBase) -> (Vec<Value>, Vec<String>) {
     (own, named)
 }
 
-/// Full limbs, looking inside connectors for the limb attached to them.
-fn limb(ware: &OwnedItem, edition: Edition) -> Option<(u32, &OwnedItem)> {
+/// Full limbs, with how many they stand for (None: every one of that kind), looking inside connectors for the limb attached to them.
+fn limb(ware: &OwnedItem, edition: Edition) -> Option<(Option<u32>, &OwnedItem)> {
     if ware.kind != "cyberware/cyberwares" || ware.field("limbslot").is_empty() {
         return None;
     }
-    let slots = ware.field("limbslotcount").parse().unwrap_or(1).max(1);
-    let inherits = edition != Edition::SR4 && ware.field("inheritattributes") == "True";
-    let inner = |c: &&OwnedItem| inherits && c.field("category") == "Cyberlimb";
+    let slots = match ware.field("limbslotcount") {
+        "all" => None,
+        slots => Some(slots.parse().unwrap_or(1).max(1)),
+    };
+    let inherits = edition != Edition::SR4
+        && ware
+            .data
+            .get("inheritattributes")
+            .is_some_and(|v| v != "False");
+    let inner = |c: &&OwnedItem| inherits && c.in_use() && c.field("category") == "Cyberlimb";
     Some((slots, ware.children.iter().find(inner).unwrap_or(ware)))
 }
 
-fn limbs_with(base: &CharacterBase, attribute: &str) -> Vec<LimbAttribute> {
-    let installed = base.items.iter().filter_map(|i| limb(i, base.edition));
+fn limbs_with(base: &CharacterBase, attribute: &str, effects: &[Effect]) -> Vec<LimbAttribute> {
+    let all_of = |kind: &str| {
+        let extra = effects.iter().filter(|e| e.name == kind).cloned();
+        let extra: Vec<Effect> = extra.collect();
+        2 + total(&extra, EffectKind::ExtraLimbs, base.edition).max(0.0) as u32
+    };
+    let installed = base.items.iter().filter(|i| i.in_use());
+    let installed = installed.filter_map(|i| Some((i, limb(i, base.edition)?)));
     installed
-        .map(|(slots, limb)| {
+        .map(|(ware, (slots, limb))| {
+            let slots = slots.unwrap_or_else(|| all_of(ware.field("limbslot")));
             let parts = limb.children.iter().map(|p| (p.name.as_str(), p.rating));
             limbs::from_parts(attribute, slots, parts)
         })
@@ -193,7 +299,11 @@ pub(super) fn limb_strength_and_agility(
         let own = own.map_or(0, |a| a.1);
         let range = metatype_limits(limits, code, own, edition);
         let range = effective_limits(effects, code, range);
-        limbs::from_parts(name, slots, parts).value(range.max as i32, range.aug as i32, edition)
+        limbs::from_parts(name, slots.unwrap_or(1), parts).value(
+            range.max as i32,
+            range.aug as i32,
+            edition,
+        )
     };
     Some((value("STR", "Strength"), value("AGI", "Agility")))
 }
@@ -252,7 +362,9 @@ fn totals(
     effects: &[Effect],
 ) -> Vec<(&'static str, i32)> {
     let edition = base.edition;
+    let extra = total(effects, EffectKind::ExtraLimbs, edition) as i32;
     let limb_count = base.build.as_ref().map_or(6, |b| b.limb_count);
+    let limb_count = limb_count.saturating_add_signed(extra);
     let mut out = vec![];
     for (code, value) in natural(&base.attributes) {
         if !CODES.contains(&code) {
@@ -271,7 +383,7 @@ fn totals(
         if let Some(name) = limb_attribute {
             let range = effective_limits(effects, code, range);
             let (max, aug) = (range.max as i32, range.aug as i32);
-            let limbs = limbs_with(base, name);
+            let limbs = limbs_with(base, name, effects);
             total = limbs::average(total, &limbs, limb_count, max, aug, edition);
         }
         out.push((code, total));
@@ -299,6 +411,7 @@ pub fn compute(base: &CharacterBase, limits: Option<&RacialLimits>) -> Sheet {
     let compile_all = |values: &[(&str, i32)]| {
         let mut effects = vec![];
         let mut unapplied = vec![];
+        let mut from_drugs = vec![];
         for s in &sources {
             let magic = base.attributes.magic.unwrap_or(0).into();
             let rating = s.power.map(|p| magic::power_level(p, &effects, magic));
@@ -339,14 +452,20 @@ pub fn compute(base: &CharacterBase, limits: Option<&RacialLimits>) -> Sheet {
                     e.kind,
                     EffectKind::Attribute | EffectKind::ReplaceAttributeLimits
                 );
-                if attribute && !CODES.iter().any(|c| c.eq_ignore_ascii_case(&e.name)) {
+                let essence = edition == Edition::SR4 && e.name == "ESS";
+                if attribute && !essence && !CODES.iter().any(|c| c.eq_ignore_ascii_case(&e.name)) {
                     unapplied.push(format!("{}: changes to {} aren't applied", s.label, e.name));
                 }
             }
+            if let Some(category) = s.drug {
+                let own = effects.len()..effects.len() + compiled.effects.len();
+                from_drugs.extend(own.map(|i| (i, category.to_string())));
+            }
             effects.extend(compiled.effects);
         }
+        drugs::strengthen(&mut effects, &from_drugs);
         effects.extend(super::effects::skills::by_name(&base.qualities));
-        let full = limbs_with(base, "Agility").len() as u32;
+        let full = limbs_with(base, "Agility", &effects).len() as u32;
         effects.extend(limbs::seeker_effects(&effects, full));
         let value = |code: &str| values.iter().find(|(c, _)| *c == code).map_or(0, |v| v.1);
         let eased = -total(&effects, EffectKind::ArmorEncumbrance, edition) as i32;
@@ -375,6 +494,7 @@ pub fn compute(base: &CharacterBase, limits: Option<&RacialLimits>) -> Sheet {
         unapplied.push("bonuses that depend on each other don't settle on a value".to_string());
     }
     unapplied.extend(armor::problems(base));
+    unapplied.extend(drugs::problems(base));
     unapplied.dedup();
 
     let get = |code: &str| {
@@ -405,7 +525,6 @@ pub fn compute(base: &CharacterBase, limits: Option<&RacialLimits>) -> Sheet {
 pub(crate) mod tests {
     use super::*;
     use crate::model::{attributes::Metatype, qualities::Quality};
-    use serde_json::json;
 
     pub(crate) fn base(edition: Edition) -> CharacterBase {
         let json = json!({
@@ -505,5 +624,90 @@ pub(crate) mod tests {
         let unapplied = compute(&character, None).unapplied;
         assert_eq!(unapplied.len(), 2, "{unapplied:?}");
         assert!(unapplied.iter().all(|u| u.starts_with("Odd: ")));
+    }
+
+    #[test]
+    fn drugs_and_implants_give_the_most_dice_of_either() {
+        let mut c = base(Edition::SR5);
+        let item = |kind: &str, bonus: Value| OwnedItem {
+            name: kind.to_string(),
+            kind: kind.to_string(),
+            active: true,
+            data: json!({ "bonus": bonus }),
+            ..Default::default()
+        };
+        let wires = json!({"initiativepass": {"@precedence": "0", "$text": "1"}});
+        let wires = item("cyberware/cyberwares", wires);
+        let jazz = item("drugs/drugs", json!({"initiativedice": "2"}));
+        for (items, dice) in [
+            (vec![wires.clone()], 1),
+            (vec![wires.clone(), jazz.clone()], 2),
+            (vec![wires, jazz.clone(), jazz], 2),
+        ] {
+            c.items = items;
+            let sheet = compute(&c, None);
+            assert_eq!(sheet.total(EffectKind::InitiativeDice, Edition::SR5), dice);
+        }
+    }
+
+    #[test]
+    fn more_legs_widen_the_average() {
+        let mut c = base(Edition::SR5);
+        c.attributes.agility = 5;
+        let enhanced = json!({"category": "Cyberlimb Enhancement"});
+        let part = |name: &str, rating| OwnedItem {
+            name: name.to_string(),
+            kind: "cyberware/cyberwares".to_string(),
+            rating,
+            data: enhanced.clone(),
+            ..Default::default()
+        };
+        let mut legs = part("Centaur Legs", 0);
+        legs.data = json!({"limbslot": "leg", "limbslotcount": "all",
+            "bonus": {"addlimb": {"@precedence": "0", "limbslot": "leg", "val": "2"}}});
+        legs.children = vec![part("Customized Agility", 5), part("Enhanced Agility", 3)];
+        c.items = vec![legs];
+        // Four legs at 8 and four other limbs at 5, over eight.
+        assert_eq!(compute(&c, None).attributes.agility, 7);
+        c.items[0].stored = "At home".to_string();
+        assert_eq!(compute(&c, None).attributes.agility, 5);
+    }
+
+    #[test]
+    fn pairs_and_linked_implants_do_more() {
+        let mut c = base(Edition::SR5);
+        let arm = |side: &str| OwnedItem {
+            id: side.to_string(),
+            name: "Lower Arm".to_string(),
+            kind: "cyberware/cyberwares".to_string(),
+            choice: side.to_string(),
+            data: json!({"pairbonus": {"conditionmonitor": {"physical": "1"}}}),
+            ..Default::default()
+        };
+        c.items = vec![arm("Left"), arm("Right")];
+        let monitor =
+            |c: &CharacterBase| compute(c, None).total(EffectKind::PhysicalMonitor, Edition::SR5);
+        assert_eq!(monitor(&c), 1);
+        c.items.pop();
+        assert_eq!(monitor(&c), 0);
+
+        let wires = |name: &str, other: &str| OwnedItem {
+            id: name.to_string(),
+            name: name.to_string(),
+            kind: "cyberware/cyberwares".to_string(),
+            rating: 2,
+            wireless: true,
+            data: json!({
+                "bonus": {"specificattribute": {"@precedence": "0", "name": "REA", "val": "Rating"}},
+                "wirelesspairinclude": {"@includeself": "False", "name": other},
+                "wirelesspairbonus": {"@mode": "replace", "specificattribute":
+                    {"@precedence": "1", "name": "REA", "val": "Rating"}},
+            }),
+            ..Default::default()
+        };
+        c.items = vec![wires("Wired Reflexes", "Reaction Enhancers")];
+        assert_eq!(compute(&c, None).attributes.reaction, 5);
+        c.items.push(wires("Reaction Enhancers", "Wired Reflexes"));
+        assert_eq!(compute(&c, None).attributes.reaction, 7);
     }
 }

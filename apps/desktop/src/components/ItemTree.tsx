@@ -1,4 +1,6 @@
+import { useState } from "react";
 import type { OwnedItem } from "../store/types";
+import AlterItem from "./AlterItem";
 import { useItemOwner } from "./itemOwner";
 import { isMountOption, partKinds } from "./itemKinds";
 
@@ -7,13 +9,14 @@ function details(item: OwnedItem): string {
   const quantity = item.quantity !== 1 ? `×${item.quantity}` : "";
   const rating = item.rating > 0 ? `Rating ${item.rating}` : "";
   const mount = item.kind === "weapons/accessories" && typeof item.data.mount === "string" ? item.data.mount : "";
-  return [rating, mount, item.choice, grade, quantity, item.included ? "included" : ""]
+  return [rating, mount, item.choice, grade, quantity, item.included ? "included" : "", item.stored && `left at ${item.stored}`]
     .filter(Boolean)
     .join(" · ");
 }
 
 function Row({ item, depth, onFit }: { item: OwnedItem; depth: number; onFit: (i: OwnedItem) => void }) {
   const { character, costs, busy, update, remove } = useItemOwner();
+  const [altering, setAltering] = useState(false);
   const edition = character.edition;
   const cost = costs[item.id];
   const wearable = depth === 0 && item.kind === "armor/armors";
@@ -42,7 +45,7 @@ function Row({ item, depth, onFit }: { item: OwnedItem; depth: number; onFit: (i
               aria-label={`${label}: ${item.name}`}
               checked={item[field]}
               disabled={busy}
-              onChange={(e) => update(item, { [field]: e.target.checked })}
+              onChange={(e) => update(item, { [field]: e.target.checked }, 0)}
             />
             {label}
           </label>
@@ -60,6 +63,13 @@ function Row({ item, depth, onFit }: { item: OwnedItem; depth: number; onFit: (i
           </button>
         )}
         <button
+          onClick={() => setAltering((a) => !a)}
+          aria-label={`Change ${item.name}`}
+          className="text-xs font-mono text-cyber-blue hover:underline"
+        >
+          change
+        </button>
+        <button
           onClick={() => remove(item)}
           disabled={busy}
           aria-label={`Remove ${item.name}`}
@@ -68,6 +78,7 @@ function Row({ item, depth, onFit }: { item: OwnedItem; depth: number; onFit: (i
           X
         </button>
       </div>
+      {altering && <AlterItem item={item} onDone={() => setAltering(false)} />}
       {item.children.filter((c) => !isMountOption(c)).map((child) => (
         <Row key={child.id} item={child} depth={depth + 1} onFit={onFit} />
       ))}
@@ -84,7 +95,9 @@ export default function ItemTree({
   onFit: (item: OwnedItem) => void;
 }) {
   const { character } = useItemOwner();
-  const mine = character.items.filter((i) => kinds.includes(i.kind));
+  // Parts taken off a weapon are listed with the weapons.
+  const loose = kinds.includes("weapons/weapons") ? ["weapons/accessories", "weapons/mods"] : [];
+  const mine = character.items.filter((i) => kinds.includes(i.kind) || loose.includes(i.kind));
   if (mine.length === 0) return <p className="text-cyber-text-dim text-sm font-mono">Nothing yet.</p>;
   return (
     <div className="space-y-1">

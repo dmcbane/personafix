@@ -54,7 +54,7 @@ fn from_bonus(from: &str, source: &str, data: &Value, out: &mut Vec<Grant>) {
 }
 
 fn from_items(items: &[OwnedItem], out: &mut Vec<Grant>) {
-    let worn = items.iter().filter(|i| i.equipped);
+    let worn = items.iter().filter(|i| i.in_use());
     let worn = worn.filter(|i| !matches!(i.file(), "weapons" | "vehicles" | "drugs"));
     // What a spirit has is its own.
     for item in worn.filter(|i| i.kind != SPIRIT) {

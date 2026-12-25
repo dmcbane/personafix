@@ -85,7 +85,11 @@ impl Importer {
 
 fn build(root: &Value) -> ImportResult<BuildSettings> {
     let standard = BuildSettings::standard(Edition::SR4);
-    Ok(match text(root, "buildmethod") {
+    let max_availability = match text(root, "maxavail") {
+        "" => standard.max_availability,
+        _ => number(root, "maxavail")?,
+    };
+    let build = match text(root, "buildmethod") {
         "BP" | "" => BuildSettings {
             points: number(root, "bp")?,
             ..standard
@@ -99,6 +103,10 @@ fn build(root: &Value) -> ImportResult<BuildSettings> {
                 "unknown build method '{other}'"
             )));
         }
+    };
+    Ok(BuildSettings {
+        max_availability,
+        ..build
     })
 }
 
@@ -165,24 +173,11 @@ pub async fn import_sr4(
     racial_limits.bonus =
         metatypes::bonus(pool, Edition::SR4, text(root, "metatype"), variant).await?;
 
-    // Until a character is finished, Magic and Resonance are saved with the Essence loss taken
-    // off. The points were still paid for.
-    let essence: f64 = match text(root, "totaless") {
-        "" => 6.0,
-        value => value
-            .parse()
-            .map_err(|_| ImportError::Invalid(format!("Essence is '{value}'")))?,
-    };
-    let lost = if flag(root, "created") {
-        0
-    } else {
-        (6.0 - essence).ceil().max(0.0) as u8
-    };
     let special = |enabled: &str, code: &str| -> ImportResult<Option<u8>> {
         if !flag(root, enabled) {
             return Ok(None);
         }
-        Ok(Some(attributes.value(code)? + lost))
+        Ok(Some(attributes.value(code)?))
     };
     // What raises a minimum (being a vampire, say) is in the saved value. We add it ourselves.
     let mut raised: HashMap<&str, i32> = HashMap::new();
@@ -205,7 +200,8 @@ pub async fn import_sr4(
         intuition: bought("INT")?,
         charisma: bought("CHA")?,
         edge: bought("EDG")?,
-        essence: 600,
+        // More for a dragon, or a vampire that has fed.
+        essence: 100 * number(attributes.node("ESS")?, "metatypemax")?,
         magic: special("magenabled", "MAG")?,
         resonance: special("resenabled", "RES")?,
     };
@@ -422,7 +418,7 @@ pub async fn import_sr4(
         (false, false, true) => Some(MagicTradition::Technomancer),
         _ => None,
     };
-    Ok(CharacterBase {
+    let mut base = CharacterBase {
         id: character_id.to_string(),
         campaign_id: campaign_id.to_string(),
         name: [
@@ -468,5 +464,14 @@ pub async fn import_sr4(
         tradition_name: Some(text(root, "tradition").to_string()).filter(|t| !t.is_empty()),
         notes,
         essence_hole: 0,
-    })
+    };
+    // The file has what Essence loss left of these. The points were still paid for.
+    let left = base.essence();
+    for (special, loss) in [
+        (&mut base.attributes.magic, left.magic_loss),
+        (&mut base.attributes.resonance, left.resonance_loss),
+    ] {
+        *special = special.map(|v| v + loss);
+    }
+    Ok(base)
 }

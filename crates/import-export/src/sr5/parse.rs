@@ -31,6 +31,8 @@ pub struct Chum5Character {
     #[serde(default)]
     pub gameplayoption: String,
     #[serde(default)]
+    pub maxavail: String,
+    #[serde(default)]
     pub prioritytable: String,
     #[serde(default)]
     pub contactmultiplier: String,

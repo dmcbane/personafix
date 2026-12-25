@@ -9,8 +9,8 @@ use personafix_core::model::{character::CharacterDraft, life_modules::LifeModule
 use personafix_core::rules::life_modules;
 use personafix_data::life_modules::{ModuleOffer, Stage, list, offer};
 
+use super::get_game_pool;
 use super::metatypes::get_racial_limits_for;
-use super::{get_game_pool, rules_for_edition};
 use crate::error::AppError;
 use crate::state::AppState;
 
@@ -25,8 +25,7 @@ pub async fn list_life_modules_db(
     pool: &SqlitePool,
     draft: &CharacterDraft,
 ) -> Result<Vec<Stage>, AppError> {
-    let rules = rules_for_edition(&draft.edition)?;
-    let essence = rules.essence(&draft.all_augmentations(), &draft.qualities);
+    let essence = draft.essence().essence;
     let facts = Facts::from_draft(draft, essence.as_f64());
     list(pool, &facts).await.map_err(AppError::from)
 }

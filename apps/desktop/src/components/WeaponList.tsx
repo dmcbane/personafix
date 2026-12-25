@@ -1,4 +1,5 @@
 import type { Arms, WeaponStats } from "../store/types";
+import Loaded from "./Loaded";
 import { weaponNumbers } from "./weaponNumbers";
 
 interface Props {
@@ -77,23 +78,7 @@ export default function WeaponList({ arms, wounds = 0, busy, onRoll, onLoad }: P
             {w.parts.length > 0 && (
               <p className="mt-1 text-xs text-cyber-text-dim">With {w.parts.join(", ")}</p>
             )}
-            {w.id && w.loadable.length > 0 && (
-              <label className="flex items-center gap-2 mt-1 text-xs font-mono text-cyber-text-dim">
-                Loaded with
-                <select
-                  aria-label={`Ammunition in ${w.name}`}
-                  value={w.loaded}
-                  disabled={busy}
-                  onChange={(e) => onLoad(w, e.target.value)}
-                  className="bg-cyber-card border border-cyber-border rounded px-2 py-0.5 text-cyber-text"
-                >
-                  <option value="">Plain rounds</option>
-                  {w.loadable.map((a) => (
-                    <option key={a.id} value={a.id}>{a.label}</option>
-                  ))}
-                </select>
-              </label>
-            )}
+            <Loaded weapon={w} busy={busy} onLoad={onLoad} />
             {w.problems.map((p) => (
               <p key={p} className="mt-1 text-xs text-cyber-yellow">Not worked out: {p}</p>
             ))}

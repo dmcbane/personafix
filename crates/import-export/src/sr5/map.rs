@@ -62,6 +62,7 @@ pub async fn import_sr5(
     let mut items = items::read(&chum.raw, &grades, &mut notes);
     items.extend(items::custom(&chum.raw, &mut notes));
     notes.extend(martial_arts::complete(pool, Edition::SR5, &mut items).await?);
+    personafix_data::drugs::complete_all(pool, Edition::SR5, &mut items, &mut notes).await?;
     // Files list what software gives beside what was learned, without a rating.
     knowledge_skills.retain(|k| k.rating > 0 || !has_software(&items, &k.name));
     magic::number_grades(&mut items);
@@ -282,6 +283,7 @@ async fn map_build(
     };
     build.sum_to_ten = number("sumtoten", &chum.sumtoten, build.sum_to_ten)?;
     build.points = number("buildkarma", &chum.buildkarma, build.points)?;
+    build.max_availability = number("maxavail", &chum.maxavail, build.max_availability)?;
     build.contact_multiplier = number(
         "contactmultiplier",
         &chum.contactmultiplier,

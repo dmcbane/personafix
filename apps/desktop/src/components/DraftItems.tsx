@@ -8,6 +8,7 @@ export default function DraftItems({ children }: { children: ReactNode }) {
   const costs = useCharacterStore((s) => s.itemCosts);
   const unapplied = useCharacterStore((s) => s.unapplied);
   const addItem = useCharacterStore((s) => s.addItem);
+  const moveItem = useCharacterStore((s) => s.moveItem);
   const updateItem = useCharacterStore((s) => s.updateItem);
   const removeItem = useCharacterStore((s) => s.removeItem);
   const owner = useMemo<ItemOwner | null>(
@@ -18,11 +19,12 @@ export default function DraftItems({ children }: { children: ReactNode }) {
         unapplied,
         nuyen: null,
         busy: false,
-        add: (item, holderId) => addItem(item, holderId),
+        add: (item, holderId, _cost, also) => [item, ...also].forEach((i) => addItem(i, holderId)),
+        move: (item, holderId) => moveItem(item.id, holderId),
         update: (item, change) => updateItem(item.id, change),
         remove: (item) => removeItem(item.id),
       },
-    [character, costs, unapplied, addItem, updateItem, removeItem],
+    [character, costs, unapplied, addItem, moveItem, updateItem, removeItem],
   );
   if (!owner) return null;
   return <ItemOwnerContext.Provider value={owner}>{children}</ItemOwnerContext.Provider>;

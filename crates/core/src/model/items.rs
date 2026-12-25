@@ -44,6 +44,19 @@ pub struct OwnedItem {
     /// Weapons only: id of the ammunition in it, which is an item of its own. "": plain rounds.
     #[serde(default)]
     pub loaded: String,
+    /// In effect now: a drug that was taken, or the device the Matrix is used with.
+    #[serde(default)]
+    pub active: bool,
+    /// Where it was left behind. "": the character has it along. What isn't there does nothing.
+    #[serde(default)]
+    pub stored: String,
+    /// SR5 cyberdecks: which value of the attribute array goes to Attack, Sleaze, Data Processing
+    /// and Firewall, counted from 0. Empty: in the order listed.
+    #[serde(default)]
+    pub array: Vec<usize>,
+    /// SR5: the Matrix attribute an Overclocker pushed, such as "Attack".
+    #[serde(default)]
+    pub overclocked: String,
     /// SR5: whether Prototype Transhuman's free Essence covers it. None: if there is any left.
     #[serde(default)]
     pub prototype: Option<bool>,
@@ -82,6 +95,10 @@ impl Default for OwnedItem {
             wireless: false,
             bonded: false,
             loaded: String::new(),
+            active: false,
+            stored: String::new(),
+            array: vec![],
+            overclocked: String::new(),
             prototype: None,
             discounted: false,
             data: Value::Null,
@@ -103,12 +120,42 @@ pub fn find_mut<'a>(items: &'a mut [OwnedItem], id: &str) -> Option<&'a mut Owne
     None
 }
 
+/// The same, to look at.
+pub fn find<'a>(items: &'a [OwnedItem], id: &str) -> Option<&'a OwnedItem> {
+    let within = |item: &'a OwnedItem| match item.id == id {
+        true => Some(item),
+        false => find(&item.children, id),
+    };
+    items.iter().find_map(within)
+}
+
 /// Takes the item with this id out, from any depth.
 pub fn take(items: &mut Vec<OwnedItem>, id: &str) -> Option<OwnedItem> {
     if let Some(at) = items.iter().position(|i| i.id == id) {
         return Some(items.remove(at));
     }
     items.iter_mut().find_map(|i| take(&mut i.children, id))
+}
+
+/// Puts an item in another one, or on its own. If it can't be, it stays where it is.
+pub fn move_to(
+    items: &mut Vec<OwnedItem>,
+    id: &str,
+    parent: &Option<String>,
+) -> Result<(), String> {
+    let item = find_mut(items, id).ok_or("isn't there")?;
+    if let Some(parent) = parent {
+        if item.id == *parent || find_mut(&mut item.children, parent).is_some() {
+            return Err("can't go in itself".to_string());
+        }
+        find_mut(items, parent).ok_or("where it would go isn't there")?;
+    }
+    let item = take(items, id).ok_or("isn't there")?;
+    match parent.as_ref().and_then(|p| find_mut(items, p)) {
+        Some(parent) => parent.children.push(item),
+        None => items.push(item),
+    }
+    Ok(())
 }
 
 impl OwnedItem {
@@ -124,6 +171,11 @@ impl OwnedItem {
     /// The data file it comes from: "gear", "cyberware"…
     pub fn file(&self) -> &str {
         self.kind.split('/').next().unwrap_or("")
+    }
+
+    /// Along with the character and in use.
+    pub fn in_use(&self) -> bool {
+        self.equipped && self.stored.is_empty()
     }
 
     pub fn is_ware(&self) -> bool {
@@ -150,7 +202,7 @@ impl OwnedItem {
 }
 
 /// A grade of augmentation, with the figures it had in the game data.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct Grade {
     pub name: String,
@@ -158,6 +210,9 @@ pub struct Grade {
     pub cost: f64,
     /// Multiplies the Essence cost.
     pub essence: f64,
+    /// Added to the availability.
+    #[serde(default)]
+    pub avail: i32,
 }
 
 /// Grades by data file ("cyberware" or "bioware") and name.

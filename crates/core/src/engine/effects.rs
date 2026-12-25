@@ -99,7 +99,35 @@ pub enum EffectKind {
     PhysicalLimit,
     MentalLimit,
     SocialLimit,
+    /// Essence gained, in hundredths; for Magic only if it's named.
     Essence,
+    EssenceMaximum,
+    /// Percent of the normal Essence cost of the kind of augmentation named. Several add up.
+    WareEssence,
+    /// The same, applied to the result.
+    WareEssenceTotal,
+    /// Hundredths of Essence that bioware doesn't cost.
+    FreeBioware,
+    /// Next to nothing is left, whatever is installed.
+    CyborgEssence,
+    /// Percent of the Magic or Resonance normally lost with Essence.
+    SpecialBurn,
+    /// `aug` new things can be harder to get than the build allows, up to availability `value`.
+    RestrictedGear,
+    /// Added to the availability of everything.
+    Availability,
+    /// Augmentations of a grade that can't be had: "bioware/Used", or "bioware/" for any.
+    GradeDisabled,
+    /// 10% off things of the kind named; anything if unnamed.
+    BlackMarket,
+    /// 10% off vehicles of the kind named.
+    DealerConnection,
+    /// Limbs beyond the usual ones; `name` says which.
+    ExtraLimbs,
+    /// One attribute of a cyberdeck can be raised.
+    Overclocker,
+    /// Added to each attribute that a drug of the category named raises.
+    DrugAttributes,
     Notoriety,
     Composure,
     JudgeIntentions,
@@ -205,8 +233,6 @@ pub enum EffectKind {
     SpriteFettering,
     /// Gets back Resonance lost to cyberware by submerging.
     ResonanceRecovery,
-    /// Percent of the Magic and Resonance lost with Essence that is really lost.
-    SpecialBurn,
     /// Complex forms and spells sustained without a penalty.
     FreeSustain,
 }
@@ -314,7 +340,6 @@ fn scalar_kind(tag: &str, edition: Edition) -> Option<(EffectKind, Support)> {
         "physicallimit" => (PhysicalLimit, Applied),
         "mentallimit" => (MentalLimit, Applied),
         "sociallimit" => (SocialLimit, Applied),
-        "essencepenalty" | "essencepenaltyt100" => (Essence, Recorded),
         "damageresistance" => (DamageResistance, Applied),
         "armorencumbrancepenalty" => (ArmorEncumbrance, Applied),
         "dodge" => (Dodge, Applied),
@@ -359,6 +384,18 @@ pub fn support(tag: &str, edition: Edition) -> Support {
     if let Some((_, support)) = scalar_kind(tag, edition) {
         return support;
     }
+    if let Some(support) = super::essence::support(tag, edition) {
+        return support;
+    }
+    if let Some(support) = super::market::support(tag, edition) {
+        return support;
+    }
+    if super::availability::effect(tag, edition, &|_| 0.0).is_some()
+        || super::matrix::effect(tag, edition, 0.0).is_some()
+        || super::drugs::effect(tag, edition, "", 0.0).is_some()
+    {
+        return Support::Applied;
+    }
     if let Some(support) = skills::support(tag, edition).or_else(|| magic::support(tag, edition)) {
         return support;
     }
@@ -385,6 +422,7 @@ pub fn support(tag: &str, edition: Edition) -> Support {
         | "weaponcategorydv"
         | "addqualities" => Support::Applied,
         "softweave" if edition == Edition::SR4 => Support::Applied,
+        "addlimb" if edition != Edition::SR4 => Support::Applied,
         "weaponcategorydice"
         | "weaponskillaccuracy"
         | "weaponaccuracy"
@@ -411,9 +449,8 @@ pub fn support(tag: &str, edition: Edition) -> Support {
         _ if super::pools::immunity_for(tag).is_some() && edition != Edition::SR4 => {
             Support::Applied
         }
-        "enableattribute" | "addattribute" | "enabletab" | "selecttext" | "selectweapon" => {
-            Support::Recorded
-        }
+        "enableattribute" | "addattribute" | "enabletab" | "selecttext" | "selectweapon"
+        | "selectside" | "selectcyberware" | "selectrestricted" => Support::Recorded,
         _ => Support::Unsupported,
     }
 }
@@ -448,9 +485,6 @@ impl<V: Variables + ?Sized> Compiler<'_, V> {
         use EffectKind as K;
         if let Some((kind, _)) = scalar_kind(tag, self.ctx.edition) {
             let mut e = Effect::new(kind, "", self.number(tag, node, &["", "val", "value"]));
-            if tag == "essencepenaltyt100" {
-                e.value /= 100.0;
-            }
             e.group = match kind {
                 // Several sources of these never add up, whatever the data says.
                 K::InitiativeDice => self.precedence(node).or(Some(tag.to_string())),
@@ -483,6 +517,49 @@ impl<V: Variables + ?Sized> Compiler<'_, V> {
         }
         if self.magic(tag, node) || self.resonance(tag, node) {
             return;
+        }
+        if super::essence::support(tag, self.ctx.edition).is_some() {
+            let number = self.number(tag, node, &["", "val"]);
+            return (self.out.effects).extend(super::essence::effect(
+                tag,
+                self.ctx.edition,
+                number,
+            ));
+        }
+        if super::availability::effect(tag, self.ctx.edition, &|_| 0.0).is_some() {
+            let amounts = ["", "availability", "amount"].map(|f| (f, self.number(tag, node, &[f])));
+            let amount = |field: &str| amounts.iter().find(|a| a.0 == field).map_or(0.0, |a| a.1);
+            let mut effect = super::availability::effect(tag, self.ctx.edition, &amount);
+            if let Some(e) = &mut effect {
+                e.condition = attr(node, "condition").unwrap_or_default();
+            }
+            return self.out.effects.extend(effect);
+        }
+        if super::market::support(tag, self.ctx.edition).is_some() {
+            let name = match super::market::asks(tag, self.ctx.edition) {
+                true => self.choice(tag),
+                false => Some(text(node, "")),
+            };
+            let effect = |name: String| super::market::effect(tag, self.ctx.edition, &name);
+            return self.out.effects.extend(name.and_then(effect));
+        }
+        if super::matrix::effect(tag, self.ctx.edition, 0.0).is_some() {
+            let number = self.number(tag, node, &["", "val"]);
+            let effect = super::matrix::effect(tag, self.ctx.edition, number);
+            return self.out.effects.extend(effect);
+        }
+        if super::drugs::effect(tag, self.ctx.edition, "", 0.0).is_some() {
+            let name = match tag {
+                "limit" => text(node, "name"),
+                "quality" => text(node, "$text"),
+                _ => attr(node, "category").unwrap_or_default(),
+            };
+            let number = match tag {
+                "quality" => 0.0, // it is a name
+                _ => self.number(tag, node, &["", "value"]),
+            };
+            let effect = super::drugs::effect(tag, self.ctx.edition, &name, number);
+            return self.out.effects.extend(effect);
         }
         match tag {
             "specificattribute" | "attribute" => {
@@ -543,7 +620,14 @@ impl<V: Variables + ?Sized> Compiler<'_, V> {
                 self.out.effects.push(Effect::new(K::SoftWeave, "", 0.0));
             }
             "weaponcategorydv" => self.weapons(tag, node, K::WeaponDamage, "bonus"),
-            "selecttext" | "selectweapon" => {
+            "addlimb" if self.ctx.edition != Edition::SR4 => {
+                let number = self.number(tag, node, &["val"]);
+                let mut e = Effect::new(K::ExtraLimbs, text(node, "limbslot"), number);
+                e.group = self.precedence(node);
+                self.out.effects.push(e);
+            }
+            "selecttext" | "selectweapon" | "selectside" | "selectcyberware"
+            | "selectrestricted" => {
                 if let Some(choice) = self.choice(tag) {
                     self.out.effects.push(Effect::new(K::Choice, choice, 0.0));
                 }

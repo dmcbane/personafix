@@ -67,7 +67,7 @@ export const newItem = (item: Pick<OwnedItem, "kind" | "name"> & Partial<OwnedIt
   equipped: true,
   wireless: false,
   bonded: false,
-  loaded: "",
+  active: false, stored: "", array: [], overclocked: "", loaded: "",
   prototype: null,
   discounted: false,
   data: {},

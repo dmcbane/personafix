@@ -41,7 +41,7 @@ async fn vehicles_in_the_samples_can_be_worked_out() {
                 &facts5
             },
         );
-        for v in vehicles::of(&sheet) {
+        for v in vehicles::of(&sheet, &Default::default()) {
             seen += 1;
             let all = || {
                 v.pools
@@ -99,7 +99,7 @@ async fn vehicles_in_the_samples_can_be_worked_out() {
 async fn an_upgraded_drone_from_the_samples() {
     let all = sr5_saves().await;
     let (.., base) = all.iter().find(|(f, ..)| f == "Mittens Chargen").unwrap();
-    let sheet = vehicles::of(&SR5Rules.apply_improvements(base, &[]));
+    let sheet = vehicles::of(&SR5Rules.apply_improvements(base, &[]), &Default::default());
     let v = &sheet[0];
     let s = &v.stats;
     assert_eq!((s.handling, s.accel, s.sensor, s.speed), (8, 4, 3, 4));

@@ -47,7 +47,7 @@ fn with_mods(item: &OwnedItem) -> impl Iterator<Item = &OwnedItem> {
 
 fn pieces_worn(base: &CharacterBase) -> impl Iterator<Item = &OwnedItem> {
     let worn = base.items.iter();
-    worn.filter(|i| i.kind == "armor/armors" && i.equipped)
+    worn.filter(|i| i.kind == "armor/armors" && i.in_use())
 }
 
 /// Ratings that can't be read, which count as 0.

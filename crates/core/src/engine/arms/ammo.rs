@@ -73,7 +73,10 @@ fn fits(gear: &OwnedItem, weapon: &OwnedItem, edition: Edition, facts: &Facts) -
 
 /// Everything carried, outside vehicles.
 fn carried<'a>(items: &'a [OwnedItem], out: &mut Vec<&'a OwnedItem>) {
-    for item in items.iter().filter(|i| i.file() != "vehicles") {
+    for item in items
+        .iter()
+        .filter(|i| i.file() != "vehicles" && i.stored.is_empty())
+    {
         if item.kind == "gear/gears" {
             out.push(item);
         }

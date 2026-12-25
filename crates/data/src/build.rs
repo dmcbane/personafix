@@ -21,7 +21,7 @@ pub struct BuildPreset {
 }
 
 /// Settings that personafix uses, or that don't change any rule.
-const APPLIED: [&str; 14] = [
+const APPLIED: [&str; 15] = [
     "id",
     "name",
     "gameplayoptionname",
@@ -35,6 +35,7 @@ const APPLIED: [&str; 14] = [
     "contactpointsexpression",
     "customdatadirectorynames",
     "nuyenmaxbp",
+    "availability",
     "limbcount",
 ];
 
@@ -152,6 +153,7 @@ fn from_item(
         quality_limit: number(item, name, "qualitykarmalimit")?,
         contact_multiplier,
         max_nuyen_karma: number(item, name, "nuyenmaxbp")?,
+        max_availability: number(item, name, "availability")?,
         limb_count: number(item, name, "limbcount")?,
         resources: tables
             .get(table)
@@ -209,6 +211,7 @@ mod tests {
         json!({
             "name": "Mine", "buildmethod": "SumtoTen", "buildpoints": "35", "sumtoten": "14",
             "priorityarray": "BCDEE", "prioritytable": "Rich", "qualitykarmalimit": "30", "nuyenmaxbp": "10",
+            "availability": "15",
             "contactpointsexpression": "{CHAUnaug} * 6", "limbcount": "5",
             "excludelimbslot": "skull"
         })
@@ -226,6 +229,7 @@ mod tests {
         assert_eq!((s.points, s.sum_to_ten, s.quality_limit), (35, 14, 30));
         assert_eq!(s.priority_array, [B, C, D, E, E]);
         assert_eq!((s.contact_multiplier, s.limb_count), (6, 5));
+        assert_eq!(s.max_availability, 15);
         assert_eq!(s.resources[&A], 9);
         assert_eq!(preset.ignored, ["excludelimbslot"]);
     }

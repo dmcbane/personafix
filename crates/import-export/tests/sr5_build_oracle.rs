@@ -18,6 +18,7 @@ use personafix_import_export::{export::sr5::export_sr5, sr5};
 async fn priorities_give_what_chummer_saved() {
     let pool = common::pool().await;
     let (mut checked, mut sum_to_ten, mut in_creation, mut wrong) = (0, 0, 0, Vec::new());
+    let mut specials = 0;
     for (name, raw, base) in common::sr5_saves().await {
         let build = base
             .build
@@ -65,6 +66,18 @@ async fn priorities_give_what_chummer_saved() {
                 "{name}: Essence {essence}, Chummer {saved_essence}"
             ));
         }
+        let ours = SR5Rules.apply_improvements(&base, &[]).computed_attributes;
+        for (code, ours) in [("MAG", ours.magic), ("RES", ours.resonance)] {
+            let all = raw["attributes"]["attribute"].as_array().unwrap();
+            let saved = all.iter().find(|a| a["name"] == code);
+            let saved = saved.and_then(|a| a["totalvalue"].as_str());
+            if let (Some(ours), Some(saved)) = (ours, saved) {
+                specials += 1;
+                if ours.to_string() != saved {
+                    wrong.push(format!("{name}: {code} {ours}, Chummer {saved}"));
+                }
+            }
+        }
         if !created {
             in_creation += 1;
             let mut left = build.points - line("karma").spent as i32;
@@ -100,6 +113,12 @@ async fn priorities_give_what_chummer_saved() {
         assert_eq!(base.edition, Edition::SR5);
     }
     assert_eq!((checked, sum_to_ten, in_creation), (34, 31, 27));
+    assert_eq!(specials, 28);
+    // Saved by a version that kept priority Magic in the minimum, which isn't read.
+    let old = wrong
+        .iter()
+        .position(|w| w == "Davis Jones: MAG 1, Chummer 6");
+    wrong.remove(old.expect("Davis Jones matches now; drop him from the list"));
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 

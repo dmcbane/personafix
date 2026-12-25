@@ -158,14 +158,14 @@ pub fn project(
             }
 
             LedgerEvent::GearLost { item_id, item_name } => {
-                let essence = essence_left(&working, rules);
+                let essence = essence_left(&working);
                 let before = working.gear.len();
                 working.gear.retain(|g| g.id != *item_id);
                 let listed = working.gear.len() < before;
                 if !listed && !lose_item(&mut working, item_id) {
                     problems.push(format!("{item_name} was lost, but wasn't there"));
                 }
-                keep_essence_loss(&mut working, essence, rules);
+                keep_essence_loss(&mut working, essence);
             }
 
             LedgerEvent::ContactAdded {
@@ -304,7 +304,7 @@ pub fn project(
                 karma,
             } => {
                 let item = item.as_ref().clone();
-                let before = essence_left(&working, rules);
+                let before = essence_left(&working);
                 match parent_id {
                     None => working.items.push(item),
                     Some(id) => match items::find_mut(&mut working.items, id) {
@@ -316,7 +316,7 @@ pub fn project(
                         }
                     },
                 }
-                keep_essence_loss(&mut working, before, rules);
+                keep_essence_loss(&mut working, before);
                 nuyen -= paid;
                 karma_spent += karma;
             }
@@ -328,14 +328,26 @@ pub fn project(
                 nuyen: paid,
                 karma,
             } => {
-                let before = essence_left(&working, rules);
+                let before = essence_left(&working);
                 match items::find_mut(&mut working.items, item_id) {
                     Some(item) => change.apply(item),
                     None => problems.push(format!("{item_name} was changed, but isn't there")),
                 }
-                keep_essence_loss(&mut working, before, rules);
+                keep_essence_loss(&mut working, before);
                 nuyen -= paid;
                 karma_spent += karma;
+            }
+
+            LedgerEvent::ItemMoved {
+                item_id,
+                item_name,
+                parent_id,
+            } => {
+                let before = essence_left(&working);
+                if let Err(problem) = items::move_to(&mut working.items, item_id, parent_id) {
+                    problems.push(format!("{item_name} was moved, but {problem}"));
+                }
+                keep_essence_loss(&mut working, before);
             }
 
             LedgerEvent::ItemRemoved {
@@ -344,11 +356,11 @@ pub fn project(
                 nuyen: received,
                 ..
             } => {
-                let before = essence_left(&working, rules);
+                let before = essence_left(&working);
                 if !lose_item(&mut working, item_id) {
                     problems.push(format!("{item_name} was removed, but wasn't there"));
                 }
-                keep_essence_loss(&mut working, before, rules);
+                keep_essence_loss(&mut working, before);
                 nuyen += received;
             }
 
@@ -421,14 +433,14 @@ fn repeats_improvement(event: &LedgerEvent, previous: Option<&LedgerEvent>) -> b
     amount == cost && *description == format!("{name} {from} → {to}")
 }
 
-fn essence_left(base: &CharacterBase, rules: &dyn CharacterRules) -> i32 {
-    rules.essence(&base.all_augmentations(), &base.qualities).0 - base.essence_hole
+fn essence_left(base: &CharacterBase) -> i32 {
+    base.essence().essence.0
 }
 
 /// Essence never comes back: what an augmentation took stays lost when it is taken out.
-fn keep_essence_loss(base: &mut CharacterBase, before: i32, rules: &dyn CharacterRules) {
+fn keep_essence_loss(base: &mut CharacterBase, before: i32) {
     base.essence_hole = 0;
-    base.essence_hole = (essence_left(base, rules) - before).max(0);
+    base.essence_hole = (essence_left(base) - before).max(0);
 }
 
 /// False if there is no such attribute.
@@ -1014,5 +1026,45 @@ mod tests {
         assert_eq!(essence(&events), (400, Some(3)));
         events.push(acquired("skull", "0.75"));
         assert_eq!(essence(&events), (375, Some(2)));
+    }
+
+    #[test]
+    fn items_move_with_what_is_in_them() {
+        let mut base = make_base();
+        base.items = vec![
+            item("bag", vec![item("torch", vec![])]),
+            item("coat", vec![]),
+        ];
+        let moved = |id: &str, to: Option<&str>| LedgerEvent::ItemMoved {
+            item_id: id.to_string(),
+            item_name: id.to_string(),
+            parent_id: to.map(str::to_string),
+        };
+        let after = |events: &[LedgerEvent]| {
+            let computed = project(&base, events, &SR4Rules);
+            let ids = |items: &[OwnedItem]| -> Vec<String> {
+                items.iter().map(|i| i.id.clone()).collect()
+            };
+            let (items, problems) = (computed.base.items, computed.validation_errors);
+            (ids(&items), items, problems)
+        };
+        let (top, items, problems) = after(&[moved("bag", Some("coat"))]);
+        assert_eq!((top, problems.len()), (vec!["coat".to_string()], 0));
+        assert_eq!(items[0].children[0].children[0].id, "torch");
+        let (top, ..) = after(&[moved("torch", None)]);
+        assert_eq!(
+            top,
+            ["bag", "coat"]
+                .map(str::to_string)
+                .into_iter()
+                .chain(["torch".to_string()])
+                .collect::<Vec<_>>()
+        );
+        // In itself, or into something that's gone: it stays where it was, and that's reported.
+        for (id, to) in [("bag", "torch"), ("bag", "bag"), ("bag", "sold")] {
+            let (top, items, problems) = after(&[moved(id, Some(to))]);
+            assert_eq!((top.len(), problems.len()), (2, 1), "{to}");
+            assert_eq!(items[0].children.len(), 1);
+        }
     }
 }

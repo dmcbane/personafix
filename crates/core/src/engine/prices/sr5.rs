@@ -17,8 +17,15 @@ pub fn total(item: &OwnedItem, modifiers: &Modifiers) -> Price {
             };
             ware(item, limb, modifiers)
         }
-        "gear/gears" => gear(item, None, 0.0),
+        "gear/gears" | "drugs/drugs" => gear(item, None, 0.0),
         "weapons/weapons" => weapon(item),
+        // Taken off a weapon.
+        "weapons/accessories" => {
+            let rated = [("Rating", f64::from(item.rating))];
+            let own = formula(item, item.field("cost"), &rated)? * discount(item);
+            let carried = sum(children(item, &GEAR).map(|g| gear(g, None, 0.0)))?;
+            Ok(own + carried)
+        }
         "armor/armors" => armor(item),
         "vehicles/vehicles" => vehicle(item, modifiers),
         "lifestyles/lifestyles" => lifestyle(item, modifiers),
@@ -598,6 +605,7 @@ mod tests {
             name: "Used".to_string(),
             cost: 0.75,
             essence: 1.25,
+            ..Default::default()
         });
         let modifiers = Modifiers {
             limb_max: Some((6.0, 6.0)),
@@ -707,7 +715,7 @@ mod tests {
 
     #[test]
     fn unknown_kinds_are_not_free() {
-        let odd = item("weapons/accessories", json!({"cost": "5"}), vec![]);
+        let odd = item("odds/ends", json!({"cost": "5"}), vec![]);
         assert!(total(&odd, &Modifiers::default()).is_err());
     }
 }

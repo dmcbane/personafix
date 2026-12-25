@@ -30,6 +30,8 @@ pub fn configure<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builde
             commands::shop::list_items,
             commands::shop::offer_item,
             commands::shop::list_parts,
+            commands::shop::alter_item,
+            commands::shop::drug_lab,
             commands::shop::mount_options,
             commands::shop::describe_trait,
             commands::shop::list_martial_arts,

@@ -11,8 +11,14 @@ export interface ItemOwner {
   /** While a change is being saved. */
   busy: boolean;
   /** `cost` is what it adds by the rules. */
-  add: (item: OwnedItem, holderId: string | null, cost: number) => void;
-  update: (item: OwnedItem, change: Partial<Pick<OwnedItem, "equipped" | "wireless">>) => void;
+  add: (item: OwnedItem, holderId: string | null, cost: number, also: OwnedItem[]) => void;
+  update: (
+    item: OwnedItem,
+    change: Partial<Pick<OwnedItem, "equipped" | "wireless" | "rating" | "grade" | "stored" | "choice">>,
+    cost: number,
+  ) => void;
+  /** Puts it in another item, or on its own. */
+  move: (item: OwnedItem, holderId: string | null) => void;
   remove: (item: OwnedItem) => void;
 }
 

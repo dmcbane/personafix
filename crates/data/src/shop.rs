@@ -1,16 +1,21 @@
 //! Buying things from the catalogue.
 
 use personafix_core::engine::{
+    availability,
+    drugs::DRUG,
     effects::{Context, compile},
     expr::{self, Cost},
-    fit, vehicles,
+    fit,
+    market::{self, Dealer},
+    vehicles,
 };
 use personafix_core::model::{
-    augmentations::AugmentationGrade,
     character::CharacterDraft,
     edition::Edition,
-    items::{Grade, Grades, OwnedItem, find_mut},
+    items::{Grade, Grades, OwnedItem, find, find_mut},
 };
+use std::collections::BTreeSet;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::SqlitePool;
@@ -18,19 +23,9 @@ use sqlx::SqlitePool;
 use crate::{
     DataError, DataResult,
     choices::{Pick, options},
+    drugs::{self, Recipe},
     vehicles as mounts,
 };
-
-fn grade_name(edition: Edition, grade: AugmentationGrade) -> &'static str {
-    match (grade, edition) {
-        (AugmentationGrade::Standard, _) => "Standard",
-        (AugmentationGrade::Alpha, _) => "Alphaware",
-        (AugmentationGrade::Beta, _) => "Betaware",
-        (AugmentationGrade::Delta, _) => "Deltaware",
-        (AugmentationGrade::Used, Edition::SR4) => "Standard (Second-Hand)",
-        (AugmentationGrade::Used, _) => "Used",
-    }
-}
 
 /// An item's id and data.
 pub(crate) async fn entry(
@@ -54,17 +49,81 @@ pub(crate) async fn entry(
     Ok((id, data))
 }
 
+/// The one ordered: by its id if that's given, as some share a name.
+async fn ordered(
+    pool: &SqlitePool,
+    edition: Edition,
+    kind: &str,
+    order: &Order,
+) -> DataResult<(String, Value)> {
+    if let Some(recipe) = &order.recipe {
+        let data = drugs::make(pool, edition, &order.name, recipe).await?;
+        return Ok((String::new(), data));
+    }
+    if order.id.is_empty() {
+        return entry(pool, edition, kind, &order.name).await;
+    }
+    let row: Option<(String,)> =
+        sqlx::query_as("SELECT data_json FROM catalog WHERE edition = ? AND kind = ? AND id = ?")
+            .bind(edition.to_string())
+            .bind(kind)
+            .bind(&order.id)
+            .fetch_optional(pool)
+            .await?;
+    let name = &order.name;
+    let (json,) =
+        row.ok_or_else(|| DataError::Invalid(format!("no {edition} item '{name}' in {kind}")))?;
+    let data =
+        serde_json::from_str(&json).map_err(|e| DataError::Invalid(format!("{name}: {e}")))?;
+    Ok((order.id.clone(), data))
+}
+
+/// What the black market calls the things in a category: "Drugs,Software".
+async fn trades(
+    pool: &SqlitePool,
+    edition: Edition,
+    kind: &str,
+    category: &str,
+) -> DataResult<String> {
+    let file = match kind {
+        // Its own list says nothing about the black market.
+        DRUG => "gear",
+        _ => kind.split('/').next().unwrap_or_default(),
+    };
+    let rows: Vec<(String,)> = sqlx::query_as(
+        "SELECT data_json FROM catalog WHERE edition = ? AND name = ? AND kind IN (?, ?)",
+    )
+    .bind(edition.to_string())
+    .bind(category)
+    .bind(format!("{file}/categories"))
+    .bind(format!("{file}/modcategories"))
+    .fetch_all(pool)
+    .await?;
+    for (json,) in rows {
+        let data: Value = serde_json::from_str(&json)
+            .map_err(|e| DataError::Invalid(format!("category {category}: {e}")))?;
+        if let Some(trades) = data["@blackmarket"].as_str() {
+            return Ok(trades.to_string());
+        }
+    }
+    Ok(String::new())
+}
+
 /// What the player asks for.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Order {
     /// Catalogue kind, such as "gear/gears".
     pub kind: String,
     pub name: String,
+    /// Catalogue id. "": the first of that name.
+    #[serde(default)]
+    pub id: String,
     /// Ignored if the item has none.
     #[serde(default)]
     pub rating: u8,
+    /// Of augmentations, one of [`Offer::grades`]; another becomes the first of those.
     #[serde(default)]
-    pub grade: Option<AugmentationGrade>,
+    pub grade: Option<String>,
     /// For items whose price the player chooses.
     #[serde(default)]
     pub price: Option<i64>,
@@ -75,6 +134,35 @@ pub struct Order {
     pub mount: String,
     #[serde(default = "one")]
     pub quantity: f64,
+    /// From one of [`Offer::dealers`].
+    #[serde(default)]
+    pub dealer: String,
+    /// For a drug made to order instead of one from the catalogue.
+    #[serde(default)]
+    pub recipe: Option<Recipe>,
+    /// By a character in play, not a new one.
+    #[serde(default)]
+    pub career: bool,
+}
+
+impl Order {
+    /// One of the first of this name, with nothing chosen.
+    pub fn of(kind: &str, name: &str) -> Order {
+        Order {
+            kind: kind.to_string(),
+            name: name.to_string(),
+            id: String::new(),
+            rating: 1,
+            grade: None,
+            price: None,
+            choice: String::new(),
+            mount: String::new(),
+            quantity: 1.0,
+            dealer: String::new(),
+            recipe: None,
+            career: false,
+        }
+    }
 }
 
 fn one() -> f64 {
@@ -85,6 +173,8 @@ fn one() -> f64 {
 #[derive(Debug, Clone, Serialize)]
 pub struct Offer {
     pub item: OwnedItem,
+    /// What else comes with it, as items of their own.
+    pub also: Vec<OwnedItem>,
     /// What it adds to the price of everything, in nuyen.
     pub cost: f64,
     /// Lowest and highest price, if the player may choose one.
@@ -93,14 +183,16 @@ pub struct Offer {
     pub essence: i32,
     /// None: it has no rating.
     pub rating_range: Option<(u8, u8)>,
-    /// Genetic work, which has no grade.
-    pub ungraded: bool,
+    /// Grades it can have. Empty for genetic work and ordinary gear.
+    pub grades: Vec<String>,
     /// It asks for something to be picked, such as an attribute.
     pub pick: Option<Pick>,
     /// Free places for it on the weapon, if it needs one and can go in several.
     pub mounts: Vec<String>,
-    /// "12R"; empty if it isn't known. Only for vehicles and what is fitted in them.
+    /// "12R"; empty if it isn't known.
     pub availability: String,
+    /// Those who'd take 10% off, by name.
+    pub dealers: Vec<String>,
     /// What it comes with that has to be added by hand.
     pub notes: Vec<String>,
 }
@@ -127,20 +219,41 @@ pub async fn offer(
             DataError::Invalid(format!("the item {name} would go in isn't there any more"))
         })?),
     };
-    let (catalog_id, mut data) = entry(pool, edition, kind, name).await?;
-    let grade = match order.grade {
-        Some(grade) if text(&data, "forcegrade") != "None" => {
-            let file = kind.split('/').next().unwrap_or_default().to_string();
-            let wanted = grade_name(edition, grade).to_string();
-            let found = grades(pool, edition).await?.remove(&(file, wanted));
-            Some(
-                found
-                    .ok_or_else(|| DataError::Invalid(format!("no {grade:?} grade for {name}")))?,
-            )
+    let (catalog_id, mut data) = ordered(pool, edition, kind, order).await?;
+    if kind == DRUG {
+        drugs::complete(pool, edition, &mut data).await?;
+    }
+    let mut allowed = vec![];
+    let grade = match &order.grade {
+        Some(wanted) => {
+            let file = kind.split('/').next().unwrap_or_default();
+            let mut found = grades(pool, edition).await?;
+            let mut all: Vec<(f64, String)> = (found.iter())
+                .filter(|((of, _), _)| of == file)
+                .map(|((_, name), grade)| (grade.cost, name.clone()))
+                .collect();
+            all.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+            let all: Vec<String> = all.into_iter().map(|(_, name)| name).collect();
+            allowed = market::grades(draft, file, &data, &all);
+            let plain = |name: &&String| name.starts_with("Standard");
+            let first = allowed.iter().find(plain).or(allowed.first());
+            match allowed.iter().find(|g| *g == wanted).or(first) {
+                Some(name) => found.remove(&(file.to_string(), name.clone())),
+                None if text(&data, "forcegrade") == "None" => None,
+                None => {
+                    return Err(DataError::Invalid(format!(
+                        "a quality rules out {name}: there is no grade of it left"
+                    )));
+                }
+            }
         }
-        _ => None,
+        None => None,
     };
-    let rating_range = rating_range(&data, order, holder.as_deref(), draft)?;
+    // A drug's rating is how addictive it is.
+    let rating_range = match kind {
+        DRUG => None,
+        _ => rating_range(&data, order, holder.as_deref(), draft, None)?,
+    };
     let rating = rating_range.map_or(0, |(min, max)| order.rating.clamp(min, max));
     let vars = [("Rating", f64::from(rating))];
     let invalid = |e: expr::ExprError| DataError::Invalid(format!("{name}: {e}"));
@@ -150,10 +263,6 @@ pub async fn offer(
             _ => None,
         },
         _ => None,
-    };
-    let essence = match text(&data, "ess") {
-        "" => 0.0,
-        ess => expr::evaluate(ess, &vars).map_err(invalid)?,
     };
     if let Some(price) = order.price {
         let (min, max) =
@@ -222,16 +331,33 @@ pub async fn offer(
     if kind == vehicles::VEHICLE {
         mounts::arm(&mut children);
     }
-    let ungraded = text(&data, "forcegrade") == "None";
     let mut pick = options(pool, edition, &data).await?;
     if let Some(pick) = &mut pick {
         pick.options.extend(own_weapons(draft, &data));
     }
-    let essence = essence * grade.as_ref().map_or(1.0, |g| g.essence);
+    // Accessories and the like are sold with what they go on.
+    let category = match text(&data, "category") {
+        "" => holder.as_deref().map_or("", |h| h.field("category")),
+        category => category,
+    }
+    .to_string();
+    let trades = trades(pool, edition, kind, &category).await?;
+    let dealers = market::dealers(draft, kind, &category, &trades);
+    let dealer = dealers.iter().find(|d| dealer_name(**d) == order.dealer);
+    if dealer.is_none() && !order.dealer.is_empty() {
+        return Err(DataError::Invalid(format!(
+            "{} can't get {name} for less",
+            order.dealer
+        )));
+    }
+    if dealer == Some(&Dealer::Vehicles) {
+        data["dealerconnection"] = Value::from("True");
+    }
     let mut item = OwnedItem {
         id: new_id(),
         kind: kind.to_string(),
         catalog_id,
+        discounted: dealer == Some(&Dealer::BlackMarket),
         name: name.clone(),
         rating: rating.into(),
         grade,
@@ -269,12 +395,15 @@ pub async fn offer(
     }
     let cost = cost - before;
     let vehicle = holder_id.and_then(|id| mounts::vehicle_of(&draft.items, id));
-    let availability = match item.file() {
-        // As the data has it, if it can't be worked out: one entry is "24FF".
-        "vehicles" => mounts::availability(&item, vehicle, edition)
-            .unwrap_or_else(|_| item.field("avail").to_string()),
-        _ => String::new(),
-    };
+    let within = holder_id.and_then(|id| find(&draft.items, id));
+    let availability = availability::total(&item, within, vehicle, edition).map(|mut a| {
+        if !a.is_modifier && !item.field("avail").is_empty() {
+            a.value += availability::extra(draft, order.career);
+        }
+        availability::shown(a)
+    });
+    // As the data has it, if it can't be worked out.
+    let availability = availability.unwrap_or_else(|_| item.field("avail").to_string());
     let mut notes: Vec<String> = data_of_picks(&item.data)
         .map(|category| format!("Comes with your pick of {category}: add it yourself."))
         .collect();
@@ -289,22 +418,46 @@ pub async fn offer(
     let full = fit::problems(&draft.items, edition);
     let too_much = fit::problems(&after.items, edition).into_iter();
     notes.extend(too_much.filter(|p| !full.contains(p)));
+    if !order.career {
+        let known = availability::problems(draft);
+        let new = availability::problems(&after).into_iter();
+        notes.extend(new.filter(|p| !known.contains(p)));
+    }
+    if item
+        .grade
+        .as_ref()
+        .is_some_and(|g| g.name.starts_with("Greyware"))
+    {
+        notes.push("Greyware also takes a point of Magic, which isn't counted.".to_string());
+    }
     Ok(Offer {
         item,
+        also: vec![],
         cost,
         price_range,
         // Parts fit in the Essence their holder costs.
         essence: match fitted {
-            false => (essence * 100.0 + 1e-6).floor() as i32,
+            false => draft.essence().essence.0 - after.essence().essence.0,
             true => 0,
         },
         rating_range,
-        ungraded,
+        grades: allowed,
         pick,
         mounts,
         availability,
+        dealers: dealers
+            .iter()
+            .map(|d| dealer_name(*d).to_string())
+            .collect(),
         notes,
     })
+}
+
+fn dealer_name(dealer: Dealer) -> &'static str {
+    match dealer {
+        Dealer::BlackMarket => "Black market contact",
+        Dealer::Vehicles => "Vehicle dealer",
+    }
 }
 
 /// SR5 weapons and what is on them have their wireless on unless it's turned off.
@@ -386,11 +539,13 @@ pub async fn describe_from(
 }
 
 /// Lowest and highest rating; None if the item has no rating.
-fn rating_range(
+/// `own` is the id of the item itself, if it is there already.
+pub(crate) fn rating_range(
     data: &Value,
     order: &Order,
     holder: Option<&OwnedItem>,
     draft: &CharacterDraft,
+    own: Option<&str>,
 ) -> DataResult<Option<(u8, u8)>> {
     let (agility, strength) = draft.price_modifiers().limb_max.unwrap_or((6.0, 6.0));
     let limb_min = |field: &str| {
@@ -406,7 +561,7 @@ fn rating_range(
     // The first of a name counts: a vehicle's numbers with what is fitted already.
     let vehicle = holder.filter(|h| h.kind == vehicles::VEHICLE);
     let mut vars = vehicle.map_or(vec![], |v| {
-        vehicles::variables(v, draft.edition, None).to_vec()
+        vehicles::variables(v, draft.edition, own).to_vec()
     });
     vars.extend([
         ("Parent Rating", holder.map_or(0.0, |h| h.rating.into())),
@@ -533,7 +688,10 @@ fn comes_with(data: &Value, kind: &str) -> Vec<Part> {
 /// One line of a shop's list.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Listing {
+    pub id: String,
     pub name: String,
+    /// The name, with what tells it from others of that name.
+    pub label: String,
     pub category: String,
     pub source: String,
 }
@@ -571,8 +729,8 @@ pub(crate) async fn catalogue(
 ) -> DataResult<Vec<(Listing, Value)>> {
     let below = kind == UNDERBARREL;
     let kind = if below { "weapons/weapons" } else { kind };
-    let rows: Vec<(String, String, String, String)> = sqlx::query_as(
-        "SELECT name, category, source, data_json FROM catalog \
+    let rows: Vec<(String, String, String, String, String)> = sqlx::query_as(
+        "SELECT id, name, category, source, data_json FROM catalog \
          WHERE edition = ? AND kind = ? ORDER BY name, rowid",
     )
     .bind(edition.to_string())
@@ -580,21 +738,46 @@ pub(crate) async fn catalogue(
     .fetch_all(pool)
     .await?;
     let mut out: Vec<(Listing, Value)> = vec![];
-    for (name, category, source, json) in rows {
+    for (id, name, category, source, json) in rows {
         let data: Value =
             serde_json::from_str(&json).map_err(|e| DataError::Invalid(format!("{name}: {e}")))?;
-        // Items marked hidden only come with something else. Orders go by name, so list it once.
-        if data.get("hide").is_some() || out.last().is_some_and(|(l, _)| l.name == name) {
+        // Items marked hidden only come with something else.
+        if data.get("hide").is_some() {
             continue;
         }
         let listing = Listing {
+            id,
+            label: name.clone(),
             name,
             category,
             source,
         };
         out.push((listing, data));
     }
+    for same in out.chunk_by_mut(|a, b| a.0.name == b.0.name) {
+        tell_apart(same);
+    }
     Ok(out)
+}
+
+fn tell_apart(same: &mut [(Listing, Value)]) {
+    if same.len() < 2 {
+        return;
+    }
+    let details = [
+        |l: &Listing| l.category.clone(),
+        |l: &Listing| l.source.clone(),
+    ];
+    let differs = |detail: &&fn(&Listing) -> String| {
+        let all: BTreeSet<String> = same.iter().map(|(l, _)| detail(l)).collect();
+        all.len() == same.len()
+    };
+    let detail = details.map(|d| d as fn(&Listing) -> String);
+    let detail = detail.iter().find(differs).copied();
+    for (i, (listing, _)) in same.iter_mut().enumerate() {
+        let what = detail.map_or_else(|| (i + 1).to_string(), |detail| detail(listing));
+        listing.label = format!("{} ({what})", listing.name);
+    }
 }
 
 pub(crate) fn text<'a>(data: &'a Value, field: &str) -> &'a str {
@@ -623,6 +806,7 @@ pub async fn grades(pool: &SqlitePool, edition: Edition) -> DataResult<Grades> {
             let grade = Grade {
                 cost: number("cost")?,
                 essence: number("ess")?,
+                avail: number("avail")? as i32,
                 name: name.clone(),
             };
             let file = kind.split('/').next().unwrap_or_default().to_string();
@@ -634,6 +818,7 @@ pub async fn grades(pool: &SqlitePool, edition: Edition) -> DataResult<Grades> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use personafix_core::model::qualities::Quality;
     use serde_json::json;
 
     pub(crate) async fn game() -> SqlitePool {
@@ -647,12 +832,16 @@ pub(crate) mod tests {
         Order {
             kind: kind.to_string(),
             name: name.to_string(),
+            id: String::new(),
             rating,
             grade: None,
             price: None,
             choice: String::new(),
             mount: String::new(),
             quantity: 1.0,
+            dealer: String::new(),
+            recipe: None,
+            career: false,
         }
     }
 
@@ -708,18 +897,96 @@ pub(crate) mod tests {
     #[tokio::test]
     #[ignore = "needs game_data.db"]
     async fn prices_follow_rating_and_grade() {
-        use AugmentationGrade::{Alpha, Standard, Used};
         let pool = game().await;
         for (edition, rating, grade, expected) in [
-            (Edition::SR4, 2, Standard, (32_000.0, 300)),
-            (Edition::SR4, 2, Alpha, (64_000.0, 240)),
-            (Edition::SR4, 1, Used, (5_500.0, 240)),
-            (Edition::SR5, 1, Alpha, (46_800.0, 160)),
+            (Edition::SR4, 2, "Standard", (32_000.0, 300)),
+            (Edition::SR4, 2, "Alphaware", (64_000.0, 240)),
+            (Edition::SR4, 1, "Standard (Second-Hand)", (5_500.0, 240)),
+            (Edition::SR5, 1, "Alphaware", (46_800.0, 160)),
         ] {
             let mut wired = order("cyberware/cyberwares", "Wired Reflexes", rating);
-            wired.grade = Some(grade);
+            wired.grade = Some(grade.to_string());
             let offer = ask(&pool, &human(edition), &wired, None).await.unwrap();
             assert_eq!((offer.cost, offer.essence), expected, "{edition} {grade:?}");
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "needs game_data.db"]
+    async fn items_of_one_name_can_both_be_bought() {
+        let (pool, mut draft) = (game().await, human(Edition::SR5));
+        let van = order("vehicles/vehicles", "GMC Bulldog Step-Van (Van)", 0);
+        let van = add(&pool, &mut draft, &van, None).await;
+        let all = list(&pool, Edition::SR5, "vehicles/mods").await.unwrap();
+        let paints = all.iter().filter(|l| l.name == "Chameleon Coating");
+        let mut costs = vec![];
+        let mut labels = vec![];
+        for paint in paints {
+            let mut order = order("vehicles/mods", &paint.name, 1);
+            order.id = paint.id.clone();
+            let offer = ask(&pool, &draft, &order, Some(&van)).await.unwrap();
+            assert_eq!(offer.item.catalog_id, paint.id);
+            costs.push(offer.cost as i64);
+            labels.push(paint.label.clone());
+        }
+        assert_eq!(labels.len(), 2);
+        assert!(costs[0] != costs[1] && labels[0] != labels[1], "{labels:?}");
+        let names: BTreeSet<_> = all.iter().map(|l| &l.label).collect();
+        assert_eq!(names.len(), all.len());
+    }
+
+    #[tokio::test]
+    #[ignore = "needs game_data.db"]
+    async fn availability_limits_and_contacts_count() {
+        let (pool, mut draft) = (game().await, human(Edition::SR5));
+        let bonus = |name: &str, bonus: Value, choice: &str| Quality {
+            name: name.to_string(),
+            choice: choice.to_string(),
+            data: Some(json!({ "bonus": bonus })),
+            ..Default::default()
+        };
+        let mut wired = order("cyberware/cyberwares", "Wired Reflexes", 2);
+        wired.grade = Some("Betaware".to_string());
+        let offer = ask(&pool, &draft, &wired, None).await.unwrap();
+        assert_eq!(offer.availability, "16R"); // 12R and 4
+        assert!(offer.notes[0].contains("up to 12"), "{:?}", offer.notes);
+        assert!(offer.grades.contains(&"Used".to_string()));
+        assert!(offer.dealers.is_empty());
+        draft.qualities = vec![
+            bonus(
+                "Black Market Pipeline",
+                json!({"blackmarketdiscount": ""}),
+                "Cyberware",
+            ),
+            bonus(
+                "Bad Credit",
+                json!({"availability": {"$text": "1", "@condition": "career"}}),
+                "",
+            ),
+        ];
+        wired.career = true;
+        wired.dealer = "Black market contact".to_string();
+        let less = ask(&pool, &draft, &wired, None).await.unwrap();
+        assert_eq!((less.availability.as_str(), less.notes.len()), ("17R", 0));
+        assert_eq!(less.cost, offer.cost * 0.9);
+        let mut gun = order("weapons/weapons", "Ares Predator V", 0);
+        gun.dealer = wired.dealer;
+        assert!(ask(&pool, &draft, &gun, None).await.is_err());
+    }
+
+    #[tokio::test]
+    #[ignore = "needs game_data.db"]
+    async fn a_limb_asks_for_its_side_and_an_item_keeps_its_grade() {
+        for edition in [Edition::SR4, Edition::SR5] {
+            let (pool, draft) = (game().await, human(edition));
+            let mut arm = order("cyberware/cyberwares", "Obvious Full Arm", 0);
+            arm.grade = Some("Standard".to_string());
+            let offer = ask(&pool, &draft, &arm, None).await.unwrap();
+            let pick = offer.pick.unwrap();
+            assert_eq!(
+                (pick.options, pick.open),
+                (vec!["Left".to_string(), "Right".to_string()], false)
+            );
         }
     }
 
@@ -729,7 +996,7 @@ pub(crate) mod tests {
         let (pool, mut draft) = (game().await, human(Edition::SR5));
         let ware = "cyberware/cyberwares";
         let mut arm = order(ware, "Obvious Full Arm", 0);
-        arm.grade = Some(AugmentationGrade::Used);
+        arm.grade = Some("Used".to_string());
         assert_eq!(ask(&pool, &draft, &arm, None).await.unwrap().cost, 11_250.0);
         let arm = add(&pool, &mut draft, &arm, None).await;
         let agility = order(ware, "Customized Agility", 6);
@@ -918,6 +1185,7 @@ pub(crate) mod tests {
             ("cyberware/cyberwares", None),
             ("bioware/biowares", None),
             ("lifestyles/lifestyles", None),
+            ("drugs/drugs", None),
             (
                 "weapons/accessories",
                 Some(("weapons/weapons", "Ares Alpha")),
@@ -941,7 +1209,8 @@ pub(crate) mod tests {
                     }
                 };
                 for listing in list(&pool, edition, kind).await.unwrap() {
-                    let order = order(kind, &listing.name, 1);
+                    let mut order = order(kind, &listing.name, 1);
+                    order.id = listing.id;
                     match ask(&pool, &draft, &order, holder.as_deref()).await {
                         Ok(offer) => {
                             bought += 1;

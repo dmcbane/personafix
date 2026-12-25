@@ -1,6 +1,5 @@
 use crate::model::{
     attributes::{Attributes, Metatype, PriorityGrant, RacialLimits},
-    augmentations::{Augmentation, AugmentationGrade, AugmentationType, Essence},
     belongings::Belongings,
     build::{Budget, BuildMethod, BuildSettings},
     character::{CharacterBase, CharacterDraft, ComputedCharacter},
@@ -8,12 +7,12 @@ use crate::model::{
     improvements::Improvement,
     magic::MagicTradition,
     priority::PriorityLevel,
-    qualities::Quality,
     validation::{ValidationError, ValidationSeverity},
 };
 
 use crate::engine::{
-    effects::{Effect, EffectKind},
+    availability,
+    effects::EffectKind,
     fit,
     learning::{self, Trait},
     magic, resolver,
@@ -122,34 +121,6 @@ impl SR5Rules {
             Some(_) => {}
         }
     }
-
-    /// Essence left, and what its loss costs in Magic and Resonance.
-    fn essence_and_losses(
-        &self,
-        base: &CharacterBase,
-        effects: &[Effect],
-    ) -> (Essence, SpecialLoss) {
-        let mut all = base.all_augmentations();
-        let left = |all: &[Augmentation]| {
-            Essence(self.essence(all, &base.qualities).0 - base.essence_hole)
-        };
-        let essence = left(&all);
-        all.retain(|a| a.augmentation_type != AugmentationType::Cyberware);
-        let grade = base.purchases.submersions.len();
-        let losses = resonance::special_loss(effects, essence, left(&all), grade);
-        (essence, losses)
-    }
-
-    /// Grade multiplier for essence cost (same as SR4).
-    fn grade_multiplier(grade: AugmentationGrade) -> i32 {
-        match grade {
-            AugmentationGrade::Standard => 100,
-            AugmentationGrade::Alpha => 80,
-            AugmentationGrade::Beta => 70,
-            AugmentationGrade::Delta => 50,
-            AugmentationGrade::Used => 125,
-        }
-    }
 }
 
 fn build_of(draft: &CharacterDraft) -> BuildSettings {
@@ -188,8 +159,11 @@ fn creation(draft: &CharacterDraft, limits: &RacialLimits) -> Creation {
         None if is_point_buy(&build) => limits.cost,
         None => 0,
     };
-    let effects = sheet::compute(&draft.as_base(), Some(limits)).effects;
-    let (_, losses) = SR5Rules.essence_and_losses(&draft.as_base(), &effects);
+    let left = draft.essence();
+    let losses = SpecialLoss {
+        magic: left.magic_loss,
+        resonance: left.resonance_loss,
+    };
     let accounts = sr5_karma::accounts(draft, limits, &build, losses, metatype_karma);
     Creation {
         build,
@@ -211,61 +185,6 @@ impl CharacterRules for SR5Rules {
     fn karma_cost_attribute(&self, from: u8, to: u8) -> u32 {
         let any = Trait::Attribute("");
         learning::cost(any, from.into(), to.into(), &[], Edition::SR5, true) as u32
-    }
-
-    fn calculate_essence(&self, augmentations: &[Augmentation]) -> Essence {
-        self.essence(augmentations, &[])
-    }
-
-    fn essence(&self, augmentations: &[Augmentation], qualities: &[Quality]) -> Essence {
-        let has = |name: &str| qualities.iter().any(|q| q.name == name);
-        // Older data misspells the name.
-        let biocompatible = |ware: &str| {
-            has(&format!("Biocompatibility ({ware})")) || has(&format!("Biocompatability ({ware})"))
-        };
-        // Adapsin only helps the body accept cyberware.
-        let adapsin = augmentations.iter().any(|a| a.name == "Adapsin");
-        let cost = |a: &Augmentation, ware: &str| -> i32 {
-            if a.ungraded {
-                return a.essence_cost;
-            }
-            let mut percent = a
-                .grade_percent
-                .unwrap_or_else(|| Self::grade_multiplier(a.grade));
-            if biocompatible(ware) {
-                percent -= 10;
-            }
-            if has("'Ware Intolerance") {
-                percent += 20;
-            }
-            let scale = if adapsin && ware == "Cyberware" {
-                90
-            } else {
-                100
-            };
-            // Each item is rounded to two decimals.
-            (a.essence_cost * percent * scale + 5_000).div_euclid(10_000)
-        };
-        let total = |kind: AugmentationType, name: &str| -> i32 {
-            let of_kind = augmentations.iter().filter(|a| a.augmentation_type == kind);
-            of_kind.map(|a| cost(a, name)).sum()
-        };
-        let mut cyberware = total(AugmentationType::Cyberware, "Cyberware");
-        let mut bioware = total(AugmentationType::Bioware, "Bioware");
-        if has("Sensitive System") {
-            cyberware *= 2;
-        }
-        if has("Prototype Transhuman") {
-            // The first point of graded bioware is free, or as much as is marked to be.
-            let covered = |a: &&Augmentation| {
-                a.augmentation_type == AugmentationType::Bioware
-                    && !a.ungraded
-                    && a.prototype != Some(false)
-            };
-            let covered = augmentations.iter().filter(covered);
-            bioware -= covered.map(|a| cost(a, "Bioware")).sum::<i32>().min(100);
-        }
-        Essence(Essence::MAX.0 - cyberware - bioware)
     }
 
     fn budget(&self, draft: &CharacterDraft) -> Vec<Budget> {
@@ -466,6 +385,9 @@ impl CharacterRules for SR5Rules {
         for problem in fit::problems(&draft.items, draft.edition) {
             error("items", problem);
         }
+        for problem in availability::problems(draft) {
+            error("availability", problem);
+        }
         let karma = draft.purchases.nuyen_points.unwrap_or(0);
         if karma > max_nuyen_karma {
             error(
@@ -546,7 +468,7 @@ impl CharacterRules for SR5Rules {
             error(field, message);
         }
 
-        let essence = self.essence(&draft.all_augmentations(), &draft.qualities);
+        let essence = draft.essence().essence;
         if essence.0 <= 0 {
             error(
                 "augmentations",
@@ -601,8 +523,8 @@ impl CharacterRules for SR5Rules {
         let mut attributes =
             stacker::apply_improvements_to_attributes(&sheet.attributes, &all_improvements);
 
-        let (essence, losses) = self.essence_and_losses(base, &sheet.effects);
-        attributes.essence = essence.0;
+        let left = base.essence();
+        attributes.essence = left.essence.0;
         let build = base.build.clone();
         let build = build.unwrap_or_else(|| BuildSettings::standard(Edition::SR5));
         let start = special_start(
@@ -612,8 +534,8 @@ impl CharacterRules for SR5Rules {
             &build,
         );
         for (special, loss) in [
-            (&mut attributes.magic, losses.magic),
-            (&mut attributes.resonance, losses.resonance),
+            (&mut attributes.magic, left.magic_loss),
+            (&mut attributes.resonance, left.resonance_loss),
         ] {
             // Without a starting value the whole rating is at risk.
             *special = special.map(|v| special_after_loss(v, start.unwrap_or(v), loss));
@@ -658,6 +580,8 @@ impl CharacterRules for SR5Rules {
             resonance: Default::default(),
             arms: Default::default(),
             vehicles: Default::default(),
+            matrix: Default::default(),
+            drugs: Default::default(),
             learning: Default::default(),
             computed_attributes: attributes,
             validation_errors: Vec::new(),
@@ -838,7 +762,7 @@ fn validate_attribute_bounds(
 mod tests {
     use super::*;
     use crate::model::{
-        augmentations::{AugmentationGrade, AugmentationType},
+        augmentations::{Augmentation, AugmentationGrade, AugmentationType},
         contacts::Contact,
         magic::MagicTradition,
         priority::{PriorityLevel, PrioritySelection},
@@ -873,24 +797,6 @@ mod tests {
     }
 
     // -- Essence tests --
-
-    #[test]
-    fn essence_no_augmentations() {
-        assert_eq!(rules().calculate_essence(&[]), Essence::MAX);
-    }
-
-    #[test]
-    fn essence_standard_grade() {
-        let augs = vec![make_aug("Cybereyes", 50, AugmentationGrade::Standard)];
-        assert_eq!(rules().calculate_essence(&augs), Essence(550));
-    }
-
-    #[test]
-    fn essence_alpha_grade() {
-        let augs = vec![make_aug("Cybereyes", 50, AugmentationGrade::Alpha)];
-        // 50 × 0.8 = 40
-        assert_eq!(rules().calculate_essence(&augs), Essence(560));
-    }
 
     // -- Racial limits tests --
 
@@ -1314,8 +1220,8 @@ mod tests {
     #[test]
     fn karma_bought_magic_survives_essence_loss() {
         // Resonance 3 by priority and 1 by karma, with 5 points of Essence gone.
-        assert_eq!(special_after_loss(4, 3, Essence(100).special_loss()), 1);
-        assert_eq!(special_after_loss(4, 4, Essence(590).special_loss()), 3);
+        assert_eq!(special_after_loss(4, 3, 5), 1);
+        assert_eq!(special_after_loss(4, 4, 1), 3);
     }
 
     #[test]
@@ -1355,8 +1261,10 @@ mod tests {
         let mut ware = make_aug("Arm", 100, AugmentationGrade::Used);
         let named = |name: &str| make_quality(name, QualityType::Positive, 5);
         let essence = |ware: &Augmentation, name: &str| {
-            let left = rules().essence(std::slice::from_ref(ware), &[named(name)]);
-            600 - left.0
+            let mut draft = make_legal_human_draft();
+            draft.augmentations = vec![ware.clone()];
+            draft.qualities = vec![named(name)];
+            600 - draft.essence().essence.0
         };
         assert_eq!(essence(&ware, "Other"), 125);
         assert_eq!(essence(&ware, "Biocompatibility (Cyberware)"), 115);

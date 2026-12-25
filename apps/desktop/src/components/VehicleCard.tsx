@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
-import type { VehiclePool, VehicleSheet } from "../store/types";
+import type { VehiclePool, VehicleSheet, WeaponStats } from "../store/types";
+import Loaded from "./Loaded";
+import { weaponNumbers } from "./weaponNumbers";
 
 const pair = (first: number, second: number) => (first === second ? `${first}` : `${first}/${second}`);
 
@@ -55,12 +57,16 @@ export default function VehicleCard({
   vehicle,
   parts = [],
   onRoll,
+  busy = false,
+  onLoad,
   children,
 }: {
   vehicle: VehicleSheet;
   /** What is fitted in it. */
   parts?: string[];
   onRoll?: Roll;
+  busy?: boolean;
+  onLoad?: (weapon: WeaponStats, ammunition: string) => void;
   children?: ReactNode;
 }) {
   const v = vehicle;
@@ -104,6 +110,19 @@ export default function VehicleCard({
               {w.damage} AP {w.ap} {w.mode}
             </span>
           </div>
+          <div className="flex flex-wrap gap-x-4 text-xs font-mono text-cyber-text-dim">
+            {weaponNumbers(w.numbers)
+              .filter(([label]) => !["Damage", "AP", "Mode"].includes(label))
+              .map(([label, value]) => (
+                <span key={label}>
+                  {label} <span className="text-cyber-blue">{value}</span>
+                </span>
+              ))}
+          </div>
+          {w.numbers.parts.length > 0 && (
+            <p className="text-xs text-cyber-text-dim">With {w.numbers.parts.join(", ")}</p>
+          )}
+          {onLoad && <Loaded weapon={w.numbers} busy={busy} onLoad={onLoad} />}
           {w.pools.map((p) => (
             <PoolRow key={p.name} pool={p} of={w.name} onRoll={onRoll} />
           ))}

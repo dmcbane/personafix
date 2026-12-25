@@ -1,6 +1,5 @@
 use std::collections::BTreeMap;
 
-use super::rules_for_edition;
 use personafix_core::engine::requirements::{Facts, check};
 use personafix_core::model::character::CharacterDraft;
 use personafix_data::grants;
@@ -343,10 +342,7 @@ pub async fn check_qualities_db(
     .fetch_all(game_data)
     .await?;
 
-    let rules = rules_for_edition(&draft.edition)?;
-    let essence = rules
-        .essence(&draft.all_augmentations(), &draft.qualities)
-        .as_f64();
+    let essence = draft.essence().essence.as_f64();
     let mut facts = Facts::from_draft(draft, essence);
     facts.career = career;
 

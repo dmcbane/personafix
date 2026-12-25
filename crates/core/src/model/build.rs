@@ -42,9 +42,16 @@ pub struct BuildSettings {
     /// SR5: most karma that can be turned into nuyen.
     #[serde(default = "default_max_nuyen_karma")]
     pub max_nuyen_karma: i32,
+    /// Highest availability of what a new character can own.
+    #[serde(default = "default_max_availability")]
+    pub max_availability: i32,
     /// Limbs a cyberlimb's attributes are averaged over.
     #[serde(default = "default_limb_count")]
     pub limb_count: u32,
+}
+
+fn default_max_availability() -> i32 {
+    12
 }
 
 fn default_limb_count() -> u32 {
@@ -87,6 +94,7 @@ impl BuildSettings {
             ]
             .into(),
             max_nuyen_karma: default_max_nuyen_karma(),
+            max_availability: default_max_availability(),
             limb_count: default_limb_count(),
         };
         match edition {

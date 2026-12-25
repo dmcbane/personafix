@@ -17,7 +17,7 @@ use crate::error::{ImportError, ImportResult};
 use crate::magic::SPIRITS;
 
 /// An element holding game data, as it was read: "@" marks an attribute, "$text" the text.
-fn element(tag: &str, data: &Value) -> ImportResult<String> {
+pub(super) fn element(tag: &str, data: &Value) -> ImportResult<String> {
     let tag = plain(tag)?;
     Ok(match data {
         Value::Null => format!("<{tag} />"),

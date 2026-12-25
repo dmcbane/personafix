@@ -2,14 +2,16 @@ import type { Dispatch, SetStateAction } from "react";
 import { type ComputedCharacter } from "../../store/characterStore";
 import { martialArts, powersNow, qualityLabel, situationalText, softwareKnowledge } from "../../store/helpers";
 import { CastingNumbers, spellDetails } from "../magic/Spells";
+import DrugList from "../DrugList";
+import MatrixCard from "../MatrixCard";
 import { FormNumbers } from "../resonance/Forms";
 import { formDetails, formLabel, learnedLines } from "../resonance/text";
 import VehicleCard from "../VehicleCard";
 import ItemName from "./ItemName";
-import { partsOf } from "./items";
+import { partsOf, essenceText } from "./items";
 import SheetSection from "./SheetSection";
 import WeaponList from "../WeaponList";
-import type { WeaponStats } from "../../store/types";
+import type { LedgerEvent, WeaponStats } from "../../store/types";
 
 export default function CharacterSheetSection({
   saved,
@@ -19,6 +21,7 @@ export default function CharacterSheetSection({
   hasPowers,
   hasForms,
   applying,
+  apply,
   onRoll,
   onLoad,
 }: {
@@ -29,6 +32,7 @@ export default function CharacterSheetSection({
   hasPowers: boolean;
   hasForms: boolean;
   applying: boolean;
+  apply: (events: LedgerEvent[]) => void;
   onRoll: (pool: number, label: string) => void;
   onLoad: (weapon: WeaponStats, ammunition: string) => void;
 }) {
@@ -135,7 +139,7 @@ export default function CharacterSheetSection({
                     <ItemName item={a} belongings={belongings} />
                     <span className="text-cyber-text-dim font-mono text-xs shrink-0">{a.grade}</span>
                     <span className="text-cyber-yellow font-mono text-xs shrink-0">
-                      {(a.essence_cost / 100).toFixed(2)}E
+                      {essenceText(a)}E
                     </span>
                   </div>
                 ))}
@@ -272,9 +276,23 @@ export default function CharacterSheetSection({
             <SheetSection title="Vehicles">
               <div className="space-y-2">
                 {saved.vehicles.map((v) => (
-                  <VehicleCard key={v.item_id} vehicle={v} parts={partsOf(belongings, v.item_id)} />
+                  <VehicleCard key={v.item_id} vehicle={v} parts={partsOf(belongings, v.item_id)} busy={applying} onLoad={onLoad} />
                 ))}
               </div>
+            </SheetSection>
+          )}
+
+          {/* Matrix */}
+          {saved.matrix.devices.length > 0 && (
+            <SheetSection title="Matrix">
+              <MatrixCard saved={saved} busy={applying} apply={apply} onRoll={onRoll} />
+            </SheetSection>
+          )}
+
+          {/* Drugs */}
+          {saved.drugs.length > 0 && (
+            <SheetSection title="Drugs">
+              <DrugList drugs={saved.drugs} busy={applying} apply={apply} />
             </SheetSection>
           )}
 

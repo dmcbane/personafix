@@ -63,10 +63,8 @@ async fn bonuses_match_the_saves() {
         let mut theirs = vec![];
         for i in list(raw, "improvements", "improvement") {
             let kind = text(i, "improvementttype");
-            // Those of gear only count for who has no living persona.
-            let gear = kind == "MatrixInitiative" && base.edition == Edition::SR4;
             let ours = ["LivingPersona", "MatrixInitiative", "Fading"];
-            if ours.iter().any(|k| kind.starts_with(k)) && !gear {
+            if ours.iter().any(|k| kind.starts_with(k)) {
                 // One kind of file has the number in the name.
                 let value = match text(i, "improvedname").strip_prefix('+') {
                     Some(value) => value,
@@ -109,7 +107,7 @@ async fn bonuses_match_the_saves() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-    assert_eq!(checked, 30);
+    assert_eq!(checked, 47);
 }
 
 /// Forms, sprites, grades and echoes are all there, and nothing is reported as left out.

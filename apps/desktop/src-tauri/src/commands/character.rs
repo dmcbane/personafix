@@ -5,10 +5,10 @@ use sqlx::{FromRow, SqliteConnection, SqlitePool};
 use tauri::State;
 
 use personafix_core::engine::{
-    arms, knowledge,
+    arms, drugs, knowledge,
     learning::{self, Learning},
     magic::{self, Magic},
-    pools,
+    matrix, pools,
     resonance::{self, Resonance},
     sheet, vehicles,
 };
@@ -290,8 +290,14 @@ pub async fn with_pools(
         None => Default::default(),
     };
     computed.arms = arms::of(&computed, &weapons);
-    computed.vehicles = vehicles::of(&computed);
+    computed.vehicles = vehicles::of(&computed, &weapons);
     computed.learning = learning::of(&computed, &facts);
+    let facts = match game {
+        Some(pool) => personafix_data::matrix::facts(pool, computed.base.edition).await?,
+        None => Default::default(),
+    };
+    computed.matrix = matrix::of(&computed, &facts);
+    computed.drugs = drugs::of(&computed);
     Ok(computed)
 }
 
@@ -342,9 +348,7 @@ pub fn review_draft_with_rules(draft: &CharacterDraft) -> Result<DraftReview, Ap
     Ok(DraftReview {
         errors: rules.validate_creation(draft),
         budget: rules.budget(draft),
-        essence: rules
-            .essence(&draft.all_augmentations(), &draft.qualities)
-            .0,
+        essence: draft.essence().essence.0,
         free_skill_rating,
         item_costs: draft.item_costs(),
         unapplied: sheet::compute(&draft.as_base(), draft.racial_limits.as_ref()).unapplied,
@@ -371,7 +375,7 @@ pub async fn review_draft_db(
     let rules = rules_for_edition(&draft.edition)?;
     let mut notes = vec![];
     if let Some(game) = game {
-        let essence = rules.essence(&draft.all_augmentations(), &draft.qualities);
+        let essence = draft.essence().essence;
         notes = grants::settle(game, &mut draft, essence.as_f64()).await?;
         skills::fill_categories(game, draft.edition, &mut draft.skill_groups).await?;
     }

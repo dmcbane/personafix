@@ -7,13 +7,12 @@ use serde_json::Value;
 use ts_rs::TS;
 
 use super::{
-    effects::{Effect, EffectKind, total},
+    effects::{EffectKind, total},
     magic::{self, FETTER, all_of, by_strength, list, resisting_attributes},
     pools::attribute,
 };
 use crate::ledger::events::LedgerEvent;
 use crate::model::{
-    augmentations::Essence,
     character::{CharacterBase, ComputedCharacter},
     edition::Edition,
     magic::{ComplexForm, GradeStep, MagicTradition},
@@ -367,36 +366,6 @@ fn persona(c: &ComputedCharacter) -> Persona {
 pub struct SpecialLoss {
     pub magic: u8,
     pub resonance: u8,
-}
-
-/// Magic and Resonance lost with Essence, of which `without_cyberware` is what would be left if no
-/// cyberware had taken any.
-pub fn special_loss(
-    effects: &[Effect],
-    essence: Essence,
-    without_cyberware: Essence,
-    submersion: usize,
-) -> SpecialLoss {
-    let share = effects.iter().filter(|e| e.kind == EffectKind::SpecialBurn);
-    let share: f64 = share.map(|e| e.value / 100.0 - 1.0).sum::<f64>() + 1.0;
-    let lost = |left: Essence| {
-        let burnt = f64::from((Essence::MAX.0 - left.0).max(0)) * share.max(0.0) / 100.0;
-        // Hundredths of Essence times a percentage has four decimals at most.
-        ((burnt * 10_000.0).round() / 10_000.0).ceil().min(255.0) as u8
-    };
-    let magic = lost(essence);
-    let mut recovers = effects.iter();
-    let recovers = recovers.any(|e| e.kind == EffectKind::ResonanceRecovery);
-    let back = match recovers {
-        // Half the grade of submersion, but no more than the cyberware took.
-        true => u8::try_from(submersion.div_ceil(2)).unwrap_or(u8::MAX),
-        false => 0,
-    };
-    let from_cyberware = magic.saturating_sub(lost(without_cyberware));
-    SpecialLoss {
-        magic,
-        resonance: magic - back.min(from_cyberware),
-    }
 }
 
 // -- Sprites --

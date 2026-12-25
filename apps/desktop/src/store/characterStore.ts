@@ -108,6 +108,7 @@ interface CharacterState {
   removeQuality: (qualityId: string) => void;
   /** Add an item, or fit it into the one with this id. */
   addItem: (item: OwnedItem, holderId: string | null) => void;
+  moveItem: (id: string, holderId: string | null) => void;
   updateItem: (id: string, change: Partial<OwnedItem>) => void;
   removeItem: (id: string) => void;
   addKnowledgeSkill: (skill: KnowledgeSkill) => void;
@@ -594,6 +595,19 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
       ? mapItems(draft.items, holderId, (i) => ({ ...i, children: [...i.children, item] }))
       : [...draft.items, item];
     set({ draft: { ...draft, items } });
+  },
+
+  moveItem: (id, holderId) => {
+    const { draft } = get();
+    if (!draft) return;
+    let moved: OwnedItem | null = null;
+    const left = mapItems(draft.items, id, (i) => {
+      moved = i;
+      return null;
+    });
+    if (!moved) return;
+    set({ draft: { ...draft, items: left } });
+    get().addItem(moved, holderId);
   },
 
   updateItem: (id, change) => {

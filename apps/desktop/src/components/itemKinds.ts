@@ -16,7 +16,14 @@ export const KINDS: Record<string, string> = {
   "cyberware/cyberwares": "Cyberware",
   "bioware/biowares": "Bioware",
   "lifestyles/lifestyles": "Lifestyles",
+  "drugs/drugs": "Drugs",
+  "cyberware/suites": "Suites",
 };
+
+/** Only one edition's data has these. */
+const EDITION: Record<string, string> = { "drugs/drugs": "SR5", "cyberware/suites": "SR4" };
+
+export const soldIn = (kind: string, edition: string) => !EDITION[kind] || EDITION[kind] === edition;
 
 const PARTS: Record<string, string[]> = {
   "weapons/weapons": ["weapons/accessories", "weapons/mods", "weapons/underbarrel"],

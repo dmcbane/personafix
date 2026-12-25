@@ -32,6 +32,7 @@ export function formatEvent(evt: LedgerEvent): { label: string; detail: string; 
   }
   if ("ItemAcquired" in evt) return { label: `+ ${evt.ItemAcquired.item.name}`, detail: [evt.ItemAcquired.nuyen && `¥${evt.ItemAcquired.nuyen.toLocaleString()}`, evt.ItemAcquired.karma && `${evt.ItemAcquired.karma}k`].filter(Boolean).join(", ") || "free", color: "text-cyber-green" };
   if ("ItemChanged" in evt) return { label: evt.ItemChanged.item_name, detail: describeChange(evt.ItemChanged.change) + (evt.ItemChanged.karma ? ` (${evt.ItemChanged.karma}k)` : ""), color: "text-cyber-blue" };
+  if ("ItemMoved" in evt) return { label: evt.ItemMoved.item_name, detail: evt.ItemMoved.parent_id ? "put in something else" : "taken out", color: "text-cyber-blue" };
   if ("ItemRemoved" in evt) return { label: `− ${evt.ItemRemoved.item_name}`, detail: evt.ItemRemoved.nuyen ? `${evt.ItemRemoved.reason}, ¥${evt.ItemRemoved.nuyen.toLocaleString()}` : evt.ItemRemoved.reason, color: "text-cyber-red" };
   if ("QualityAdded" in evt) return { label: `+ ${evt.QualityAdded.quality_name}`, detail: evt.QualityAdded.quality?.free ? "Comes with something else" : `${evt.QualityAdded.karma_cost}k`, color: "text-cyber-green" };
   if ("QualityRemoved" in evt) return { label: `− ${evt.QualityRemoved.quality_name}`, detail: `${evt.QualityRemoved.karma_cost}k`, color: "text-cyber-red" };
@@ -46,6 +47,10 @@ function describeChange(change: object): string {
     .map(([key, v]) => {
       if (key === "equipped") return v ? "put on" : "taken off";
       if (key === "loaded") return v ? "loaded" : "unloaded";
+      if (key === "active") return v ? "in use" : "no longer in use";
+      if (key === "stored") return v ? `left at ${v}` : "carried again";
+      if (key === "array") return "attributes swapped";
+      if (key === "overclocked") return v ? `${v} overclocked` : "not overclocked";
       if (typeof v === "boolean") return v ? key : `not ${key}`;
       return `${key} ${typeof v === "object" ? (v as { name: string }).name : v}`;
     })
