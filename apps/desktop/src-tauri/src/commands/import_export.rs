@@ -418,6 +418,53 @@ mod tests {
         assert!(read("True", "lots", "0").is_err());
     }
 
+    #[tokio::test]
+    #[ignore = "needs vendor/ and game_data.db"]
+    async fn characters_in_play_bring_the_money_their_file_shows() {
+        let data = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../game_data.db");
+        let options = sqlx::sqlite::SqliteConnectOptions::new()
+            .filename(data)
+            .read_only(true);
+        let game = SqlitePool::connect_with(options).await.unwrap();
+        let vendor = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../vendor");
+        let sr4 = "ChummerGenSR4/bin/saves/Montreal 2074";
+        let sr5 = "chummer5a/Chummer.Tests/TestFiles";
+        for (edition, file) in [
+            ("SR4", format!("{vendor}/{sr4}/Black Mass Fixer.chum")),
+            ("SR5", format!("{vendor}/{sr5}/Glessner.chum5")),
+        ] {
+            let pool = setup_test_db().await;
+            create_campaign_db(&pool, "c1", "Campaign", edition)
+                .await
+                .unwrap();
+            // Read apart from the importer. SR4 files are UTF-16.
+            let bytes = std::fs::read(&file).unwrap();
+            let text = match bytes.starts_with(&[0xff, 0xfe]) {
+                true => {
+                    let (units, _) = bytes.as_chunks::<2>();
+                    let units: Vec<u16> = units.iter().map(|u| u16::from_le_bytes(*u)).collect();
+                    String::from_utf16(&units).unwrap()
+                }
+                false => String::from_utf8(bytes).unwrap(),
+            };
+            let own = |field: &str| -> f64 {
+                // The character's own come before those of anything it has.
+                let start = format!("<{field}>");
+                let mut lines = text.lines().map(str::trim);
+                let value = lines.find_map(|l| l.strip_prefix(&start)).unwrap();
+                value.split('<').next().unwrap().parse().unwrap()
+            };
+            let id = import_chummer_character_db(&pool, &game, "c1", &file)
+                .await
+                .unwrap();
+            let computed = get_character_db(&pool, &id).await.unwrap();
+            let karma = computed.total_karma_earned - computed.total_karma_spent;
+            assert_eq!(f64::from(karma), own("karma"), "{file}");
+            assert_eq!(computed.nuyen as f64, own("nuyen").floor(), "{file}");
+            assert!(computed.nuyen != 0 || karma != 0, "{file} shows nothing");
+        }
+    }
+
     /// What was bought or met in play must not be there twice after a backup is restored.
     #[tokio::test]
     async fn a_backup_restores_what_was_gained_in_play_once() {

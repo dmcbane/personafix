@@ -60,6 +60,7 @@ mod tests {
             notes: String::new(),
             priority_selection: None,
             magic_tradition: None,
+            essence_hole: 0,
         }
     }
 

@@ -101,12 +101,14 @@ pub fn project(
             }
 
             LedgerEvent::GearLost { item_id, item_name } => {
+                let essence = essence_left(&working, rules);
                 let before = working.gear.len();
                 working.gear.retain(|g| g.id != *item_id);
                 let listed = working.gear.len() < before;
                 if !listed && !items::remove(&mut working.items, item_id) {
                     problems.push(format!("{item_name} was lost, but wasn't there"));
                 }
+                keep_essence_loss(&mut working, essence, rules);
             }
 
             LedgerEvent::ContactAdded {
@@ -193,6 +195,7 @@ pub fn project(
                 karma,
             } => {
                 let item = item.as_ref().clone();
+                let before = essence_left(&working, rules);
                 match parent_id {
                     None => working.items.push(item),
                     Some(id) => match items::find_mut(&mut working.items, id) {
@@ -204,6 +207,7 @@ pub fn project(
                         }
                     },
                 }
+                keep_essence_loss(&mut working, before, rules);
                 nuyen -= paid;
                 karma_spent += karma;
             }
@@ -215,10 +219,12 @@ pub fn project(
                 nuyen: paid,
                 karma,
             } => {
+                let before = essence_left(&working, rules);
                 match items::find_mut(&mut working.items, item_id) {
                     Some(item) => change.apply(item),
                     None => problems.push(format!("{item_name} was changed, but isn't there")),
                 }
+                keep_essence_loss(&mut working, before, rules);
                 nuyen -= paid;
                 karma_spent += karma;
             }
@@ -229,9 +235,11 @@ pub fn project(
                 nuyen: received,
                 ..
             } => {
+                let before = essence_left(&working, rules);
                 if !items::remove(&mut working.items, item_id) {
                     problems.push(format!("{item_name} was removed, but wasn't there"));
                 }
+                keep_essence_loss(&mut working, before, rules);
                 nuyen += received;
             }
 
@@ -290,6 +298,16 @@ fn repeats_improvement(event: &LedgerEvent, previous: Option<&LedgerEvent>) -> b
         _ => return false,
     };
     amount == cost && *description == format!("{name} {from} → {to}")
+}
+
+fn essence_left(base: &CharacterBase, rules: &dyn CharacterRules) -> i32 {
+    rules.essence(&base.all_augmentations(), &base.qualities).0 - base.essence_hole
+}
+
+/// Essence never comes back: what an augmentation took stays lost when it is taken out.
+fn keep_essence_loss(base: &mut CharacterBase, before: i32, rules: &dyn CharacterRules) {
+    base.essence_hole = 0;
+    base.essence_hole = (essence_left(base, rules) - before).max(0);
 }
 
 /// Sets a skill's rating. One known only through a group leaves the group's rating behind; one the
@@ -407,6 +425,7 @@ mod tests {
             notes: String::new(),
             priority_selection: None,
             magic_tradition: None,
+            essence_hole: 0,
         }
     }
 
@@ -813,5 +832,45 @@ mod tests {
         assert_eq!(computed.base.attributes.body, 5);
         assert!(computed.base.qualities.is_empty() && computed.base.contacts.is_empty());
         assert!(computed.validation_errors.is_empty());
+    }
+
+    #[test]
+    fn essence_stays_lost_when_an_augmentation_is_taken_out() {
+        let ware = |id: &str, essence: &str| {
+            let mut ware = item(id, vec![]);
+            ware.kind = "cyberware/cyberwares".to_string();
+            ware.data = serde_json::json!({"ess": essence});
+            ware
+        };
+        let mut base = make_base();
+        base.attributes.magic = Some(5);
+        base.items = vec![ware("eyes", "0.5")];
+        let removed = |id: &str| LedgerEvent::ItemRemoved {
+            item_id: id.to_string(),
+            item_name: id.to_string(),
+            nuyen: 0,
+            reason: "Sold".to_string(),
+        };
+        let acquired = |id: &str, essence: &str| LedgerEvent::ItemAcquired {
+            item: Box::new(ware(id, essence)),
+            parent_id: None,
+            nuyen: 0,
+            karma: 0,
+        };
+        let essence = |events: &[LedgerEvent]| {
+            let computed = project(&base, events, &SR4Rules);
+            let attributes = computed.computed_attributes;
+            (attributes.essence, attributes.magic)
+        };
+        // Bought and sold: 2.0 stays lost, and the Magic it burned.
+        let mut events = vec![acquired("arm", "1.5"), removed("arm")];
+        assert_eq!(essence(&events), (400, Some(3)));
+        // What was there from the start leaves a hole too.
+        assert_eq!(essence(&[removed("eyes")]), (550, Some(4)));
+        // New ones use the hole up first, then cost more.
+        events.push(acquired("leg", "1.0"));
+        assert_eq!(essence(&events), (400, Some(3)));
+        events.push(acquired("skull", "0.75"));
+        assert_eq!(essence(&events), (375, Some(2)));
     }
 }

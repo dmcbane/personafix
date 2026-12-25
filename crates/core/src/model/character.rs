@@ -116,6 +116,7 @@ impl CharacterDraft {
             magic_tradition: self.magic_tradition,
             tradition_name: self.tradition_name.clone(),
             notes: String::new(),
+            essence_hole: 0,
         }
     }
 
@@ -219,6 +220,10 @@ pub struct CharacterBase {
     pub tradition_name: Option<String>,
     #[serde(default)]
     pub notes: String,
+    /// Essence lost to augmentations that are gone, in hundredths. New ones use it up first.
+    /// Worked out from the history, so it isn't stored with the character.
+    #[serde(default)]
+    pub essence_hole: i32,
 }
 
 /// Fully computed character state — the projection of base + all ledger events.

@@ -68,7 +68,10 @@ export default function BelongingsSection({
         <div className="mt-4">
           {leaving && (
             <div className="flex items-center gap-3 flex-wrap mb-4 text-sm text-cyber-text border border-cyber-red/50 rounded p-3">
-              <span>Remove {leaving.name}, with everything in it?</span>
+              <span>
+                Remove {leaving.name}, with everything in it?
+                {/^(cyber|bio)ware\//.test(leaving.kind) && " The Essence it took stays lost."}
+              </span>
               <label className="flex items-center gap-2">
                 Sold for ¥
                 <input

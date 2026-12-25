@@ -461,5 +461,6 @@ pub async fn import_sr4(
         magic_tradition,
         tradition_name: Some(text(root, "tradition").to_string()).filter(|t| !t.is_empty()),
         notes,
+        essence_hole: 0,
     })
 }

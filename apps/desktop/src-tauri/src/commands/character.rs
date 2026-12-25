@@ -240,6 +240,7 @@ pub async fn get_character_base_db(pool: &SqlitePool, id: &str) -> Result<Charac
             .transpose()?,
         tradition_name: row.tradition_name,
         notes: row.notes,
+        essence_hole: 0,
     })
 }
 
@@ -776,6 +777,7 @@ mod tests {
             magic_tradition: None,
             tradition_name: None,
             notes: String::new(),
+            essence_hole: 0,
         };
 
         save_character_base_db(&pool, &base).await.unwrap();
@@ -892,6 +894,7 @@ mod tests {
             magic_tradition: None,
             tradition_name: None,
             notes: String::new(),
+            essence_hole: 0,
         };
 
         save_character_base_db(&pool, &base).await.unwrap();
@@ -994,6 +997,7 @@ mod tests {
             magic_tradition: None,
             tradition_name: None,
             notes: String::new(),
+            essence_hole: 0,
         };
 
         save_character_base_db(&pool, &base).await.unwrap();
@@ -1083,6 +1087,7 @@ mod tests {
             magic_tradition: None,
             tradition_name: None,
             notes: String::new(),
+            essence_hole: 0,
         };
 
         save_character_base_db(&pool, &base).await.unwrap();
@@ -1158,6 +1163,7 @@ mod tests {
             magic_tradition: Some(MagicTradition::Magician),
             tradition_name: Some("Hermetic".to_string()),
             notes: String::new(),
+            essence_hole: 0,
         };
 
         save_character_base_db(&pool, &base).await.unwrap();

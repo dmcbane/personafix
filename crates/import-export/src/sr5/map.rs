@@ -94,6 +94,7 @@ pub async fn import_sr5(
         magic_tradition,
         tradition_name: None,
         notes,
+        essence_hole: 0,
     })
 }
 

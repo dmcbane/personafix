@@ -372,6 +372,7 @@ impl CharacterRules for SR4Rules {
             stacker::apply_improvements_to_attributes(&sheet.attributes, &all_improvements);
 
         let essence = self.essence(&base.all_augmentations(), &base.qualities);
+        let essence = Essence(essence.0 - base.essence_hole);
         attributes.essence = essence.0;
         for special in [&mut attributes.magic, &mut attributes.resonance] {
             *special = special.map(|v| v.saturating_sub(essence.special_loss()));
@@ -1157,6 +1158,7 @@ mod tests {
             notes: String::new(),
             priority_selection: None,
             magic_tradition: None,
+            essence_hole: 0,
         };
 
         let computed = rules().apply_improvements(&base, &[]);
@@ -1263,6 +1265,7 @@ mod tests {
             notes: String::new(),
             priority_selection: None,
             magic_tradition: None,
+            essence_hole: 0,
         }
     }
 
