@@ -44,6 +44,9 @@ pub struct OwnedItem {
     /// Weapons only: id of the ammunition in it, which is an item of its own. "": plain rounds.
     #[serde(default)]
     pub loaded: String,
+    /// SR6: rounds of that in the magazine.
+    #[serde(default)]
+    pub rounds: i32,
     /// In effect now: a drug that was taken, or the device the Matrix is used with.
     #[serde(default)]
     pub active: bool,
@@ -95,6 +98,7 @@ impl Default for OwnedItem {
             wireless: false,
             bonded: false,
             loaded: String::new(),
+            rounds: 0,
             active: false,
             stored: String::new(),
             array: vec![],

@@ -151,6 +151,12 @@ export async function saveCondition() {
   clearTimeout(unsaved.timer);
   await unsaved.save();
 }
+
+/** Damage clicked while something else was being saved isn't in the answer yet. */
+function withUnsaved(answer: ComputedCharacter): ComputedCharacter {
+  const shown = useCharacterStore.getState().savedCharacter;
+  return unsaved && shown?.base.id === answer.base.id ? { ...answer, condition: shown.condition } : answer;
+}
 window.addEventListener("pagehide", () => void saveCondition());
 
 interface StartingBalance {
@@ -903,13 +909,13 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
       characterId,
       event,
     });
-    set({ savedCharacter: computed });
+    set({ savedCharacter: withUnsaved(computed) });
   },
 
   applyEvents: async (characterId, events) => {
     await saveCondition();
     const computed = await invoke<ComputedCharacter>("apply_events", { characterId, events });
-    set({ savedCharacter: computed });
+    set({ savedCharacter: withUnsaved(computed) });
   },
 
   updateNotes: async (characterId, notes) => {

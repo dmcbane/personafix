@@ -8,7 +8,7 @@ import ItemTree from "./ItemTree";
 import Unapplied from "./Unapplied";
 import { useItemOwner } from "./itemOwner";
 import DrugLab, { type Recipe } from "./DrugLab";
-import { KINDS, partKinds, soldIn } from "./itemKinds";
+import { inNumbers, KINDS, partKinds, soldIn } from "./itemKinds";
 
 interface Listing {
   id: string;
@@ -160,7 +160,7 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
         ))}
       </div>
 
-      {kind === "drugs/drugs" && (
+      {kind === "drugs/drugs" && edition === "SR5" && (
         <button
           onClick={() => {
             setRecipe(recipe ? null : EMPTY);
@@ -262,7 +262,7 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
               />
             </label>
           )}
-          {["gear/gears", "drugs/drugs"].includes(kind) && offer && (
+          {inNumbers(kind, edition) && offer && (
             <label className="flex items-center gap-2">
               Quantity
               <input

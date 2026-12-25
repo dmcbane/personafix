@@ -3,10 +3,12 @@
 //! Ratings in a draft are final. The levels bought with adjustment points and with karma are
 //! recorded beside them; the rest was bought with attribute or skill points.
 
+use crate::engine::availability;
 use crate::engine::sr6::{
     ATTRIBUTES, EXPERT, LANGUAGE, LANGUAGE_LEVELS, SPECIAL, Traits, adjustable, attribute,
     skill_blocked,
 };
+use crate::engine::sr6_gear::{essence, fit};
 use crate::model::{
     attributes::{PriorityGrant, RacialLimits},
     build::{Budget, BuildSettings},
@@ -200,7 +202,12 @@ impl Creation<'_> {
             line("skills", "Skills", spent.skill_points, of(skills)),
             line("knowledge", "Knowledge", spent.knowledge, knowledge).soft(),
             line("contacts", "Contacts", spent.contact_points, contacts),
-            Budget::new("resources", "Nuyen", self.draft.nuyen_spent, self.nuyen()),
+            Budget::new(
+                "resources",
+                "Nuyen",
+                self.draft.gear_account().cost,
+                self.nuyen(),
+            ),
         ]
     }
 
@@ -407,6 +414,26 @@ impl Creation<'_> {
         }
     }
 
+    fn check_gear(&self, out: &mut Report) {
+        let items = &self.draft.items;
+        for problem in self.draft.gear_account().problems {
+            out.error("resources", format!("No price for {problem}"));
+        }
+        for problem in availability::problems(self.draft) {
+            out.error("availability", problem);
+        }
+        for problem in fit::problems(items) {
+            out.error("items", problem);
+        }
+        for problem in essence::problems(items) {
+            out.error("essence", problem);
+        }
+        // p. 38
+        if self.draft.essence().essence.0 <= 0 {
+            out.error("essence", "No Essence left: the character would be dead");
+        }
+    }
+
     fn check_budget(&self, out: &mut Report) {
         for line in self.budget() {
             let (spent, available) = (line.spent, line.available.unwrap_or(0));
@@ -438,10 +465,10 @@ impl Creation<'_> {
                     "karma",
                     format!("{left} karma left: only {KARMA_KEPT} can be kept"),
                 ),
-                "resources" if left > NUYEN_KEPT => out.warning(
+                "resources" if left > NUYEN_KEPT => out.error(
                     "resources",
                     format!(
-                        "{left} nuyen left: only {NUYEN_KEPT} can be kept. Gear isn't available for SR6 yet"
+                        "{left} nuyen left: spend all but {NUYEN_KEPT}, on gear or a lifestyle"
                     ),
                 ),
                 _ => {}
@@ -489,6 +516,7 @@ pub fn validate(draft: &CharacterDraft) -> Vec<ValidationError> {
             c.check_skills(&mut out);
             c.check_qualities(&mut out);
             c.check_contacts(&mut out);
+            c.check_gear(&mut out);
             c.check_budget(&mut out);
         }
     }
@@ -502,6 +530,7 @@ pub(crate) mod tests {
     use crate::model::{
         attributes::Metatype,
         contacts::Contact,
+        items::OwnedItem,
         magic::MagicTradition,
         priority::{PriorityLevel, PrioritySelection},
         qualities::QualityType,
@@ -823,5 +852,54 @@ pub(crate) mod tests {
         assert_eq!(line(&draft, "resources"), (0, 15_000));
         draft.purchases.nuyen_points = None;
         assert!(!warned(&draft, "resources"));
+    }
+
+    fn thing(kind: &str, data: serde_json::Value) -> OwnedItem {
+        OwnedItem {
+            kind: kind.to_string(),
+            name: "Spade".to_string(),
+            data,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn gear_is_paid_with_nuyen_and_too_much_can_not_be_left() {
+        let mut draft = blank();
+        draft.purchases.nuyen_points = Some(3);
+        let left = |d: &CharacterDraft| errors(d).iter().any(|e| e.contains("nuyen left"));
+        assert!(left(&draft));
+        draft.items = vec![thing("gear/gears", json!({"cost": 4_000}))];
+        assert_eq!(line(&draft, "resources"), (4_000, 9_000));
+        assert!(!left(&draft));
+        draft.items[0].quantity = 3.0;
+        assert!(errors(&draft).iter().any(|e| e.contains("nuyen used")));
+    }
+
+    #[test]
+    fn gear_a_new_character_can_not_have_is_an_error() {
+        let refused = |item: OwnedItem| {
+            let draft = CharacterDraft {
+                items: vec![item],
+                ..blank()
+            };
+            errors(&draft).len()
+        };
+        assert_eq!(
+            refused(thing("gear/gears", json!({"cost": 1, "availability": 6}))),
+            0
+        );
+        assert_eq!(
+            refused(thing("gear/gears", json!({"cost": 1, "availability": 7}))),
+            1
+        );
+        assert_eq!(refused(thing("gear/gears", json!({}))), 1);
+        let ware = |essence| thing("bioware/biowares", json!({"cost": 1, "ess": essence}));
+        assert_eq!(refused(ware(json!(5.9))), 0);
+        assert_eq!(refused(ware(json!(6))), 1);
+        assert_eq!(refused(ware(json!(null))), 1);
+        let mut crate_ = thing("gear/gears", json!({"cost": 1}));
+        crate_.children = vec![thing("gear/gears", json!({"cost": 1}))];
+        assert_eq!(refused(crate_), 1);
     }
 }

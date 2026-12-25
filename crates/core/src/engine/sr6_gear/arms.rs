@@ -1,0 +1,767 @@
+//! Weapons: what they roll, their attack ratings at each range, damage, firing modes and
+//! ammunition. p. 107-116, 245-265.
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use ts_rs::TS;
+
+use super::{
+    bonuses::Bonuses,
+    data::{Effect, ItemRules, When, effects, number, quantity, read, rules, text},
+    fit::listed,
+};
+use crate::engine::{expr, pools::Pools, sr6::attribute};
+use crate::model::{attributes::Attributes, items::OwnedItem};
+
+pub const RANGES: usize = 5;
+
+/// None: it can't be used that far away.
+pub type AttackRatings = [Option<i32>; RANGES];
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Sr6Weapon {
+    /// The item; empty for bare hands.
+    pub id: String,
+    pub name: String,
+    /// What it is part of, if anything.
+    pub holder: String,
+    pub skill: String,
+    pub specialization: String,
+    /// None: the character can't use it.
+    pub pool: Option<i32>,
+    /// From close to extreme range.
+    pub attack_ratings: AttackRatings,
+    pub damage: String,
+    /// Other ways to shoot it than one round at a time.
+    pub modes: Vec<Sr6Mode>,
+    /// 0: it needs no ammunition.
+    pub magazine: i32,
+    /// How it is loaded, such as "15(c)".
+    pub magazines: Vec<String>,
+    /// Rounds in it now.
+    pub rounds: i32,
+    /// The ammunition in it.
+    pub loaded: String,
+    /// What it can be loaded with.
+    pub ammunition: Vec<Sr6Ammunition>,
+    /// It is gone when it is used: how many there are.
+    pub thrown: Option<i32>,
+    pub parts: Vec<String>,
+    pub notes: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Sr6Mode {
+    pub name: String,
+    pub rounds: i32,
+    pub attack_ratings: AttackRatings,
+    pub damage: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Sr6Ammunition {
+    pub id: String,
+    pub name: String,
+    pub left: i32,
+}
+
+/// Who uses the weapons.
+pub struct User<'a> {
+    pub attributes: &'a Attributes,
+    pub pools: &'a Pools,
+    pub bonuses: &'a Bonuses<'a>,
+    pub items: &'a [OwnedItem],
+}
+
+/// Its name without how many there are.
+fn one(item: &OwnedItem) -> String {
+    let one = OwnedItem {
+        quantity: 1.0,
+        ..item.clone()
+    };
+    one.label()
+}
+
+fn count(item: &OwnedItem) -> i32 {
+    quantity(item).unwrap_or(0.0).min(1e6) as i32
+}
+
+/// Reaction and Strength, and what makes the body a better weapon (p. 108).
+pub fn unarmed_attack_rating(attributes: &Attributes, bonuses: &Bonuses) -> i32 {
+    let bones = bonuses.used.iter().filter(|i| i.is_ware());
+    let bones = bones.map(|i| {
+        let rated = by_rating(i, "unarmedAttackRatingModifierByRating").and_then(Value::as_f64);
+        let usual = || number(i, "unarmedAttackRatingModifier").ok().flatten();
+        rated.or_else(usual).unwrap_or(0.0).clamp(0.0, 100.0) as i32
+    });
+    let own = i32::from(attributes.reaction) + i32::from(attributes.strength);
+    own + bones.max().unwrap_or(0) + bonuses.unarmed_attack_rating()
+}
+
+impl User<'_> {
+    fn unarmed_attack_rating(&self) -> i32 {
+        unarmed_attack_rating(self.attributes, self.bonuses)
+    }
+
+    fn strength(&self) -> i32 {
+        i32::from(self.attributes.strength)
+    }
+
+    fn unarmed_damage(&self) -> Damage {
+        let own = self.strength().div_ceil_two();
+        let mut out = Damage {
+            value: Some(own),
+            kind: "S".to_string(),
+            ..Default::default()
+        };
+        for item in self.bonuses.used.iter().filter(|i| i.is_ware()) {
+            let value = item.data["unarmedDamage"]["damageValue"]
+                .as_i64()
+                .or_else(|| {
+                    let text = by_rating(item, "unarmedDamageByRating")?.as_str()?;
+                    text.trim_end_matches(char::is_alphabetic).parse().ok()
+                });
+            if let Some(value) = value {
+                // Someone strong doesn't hit less hard with better bones.
+                out.value = out.value.max(Some(value.clamp(0, 100) as i32));
+                out.kind = "P".to_string();
+            }
+        }
+        out
+    }
+
+    /// Dice for a skill with one kind of weapon.
+    pub fn pool(&self, skill: &str, kind: &str, weapon: &str) -> Option<i32> {
+        let skill = self.pools.skills.iter().find(|s| s.name == skill)?;
+        let same = |a: &str, b: &str| {
+            let (a, b) = (a.to_lowercase(), b.to_lowercase());
+            !a.is_empty() && !b.is_empty() && (a.starts_with(&b) || b.starts_with(&a))
+        };
+        let mut all = skill.specializations.iter();
+        let fits = all.find(|s| same(&s.name, kind) || same(&s.name, weapon));
+        skill
+            .pool
+            .map(|p| p + fits.map_or(0, |s| i32::from(s.bonus)))
+    }
+}
+
+trait HalfUp {
+    fn div_ceil_two(self) -> i32;
+}
+
+impl HalfUp for i32 {
+    fn div_ceil_two(self) -> i32 {
+        (self + 1).div_euclid(2)
+    }
+}
+
+fn by_rating<'a>(item: &'a OwnedItem, field: &str) -> Option<&'a Value> {
+    let at = usize::try_from(item.rating).ok()?.checked_sub(1)?;
+    item.data.get(field)?.get(at)
+}
+
+#[derive(Debug, Clone, Default)]
+struct Damage {
+    /// None: only what it is loaded with does damage.
+    value: Option<i32>,
+    kind: String,
+    element: String,
+    /// At the centre, close and near.
+    blast: String,
+}
+
+impl Damage {
+    fn of(item: &OwnedItem) -> Result<Self, String> {
+        let value = number(item, "damageValue")?;
+        Ok(Damage {
+            value: value.map(|v| v.clamp(-100.0, 100.0).ceil() as i32),
+            kind: text(item, "damageType").to_string(),
+            element: text(item, "damageElement").to_string(),
+            blast: blast(item),
+        })
+    }
+
+    fn shown(&self, more: i32) -> String {
+        if !self.blast.is_empty() {
+            return self.blast.clone();
+        }
+        let Some(value) = self.value else {
+            return "special".to_string();
+        };
+        let element = match self.element.as_str() {
+            "" => String::new(),
+            "electricity" => "(e)".to_string(),
+            other => format!("({other})"),
+        };
+        format!("{}{}{element}", (value + more).max(0), self.kind)
+    }
+}
+
+fn blast(item: &OwnedItem) -> String {
+    let at = |zone: &str| item.data["blastDamage"][zone]["damageText"].as_str();
+    let zones: Vec<&str> = ["groundZero", "close", "near"]
+        .into_iter()
+        .filter_map(at)
+        .collect();
+    if zones.is_empty() {
+        return String::new();
+    }
+    let radius = item.data["blastRadiusM"].as_i64();
+    let radius = radius.map_or(String::new(), |r| format!(", {r} m"));
+    format!("{}{radius}", zones.join("/"))
+}
+
+/// What accessories and ammunition do to a weapon.
+#[derive(Default)]
+struct Changes {
+    /// At each range.
+    ratings: [i32; RANGES],
+    dice: i32,
+    /// What firing modes take off the attack rating less, and what they always take off.
+    recoil: Vec<Effect>,
+}
+
+fn changes(
+    weapon: &OwnedItem,
+    shoots: bool,
+    bonuses: &Bonuses,
+    notes: &mut Vec<String>,
+) -> Changes {
+    let mut out = Changes::default();
+    let mut found: Vec<(Effect, bool)> = vec![];
+    for part in &weapon.children {
+        if part.kind != "weapons/accessories" {
+            continue;
+        }
+        let own = match effects(part) {
+            Ok(own) => own,
+            Err(e) => {
+                notes.push(e);
+                continue;
+            }
+        };
+        // Those that the weapon's own ratings count.
+        for e in own.iter().filter(|e| part.included && e.included_in_rating) {
+            for (range, rating) in out.ratings.iter_mut().enumerate() {
+                *rating -= if at(e, range) { e.attack_rating } else { 0 };
+            }
+        }
+        if !part.in_use() {
+            continue;
+        }
+        for e in own {
+            let on = e.when == When::Always || (e.when == When::Wireless && part.wireless);
+            if on && (e.needs.is_empty() || bonuses.gives(&e.needs)) {
+                found.push((e, true));
+            } else if on && e.attack_rating != 0 {
+                notes.push(format!("{} needs a {}", part.name, e.needs));
+            }
+        }
+    }
+    if shoots {
+        found.extend(bonuses.on_weapons().map(|e| (e.clone(), false)));
+    }
+    // Of a group, the best at each range.
+    for (range, rating) in out.ratings.iter_mut().enumerate() {
+        let mut groups: std::collections::BTreeMap<&str, i32> = Default::default();
+        for (e, _) in found.iter().filter(|(e, _)| at(e, range)) {
+            match e.group.as_str() {
+                "" => *rating += e.attack_rating,
+                group => {
+                    let best = groups.entry(group).or_insert(e.attack_rating);
+                    *best = e.attack_rating.max(*best);
+                }
+            }
+        }
+        *rating += groups.values().sum::<i32>();
+    }
+    out.dice = found.iter().map(|(e, _)| e.dice).sum();
+    out.recoil = found.into_iter().filter(|f| f.1).map(|f| f.0).collect();
+    out
+}
+
+/// Whether an effect counts at a range.
+fn at(e: &Effect, range: usize) -> bool {
+    e.ranges.is_empty() || e.ranges.get(range) == Some(&true)
+}
+
+/// The attack ratings in the data.
+pub fn own_ratings(weapon: &OwnedItem) -> Result<AttackRatings, String> {
+    let mut out = [None; RANGES];
+    let given = weapon.data["attackRatings"]
+        .as_array()
+        .into_iter()
+        .flatten();
+    for (to, from) in out.iter_mut().zip(given) {
+        if !from.is_null() {
+            *to = Some(read(weapon, from)?.clamp(0.0, 1e3).ceil() as i32);
+        }
+    }
+    Ok(out)
+}
+
+/// Rounds, what they take off the attack rating, and what they add to damage (p. 108).
+const MODES: [(&str, i32, i32, i32); 3] = [("SA", 2, 2, 1), ("BF", 4, 4, 2), ("FA", 10, 6, 0)];
+
+fn modes(
+    weapon: &OwnedItem,
+    magazine: i32,
+    ratings: &AttackRatings,
+    damage: &Damage,
+    recoil: &[Effect],
+) -> Vec<Sr6Mode> {
+    let own = weapon.data["firingModes"].as_array();
+    let own: Vec<&str> = own
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    let mut out = vec![];
+    for (name, mut rounds, mut off, mut more) in MODES {
+        if !own.contains(&name) {
+            continue;
+        }
+        // Fewer rounds in a burst do less.
+        if name == "BF" && (2..rounds).contains(&magazine) {
+            (rounds, off, more) = (magazine, magazine, 1);
+        }
+        let less: i32 = recoil.iter().filter_map(|e| e.recoil.get(name)).sum();
+        let least = recoil.iter().filter_map(|e| e.least_recoil.get(name)).max();
+        let least = least.map_or(0, |l| *l.min(&off));
+        let off = (off - less).max(least);
+        out.push(Sr6Mode {
+            name: name.to_string(),
+            rounds,
+            attack_ratings: ratings.map(|r| r.map(|r| (r - off).max(0))),
+            damage: damage.shown(more),
+        });
+    }
+    out
+}
+
+/// What it can be loaded with, of everything the character carries.
+fn loadable<'a>(
+    weapon: &OwnedItem,
+    rules: &ItemRules,
+    items: &'a [OwnedItem],
+) -> Vec<&'a OwnedItem> {
+    let fits = |i: &&OwnedItem| {
+        let strong = i.kind != "weapons/weapons" || i.rating == 0 || i.rating >= weapon.rating;
+        let type_fits = rules.rounds.is_empty() || i.choice == rules.rounds;
+        i.in_use() && strong && type_fits && listed(&rules.ammunition, i)
+    };
+    items.iter().filter(fits).collect()
+}
+
+/// Numbers of one weapon. None: it is only ammunition, or something to fit elsewhere.
+pub fn weapon(
+    item: &OwnedItem,
+    holder: &str,
+    user: &User,
+    // Skill and dice of who fires it, if it is mounted on something.
+    mounted: Option<(&str, &str, Option<i32>)>,
+) -> Result<Option<Sr6Weapon>, String> {
+    let rules = rules(item)?;
+    if rules.skill.is_empty() {
+        return Ok(None);
+    }
+    let mut notes = vec![];
+    let changes = changes(item, !rules.ammunition.is_empty(), user.bonuses, &mut notes);
+    let mut ratings = own_ratings(item)?;
+    let mut damage = Damage::of(item)?;
+    if rules.thrown {
+        // p. 115
+        let own = user.unarmed_attack_rating();
+        ratings = [Some(own), Some(own - 1), Some((own - 6).max(0)), None, None];
+    }
+    if !rules.attack_attribute.is_empty() {
+        let more = attribute(user.attributes, &rules.attack_attribute);
+        let more = more.ok_or_else(|| format!("{}: {}?", item.name, rules.attack_attribute))?;
+        ratings[0] = ratings[0].map(|r| r + i32::from(more));
+    }
+    let fitting = loadable(item, &rules, user.items);
+    let loaded = fitting.iter().find(|a| a.id == item.loaded).copied();
+    let mut more_dice = changes.dice;
+    let mut from_ammunition = 0;
+    if let Some(ammunition) = loaded.filter(|_| rules.rounds.is_empty()) {
+        for part in std::iter::once(ammunition).chain(&ammunition.children) {
+            let more = number(part, "attackRatingModifier")?.unwrap_or(0.0);
+            from_ammunition += more.clamp(-100.0, 100.0) as i32;
+            let of_part = effects(part)?;
+            more_dice += of_part.iter().map(|e| e.dice).sum::<i32>();
+        }
+        let more = number(ammunition, "damageModifier")?.unwrap_or(0.0);
+        damage.value = damage.value.map(|v| v + more.clamp(-100.0, 100.0) as i32);
+        for (to, field) in [
+            (&mut damage.kind, "damageType"),
+            (&mut damage.element, "damageElement"),
+        ] {
+            if !text(ammunition, field).is_empty() {
+                *to = text(ammunition, field).to_string();
+            }
+        }
+        damage.blast = blast(ammunition);
+        if ammunition.data["effectInProse"] == true {
+            let page = text(ammunition, "page");
+            notes.push(format!("{}: see p. {page} for more", one(ammunition)));
+        }
+    }
+    for (range, rating) in ratings.iter_mut().enumerate() {
+        // What a weapon can't reach, nothing makes it reach.
+        *rating = rating.map(|r| match r {
+            0 => 0,
+            r => (r + changes.ratings[range] + from_ammunition).max(0),
+        });
+    }
+    let least = match rules.least_strength.as_str() {
+        "" => 0.0,
+        formula => expr::evaluate(formula, &[("Rating", f64::from(item.rating))])
+            .map_err(|e| format!("{}: {e}", item.name))?,
+    };
+    if mounted.is_none() && f64::from(user.strength()) < least {
+        notes.push(format!("It takes Strength {least}"));
+    }
+    let magazines = item.data["magazines"].as_array().into_iter().flatten();
+    let magazines: Vec<(i32, &str)> = magazines
+        .map(|m| {
+            let rounds = m["rounds"].as_i64().unwrap_or(0).clamp(0, 10_000) as i32;
+            (rounds, m["load"].as_str().unwrap_or_default())
+        })
+        .collect();
+    let magazine = match magazines.iter().map(|m| m.0).max() {
+        Some(most) => most,
+        // An arrow at a time.
+        None => i32::from(!rules.ammunition.is_empty()),
+    };
+    let specialization = match rules.specialization.as_str() {
+        "" => item.name.clone(),
+        name => name.to_string(),
+    };
+    let (skill, specialization, pool) = match mounted {
+        Some((skill, kind, pool)) => (skill.to_string(), kind.to_string(), pool),
+        None => {
+            let pool = user.pool(&rules.skill, &specialization, &item.name);
+            (rules.skill.clone(), specialization, pool)
+        }
+    };
+    let left = loaded.map_or(0, count);
+    let used_up = rules.thrown || (text(item, "category").starts_with("Throwing") && magazine == 0);
+    Ok(Some(Sr6Weapon {
+        id: item.id.clone(),
+        name: item.name.clone(),
+        holder: holder.to_string(),
+        skill,
+        specialization,
+        pool: pool.map(|p| (p + more_dice).max(0)),
+        damage: damage.shown(0),
+        modes: modes(item, magazine, &ratings, &damage, &changes.recoil),
+        attack_ratings: ratings,
+        magazine,
+        magazines: magazines
+            .iter()
+            .map(|(n, how)| format!("{n}({how})"))
+            .collect(),
+        rounds: item.rounds.clamp(0, magazine).min(left),
+        loaded: loaded.map(|a| a.id.clone()).unwrap_or_default(),
+        ammunition: fitting
+            .iter()
+            .map(|a| Sr6Ammunition {
+                id: a.id.clone(),
+                name: one(a),
+                left: count(a),
+            })
+            .collect(),
+        thrown: used_up.then(|| count(item)),
+        parts: item.children.iter().map(OwnedItem::label).collect(),
+        notes,
+    }))
+}
+
+/// Everything the character can attack with, bare hands first.
+pub fn of(user: &User, notes: &mut Vec<String>) -> Vec<Sr6Weapon> {
+    let skill = "Close Combat";
+    let kind = "Unarmed Combat";
+    let mut out = vec![Sr6Weapon {
+        name: "Unarmed".to_string(),
+        skill: skill.to_string(),
+        specialization: kind.to_string(),
+        pool: user.pool(skill, kind, kind),
+        attack_ratings: [Some(user.unarmed_attack_rating()), None, None, None, None],
+        damage: user.unarmed_damage().shown(0),
+        ..Default::default()
+    }];
+    fn gather(
+        item: &OwnedItem,
+        holder: &str,
+        user: &User,
+        out: &mut Vec<Sr6Weapon>,
+        notes: &mut Vec<String>,
+    ) {
+        if !item.in_use() || item.file() == "vehicles" {
+            return;
+        }
+        if item.kind == "weapons/weapons" {
+            match weapon(item, holder, user, None) {
+                Ok(found) => out.extend(found),
+                Err(e) => notes.push(e),
+            }
+        }
+        for part in &item.children {
+            gather(part, &item.name, user, out, notes);
+        }
+    }
+    for item in user.items {
+        gather(item, "", user, &mut out, notes);
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine::{pools::SkillPool, sheet::tests::base};
+    use crate::model::{edition::Edition, skills::Specialization};
+    use serde_json::json;
+
+    fn item(kind: &str, id: &str, data: Value) -> OwnedItem {
+        OwnedItem {
+            id: id.to_string(),
+            kind: kind.to_string(),
+            name: id.to_string(),
+            wireless: true,
+            data,
+            ..Default::default()
+        }
+    }
+
+    fn all(items: &[OwnedItem]) -> Vec<Sr6Weapon> {
+        let mut attributes = base(Edition::SR6).attributes;
+        (attributes.strength, attributes.reaction) = (5, 3);
+        let skill = |name: &str, special: &str| SkillPool {
+            name: name.to_string(),
+            pool: Some(7),
+            specializations: vec![Specialization {
+                name: special.to_string(),
+                bonus: 2,
+                karma: false,
+                free: false,
+            }],
+            ..Default::default()
+        };
+        let pools = Pools {
+            skills: vec![skill("Squirting", "Hoses"), skill("Close Combat", "Mops")],
+            ..Default::default()
+        };
+        let mut notes = vec![];
+        let user = User {
+            attributes: &attributes,
+            pools: &pools,
+            bonuses: &Bonuses::of(items),
+            items,
+        };
+        let out = of(&user, &mut notes);
+        assert!(notes.is_empty(), "{notes:?}");
+        out
+    }
+
+    fn hose() -> OwnedItem {
+        item(
+            "weapons/weapons",
+            "Hose",
+            json!({"attackRatings": [9, 7, 3, null, null], "damageValue": 4, "damageType": "S",
+                "firingModes": ["SA", "BF", "FA"], "magazines": [{"rounds": 20, "load": "t"}],
+                "rules": {"skill": "Squirting", "specialization": "Hoses",
+                    "ammunition": ["Water"]}}),
+        )
+    }
+
+    const SHOT: AttackRatings = [Some(9), Some(7), Some(3), None, None];
+
+    #[test]
+    fn a_gun_has_modes() {
+        let gun = &all(&[hose()])[1];
+        assert_eq!((gun.pool, gun.attack_ratings), (Some(9), SHOT));
+        assert_eq!((gun.damage.as_str(), gun.magazine), ("4S", 20));
+        let of = |name: &str| gun.modes.iter().find(|m| m.name == name).unwrap();
+        let close = |name: &str| of(name).attack_ratings[0];
+        assert_eq!((close("SA"), of("SA").damage.as_str()), (Some(7), "5S"));
+        assert_eq!((close("BF"), of("BF").damage.as_str()), (Some(5), "6S"));
+        assert_eq!((close("FA"), of("FA").rounds), (Some(3), 10));
+        assert_eq!(of("FA").attack_ratings[2..], [Some(0), None, None]);
+
+        let mut short = hose();
+        short.data["magazines"][0]["rounds"] = json!(3);
+        let short = &all(&[short])[1].modes[1];
+        assert_eq!((short.rounds, short.damage.as_str()), (3, "5S"));
+        assert_eq!(short.attack_ratings[0], Some(6));
+    }
+
+    #[test]
+    fn accessories_change_the_attack_rating() {
+        let part = |name: &str, effects: Value| {
+            item("weapons/accessories", name, json!({"effects": effects}))
+        };
+        let light = part(
+            "Light",
+            json!([{"attackRating": 1, "group": "aim", "includedInRating": true},
+                {"attackRating": 3, "group": "aim", "when": "wireless"}]),
+        );
+        let clever = part(
+            "Clever",
+            json!([{"attackRating": 4, "group": "aim", "needs": "lens"},
+                {"dice": 1, "when": "wireless", "needs": "lens"}]),
+        );
+        let close = |gun: OwnedItem| all(&[gun])[1].attack_ratings[0];
+        let with = |parts: Vec<OwnedItem>| OwnedItem {
+            children: parts,
+            ..hose()
+        };
+        assert_eq!(close(with(vec![light.clone()])), Some(12));
+        let mut off = light.clone();
+        off.wireless = false;
+        assert_eq!(close(with(vec![off.clone()])), Some(10));
+        // One that it is sold with is in its own numbers.
+        off.included = true;
+        assert_eq!(close(with(vec![off.clone()])), Some(9));
+        off.equipped = false;
+        assert_eq!(close(with(vec![off])), Some(8));
+
+        let gun = with(vec![light, clever]);
+        let alone = &all(std::slice::from_ref(&gun))[1];
+        assert_eq!((alone.pool, alone.attack_ratings[0]), (Some(9), Some(12)));
+        assert_eq!(alone.notes.len(), 1);
+        let lens = item(
+            "gear/gears",
+            "Lens",
+            json!({"effects": [{"gives": ["lens"]},
+                {"attackRating": 2, "ranges": [false, false, true, true, true]}]}),
+        );
+        let helped = &all(&[gun, lens])[1];
+        assert_eq!(
+            (helped.pool, helped.attack_ratings[0]),
+            (Some(10), Some(13))
+        );
+        // Nothing reaches further than it did.
+        assert_eq!(helped.attack_ratings[2..], [Some(9), None, None]);
+    }
+
+    #[test]
+    fn some_parts_take_recoil() {
+        let part =
+            |effects: Value| item("weapons/accessories", "Vent", json!({"effects": effects}));
+        let off = |parts: Vec<OwnedItem>| {
+            let gun = OwnedItem {
+                children: parts,
+                ..hose()
+            };
+            let modes = all(&[gun])[1].modes.clone();
+            modes
+                .iter()
+                .map(|m| 9 - m.attack_ratings[0].unwrap())
+                .collect::<Vec<_>>()
+        };
+        let vent = part(json!({"recoil": {"SA": 9, "BF": 1}, "leastRecoil": {"BF": 3}}));
+        let stand = part(json!({"recoil": {"SA": 1, "BF": 3, "FA": 2}}));
+        assert_eq!(off(vec![]), [2, 4, 6]);
+        assert_eq!(off(vec![vent.clone()]), [0, 3, 6]);
+        assert_eq!(off(vec![stand.clone()]), [1, 1, 4]);
+        assert_eq!(off(vec![vent, stand]), [0, 3, 4]);
+    }
+
+    #[test]
+    fn ammunition_changes_a_loaded_gun() {
+        let mut water = item(
+            "weapons/ammunitionprices",
+            "Water",
+            json!({"category": "Water", "attackRatingModifier": 2, "damageModifier": -1,
+                "damageType": "P", "damageElement": "electricity"}),
+        );
+        water.quantity = 12.0;
+        let sand = item("weapons/ammunitionprices", "Sand", json!({}));
+        let mut gun = hose();
+        (gun.loaded, gun.rounds) = ("Water".to_string(), 15);
+        let gun = &all(&[gun, water.clone(), sand])[1];
+        assert_eq!(gun.ammunition.len(), 1);
+        assert_eq!((gun.loaded.as_str(), gun.rounds), ("Water", 12));
+        assert_eq!(
+            (gun.attack_ratings[0], gun.damage.as_str()),
+            (Some(11), "3P(e)")
+        );
+
+        // One that is made for its only ammunition has that in its numbers.
+        let mut own = hose();
+        own.loaded = "Water".to_string();
+        own.data["rules"]["rounds"] = json!("Salty");
+        assert_eq!(all(&[own.clone(), water.clone()])[1].loaded, "");
+        water.choice = "Salty".to_string();
+        let own = &all(&[own, water])[1];
+        assert_eq!((own.loaded.as_str(), own.attack_ratings), ("Water", SHOT));
+    }
+
+    #[test]
+    fn strength_counts_in_melee_and_throwing() {
+        let mop = item(
+            "weapons/weapons",
+            "Mop",
+            json!({"attackRatings": [6, 2, null, null, null], "damageValue": "Rating / 2",
+                "damageType": "S", "rules": {"skill": "Close Combat", "specialization": "Mops",
+                    "attackAttribute": "strength", "leastStrength": "Rating"}}),
+        );
+        let mop = OwnedItem { rating: 7, ..mop };
+        let bomb = item(
+            "weapons/weapons",
+            "Balloon",
+            json!({"blastDamage": {"groundZero": {"damageText": "9S"}, "close": {"damageText": "5S"}},
+                "blastRadiusM": 7, "rules": {"skill": "Squirting", "thrown": true}}),
+        );
+        let bomb = OwnedItem {
+            quantity: 3.0,
+            ..bomb
+        };
+        let helpless = mop.clone();
+        let weapons = all(&[mop, bomb]);
+        let fists = &weapons[0];
+        assert_eq!(
+            (fists.attack_ratings[0], fists.damage.as_str()),
+            (Some(8), "3S")
+        );
+        assert_eq!(fists.pool, Some(7));
+        let mop = &weapons[1];
+        assert_eq!(mop.attack_ratings[..2], [Some(11), Some(2)]);
+        assert_eq!((mop.damage.as_str(), mop.pool), ("4S", Some(9)));
+        assert_eq!(mop.notes, ["It takes Strength 7"]);
+        // Lenses only help to shoot.
+        let lens = item(
+            "gear/gears",
+            "Lens",
+            json!({"effects": {"attackRating": 5, "dice": 1}}),
+        );
+        let helped = &all(&[lens, helpless])[1];
+        assert_eq!(
+            (helped.attack_ratings, helped.pool),
+            (mop.attack_ratings, mop.pool)
+        );
+        let bomb = &weapons[2];
+        assert_eq!(bomb.attack_ratings, [Some(8), Some(7), Some(2), None, None]);
+        assert_eq!((bomb.damage.as_str(), bomb.thrown), ("9S/5S, 7 m", Some(3)));
+    }
+
+    #[test]
+    fn harder_bones_hit_harder() {
+        let bones = |data: Value| {
+            let bones = item("bioware/biowares", "Bones", data);
+            let fists = all(&[OwnedItem { rating: 2, ..bones }])[0].clone();
+            (fists.attack_ratings[0], fists.damage)
+        };
+        let strong = json!({"unarmedAttackRatingModifier": 2, "unarmedDamage": {"damageValue": 2}});
+        assert_eq!(bones(strong), (Some(10), "3P".to_string()));
+        let rated = json!({"unarmedAttackRatingModifierByRating": [1, 4],
+            "unarmedDamageByRating": ["1P", "6P"]});
+        assert_eq!(bones(rated), (Some(12), "6P".to_string()));
+        let other = json!({"effects": {"unarmedAttackRating": 3}});
+        assert_eq!(bones(other), (Some(11), "3S".to_string()));
+    }
+}

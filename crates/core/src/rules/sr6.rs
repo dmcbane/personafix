@@ -1,6 +1,10 @@
 //! Shadowrun, Sixth World. What a new character costs is in `sr6_creation`.
 
 use crate::engine::sr6::{self, Traits};
+use crate::engine::sr6_gear::{
+    armor,
+    bonuses::{Bonuses, MOST_DICE},
+};
 use crate::model::{
     attributes::{Metatype, RacialLimits},
     belongings::Belongings,
@@ -44,20 +48,30 @@ impl CharacterRules for SR6Rules {
         base: &CharacterBase,
         improvements: &[Improvement],
     ) -> ComputedCharacter {
-        let attributes = base.attributes.clone();
+        let bonuses = Bonuses::of(&base.items);
+        let mut attributes = bonuses.augmented(&base.attributes);
+        let essence = base.essence();
+        attributes.essence = essence.essence.0;
+        let less = |value: Option<u8>, by| value.map(|v: u8| v.saturating_sub(by));
+        attributes.magic = less(attributes.magic, essence.magic_loss);
+        attributes.resonance = less(attributes.resonance, essence.resonance_loss);
         let traits = Traits::of(&base.qualities);
-        let boxes =
-            i32::from(self.physical_condition_monitor(attributes.body)) + traits.physical_boxes();
-        let dice = self.initiative_dice();
+        let boxes = i32::from(self.physical_condition_monitor(attributes.body))
+            .saturating_add(traits.physical_boxes())
+            .saturating_add(bonuses.physical_boxes());
+        let dice = i32::from(self.initiative_dice()) + bonuses.initiative_dice();
+        let dice = dice.clamp(1, MOST_DICE) as u8;
         let mut unapplied = sr6::unapplied(base);
         unapplied.extend(improvements.iter().map(|i| format!("{i:?}: not applied")));
+        let armor = armor::rating(&bonuses, &mut unapplied);
+        let sheet = sr6::sheet(&attributes, &traits, &bonuses, armor, dice);
         ComputedCharacter {
             physical_condition_monitor: boxes.clamp(0, 255) as u8,
             stun_condition_monitor: self.stun_condition_monitor(attributes.willpower),
             initiative: self.initiative_score(attributes.reaction, attributes.intuition),
             initiative_dice: dice,
-            sr6: Some(sr6::sheet(&attributes, &traits, dice)),
-            effective_armor: 0,
+            sr6: Some(sheet),
+            effective_armor: armor.max(0) as u32,
             impact_armor: None,
             belongings: Belongings::of(base),
             base: base.clone(),
@@ -124,7 +138,9 @@ impl CharacterRules for SR6Rules {
 mod tests {
     use super::*;
     use crate::engine::sheet::tests::base;
-    use crate::model::{edition::Edition, qualities::Quality};
+    use crate::model::{
+        attributes::Attributes, edition::Edition, items::OwnedItem, qualities::Quality,
+    };
     use serde_json::json;
 
     #[test]
@@ -147,6 +163,85 @@ mod tests {
         assert_eq!((sheet.major_actions, sheet.minor_actions), (1, 2));
         assert_eq!((sheet.lift_kg, sheet.lift_overhead_kg), (160, 80));
         assert!(c.unapplied.is_empty());
+    }
+
+    fn thing(kind: &str, data: serde_json::Value) -> OwnedItem {
+        OwnedItem {
+            id: kind.to_string(),
+            kind: kind.to_string(),
+            name: "Thing".to_string(),
+            data,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn armor_and_hard_skin_raise_the_defense_rating() {
+        let mut c = base(Edition::SR6);
+        c.attributes.body = 2;
+        c.items = vec![
+            thing("armor/armors", json!({"defenseRating": 7})),
+            thing(
+                "bioware/biowares",
+                json!({"effects": {"defenseRating": 3}, "defenseRating": 5}),
+            ),
+        ];
+        let c = SR6Rules.apply_improvements(&c, &[]);
+        assert_eq!(c.effective_armor, 7);
+        assert_eq!(c.belongings.armor[0].armor_value, 7);
+        assert_eq!(c.sr6.unwrap().defense_rating, 17);
+    }
+
+    #[test]
+    fn augmentations_change_the_sheet() {
+        let mut c = base(Edition::SR6);
+        c.attributes = Attributes {
+            body: 3,
+            reaction: 3,
+            intuition: 2,
+            essence: 600,
+            magic: Some(5),
+            ..c.attributes
+        };
+        let mut ware = thing(
+            "cyberware/cyberwares",
+            json!({"ess": 1.2, "effects": {"attributes": {"body": 2, "reaction": 1},
+                "initiativeDice": 9, "physicalBoxes": 1}}),
+        );
+        c.items = vec![ware.clone()];
+        let now = SR6Rules.apply_improvements(&c, &[]);
+        assert_eq!(now.computed_attributes.body, 5);
+        assert_eq!(now.base.attributes.body, 3);
+        assert_eq!(now.physical_condition_monitor, 12);
+        assert_eq!((now.initiative, now.initiative_dice), (6, 5));
+        assert_eq!(now.sr6.unwrap().minor_actions, 5);
+        assert_eq!(now.computed_attributes.essence, 480);
+        assert_eq!(now.computed_attributes.magic, Some(3));
+
+        ware.data["ess"] = json!(9);
+        c.items = vec![ware];
+        let now = SR6Rules.apply_improvements(&c, &[]);
+        assert_eq!(now.computed_attributes.magic, Some(0));
+    }
+
+    #[test]
+    fn gear_from_data_without_rules_is_noted() {
+        let notes = |item: OwnedItem| {
+            let mut c = base(Edition::SR6);
+            c.items = vec![item];
+            SR6Rules.apply_improvements(&c, &[]).unapplied
+        };
+        for kind in ["weapons/weapons", "armor/armors", "vehicles/vehicles"] {
+            let known = json!({"rules": {}, "defenseRating": 1});
+            assert_eq!(notes(thing(kind, known)).len(), 0, "{kind}");
+            let old = thing(kind, json!({"defenseRating": 1}));
+            let holder = OwnedItem {
+                children: vec![old.clone()],
+                ..thing("gear/gears", json!({}))
+            };
+            assert_eq!(notes(old).len(), 1, "{kind}");
+            assert_eq!(notes(holder).len(), 1, "{kind}");
+        }
     }
 
     #[test]

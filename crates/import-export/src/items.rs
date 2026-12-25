@@ -278,6 +278,7 @@ fn item(node: &Value, kind: &str, grades: &Grades, notes: &mut Vec<String>) -> O
         rating,
         grade,
         quantity,
+        rounds: 0,
         choice: match text(node, "extra") {
             // A weapon mount is its size, with its other options as parts.
             "" if kind == "vehicles/weaponmounts" => {

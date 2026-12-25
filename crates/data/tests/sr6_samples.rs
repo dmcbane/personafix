@@ -4,11 +4,16 @@
 use std::collections::BTreeMap;
 
 use personafix_core::{
-    engine::{pools::SkillFacts, sr6},
+    engine::{
+        pools::SkillFacts,
+        sr6,
+        sr6_gear::arms::{self, AttackRatings},
+    },
     model::{
         build::BuildSettings,
         character::CharacterDraft,
         contacts::Contact,
+        items::{find, find_mut},
         magic::MagicTradition,
         priority::{PriorityLevel, PrioritySelection},
         qualities::Quality,
@@ -19,7 +24,9 @@ use personafix_core::{
 };
 use personafix_data::{
     metatypes::MetatypeOption,
+    shop::Order,
     sr6::{QualityList, metatypes, presets, qualities, settle, skills},
+    sr6_shop::offer,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -46,16 +53,32 @@ struct Sample {
     languages: Vec<String>,
     qualities: Vec<SampleQuality>,
     contacts: Vec<(String, u8, u8)>,
-    armor: Vec<String>,
+    gear: Vec<Thing>,
+    /// Karma turned into nuyen, worked out from the nuyen it starts with.
+    #[serde(rename = "nuyenKarma")]
+    nuyen_karma: u32,
+    /// What the app says that its gear costs, so that a change is noticed.
+    spent: i64,
+    /// Its weapons with their attack ratings before the character's own, and their damage.
+    weapons: Vec<(String, AttackRatings, String)>,
     /// Karma spent, worked out apart from the app.
     #[serde(rename = "karmaTotal")]
     karma_total: i64,
-    /// By name: the monitors, the initiative and the defense rating.
+    /// By name, such as the monitors, the initiative, Essence and nuyen.
     printed: BTreeMap<String, i32>,
     /// Rules that the printed character breaks: part of each message.
     problems: Vec<String>,
     /// Printed numbers that the rules don't give, and why.
     differences: BTreeMap<String, String>,
+}
+
+/// Something it owns, with what was fitted in it.
+#[derive(Deserialize)]
+struct Thing {
+    #[serde(flatten)]
+    order: Order,
+    #[serde(default)]
+    parts: Vec<Thing>,
 }
 
 #[derive(Deserialize)]
@@ -232,16 +255,45 @@ impl Game {
         draft
     }
 
-    async fn armor(&self, name: &str) -> i32 {
-        let row: (i32,) = sqlx::query_as(
-            "SELECT json_extract(data_json, '$.defenseRating') FROM catalog \
-             WHERE edition = 'SR6' AND kind = 'armor/armors' AND lower(name) = lower(?)",
-        )
-        .bind(name)
-        .fetch_one(&self.pool)
-        .await
-        .unwrap();
-        row.0
+    /// Buys it as the shop does, with its parts.
+    async fn buy(&self, draft: &mut CharacterDraft, thing: &Thing, id: &mut u32) {
+        let mut open = vec![(thing, None::<String>)];
+        while let Some((thing, holder)) = open.pop() {
+            let mut new_id = || {
+                *id += 1;
+                format!("thing-{id}")
+            };
+            let name = &thing.order.name;
+            // The first is the one it comes with.
+            let parent = holder.as_ref().and_then(|h| find(&draft.items, h));
+            let own = parent.and_then(|p| {
+                let mut parts = p.children.iter();
+                parts.find(|c| c.included && c.name == *name && c.children.is_empty())
+            });
+            if let Some(own) = own {
+                let own = Some(own.id.clone());
+                open.extend(thing.parts.iter().rev().map(|p| (p, own.clone())));
+                continue;
+            }
+            let offer = offer(
+                &self.pool,
+                draft,
+                &thing.order,
+                holder.as_deref(),
+                &mut new_id,
+            );
+            let offer = offer.await.unwrap_or_else(|e| panic!("{name}: {e}"));
+            assert!(offer.also.is_empty(), "{name}");
+            let mine = offer.item.id.clone();
+            match holder {
+                None => draft.items.push(offer.item),
+                Some(holder) => find_mut(&mut draft.items, &holder)
+                    .unwrap()
+                    .children
+                    .push(offer.item),
+            }
+            open.extend(thing.parts.iter().rev().map(|p| (p, Some(mine.clone()))));
+        }
     }
 }
 
@@ -260,6 +312,12 @@ async fn the_printed_characters_can_be_built() {
     let mut exact = 0;
     for sample in &expected.characters {
         let draft = game.rebuild(sample).await;
+        let mut draft = draft;
+        draft.purchases.nuyen_points = Some(sample.nuyen_karma as _);
+        let mut id = 0;
+        for thing in &sample.gear {
+            game.buy(&mut draft, thing, &mut id).await;
+        }
         let errors = errors(&draft);
         for e in &errors {
             if !sample.problems.iter().any(|p| e.contains(p)) {
@@ -273,26 +331,38 @@ async fn the_printed_characters_can_be_built() {
         }
         let budget = SR6Rules.budget(&draft);
         let karma = budget.iter().find(|b| b.key == "karma").unwrap().spent;
+        let karma = karma - i64::from(sample.nuyen_karma);
         if karma != sample.karma_total {
             let known = sample.karma_total;
             wrong.push(format!("{}: {karma} karma, not {known}", sample.name));
         }
 
-        let c = SR6Rules.apply_improvements(&draft.as_base(), &[]);
-        let mut defense = c.sr6.as_ref().unwrap().defense_rating;
-        for armor in &sample.armor {
-            defense += game.armor(armor).await;
+        let mut c = SR6Rules.apply_improvements(&draft.as_base(), &[]);
+        c.pools = sr6::pools(&c, &game.skills);
+        sr6::arm(&mut c);
+        let sheet = c.sr6.as_ref().unwrap();
+        let nuyen = budget.iter().find(|b| b.key == "resources").unwrap();
+        if nuyen.spent != sample.spent {
+            let (now, known) = (nuyen.spent, sample.spent);
+            wrong.push(format!("{}: {now} nuyen, not {known}", sample.name));
         }
         let ours: BTreeMap<&str, i32> = [
             ("physical", c.physical_condition_monitor.into()),
             ("stun", c.stun_condition_monitor.into()),
             ("initiative", c.initiative),
-            ("defense", defense),
+            ("dice", c.initiative_dice.into()),
+            ("defense", sheet.defense_rating),
+            ("essence", c.computed_attributes.essence),
+            ("nuyen", (nuyen.available.unwrap() - nuyen.spent) as i32),
         ]
         .into();
-        assert_eq!(ours.len(), sample.printed.len());
+        for name in sample.printed.keys() {
+            assert!(ours.contains_key(name.as_str()), "{name}?");
+        }
         for (what, value) in ours {
-            let printed = sample.printed[what];
+            let Some(&printed) = sample.printed.get(what) else {
+                panic!("{}: no {what} to compare", sample.name)
+            };
             let explained = sample.differences.get(what);
             if (value == printed) == explained.is_some() {
                 wrong.push(format!(
@@ -304,17 +374,31 @@ async fn the_printed_characters_can_be_built() {
                 println!("{}: {what} {value}, printed {printed}: {why}", sample.name);
             }
         }
-        let pools = sr6::pools(&c, &game.skills);
+        for (name, ratings, damage) in &sample.weapons {
+            let mut all = sheet.weapons.iter();
+            let weapon = all.find(|w| w.name == *name);
+            let weapon = weapon.unwrap_or_else(|| panic!("{}: no {name}", sample.name));
+            let item = find(&draft.items, &weapon.id).unwrap();
+            let own = arms::own_ratings(item).unwrap();
+            // Some are printed with the accessories that they come with.
+            let same = own == *ratings || weapon.attack_ratings == *ratings;
+            if !same || weapon.damage != *damage {
+                let (now, ours) = (&weapon.damage, (own, weapon.attack_ratings));
+                wrong.push(format!("{}: {name} {now} {ours:?}", sample.name));
+            }
+        }
         for s in &sample.skills {
-            let pool = pools.skills.iter().find(|p| p.name == s.name).unwrap();
-            let code = &pool.attribute;
-            let attribute = sr6::attribute(&draft.attributes, code).unwrap();
-            let dice = i32::from(attribute) + i32::from(s.rating);
+            let pool = c.pools.skills.iter().find(|p| p.name == s.name).unwrap();
+            let attribute = sr6::attribute(&c.computed_attributes, &pool.attribute).unwrap();
+            let dice = i32::from(attribute) + i32::from(s.rating) + pool.bonus;
             assert_eq!(pool.pool, Some(dice), "{} {}", sample.name, s.name);
         }
-        exact += usize::from(sample.problems.is_empty() && sample.differences.is_empty());
+        exact += usize::from(sample.differences.keys().all(|k| k == "nuyen"));
     }
-    println!("{exact} of {} match exactly", expected.characters.len());
+    println!(
+        "{exact} of {} match in all but the money left",
+        expected.characters.len()
+    );
     assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
 }
 
@@ -331,7 +415,10 @@ async fn the_priority_examples_work() {
         let level = example.priorities.magic_or_resonance;
         let table = game.build.sr6.as_ref().unwrap();
         draft.attributes.magic = example.talent.and_then(|t| table.talent(level, t));
-        assert_eq!(errors(&draft), Vec::<String>::new(), "{name}");
+        let mut errors = errors(&draft);
+        // They stop before the shopping.
+        errors.retain(|e| !e.contains("nuyen left"));
+        assert!(errors.is_empty(), "{name}: {errors:?}");
         let budget = SR6Rules.budget(&draft);
         for (key, value) in &example.budget {
             let line = budget.iter().find(|b| b.key == *key).unwrap();

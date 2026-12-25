@@ -26,7 +26,7 @@ use crate::{
     choices::{Pick, options},
     critter,
     drugs::{self, Recipe},
-    vehicles as mounts,
+    sr6_shop, vehicles as mounts,
 };
 
 /// An item's id and data.
@@ -52,7 +52,7 @@ pub(crate) async fn entry(
 }
 
 /// The one ordered: by its id if that's given, as some share a name.
-async fn ordered(
+pub(crate) async fn ordered(
     pool: &SqlitePool,
     edition: Edition,
     kind: &str,
@@ -208,6 +208,9 @@ pub async fn offer(
     holder_id: Option<&str>,
     new_id: &mut (dyn FnMut() -> String + Send),
 ) -> DataResult<Offer> {
+    if draft.edition == Edition::SR6 {
+        return sr6_shop::offer(pool, draft, order, holder_id, new_id).await;
+    }
     let name = &order.name;
     let kind = match order.kind.as_str() {
         UNDERBARREL => "weapons/weapons",
@@ -709,6 +712,9 @@ fn goes_below(data: &Value, edition: Edition) -> bool {
 
 /// Everything of one kind that can be bought.
 pub async fn list(pool: &SqlitePool, edition: Edition, kind: &str) -> DataResult<Vec<Listing>> {
+    if edition == Edition::SR6 {
+        return sr6_shop::list(pool, kind).await;
+    }
     let below = kind == UNDERBARREL;
     let kind = if below { "weapons/weapons" } else { kind };
     let all = catalogue(pool, edition, kind).await?.into_iter();

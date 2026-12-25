@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { qualityLabel } from "../../store/helpers";
-import type { ComputedCharacter, LedgerEvent, Quality } from "../../store/types";
+import type { ComputedCharacter, Condition, LedgerEvent, Quality } from "../../store/types";
 import StatBox from "../SavedCharacterView/StatBox";
 import Unapplied from "../Unapplied";
 import QualityPicker from "./QualityPicker";
 import { NotYet, RemoveButton, row } from "./ui";
+import Vehicles from "./Vehicles";
+import Weapons from "./Weapons";
 
 export function sr6Stats({ sr6 }: ComputedCharacter): [string, string | number][] {
   if (!sr6) return [];
@@ -13,25 +15,49 @@ export function sr6Stats({ sr6 }: ComputedCharacter): [string, string | number][
     ["Unarmed Attack Rating", sr6.unarmed_attack_rating],
     ["Major / Minor Actions", `${sr6.major_actions} / ${sr6.minor_actions}`],
     ["Lift / Overhead", `${sr6.lift_kg} / ${sr6.lift_overhead_kg} kg`],
+    ...sr6.limbs.map((l): [string, string] => [`${l.name}: AGI / STR`, `${l.agility} / ${l.strength}`]),
   ];
 }
 
 /** In play view, what stands in for the cards of weapons, magic and the Matrix. */
-export function PlayCard({ saved }: { saved: ComputedCharacter }) {
+export function PlayCard({
+  saved,
+  wounds,
+  busy,
+  apply,
+  onRoll,
+  onDamage,
+}: {
+  saved: ComputedCharacter;
+  wounds: number;
+  busy: boolean;
+  apply: (events: LedgerEvent[]) => void;
+  onRoll: (pool: number, label: string) => void;
+  /** Saves how many boxes of a vehicle are filled. */
+  onDamage: (id: string, boxes: number) => void;
+}) {
   return (
     <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4 space-y-3">
       <h2 className="text-sm font-semibold text-cyber-heading font-mono">// Combat</h2>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
         {sr6Stats(saved).map(([label, value]) => <StatBox key={label} label={label} value={value} />)}
       </div>
-      <NotYet what="Gear, magic, vehicles and the Matrix are" />
+      <Weapons weapons={saved.sr6?.weapons ?? []} wounds={wounds} busy={busy} apply={apply} onRoll={onRoll} playing />
+      <Vehicles vehicles={saved.sr6?.vehicles ?? []} wounds={wounds} busy={busy} apply={apply} onRoll={onRoll} damage={saved.condition.vehicles} onDamage={onDamage} playing />
+      <NotYet what="Magic and the Matrix are" />
     </div>
   );
 }
 
 /** Edge rises and falls in play. It starts at the attribute, and can't go above 7. */
-export function EdgeCounter({ attribute }: { attribute: number }) {
-  const [edge, setEdge] = useState(attribute);
+export function EdgeCounter({ attribute, condition, change }: {
+  attribute: number;
+  condition: Condition;
+  change: (part: Partial<Condition>) => void;
+}) {
+  const edge = Math.max(0, attribute - condition.edge_spent + (condition.edge_gained ?? 0));
+  const setEdge = (now: number) =>
+    change({ edge_spent: Math.max(0, attribute - now), edge_gained: Math.max(0, now - attribute) });
   const small = "w-8 h-8 border border-cyber-border rounded text-cyber-text hover:border-cyber-green disabled:opacity-30";
   return (
     <div className="bg-cyber-card border border-cyber-border rounded-lg p-4">

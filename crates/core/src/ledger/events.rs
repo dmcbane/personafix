@@ -221,6 +221,7 @@ pub struct ItemChange {
     pub wireless: Option<bool>,
     pub bonded: Option<bool>,
     pub loaded: Option<String>,
+    pub rounds: Option<i32>,
     pub active: Option<bool>,
     pub stored: Option<String>,
     pub array: Option<Vec<usize>>,
@@ -241,6 +242,7 @@ impl ItemChange {
         set(&mut item.wireless, &self.wireless);
         set(&mut item.bonded, &self.bonded);
         set(&mut item.loaded, &self.loaded);
+        set(&mut item.rounds, &self.rounds);
         set(&mut item.active, &self.active);
         set(&mut item.stored, &self.stored);
         set(&mut item.array, &self.array);

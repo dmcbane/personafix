@@ -33,6 +33,7 @@ async fn with_learning(
         c.unapplied.push(NO_BOOK.to_string());
     }
     c.pools = sr6::pools(&c, &facts);
+    sr6::arm(&mut c);
     c.learning = sr6_learning::of(&c, &facts, creation);
     Ok(c)
 }
@@ -61,9 +62,9 @@ pub async fn review(
     Ok(DraftReview {
         errors: SR6Rules.validate_creation(&draft),
         budget: SR6Rules.budget(&draft),
-        essence: draft.attributes.essence,
+        essence: draft.essence().essence.0,
         free_skill_rating: 0,
-        item_costs: Default::default(),
+        item_costs: draft.item_costs(),
         unapplied,
         learning: now.learning,
         native_languages: 1,
@@ -94,7 +95,7 @@ mod tests {
     use crate::commands::ledger::{apply_with_grants, check_events_db};
     use crate::commands::test_support::setup_test_db;
     use personafix_core::ledger::events::LedgerEvent;
-    use personafix_core::model::character::CharacterDraft;
+    use personafix_core::model::{character::CharacterDraft, items::OwnedItem};
     use serde_json::json;
 
     /// Invented limits, priorities and numbers.
@@ -202,5 +203,60 @@ mod tests {
         assert_eq!(c.pools.skills[0].pool, Some(7));
         assert!(c.pools.limits.is_empty() && c.arms.weapons.is_empty());
         assert_eq!(c.sr6.unwrap().minor_actions, 2);
+    }
+
+    #[tokio::test]
+    async fn gear_is_paid_for_once() {
+        let thing = |id: &str, cost: i64| -> OwnedItem {
+            serde_json::from_value(json!({
+                "id": id, "kind": "gear/gears", "name": id, "data": {"cost": cost},
+            }))
+            .unwrap()
+        };
+        let mut draft = draft();
+        draft.items = vec![thing("Stool", 300)];
+        let mut plate = thing("Plate", 200);
+        plate.kind = "cyberware/cyberwares".to_string();
+        plate.data["ess"] = json!(0.7);
+        draft.items.push(plate);
+        let review = review_draft_db(None, draft.clone()).await.unwrap();
+        assert_eq!(review.item_costs["Stool"], 300.0);
+        assert_eq!(review.essence, 530);
+        let spent = review.budget.iter().find(|b| b.key == "resources").unwrap();
+        assert_eq!(spent.spent, 500);
+
+        let pool = setup_test_db().await;
+        create_campaign_db(&pool, "c1", "Campaign", "SR6")
+            .await
+            .unwrap();
+        let mut base = draft.as_base();
+        (base.id, base.campaign_id) = ("ch1".to_string(), "c1".to_string());
+        let start = LedgerEvent::NuyenReceived {
+            amount: 1_000,
+            reason: String::new(),
+            run_id: None,
+        };
+        add_character_db(&pool, &base, &[start]).await.unwrap();
+        let bought = LedgerEvent::ItemAcquired {
+            item: Box::new(thing("Lamp", 50)),
+            parent_id: None,
+            nuyen: 50,
+            karma: 0,
+        };
+        let sold = LedgerEvent::ItemRemoved {
+            item_id: "Stool".to_string(),
+            item_name: "Stool".to_string(),
+            nuyen: 20,
+            reason: "Sold".to_string(),
+        };
+        let events = [bought, sold];
+        check_events_db(&pool, None, "ch1", &events).await.unwrap();
+        apply_with_grants(&pool, &pool, "ch1", &events)
+            .await
+            .unwrap();
+        let c = get_character_db(&pool, "ch1").await.unwrap();
+        assert_eq!(c.nuyen, 970);
+        let names: Vec<_> = c.base.items.iter().map(|i| i.name.as_str()).collect();
+        assert_eq!(names, ["Plate", "Lamp"]);
     }
 }

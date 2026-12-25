@@ -242,12 +242,20 @@ fn price(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<(i32, i32)
         LedgerEvent::SkillGroupImproved { .. } => {
             return Err("SR6 has no skill groups".to_string());
         }
-        LedgerEvent::GearAcquired { .. }
-        | LedgerEvent::GearLost { .. }
-        | LedgerEvent::ItemAcquired { .. }
-        | LedgerEvent::ItemChanged { .. }
-        | LedgerEvent::ItemMoved { .. }
-        | LedgerEvent::ItemRemoved { .. } => return unavailable("Gear"),
+        LedgerEvent::GearAcquired { .. } | LedgerEvent::GearLost { .. } => {
+            return Err("SR6 gear is kept as items".to_string());
+        }
+        LedgerEvent::ItemMoved { .. } => return Ok(None),
+        LedgerEvent::ItemAcquired { nuyen, karma, .. }
+        | LedgerEvent::ItemChanged { nuyen, karma, .. } => {
+            check_nuyen(*nuyen)?;
+            // Bonding a focus takes karma: that comes with magic.
+            (0, *karma)
+        }
+        LedgerEvent::ItemRemoved { nuyen, .. } => {
+            check_nuyen(*nuyen)?;
+            return Ok(None);
+        }
         LedgerEvent::Initiated { .. }
         | LedgerEvent::Submerged { .. }
         | LedgerEvent::SpellLearned { .. }
@@ -257,6 +265,14 @@ fn price(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<(i32, i32)
         | LedgerEvent::FormChanged { .. } => return unavailable("Magic and Resonance"),
     };
     Ok(Some(paid))
+}
+
+/// Prices can be haggled over, but not to less than nothing.
+fn check_nuyen(nuyen: i64) -> Result<(), String> {
+    match nuyen >= 0 {
+        true => Ok(()),
+        false => Err(format!("{nuyen} nuyen isn't a price")),
+    }
 }
 
 /// It is learned at its first rank, and specialized afterwards.
@@ -432,6 +448,28 @@ mod tests {
             item_name: "Spade".to_string(),
             cost: 5,
         };
-        assert!(play(&miner(1), &[gear]).unwrap_err().contains("Gear"));
+        assert!(play(&miner(1), &[gear]).unwrap_err().contains("gear"));
+    }
+
+    #[test]
+    fn items_cost_what_was_agreed() {
+        let buy = |nuyen, karma| LedgerEvent::ItemAcquired {
+            item: Default::default(),
+            parent_id: None,
+            nuyen,
+            karma,
+        };
+        let c = play(&miner(1), &[buy(12, 0)]).unwrap();
+        assert_eq!((c.nuyen, c.base.items.len()), (-12, 1));
+        assert!(play(&miner(1), &[buy(-1, 0)]).is_err());
+        assert!(play(&miner(1), &[buy(0, 2)]).is_err());
+        let sold = LedgerEvent::ItemRemoved {
+            item_id: String::new(),
+            item_name: String::new(),
+            nuyen: 5,
+            reason: String::new(),
+        };
+        let c = play(&miner(1), &[buy(12, 0), sold]).unwrap();
+        assert_eq!((c.nuyen, c.base.items.len()), (-7, 0));
     }
 }

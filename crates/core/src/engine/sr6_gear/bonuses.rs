@@ -1,0 +1,457 @@
+//! What the things an SR6 character uses add to it.
+
+use std::collections::BTreeMap;
+
+use super::data::{Effect, When, effects, number, rules, text};
+use crate::engine::{
+    pools::{Pools, Situational},
+    sr6::ATTRIBUTES,
+};
+use crate::model::{attributes::Attributes, items::OwnedItem};
+
+/// No attribute or skill can be raised by more (p. 37, 39).
+const MOST: i32 = 4;
+/// Initiative dice a character can have (p. 39).
+pub const MOST_DICE: i32 = 5;
+
+#[derive(Default)]
+pub struct Bonuses<'a> {
+    /// Without the effects that don't work now.
+    all: Vec<(&'a OwnedItem, Effect)>,
+    /// What it wears, has implanted or carries, with the parts.
+    pub used: Vec<&'a OwnedItem>,
+    /// Data that couldn't be read, and effects that aren't applied.
+    pub notes: Vec<String>,
+}
+
+/// Drugs list what they change by name.
+fn drug(item: &OwnedItem) -> Result<Vec<Effect>, String> {
+    let mut e = Effect::default();
+    for change in item.data["modifiers"].as_array().into_iter().flatten() {
+        let target = change["target"].as_str().unwrap_or_default();
+        let by = change["value"].as_i64();
+        let by = by.ok_or_else(|| format!("{}: {change} has no number", item.name))?;
+        let by = by.clamp(-100, 100) as i32;
+        match ATTRIBUTES.iter().find(|a| a.2 == target) {
+            Some(a) => drop(e.attributes.insert(a.0.to_string(), by)),
+            None if target == "Initiative Dice" => e.initiative_dice = by,
+            None if target == "Perception" => drop(e.skills.insert(target.to_string(), by)),
+            None => return Err(format!("{}: {by} to {target} isn't applied", item.name)),
+        }
+    }
+    Ok(vec![e])
+}
+
+fn note(item: &OwnedItem) -> Option<String> {
+    let rules = rules(item).ok()?;
+    let page = text(item, "page");
+    let source = match text(item, "source") {
+        "" => "the book",
+        source => source,
+    };
+    if rules.partly {
+        return Some(format!(
+            "{}: only partly applied, see {source} p. {page}",
+            item.name
+        ));
+    }
+    let known = rules.plain || item.data.get("effects").is_some();
+    (item.data["effectInProse"] == true && !known)
+        .then(|| format!("{}: not applied, see {source} p. {page}", item.name))
+}
+
+/// Everything that works, of one kind of number. Things in a group don't add up, and nor do two of
+/// the same.
+fn combine<'a>(values: impl Iterator<Item = (&'a OwnedItem, &'a Effect, i32)>) -> i32 {
+    let (mut usual, mut together) = (BTreeMap::new(), BTreeMap::new());
+    let (mut alone, mut less, mut drugs) = (0, 0, 0i32);
+    for (item, e, value) in values {
+        let group = match e.group.as_str() {
+            "" => &item.name,
+            group => group,
+        };
+        let best = |of: &mut BTreeMap<String, i32>| {
+            let now = of.entry(group.to_string()).or_default();
+            *now = value.max(*now);
+        };
+        if item.kind == DRUG {
+            drugs = drugs.saturating_add(value);
+        } else if value < 0 {
+            less += value;
+        } else if e.alone {
+            alone = value.max(alone);
+            if e.adds_when_wireless && item.wireless {
+                best(&mut together);
+            }
+        } else {
+            best(&mut usual);
+        }
+    }
+    let sum = |of: BTreeMap<String, i32>| of.into_values().fold(0, i32::saturating_add);
+    let best = sum(usual).max(alone).max(sum(together));
+    best.saturating_add(less).saturating_add(drugs)
+}
+
+const DRUG: &str = "drugs/drugs";
+
+impl<'a> Bonuses<'a> {
+    pub fn of(items: &'a [OwnedItem]) -> Self {
+        let mut out = Bonuses::default();
+        for item in items {
+            out.add(item);
+        }
+        out
+    }
+
+    fn add(&mut self, item: &'a OwnedItem) {
+        let of_weapon = item.file() == "weapons";
+        if !item.in_use() || of_weapon || ["vehicles", "lifestyles"].contains(&item.file()) {
+            return;
+        }
+        if item.kind == DRUG && !item.active {
+            return;
+        }
+        let own = match item.kind.as_str() {
+            DRUG => drug(item),
+            _ => effects(item),
+        };
+        self.notes.extend(note(item));
+        match own {
+            Ok(own) => {
+                let works = |e: &Effect| match e.when {
+                    When::Always => true,
+                    When::Wireless => item.wireless,
+                    When::Active => item.active,
+                };
+                let own = own.into_iter().filter(works);
+                self.all.extend(own.map(|e| (item, e)));
+            }
+            Err(e) => self.notes.push(e),
+        }
+        self.used.push(item);
+        // What is in a camera or a box does nothing for whoever carries it.
+        let worn = match rules(item) {
+            Ok(rules) => rules.holds.is_empty() || !rules.worn_on.is_empty(),
+            Err(e) => {
+                self.notes.push(e);
+                false
+            }
+        };
+        if worn || item.is_ware() || item.kind == ARMOR {
+            for part in &item.children {
+                self.add(part);
+            }
+        }
+    }
+
+    fn effects(&self) -> impl Iterator<Item = (&'a OwnedItem, &Effect)> {
+        self.all.iter().map(|(item, e)| (*item, e))
+    }
+
+    fn attribute(&self, field: &str) -> i32 {
+        let all = self.effects();
+        let all = all.filter_map(|(i, e)| e.attributes.get(field).map(|v| (i, e, *v)));
+        combine(all).min(MOST)
+    }
+
+    /// The attributes with everything that raises or lowers them.
+    pub fn augmented(&self, natural: &Attributes) -> Attributes {
+        let mut out = natural.clone();
+        for (value, field) in [
+            (&mut out.body, "body"),
+            (&mut out.agility, "agility"),
+            (&mut out.reaction, "reaction"),
+            (&mut out.strength, "strength"),
+            (&mut out.willpower, "willpower"),
+            (&mut out.logic, "logic"),
+            (&mut out.intuition, "intuition"),
+            (&mut out.charisma, "charisma"),
+        ] {
+            let now = i32::from(*value) + self.attribute(field);
+            *value = now.clamp(0, 255) as u8;
+        }
+        out
+    }
+
+    pub fn initiative_dice(&self) -> i32 {
+        combine(self.effects().map(|(i, e)| (i, e, e.initiative_dice)))
+    }
+
+    pub fn physical_boxes(&self) -> i32 {
+        let all = self.effects().map(|(_, e)| e.physical_boxes);
+        all.fold(0, i32::saturating_add)
+    }
+
+    pub fn unarmed_attack_rating(&self) -> i32 {
+        let all = self.effects().map(|(i, e)| (i, e, e.unarmed_attack_rating));
+        combine(all)
+    }
+
+    /// From everything but armor.
+    pub fn defense_rating(&self) -> i32 {
+        let mut groups: BTreeMap<String, i32> = BTreeMap::new();
+        for (i, (item, e)) in self.effects().enumerate() {
+            if item.kind == ARMOR {
+                continue;
+            }
+            // Those without a group all count.
+            let group = match e.group.as_str() {
+                "" => format!("{i}"),
+                group => format!("group {group}"),
+            };
+            let best = groups.entry(group).or_default();
+            *best = e.defense_rating.max(*best);
+        }
+        let sum = groups.into_values().fold(0, i32::saturating_add);
+        sum.saturating_add(self.of_bones("defenseRating"))
+    }
+
+    /// What a piece of armor adds to its own rating.
+    pub fn of_armor(&self, armor: &OwnedItem) -> i32 {
+        let own = self.effects().filter(|(i, _)| std::ptr::eq(*i, armor));
+        own.map(|(_, e)| e.defense_rating).sum()
+    }
+
+    /// Fields of augmentations to the bones, of which only one can be had (p. 286, 291).
+    pub fn of_bones(&self, field: &str) -> i32 {
+        let ware = self.used.iter().filter(|i| i.is_ware());
+        let all = ware.filter_map(|i| number(i, field).ok().flatten());
+        all.fold(0.0, f64::max).clamp(0.0, 1e3) as i32
+    }
+
+    pub fn gives(&self, what: &str) -> bool {
+        self.effects()
+            .any(|(_, e)| e.gives.iter().any(|g| g == what))
+    }
+
+    /// Effects of things that aren't weapons on weapons.
+    pub fn on_weapons(&self) -> impl Iterator<Item = &Effect> {
+        let all = self.effects().map(|(_, e)| e);
+        all.filter(|e| e.attack_rating != 0 || e.dice != 0)
+    }
+
+    /// Bonuses to skills or tests, by name: those that always count, and the others.
+    fn dice(&self, of: fn(&Effect) -> &BTreeMap<String, i32>) -> Vec<(String, i32, Situational)> {
+        let mut out: Vec<(String, i32, Situational)> = vec![];
+        let mut groups: BTreeMap<(String, String), usize> = BTreeMap::new();
+        for (item, e) in self.effects() {
+            for (name, value) in of(e) {
+                let group = match e.group.as_str() {
+                    "" => &item.name,
+                    group => group,
+                };
+                let entry = (name.clone(), group.to_string());
+                let always = if e.situation.is_empty() { *value } else { 0 };
+                let new = (
+                    name.clone(),
+                    always,
+                    Situational {
+                        value: value - always,
+                        when: e.situation.clone(),
+                        source: item.name.clone(),
+                    },
+                );
+                let sum = |x: &(String, i32, Situational)| x.1 + x.2.value;
+                match groups.get(&entry) {
+                    Some(at) if sum(&out[*at]) >= sum(&new) => {}
+                    Some(at) => out[*at] = new,
+                    None => {
+                        groups.insert(entry, out.len());
+                        out.push(new);
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// Ranks added to a skill chosen for something.
+    fn ranks(&self, skill: &str) -> i32 {
+        let all = self.effects().filter(|(i, _)| i.choice == skill);
+        all.map(|(_, e)| e.chosen_skill).max().unwrap_or(0)
+    }
+
+    /// Adds what skills and tests get.
+    pub fn add_to(&self, pools: &mut Pools) {
+        let skills = self.dice(|e| &e.skills);
+        for skill in &mut pools.skills {
+            let mine = skills.iter().filter(|(name, _, _)| *name == skill.name);
+            let always: i32 = mine.clone().map(|(_, v, _)| v).sum();
+            // Only a skill that it has can be improved.
+            let ranks = match skill.rating {
+                0 => 0,
+                _ => self.ranks(&skill.name),
+            };
+            skill.bonus = (ranks + always).min(MOST);
+            skill.pool = skill.pool.map(|p| (p + skill.bonus).max(0));
+            let other = mine.map(|(_, _, s)| s).filter(|s| s.value != 0);
+            skill.situational.extend(other.cloned());
+        }
+        for test in &mut pools.tests {
+            if test.name == "Resist damage" {
+                test.bonus = self.of_bones("bodyBonus");
+                test.value += test.bonus;
+            }
+        }
+        for (name, always, other) in self.dice(|e| &e.tests) {
+            let at = match pools.tests.iter().position(|t| t.name == name) {
+                Some(at) => at,
+                None => {
+                    pools.tests.push(crate::engine::pools::Pool {
+                        name,
+                        ..Default::default()
+                    });
+                    pools.tests.len() - 1
+                }
+            };
+            let test = &mut pools.tests[at];
+            test.value += always;
+            test.bonus += always;
+            if other.value != 0 {
+                test.situational.push(other);
+            }
+        }
+    }
+}
+
+pub const ARMOR: &str = "armor/armors";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine::{pools::SkillPool, sheet::tests::base};
+    use crate::model::edition::Edition;
+    use serde_json::{Value, json};
+
+    fn ware(name: &str, data: Value) -> OwnedItem {
+        OwnedItem {
+            kind: "cyberware/cyberwares".to_string(),
+            name: name.to_string(),
+            rating: 2,
+            wireless: true,
+            data,
+            ..Default::default()
+        }
+    }
+
+    fn agility(items: &[OwnedItem]) -> i32 {
+        Bonuses::of(items).attribute("agility")
+    }
+
+    #[test]
+    fn some_augmentations_do_not_add_up() {
+        let e = |more: Value| {
+            let mut e = json!({"attributes": {"agility": 1}, "perRating": true});
+            let more = more.as_object().unwrap().clone();
+            e.as_object_mut().unwrap().extend(more);
+            json!({"effects": e})
+        };
+        let plain = ware("Springs", e(json!({})));
+        let other = ware("Oil", json!({"effects": {"attributes": {"agility": 1}}}));
+        assert_eq!(agility(&[plain.clone(), other.clone()]), 3);
+        assert_eq!(agility(&[plain.clone(), plain.clone()]), 2);
+        let alone = ware("Pistons", e(json!({"alone": true})));
+        assert_eq!(agility(&[alone, other.clone()]), 2);
+        let group = |name| ware(name, e(json!({"group": "legs"})));
+        assert_eq!(agility(&[group("a"), group("b"), other]), 3);
+
+        let radio = |name, wireless| OwnedItem {
+            wireless,
+            ..ware(name, e(json!({"alone": true, "addsWhenWireless": true})))
+        };
+        assert_eq!(agility(&[radio("a", true), radio("b", true)]), 4);
+        assert_eq!(agility(&[radio("a", true), radio("b", false)]), 2);
+        let much = OwnedItem {
+            rating: 90,
+            ..plain
+        };
+        assert_eq!(agility(&[much]), 4);
+    }
+
+    #[test]
+    fn only_what_is_used_counts() {
+        let mut pill = OwnedItem {
+            kind: DRUG.to_string(),
+            ..ware(
+                "Pep",
+                json!({"modifiers": [
+                    {"target": "Agility", "value": 1}, {"target": "Initiative Dice", "value": 2}]}),
+            )
+        };
+        assert_eq!(agility(&[pill.clone()]), 0);
+        pill.active = true;
+        assert_eq!(Bonuses::of(&[pill.clone()]).initiative_dice(), 2);
+        assert_eq!(agility(&[pill.clone()]), 1);
+        pill.data["modifiers"][0]["target"] = json!("Luck");
+        assert_eq!(Bonuses::of(&[pill]).notes.len(), 1);
+
+        let lens = ware("Lens", json!({"effects": {"gives": ["aim"]}}));
+        let mut frame = ware("Frame", json!({"rules": {"holds": ["x"]}}));
+        frame.kind = "gear/gears".to_string();
+        frame.children = vec![lens];
+        assert!(!Bonuses::of(&[frame.clone()]).gives("aim"));
+        frame.data["rules"]["wornOn"] = json!("nose");
+        assert!(Bonuses::of(&[frame.clone()]).gives("aim"));
+        frame.stored = "home".to_string();
+        assert!(!Bonuses::of(&[frame]).gives("aim"));
+    }
+
+    #[test]
+    fn says_what_is_not_applied() {
+        let prose = |data: Value| Bonuses::of(&[ware("Wings", data)]).notes;
+        let mut data = json!({"effectInProse": true, "source": "XX", "page": "9"});
+        assert_eq!(prose(data.clone()), ["Wings: not applied, see XX p. 9"]);
+        data["rules"] = json!({"partly": true});
+        assert_eq!(
+            prose(data.clone()),
+            ["Wings: only partly applied, see XX p. 9"]
+        );
+        data["rules"] = json!({"plain": true});
+        assert!(prose(data.clone()).is_empty());
+        data["effects"] = json!({"lift": 1});
+        assert!(prose(data)[0].contains("can't be read"));
+    }
+
+    #[test]
+    fn skills_and_tests_get_dice() {
+        let nose = ware(
+            "Nose",
+            json!({"effects": [
+                {"skills": {"Sniff": 1}, "perRating": true, "situation": "in the dark"},
+                {"skills": {"Sniff": 1}, "tests": {"Sneeze": 1}},
+                {"chosenSkill": 1}]}),
+        );
+        let mut nose = OwnedItem {
+            choice: "Sniff".to_string(),
+            ..nose
+        };
+        nose.data["bodyBonus"] = json!(3);
+        let items = [nose];
+        let c = base(Edition::SR6);
+        let mut pools = Pools {
+            skills: vec![SkillPool {
+                name: "Sniff".to_string(),
+                rating: 2,
+                pool: Some(5),
+                ..Default::default()
+            }],
+            tests: vec![crate::engine::pools::Pool {
+                name: "Resist damage".to_string(),
+                value: i32::from(c.attributes.body),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let before = pools.tests[0].value;
+        Bonuses::of(&items).add_to(&mut pools);
+        let sniff = &pools.skills[0];
+        assert_eq!(sniff.situational[0].value, 2);
+        assert_eq!(pools.tests[0].value, before + 3);
+        assert_eq!(
+            (pools.tests[1].name.as_str(), pools.tests[1].value),
+            ("Sneeze", 1)
+        );
+        // The same thing does both, so the better one is shown and the rank counts.
+        assert_eq!((sniff.pool, sniff.bonus), (Some(6), 1));
+    }
+}

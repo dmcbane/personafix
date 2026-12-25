@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.74.0] - 2026-12-25
+
+### Added
+- SR6 gear at creation and in play: weapons with accessories, firing modes and ammunition, armor and
+  Defense Rating, augmentations with Essence and grades, cyberlimbs, drugs, vehicles and drones,
+  lifestyles, identities and licences.
+- SR6 Edge and vehicle damage stay with the character.
+- `make extract-sr6-book` applies `vendor/sr6-book/corrections/gear-effects.json`, which says what
+  gear does. Without it the sheet warns. See `docs/parity/sr6-data.md`.
+
+### Changed
+- A new SR6 character can't keep more than 5,000 nuyen: spend the rest.
+
+### Fixed
+- Damage clicked while something else was being saved no longer disappears.
+
+### Not applied yet
+- Some effects that only the book's text describes; the sheet names them with the page.
+- Matrix numbers of commlinks and decks, rigging, and the effects of foci.
+
 ## [0.73.0] - 2026-12-25
 
 ### Added

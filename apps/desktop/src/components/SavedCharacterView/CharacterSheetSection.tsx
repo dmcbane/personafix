@@ -12,6 +12,8 @@ import ItemName from "./ItemName";
 import { partsOf, essenceText } from "./items";
 import SheetSection from "./SheetSection";
 import WeaponList from "../WeaponList";
+import Sr6Vehicles from "../sr6/Vehicles";
+import Sr6Weapons from "../sr6/Weapons";
 import type { LedgerEvent, WeaponStats } from "../../store/types";
 
 export default function CharacterSheetSection({
@@ -256,6 +258,11 @@ export default function CharacterSheetSection({
           )}
 
           {/* Weapons */}
+          {saved.sr6 && (
+            <SheetSection title="Weapons">
+              <Sr6Weapons weapons={saved.sr6.weapons} busy={applying} apply={apply} onRoll={onRoll} />
+            </SheetSection>
+          )}
           {arms.weapons.length > 0 && (
             <SheetSection title="Weapons">
               <WeaponList arms={arms} busy={applying} onRoll={onRoll} onLoad={onLoad} />
@@ -279,6 +286,11 @@ export default function CharacterSheetSection({
           )}
 
           {/* Vehicles */}
+          {saved.sr6 && saved.sr6.vehicles.length > 0 && (
+            <SheetSection title="Vehicles">
+              <Sr6Vehicles vehicles={saved.sr6.vehicles} busy={applying} apply={apply} onRoll={onRoll} />
+            </SheetSection>
+          )}
           {saved.vehicles.length > 0 && (
             <SheetSection title="Vehicles">
               <div className="space-y-2">

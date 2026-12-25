@@ -1,7 +1,7 @@
 // Runs on the reader's own game data, so entries are picked by position and none is named here.
 
 /** Chooses the nth option that can be chosen of the select with this label; returns its text. */
-const pick = (page, label, nth) =>
+export const pick = (page, label, nth) =>
   page.until(`choice ${nth} of "${label}"`, (l, n) => {
     const select = document.querySelector(`select[aria-label="${l}"]`);
     const found = [...(select?.options ?? [])].filter((o) => o.value && !o.disabled)[n];
@@ -17,6 +17,36 @@ const number = (page, before) =>
     const text = document.body.innerText.replace(/\s+/g, " ");
     return Number(text.slice(text.indexOf(b) + b.length).match(/^\W*(\d+)/)?.[1] ?? NaN);
   }, before);
+
+/** Writes in the field with this label. */
+export const type = (page, label, value) =>
+  page.until(`the field "${label}"`, (l, v) => {
+    const field = [...document.querySelectorAll("label")].find((x) => x.innerText.trim().startsWith(l));
+    const input = field?.querySelector("input");
+    if (!input) return false;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, v);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    return true;
+  }, label, value);
+
+/** A new character can only keep a little nuyen: buys as many of something as it takes. */
+export async function spend(page) {
+  const left = Number((await nuyenLeft(page)).replaceAll(",", ""));
+  await page.click("Ammunition");
+  await pick(page, "Ammunition", 0);
+  const cost = Number((await page.until("its price", () =>
+    document.body.innerText.match(/Cost:\s*([\d,]+)¥/)?.[1])).replaceAll(",", ""));
+  // It is sold in tens.
+  await type(page, "Quantity", String(Math.floor((left - 1000) / cost) * 10));
+  await page.until("a higher price", (c) =>
+    Number(document.body.innerText.match(/Cost:\s*([\d,]+)¥/)?.[1].replaceAll(",", "")) > c, cost);
+  await page.click("Add");
+  await page.until("little nuyen left", () =>
+    Number(document.body.innerText.match(/Nuyen left:\s*(-?[\d,]+)¥/)?.[1].replaceAll(",", "")) < 5000);
+}
+
+const nuyenLeft = (page) =>
+  page.until("the nuyen left", () => document.body.innerText.match(/Nuyen left:\s*(-?[\d,]+)¥/)?.[1]);
 
 const available = (page) => number(page, "Available:");
 const scrollTo = (page, heading) =>
@@ -67,10 +97,10 @@ export default ({ page, shot, newCampaign }) => ({
     await shot("sr6char-qualities");
 
     await page.click("Gear");
-    await page.text("Gear is not available for SR6 yet.");
+    await spend(page);
     await page.click("Raise nuyen: karma turned into nuyen");
     await page.click("Augs");
-    await page.text("Augmentations are not available for SR6 yet.");
+    await page.text("Essence: 6.00");
     await page.click("Magic");
     await page.text("not available for SR6 yet.");
     await page.click("Contacts");
@@ -174,6 +204,8 @@ export default ({ page, shot, newCampaign }) => ({
     await page.click("Qualities");
     await page.text("from the metatype");
     await shot("sr6char-metatype-qualities");
+    await page.click("Gear");
+    await spend(page);
     await page.click("Save Character");
     await page.text("// Derived Stats");
     await page.text("Aspected Magician: Sorcery");

@@ -1,0 +1,323 @@
+//! What the game data says about an SR6 item. Its numbers are numbers or formulas, unlike those of
+//! the other editions. What can't be read is an error, not 0.
+
+use std::collections::BTreeMap;
+
+use serde::Deserialize;
+use serde_json::Value;
+
+use crate::{engine::expr, model::items::OwnedItem};
+
+/// More of one thing than this is a mistake in the character file.
+const MOST: f64 = 1_000_000.0;
+
+/// The value of a field. Explosives have a list of some fields for ranges of ratings.
+fn value<'a>(item: &'a OwnedItem, field: &str) -> Option<&'a Value> {
+    let by_rating = item.data.get("byRating").and_then(Value::as_array);
+    let bounds = |part: &Value, name: &str| part[name].as_i64();
+    let part = by_rating.and_then(|all| {
+        let rating = i64::from(item.rating);
+        all.iter().find(|p| {
+            bounds(p, "minRating").is_some_and(|least| least <= rating)
+                && bounds(p, "maxRating").is_some_and(|most| most >= rating)
+        })
+    });
+    part.and_then(|p| p.get(field))
+        .or_else(|| item.data.get(field))
+}
+
+/// A number or formula. None: the data has no such field.
+pub fn number(item: &OwnedItem, field: &str) -> Result<Option<f64>, String> {
+    match value(item, field) {
+        None | Some(Value::Null) => Ok(None),
+        Some(value) => read(item, value).map(Some),
+    }
+}
+
+pub(super) fn read(item: &OwnedItem, value: &Value) -> Result<f64, String> {
+    let vars = [("Rating", f64::from(item.rating))];
+    match value {
+        Value::Number(n) => n.as_f64().ok_or_else(|| format!("{}: {n}", item.name)),
+        Value::String(text) => match expr::cost(text, &vars) {
+            Ok(expr::Cost::Fixed(value) | expr::Cost::Variable { min: value, .. }) => Ok(value),
+            Ok(_) => Err(format!("{}: '{text}' isn't a number", item.name)),
+            Err(e) => Err(format!("{}: {e}", item.name)),
+        },
+        other => Err(format!("{}: {other} isn't a number", item.name)),
+    }
+}
+
+/// How many there are, if that can be.
+pub fn quantity(item: &OwnedItem) -> Result<f64, String> {
+    let quantity = item.quantity;
+    match quantity.is_finite() && (0.0..=MOST).contains(&quantity) {
+        true => Ok(quantity),
+        false => Err(format!("{}: there can't be {quantity}", item.name)),
+    }
+}
+
+pub fn text<'a>(item: &'a OwnedItem, field: &str) -> &'a str {
+    value(item, field)
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+}
+
+/// What an item is sold with.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "camelCase")]
+pub struct Included {
+    pub kind: String,
+    pub name: String,
+    pub rating: i32,
+}
+
+/// What the player picks for it: entries of a kind, in one category if that is given, or a skill.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "camelCase")]
+pub struct Picked {
+    /// Entries of this kind.
+    pub kind: String,
+    pub category: String,
+    /// One of these.
+    pub options: Vec<String>,
+    /// Skills with one of these attributes.
+    pub skills_of: Vec<String>,
+    /// Anything can be written.
+    pub open: bool,
+}
+
+/// What the book's text says about how an item is used: its data's `rules`.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "camelCase")]
+pub struct ItemRules {
+    /// Kinds, categories or ids of what goes in it.
+    pub holds: Vec<String>,
+    /// Kinds, categories or ids of the only things it goes in.
+    pub fits: Vec<String>,
+    /// Of a weapon: places for accessories.
+    pub mounts: Option<Vec<String>>,
+    /// Ids of accessories that can't go on it.
+    pub refuses: Vec<String>,
+    pub includes: Vec<Included>,
+    /// Armor of one place doesn't add up. "": the body.
+    pub worn_on: String,
+    pub skill: String,
+    pub specialization: String,
+    /// Categories, classes or ids of what a weapon is loaded with.
+    pub ammunition: Vec<String>,
+    /// It is thrown, so the thrower's strength and speed count.
+    pub thrown: bool,
+    /// Attribute added to a melee weapon's attack rating.
+    pub attack_attribute: String,
+    /// Weapon mounts it takes up in a vehicle.
+    pub mount_slots: i32,
+    /// Of a vehicle: added to its Body when mounts are counted.
+    pub mount_body: i32,
+    /// The only type of ammunition it takes, by name. Its own numbers count that in.
+    pub rounds: String,
+    /// What it holds only takes these accessories, by id.
+    pub held_take: Vec<String>,
+    /// Its rating can't be above that of what it goes in.
+    pub within_rating: bool,
+    /// A limb with an Agility and a Strength of its own.
+    pub limb: bool,
+    /// Lowest Strength to use it: a formula.
+    pub least_strength: String,
+    pub pick: Option<Picked>,
+    pub highest_rating: Option<u8>,
+    /// Nothing in its text changes a number of the character.
+    pub plain: bool,
+    /// Its effects are only part of what the text says.
+    pub partly: bool,
+}
+
+pub fn rules(item: &OwnedItem) -> Result<ItemRules, String> {
+    rules_of(&item.data, &item.name)
+}
+
+pub fn rules_of(data: &Value, name: &str) -> Result<ItemRules, String> {
+    match data.get("rules") {
+        None => Ok(ItemRules::default()),
+        Some(rules) => ItemRules::deserialize(rules)
+            .map_err(|e| format!("{name}: its rules can't be read: {e}")),
+    }
+}
+
+/// Weapons, armor and vehicles from game data that was made without the corrections for gear:
+/// they lack what the sheet needs, such as a weapon's skill.
+pub fn without_rules(items: &[OwnedItem]) -> Vec<String> {
+    let mut out = vec![];
+    for item in items {
+        let kind = item.kind.as_str();
+        let needs = ["weapons/weapons", "armor/armors", "vehicles/vehicles"].contains(&kind);
+        if needs && item.data.get("rules").is_none() {
+            let name = &item.name;
+            out.push(format!(
+                "{name}: the game data doesn't say how it is used, so the sheet can be wrong. \
+                 Build the data again and buy it anew"
+            ));
+        }
+        out.extend(without_rules(&item.children));
+    }
+    out
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum When {
+    #[default]
+    Always,
+    Wireless,
+    /// Switched on, or taken.
+    Active,
+}
+
+/// Something an item does. Its numbers are for each point of rating if `per_rating` is set.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "camelCase")]
+pub struct Effect {
+    pub when: When,
+    pub per_rating: bool,
+    /// Effects of one group don't add up: the best one counts.
+    pub group: String,
+    /// It doesn't add up with anything else that changes the same.
+    pub alone: bool,
+    /// It does with others of which this is said, if they are wireless too.
+    pub adds_when_wireless: bool,
+    /// Weapons that are sold with it count it in their attack ratings.
+    pub included_in_rating: bool,
+    pub attributes: BTreeMap<String, i32>,
+    pub initiative_dice: i32,
+    pub defense_rating: i32,
+    pub physical_boxes: i32,
+    /// Dice for tests other than those of skills, by name.
+    pub tests: BTreeMap<String, i32>,
+    pub skills: BTreeMap<String, i32>,
+    /// The tests and skills only count then.
+    pub situation: String,
+    /// Added to the rank of the skill picked for it.
+    pub chosen_skill: i32,
+    /// Added to the attack rating of attacks without a weapon.
+    pub unarmed_attack_rating: i32,
+    /// What weapons can use, such as "smartlink".
+    pub gives: Vec<String>,
+    // -- On a weapon, or for all of someone's weapons --
+    /// Only for weapons that take ammunition.
+    pub attack_rating: i32,
+    /// Which ranges that counts for, from close to extreme. Empty: all.
+    pub ranges: Vec<bool>,
+    pub dice: i32,
+    /// It only works with this.
+    pub needs: String,
+    /// By how much it lowers what a firing mode takes off the attack rating.
+    pub recoil: BTreeMap<String, i32>,
+    /// What it can't take that below.
+    pub least_recoil: BTreeMap<String, i32>,
+}
+
+/// The data has one effect, or a list of them.
+pub fn effects(item: &OwnedItem) -> Result<Vec<Effect>, String> {
+    let Some(effects) = item.data.get("effects") else {
+        return Ok(vec![]);
+    };
+    let wrong = |e| format!("{}: its effects can't be read: {e}", item.name);
+    let mut all: Vec<Effect> = match effects.is_array() {
+        true => Vec::deserialize(effects).map_err(wrong)?,
+        false => vec![Effect::deserialize(effects).map_err(wrong)?],
+    };
+    // No rating in the books is near this.
+    let rating = item.rating.clamp(0, 100);
+    for e in all.iter_mut().filter(|e| e.per_rating) {
+        for value in [
+            &mut e.initiative_dice,
+            &mut e.defense_rating,
+            &mut e.physical_boxes,
+            &mut e.chosen_skill,
+            &mut e.unarmed_attack_rating,
+            &mut e.attack_rating,
+            &mut e.dice,
+        ] {
+            *value = value.saturating_mul(rating);
+        }
+        for map in [
+            &mut e.attributes,
+            &mut e.tests,
+            &mut e.skills,
+            &mut e.recoil,
+        ] {
+            for value in map.values_mut() {
+                *value = value.saturating_mul(rating);
+            }
+        }
+    }
+    Ok(all)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn item(rating: i32, data: Value) -> OwnedItem {
+        OwnedItem {
+            name: "Spanner".to_string(),
+            rating,
+            data,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn numbers_can_be_numbers_formulas_or_missing() {
+        let it = item(
+            3,
+            json!({"a": 7, "b": "Rating * 11", "c": "about", "d": [1]}),
+        );
+        assert_eq!(number(&it, "a"), Ok(Some(7.0)));
+        assert_eq!(number(&it, "b"), Ok(Some(33.0)));
+        assert_eq!(number(&it, "z"), Ok(None));
+        assert!(number(&it, "c").is_err());
+        assert!(number(&it, "d").is_err());
+    }
+
+    #[test]
+    fn some_fields_depend_on_a_range_of_ratings() {
+        let data = json!({"cost": 1, "byRating": [
+            {"minRating": 1, "maxRating": 2, "cost": 13},
+            {"minRating": 3, "maxRating": 4, "cost": "Rating * 17"},
+        ]});
+        assert_eq!(number(&item(2, data.clone()), "cost"), Ok(Some(13.0)));
+        assert_eq!(number(&item(4, data.clone()), "cost"), Ok(Some(68.0)));
+        assert_eq!(number(&item(9, data), "cost"), Ok(Some(1.0)));
+    }
+
+    #[test]
+    fn effects_can_count_for_each_rating() {
+        let all = json!([
+            {"perRating": true, "attributes": {"agility": 2}, "group": "legs"},
+            {"defenseRating": 5},
+        ]);
+        let all = effects(&item(3, json!({"effects": all}))).unwrap();
+        assert_eq!(all[0].attributes["agility"], 6);
+        assert_eq!(all[1].defense_rating, 5);
+    }
+
+    #[test]
+    fn what_the_app_does_not_know_is_an_error() {
+        assert!(effects(&item(1, json!({"effects": {"flight": 1}}))).is_err());
+        assert!(effects(&item(1, json!({"effects": [{"flight": 1}]}))).is_err());
+        assert!(rules(&item(1, json!({"rules": {"flight": 1}}))).is_err());
+        assert_eq!(rules(&item(1, json!({}))), Ok(ItemRules::default()));
+    }
+
+    #[test]
+    fn a_character_file_can_not_have_endless_things() {
+        for quantity in [f64::NAN, f64::INFINITY, -1.0, 1e9] {
+            let it = OwnedItem {
+                quantity,
+                ..item(1, json!({}))
+            };
+            assert!(super::quantity(&it).is_err());
+        }
+    }
+}

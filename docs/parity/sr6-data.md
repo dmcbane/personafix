@@ -153,6 +153,22 @@ If something in the text is still not applied, keep `effectInProse`: the sheet t
 page. `vendor/sr6-book/expected/characters.json` holds the printed characters, and how to pay for them,
 that the ignored test `sr6_samples` compares with.
 
+### What gear does
+
+`corrections/gear-effects.json`, also written by hand, adds `rules` and `effects` to everything that
+can be bought. Unknown fields are errors here too. The fields and what they mean are in
+`crates/core/src/engine/sr6_gear/data.rs`:
+
+- `rules` say how an item is used: what goes in it (`holds`, `fits`, `mounts`, `includes`), where it
+  is worn (`wornOn`), the skill and ammunition of a weapon, and what the player picks for it.
+- `effects` is one effect or a list. `when` is `always`, `wireless` or `active`; `perRating`
+  multiplies its numbers. Effects of one `group` don't add up. One that is `alone` doesn't add up
+  with any other, except those with `addsWhenWireless` that are wireless.
+- With `effectInProse`, the sheet points to the page until there are `effects`. `rules.plain` says
+  that nothing in the text changes a number, `rules.partly` that some of it isn't applied.
+
+After changing corrections: `make extract-sr6-book` and `make migrate`.
+
 ## Combat
 
 `weapons/weapons`:

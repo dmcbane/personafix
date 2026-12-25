@@ -15,6 +15,7 @@ use sqlx::SqlitePool;
 use crate::{
     DataError, DataResult,
     shop::{self, Listing, text},
+    sr6_shop,
 };
 
 /// What a mount is made of besides its size.
@@ -122,6 +123,9 @@ pub async fn list_parts(
     kind: &str,
     holder: &str,
 ) -> DataResult<Vec<Listing>> {
+    if draft.edition == Edition::SR6 {
+        return sr6_shop::list_parts(pool, draft, kind, holder).await;
+    }
     let mut items = draft.items.clone();
     let held = find_mut(&mut items, holder)
         .ok_or_else(|| DataError::Invalid("the item it would go in isn't there any more".into()))?;

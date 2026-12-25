@@ -14,6 +14,10 @@ function details(item: OwnedItem): string {
     .join(" · ");
 }
 
+/** Whether it does something only while it is on. */
+const switchedOn = (item: OwnedItem) =>
+  [item.data.effects].flat().some((e) => (e as { when?: string } | undefined)?.when === "active");
+
 function Row({ item, depth, onFit }: { item: OwnedItem; depth: number; onFit: (i: OwnedItem) => void }) {
   const { character, costs, busy, update, remove } = useItemOwner();
   const [altering, setAltering] = useState(false);
@@ -23,10 +27,14 @@ function Row({ item, depth, onFit }: { item: OwnedItem; depth: number; onFit: (i
   const inVehicle = item.kind === "vehicles/mods" || item.kind === "vehicles/weaponmounts";
   const onWeapon = item.kind === "weapons/accessories" || item.kind === "weapons/mods";
   const inUse = wearable ? "Worn" : onWeapon ? "In use" : inVehicle && !item.included ? "Fitted" : "";
-  const wireless = edition === "SR5" && (onWeapon || item.kind === "weapons/weapons");
+  const wireless =
+    edition === "SR6"
+      ? /^(weapons\/(weapons|accessories)|armor|cyberware|gear)/.test(item.kind)
+      : edition === "SR5" && (onWeapon || item.kind === "weapons/weapons");
   const toggles = [
     ...(inUse ? [["equipped", inUse] as const] : []),
     ...(wireless ? [["wireless", "Wireless"] as const] : []),
+    ...(edition === "SR6" && switchedOn(item) ? [["active", "On"] as const] : []),
   ];
   return (
     <>

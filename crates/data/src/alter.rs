@@ -14,6 +14,7 @@ use crate::{
     choices::{Pick, options},
     drugs::is_dose,
     shop::{self, Order},
+    sr6_shop,
     vehicles::{goes_in, holder_of, vehicle_of},
 };
 
@@ -115,6 +116,9 @@ pub async fn alter(
     grade: Option<&str>,
     career: bool,
 ) -> DataResult<Alteration> {
+    if draft.edition == Edition::SR6 {
+        return sr6_shop::alter(pool, draft, id, rating, grade, career).await;
+    }
     let gone = || DataError::Invalid("the item isn't there any more".to_string());
     let edition = draft.edition;
     let item = find(&draft.items, id).ok_or_else(gone)?;

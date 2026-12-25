@@ -9,6 +9,9 @@ use crate::model::{edition::Edition, items::OwnedItem};
 
 /// What doesn't fit in these items or in anything within them, worded for display.
 pub fn problems(items: &[OwnedItem], edition: Edition) -> Vec<String> {
+    if edition == Edition::SR6 {
+        return super::sr6_gear::fit::problems(items);
+    }
     let mut out = vec![];
     for item in items {
         match item.kind.as_str() {

@@ -44,6 +44,10 @@ fn formula(item: &OwnedItem, field: &str) -> f64 {
 }
 
 fn whole(item: &OwnedItem, field: &str) -> i32 {
+    // SR6 data has numbers.
+    if let Some(n) = item.data.get(field).and_then(serde_json::Value::as_i64) {
+        return n.clamp(0, 10_000) as i32;
+    }
     // "15/30" is on and off road, or walking and running: the first one counts.
     let first = item.field(field).split('/').next().unwrap_or("");
     let digits = first.trim_start_matches('+');
@@ -159,6 +163,7 @@ impl Belongings {
                 name,
                 armor_value: match edition {
                     Edition::SR4 => whole(item, "b"),
+                    Edition::SR6 => whole(item, "defenseRating"),
                     _ => whole(item, "armor"),
                 },
                 availability,

@@ -5,6 +5,14 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::pools::{Pool, Pools, SkillFacts, SkillPool};
+use super::sr6_gear::{
+    arms::{self, Sr6Weapon, User},
+    bonuses::Bonuses,
+    data::without_rules,
+    drugs,
+    limbs::{self, Sr6Limb},
+    rides::{self, Sr6Vehicle},
+};
 use crate::model::{
     attributes::{Attributes, RacialLimits},
     character::{CharacterBase, ComputedCharacter},
@@ -49,6 +57,14 @@ pub struct Sr6Sheet {
     pub minor_actions: i32,
     pub lift_kg: i32,
     pub lift_overhead_kg: i32,
+    /// Which count for tests that use only that limb is for the players to say.
+    #[serde(default)]
+    pub limbs: Vec<Sr6Limb>,
+    /// Filled in with the pools, which they need.
+    #[serde(default)]
+    pub weapons: Vec<Sr6Weapon>,
+    #[serde(default)]
+    pub vehicles: Vec<Sr6Vehicle>,
 }
 
 /// An attribute by its field or code. None: the character has none.
@@ -262,33 +278,63 @@ pub fn pools(c: &ComputedCharacter, facts: &[SkillFacts]) -> Pools {
         };
         skills.push(skill_pool(c, &fact, Some(s)));
     }
-    Pools {
+    let mut pools = Pools {
         skills,
         limits: vec![],
         tests: tests(&c.computed_attributes),
         // p. 319
         wound_step: 3,
         wound_offset: 0,
+    };
+    Bonuses::of(&c.base.items).add_to(&mut pools);
+    pools
+}
+
+/// Fills in what needs the pools.
+pub fn arm(c: &mut ComputedCharacter) {
+    let user = User {
+        attributes: &c.computed_attributes,
+        pools: &c.pools,
+        bonuses: &Bonuses::of(&c.base.items),
+        items: &c.base.items,
+    };
+    c.drugs = drugs::of(&c.base.items);
+    let weapons = arms::of(&user, &mut c.unapplied);
+    let vehicles = rides::of(&user, &mut c.unapplied);
+    if let Some(sheet) = &mut c.sr6 {
+        (sheet.weapons, sheet.vehicles) = (weapons, vehicles);
     }
 }
 
-pub fn sheet(a: &Attributes, traits: &Traits, initiative_dice: u8) -> Sr6Sheet {
+pub fn sheet(
+    a: &Attributes,
+    traits: &Traits,
+    bonuses: &Bonuses,
+    armor: i32,
+    initiative_dice: u8,
+) -> Sr6Sheet {
     let strength = i32::from(a.strength);
+    let worn = armor + bonuses.defense_rating();
     Sr6Sheet {
-        defense_rating: i32::from(a.body) + traits.defense_rating(),
-        unarmed_attack_rating: i32::from(a.reaction) + strength,
+        defense_rating: i32::from(a.body) + traits.defense_rating() + worn,
+        unarmed_attack_rating: arms::unarmed_attack_rating(a, bonuses),
         major_actions: 1,
-        // p. 40
-        minor_actions: 1 + i32::from(initiative_dice),
+        // p. 40, and no more than 5 at the start of a turn (p. 107)
+        minor_actions: (1 + i32::from(initiative_dice)).min(5),
         // p. 68
         lift_kg: strength * strength * 10,
         lift_overhead_kg: strength * strength * 5,
+        limbs: limbs::of(bonuses),
+        weapons: vec![],
+        vehicles: vec![],
     }
 }
 
 /// Notes on what the app can't apply, with where to read about it.
 pub fn unapplied(base: &CharacterBase) -> Vec<String> {
     let mut notes = Traits::of(&base.qualities).problems;
+    notes.extend(Bonuses::of(&base.items).notes);
+    notes.extend(without_rules(&base.items));
     for q in &base.qualities {
         let Some(data) = &q.data else {
             notes.push(format!("{}: the game data doesn't have it", q.label()));

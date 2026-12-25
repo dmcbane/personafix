@@ -11,6 +11,7 @@ const KINDS = [
   "bioware/biowares",
   "vehicles/vehicles",
   "lifestyles/lifestyles",
+  "weapons/ammunitionprices",
   "drugs/drugs",
   "cyberware/suites",
 ];

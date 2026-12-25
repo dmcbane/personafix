@@ -19,7 +19,6 @@ pub async fn list_items(
     kind: String,
     state: State<'_, AppState>,
 ) -> Result<Vec<Listing>, AppError> {
-    except_sr6(edition, "Items")?;
     let pool = get_game_pool(&state).await?;
     shop::list(&pool, edition, &kind)
         .await
@@ -34,7 +33,6 @@ pub async fn list_parts(
     holder: String,
     state: State<'_, AppState>,
 ) -> Result<Vec<Listing>, AppError> {
-    except_sr6(draft.edition, "Items")?;
     let pool = get_game_pool(&state).await?;
     vehicles::list_parts(&pool, &draft, &kind, &holder)
         .await
@@ -65,7 +63,6 @@ pub async fn offer_item(
     holder: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<Offer, AppError> {
-    except_sr6(draft.edition, "Items")?;
     let pool = get_game_pool(&state).await?;
     let mut new_id = || uuid::Uuid::new_v4().to_string();
     if order.kind == suites::SUITE {
@@ -88,7 +85,6 @@ pub async fn alter_item(
     career: bool,
     state: State<'_, AppState>,
 ) -> Result<Alteration, AppError> {
-    except_sr6(draft.edition, "Items")?;
     let pool = get_game_pool(&state).await?;
     alter::alter(&pool, &draft, &item, rating, grade.as_deref(), career)
         .await

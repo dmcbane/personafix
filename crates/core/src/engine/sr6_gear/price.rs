@@ -1,0 +1,132 @@
+//! What an SR6 item costs, with everything in it.
+
+use super::data::{number, quantity};
+use crate::model::{
+    attributes::Metatype,
+    items::{Grade, OwnedItem},
+};
+
+/// Who pays more, because most things are made for human sizes (p. 246-247).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Size {
+    #[default]
+    Usual,
+    /// Pays more for what has to fit.
+    Small,
+    /// Pays more for everything.
+    Large,
+}
+
+const MARKUP: f64 = 1.1;
+
+impl Size {
+    pub fn of(metatype: &Metatype) -> Self {
+        match metatype {
+            Metatype::Dwarf => Size::Small,
+            Metatype::Troll => Size::Large,
+            _ => Size::Usual,
+        }
+    }
+
+    fn markup(self, item: &OwnedItem) -> f64 {
+        match (self, item.file()) {
+            // Rent isn't gear.
+            (_, "lifestyles") => 1.0,
+            (Size::Large, _) | (Size::Small, "armor") => MARKUP,
+            _ => 1.0,
+        }
+    }
+}
+
+/// The error says what has no price.
+pub fn total(item: &OwnedItem, size: Size) -> Result<f64, String> {
+    within(item, size, None)
+}
+
+/// Implants in an implant are of its grade (p. 282).
+fn within(item: &OwnedItem, size: Size, grade: Option<&Grade>) -> Result<f64, String> {
+    let grade = item.grade.as_ref().or(grade).filter(|_| item.is_ware());
+    let quantity = quantity(item)?;
+    let own = match item.included {
+        true => 0.0,
+        false => {
+            let cost = number(item, "cost")?;
+            let cost = cost.ok_or_else(|| format!("{}: the data has no price", item.name))?;
+            let each = cost / number(item, "costPer")?.unwrap_or(1.0).max(1.0);
+            let grade = grade.map_or(1.0, |g| g.cost);
+            each * grade * size.markup(item)
+        }
+    };
+    let parts = item.children.iter().map(|part| within(part, size, grade));
+    let price = (own + parts.sum::<Result<f64, _>>()?) * quantity;
+    match price.is_finite() && price >= 0.0 {
+        true => Ok(price),
+        false => Err(format!("{}: {price} isn't a price", item.name)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn item(kind: &str, cost: serde_json::Value) -> OwnedItem {
+        OwnedItem {
+            name: "Bucket".to_string(),
+            kind: kind.to_string(),
+            data: json!({"cost": cost}),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_price_counts_grade_quantity_and_parts() {
+        let mut part = item("cyberware/cyberwares", json!("Rating * 30"));
+        part.rating = 2;
+        let mut gift = item("cyberware/cyberwares", json!(5_000));
+        gift.included = true;
+        let whole = OwnedItem {
+            grade: Some(Grade {
+                cost: 3.0,
+                ..Default::default()
+            }),
+            quantity: 2.0,
+            children: vec![part, gift],
+            ..item("cyberware/cyberwares", json!("100"))
+        };
+        assert_eq!(total(&whole, Size::Usual), Ok(960.0));
+    }
+
+    #[test]
+    fn some_prices_are_for_several_pieces() {
+        let mut rounds = item("weapons/ammunition", json!(70));
+        rounds.data["costPer"] = json!(10);
+        rounds.quantity = 25.0;
+        assert_eq!(total(&rounds, Size::Usual), Ok(175.0));
+    }
+
+    #[test]
+    fn size_can_make_things_dearer() {
+        let near = |a: Result<f64, String>, b: f64| assert!((a.unwrap() - b).abs() < 1e-6);
+        let (coat, hammer) = (
+            item("armor/armors", json!(200)),
+            item("weapons/weapons", json!(200)),
+        );
+        near(total(&coat, Size::Small), 220.0);
+        near(total(&hammer, Size::Small), 200.0);
+        near(total(&hammer, Size::Large), 220.0);
+        near(
+            total(&item("lifestyles/lifestyles", json!(200)), Size::Large),
+            200.0,
+        );
+    }
+
+    #[test]
+    fn what_has_no_price_is_named() {
+        let mut odd = item("gear/gears", json!(null));
+        assert!(total(&odd, Size::Usual).unwrap_err().contains("Bucket"));
+        odd.data = json!({"cost": 5});
+        odd.quantity = f64::NAN;
+        assert!(total(&odd, Size::Usual).is_err());
+    }
+}

@@ -13,6 +13,8 @@ pub struct Condition {
     pub physical: u32,
     pub stun: u32,
     pub edge_spent: u32,
+    /// SR6: Edge above the attribute.
+    pub edge_gained: u32,
     /// Boxes of Matrix damage, by the device's id.
     pub matrix: BTreeMap<String, u32>,
     /// Boxes of damage, by the vehicle's id.

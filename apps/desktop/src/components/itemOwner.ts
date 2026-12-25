@@ -14,7 +14,7 @@ export interface ItemOwner {
   add: (item: OwnedItem, holderId: string | null, cost: number, also: OwnedItem[]) => void;
   update: (
     item: OwnedItem,
-    change: Partial<Pick<OwnedItem, "equipped" | "wireless" | "rating" | "grade" | "stored" | "choice">>,
+    change: Partial<Pick<OwnedItem, "equipped" | "wireless" | "active" | "rating" | "grade" | "stored" | "choice">>,
     cost: number,
   ) => void;
   /** Puts it in another item, or on its own. */

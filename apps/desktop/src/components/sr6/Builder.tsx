@@ -1,3 +1,4 @@
+import AugmentationPanel from "../AugmentationPanel";
 import ContactPanel from "../ContactPanel";
 import AttributePanel from "./AttributePanel";
 import GearPanel from "./GearPanel";
@@ -22,7 +23,7 @@ export default function Builder({ tab }: { tab: string }) {
     case "gear":
       return <GearPanel />;
     case "augmentations":
-      return <NotYet what="Augmentations are" />;
+      return <AugmentationPanel />;
     default:
       return <NotYet what="Spells, powers and complex forms are" />;
   }

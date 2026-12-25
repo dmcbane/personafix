@@ -34,9 +34,9 @@ export function formatEvent(evt: LedgerEvent): { label: string; detail: string; 
   if ("ItemAcquired" in evt) return { label: `+ ${evt.ItemAcquired.item.name}`, detail: [evt.ItemAcquired.nuyen && `¥${evt.ItemAcquired.nuyen.toLocaleString()}`, evt.ItemAcquired.karma && `${evt.ItemAcquired.karma}k`].filter(Boolean).join(", ") || "free", color: "text-cyber-green" };
   if ("ItemChanged" in evt) return { label: evt.ItemChanged.item_name, detail: describeChange(evt.ItemChanged.change) + (evt.ItemChanged.karma ? ` (${evt.ItemChanged.karma}k)` : ""), color: "text-cyber-blue" };
   if ("ConditionChanged" in evt) {
-    const { physical, stun, edge_spent, matrix, vehicles } = evt.ConditionChanged.now;
+    const { physical, stun, edge_spent, edge_gained = 0, matrix, vehicles } = evt.ConditionChanged.now;
     const boxes = (all: Record<string, number>) => Object.values(all).reduce((sum, n) => sum + n, 0);
-    const parts = [[physical, "physical"], [stun, "stun"], [boxes(matrix), "Matrix"], [boxes(vehicles), "on vehicles"], [edge_spent, "Edge spent"]] as const;
+    const parts = [[physical, "physical"], [stun, "stun"], [boxes(matrix), "Matrix"], [boxes(vehicles), "on vehicles"], [edge_spent, "Edge spent"], [edge_gained, "extra Edge"]] as const;
     return { label: "Damage", detail: parts.filter(([n]) => n > 0).map(([n, what]) => `${n} ${what}`).join(", ") || "none left", color: "text-cyber-red" };
   }
   if ("ItemMoved" in evt) return { label: evt.ItemMoved.item_name, detail: evt.ItemMoved.parent_id ? "put in something else" : "taken out", color: "text-cyber-blue" };

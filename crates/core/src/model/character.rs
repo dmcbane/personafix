@@ -12,6 +12,7 @@ use crate::engine::{
     effects::{Effect, Limits, effective_limits},
     prices::{self, Modifiers},
     sheet,
+    sr6_gear::price::Size,
 };
 
 use super::{
@@ -153,6 +154,12 @@ impl CharacterDraft {
     /// What the character does to prices.
     pub fn price_modifiers(&self) -> Modifiers {
         let limits = self.racial_limits.as_ref();
+        if self.edition == Edition::SR6 {
+            return Modifiers {
+                size: Size::of(&self.metatype),
+                ..Default::default()
+            };
+        }
         let effects = sheet::compute(&self.as_base(), limits).effects;
         let mut modifiers = Modifiers::from_effects(&effects, self.edition);
         modifiers.limb_max = limits.map(|l| {

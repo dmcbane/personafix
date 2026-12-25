@@ -217,7 +217,7 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
         )}
 
         {/* Attributes */}
-        <AttributesSection attrs={attrs} />
+        <AttributesSection attrs={attrs} natural={saved.sr6 ? saved.base.attributes : undefined} />
 
         {/* Derived Stats */}
         <DerivedStatsSection saved={saved} attrs={attrs} />
@@ -259,7 +259,10 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
 
         {/* Full Character Sheet (collapsible) */}
         {base.edition === "SR6" ? (
-          <Sr6Qualities saved={saved} applying={applying} apply={applyWithReload} />
+          <>
+            <BelongingsSection saved={saved} applying={applying} apply={applyWithReload} />
+            <Sr6Qualities saved={saved} applying={applying} apply={applyWithReload} />
+          </>
         ) : (
           <>
             <BelongingsSection saved={saved} applying={applying} apply={applyWithReload} />

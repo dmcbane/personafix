@@ -186,6 +186,29 @@ export default function PrintSheet({
         ))}
       </>)}
 
+      {saved.sr6 && (<>
+        <h2>Weapons</h2>
+        {saved.sr6.weapons.map((w, i) => (
+          <div key={i} className="item-row">
+            <span>{w.name}{w.parts.length > 0 && ` (${w.parts.join(", ")})`}</span>
+            <span>
+              {w.pool ?? "—"} dice, AR {w.attack_ratings.map((r) => r ?? "—").join("/")}, {w.damage}
+              {w.modes.length > 0 && `, ${w.modes.map((m) => m.name).join("/")}`}
+              {w.magazines.length > 0 && `, ${w.magazines.join(" or ")}`}
+            </span>
+          </div>
+        ))}
+        {saved.sr6.vehicles.length > 0 && <h2>Vehicles</h2>}
+        {saved.sr6.vehicles.map((v) => (
+          <div key={v.id} className="item-row">
+            <span>{v.name}{v.parts.length > 0 && ` (${v.parts.join(", ")})`}</span>
+            <span>
+              {v.stats.map((s) => `${s.name} ${s.value}`).join(", ")}, AR {v.drivers[0].attack_rating}, DR {v.drivers[0].defense_rating}, {v.condition_monitor} boxes
+              {v.weapons.length > 0 && `; ${v.weapons.map((w) => `${w.name} ${w.damage}`).join(", ")}`}
+            </span>
+          </div>
+        ))}
+      </>)}
       {saved.arms.weapons.length > 0 && (<>
         <h2>Weapons</h2>
         {saved.arms.weapons.map((w, i) => (

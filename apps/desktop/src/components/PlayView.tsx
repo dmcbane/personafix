@@ -240,7 +240,7 @@ export default function PlayView({ onBack }: Props) {
           </div>
 
           {/* Edge */}
-          {sr6 ? <EdgeCounter attribute={edgeMax} /> : <div className="bg-cyber-card border border-cyber-border rounded-lg p-4">
+          {sr6 ? <EdgeCounter attribute={edgeMax} condition={condition} change={change} /> : <div className="bg-cyber-card border border-cyber-border rounded-lg p-4">
             <div className="flex items-center justify-between mb-3">
               <h2 className="text-sm font-semibold text-cyber-heading font-mono">// Edge</h2>
               <span className="text-xs font-mono text-cyber-text-dim">
@@ -317,7 +317,15 @@ export default function PlayView({ onBack }: Props) {
         </div>
       </div>
 
-      {sr6 ? <PlayCard saved={saved} /> : <>
+      {sr6 && error && <p className="text-cyber-red text-xs font-mono mt-4">{error}</p>}
+      {sr6 ? <PlayCard
+        saved={saved}
+        wounds={woundMod}
+        busy={loading}
+        apply={(events) => void apply(events)}
+        onRoll={(dice, label) => rollDice(label, dice)}
+        onDamage={(id, boxes) => change({ vehicles: { ...condition.vehicles, [id]: boxes } })}
+      /> : <>
       <Casting
         saved={saved}
         wounds={woundMod}

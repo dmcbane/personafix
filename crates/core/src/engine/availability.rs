@@ -5,7 +5,7 @@ use serde_json::Value;
 use super::{
     effects::{Effect, EffectKind},
     expr::{self, Availability, ExprError, Legality},
-    fit, sheet, vehicles,
+    fit, sheet, sr6_gear, vehicles,
 };
 use crate::model::{
     build::BuildSettings, character::CharacterDraft, edition::Edition, items::OwnedItem,
@@ -218,6 +218,9 @@ pub fn limit(draft: &CharacterDraft) -> i64 {
 pub fn problems(draft: &CharacterDraft) -> Vec<String> {
     let edition = draft.edition;
     let limit = limit(draft);
+    if edition == Edition::SR6 {
+        return sr6_gear::availability::problems(&draft.items, limit);
+    }
     let (mut entries, mut out) = (vec![], vec![]);
     gather(&draft.items, None, None, edition, &mut entries, &mut out);
     entries.retain(|e| e.availability > limit);

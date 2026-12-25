@@ -107,7 +107,7 @@ export type LedgerEvent =
       ItemChanged: {
         item_id: string;
         item_name: string;
-        change: Partial<Pick<OwnedItem, "rating" | "grade" | "quantity" | "choice" | "equipped" | "wireless" | "bonded" | "loaded" | "active" | "stored" | "array" | "overclocked">>;
+        change: Partial<Pick<OwnedItem, "rating" | "grade" | "quantity" | "choice" | "equipped" | "wireless" | "bonded" | "loaded" | "rounds" | "active" | "stored" | "array" | "overclocked">>;
         nuyen: number;
         karma: number;
       };
@@ -354,6 +354,56 @@ export interface Sr6Sheet {
   minor_actions: number;
   lift_kg: number;
   lift_overhead_kg: number;
+  limbs: { name: string; agility: number; strength: number }[];
+  weapons: Sr6Weapon[];
+  vehicles: Sr6Vehicle[];
+}
+
+export interface Sr6Vehicle {
+  id: string;
+  name: string;
+  category: string;
+  stats: { name: string; value: string }[];
+  condition_monitor: number;
+  ram: string;
+  drivers: Sr6Driver[];
+  weapons: Sr6Weapon[];
+  parts: string[];
+}
+
+/** The character, or the drone itself. */
+export interface Sr6Driver {
+  itself: boolean;
+  attack_rating: number;
+  defense_rating: number;
+  handling: number | null;
+  shooting: number | null;
+  initiative: number | null;
+  initiative_dice: number;
+}
+
+/** From close to extreme range; null: it can't be used there. */
+export type AttackRatings = (number | null)[];
+
+export interface Sr6Weapon {
+  /** "" for bare hands. */
+  id: string;
+  name: string;
+  holder: string;
+  skill: string;
+  specialization: string;
+  pool: number | null;
+  attack_ratings: AttackRatings;
+  damage: string;
+  modes: { name: string; rounds: number; attack_ratings: AttackRatings; damage: string }[];
+  magazine: number;
+  magazines: string[];
+  rounds: number;
+  loaded: string;
+  ammunition: { id: string; name: string; left: number }[];
+  thrown: number | null;
+  parts: string[];
+  notes: string[];
 }
 
 export interface Sr6QualityList {
@@ -438,6 +488,8 @@ export interface OwnedItem {
   bonded: boolean;
   /** Weapons only: id of the ammunition in it. */
   loaded: string;
+  /** SR6: rounds of that in the magazine. */
+  rounds?: number;
   /** A device in use, or a drug that is working. */
   active: boolean;
   /** Where it was left; "" if it is carried. */
@@ -706,6 +758,8 @@ export interface Condition {
   physical: number;
   stun: number;
   edge_spent: number;
+  /** SR6: Edge above the attribute. */
+  edge_gained?: number;
   matrix: Record<string, number>;
   vehicles: Record<string, number>;
 }

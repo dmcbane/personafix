@@ -5,7 +5,7 @@ use serde_json::Value;
 
 use super::{
     effects::{Effect, EffectKind, Support},
-    expr, sheet,
+    expr, sheet, sr6_gear,
 };
 use crate::model::{
     augmentations::{Augmentation, AugmentationGrade, AugmentationType, Essence},
@@ -227,6 +227,9 @@ fn effects(base: &CharacterBase) -> Vec<Effect> {
 
 pub fn of(base: &CharacterBase) -> Left {
     let edition = base.edition;
+    if edition == Edition::SR6 {
+        return sr6_gear::essence::of(base);
+    }
     let effects = effects(base);
     let sum = |kind: EffectKind, name: &str| -> f64 {
         let all = effects.iter().filter(|e| e.kind == kind && e.name == name);

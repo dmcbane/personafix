@@ -1,19 +1,32 @@
 import { useCharacterStore } from "../../store/characterStore";
-import { change, NotYet, Stepper, Title } from "./ui";
+import DraftItems from "../DraftItems";
+import ItemShop from "../ItemShop";
+import { change, Stepper } from "./ui";
 
-/** Until gear can be bought: nuyen only. */
+const KINDS = [
+  "weapons/weapons",
+  "weapons/ammunitionprices",
+  "armor/armors",
+  "gear/gears",
+  "vehicles/vehicles",
+  "lifestyles/lifestyles",
+  "drugs/drugs",
+];
+
 export default function GearPanel() {
   const draft = useCharacterStore((s) => s.draft);
-  const nuyen = useCharacterStore((s) => s.budget.find((b) => b.key === "resources")?.available);
+  const nuyen = useCharacterStore((s) => s.budget.find((b) => b.key === "resources"));
   if (!draft) return null;
   const karma = draft.purchases.nuyen_points ?? 0;
+  const left = (nuyen?.available ?? 0) - (nuyen?.spent ?? 0);
   return (
     <div>
-      <Title>Gear</Title>
-      <NotYet what="Gear is" />
-      <div className="flex items-center gap-4 mt-4 text-sm">
+      <div className="flex items-center gap-4 mb-4 text-sm">
         <span>
-          Nuyen: <span className="font-mono text-cyber-green">{(nuyen ?? 0).toLocaleString()}¥</span>
+          Nuyen left:{" "}
+          <span className={`font-mono ${left < 0 ? "text-cyber-red" : "text-cyber-green"}`}>
+            {left.toLocaleString()}¥
+          </span>
         </span>
         <Stepper
           name="nuyen"
@@ -25,6 +38,9 @@ export default function GearPanel() {
           }
         />
       </div>
+      <DraftItems>
+        <ItemShop title="Gear" kinds={KINDS} />
+      </DraftItems>
     </div>
   );
 }
