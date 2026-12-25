@@ -1,3 +1,8 @@
+use std::collections::BTreeMap;
+
+use super::rules_for_edition;
+use personafix_core::engine::requirements::{Facts, check};
+use personafix_core::model::character::CharacterDraft;
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
 use tauri::State;
@@ -256,6 +261,66 @@ pub async fn get_skills(
 ) -> Result<Vec<GameSkill>, AppError> {
     let pool = get_game_pool(&state).await?;
     query_skills_db(&pool, &edition).await
+}
+
+/// A quality the draft can't take, or has but shouldn't.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BlockedQuality {
+    pub name: String,
+    pub reasons: Vec<String>,
+}
+
+pub async fn check_qualities_db(
+    game_data: &SqlitePool,
+    draft: &CharacterDraft,
+) -> Result<Vec<BlockedQuality>, AppError> {
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT name, data_json FROM catalog \
+         WHERE edition = ? AND kind = 'qualities/qualities' ORDER BY rowid",
+    )
+    .bind(draft.edition.to_string())
+    .fetch_all(game_data)
+    .await?;
+
+    let rules = rules_for_edition(&draft.edition)?;
+    let essence = rules.calculate_essence(&draft.augmentations).as_f64();
+    let facts = Facts::from_draft(draft, essence);
+
+    // Two books can print a quality under one name; it is blocked only if every version is.
+    let mut results: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for (name, json) in rows {
+        let item: serde_json::Value = serde_json::from_str(&json)?;
+        // One the character already has is judged as if it were being added.
+        let mut without = None;
+        if let Some(i) = draft.qualities.iter().position(|q| q.name == name) {
+            let mut facts = facts.clone();
+            facts.owned.entry("quality").or_default().remove(i);
+            without = Some(facts);
+        }
+        let reasons = check(&item, "quality", without.as_ref().unwrap_or(&facts)).blocked;
+        results
+            .entry(name)
+            .and_modify(|r| {
+                if reasons.is_empty() {
+                    r.clear();
+                }
+            })
+            .or_insert(reasons);
+    }
+    Ok(results
+        .into_iter()
+        .filter(|(_, reasons)| !reasons.is_empty())
+        .map(|(name, reasons)| BlockedQuality { name, reasons })
+        .collect())
+}
+
+#[tauri::command]
+pub async fn check_qualities(
+    draft: CharacterDraft,
+    state: State<'_, AppState>,
+) -> Result<Vec<BlockedQuality>, AppError> {
+    let pool = get_game_pool(&state).await?;
+    check_qualities_db(&pool, &draft).await
 }
 
 #[tauri::command]
@@ -721,6 +786,113 @@ mod tests {
         );
         for v in &vehicles {
             assert!(!v.name.is_empty(), "Vehicle has empty name: {v:?}");
+        }
+    }
+
+    fn draft(edition: &str, metatype: &str, qualities: &[&str]) -> CharacterDraft {
+        let qualities: Vec<_> = qualities
+            .iter()
+            .map(|name| {
+                serde_json::json!({
+                    "id": name, "name": name, "quality_type": "Positive", "cost": 5,
+                    "source": "", "page": "", "improvements": [], "incompatible_with": []
+                })
+            })
+            .collect();
+        serde_json::from_value(serde_json::json!({
+            "name": "T", "edition": edition, "metatype": metatype,
+            "attributes": {
+                "body": 3, "agility": 3, "reaction": 3, "strength": 3, "willpower": 3,
+                "logic": 3, "intuition": 3, "charisma": 3, "edge": 2, "essence": 600,
+                "magic": null, "resonance": null
+            },
+            "skills": [], "skill_groups": [], "qualities": qualities, "augmentations": [],
+            "spells": [], "adept_powers": [], "complex_forms": [], "contacts": [],
+            "weapons": [], "armor": [], "gear": [], "vehicles": [],
+            "priority_selection": null, "creation_points_spent": 0, "nuyen_spent": 0
+        }))
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn quality_requirements_follow_the_draft() {
+        let pool = setup_game_data_db().await;
+        for (id, name, data) in [
+            (
+                "1",
+                "Sharp Ears",
+                r#"{"required":{"oneof":{"metatype":"Elf"}}}"#,
+            ),
+            (
+                "2",
+                "Lucky",
+                r#"{"name":"Lucky","forbidden":{"oneof":{"quality":"Bad Luck"}}}"#,
+            ),
+            ("3", "Bad Luck", r#"{"name":"Bad Luck"}"#),
+            // Same name in two books: the second has no restriction.
+            (
+                "4",
+                "Schooled",
+                r#"{"required":{"oneof":{"metatype":"Elf"}}}"#,
+            ),
+            ("5", "Schooled", "{}"),
+        ] {
+            sqlx::query(
+                "INSERT INTO catalog (edition, kind, id, name, category, source, page, data_json) \
+                 VALUES ('SR4', 'qualities/qualities', ?, ?, '', '', '', ?)",
+            )
+            .bind(id)
+            .bind(name)
+            .bind(data)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+        let blocked = |d: CharacterDraft| {
+            let pool = pool.clone();
+            async move {
+                let list = check_qualities_db(&pool, &d).await.unwrap();
+                list.into_iter()
+                    .map(|b| format!("{}: {}", b.name, b.reasons.join("; ")))
+                    .collect::<Vec<_>>()
+            }
+        };
+        assert!(blocked(draft("SR4", "Elf", &[])).await.is_empty());
+        assert_eq!(
+            blocked(draft("SR4", "Ork", &["Bad Luck"])).await,
+            ["Lucky: Not allowed with Bad Luck", "Sharp Ears: Needs Elf"]
+        );
+        // Having a quality doesn't make it count against itself, but conflicts still show.
+        assert_eq!(
+            blocked(draft("SR4", "Elf", &["Lucky", "Bad Luck"])).await,
+            ["Lucky: Not allowed with Bad Luck"]
+        );
+    }
+
+    #[tokio::test]
+    #[ignore = "requires game_data.db; run `make migrate` first"]
+    async fn an_ordinary_human_can_take_most_general_qualities() {
+        let path = project_root().join("game_data.db");
+        let pool = SqlitePool::connect(&format!("sqlite:{}?mode=ro", path.display()))
+            .await
+            .unwrap();
+        for (edition, free, needs) in [
+            ("SR4", "Toughness", "Human-Looking"),
+            ("SR5", "Toughness", "Human-Looking"),
+        ] {
+            let list = check_qualities_db(&pool, &draft(edition, "Human", &[]))
+                .await
+                .unwrap();
+            for b in list.iter().step_by(list.len() / 12 + 1) {
+                println!(
+                    "{edition} {}/{}: {:.150}",
+                    list.len(),
+                    b.name,
+                    b.reasons.join("; ")
+                );
+            }
+            assert!(!list.iter().any(|b| b.name == free));
+            assert!(list.iter().any(|b| b.name == needs));
         }
     }
 }

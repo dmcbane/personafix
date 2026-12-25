@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.55.0] - 2026-12-25
+
+### Added
+- The quality list shows which qualities a character can't take, and why: metatype, other qualities,
+  Magic or Resonance, skills, Essence and copy limits. Qualities already on the draft that no longer
+  fit are marked.
+- Requirement checker in the core crate for every kind of item. Conditions about things the app
+  doesn't track yet never block an item. Only qualities use it so far.
+
 ## [0.54.1] - 2026-12-25
 
 ### Fixed

@@ -24,6 +24,7 @@ pub fn run() {
             commands::game_data::load_game_data,
             commands::game_data::get_skills,
             commands::game_data::get_qualities,
+            commands::game_data::check_qualities,
             commands::game_data::get_weapons,
             commands::game_data::get_augmentations,
             commands::game_data::get_armor,

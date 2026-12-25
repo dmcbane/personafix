@@ -1,6 +1,13 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { useCharacterStore, type Quality } from "../store/characterStore";
 import { useGameDataStore } from "../store/gameDataStore";
+import { fmtErr } from "../utils";
+
+interface BlockedQuality {
+  name: string;
+  reasons: string[];
+}
 
 const FALLBACK_QUALITIES: Omit<Quality, "id">[] = [
   { name: "Ambidextrous", quality_type: "Positive", cost: 5, source: "SR4", page: "90", improvements: [], incompatible_with: [] },
@@ -37,6 +44,29 @@ export default function QualityPanel() {
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState("");
 
+  const [blocked, setBlocked] = useState<Record<string, string>>({});
+  const [checkError, setCheckError] = useState<string | null>(null);
+
+  // Requirements depend on the whole character, so check again whenever it changes.
+  useEffect(() => {
+    if (!draft || !gameDataLoaded) return;
+    let current = true;
+    invoke<BlockedQuality[]>("check_qualities", { draft })
+      .then((list) => {
+        if (!current) return;
+        setBlocked(Object.fromEntries(list.map((b) => [b.name, b.reasons.join("; ")])));
+        setCheckError(null);
+      })
+      .catch((err) => {
+        if (!current) return;
+        setBlocked({});
+        setCheckError(fmtErr(err));
+      });
+    return () => {
+      current = false;
+    };
+  }, [draft, gameDataLoaded]);
+
   if (!draft) return null;
 
   const costUnit = draft.edition === "SR4" ? "BP" : "karma";
@@ -72,7 +102,7 @@ export default function QualityPanel() {
 
   const handleAdd = () => {
     const q = available.find((q) => q.name === selected);
-    if (!q) return;
+    if (!q || blocked[q.name]) return;
     addQuality({
       ...q,
       id: q.name.toLowerCase().replace(/ /g, "_").replace(/[()]/g, ""),
@@ -136,8 +166,9 @@ export default function QualityPanel() {
         >
           <option value="">Select a quality…</option>
           {available.map((q) => (
-            <option key={q.name} value={q.name}>
+            <option key={q.name} value={q.name} disabled={!!blocked[q.name]}>
               {q.quality_type === "Positive" ? "+" : "-"} {q.name} ({q.cost} {costUnit})
+              {blocked[q.name] ? ` — ${blocked[q.name]}` : ""}
             </option>
           ))}
         </select>
@@ -149,6 +180,12 @@ export default function QualityPanel() {
           Add
         </button>
       </div>
+
+      {checkError && (
+        <p className="text-cyber-red text-xs font-mono mb-4">
+          Couldn't check quality requirements: {checkError}
+        </p>
+      )}
 
       {/* Selected qualities */}
       {draft.qualities.length === 0 ? (
@@ -163,7 +200,12 @@ export default function QualityPanel() {
               <span className={q.quality_type === "Positive" ? "text-cyber-green" : "text-cyber-red"}>
                 {q.quality_type === "Positive" ? "+" : "-"}
               </span>
-              <span className="flex-1">{q.name}</span>
+              <span className="flex-1">
+                {q.name}
+                {blocked[q.name] && (
+                  <span className="block text-xs text-cyber-red">{blocked[q.name]}</span>
+                )}
+              </span>
               <span className="text-cyber-text-dim font-mono text-xs">
                 {q.cost} {costUnit}
               </span>
