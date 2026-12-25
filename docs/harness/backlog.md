@@ -339,7 +339,7 @@ Ground rules for every item and every agent brief:
 - id: PC-13 status: todo   deps: [PC-1]  desc: House-rule settings, sourcebook selection, custom data, packs.
 - id: PC-14 status: todo   deps: [PC-1]  desc: Sheets, PDF export, `.chum`/`.chum5` round trip.
 - id: PC-15 status: todo   deps: [PC-1]  desc: SR6 characters. First one slice from priorities to a saved and reopened character, then gear, magic, Matrix and vehicles. Starts after PC-4, PC-7 and PC-10 are merged. SR6 stays refused in the app until the slice works. Priority rows travel with the draft like `racial_limits`; they don't go in code.
-- id: PC-16 status: todo   deps: [PA-2]  desc: Read the SR6 books into the catalogue: PDF to `vendor/sr6-book/*.json`, and from there with `make migrate`.
+- id: PC-16 status: done   deps: [PA-2]  desc: Read the SR6 books into the catalogue: PDF to `vendor/sr6-book/*.json`, and from there with `make migrate`. **0.71.0.** Left: equipment packs of the Companion, weaknesses of critters.
 
 ## PD — Platform (last)
 - id: PD-1  status: todo   deps: [PC-13] desc: Data editor.

@@ -1,0 +1,240 @@
+"""Tests with invented entries, laid out like the books. Run: make test-sr6-book"""
+
+import json
+import re
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import characters  # noqa: E402
+import extract  # noqa: E402
+import gear  # noqa: E402
+import kinds  # noqa: E402
+import layout  # noqa: E402
+import life  # noqa: E402
+import values as v  # noqa: E402
+
+FONTS = {
+    "title": (13, "AAAAAA+Njord-Regular", "#990077"),
+    "head": (7, "AAAAAA+Amplitude-Black", "#990077"),
+    "cell": (7, "AAAAAA+Amplitude-Regular", "#000000"),
+    "entry": (13, "AAAAAA+Njord-Regular", "#000000"),
+    "prose": (11, "AAAAAA+Sabon-Roman", "#000000"),
+    "sub": (9, "AAAAAA+Njord-Regular", "#990077"),
+}
+
+
+def page(*texts, number=1):
+    """Text fragments as (role, x, y, markup) in points, turned into pdftohtml's XML."""
+    ids = {name: i for i, name in enumerate(FONTS)}
+    z = layout.ZOOM
+    out = [f'<page number="{number}" position="absolute" top="0" left="0" height="{792 * z}" width="{612 * z}">']
+    for name, (size, family, color) in FONTS.items():
+        out.append(f'<fontspec id="{ids[name]}" size="{size * z}" family="{family}" color="{color}"/>')
+    for role, x, y, text in texts:
+        width = len(re.sub("<[^>]*>", "", text)) * FONTS[role][0] * 0.45
+        if role == "head":
+            text = f"<b>{text}</b>"
+        out.append(
+            f'<text top="{round(y * z)}" left="{round(x * z)}" width="{round(width * z)}" '
+            f'height="{round(FONTS[role][0] * z)}" font="{ids[role]}">{text}</text>'
+        )
+    return "\n".join([*out, "</page>"])
+
+
+def book(*pages, source="SR6"):
+    xml = "".join(page(*p, number=i + 1) for i, p in enumerate(pages))
+    return kinds.Book(layout.parse_xml(xml), source)
+
+
+def row(y, *cells, role="cell", xs=(60, 160, 220, 270)):
+    return [(role, x, y, c) for x, c in zip(xs, cells) if c]
+
+
+class Tables(unittest.TestCase):
+    def test_reads_rows_groups_and_names_on_two_lines(self):
+        pages = layout.parse_xml(page(
+            ("title", 60, 60, "WIDGETS"),
+            *row(80, "WIDGET", "AVAIL", "COST", role="head"),
+            *row(92, "Plain widget", "2", "100¥"),
+            *row(103, "Widget family", "", ""),
+            ("cell", 67, 114, "Small"), *row(114, "", "3", "5¥"),
+            ("cell", 60, 125, "Very long North-"), ("cell", 60, 134, "South widget"), *row(129.5, "", "4(I)", "7¥"),
+        ))  # fmt: skip
+        (t,) = layout.find_tables(pages[0])
+        self.assertEqual(t.labels, ["WIDGET", "AVAIL", "COST"])
+        self.assertEqual([r.get("WIDGET") for r in t.rows], ["Plain widget", "Widget family", "Small", "Very long North-South widget"])
+        self.assertEqual([r.indented for r in t.rows], [False, False, True, False])
+        self.assertEqual(t.rows[3]["COST"], "7¥")
+
+    def test_unread_cells_are_reported_and_kept_as_text(self):
+        b = book([], [
+            ("title", 60, 60, "TOOLS"),
+            *row(80, "TOOL", "AVAIL", "COST", role="head"),
+            *row(92, "Hammer", "2", "cheap"),
+        ])  # fmt: skip
+        t = b.table(1, "^tools$")
+        ((r, name, _),) = gear.item_rows(b, t)
+        fields = kinds.shared(b, "p. 1 Hammer", r)
+        self.assertEqual((name, fields["availability"]), ("Hammer", 2))
+        self.assertTrue(fields["unreadable"])
+        self.assertEqual(len(b.problems), 1)
+
+    def test_a_missing_table_is_a_problem(self):
+        b = book([], [])
+        self.assertEqual(b.table(1, "^tools$").rows, [])
+        self.assertEqual(len(b.problems), 1)
+
+
+class Entries(unittest.TestCase):
+    def test_labels_stop_where_the_next_paragraph_starts(self):
+        pages = layout.parse_xml(page(
+            ("entry", 54, 60, "Loud Humming"),
+            ("prose", 81, 80, "<b>Cost:</b> 9 Karma"),
+            ("prose", 81, 95.7, "<b>Similar:</b> Whistling,"),
+            ("prose", 81, 107, "Singing"),
+            ("prose", 68, 122.7, "People hum."),
+            ("prose", 54, 134, "All the time."),
+        ))  # fmt: skip
+        (e,) = layout.read_entries(pages)
+        self.assertEqual(e.name, "Loud Humming")
+        self.assertEqual(e.labels(), {"Cost": "9 Karma", "Similar": "Whistling, Singing"})
+
+    def test_quality_fields(self):
+        b = book([
+            ("entry", 54, 60, "Loud Humming (1 to 3)"),
+            ("prose", 81, 80, "<b>Bonus:</b> 9 Karma per level"),
+        ])  # fmt: skip
+        q = characters.quality(b, layout.read_entries(b.pages)[0], "Negative")
+        self.assertEqual((q["name"], q["karma"], q["perLevel"], q["maxLevel"]), ("Loud Humming", "-9", True, 3))
+
+
+class Priorities(unittest.TestCase):
+    def test_one_entry_for_each_letter_and_column(self):
+        xs = (60, 100, 240, 300, 350, 480)
+        heads = ("PRIORITY", "METATYPE (ADJUSTMENT POINTS)", "ATTRIBUTES", "SKILLS", "MAGIC OR RESONANCE", "RESOURCES")
+        b = book([], [
+            ("title", 60, 60, "PRIORITY TABLE"),
+            *row(80, *heads, role="head", xs=xs),
+            *[f for i, p in enumerate("ABCDE") for f in row(92 + 12 * i, p, "Kobold, orc (7)", "31", "41", "Wizard: 5 Magic", "77,000¥", xs=xs)],
+        ])  # fmt: skip
+        characters.priorities(b, 1)
+        self.assertEqual(b.problems, [])
+        self.assertEqual(len(b.items), 25)
+        heritage, attributes, *_ = b.items
+        self.assertEqual((heritage["value"], heritage["category"]), ("A", "Heritage"))
+        self.assertEqual((heritage["metatypeNames"], heritage["adjustmentPoints"]), (["Kobold", "orc"], 7))
+        self.assertEqual(attributes["attributePoints"], 31)
+
+    def test_racial_qualities(self):
+        out = characters.racial_qualities("Tough Nose 2, Allergy (Soap, Mild), Movement: 1/2/+3 (Ground), 4/5/+6 (Air)")
+        self.assertEqual([q["name"] for q in out], ["Tough Nose", "Allergy", "Movement"])
+        self.assertEqual((out[0]["level"], out[1]["detail"]), (2, "Soap, Mild"))
+
+
+class Sections(unittest.TestCase):
+    def test_a_section_that_runs_past_its_pages_is_a_problem(self):
+        b = book([("entry", 54, 60, "Songs"), ("entry", 54, 90, "Humming")])
+        self.assertEqual([e.name for e in b.section(0, 0, "Songs", "Dances")], ["Humming"])
+        self.assertEqual(len(b.problems), 1)
+
+
+class LifeModules(unittest.TestCase):
+    def module(self, *lines):
+        b = book([("entry", 54, 60, "Hummer"), *(("prose", 81, 80 + 16 * i, x) for i, x in enumerate(lines))])
+        life.life_module(b, layout.read_entries(b.pages)[0], "Career")
+        return b
+
+    def test_choices_money_and_knowledge(self):
+        b = self.module(
+            "You hummed.", "<b>Choose two:</b> +1 to Nose, Ear, or +7,000 nuyen", "+1 to three different skills",
+            "<b>Knowledge skills:</b> choose any two new skills", "Then acquire a negative quality",
+        )  # fmt: skip
+        (m,) = b.items
+        self.assertEqual(b.problems, [])
+        self.assertEqual(m["choices"][0], {"choose": 2, "bonus": 1, "options": ["Nose", "Ear", "+7,000 nuyen"]})
+        self.assertEqual((m["choices"][1]["choose"], m["knowledgeSkills"]), (3, 2))
+        self.assertEqual(m["mayAcquireQuality"], ["Negative"])
+
+    def test_lines_it_does_not_know_are_reported(self):
+        b = self.module("<b>Choose seven:</b> +1 to Nose", "You also gain +3 noses", "You may sneeze")
+        self.assertEqual(len(b.problems), 2)
+        self.assertEqual(len(b.notes), 1)
+        self.assertEqual(b.items[0]["linesInProse"], 1)
+
+
+class Values(unittest.TestCase):
+    def test_formulas(self):
+        self.assertEqual(v.formula("Rating x 1,250"), "Rating * 1250")
+        self.assertEqual(v.formula("(F x 2) – 3"), "(F * 2) - 3")
+        for bad in ("cheap", "3 4", "(F x 2", ""):
+            with self.assertRaises(v.Unreadable):
+                v.formula(bad)
+
+    def test_costs(self):
+        self.assertEqual(v.cost("1,250¥")["cost"], "1250")
+        self.assertEqual(v.cost("70¥ per 30m")["costPerMeters"], 30)
+        self.assertEqual(v.cost("20–400¥")["cost"], "Variable(20-400)")
+        self.assertNotIn("cost", v.cost("—"))
+
+    def test_availability(self):
+        a = v.availability("7(I)")
+        self.assertEqual((a["availability"], a["legality"]), (7, "illegal"))
+        self.assertEqual(v.availability("7(L)")["legality"], "licence")
+        with self.assertRaises(v.Unreadable):
+            v.availability("7(Q)")
+
+    def test_damage(self):
+        d = v.damage("9S(e)")
+        self.assertEqual((d["damageValue"], d["damageType"], d["damageElement"]), (9, "S", "electricity"))
+        self.assertTrue(v.damage("9P + special")["damageSpecial"])
+        with self.assertRaises(v.Unreadable):
+            v.damage("9P(zz)")
+
+    def test_attack_ratings_need_five_ranges(self):
+        self.assertEqual(v.attack_ratings("9/8/—/—/—")["attackRatings"], [9, 8, None, None, None])
+        with self.assertRaises(v.Unreadable):
+            v.attack_ratings("9/8/7—/—")
+
+    def test_modes(self):
+        self.assertEqual(v.modes("SA/BF(short)"), {"firingModes": ["SA", "BF"], "firingModeNotes": {"BF": "short"}})
+        with self.assertRaises(v.Unreadable):
+            v.modes("SA/XX")
+
+
+class Corrections(unittest.TestCase):
+    def apply(self, corrections, items, problems=()):
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "a.json").write_text(json.dumps(corrections), encoding="utf-8")
+            problems = list(problems)
+            return extract.apply_corrections(items, problems, Path(d)), problems
+
+    def test_replaces_the_named_value_and_settles_the_problem(self):
+        items = [{"kind": "k", "id": "x", "a": [{"b": 1}], "unreadable": ["odd"]}]
+        n, left = self.apply([{"id": "x", "field": "a.0.b", "from": 1, "to": 2, "resolves": "odd x"}], items, ["odd x"])
+        self.assertEqual((n, left, items), (1, [], [{"kind": "k", "id": "x", "a": [{"b": 2}]}]))
+
+    def test_fails_when_the_value_is_not_what_it_replaces(self):
+        for c in ({"id": "x", "field": "a", "from": 1, "to": 2}, {"id": "y", "field": "a", "from": 3, "to": 2}):
+            with self.assertRaises(extract.BadCorrection):
+                self.apply([c], [{"kind": "k", "id": "x", "a": 3}])
+
+
+class Output(unittest.TestCase):
+    def test_running_text_is_reported(self):
+        items = [{"id": "x", "speed": "Slow. You hum"}, {"id": "y", "speed": "9 minutes"}]
+        self.assertEqual(len(extract.check_prose(items)), 1)
+
+    def test_equal_entries_are_kept_once_and_others_get_their_own_id(self):
+        items = [{"kind": "k", "id": "x", "name": "X", "category": c, "cost": n} for c, n in (("A", 1), ("B", 1), ("C", 2))]
+        out = extract.separate_ids(items)
+        self.assertEqual([i["id"] for i in out], ["x", "x-c"])
+        self.assertEqual(out[0]["alsoCategory"], "B")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,207 @@
+# SR6 data from the user's own books
+
+The SR6 rows of the `catalog` table come from two sources: the few SR6 entries of the Chummer6e
+fork, and the user's own PDFs of the core book (`SR6`) and the Companion (`SWC`). Where both have
+an entry, the book wins.
+
+The books are copyrighted. **No entry, table or sentence from them may be committed**, in code,
+tests or docs. Extracted files and corrections live in the ignored `vendor/sr6-book/`. This page
+describes field names and their meaning only.
+
+## Steps
+
+| Command | What it does |
+|---|---|
+| `make extract-sr6-book` | Reads the PDFs in `vendor/`, writes one JSON file for each kind to `vendor/sr6-book/`. Needs poppler (`pdftohtml`). Fails and lists every row it couldn't read. |
+| `make check-sr6-book` | Compares those files with the PDFs, the fork, a second printing and repeated tables. Its output quotes the books: terminal only. |
+| `make migrate` | Loads the files (`--sr6-book-path`). Without them it says so and uses the fork's data alone. |
+| `make test-sr6-book` | Tests the extractor with invented entries. No PDFs needed. |
+
+The extractor (`tools/sr6_book/`) uses `pdftohtml -xml`, not `pdftotext`, because it also gives
+the font of each piece of text. The fonts tell a table heading from a cell and from running text.
+
+### Corrections
+
+`vendor/sr6-book/corrections/*.json` holds lists of corrections for misprints. Each names the
+value it replaces and fails when that value is no longer there:
+
+- `{"id", "field", "from", "to"}` changes one field. A field inside another is `outer.0.inner`.
+  `"from": null` means the field is absent, `"to": null` removes it.
+- `"resolves"`: the exact text of the problem this correction settles.
+- `{"add": {…}}` adds a complete entry with its `kind`.
+- `replaces` can be set to a list of fork names that are spelled differently from the book.
+- `aliases.json` maps a name used in one table to the name used in another.
+
+## Fields every entry has
+
+| Field | Meaning |
+|---|---|
+| `id` | Source, kind and name, such as `sr6-<kind>-<name>`. Stable across runs. |
+| `name`, `category`, `source`, `page` | As in SR5. `page` is the printed page number, as text. |
+| `effectInProse` | The entry does something that only the book's text describes. The app can't apply it and should point to the page. |
+| `notInBook` | Set by the loader on fork entries that cite these books but weren't found in them. |
+
+An absent field means that the book gives no value.
+
+### Prices and limits
+
+| Field | Meaning |
+|---|---|
+| `cost` | Formula in the app's notation, as in SR5 (`Rating * n`, `FixedValues(…)`, `Variable(a-b)`), as text |
+| `costText`, `availabilityText` | The cell as printed |
+| `costIsAddedToParent` | The price comes on top of the item it is built into |
+| `costMultiplier` | Multiplies the price of the item it modifies |
+| `costExtra` | A further price in the same cell |
+| `costPer`, `costPerMeters` | The price buys this many pieces, or metres |
+| `costPerMonth`, `costPerYear` | For contracts; `cost` is then the monthly price |
+| `costOfFocusMultiplier` | The price as a share of the focus it describes |
+| `availability` | Number or formula, without the legality |
+| `availabilityModifier` | Added to the availability of the item it modifies |
+| `availabilityFromParent` | The same as the item it is built into |
+| `legality` | `licence`, `illegal` or empty |
+| `ess`, `capacity` | As in SR5; `[n]` takes up capacity, `n` provides it |
+| `minrating`, `rating` | Lowest and highest rating, as in SR5 |
+| `rated` | It has a rating, but the table doesn't say which ones |
+| `ratingIs` | `force` when `Rating` in the formulas stands for a Force |
+| `…ByRating` | A list with one value for each rating from 1 |
+| `isGroup`, `group` | A printed group heading, and the heading an entry stands under |
+| `alsoCategory` | A second table that lists the same entry |
+
+## Priorities: `priorities/priorities`
+
+One entry for each letter and column. They replace the fork's priorities completely.
+`category` is `Heritage`, `Attributes`, `Skills`, `Talent` or `Resources`; `value` is the letter.
+
+| Category | Fields |
+|---|---|
+| Heritage | `adjustmentPoints`; `metatypeNames`: names of the core metatypes allowed |
+| Attributes | `attributePoints` |
+| Skills | `skillPoints` |
+| Talent | `talentOptions`: list of `{name, attribute, rating}`, `attribute` being `MAG` or `RES`; both absent for the mundane option |
+| Resources | `nuyen` |
+
+For other metatypes, use their own `adjustmentPoints`: a letter with `null` isn't allowed.
+
+## Metatypes: `metatypes/metatypes`
+
+`category` is `Metahuman`, `Metavariant` or `Metasapient`.
+
+| Field | Meaning |
+|---|---|
+| `metatypeOf` | The metatype a metavariant belongs to |
+| `karma` | Customization Karma it costs, as text |
+| `karmaByOption` | The prices when the book gives one for each variation |
+| `attributes` | `{bod, agi, rea, str, wil, log, int, cha, edg[, mag]: {min, max}}` |
+| `attributesAdjusted` | The book marks a limit with a footnote about the variation chosen |
+| `racialQualities` | List of `{text, name, level?, detail?, qualityId? or powerId?, unresolved?}` |
+| `adjustmentPoints` | `{A…E}`: points at that priority, `null` where it isn't available |
+| `averageHeightM`, `averageWeightKg` | Averages |
+| `otherSpelling` | The name in the book's second table |
+
+In `racialQualities`, `text` is the printed item, `level` and `detail` its number or choice,
+`qualityId` the entry in `qualities/qualities`, `powerId` the one in `critterpowers/powers`.
+`unresolved` means that no entry has that name. A quality called `Movement` holds movement rates.
+
+Related kinds:
+
+- `metatypes/infected`: `infectedAs`, `metatypeOf`, `maximum` (highest value of each attribute).
+- `metatypes/infectedpowers`: optional powers with `karma`, `perLevel`.
+- `metatypes/changelings`: `karma`, `metatypesText`, `positiveQualities`, `negativeQualities`
+  (lists like `racialQualities`).
+
+## Skills: `skills/skills`
+
+`attribute` (as `AGI`), `otherAttributes` (used in the cases the text describes), `untrained`
+(true or false), `specializations`, `freeSpecialization` (the player names one).
+
+## Qualities: `qualities/qualities`
+
+`category` is `Positive`, `Negative` or `Path Event`. `karma` is signed text as in SR5: negative
+qualities have a minus.
+
+| Field | Meaning |
+|---|---|
+| `perLevel`, `minLevel`, `maxLevel` | `karma` is for each level |
+| `karmaPer` | `karma` is for each of these |
+| `karmaFrom`, `karmaTo` | Range of possible values; there is no `karma` then |
+| `allergenKarmaModifier`, `severityKarmaModifier` | Added to `karmaTo`, one from each |
+| `karmaByOption`, `karmaVaries`, `karmaText` | Several prices, or a price that depends on the text |
+| `karmaNotInTable`, `karmaMissing` | The table, or the whole book, gives no number |
+| `metagenic`, `metagenicCategory`, `infected`, `qualityPath` | Which list it belongs to |
+| `withdrawalTime`, `footnote` | From the quality's own table; the name has a mark |
+
+## Combat
+
+`weapons/weapons`:
+
+| Field | Meaning |
+|---|---|
+| `damageText`, `damageValue`, `damageType` | As printed; its number or formula; `P` or `S` |
+| `damageElement`, `flechette`, `damageSpecial` | Electricity; flechette; more in the text |
+| `attackRatings` | Five values for close, near, medium, far and extreme range; `null` can't attack there |
+| `attackRatingsText` | As printed |
+| `firingModes`, `firingModeNotes` | List of modes, and what the brackets say about one |
+| `magazines` | List of `{rounds, load}` |
+| `skillSpecialization` | Specialization the weapon falls under |
+| `maxRangeMeters`, `footnote` | Limit from a footnote; there is a footnote |
+| `partOf`, `soldAs` | Built into another weapon; the kind of the entry that carries the price |
+| `blastDamage`, `blastRadiusM` | Damage by distance from the centre, each like the damage fields |
+| `attackRatingModifier` | Added to the launcher's attack ratings |
+
+`weapons/ammunition`: `attackRatingModifier`, `damageModifier`, `damageType`, `damageElement`,
+`costMultiplier` (on the price in `weapons/ammunitionprices`, which has `weaponClasses`).
+`weapons/accessories`: `mounts`, empty when it needs none.
+`armor/armors`, `armor/mods`: `defenseRating` is added to the wearer's defense rating.
+
+## Equipment
+
+`gear/gears`: `deviceRating`, `attack`, `sleaze`, `dataProcessing`, `firewall`, `programSlots`,
+`maxNuyen` (what it can hold), `bondingKarma` (formula), `byRating` (prices for spans of ratings,
+each with `minRating` and `maxRating`).
+`gear/sensorfunctions`: `maxRangeMeters`, `maxRangeText`. `gear/sensorpackages`: `maxSensorRating`.
+
+`cyberware/cyberwares`, `bioware/biowares`: `limb`, `obvious`, `bodyBonus`, `defenseRating`,
+`unarmedDamage`, `unarmedAttackRatingModifier`, `vrInitiativeDiceByRating`.
+`cyberware/grades`: `essMultiplier`, `costMultiplier`, `availabilityModifier`.
+
+`vehicles/vehicles`: `handlingThreshold`, `handlingThresholdOffRoad` (higher is harder,
+unlike SR5's `handling`), `acceleration`, `speedInterval`, `topSpeed`,
+`bodyRating`, `armorRating`, `pilotRating`, `sensorRating`, `seatCount`, `seatCountSecond` (the
+number after a slash), `isDrone`, `similarModels`. `vehicles/mods` have prices only.
+
+## Magic and Resonance
+
+| Kind | Fields |
+|---|---|
+| `spells/spells` | `range`, `area`, `type` (`P` or `M`), `duration`, `drainValue` (a number, not SR5's formula), `damageType`, `damageSpecial`, `keywords`; rituals: `threshold`, `keywords` |
+| `powers/powers` | `points`, `levels` as in SR5; `pointsBySkill`; `activation` |
+| `traditions/traditions` | `traditionAttribute`, `drainAttributes` |
+| `mentors/mentors` | `similarArchetypes`, `adeptPowers`: `{name, levels or count}` given free |
+| `traditions/spirits` | Attributes as formulas of `F`; `walkM`, `sprintM`, `sprintPerHitM`, `actions`, `conditionMonitor`, `initiative`, `astralInitiative`, `defenseRating`, `skillList`, `powerList`, `optionalPowerList`, `weaknessList`, `attacks` |
+| `critterpowers/powers` | `type`, `action`, `range`, `duration`; also holds the sprite powers |
+| `metamagic/metamagics` | `adeptsOnly` |
+| `complexforms/complexforms` | `fadeValue`, `duration` |
+| `streams/spirits` | Sprites, as formulas of the level `L`: `attack`, `sleaze`, `dataProcessing`, `firewall`, `res`, `initiative`, `skillList`, `powerList` |
+| `echoes/echoes`, `programs/programs` | Names only |
+
+## Everyday life
+
+- `drugs/drugs`: `vector`, `speedText`, `durationText`, `power` or `powerText`, `modifiers`
+  (`{value, dice, target}`), `statuses`, `damageTypes`.
+- `lifestyles/lifestyles`: `cost` for a month. `lifestyles/components`: `level`, `lp` (lifestyle
+  points). `lifestyles/qualities`: `lp`, `perLevel`, `maxLevel`, `lpOptions`, `lpByOption`.
+  `lifestyles/points`: `points`, `level`, `cost`; `eachPointAbove` for the open end.
+- `contacts/contacts`: `connection`, `type`, `alsoTypes`, `alsoTypesText`, `similarContacts`.
+  `contacts/groups`: `connection`, `type`, `membership`, `scope`, `resources`, `magic`, `matrix`.
+  `contacts/types`: names only.
+
+## Other ways to build a character
+
+- `creation/methods`: the numbers of each method, named after what they count.
+- `lifemodules/modules`: `choices` (`{choose, bonus, options}`; an option may be an amount of
+  nuyen), `nuyen`, `contactPoints`, `contactTypes`, `knowledgeSkills`,
+  `knowledgeSkillSuggestions`, `languageRanks`, `requires`, `precededBy` (modules that should come
+  first), `mayAcquireQuality` (kinds of quality), `alignments`, `linesInProse` (grants that only
+  the text describes).
+
+The Companion's ready-made equipment packs are lists in running text and aren't extracted.

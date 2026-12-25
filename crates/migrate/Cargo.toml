@@ -17,3 +17,6 @@ sqlx = { workspace = true }
 tokio = { workspace = true }
 thiserror = { workspace = true }
 uuid = { version = "1", features = ["v5"] }
+
+[dev-dependencies]
+tempfile = "3"

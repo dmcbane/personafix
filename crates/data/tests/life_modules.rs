@@ -99,7 +99,8 @@ async fn every_module_can_be_taken() {
 async fn granted_qualities_match_the_karma_the_data_sets_aside() {
     let pool = pool().await;
     let rows: Vec<(String,)> = sqlx::query_as(
-        "SELECT data_json FROM catalog WHERE kind = 'lifemodules/modules' ORDER BY rowid",
+        "SELECT data_json FROM catalog \
+         WHERE edition = 'SR5' AND kind = 'lifemodules/modules' ORDER BY rowid",
     )
     .fetch_all(&pool)
     .await

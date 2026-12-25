@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.71.0] - 2026-12-25
+
+### Added
+- SR6 game data can be read from your own books. Put the PDFs of the core rulebook (Hong Kong
+  printing) and the Sixth World Companion in `vendor/`, then run `make extract-sr6-book` and
+  `make migrate`. The data stays on your machine and isn't part of this repository.
+- `docs/parity/sr6-data.md` describes the fields.
+
+SR6 characters can't be created yet.
+
 ## [0.70.0] - 2026-12-25
 
 ### Added
