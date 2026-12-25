@@ -9,11 +9,13 @@ use super::effects::{
     Context, Effect, EffectKind, Limits, attribute_total, compile, effective_limits, total,
 };
 use super::limbs::{self, LimbAttribute};
+use super::magic::{self, FETTER, SPIRIT};
 use crate::model::{
     attributes::{Attributes, RacialLimits},
     character::CharacterBase,
     edition::Edition,
     items::OwnedItem,
+    magic::AdeptPower,
 };
 
 /// Attributes an effect can change here. Essence, and the Magic and Resonance it burns, are worked
@@ -29,6 +31,7 @@ struct Source<'a> {
     rating: f64,
     choice: &'a str,
     software: bool,
+    power: Option<&'a AdeptPower>,
     /// Part of armor: what it adds against one kind of damage counts with that piece.
     armor: bool,
 }
@@ -49,6 +52,7 @@ fn push<'a>(
                 rating: f64::from(rating.max(1)),
                 choice,
                 software: data["category"] == "Skillsofts" && bonus.get("selectskill").is_some(),
+                power: None,
                 armor: false,
             });
         }
@@ -59,6 +63,9 @@ fn from_item<'a>(item: &'a OwnedItem, out: &mut Vec<Source<'a>>) {
     // Weapons and vehicles, and what is fitted to them, affect themselves and not the character.
     // Drugs do nothing until taken.
     if !item.equipped || matches!(item.file(), "weapons" | "vehicles" | "lifestyles" | "drugs") {
+        return;
+    }
+    if matches!(item.kind.as_str(), SPIRIT | FETTER) {
         return;
     }
     let asleep = item.field("category").contains("Foci") && !item.bonded;
@@ -88,6 +95,7 @@ fn sources(base: &CharacterBase) -> Vec<Source<'_>> {
             rating: 1.0,
             choice: "",
             software: false,
+            power: None,
             armor: false,
         });
     }
@@ -96,13 +104,18 @@ fn sources(base: &CharacterBase) -> Vec<Source<'_>> {
             push(&mut out, &q.name, data, 0, &q.choice, false);
         }
     }
-    for p in &base.adept_powers {
-        if let Some(data) = &p.data {
-            push(&mut out, &p.name, data, p.rating.into(), &p.choice, false);
-        }
-    }
     for item in &base.items {
         from_item(item, &mut out);
+    }
+    // Last, because the rest can add to their levels.
+    for p in &base.adept_powers {
+        if let Some(data) = &p.data {
+            let first = out.len();
+            push(&mut out, &p.name, data, p.rating.into(), &p.choice, false);
+            for source in &mut out[first..] {
+                source.power = Some(p);
+            }
+        }
     }
     out
 }
@@ -173,7 +186,7 @@ pub(super) fn limb_strength_and_agility(
     Some((value("STR", "Strength"), value("AGI", "Agility")))
 }
 
-fn natural(a: &Attributes) -> [(&'static str, u8); 11] {
+pub(super) fn natural(a: &Attributes) -> [(&'static str, u8); 11] {
     [
         ("BOD", a.body),
         ("AGI", a.agility),
@@ -275,7 +288,12 @@ pub fn compute(base: &CharacterBase, limits: Option<&RacialLimits>) -> Sheet {
         let mut effects = vec![];
         let mut unapplied = vec![];
         for s in &sources {
-            let mut vars = vec![("Rating", s.rating)];
+            let magic = base.attributes.magic.unwrap_or(0).into();
+            let rating = s.power.map(|p| magic::power_level(p, &effects, magic));
+            if rating == Some(0) {
+                continue;
+            }
+            let mut vars = vec![("Rating", rating.map_or(s.rating, f64::from))];
             vars.extend(values.iter().map(|(code, v)| (*code, f64::from(*v))));
             let mut compiled = compile(
                 s.bonus,

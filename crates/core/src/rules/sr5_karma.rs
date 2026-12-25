@@ -17,12 +17,15 @@ use crate::model::{
     skills::{Skill, SkillGroup, Specialization},
 };
 
-use super::sr5_priority;
+use super::{sr5::SR5Rules, sr5_priority, traits::CharacterRules};
+use crate::engine::magic;
 
 const SPECIALIZATION: i32 = 7;
 const SPELL: i32 = 5;
 const COMPLEX_FORM: i32 = 4;
 const POWER_POINT: i32 = 5;
+/// Per point of Force of the spirit.
+const FETTERING: i32 = 3;
 const NUYEN_PER_KARMA: i64 = 2_000;
 
 /// Cost of going from one level to another at 1 karma per point of each new level.
@@ -372,15 +375,30 @@ impl Calculator<'_> {
         let swapped = spells.min(mastery / 5).max(0);
         spells -= swapped;
         out.karma.push(("mastery", "Mastery", -5 * swapped));
-        let extra = (draft.spells.len() as i32 - spells).max(0);
-        out.karma.push(("spells", "Spells", SPELL * extra));
+        let now = SR5Rules.apply_improvements(&draft.as_base(), &[]);
+        let karma = magic::spell_karma(&now, spells, SPELL);
+        out.karma.push(("spells", "Spells", karma));
         let extra = (draft.complex_forms.len() as i32 - forms).max(0);
         out.karma
             .push(("complex_forms", "Complex forms", COMPLEX_FORM * extra));
         if draft.magic_tradition == Some(MagicTradition::MysticAdept) {
-            let points = i32::from(power_points(draft));
+            let chosen = draft.purchases.power_points;
+            let points = i32::from(chosen.unwrap_or_else(|| magic::points_needed(&now)));
             out.karma
                 .push(("power_points", "Power points", POWER_POINT * points));
+        }
+        let (services, fettered) = magic::services(&now.base);
+        let steps = &draft.purchases.initiations;
+        for (key, label, karma) in [
+            ("foci", "Bonded foci", magic::bonding_karma(&now)),
+            ("spirits", "Spirits", services + FETTERING * fettered),
+            (
+                "initiation",
+                "Initiation",
+                magic::grades_karma(draft.edition, steps) + magic::learned_karma(&now.base),
+            ),
+        ] {
+            out.karma.push((key, label, karma));
         }
     }
 
@@ -435,17 +453,4 @@ fn contact_points(contact: &Contact) -> i32 {
         + i32::from(contact.loyalty)
         + i32::from(contact.family)
         + 2 * i32::from(contact.blackmail)
-}
-
-/// Hundredths of a power point used by adept powers.
-pub fn power_cost(draft: &CharacterDraft) -> i32 {
-    draft.adept_powers.iter().map(|p| p.total_cost()).sum()
-}
-
-/// A mystic adept's power points: those recorded, or enough for the powers.
-pub fn power_points(draft: &CharacterDraft) -> u8 {
-    draft.purchases.power_points.unwrap_or_else(|| {
-        let needed = (power_cost(draft).max(0) + 99) / 100;
-        u8::try_from(needed).unwrap_or(u8::MAX)
-    })
 }

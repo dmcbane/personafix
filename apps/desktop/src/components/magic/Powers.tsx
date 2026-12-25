@@ -1,0 +1,118 @@
+import { useState } from "react";
+import { useGameDataStore } from "../../store/gameDataStore";
+import type { DraftAdeptPower } from "../../store/types";
+import ChoiceField, { undecided, type Pick } from "../ChoiceField";
+import { isGranted, useMagicOwner } from "./owner";
+import { Block, Button, Check, Finder, Line, Problem, Remove, Stepper, useAnswer, Value } from "./parts";
+
+const points = (hundredths: number) => (hundredths / 100).toFixed(2);
+
+export default function Powers() {
+  const owner = useMagicOwner();
+  const { character, magic, karma, busy, setPower, removePower } = owner;
+  const known = useGameDataStore((s) => s.adeptPowers);
+  const [name, setName] = useState("");
+  const [choice, setChoice] = useState("");
+  const { edition } = character;
+  const found = useAnswer<{ learned: DraftAdeptPower; pick: Pick | null }>("new_power", name ? { edition, name } : null);
+  const have = magic.power_points ?? { available: 0, used: 0 };
+  const most = Math.max(1, character.attributes.magic ?? 0);
+  const mystic = character.magic_tradition === "MysticAdept";
+
+  const add = () => {
+    if (!found.answer) return;
+    setPower({ ...found.answer.learned, choice });
+    setName("");
+    setChoice("");
+  };
+  const setLevel = (p: DraftAdeptPower, rating: number) => setPower({ ...p, rating, granted: rating === 0 });
+  const options = known.map((p) => ({ name: p.name, details: `${p.cost}${p.levels ? " a level" : ""}` }));
+  const over = have.used > have.available;
+
+  return (
+    <Block
+      title="Adept Powers"
+      note={<span className={over ? "text-cyber-red" : ""}>{points(have.used)} of {points(have.available)} power points</span>}
+    >
+      {mystic && (karma === null || edition === "SR4") && <Share />}
+      <Finder what="powers" options={options} value={name} onChange={(n) => { setName(n); setChoice(""); }}>
+        <Button label="Add power" onClick={add} disabled={busy || !found.answer || undecided(found.answer.pick, choice)}>
+          Add
+        </Button>
+      </Finder>
+      {found.answer?.pick && (
+        <div className="mb-3 text-xs font-mono text-cyber-text-dim">
+          <ChoiceField pick={found.answer.pick} value={choice} onChange={setChoice} />
+        </div>
+      )}
+      <Problem text={found.error} />
+      {character.adept_powers.map((p) => {
+        const now = magic.powers.find((m) => m.id === p.id);
+        const bought = p.granted ? 0 : Math.max(1, p.rating);
+        // Nothing gives it any more.
+        if (now?.level === 0) return null;
+        return (
+          <Line key={p.id} name={p.name} details={[p.choice, now?.free ? `${p.levels ? now.free : ""} free`.trim() : ""].filter(Boolean).join(" · ")}>
+            {isGranted(p.id) && !p.choice && <Purpose power={p} />}
+            {(now?.can_discount || p.way) && (
+              <Check checked={!!p.way} disabled={busy} onChange={(way) => setPower({ ...p, way })}>Way</Check>
+            )}
+            {edition === "SR4" && (
+              <Check checked={!!p.geas} disabled={busy} onChange={(geas) => setPower({ ...p, geas })}>Geas</Check>
+            )}
+            {p.levels && (
+              <Stepper name={p.name} value={bought} min={now?.free ? 0 : 1} max={most} disabled={busy} onChange={(r) => setLevel(p, r)} />
+            )}
+            {now && p.levels && now.level !== bought && <Value>level {now.level}</Value>}
+            <Value>{now ? points(now.cost) : "…"} PP</Value>
+            {bought > 0 && <Remove name={p.name} disabled={busy} onClick={() => (now?.free ? setLevel(p, 0) : removePower(p))} />}
+          </Line>
+        );
+      })}
+    </Block>
+  );
+}
+
+/** What a mystic adept puts into powers. */
+function Share() {
+  const { character, magic, karma, busy, setPowerPoints } = useMagicOwner();
+  const sr4 = character.edition === "SR4";
+  const chosen = character.purchases.power_points ?? null;
+  const needed = Math.ceil((magic.power_points?.used ?? 0) / 100);
+  return (
+    <div className="flex items-center gap-4 mb-3 text-xs font-mono text-cyber-text-dim">
+      <span>{sr4 ? "Magic used for powers" : "Power points, 5 karma each"}</span>
+      <Stepper
+        name="power points"
+        value={chosen ?? needed}
+        min={0}
+        max={character.attributes.magic ?? 0}
+        disabled={busy}
+        onChange={setPowerPoints}
+      />
+      {karma === null && (
+        <Check checked={chosen === null} onChange={(on) => setPowerPoints(on ? null : needed)}>
+          As many as the powers need
+        </Check>
+      )}
+      {sr4 && <span>Magic for spells: {magic.magician}</span>}
+    </div>
+  );
+}
+
+/** Asks what a power that came with something else is for, if that is open. */
+function Purpose({ power }: { power: DraftAdeptPower }) {
+  const { character, busy, setPower } = useMagicOwner();
+  const [choice, setChoice] = useState("");
+  const args = { edition: character.edition, kind: "powers/powers", name: power.name };
+  const pick = useAnswer<{ pick: Pick | null }>("describe_trait", args).answer?.pick;
+  if (!pick) return null;
+  return (
+    <span className="flex items-center gap-2 text-xs font-mono text-cyber-text-dim">
+      <ChoiceField pick={pick} value={choice} onChange={setChoice} />
+      <Button label={`Choose for ${power.name}`} disabled={busy || !choice} onClick={() => setPower({ ...power, choice })}>
+        Choose
+      </Button>
+    </span>
+  );
+}

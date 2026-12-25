@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::effects::{Effect, EffectKind, stack, total};
+use super::magic;
 use crate::model::{character::ComputedCharacter, edition::Edition, skills::Specialization};
 
 /// A skill as the game data has it.
@@ -489,7 +490,10 @@ fn skill(c: &ComputedCharacter, s: Subject) -> SkillPool {
         || named(EffectKind::AllowDefaulting, &s.name)
         || named(EffectKind::AllowDefaulting, ""))
         && !named(EffectKind::NoDefaulting, s.category);
-    let attribute = attribute(c, s.attribute);
+    let attribute = match s.attribute {
+        "MAG" => magic::magician_magic(c),
+        code => attribute(c, code),
+    };
     let pool = match rating {
         _ if disabled || hopeless || (attribute <= 0 && !sr4) => None,
         0 if !defaults => None,
@@ -575,6 +579,12 @@ fn tests(c: &ComputedCharacter) -> Vec<Pool> {
         of("Memory", sum(&["LOG", "WIL"]), Some(EffectKind::Memory)),
         of("Lift and carry", sum(&["STR", "BOD"]), None),
     ];
+    let drain = magic::drain_attributes(&c.base);
+    if !drain.is_empty() {
+        let codes: Vec<&str> = drain.iter().map(String::as_str).collect();
+        let resist = Some(EffectKind::DrainResistance);
+        out.push(of("Drain", sum(&codes), resist));
+    }
     if sr4 {
         let impact = c.impact_armor.unwrap_or(c.effective_armor) as i32;
         out.push(of("Defense", sum(&["REA"]), dodge));

@@ -26,6 +26,8 @@ pub fn total(item: &OwnedItem, modifiers: &Modifiers) -> Price {
         kind if [
             "martialarts/",
             "metamagic/",
+            "traditions/",
+            "powers/",
             "critterpowers/",
             "mentors/",
             "custom/",

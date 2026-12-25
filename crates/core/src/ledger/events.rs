@@ -3,6 +3,7 @@ use ts_rs::TS;
 
 use crate::model::{
     items::{Grade, OwnedItem},
+    magic::{AdeptPower, GradeStep, Spell},
     qualities::Quality,
 };
 
@@ -75,7 +76,26 @@ pub enum LedgerEvent {
         karma_cost: i32,
     },
     /// Initiation grade increased (mages).
-    Initiated { new_grade: u8, karma_cost: i32 },
+    Initiated {
+        new_grade: u8,
+        karma_cost: i32,
+        #[serde(default)]
+        step: GradeStep,
+        /// SR5: paid for schooling.
+        #[serde(default)]
+        nuyen: i64,
+    },
+    /// A spell, ritual or preparation learned.
+    SpellLearned { spell: Box<Spell>, karma_cost: i32 },
+    /// An adept power taken, or another level of one the character has, by its id.
+    PowerChanged { power: Box<AdeptPower> },
+    /// An adept power given up.
+    PowerRemoved {
+        power_id: String,
+        power_name: String,
+    },
+    /// A mystic adept has this many power points now.
+    PowerPointsChanged { points: u8, karma_cost: i32 },
     /// Submersion grade increased (technomancers).
     Submerged { new_grade: u8, karma_cost: i32 },
     /// Quality added post-creation.

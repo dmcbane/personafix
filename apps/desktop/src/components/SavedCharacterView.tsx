@@ -12,6 +12,7 @@ import CareerSection from "./SavedCharacterView/CareerSection";
 import DiceRollerSection from "./SavedCharacterView/DiceRollerSection";
 import BelongingsSection from "./SavedCharacterView/BelongingsSection";
 import QualitiesSection from "./SavedCharacterView/QualitiesSection";
+import MagicSection from "./SavedCharacterView/MagicSection";
 import CharacterSheetSection from "./SavedCharacterView/CharacterSheetSection";
 import NotesSection from "./SavedCharacterView/NotesSection";
 import TimelineSection from "./SavedCharacterView/TimelineSection";
@@ -31,7 +32,6 @@ export default function SavedCharacterView({ onPlayMode }: Props) {
 function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter }) {
   const reset = useCharacterStore((s) => s.reset);
   const applyEvent = useCharacterStore((s) => s.applyEvent);
-  const initiate = useCharacterStore((s) => s.initiate);
   const submerge = useCharacterStore((s) => s.submerge);
   const updateNotes = useCharacterStore((s) => s.updateNotes);
 
@@ -293,6 +293,7 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
         {/* Full Character Sheet (collapsible) */}
         <BelongingsSection saved={saved} applying={applying} apply={applyWithReload} />
         <QualitiesSection saved={saved} applying={applying} apply={applyWithReload} />
+        <MagicSection saved={saved} />
 
         <CharacterSheetSection
           saved={saved}
@@ -345,7 +346,6 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
           handleAttrImprove={handleAttrImprove}
           handleSkillImprove={handleSkillImprove}
           handleContactImprove={handleContactImprove}
-          initiate={initiate}
           submerge={submerge}
         />
       </div>

@@ -4,13 +4,19 @@ use serde::Serialize;
 use sqlx::{FromRow, SqliteConnection, SqlitePool};
 use tauri::State;
 
-use personafix_core::engine::{arms, pools, sheet, vehicles};
+use personafix_core::engine::{
+    arms,
+    magic::{self, Magic},
+    pools, sheet, vehicles,
+};
 use personafix_core::ledger::{events::LedgerEvent, projection};
 use personafix_core::model::{
     attributes::{Attributes, Metatype, RacialLimits},
     build::Budget,
     character::{CharacterBase, CharacterDraft, CharacterSummary, ComputedCharacter},
     edition::Edition,
+    items::OwnedItem,
+    magic::{AdeptPower, Spell},
     qualities::Quality,
     validation::ValidationError,
 };
@@ -271,6 +277,7 @@ pub async fn with_pools(
         }
     };
     computed.pools = pools::of(&computed, &facts);
+    computed.magic = magic::of(&computed);
     let facts = match game {
         Some(pool) => {
             let needed = arms::needed(&computed);
@@ -308,6 +315,11 @@ pub struct DraftReview {
     pub unapplied: Vec<String>,
     /// Its qualities, with those that come with its metatype and belongings.
     pub qualities: Vec<Quality>,
+    /// Its powers, spells and items, with those that come with something else.
+    pub adept_powers: Vec<AdeptPower>,
+    pub spells: Vec<Spell>,
+    pub items: Vec<OwnedItem>,
+    pub magic: Magic,
 }
 
 /// Check a character draft with its edition's rules, and total up what it has spent.
@@ -327,6 +339,10 @@ pub fn review_draft_with_rules(draft: &CharacterDraft) -> Result<DraftReview, Ap
         item_costs: draft.item_costs(),
         unapplied: sheet::compute(&draft.as_base(), draft.racial_limits.as_ref()).unapplied,
         qualities: draft.qualities.clone(),
+        adept_powers: draft.adept_powers.clone(),
+        spells: draft.spells.clone(),
+        items: draft.items.clone(),
+        magic: Magic::default(),
     })
 }
 
@@ -335,14 +351,16 @@ pub async fn review_draft_db(
     game: Option<&SqlitePool>,
     mut draft: CharacterDraft,
 ) -> Result<DraftReview, AppError> {
-    let Some(game) = game else {
-        return review_draft_with_rules(&draft);
-    };
     let rules = rules_for_edition(&draft.edition)?;
-    let essence = rules.essence(&draft.all_augmentations(), &draft.qualities);
-    let notes = grants::settle(game, &mut draft, essence.as_f64()).await?;
+    let mut notes = vec![];
+    if let Some(game) = game {
+        let essence = rules.essence(&draft.all_augmentations(), &draft.qualities);
+        notes = grants::settle(game, &mut draft, essence.as_f64()).await?;
+    }
     let mut review = review_draft_with_rules(&draft)?;
     review.unapplied.extend(notes);
+    let now = rules.apply_improvements(&draft.as_base(), &[]);
+    review.magic = with_pools(now, game).await?.magic;
     Ok(review)
 }
 

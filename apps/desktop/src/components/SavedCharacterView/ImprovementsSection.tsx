@@ -11,7 +11,6 @@ export default function ImprovementsSection({
   handleAttrImprove,
   handleSkillImprove,
   handleContactImprove,
-  initiate,
   submerge,
 }: {
   base: ComputedCharacter["base"];
@@ -29,7 +28,6 @@ export default function ImprovementsSection({
     currentLoyalty: number,
     field: "connection" | "loyalty",
   ) => Promise<void>;
-  initiate: (characterId: string, currentGrade: number) => Promise<void>;
   submerge: (characterId: string, currentGrade: number) => Promise<void>;
 }) {
   return (
@@ -59,6 +57,9 @@ export default function ImprovementsSection({
                 ["INT", "intuition", base.attributes.intuition],
                 ["CHA", "charisma", base.attributes.charisma],
                 ["EDG", "edge", base.attributes.edge],
+                ...(base.attributes.magic !== null && base.attributes.magic < 6 + saved.initiation_grade
+                  ? [["MAG", "magic", base.attributes.magic] as [string, string, number]]
+                  : []),
               ] as [string, string, number][]
             ).map(([label, key, current]) => {
               const cost = (current + 1) * 5;
@@ -148,20 +149,6 @@ export default function ImprovementsSection({
             </>
           )}
 
-          {/* Initiation / Submersion */}
-          {(saved.initiation_grade > 0 || base.magic_tradition === "Magician" || base.magic_tradition === "MysticAdept" || base.magic_tradition === "Adept") && (
-            <>
-              <h3 className="text-xs font-mono text-cyber-text-dim mb-2 mt-4">
-                Initiation (grade {saved.initiation_grade} → {saved.initiation_grade + 1}, cost {10 + (saved.initiation_grade + 1) * 3}k)
-              </h3>
-              <button
-                onClick={async () => { setApplying(true); try { await initiate(base.id, saved.initiation_grade); } finally { setApplying(false); } }}
-                disabled={applying || saved.total_karma_earned - saved.total_karma_spent < 10 + (saved.initiation_grade + 1) * 3}
-                className="text-xs px-3 py-1.5 border border-cyber-border hover:border-cyber-green text-cyber-text hover:text-cyber-green rounded transition-colors disabled:opacity-30 font-mono">
-                Initiate to Grade {saved.initiation_grade + 1}
-              </button>
-            </>
-          )}
           {(saved.submersion_grade > 0 || base.magic_tradition === "Technomancer") && (
             <>
               <h3 className="text-xs font-mono text-cyber-text-dim mb-2 mt-4">

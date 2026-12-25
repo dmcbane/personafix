@@ -3,7 +3,9 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use super::{edition::Edition, life_modules::LifeModule, priority::PriorityLevel};
+use super::{
+    edition::Edition, life_modules::LifeModule, magic::GradeStep, priority::PriorityLevel,
+};
 
 /// How a new character is paid for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -124,9 +126,13 @@ pub struct Purchases {
     /// SR5: complex forms that cost no karma. None: what the priority gives.
     #[serde(default)]
     pub free_forms: Option<i32>,
-    /// SR5: a mystic adept's power points. None: as many as the powers cost.
+    /// A mystic adept's power points: bought with karma in SR5, the share of Magic kept from
+    /// spells in SR4. None: as many as the powers cost.
     #[serde(default)]
     pub power_points: Option<u8>,
+    /// Grades of initiation reached before play, first to last.
+    #[serde(default)]
+    pub initiations: Vec<GradeStep>,
     /// SR5: the stages of life the character was built from.
     #[serde(default)]
     pub life_modules: Vec<LifeModule>,

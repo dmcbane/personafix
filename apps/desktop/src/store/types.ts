@@ -147,7 +147,11 @@ export type LedgerEvent =
       };
     }
   | { ContactLost: { contact_id: string; reason: string } }
-  | { Initiated: { new_grade: number; karma_cost: number } }
+  | { Initiated: { new_grade: number; karma_cost: number; step?: GradeStep; nuyen?: number } }
+  | { SpellLearned: { spell: DraftSpell; karma_cost: number } }
+  | { PowerChanged: { power: DraftAdeptPower } }
+  | { PowerRemoved: { power_id: string; power_name: string } }
+  | { PowerPointsChanged: { points: number; karma_cost: number } }
   | { Submerged: { new_grade: number; karma_cost: number } }
   | {
       QualityAdded: {
@@ -185,6 +189,54 @@ export interface Purchases {
   /** SR5: levels that came free, by attribute. */
   attribute_free?: Record<string, number>;
   life_modules?: LifeModule[];
+  /** Grades of initiation, in order. */
+  initiations?: GradeStep[];
+  /** A mystic adept's Magic for powers, or SR5 power points bought. null: as many as needed. */
+  power_points?: number | null;
+}
+
+/** How a grade of initiation was taken. */
+export interface GradeStep {
+  group: boolean;
+  ordeal: boolean;
+  /** SR5. */
+  schooling: boolean;
+}
+
+/** What the rules engine works out for an Awakened character. */
+export interface Magic {
+  drain_attributes: string[];
+  spirits: { category: string; name: string }[];
+  spells: Casting[];
+  /** In hundredths. null: not an adept. */
+  power_points: { available: number; used: number } | null;
+  powers: PowerLevel[];
+  magician: number;
+  foci: { item_id: string; name: string; force: number; bonded: boolean; karma: number }[];
+  /** Karma for the next grade, by the number of discounts. */
+  next_grade: number[];
+  /** Karma for another spell, ritual and preparation. */
+  new_spell: [number, number, number];
+}
+
+export interface Casting {
+  id: string;
+  skill: string;
+  /** null: can't be cast. */
+  pool: number | null;
+  drain: string;
+  /** At Force 1, 2 and so on. Empty: it doesn't go by Force. */
+  drain_by_force: number[];
+  damage_bonus: number;
+}
+
+export interface PowerLevel {
+  id: string;
+  level: number;
+  free: number;
+  /** In hundredths of a power point. */
+  cost: number;
+  can_discount: boolean;
 }
 
 /** A stage of life and what it gives. Only the backend looks into the grants. */
@@ -435,6 +487,7 @@ export interface ComputedCharacter {
   /** Bonuses in the game data that aren't applied yet. */
   unapplied: string[];
   pools: Pools;
+  magic: Magic;
   arms: Arms;
   vehicles: VehicleSheet[];
   /** SR4 only. */
@@ -577,6 +630,13 @@ export interface DraftSpell {
   drain: string;
   source: string;
   page: string;
+  limited?: boolean;
+  extended?: boolean;
+  /** SR5: a preparation. */
+  alchemical?: boolean;
+  free?: boolean;
+  data?: Record<string, unknown> | null;
+  choice?: string;
 }
 
 export interface DraftAdeptPower {
@@ -593,6 +653,12 @@ export interface DraftAdeptPower {
   /** Its game data, which its bonuses are read from. */
   data?: Record<string, unknown> | null;
   choice?: string;
+  /** Came with something else, and no level of it was bought. */
+  granted?: boolean;
+  /** Taken at the discount an adept's Way gives. */
+  way?: boolean;
+  /** SR4: taken with a geas, at a discount. */
+  geas?: boolean;
 }
 
 export interface DraftComplexForm {

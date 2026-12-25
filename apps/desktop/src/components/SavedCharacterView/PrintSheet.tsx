@@ -1,4 +1,4 @@
-import { initiativeText, qualityLabel, situationalText } from "../../store/helpers";
+import { initiativeText, powersNow, qualityLabel, situationalText } from "../../store/helpers";
 import { armorText, partsText } from "./items";
 import { weaponNumbers } from "../weaponNumbers";
 import { metatypeLabel, type ComputedCharacter } from "../../store/characterStore";
@@ -106,15 +106,19 @@ export default function PrintSheet({
 
       {hasSpells && base.spells.length > 0 && (<>
         <h2>Spells</h2>
-        {base.spells.map((s) => (
-          <div key={s.id} className="item-row"><span>{s.name}</span><span>{s.category} · {s.drain}</span></div>
-        ))}
+        {base.spells.map((s) => {
+          const casting = saved.magic.spells.find((c) => c.id === s.id);
+          const dice = casting && casting.pool !== null ? `${casting.pool} dice · ` : "";
+          return (
+            <div key={s.id} className="item-row"><span>{s.name}</span><span>{s.category} · {dice}drain {casting?.drain ?? s.drain}</span></div>
+          );
+        })}
       </>)}
 
       {hasPowers && base.adept_powers.length > 0 && (<>
         <h2>Adept Powers</h2>
-        {base.adept_powers.map((p) => (
-          <div key={p.id} className="item-row"><span>{p.name}</span><span>{(p.cost / 100).toFixed(2)} PP</span></div>
+        {powersNow(saved).map((p) => (
+          <div key={p.id} className="item-row"><span>{p.name}{p.levels ? ` ${p.level}` : ""}</span><span>{(p.cost / 100).toFixed(2)} PP</span></div>
         ))}
       </>)}
 

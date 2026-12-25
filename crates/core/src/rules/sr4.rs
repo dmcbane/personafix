@@ -10,7 +10,7 @@ use crate::model::{
     validation::{ValidationError, ValidationSeverity},
 };
 
-use crate::engine::{effects::EffectKind, fit, resolver, sheet, stacker};
+use crate::engine::{effects::EffectKind, fit, magic, resolver, sheet, stacker};
 
 use super::{sr4_bp, traits::CharacterRules};
 
@@ -286,6 +286,9 @@ impl CharacterRules for SR4Rules {
                 ),
             );
         }
+        for (field, message) in magic::problems(&self.apply_improvements(&draft.as_base(), &[])) {
+            error(field, message);
+        }
         let max_forms = 2 * usize::from(draft.attributes.logic);
         if draft.complex_forms.len() > max_forms {
             error(
@@ -418,6 +421,7 @@ impl CharacterRules for SR4Rules {
             effects: sheet.effects,
             unapplied: sheet.unapplied,
             pools: Default::default(),
+            magic: Default::default(),
             arms: Default::default(),
             vehicles: Default::default(),
             computed_attributes: attributes,
@@ -425,7 +429,7 @@ impl CharacterRules for SR4Rules {
             total_karma_earned: 0,
             total_karma_spent: 0,
             nuyen: 0,
-            initiation_grade: 0,
+            initiation_grade: base.purchases.initiations.len() as u8,
             submersion_grade: 0,
         }
     }
@@ -925,6 +929,7 @@ mod tests {
             drain: String::new(),
             source: String::new(),
             page: String::new(),
+            ..Default::default()
         }];
         assert!(messages(&draft).contains("spells:"));
         draft.skills.push(make_skill("Spellcasting", "MAG", 1));

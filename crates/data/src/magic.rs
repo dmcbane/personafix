@@ -1,0 +1,271 @@
+//! Adept powers, metamagics and spells that come with a mentor spirit, a tradition, a focus or a
+//! quality.
+
+use std::collections::BTreeMap;
+
+use personafix_core::engine::{
+    effects::EffectKind,
+    magic::{MENTOR, SPIRIT},
+    sheet,
+};
+use personafix_core::model::{
+    character::CharacterDraft,
+    edition::Edition,
+    items::OwnedItem,
+    magic::{AdeptPower, CHOICE, MagicTradition, Spell},
+    qualities::GRANTED,
+};
+use serde::Serialize;
+use serde_json::Value;
+use sqlx::SqlitePool;
+
+use crate::{
+    DataError, DataResult,
+    choices::{Pick, options},
+    shop,
+};
+
+/// What a character should have and doesn't yet.
+#[derive(Debug, Default)]
+pub struct Gifts {
+    pub powers: Vec<AdeptPower>,
+    pub items: Vec<OwnedItem>,
+    pub spells: Vec<Spell>,
+    /// What the game data doesn't have.
+    pub notes: Vec<String>,
+}
+
+const METAMAGIC: &str = "metamagic/metamagics";
+
+/// Powers something gives free levels of, and how often. One that comes without saying what it is
+/// for is matched by its name alone, so the player can pick that.
+fn powers_wanted(character: &CharacterDraft) -> BTreeMap<String, usize> {
+    use MagicTradition::*;
+    let mut wanted = BTreeMap::new();
+    if !matches!(character.magic_tradition, Some(Adept | MysticAdept)) {
+        return wanted;
+    }
+    let sheet = sheet::compute(&character.as_base(), character.racial_limits.as_ref());
+    for e in sheet.effects {
+        let times = match e.kind {
+            EffectKind::PowerFreeLevels => 1,
+            EffectKind::PowerFreePoints => 0,
+            _ => continue,
+        };
+        *wanted.entry(e.name).or_default() += times;
+    }
+    wanted
+}
+
+/// What a lookup found. None: the game data doesn't have it, which is noted.
+fn found<T>(looked_up: DataResult<T>, notes: &mut Vec<String>) -> DataResult<Option<T>> {
+    match looked_up {
+        Ok(found) => Ok(Some(found)),
+        Err(DataError::Invalid(problem)) => {
+            notes.push(problem);
+            Ok(None)
+        }
+        Err(e) => Err(e),
+    }
+}
+
+fn is_for(power: &AdeptPower, wanted: &str) -> bool {
+    power.key() == wanted || (power.id.starts_with(GRANTED) && power.name == wanted)
+}
+
+/// Something a bonus brings.
+struct Brought {
+    id: String,
+    name: String,
+    alchemical: bool,
+}
+
+/// Everything the bonuses with this tag bring.
+fn brought(character: &CharacterDraft, tag: &str) -> Vec<Brought> {
+    fn add(source: &str, data: &Value, tag: &str, out: &mut Vec<Brought>) {
+        let nodes = match data["bonus"].get(tag) {
+            None => return,
+            Some(Value::Array(all)) => all.iter().collect(),
+            Some(one) => vec![one],
+        };
+        for (n, node) in nodes.into_iter().enumerate() {
+            let name = node.as_str().or_else(|| node["$text"].as_str());
+            out.push(Brought {
+                id: format!("{GRANTED}{source}:{tag}{n}"),
+                name: name.unwrap_or_default().to_string(),
+                alchemical: node["@alchemical"] == "True",
+            });
+        }
+    }
+    fn from(items: &[OwnedItem], tag: &str, out: &mut Vec<Brought>) {
+        for item in items.iter().filter(|i| i.equipped && i.kind != SPIRIT) {
+            add(&item.id, &item.data, tag, out);
+            from(&item.children, tag, out);
+        }
+    }
+    let mut out = vec![];
+    for q in &character.qualities {
+        if let Some(data) = &q.data {
+            add(&q.id, data, tag, &mut out);
+        }
+    }
+    from(&character.items, tag, &mut out);
+    out
+}
+
+/// What the character's belongings, qualities and tradition bring that it doesn't have.
+pub async fn missing(pool: &SqlitePool, character: &CharacterDraft) -> DataResult<Gifts> {
+    let edition = character.edition;
+    let mut gifts = Gifts::default();
+    for Brought { id, name, .. } in brought(character, "addmetamagic") {
+        let known = |i: &OwnedItem| i.id == id || (i.kind == METAMAGIC && i.name == name);
+        if !character.items.iter().any(known) {
+            let entry = shop::describe(pool, edition, METAMAGIC, &name).await;
+            let Some(entry) = found(entry, &mut gifts.notes)? else {
+                continue;
+            };
+            let data = entry.data;
+            let catalog_id = data["id"].as_str().unwrap_or_default().to_string();
+            gifts.items.push(OwnedItem {
+                id,
+                kind: METAMAGIC.to_string(),
+                catalog_id,
+                name,
+                data,
+                ..Default::default()
+            });
+        }
+    }
+    for Brought {
+        id,
+        name,
+        alchemical,
+    } in brought(character, "addspell")
+    {
+        let known = |s: &Spell| s.id == id || (s.name == name && s.alchemical == alchemical);
+        if !character.spells.iter().any(known) {
+            let entry = shop::describe(pool, edition, "spells/spells", &name).await;
+            let Some(entry) = found(entry, &mut gifts.notes)? else {
+                continue;
+            };
+            let spell = Spell::new(id, entry.data).map_err(DataError::Invalid)?;
+            gifts.spells.push(Spell {
+                free: true,
+                alchemical,
+                ..spell
+            });
+        }
+    }
+    for (wanted, times) in powers_wanted(character) {
+        let known = character.adept_powers.iter();
+        let known = known.filter(|p| is_for(p, &wanted)).count();
+        if known >= times.max(1) {
+            continue;
+        }
+        // "Improved Ability (skill)" is a name; "Improved Ability (skill) (Pistols)" isn't.
+        let (name, choice) = match shop::describe(pool, edition, "powers/powers", &wanted).await {
+            Ok(_) => (wanted.as_str(), ""),
+            Err(DataError::Invalid(_)) => {
+                let split = wanted.strip_suffix(')').and_then(|w| w.rsplit_once(" ("));
+                split.unwrap_or((&wanted, ""))
+            }
+            Err(e) => return Err(e),
+        };
+        let entry = shop::describe(pool, edition, "powers/powers", name).await;
+        let Some(entry) = found(entry, &mut gifts.notes)? else {
+            continue;
+        };
+        let power = AdeptPower::new(String::new(), entry.data).map_err(DataError::Invalid)?;
+        // One without levels comes again, for something else.
+        let times = if power.levels { 1 } else { times.max(1) };
+        let ids = (1..).map(|n| match n {
+            1 => format!("{GRANTED}power:{wanted}"),
+            n => format!("{GRANTED}power:{wanted}:{n}"),
+        });
+        let free = ids.filter(|id| character.adept_powers.iter().all(|p| p.id != *id));
+        for id in free.take(times.saturating_sub(known)) {
+            gifts.powers.push(AdeptPower {
+                id,
+                choice: choice.to_string(),
+                granted: true,
+                rating: 0,
+                ..power.clone()
+            });
+        }
+    }
+    Ok(gifts)
+}
+
+/// Gives a draft what comes with what it has, and takes back what no longer does. Says what the
+/// game data doesn't have.
+pub async fn settle(pool: &SqlitePool, draft: &mut CharacterDraft) -> DataResult<Vec<String>> {
+    let mut ids: Vec<String> = vec![];
+    for tag in ["addmetamagic", "addspell"] {
+        ids.extend(brought(draft, tag).into_iter().map(|b| b.id));
+    }
+    let stays = |id: &String| !id.starts_with(GRANTED) || ids.contains(id);
+    draft.items.retain(|i| stays(&i.id));
+    draft.spells.retain(|s| stays(&s.id));
+    let wanted = powers_wanted(draft);
+    draft
+        .adept_powers
+        .retain(|p| !p.granted || wanted.keys().any(|w| is_for(p, w)));
+    let gifts = missing(pool, draft).await?;
+    draft.items.extend(gifts.items);
+    draft.spells.extend(gifts.spells);
+    draft.adept_powers.extend(gifts.powers);
+    Ok(gifts.notes)
+}
+
+/// One of the bonuses a mentor spirit offers. The player has one of each set.
+#[derive(Debug, Serialize)]
+pub struct MentorChoice {
+    pub set: String,
+    /// Goes in the mentor when chosen.
+    pub item: OwnedItem,
+    pub pick: Option<Pick>,
+}
+
+pub async fn mentor_choices(
+    pool: &SqlitePool,
+    edition: Edition,
+    name: &str,
+    new_id: &mut (dyn FnMut() -> String + Send),
+) -> DataResult<Vec<MentorChoice>> {
+    let mentor = shop::describe(pool, edition, MENTOR, name).await?.data;
+    let all = match &mentor["choices"]["choice"] {
+        Value::Array(all) => all.clone(),
+        Value::Null => vec![],
+        one => vec![one.clone()],
+    };
+    let mut out = vec![];
+    for data in all {
+        out.push(MentorChoice {
+            set: data["@set"].as_str().unwrap_or("1").to_string(),
+            pick: options(pool, edition, &data).await?,
+            item: OwnedItem {
+                id: new_id(),
+                kind: CHOICE.to_string(),
+                name: data["name"].as_str().unwrap_or_default().to_string(),
+                data,
+                ..Default::default()
+            },
+        });
+    }
+    Ok(out)
+}
+
+/// Names of everything of one kind.
+pub(crate) async fn names(
+    pool: &SqlitePool,
+    edition: Edition,
+    kind: &str,
+) -> DataResult<Vec<String>> {
+    let rows: Vec<(String,)> =
+        sqlx::query_as("SELECT name FROM catalog WHERE edition = ? AND kind = ? ORDER BY name")
+            .bind(edition.to_string())
+            .bind(kind)
+            .fetch_all(pool)
+            .await?;
+    Ok(rows.into_iter().map(|(name,)| name).collect())
+}

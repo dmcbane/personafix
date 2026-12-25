@@ -4,13 +4,15 @@
 //! This is the core of the append-only ledger model: the character's current
 //! sheet is always a projection of the creation base + all career events.
 
+use crate::engine::magic;
 use crate::model::{
     character::{CharacterBase, ComputedCharacter},
     contacts::Contact,
     gear::GearItem,
     items,
     items::OwnedItem,
-    qualities::{self, Quality, QualityType},
+    magic::MagicTradition,
+    qualities::{self, GRANTED, Quality, QualityType},
     skills::{Skill, SkillGroup},
     validation::{ValidationError, ValidationSeverity},
 };
@@ -29,8 +31,13 @@ pub fn project(
     let mut karma_earned: i32 = 0;
     let mut karma_spent: i32 = 0;
     let mut nuyen: i64 = 0;
-    let mut initiation_grade: u8 = 0;
     let mut submersion_grade: u8 = 0;
+    // As many as the powers needed when play started; powers learned since don't add to them.
+    let mystic = base.magic_tradition == Some(MagicTradition::MysticAdept);
+    if mystic && base.purchases.power_points.is_none() && !events.is_empty() {
+        let start = rules.apply_improvements(base, &[]);
+        working.purchases.power_points = Some(magic::points_needed(&start));
+    }
 
     // Events that don't fit the character. What they cost still counts.
     let mut problems: Vec<String> = vec![];
@@ -149,11 +156,47 @@ pub fn project(
             LedgerEvent::Initiated {
                 new_grade,
                 karma_cost,
+                step,
+                nuyen: paid,
             } => {
-                initiation_grade = initiation_grade.max(*new_grade);
+                let grades = &mut working.purchases.initiations;
+                if grades.len() < usize::from(*new_grade) {
+                    grades.resize(usize::from(*new_grade), *step);
+                }
+                nuyen -= paid;
                 if let Some(ref mut mag) = working.attributes.magic {
                     *mag = (*mag).max(*new_grade);
                 }
+                karma_spent += karma_cost;
+            }
+
+            LedgerEvent::SpellLearned { spell, karma_cost } => {
+                working.spells.push(spell.as_ref().clone());
+                karma_spent += karma_cost;
+            }
+
+            LedgerEvent::PowerChanged { power } => {
+                let power = power.as_ref().clone();
+                let mut known = working.adept_powers.iter_mut();
+                match known.find(|p| p.id == power.id) {
+                    Some(old) => *old = power,
+                    None => working.adept_powers.push(power),
+                }
+            }
+
+            LedgerEvent::PowerRemoved {
+                power_id,
+                power_name,
+            } => {
+                let before = working.adept_powers.len();
+                working.adept_powers.retain(|p| p.id != *power_id);
+                if working.adept_powers.len() == before {
+                    problems.push(format!("{power_name} was given up, but wasn't there"));
+                }
+            }
+
+            LedgerEvent::PowerPointsChanged { points, karma_cost } => {
+                working.purchases.power_points = Some(*points);
                 karma_spent += karma_cost;
             }
 
@@ -252,6 +295,7 @@ pub fn project(
                 if !qualities::remove(&mut working.qualities, quality_id) {
                     problems.push(format!("{quality_name} was removed, but wasn't there"));
                 }
+                forget_magic(&mut working, quality_id);
                 karma_spent += karma_cost;
             }
         }
@@ -268,8 +312,16 @@ pub fn project(
     computed.total_karma_earned = karma_earned;
     computed.total_karma_spent = karma_spent;
     computed.nuyen = nuyen;
-    computed.initiation_grade = initiation_grade;
+    computed.initiation_grade = working.purchases.initiations.len() as u8;
     computed.submersion_grade = submersion_grade;
+    let magical = magic::problems(&computed).into_iter();
+    computed
+        .validation_errors
+        .extend(magical.map(|(field, message)| ValidationError {
+            severity: ValidationSeverity::Warning,
+            field: field.to_string(),
+            message,
+        }));
 
     computed
 }
@@ -356,19 +408,27 @@ fn apply_attribute_change(base: &mut CharacterBase, attribute: &str, new_value: 
     true
 }
 
-/// Takes an item away, with what is in it and the qualities they brought.
+/// Takes an item away, with what is in it and what they brought.
 fn lose_item(working: &mut CharacterBase, id: &str) -> bool {
-    fn forget(qualities: &mut Vec<Quality>, item: &OwnedItem) {
-        qualities::remove_from(qualities, &item.id);
+    fn forget(working: &mut CharacterBase, item: &OwnedItem) {
+        qualities::remove_from(&mut working.qualities, &item.id);
+        forget_magic(working, &item.id);
         for part in &item.children {
-            forget(qualities, part);
+            forget(working, part);
         }
     }
     let Some(item) = items::take(&mut working.items, id) else {
         return false;
     };
-    forget(&mut working.qualities, &item);
+    forget(working, &item);
     true
+}
+
+/// Metamagics and spells that came with something go with it.
+fn forget_magic(working: &mut CharacterBase, source: &str) {
+    let came_with = format!("{GRANTED}{source}:");
+    working.items.retain(|i| !i.id.starts_with(&came_with));
+    working.spells.retain(|s| !s.id.starts_with(&came_with));
 }
 
 #[cfg(test)]

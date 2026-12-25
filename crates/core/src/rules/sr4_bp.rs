@@ -2,6 +2,8 @@
 //!
 //! Behaviour is specified in `docs/parity/creation-sr4.md`.
 
+use super::{sr4::SR4Rules, traits::CharacterRules};
+use crate::engine::magic;
 use crate::model::{
     attributes::RacialLimits, build::BuildMethod, character::CharacterDraft,
     qualities::QualityType, skills::KnowledgeSkill,
@@ -266,13 +268,31 @@ pub fn cost_complex_forms(draft: &CharacterDraft) -> i32 {
         .sum()
 }
 
+/// Bonded foci, services of spirits, and initiation.
+fn cost_magic(draft: &CharacterDraft) -> [(&'static str, &'static str, i32); 3] {
+    let karma = method(draft).karma;
+    let now = SR4Rules.apply_improvements(&draft.as_base(), &[]);
+    let (services, _) = magic::services(&now.base);
+    let (foci, services) = match karma {
+        true => (magic::bonding_karma(&now), 2 * services),
+        false => (magic::bonded_force(&now), services),
+    };
+    let steps = &draft.purchases.initiations;
+    let initiation = magic::grades_karma(draft.edition, steps) + magic::learned_karma(&now.base);
+    [
+        ("foci", "Foci", foci),
+        ("spirits", "Spirits", services),
+        ("initiation", "Initiation", initiation),
+    ]
+}
+
 /// Everything the character has spent, as (key, label, cost).
 pub fn costs(
     draft: &CharacterDraft,
     limits: &RacialLimits,
 ) -> Vec<(&'static str, &'static str, i32)> {
     let metatype = if method(draft).karma { 0 } else { limits.cost };
-    vec![
+    let mut out = vec![
         ("metatype", "Metatype", metatype),
         ("attributes", "Attr", cost_attributes(draft, limits)),
         ("skills", "Skills", cost_skills(draft)),
@@ -286,7 +306,14 @@ pub fn costs(
         ("spells", "Spells", cost_spells(draft)),
         ("complex_forms", "Forms", cost_complex_forms(draft)),
         ("resources", "Res", cost_resources(draft)),
-    ]
+    ];
+    // Most characters have none of these, so they have no line.
+    out.extend(
+        cost_magic(draft)
+            .into_iter()
+            .filter(|(_, _, cost)| *cost > 0),
+    );
+    out
 }
 
 pub fn total(draft: &CharacterDraft, limits: &RacialLimits) -> i32 {

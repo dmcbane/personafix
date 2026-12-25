@@ -1,0 +1,158 @@
+import { useEffect, useState, type ReactNode } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { fmtErr } from "../../utils";
+
+export const FIELD = "bg-cyber-card border border-cyber-border rounded px-2 py-1 text-sm text-cyber-text";
+
+export function Block({ title, note, children }: { title: string; note?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="mb-6">
+      <div className="flex items-baseline gap-4 mb-2">
+        <h3 className="text-cyber-blue font-mono text-sm font-semibold">{title}</h3>
+        {note && <span className="text-xs font-mono text-cyber-text-dim">{note}</span>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+export function Line({ name, details, children }: { name: string; details?: string; children?: ReactNode }) {
+  return (
+    <div className="flex items-center gap-3 flex-wrap bg-cyber-card border border-cyber-border rounded px-3 py-1.5 text-sm mb-1">
+      <div className="flex-1 min-w-40">
+        <span className="text-cyber-text">{name}</span>
+        {details && <span className="text-cyber-text-dim font-mono text-xs ml-2">{details}</span>}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+export const Value = ({ children }: { children: ReactNode }) => (
+  <span className="font-mono text-xs text-cyber-blue shrink-0">{children}</span>
+);
+
+export function Button(props: { onClick: () => void; disabled?: boolean; label?: string; children: ReactNode }) {
+  return (
+    <button
+      onClick={props.onClick}
+      disabled={props.disabled}
+      aria-label={props.label}
+      className="px-3 py-1 text-xs font-mono rounded border border-cyber-green-dim text-cyber-green hover:border-cyber-green disabled:opacity-40 transition-colors"
+    >
+      {props.children}
+    </button>
+  );
+}
+
+export function Remove({ name, onClick, disabled }: { name: string; onClick: () => void; disabled: boolean }) {
+  return (
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={`Remove ${name}`}
+      className="text-cyber-red hover:text-cyber-red/80 transition-colors"
+    >
+      X
+    </button>
+  );
+}
+
+export function Check(props: { checked: boolean; onChange: (on: boolean) => void; disabled?: boolean; children: ReactNode }) {
+  return (
+    <label className="flex items-center gap-1 text-xs text-cyber-text-dim">
+      <input
+        type="checkbox"
+        checked={props.checked}
+        disabled={props.disabled}
+        onChange={(e) => props.onChange(e.target.checked)}
+      />
+      {props.children}
+    </label>
+  );
+}
+
+export function Stepper(props: { name: string; value: number; min: number; max: number; disabled?: boolean; onChange: (n: number) => void }) {
+  const { name, value, min, max, disabled, onChange } = props;
+  const button =
+    "w-6 h-6 rounded bg-cyber-surface border border-cyber-border hover:border-cyber-green-dim disabled:opacity-30 text-xs text-cyber-text";
+  return (
+    <span className="flex items-center gap-1.5 shrink-0">
+      <button className={button} aria-label={`Lower ${name}`} disabled={disabled || value <= min} onClick={() => onChange(value - 1)}>
+        -
+      </button>
+      <span className="font-mono w-4 text-center text-cyber-heading">{value}</span>
+      <button className={button} aria-label={`Raise ${name}`} disabled={disabled || value >= max} onClick={() => onChange(value + 1)}>
+        +
+      </button>
+    </span>
+  );
+}
+
+export interface Option {
+  name: string;
+  details: string;
+}
+
+/** A search field and a list to choose from. */
+export function Finder(props: { what: string; options: Option[]; value: string; onChange: (name: string) => void; children?: ReactNode }) {
+  const { what, options, value, onChange } = props;
+  const [search, setSearch] = useState("");
+  const shown = options.filter((o) => o.name.toLowerCase().includes(search.toLowerCase()));
+  return (
+    <div className="flex gap-2 mb-3 flex-wrap">
+      <input
+        type="text"
+        value={search}
+        onChange={(e) => {
+          setSearch(e.target.value);
+          onChange("");
+        }}
+        placeholder={`Search ${what}…`}
+        className={`${FIELD} w-40`}
+      />
+      <select aria-label={what} value={value} onChange={(e) => onChange(e.target.value)} className={`${FIELD} flex-1 min-w-48`}>
+        <option value="">Choose from {shown.length}…</option>
+        {shown.map((o) => (
+          <option key={o.name} value={o.name}>
+            {o.details ? `${o.name} (${o.details})` : o.name}
+          </option>
+        ))}
+      </select>
+      {props.children}
+    </div>
+  );
+}
+
+/** The answer to a command, asked for again when `args` change. null: nothing to ask. */
+export function useAnswer<T>(command: string, args: Record<string, unknown> | null) {
+  const [answer, setAnswer] = useState<T | null>(null);
+  const [error, setError] = useState("");
+  const key = JSON.stringify(args);
+  useEffect(() => {
+    setAnswer(null);
+    setError("");
+    if (key === "null") return;
+    let current = true;
+    invoke<T>(command, JSON.parse(key))
+      .then((a) => current && setAnswer(a))
+      .catch((err) => current && setError(fmtErr(err)));
+    return () => {
+      current = false;
+    };
+  }, [command, key]);
+  return { answer, error };
+}
+
+export const Problem = ({ text }: { text: string }) =>
+  text ? <p className="text-cyber-red text-xs font-mono mb-3">{text}</p> : null;
+
+/** Names of everything of a kind in the game data. */
+export function useNames(edition: string, kind: string) {
+  const { answer, error } = useAnswer<{ name: string }[]>("list_items", { edition, kind });
+  return { options: (answer ?? []).map(({ name }) => ({ name, details: "" })), error };
+}
+
+/** Whether something can be paid for; a draft's karma is checked elsewhere. */
+export const canPay = (karma: number | null, cost: number) => karma === null || cost <= karma;
+export const forKarma = (karma: number | null, cost: number) => (karma === null || cost === 0 ? "" : ` (${cost} karma)`);

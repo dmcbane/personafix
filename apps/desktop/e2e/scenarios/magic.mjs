@@ -1,0 +1,183 @@
+export default ({ page, shot, newCampaign }) => {
+  const show = (title) =>
+    page.until(`heading "${title}"`, (t) => {
+      const found = [...document.querySelectorAll("h2, h3, button")].find((h) => h.innerText.startsWith(t));
+      found?.scrollIntoView();
+      return !!found;
+    }, title);
+  return {
+  async "SR5 magic: a mystic adept is built, saved and initiated"() {
+    await newCampaign("SR5");
+    await page.select("Point Buy");
+    await page.click("Start Building");
+    await page.click("Qualities");
+    await page.select("+ Mystic Adept");
+    await page.click("Add");
+    await page.select("+ Mentor Spirit");
+    await page.click("Add");
+    await page.click("Attributes");
+    await page.click("+", 9); // Magic 1 to 2
+    await page.click("+", 9);
+    await page.click("+", 9);
+    await page.click("+", 4); // Willpower
+    await page.click("Skills");
+    await page.select("Spellcasting");
+    await page.click("Add");
+    await page.click("Gear");
+    await page.click("Gear", 1);
+    await page.select("Spellcasting Focus, Combat");
+    await page.click("Add");
+    await page.click("Magic");
+    await page.text("Which mentor spirit isn't chosen");
+    await page.select("Hermetic");
+    await page.click("Follow tradition");
+    await page.text("drain WIL + LOG");
+    await page.select("Bear");
+    await page.select("Magician:");
+    await page.click("Follow mentor spirit");
+    await page.select("Fireball");
+    await page.click("Learn");
+    await page.text("Spellcasting 5"); // Magic 4 and 1
+    await page.text("drain F-1");
+    await page.click("Bond Spellcasting Focus, Combat");
+    await page.text("Spellcasting 6");
+    await page.select("Combat Sense");
+    await page.click("Add power");
+    await page.text("0.50 of 1.00 power points");
+    await page.click("Raise Combat Sense");
+    await page.click("Raise Combat Sense");
+    await page.text("1.50 of 2.00 power points");
+    await page.select("Spirit of Fire");
+    await page.click("Add spirit");
+    await page.text("Force 1");
+    await page.select("Centering");
+    await page.click("Initiate to grade 1 and learn Centering (13 karma)");
+    await page.text("Initiation Grade 1");
+    await show("Spells");
+    await shot("magic-sr5-builder-end");
+    await show("// Magic");
+    await shot("magic-sr5-builder");
+    await page.click("Save Character");
+    await page.click("// Magic");
+    await page.text("Spellcasting 6");
+    for (let i = 1; i <= 6; i++) {
+      await page.click("Apply", 0);
+      await page.text(`Available: ${7 + 5 * i} karma`);
+    }
+    await page.select("Manabolt");
+    await page.click("Learn (5 karma)");
+    await page.text("Available: 32 karma");
+    await page.click("Raise Combat Sense");
+    await page.text("2.00 of 2.00 power points");
+    await page.select("Quickening");
+    await page.click("Initiate to grade 2 and learn Quickening (16 karma)");
+    await page.text("Available: 16 karma");
+    await page.text("Grade 2");
+    await page.click("Raise services of Spirit of Fire");
+    await show("// Magic");
+    await shot("magic-sr5-play");
+    await page.click("// Career Timeline");
+    await page.text("Initiated Grade 2 16k");
+    await page.text("+ Quickening free");
+    await page.text("Learned Manabolt 5k");
+    await page.click("// Karma Improvements");
+    await page.text("MAG 4");
+    await page.click("// Character Sheet");
+    await page.text("Combat Sense");
+    await show("// Character Sheet");
+    await shot("magic-sr5-sheet");
+    await page.click("⚔ Play");
+    await page.click("Resist drain (");
+    await page.click("Spellcasting: Fireball (6)");
+    await show("// Magic");
+    await shot("magic-sr5-table");
+  },
+
+  async "SR4 magic: a mystic adept divides Magic"() {
+    await newCampaign("SR4");
+    await page.select("Karma");
+    await page.click("Start Building");
+    await page.click("Qualities");
+    await page.select("+ Mystic Adept");
+    await page.click("Add");
+    await page.select("+ Mentor Spirit");
+    await page.click("Add");
+    await page.click("Attributes");
+    await page.click("+", 9);
+    await page.click("+", 9);
+    await page.click("+", 9);
+    await page.click("Skills");
+    await page.select("Spellcasting");
+    await page.click("Add");
+    await page.click("Magic");
+    await page.select("Hermetic");
+    await page.click("Follow tradition");
+    await page.select("Cat");
+    await page.select("+2 dice to Infiltration Tests");
+    await page.click("Follow mentor spirit");
+    await page.select("Invisibility");
+    await page.click("Learn");
+    await page.text("Spellcasting 7"); // Magic 4, 1 and the mentor's 2
+    await page.select("Critical Strike");
+    await page.click("Add power");
+    await page.text("Magic for spells: 3");
+    await page.text("Spellcasting 6");
+    await page.click("Initiate to grade 1 (13 karma)");
+    await page.text("1 free to learn from your grades");
+    await shot("magic-sr4-builder");
+    await page.click("Save Character");
+    await page.click("// Magic");
+    await page.click("Raise power points");
+    await page.text("Magic for spells: 2");
+    await page.text("Spellcasting 5");
+    await show("// Magic");
+    await shot("magic-sr4-play");
+  },
+
+  async "SR5 magic: a mentor asks what its gifts are for, and a new talent drops the old one's"() {
+    await newCampaign("SR5");
+    await page.click("Start Building");
+    await page.click("Qualities");
+    await page.select("+ Mentor Spirit");
+    await page.click("Add");
+    await page.click("Magic");
+    await page.text("Tradition");
+    await new Promise((r) => setTimeout(r, 1500));
+    await page.text("Qual +: 5/25");
+    await page.click("Magic");
+    await page.select("Hermetic");
+    await page.click("Follow tradition");
+    await page.select("Fireball");
+    await page.click("Learn");
+    await page.select("Spirit of Fire");
+    await page.click("Add spirit");
+    await page.click("Initiate to grade 1");
+    await page.text("Karma: 19/25");
+    await page.select("Lion");
+    await page.select("Survival");
+    await page.select("Magician:");
+    await page.click("Follow mentor spirit");
+    await page.text("Lion (Survival)");
+    await page.click("Remove Lion");
+
+    await page.click("Priority");
+    await page.click("Adept (4) Channels");
+    await page.click("Magic");
+    await page.text("Adept Powers");
+    await page.select("Dog");
+    await page.select("Adept: 2 free");
+    await page.click("Follow mentor spirit");
+    await page.fill("Your choice", "Low-Light Vision");
+    await page.click("Choose for Improved Sense");
+    await page.text("Low-Light Vision · free");
+    await page.fill("Your choice", "Thermographic Vision");
+    await page.click("Choose for Improved Sense");
+    await page.text("Thermographic Vision · free");
+    await shot("magic-sr5-adept");
+    await page.click("Save Character");
+    await page.click("// Character Sheet");
+    await page.text("Improved Sense (Low-Light Vision)");
+    await page.until("no spells", () => !document.body.innerText.includes("Fireball"));
+  },
+};
+};

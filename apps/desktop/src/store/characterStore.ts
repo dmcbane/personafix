@@ -16,6 +16,7 @@ import type {
   CharacterDraft,
   ComputedCharacter,
   OwnedItem,
+  Purchases,
   KnowledgeSkill,
   DraftSpell,
   DraftAdeptPower,
@@ -23,6 +24,7 @@ import type {
   Contact,
   CharacterSummary,
   Edition,
+  Magic,
 } from "./types";
 import type {
   AttributeName,
@@ -48,6 +50,8 @@ interface CharacterState {
   itemCosts: Record<string, number>;
   /** Bonuses of the draft that aren't applied yet. */
   unapplied: string[];
+  /** What the draft can do with magic. null: not checked yet. */
+  magic: Magic | null;
   /** Raise or lower a trait by levels bought with karma, on top of points. */
   changeAttributeKarma: (attr: string, change: number) => void;
   changeSkillKarma: (skillId: string, change: number) => void;
@@ -74,11 +78,12 @@ interface CharacterState {
   setMagic: (value: number | null) => void;
   setResonance: (value: number | null) => void;
   setMagicTradition: (tradition: MagicTradition | null) => void;
-  setTraditionName: (name: string | null) => void;
   addSkill: (skill: Skill) => void;
   removeSkill: (skillId: string) => void;
   updateSkillRating: (skillId: string, rating: number) => void;
-  setPowerRating: (powerId: string, rating: number) => void;
+  /** Changes a power, or adds it. */
+  setPower: (power: DraftAdeptPower) => void;
+  setPurchases: (change: Partial<Purchases>) => void;
   setFormRating: (formId: string, rating: number) => void;
   /** Rating 0 removes the group. */
   setSkillGroup: (name: string, members: string[], rating: number) => void;
@@ -101,7 +106,6 @@ interface CharacterState {
   removeKnowledgeSkill: (name: string) => void;
   addSpell: (spell: DraftSpell) => void;
   removeSpell: (spellId: string) => void;
-  addAdeptPower: (power: DraftAdeptPower) => void;
   removeAdeptPower: (powerId: string) => void;
   addComplexForm: (form: DraftComplexForm) => void;
   removeComplexForm: (formId: string) => void;
@@ -114,7 +118,8 @@ interface CharacterState {
   listCharacters: (campaignId: string) => Promise<void>;
   loadCharacter: (id: string) => Promise<void>;
   applyEvent: (characterId: string, event: LedgerEvent) => Promise<void>;
-  initiate: (characterId: string, currentGrade: number) => Promise<void>;
+  /** Several changes that belong together: all of them happen, or none. */
+  applyEvents: (characterId: string, events: LedgerEvent[]) => Promise<void>;
   submerge: (characterId: string, currentGrade: number) => Promise<void>;
   updateNotes: (characterId: string, notes: string) => Promise<void>;
   reset: () => void;
@@ -187,13 +192,32 @@ function withKarma<T extends { rating: number; karma?: number }>(trait: T, chang
   return { ...trait, karma, rating: trait.rating + karma - (trait.karma ?? 0) };
 }
 
+const LESSONS = ["metamagic/", "powers/"];
+const CASTING = ["traditions/"];
+
+/** What the draft keeps when its talent becomes this one: nothing that needs another. */
+function withTalent(draft: CharacterDraft, tradition: MagicTradition | null) {
+  const casts = tradition === "Magician" || tradition === "MysticAdept";
+  const adept = tradition === "Adept" || tradition === "MysticAdept";
+  const lost = [...(casts ? [] : CASTING), ...(casts || adept ? [] : ["mentors/", ...LESSONS])];
+  return {
+    magic_tradition: tradition,
+    spells: casts ? draft.spells : [],
+    adept_powers: adept ? draft.adept_powers : [],
+    complex_forms: tradition === "Technomancer" ? draft.complex_forms : [],
+    items: draft.items.filter((i) => !lost.some((kind) => i.kind.startsWith(kind))),
+    purchases: {
+      ...draft.purchases,
+      initiations: casts || adept ? draft.purchases.initiations : [],
+      power_points: tradition === "MysticAdept" ? draft.purchases.power_points : null,
+    },
+  };
+}
+
 /** Without the talent there is nothing to cast with. */
 const NO_TALENT = (draft: CharacterDraft) => ({
-  magic_tradition: null,
+  ...withTalent(draft, null),
   attributes: { ...draft.attributes, magic: null, resonance: null },
-  spells: [],
-  adept_powers: [],
-  complex_forms: [],
 });
 
 export const useCharacterStore = create<CharacterState>((set, get) => ({
@@ -205,6 +229,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
   freeSkillRating: 0,
   itemCosts: {},
   unapplied: [],
+  magic: null,
   savedCharacter: null,
   characters: [],
 
@@ -326,7 +351,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
     set({
       draft: {
         ...draft,
-        magic_tradition: tradition,
+        ...withTalent(draft, tradition),
         attributes: {
           ...draft.attributes,
           magic: !isTech && tradition && startingVal > 0 ? startingVal : null,
@@ -336,10 +361,10 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
     });
   },
 
-  setTraditionName: (name) => {
+  setPurchases: (change) => {
     const { draft } = get();
     if (!draft) return;
-    set({ draft: { ...draft, tradition_name: name } });
+    set({ draft: { ...draft, purchases: { ...draft.purchases, ...change } } });
   },
 
   addSkill: (skill) => {
@@ -605,10 +630,14 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
     });
   },
 
-  addAdeptPower: (power) => {
+  setPower: (power) => {
     const { draft } = get();
     if (!draft) return;
-    set({ draft: { ...draft, adept_powers: [...draft.adept_powers, power] } });
+    const known = draft.adept_powers.some((p) => p.id === power.id);
+    const adept_powers = known
+      ? draft.adept_powers.map((p) => (p.id === power.id ? power : p))
+      : [...draft.adept_powers, power];
+    set({ draft: { ...draft, adept_powers } });
   },
 
   removeAdeptPower: (powerId) => {
@@ -620,13 +649,6 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
         adept_powers: draft.adept_powers.filter((p) => p.id !== powerId),
       },
     });
-  },
-
-  setPowerRating: (powerId, rating) => {
-    const { draft } = get();
-    if (!draft) return;
-    const adept_powers = draft.adept_powers.map((p) => (p.id === powerId ? { ...p, rating } : p));
-    set({ draft: { ...draft, adept_powers } });
   },
 
   setFormRating: (formId, rating) => {
@@ -691,8 +713,8 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
       draft: {
         ...draft,
         priority_selection: newSelection,
+        ...(newTradition !== draft.magic_tradition && withTalent(draft, newTradition)),
         attributes: newAttrs,
-        magic_tradition: newTradition,
       },
     });
   },
@@ -711,16 +733,21 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
         item_costs: Record<string, number>;
         unapplied: string[];
         qualities: Quality[];
+        adept_powers: DraftAdeptPower[];
+        spells: DraftSpell[];
+        items: OwnedItem[];
+        magic: Magic;
       }>("review_draft", {
         draft,
       });
       // A newer draft has its own check on the way.
       if (get().draft !== draft) return;
-      set({ validationErrors: review.errors, budget: review.budget, essence: review.essence, freeSkillRating: review.free_skill_rating, itemCosts: review.item_costs, unapplied: review.unapplied });
+      set({ validationErrors: review.errors, budget: review.budget, essence: review.essence, freeSkillRating: review.free_skill_rating, itemCosts: review.item_costs, unapplied: review.unapplied, magic: review.magic });
       // Those that come with its metatype and belongings may have changed.
-      if (JSON.stringify(review.qualities) !== JSON.stringify(draft.qualities)) {
-        set({ draft: { ...draft, qualities: review.qualities } });
-      }
+      const { qualities, adept_powers, spells, items } = review;
+      const settled = { qualities, adept_powers, spells, items };
+      const own = { qualities: draft.qualities, adept_powers: draft.adept_powers, spells: draft.spells, items: draft.items };
+      if (JSON.stringify(settled) !== JSON.stringify(own)) set({ draft: { ...draft, ...settled } });
     } catch (err) {
       if (get().draft !== draft) return;
       set({
@@ -805,11 +832,8 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
     set({ savedCharacter: computed });
   },
 
-  initiate: async (characterId, currentGrade) => {
-    const newGrade = currentGrade + 1;
-    const karmaCost = 10 + newGrade * 3;
-    const event: LedgerEvent = { Initiated: { new_grade: newGrade, karma_cost: karmaCost } };
-    const computed = await invoke<ComputedCharacter>("apply_event", { characterId, event });
+  applyEvents: async (characterId, events) => {
+    const computed = await invoke<ComputedCharacter>("apply_events", { characterId, events });
     set({ savedCharacter: computed });
   },
 

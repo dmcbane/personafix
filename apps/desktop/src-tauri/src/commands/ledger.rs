@@ -4,7 +4,10 @@ use tauri::State;
 use personafix_core::ledger::events::LedgerEvent;
 use personafix_core::ledger::projection::project;
 use personafix_core::model::character::ComputedCharacter;
-use personafix_data::grants::{New, brought_by};
+use personafix_data::{
+    grants::{New, brought_by},
+    magic,
+};
 
 use super::character::{get_character_base_db, show_character};
 use super::{get_pool, rules_for_edition};
@@ -43,6 +46,7 @@ pub async fn append_event(
     Ok(())
 }
 
+#[cfg(test)]
 pub async fn apply_event_db(
     pool: &SqlitePool,
     character_id: &str,
@@ -52,43 +56,65 @@ pub async fn apply_event_db(
     append_event(&mut db, character_id, event).await
 }
 
-/// Writes an event, and one for each quality that comes with what it adds: all of them, or none.
+/// Writes events, and one for each thing that comes with what they add: all of them, or none.
 /// Says which qualities the character can't have.
 pub async fn apply_with_grants(
     pool: &SqlitePool,
     game: &SqlitePool,
     character_id: &str,
-    event: &LedgerEvent,
+    new: &[LedgerEvent],
 ) -> Result<Vec<String>, AppError> {
-    let new = match event {
-        LedgerEvent::ItemAcquired { item, .. } => New::Item(item),
-        LedgerEvent::QualityAdded {
-            quality: Some(quality),
-            ..
-        } => New::Quality(quality),
-        _ => {
-            apply_event_db(pool, character_id, event).await?;
-            return Ok(vec![]);
-        }
-    };
     let base = get_character_base_db(pool, character_id).await?;
     let rules = rules_for_edition(&base.edition)?;
     let mut events = get_ledger_db(pool, character_id).await?;
-    events.push(event.clone());
+    let known = events.len();
+    let mut notes = vec![];
+    for event in new {
+        events.push(event.clone());
+        let new = match event {
+            LedgerEvent::ItemAcquired { item, .. } => New::Item(item),
+            LedgerEvent::QualityAdded {
+                quality: Some(quality),
+                ..
+            } => New::Quality(quality),
+            _ => continue,
+        };
+        let after = project(&base, &events, rules.as_ref());
+        let essence = f64::from(after.computed_attributes.essence) / 100.0;
+        let (brought, refused) = brought_by(game, &after.base.as_draft(), new, essence).await?;
+        notes.extend(refused);
+        events.extend(
+            brought
+                .into_iter()
+                .map(|quality| LedgerEvent::QualityAdded {
+                    quality_id: quality.id.clone(),
+                    quality_name: quality.name.clone(),
+                    karma_cost: 0,
+                    quality: Some(Box::new(quality)),
+                }),
+        );
+    }
     let after = project(&base, &events, rules.as_ref());
-    let essence = f64::from(after.computed_attributes.essence) / 100.0;
-    let (brought, notes) = brought_by(game, &after.base.as_draft(), new, essence).await?;
+    let gifts = magic::missing(game, &after.base.as_draft()).await?;
+    notes.extend(gifts.notes);
+    let items = gifts.items.into_iter().map(Box::new);
+    events.extend(items.map(|item| LedgerEvent::ItemAcquired {
+        item,
+        parent_id: None,
+        nuyen: 0,
+        karma: 0,
+    }));
+    let spells = gifts.spells.into_iter().map(Box::new);
+    events.extend(spells.map(|spell| LedgerEvent::SpellLearned {
+        spell,
+        karma_cost: 0,
+    }));
+    let powers = gifts.powers.into_iter().map(Box::new);
+    events.extend(powers.map(|power| LedgerEvent::PowerChanged { power }));
 
     let mut db = pool.begin().await?;
-    append_event(&mut db, character_id, event).await?;
-    for quality in brought {
-        let event = LedgerEvent::QualityAdded {
-            quality_id: quality.id.clone(),
-            quality_name: quality.name.clone(),
-            karma_cost: 0,
-            quality: Some(Box::new(quality)),
-        };
-        append_event(&mut db, character_id, &event).await?;
+    for event in &events[known..] {
+        append_event(&mut db, character_id, event).await?;
     }
     db.commit().await?;
     Ok(notes)
@@ -116,12 +142,26 @@ pub async fn apply_event(
     event: LedgerEvent,
     state: State<'_, AppState>,
 ) -> Result<ComputedCharacter, AppError> {
+    apply_events(character_id, vec![event], state).await
+}
+
+/// Several changes that belong together, such as a grade of initiation and what it teaches.
+#[tauri::command]
+pub async fn apply_events(
+    character_id: String,
+    events: Vec<LedgerEvent>,
+    state: State<'_, AppState>,
+) -> Result<ComputedCharacter, AppError> {
     let pool = get_pool(&state).await?;
     let game = state.game_data_pool.read().await.clone();
     let notes = match game {
-        Some(game) => apply_with_grants(&pool, &game, &character_id, &event).await?,
+        Some(game) => apply_with_grants(&pool, &game, &character_id, &events).await?,
         None => {
-            apply_event_db(&pool, &character_id, &event).await?;
+            let mut db = pool.begin().await?;
+            for event in &events {
+                append_event(&mut db, &character_id, event).await?;
+            }
+            db.commit().await?;
             vec![]
         }
     };
@@ -146,7 +186,7 @@ mod tests {
     use crate::commands::character::create_character_db;
     use crate::commands::character::get_character_db;
     use crate::commands::test_support::setup_test_db;
-    use personafix_core::model::{attributes::Metatype, edition::Edition};
+    use personafix_core::model::{attributes::Metatype, edition::Edition, items::OwnedItem};
     use personafix_data::shop;
 
     #[tokio::test]
@@ -390,7 +430,7 @@ mod tests {
             nuyen: 0,
             karma: 0,
         };
-        apply_with_grants(&pool, &game, "ch1", &bought)
+        apply_with_grants(&pool, &game, "ch1", &[bought])
             .await
             .unwrap();
         let has = get_character_db(&pool, "ch1").await.unwrap().base.qualities;
@@ -404,7 +444,7 @@ mod tests {
             nuyen: 0,
             reason: String::new(),
         };
-        apply_with_grants(&pool, &game, "ch1", &removed)
+        apply_with_grants(&pool, &game, "ch1", &[removed])
             .await
             .unwrap();
         let after = get_character_db(&pool, "ch1").await.unwrap();
@@ -441,7 +481,7 @@ mod tests {
                 karma_cost: 0,
                 quality: Some(Box::new(quality)),
             };
-            let notes = apply_with_grants(&pool, &game, "ch1", &event)
+            let notes = apply_with_grants(&pool, &game, "ch1", &[event])
                 .await
                 .unwrap();
             assert_eq!(notes.len(), usize::from(name == "Ex-Con"), "{notes:?}");
@@ -449,6 +489,133 @@ mod tests {
         let has = get_character_db(&pool, "ch1").await.unwrap().base.qualities;
         let names: Vec<&str> = has.iter().map(|q| q.name.as_str()).collect();
         assert_eq!(names, ["SINner (National)", "Ex-Con"]);
+    }
+
+    #[tokio::test]
+    #[ignore = "needs game_data.db"]
+    async fn a_mentor_brings_powers_in_play_and_initiation_is_one_entry_each() {
+        let pool = setup_test_db().await;
+        let game = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../game_data.db");
+        let game = SqlitePool::connect(&format!("sqlite:{game}?mode=ro"))
+            .await
+            .unwrap();
+        create_campaign_db(&pool, "c1", "Campaign", "SR5")
+            .await
+            .unwrap();
+        let sr5 = Edition::SR5;
+        create_character_db(&pool, "ch1", "c1", &sr5, "Runner", &Metatype::Human, None)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE character_base SET magic_tradition = '\"Adept\"'")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let mentor = shop::describe(&game, sr5, "mentors/mentors", "Dragonslayer").await;
+        let choices = &mentor.unwrap().data["choices"]["choice"];
+        let mut choices = choices.as_array().unwrap().iter();
+        let choice = choices.find(|c| c["bonus"].get("specificpower").is_some());
+        let choice = choice.unwrap();
+        let mentor = OwnedItem {
+            id: "dragonslayer".to_string(),
+            kind: "mentors/mentors".to_string(),
+            name: "Dragonslayer".to_string(),
+            children: vec![OwnedItem {
+                id: "choice".to_string(),
+                kind: "mentors/choices".to_string(),
+                data: choice.clone(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let acquired = |item: OwnedItem| LedgerEvent::ItemAcquired {
+            item: Box::new(item),
+            parent_id: None,
+            nuyen: 0,
+            karma: 0,
+        };
+        apply_with_grants(&pool, &game, "ch1", &[acquired(mentor)])
+            .await
+            .unwrap();
+        let now = get_character_db(&pool, "ch1").await.unwrap();
+        assert!(now.base.adept_powers.iter().all(|p| p.granted));
+        assert!(!now.base.adept_powers.is_empty());
+        let known = get_ledger_db(&pool, "ch1").await.unwrap().len();
+
+        let grade = LedgerEvent::Initiated {
+            new_grade: 1,
+            karma_cost: 12,
+            step: Default::default(),
+            nuyen: 0,
+        };
+        let centering = acquired(OwnedItem {
+            id: "centering".to_string(),
+            kind: "metamagic/metamagics".to_string(),
+            name: "Adept Centering".to_string(),
+            ..Default::default()
+        });
+        apply_with_grants(&pool, &game, "ch1", &[grade, centering])
+            .await
+            .unwrap();
+        let now = get_character_db(&pool, "ch1").await.unwrap();
+        assert_eq!((now.initiation_grade, now.total_karma_spent), (1, 12));
+        assert_eq!(get_ledger_db(&pool, "ch1").await.unwrap().len(), known + 2);
+    }
+
+    #[tokio::test]
+    #[ignore = "needs game_data.db"]
+    async fn traditions_and_mentors_bring_and_take_qualities_in_play() {
+        let pool = setup_test_db().await;
+        let game = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../game_data.db");
+        let game = SqlitePool::connect(&format!("sqlite:{game}?mode=ro"))
+            .await
+            .unwrap();
+        create_campaign_db(&pool, "c1", "Campaign", "SR5")
+            .await
+            .unwrap();
+        let sr5 = Edition::SR5;
+        create_character_db(&pool, "ch1", "c1", &sr5, "Runner", &Metatype::Human, None)
+            .await
+            .unwrap();
+        for (kind, name, brings) in [
+            (
+                "traditions/traditions",
+                "Traditionalist Shaman",
+                "Code of Honor",
+            ),
+            ("mentors/mentors", "Boar", "Home Ground"),
+            ("mentors/mentors", "Badger", "Perceptive"),
+        ] {
+            let found = shop::describe(&game, sr5, kind, name).await.unwrap();
+            let item = OwnedItem {
+                id: name.to_string(),
+                kind: kind.to_string(),
+                name: name.to_string(),
+                data: found.data,
+                ..Default::default()
+            };
+            let bought = LedgerEvent::ItemAcquired {
+                item: Box::new(item),
+                parent_id: None,
+                nuyen: 0,
+                karma: 0,
+            };
+            apply_with_grants(&pool, &game, "ch1", &[bought])
+                .await
+                .unwrap();
+            let has = get_character_db(&pool, "ch1").await.unwrap().base.qualities;
+            assert!(has.iter().any(|q| q.name == brings), "{name}: {has:?}");
+            let left = LedgerEvent::ItemRemoved {
+                item_id: name.to_string(),
+                item_name: name.to_string(),
+                nuyen: 0,
+                reason: String::new(),
+            };
+            apply_with_grants(&pool, &game, "ch1", &[left])
+                .await
+                .unwrap();
+            let now = get_character_db(&pool, "ch1").await.unwrap();
+            assert!(now.base.qualities.is_empty(), "{name}");
+        }
     }
 
     #[tokio::test]

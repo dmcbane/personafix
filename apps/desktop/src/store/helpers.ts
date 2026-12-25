@@ -27,3 +27,13 @@ export function woundModifier({ wound_step, wound_offset }: Pools, physical: num
   const lost = (filled: number) => Math.floor(Math.max(0, filled - wound_offset) / wound_step);
   return -(lost(physical) + lost(stun)) || 0;
 }
+
+/** Adept powers at the level and price they have now, without those nothing gives any more. */
+export function powersNow({ base, magic }: ComputedCharacter) {
+  return base.adept_powers.flatMap((p) => {
+    const now = magic.powers.find((m) => m.id === p.id);
+    if (now?.level === 0) return [];
+    const name = p.choice ? `${p.name} (${p.choice})` : p.name;
+    return [{ ...p, name, level: now?.level ?? p.rating, cost: now?.cost ?? p.cost }];
+  });
+}

@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { metatypeLabel, useCharacterStore } from "../store/characterStore";
 import { woundModifier } from "../store/helpers";
+import Casting from "./magic/Casting";
 import type { WeaponStats } from "../store/types";
 import VehicleCard from "./VehicleCard";
 import { rollPool, DieIcon, type RollResult } from "./DiceRoller";
@@ -287,6 +288,11 @@ export default function PlayView({ onBack }: Props) {
         </div>
       </div>
 
+      <Casting
+        saved={saved}
+        wounds={woundMod}
+        roll={(dice, label) => rollDice(label, dice)}
+      />
       <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4">
         <h2 className="text-sm font-semibold text-cyber-heading font-mono mb-3">// Weapons</h2>
         {error && <p className="text-cyber-red text-xs font-mono mb-2">{error}</p>}

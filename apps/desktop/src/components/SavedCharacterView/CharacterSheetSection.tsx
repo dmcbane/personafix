@@ -1,6 +1,7 @@
 import type { Dispatch, SetStateAction } from "react";
 import { type ComputedCharacter } from "../../store/characterStore";
-import { qualityLabel, situationalText } from "../../store/helpers";
+import { powersNow, qualityLabel, situationalText } from "../../store/helpers";
+import { CastingNumbers, spellDetails } from "../magic/Spells";
 import VehicleCard from "../VehicleCard";
 import ItemName from "./ItemName";
 import { partsOf } from "./items";
@@ -132,8 +133,8 @@ export default function CharacterSheetSection({
                 {base.spells.map((s) => (
                   <div key={s.id} className="flex items-center gap-2 bg-cyber-surface border border-cyber-border rounded px-3 py-1.5 text-sm">
                     <span className="flex-1 text-cyber-text">{s.name}</span>
-                    <span className="text-cyber-text-dim font-mono text-xs shrink-0">{s.category} · {s.spell_type}</span>
-                    <span className="text-cyber-blue font-mono text-xs shrink-0">{s.drain}</span>
+                    <span className="text-cyber-text-dim font-mono text-xs shrink-0">{spellDetails(s)}</span>
+                    <CastingNumbers casting={saved.magic.spells.find((c) => c.id === s.id)} />
                   </div>
                 ))}
               </div>
@@ -144,10 +145,10 @@ export default function CharacterSheetSection({
           {hasPowers && base.adept_powers.length > 0 && (
             <SheetSection title="Adept Powers">
               <div className="space-y-1">
-                {base.adept_powers.map((p) => (
+                {powersNow(saved).map((p) => (
                   <div key={p.id} className="flex items-center gap-2 bg-cyber-surface border border-cyber-border rounded px-3 py-1.5 text-sm">
                     <span className="flex-1 text-cyber-text">{p.name}</span>
-                    {p.levels && <span className="text-cyber-text-dim font-mono text-xs">leveled</span>}
+                    {p.levels && <span className="text-cyber-text-dim font-mono text-xs">level {p.level}</span>}
                     <span className="text-cyber-blue font-mono text-xs shrink-0">
                       {(p.cost / 100).toFixed(2)} PP
                     </span>

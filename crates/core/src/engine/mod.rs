@@ -4,6 +4,7 @@ pub mod effects;
 pub mod expr;
 pub mod fit;
 pub mod limbs;
+pub mod magic;
 pub mod pools;
 pub mod prices;
 pub mod requirements;

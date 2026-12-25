@@ -228,15 +228,11 @@ async fn dice_pools_match_the_saves() {
     }
     // What isn't applied yet, or is peculiar to the file, and how many skills it affects.
     let known = [
-        ("Mystic Adept Combat Medic", 5), // Magic split between spells and powers
-        ("Thomas McAllister", 1),         // mentor spirit
-        ("Naga", 1),                      // mentor spirit
-        ("Street Shaman", 1),             // mentor spirit
-        ("Urban Anthropologist", 3),      // Resonance skills without Resonance
-        ("Antiquities and Oddities", 1),  // the same
-        ("Covert Ops Specialist", 1),     // saved before Incompetent did this
-        ("examples/Street Samurai", 1),   // the same
-        ("High Stakes Negotiator", 3),    // an old version capped other bonuses too
+        ("Urban Anthropologist", 3),     // Resonance skills without Resonance
+        ("Antiquities and Oddities", 1), // the same
+        ("Covert Ops Specialist", 1),    // saved before Incompetent did this
+        ("examples/Street Samurai", 1),  // the same
+        ("High Stakes Negotiator", 3),   // an old version capped other bonuses too
     ];
     for (name, count) in known {
         let before = wrong.len();

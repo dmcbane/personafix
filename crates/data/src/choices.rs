@@ -1,6 +1,9 @@
 //! What the player can pick for something that asks, such as the skill of a reflex recorder.
 
-use personafix_core::{engine::pools::SkillFacts, model::edition::Edition};
+use personafix_core::{
+    engine::pools::SkillFacts,
+    model::{edition::Edition, magic::SpellCategory},
+};
 use std::collections::BTreeSet;
 
 use serde::Serialize;
@@ -8,7 +11,7 @@ use serde_json::Value;
 use sqlx::SqlitePool;
 
 use crate::{
-    DataError, DataResult, arms,
+    DataError, DataResult, arms, magic,
     shop::{self, needs_choice},
     skills,
 };
@@ -164,6 +167,12 @@ pub async fn options(
     edition: Edition,
     data: &Value,
 ) -> DataResult<Option<Pick>> {
+    // A tradition of the player's own, which leaves its drain open.
+    if data.get("spirits").is_some() && data["drain"] == "" {
+        let options = magic::names(pool, edition, "traditions/drainattributes").await?;
+        let open = options.is_empty();
+        return Ok(Some(Pick { options, open }));
+    }
     if !needs_choice(data, edition) {
         return ammunition(pool, edition, data).await;
     }
@@ -229,6 +238,32 @@ pub async fn options(
             options,
             open: false,
         }));
+    }
+    if let Some(node) = asked("selectpowers") {
+        let pick = each(node.get("selectpower"));
+        let only = pick.first().map(|p| listed(p, "@limittopowers"));
+        let mut options = only.unwrap_or_default();
+        if options.is_empty() {
+            options = magic::names(pool, edition, "powers/powers").await?;
+        }
+        return Ok(Some(Pick {
+            options,
+            open: false,
+        }));
+    }
+    if asked("spellcategorydrain").is_some() || asked("spellcategorydamage").is_some() {
+        let options = SpellCategory::ALL[..5].iter();
+        let options = options.map(|c| c.name().to_string()).collect();
+        return Ok(Some(Pick {
+            options,
+            open: false,
+        }));
+    }
+    if let Some(node) = asked("addspirit").or(asked("limitspiritcategory")) {
+        let options = magic::names(pool, edition, "traditions/spirits").await?;
+        // Several are written as "Spirit of Air, Spirit of Fire".
+        let open = node.as_array().is_some_and(|all| all.len() > 1);
+        return Ok(Some(Pick { options, open }));
     }
     let options = match asked("selecttext") {
         Some(node) => entries(pool, edition, node).await?,

@@ -11,8 +11,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 
-use super::expr;
-use crate::model::{augmentations::AugmentationType, character::CharacterDraft};
+use super::{expr, magic};
+use crate::model::{
+    augmentations::AugmentationType, character::CharacterDraft, magic::MagicTradition,
+    qualities::Quality,
+};
 
 /// Something the character has, such as a quality or a piece of ware.
 #[derive(Debug, Clone, Default)]
@@ -64,6 +67,19 @@ pub struct Facts {
     pub priority_build: bool,
 }
 
+/// Qualities that make a character magical or a technomancer.
+const AWAKENED: [&str; 9] = [
+    "Magician",
+    "Adept",
+    "Mystic Adept",
+    "Aspected Magician",
+    "Enchanter",
+    "Explorer",
+    "Apprentice",
+    "Aware",
+    "Technomancer",
+];
+
 impl Facts {
     /// Facts about a character being created. `essence` is what is left after installed ware.
     pub fn from_draft(draft: &CharacterDraft, essence: f64) -> Self {
@@ -95,8 +111,35 @@ impl Facts {
             rating: rating.into(),
             specializations: vec![],
         };
+        let learned = |kind: &str| {
+            let all = draft.items.iter().filter(|i| i.kind == kind);
+            all.map(|i| Owned::named(&i.name)).collect::<Vec<_>>()
+        };
+        let named = |kind: &str| draft.items.iter().find(|i| i.kind == kind);
+        let name = |kind: &str| named(kind).map(|i| i.name.clone()).unwrap_or_default();
+        let grade = draft.purchases.initiations.len();
+        // Bought with a priority, it isn't among the qualities, but counts as one.
+        let talent = draft.magic_tradition.filter(|_| {
+            let known = |q: &Quality| AWAKENED.contains(&q.name.as_str());
+            draft.priority_selection.is_some() && !draft.qualities.iter().any(known)
+        });
+        let talent = talent.map(|t| Quality {
+            name: match t {
+                MagicTradition::Magician => "Magician",
+                MagicTradition::Adept => "Adept",
+                MagicTradition::MysticAdept => "Mystic Adept",
+                MagicTradition::Technomancer => "Technomancer",
+            }
+            .to_string(),
+            ..Default::default()
+        });
         Facts {
             identity: [
+                ("tradition", name(magic::TRADITION)),
+                (
+                    "traditionspiritform",
+                    named(magic::TRADITION).map_or(String::new(), |t| t.field("spiritform").into()),
+                ),
                 ("metatype", draft.metatype.name().to_string()),
                 (
                     "metavariant",
@@ -116,7 +159,14 @@ impl Facts {
                     draft
                         .qualities
                         .iter()
-                        .map(|q| Owned::named(&q.name))
+                        .chain(&talent)
+                        .map(|q| Owned {
+                            choice: match (q.name.as_str(), q.choice.as_str()) {
+                                ("Mentor Spirit", "") => name(magic::MENTOR),
+                                (_, choice) => choice.to_string(),
+                            },
+                            ..Owned::named(&q.name)
+                        })
                         .collect(),
                 ),
                 ("cyberware", ware(AugmentationType::Cyberware)),
@@ -133,7 +183,8 @@ impl Facts {
                         .map(|p| Owned::named(&p.name))
                         .collect(),
                 ),
-                ("metamagic", vec![]),
+                ("metamagic", learned("metamagic/metamagics")),
+                ("art", learned("metamagic/arts")),
                 ("echo", vec![]),
             ]
             .into(),
@@ -143,7 +194,7 @@ impl Facts {
                 ("depenabled", 0.0),
                 ("ess", essence),
                 ("careerkarma", 0.0),
-                ("initiategrade", 0.0),
+                ("initiategrade", grade as f64),
                 ("submersiongrade", 0.0),
             ]
             .into(),

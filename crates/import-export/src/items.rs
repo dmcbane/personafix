@@ -13,7 +13,7 @@ use sqlx::SqlitePool;
 use crate::error::{ImportError, ImportResult};
 
 /// List element, item element and catalogue kind.
-const LISTS: [(&str, &str, &str); 22] = [
+const LISTS: [(&str, &str, &str); 24] = [
     ("cyberwares", "cyberware", "cyberware/cyberwares"),
     ("children", "cyberware", "cyberware/cyberwares"),
     ("children", "gear", "gear/gears"),
@@ -50,6 +50,8 @@ const LISTS: [(&str, &str, &str); 22] = [
         "martialarts/techniques",
     ),
     ("metamagics", "metamagic", "metamagic/metamagics"),
+    ("arts", "art", "metamagic/arts"),
+    ("enhancements", "enhancement", "powers/enhancements"),
     ("critterpowers", "critterpower", "critterpowers/powers"),
     ("mentorspirits", "mentorspirit", "mentors/mentors"),
 ];

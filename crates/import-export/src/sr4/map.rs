@@ -12,7 +12,7 @@ use personafix_core::model::{
     character::CharacterBase,
     contacts::Contact,
     edition::Edition,
-    magic::{AdeptPower, ComplexForm, MagicTradition, Spell, SpellCategory, SpellType},
+    magic::{AdeptPower, ComplexForm, MagicTradition},
     qualities::{Quality, QualityType},
     skills::{KnowledgeSkill, Skill, SkillGroup, Specialization},
 };
@@ -22,6 +22,7 @@ use sqlx::SqlitePool;
 
 use crate::error::{ImportError, ImportResult};
 use crate::items::{self, each, text};
+use crate::magic;
 
 fn flag(node: &Value, field: &str) -> bool {
     text(node, field) == "True"
@@ -71,18 +72,11 @@ impl Importer {
     /// Lists that have no counterpart yet.
     fn note_unsupported(&mut self, root: &Value) {
         for (list, item, label) in [
-            ("foci", "focus", "bonded foci"),
             ("stackedfoci", "stackedfocus", "stacked foci"),
-            ("spirits", "spirit", "spirits and sprites"),
             (
                 "martialartmaneuvers",
                 "martialartmaneuver",
                 "martial art maneuvers",
-            ),
-            (
-                "initiationgrades",
-                "initiationgrade",
-                "initiation or submersion grades",
             ),
             ("expenses", "expense", "karma and nuyen log entries"),
         ] {
@@ -342,34 +336,14 @@ pub async fn import_sr4(
 
     let mut spells = Vec::new();
     for s in each(root, "spells", "spell") {
-        let category = match text(s, "category") {
-            "Combat" => SpellCategory::Combat,
-            "Detection" => SpellCategory::Detection,
-            "Health" => SpellCategory::Health,
-            "Illusion" => SpellCategory::Illusion,
-            "Manipulation" => SpellCategory::Manipulation,
-            other => {
-                im.left_out
-                    .push(format!("spell {} ({other})", text(s, "name")));
-                continue;
-            }
-        };
-        spells.push(Spell {
-            id: text(s, "guid").to_string(),
-            name: text(s, "name").to_string(),
-            category,
-            spell_type: if text(s, "type") == "M" {
-                SpellType::Mana
-            } else {
-                SpellType::Physical
-            },
-            range: text(s, "range").to_string(),
-            damage: text(s, "damage").to_string(),
-            duration: text(s, "duration").to_string(),
-            drain: text(s, "dv").to_string(),
-            source: text(s, "source").to_string(),
-            page: text(s, "page").to_string(),
-        });
+        match magic::spell(s) {
+            Some(spell) => spells.push(spell),
+            None => im.left_out.push(format!(
+                "spell {} ({})",
+                text(s, "name"),
+                text(s, "category")
+            )),
+        }
     }
 
     let mut complex_forms = Vec::new();
@@ -397,12 +371,25 @@ pub async fn import_sr4(
             rating: text(p, "rating").parse().unwrap_or(0),
             data: items::snapshot(p),
             choice: text(p, "extra").to_string(),
+            way: flag(p, "discounted"),
+            geas: flag(p, "discountedgeas"),
             ..Default::default()
         });
     }
 
     let mut items = items::read(root, grades, &mut im.left_out);
     items.extend(items::custom(root, &mut im.left_out));
+    magic::number_grades(&mut items);
+    items.extend(magic::mentors_of_qualities(root, pool, Edition::SR4, &mut im.left_out).await?);
+    items.extend(magic::tradition(root, pool, Edition::SR4, &mut im.left_out).await?);
+    let (spirits, sprites) = magic::spirits(root, &mut im.left_out);
+    items.extend(spirits);
+    let (initiations, submersions) = magic::initiations(root);
+    for (n, label) in [(sprites, "sprites"), (submersions, "submersion grades")] {
+        if n > 0 {
+            im.left_out.push(format!("{n} {label}"));
+        }
+    }
     items::fill_arms(&mut items, Edition::SR4, pool).await?;
 
     for q in &mut qualities {
@@ -417,6 +404,7 @@ pub async fn import_sr4(
     }
     for p in &mut adept_powers {
         items::fill_bonus(&mut p.data, "powers/powers", &p.name, Edition::SR4, pool).await?;
+        magic::correct_power(p, pool).await?;
     }
 
     im.note_unsupported(root);
@@ -470,6 +458,11 @@ pub async fn import_sr4(
         build: Some(build(root)?),
         purchases: Purchases {
             nuyen_points: Some(number(root, "nuyenbp")?),
+            power_points: match magic_tradition {
+                Some(MagicTradition::MysticAdept) => Some(rating(root, "magsplitadept")?),
+                _ => None,
+            },
+            initiations,
             ..Default::default()
         },
         attributes,

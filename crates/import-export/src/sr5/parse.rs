@@ -350,6 +350,9 @@ pub struct Chum5Spirit {
     pub force: String,
     #[serde(default)]
     pub fettered: String,
+    /// "Spirit" or "Sprite".
+    #[serde(rename = "type", default)]
+    pub kind: String,
 }
 
 // -- Qualities --

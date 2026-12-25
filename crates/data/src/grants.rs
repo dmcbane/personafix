@@ -1,7 +1,10 @@
 //! Qualities that come with a metatype, an implant or another quality. They are worked out again
 //! from what the character has each time, so nothing is left behind when that changes.
 
-use personafix_core::engine::requirements::{Facts, check};
+use personafix_core::engine::{
+    magic::SPIRIT,
+    requirements::{Facts, check},
+};
 use personafix_core::model::{
     character::CharacterDraft,
     edition::Edition,
@@ -11,7 +14,7 @@ use personafix_core::model::{
 use serde_json::Value;
 use sqlx::SqlitePool;
 
-use crate::{DataError, DataResult, metatypes, shop};
+use crate::{DataError, DataResult, magic, metatypes, shop};
 
 /// One quality that something brings.
 struct Grant {
@@ -52,7 +55,9 @@ fn from_bonus(from: &str, source: &str, data: &Value, out: &mut Vec<Grant>) {
 
 fn from_items(items: &[OwnedItem], out: &mut Vec<Grant>) {
     let worn = items.iter().filter(|i| i.equipped);
-    for item in worn.filter(|i| !matches!(i.file(), "weapons" | "vehicles" | "drugs")) {
+    let worn = worn.filter(|i| !matches!(i.file(), "weapons" | "vehicles" | "drugs"));
+    // What a spirit has is its own.
+    for item in worn.filter(|i| i.kind != SPIRIT) {
         from_bonus(&item.name, &item.id, &item.data, out);
         from_items(&item.children, out);
     }
@@ -96,8 +101,8 @@ pub(crate) fn quality(edition: Edition, data: Value, choice: String) -> DataResu
     })
 }
 
-/// Gives the draft the qualities that come with what it has, and takes back those that no longer
-/// do. Says which couldn't be given.
+/// Gives the draft the qualities, powers, spells and metamagics that come with what it has, and
+/// takes back those that no longer do. Says which couldn't be given.
 pub async fn settle(
     pool: &SqlitePool,
     draft: &mut CharacterDraft,
@@ -126,13 +131,14 @@ pub async fn settle(
     }
     from_items(&draft.items, &mut waiting);
 
-    let (given, notes) = give(pool, draft, waiting, essence, false).await?;
+    let (given, mut notes) = give(pool, draft, waiting, essence, false).await?;
     // Whoever paid for one that can be had only once gets that back.
     draft.qualities.retain(|q| {
         let once = q.data.as_ref().map_or(1, |d| most(d).unwrap_or(0)) == 1;
         !(once && given.iter().any(|g| same(g, q)))
     });
     draft.qualities.extend(given);
+    notes.extend(magic::settle(pool, draft).await?);
     Ok(notes)
 }
 

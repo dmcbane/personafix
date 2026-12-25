@@ -16,6 +16,8 @@ use ts_rs::TS;
 use super::expr::{self, Variables};
 use crate::model::edition::Edition;
 
+mod magic;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub enum EffectKind {
@@ -118,6 +120,36 @@ pub enum EffectKind {
     LimbSynergy,
     /// A choice the player made, such as the subject of an allergy.
     Choice,
+    /// Dice for spells of a category.
+    SpellCategory,
+    /// Dice for one spell, by its name or id.
+    SpellDice,
+    /// Dice against drain.
+    DrainResistance,
+    /// Changes the drain of every spell, or of the one named.
+    DrainValue,
+    CategoryDrain,
+    /// For spells described as `name` says, such as "Direct,NOT(Area)".
+    DescriptorDrain,
+    CategoryDamage,
+    DescriptorDamage,
+    PowerPoints,
+    /// Levels of an adept power that cost nothing.
+    PowerFreeLevels,
+    /// Power points towards one adept power.
+    PowerFreePoints,
+    /// Lets the character take discounted powers.
+    WayDiscount,
+    /// Changes the karma to bond a kind of focus; `condition` is what its choice must include.
+    FocusBonding,
+    /// Changes the karma to learn a spell.
+    SpellKarma,
+    /// Free spells, as many as an attribute or the rating of a skill; `condition` limits them.
+    FreeSpells,
+    /// A kind of spirit the character can summon.
+    SpiritType,
+    /// Of the spirits it could summon, only these.
+    OnlySpiritType,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -259,6 +291,9 @@ pub fn support(tag: &str, edition: Edition) -> Support {
     if let Some((_, support)) = scalar_kind(tag, edition) {
         return support;
     }
+    if let Some(support) = magic::support(tag, edition) {
+        return support;
+    }
     match tag {
         "specificattribute"
         | "attribute"
@@ -374,6 +409,9 @@ impl<V: Variables + ?Sized> Compiler<'_, V> {
                 e.name = lifestyle.to_string();
             }
             return self.out.effects.push(e);
+        }
+        if self.magic(tag, node) {
+            return;
         }
         match tag {
             "specificattribute" | "attribute" => {
@@ -604,7 +642,7 @@ impl<V: Variables + ?Sized> Compiler<'_, V> {
         choice: Option<String>,
     ) {
         let name = choice.unwrap_or_else(|| text(node, "name"));
-        let mut e = Effect::new(kind, name, self.number(tag, node, &[amount]));
+        let mut e = Effect::new(kind, name, self.number(tag, node, &[amount, "val"]));
         e.max = self.number(tag, node, &["max"]);
         e.to_base = is_yes(&text(node, "applytorating"));
         e.exclude = text(node, "exclude");

@@ -1,6 +1,9 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+/// Kind of an item for something picked from what another offers, such as a mentor's bonus.
+pub const CHOICE: &str = "mentors/choices";
+
 /// Which awakened tradition a character follows (SR5 only).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -11,24 +14,64 @@ pub enum MagicTradition {
     Technomancer,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub enum SpellCategory {
+    #[default]
     Combat,
     Detection,
     Health,
     Illusion,
     Manipulation,
+    /// SR5.
+    Rituals,
+    /// SR5.
+    Enchantments,
+    /// SR4.
+    #[serde(rename = "Geomancy Ritual")]
+    GeomancyRitual,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+impl SpellCategory {
+    pub const ALL: [Self; 8] = [
+        Self::Combat,
+        Self::Detection,
+        Self::Health,
+        Self::Illusion,
+        Self::Manipulation,
+        Self::Rituals,
+        Self::Enchantments,
+        Self::GeomancyRitual,
+    ];
+
+    /// As the game data has it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Combat => "Combat",
+            Self::Detection => "Detection",
+            Self::Health => "Health",
+            Self::Illusion => "Illusion",
+            Self::Manipulation => "Manipulation",
+            Self::Rituals => "Rituals",
+            Self::Enchantments => "Enchantments",
+            Self::GeomancyRitual => "Geomancy Ritual",
+        }
+    }
+
+    pub fn named(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|c| c.name() == name)
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub enum SpellType {
+    #[default]
     Physical,
     Mana,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct Spell {
     pub id: String,
@@ -41,6 +84,58 @@ pub struct Spell {
     pub drain: String,
     pub source: String,
     pub page: String,
+    /// Such as "Direct, Area".
+    #[serde(default)]
+    pub descriptors: String,
+    /// Learned with a fetish or the like, for less drain.
+    #[serde(default)]
+    pub limited: bool,
+    /// SR5: the extended version of a spell, for more drain.
+    #[serde(default)]
+    pub extended: bool,
+    /// SR5: a preparation, made with Alchemy.
+    #[serde(default)]
+    pub alchemical: bool,
+    /// SR5: cast by a barehanded adept.
+    #[serde(default)]
+    pub barehanded: bool,
+    /// Came with something else, or with initiation. Costs nothing.
+    #[serde(default)]
+    pub free: bool,
+    /// The catalogue entry. None: saved before this was kept.
+    #[serde(default)]
+    #[ts(type = "Record<string, unknown> | null")]
+    pub data: Option<serde_json::Value>,
+    /// What the player picked for it, such as an attribute.
+    #[serde(default)]
+    pub choice: String,
+}
+
+impl Spell {
+    /// A spell from its catalogue entry.
+    pub fn new(id: String, data: serde_json::Value) -> Result<Self, String> {
+        let field = |name: &str| data[name].as_str().unwrap_or("").to_string();
+        let (name, category) = (field("name"), field("category"));
+        Ok(Self {
+            id,
+            category: SpellCategory::named(&category)
+                .ok_or_else(|| format!("{name}: no such kind of spell as '{category}'"))?,
+            spell_type: match data["type"].as_str() {
+                Some("M") => SpellType::Mana,
+                _ => SpellType::Physical,
+            },
+            range: field("range"),
+            damage: field("damage"),
+            duration: field("duration"),
+            drain: field("dv"),
+            source: field("source"),
+            page: field("page"),
+            descriptors: field("descriptor"),
+            name,
+            data: Some(data),
+            ..Default::default()
+        })
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
@@ -66,12 +161,80 @@ pub struct AdeptPower {
     /// What the player picked for it, such as an attribute.
     #[serde(default)]
     pub choice: String,
+    /// Came with something else, and no level of it was bought.
+    #[serde(default)]
+    pub granted: bool,
+    /// Taken at the discount an adept's Way gives.
+    #[serde(default)]
+    pub way: bool,
+    /// SR4: taken with a geas, at a discount.
+    #[serde(default)]
+    pub geas: bool,
 }
 
 impl AdeptPower {
-    pub fn total_cost(&self) -> i32 {
-        self.extra_cost + self.cost * i32::from(self.rating.max(1))
+    /// A power from its catalogue entry.
+    pub fn new(id: String, data: serde_json::Value) -> Result<Self, String> {
+        let field = |name: &str| data[name].as_str().unwrap_or("").to_string();
+        let name = field("name");
+        let hundredths = |field: String| match field.as_str() {
+            "" => Ok(0),
+            text => text
+                .parse()
+                .map(|v: f64| (v * 100.0).round() as i32)
+                .map_err(|_| format!("{name}: it costs '{text}'")),
+        };
+        Ok(Self {
+            id,
+            cost: hundredths(field("points"))?,
+            extra_cost: hundredths(field("extrapointcost"))?,
+            // "yes"/"True", or the highest level.
+            levels: !matches!(field("levels").as_str(), "" | "no" | "False"),
+            source: field("source"),
+            page: field("page"),
+            rating: 1,
+            name,
+            data: Some(data),
+            ..Default::default()
+        })
     }
+
+    pub fn bought(&self) -> i32 {
+        match self.granted {
+            true => 0,
+            false => self.rating.max(1).into(),
+        }
+    }
+
+    pub fn key(&self) -> String {
+        power_key(&self.name, &self.choice)
+    }
+
+    /// Text of a field of the catalogue entry; "" if it has none.
+    pub fn field(&self, name: &str) -> &str {
+        let field = self.data.as_ref().and_then(|d| d.get(name));
+        field.and_then(serde_json::Value::as_str).unwrap_or("")
+    }
+}
+
+/// Names one power among those that differ by what was picked: "Improved Ability (Pistols)".
+pub fn power_key(name: &str, choice: &str) -> String {
+    match choice {
+        "" => name.to_string(),
+        choice => format!("{name} ({choice})"),
+    }
+}
+
+/// One step of initiation or submersion.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(default)]
+pub struct GradeStep {
+    /// Taken as a member of a group.
+    pub group: bool,
+    pub ordeal: bool,
+    /// SR5: taught by someone, for nuyen.
+    pub schooling: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]

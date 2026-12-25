@@ -2,21 +2,22 @@ use std::collections::HashMap;
 
 use sqlx::SqlitePool;
 
+use personafix_core::engine::magic::{MENTOR, TRADITION};
 use personafix_core::model::{
     attributes::{Attributes, Metatype, RacialLimits},
     build::{BuildMethod, BuildSettings, OtherPurchase, Purchases},
     character::CharacterBase,
     contacts::Contact,
     edition::Edition,
-    magic::{AdeptPower, ComplexForm, MagicTradition, Spell, SpellCategory, SpellType},
+    magic::{AdeptPower, ComplexForm, MagicTradition},
     priority::{PriorityLevel, PrioritySelection},
     qualities::{Quality, QualityType},
     skills::{KnowledgeSkill, Skill, SkillGroup, Specialization},
 };
 
-use super::parse::{Chum5Character, Chum5Gear, Chum5Spec, number, parse_bool, parse_int};
+use super::parse::{Chum5Character, Chum5Spec, number, parse_bool, parse_int};
 use crate::error::{ImportError, ImportResult};
-use crate::items;
+use crate::{items, magic};
 
 pub async fn import_sr5(
     chum: &Chum5Character,
@@ -54,21 +55,49 @@ pub async fn import_sr5(
     let grades = personafix_data::shop::grades(pool, Edition::SR5).await?;
     let mut items = items::read(&chum.raw, &grades, &mut notes);
     items.extend(items::custom(&chum.raw, &mut notes));
+    magic::number_grades(&mut items);
+    for mentor in items.iter_mut().filter(|i| i.kind == MENTOR) {
+        magic::finish_mentor(mentor, pool).await?;
+    }
+    if !items.iter().any(|i| i.kind == MENTOR) {
+        let old = magic::mentors_of_qualities(&chum.raw, pool, Edition::SR5, &mut notes);
+        items.extend(old.await?);
+    }
+    items.extend(magic::tradition(&chum.raw, pool, Edition::SR5, &mut notes).await?);
+    items.extend(magic::spirits(&chum.raw, &mut notes).0);
+    magic::tie_granted(&chum.raw, &items, &mut qualities);
+    let mut spells = vec![];
+    for node in raw(chum, "spells", "spell") {
+        match magic::spell(node) {
+            Some(spell) => spells.push(spell),
+            None => notes.push(format!(
+                "spell {} ({})",
+                items::text(node, "name"),
+                items::text(node, "category")
+            )),
+        }
+    }
     items::fill_arms(&mut items, Edition::SR5, pool).await?;
-    let spells = map_spells(&chum.spells.items);
     let mut adept_powers = map_powers(chum)?;
+    magic::tie_powers(&chum.raw, &mut adept_powers);
     for p in &mut adept_powers {
         items::fill_bonus(&mut p.data, "powers/powers", &p.name, Edition::SR5, pool).await?;
     }
     let complex_forms = map_complex_forms(&chum.complexforms.items);
     let contacts = map_contacts(chum);
     let purchases = map_purchases(chum, magic_tradition)?;
+    let submersions = magic::initiations(&chum.raw).1;
+    if submersions > 0 {
+        notes.push(format!("{submersions} submersion grades"));
+    }
     let notes = if notes.is_empty() {
         String::new()
     } else {
         format!("Not imported from Chummer:\n- {}", notes.join("\n- "))
     };
     let priority_selection = map_priority(chum);
+    let tradition_name = items.iter().find(|i| i.kind == TRADITION);
+    let tradition_name = tradition_name.map(|t| t.name.clone());
 
     Ok(CharacterBase {
         id: character_id.to_string(),
@@ -100,7 +129,7 @@ pub async fn import_sr5(
         items,
         priority_selection,
         magic_tradition,
-        tradition_name: None,
+        tradition_name,
         notes,
         essence_hole: 0,
     })
@@ -481,15 +510,13 @@ fn map_purchases(
     let mut out = Purchases {
         nuyen_points: saved(&chum.nuyenbp)?,
         power_points: saved(&chum.magsplitadept)?.map(rating),
+        initiations: magic::initiations(&chum.raw).0,
         ..Default::default()
     };
-    // Extra spells and forms came with initiation, or from something else that made them free.
-    let free = |grade: &str, bonus: &str| parse_int(grade) != 0 || parse_bool(bonus);
-    let spells = chum.spells.items.iter();
-    let spells = spells.filter(|s| free(&s.grade, &s.freebonus)).count() as i32;
+    // Extra forms came with submersion.
     let forms = chum.complexforms.items.iter();
-    let forms = forms.filter(|f| free(&f.grade, "")).count() as i32;
-    out.free_spells = saved(&chum.spelllimit)?.map(|n| n + spells);
+    let forms = forms.filter(|f| parse_int(&f.grade) != 0).count() as i32;
+    out.free_spells = saved(&chum.spelllimit)?;
     out.free_forms = saved(&chum.cfplimit)?.map(|n| n + forms);
 
     for (code, name) in ATTRIBUTES {
@@ -538,40 +565,13 @@ fn map_purchases(
             other("Martial art", &art.name, cost + 5 * (techniques - 1).max(0));
         }
     }
-    for spirit in &chum.spirits.items {
+    // Spirits are items; sprites aren't yet.
+    for spirit in chum.spirits.items.iter().filter(|s| s.kind == "Sprite") {
         let fettered = i32::from(parse_bool(&spirit.fettered));
         let karma = parse_int(&spirit.services) + 3 * fettered * parse_int(&spirit.force);
         other("Spirit", &spirit.name, karma);
     }
-    let mut gear: Vec<&Chum5Gear> = chum.gears.items.iter().collect();
-    while let Some(item) = gear.pop() {
-        gear.extend(&item.children.items);
-        if parse_bool(&item.bonded) {
-            let force = parse_int(&item.rating);
-            other("Focus", &item.name, force * focus_multiplier(&item.name));
-        }
-    }
     Ok(out)
-}
-
-/// Karma per point of Force to bond a focus.
-fn focus_multiplier(name: &str) -> i32 {
-    const THREE: [&str; 7] = [
-        "Weapon Focus",
-        "Alchemical",
-        "Centering",
-        "Disenchanting",
-        "Flexible Signature",
-        "Masking",
-        "Spell Shaping",
-    ];
-    if name.starts_with("Power Focus") {
-        6
-    } else if THREE.iter().any(|t| name.starts_with(t)) {
-        3
-    } else {
-        2
-    }
 }
 
 // -- Qualities --
@@ -621,41 +621,6 @@ fn map_qualities(chum: &Chum5Character, game_qualities: &HashMap<String, i32>) -
     qualities
 }
 
-// -- Spells --
-
-fn map_spells(items: &[super::parse::Chum5Spell]) -> Vec<Spell> {
-    items
-        .iter()
-        .filter(|s| !s.name.is_empty())
-        .map(|s| {
-            let category = match s.category.as_str() {
-                "Detection" => SpellCategory::Detection,
-                "Health" => SpellCategory::Health,
-                "Illusion" => SpellCategory::Illusion,
-                "Manipulation" => SpellCategory::Manipulation,
-                _ => SpellCategory::Combat,
-            };
-            let spell_type = if s.spell_type == "M" {
-                SpellType::Mana
-            } else {
-                SpellType::Physical
-            };
-            Spell {
-                id: slugify(&s.name),
-                name: s.name.clone(),
-                category,
-                spell_type,
-                range: s.range.clone(),
-                damage: s.damage.clone(),
-                duration: s.duration.clone(),
-                drain: s.drain.clone(),
-                source: s.source.clone(),
-                page: s.page.clone(),
-            }
-        })
-        .collect()
-}
-
 // -- Adept Powers --
 
 fn map_powers(chum: &Chum5Character) -> ImportResult<Vec<AdeptPower>> {
@@ -665,7 +630,11 @@ fn map_powers(chum: &Chum5Character) -> ImportResult<Vec<AdeptPower>> {
         .zip(raw(chum, "powers", "power"))
         .map(|(p, node)| {
             Ok(AdeptPower {
-                id: slugify(&p.name),
+                // The same power can be there twice, for two attributes.
+                id: match items::text(node, "guid") {
+                    "" => slugify(&p.name),
+                    guid => guid.to_string(),
+                },
                 name: p.name.clone(),
                 cost: hundredths(&p.pointsperlevel)?,
                 levels: parse_bool(&p.levels),
@@ -675,6 +644,9 @@ fn map_powers(chum: &Chum5Character) -> ImportResult<Vec<AdeptPower>> {
                 extra_cost: hundredths(&p.extrapointcost)?,
                 data: items::snapshot(node),
                 choice: items::text(node, "extra").to_string(),
+                granted: p.rating.trim() == "0",
+                way: items::text(node, "discounted") == "True",
+                ..Default::default()
             })
         })
         .collect()

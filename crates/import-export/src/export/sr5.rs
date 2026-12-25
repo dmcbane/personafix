@@ -14,6 +14,7 @@ use personafix_core::model::{
 
 use personafix_core::rules::{sr5::SR5Rules, sr5_karma::special_start, traits::CharacterRules};
 
+use super::magic;
 use crate::error::{ImportError, ImportResult};
 
 pub async fn export_sr5(base: &CharacterBase, game_data_pool: &SqlitePool) -> ImportResult<String> {
@@ -66,6 +67,12 @@ fn build_xml(base: &CharacterBase, suid_by_name: &HashMap<String, String>) -> Im
         })?;
     let attrs = &base.attributes;
     let (magenabled, adept, magician, technomancer) = magic_flags(base.magic_tradition);
+    // Explorers and the like have Magic without a talent of these.
+    let magenabled = if attrs.magic.is_some() {
+        "true"
+    } else {
+        magenabled
+    };
 
     let priority = |pick: fn(&PrioritySelection) -> PriorityLevel| {
         base.priority_selection
@@ -266,15 +273,8 @@ fn build_xml(base: &CharacterBase, suid_by_name: &HashMap<String, String>) -> Im
             o.karma
         ));
     }
-    xml.push_str("  </martialarts>\n  <spirits>\n");
-    for o in p.other.iter().filter(|o| o.kind == "Spirit") {
-        xml.push_str(&format!(
-            "    <spirit><name>{}</name><services>{}</services></spirit>\n",
-            escape_xml(&o.name),
-            o.karma
-        ));
-    }
-    xml.push_str("  </spirits>\n");
+    xml.push_str("  </martialarts>\n");
+    xml.push_str(&magic::xml(base)?);
 
     // Qualities
     xml.push_str("  <qualities>\n");
@@ -309,36 +309,6 @@ fn build_xml(base: &CharacterBase, suid_by_name: &HashMap<String, String>) -> Im
         ));
     }
     xml.push_str("  </cyberwares>\n");
-
-    // Spells
-    xml.push_str("  <spells>\n");
-    for s in &base.spells {
-        let t = if format!("{:?}", s.spell_type) == "Mana" {
-            "M"
-        } else {
-            "P"
-        };
-        xml.push_str(&format!(
-            "    <spell><name>{}</name><category>{:?}</category><type>{}</type><dv>{}</dv></spell>\n",
-            escape_xml(&s.name), s.category, t, escape_xml(&s.drain)
-        ));
-    }
-    xml.push_str("  </spells>\n");
-
-    // Adept powers
-    xml.push_str("  <powers>\n");
-    for p in &base.adept_powers {
-        let cost = format!("{:.2}", p.cost as f64 / 100.0);
-        xml.push_str(&format!(
-            "    <power><name>{}</name><pointsperlevel>{}</pointsperlevel><extrapointcost>{:.2}</extrapointcost><levels>{}</levels><rating>{}</rating></power>\n",
-            escape_xml(&p.name),
-            cost,
-            f64::from(p.extra_cost) / 100.0,
-            flag(p.levels),
-            p.rating.max(1)
-        ));
-    }
-    xml.push_str("  </powers>\n");
 
     // Complex forms
     xml.push_str("  <complexforms>\n");
@@ -385,8 +355,13 @@ fn build_xml(base: &CharacterBase, suid_by_name: &HashMap<String, String>) -> Im
     xml.push_str("  <gears>\n");
     for g in &belongings.gear {
         let rating = g.rating.map(|r| r.to_string()).unwrap_or_default();
+        let item = base.items.iter().find(|i| i.id == g.id);
+        let focus = item.map_or(String::new(), |i| {
+            let choice = escape_xml(&i.choice);
+            format!("<extra>{choice}</extra><bonded>{}</bonded>", flag(i.bonded))
+        });
         xml.push_str(&format!(
-            "    <gear><name>{}</name><category>{}</category><rating>{}</rating></gear>\n",
+            "    <gear><name>{}</name><category>{}</category><rating>{}</rating>{focus}</gear>\n",
             escape_xml(&g.name),
             escape_xml(&g.category),
             rating
@@ -408,7 +383,7 @@ fn build_xml(base: &CharacterBase, suid_by_name: &HashMap<String, String>) -> Im
     Ok(xml)
 }
 
-fn flag(value: bool) -> &'static str {
+pub(super) fn flag(value: bool) -> &'static str {
     if value { "True" } else { "False" }
 }
 
@@ -423,7 +398,7 @@ fn specs_xml(specs: &[Specialization]) -> String {
     specs.iter().map(one).collect()
 }
 
-fn escape_xml(s: &str) -> String {
+pub(super) fn escape_xml(s: &str) -> String {
     s.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")

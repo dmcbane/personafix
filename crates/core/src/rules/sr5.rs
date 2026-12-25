@@ -6,13 +6,12 @@ use crate::model::{
     character::{CharacterBase, CharacterDraft, ComputedCharacter},
     edition::Edition,
     improvements::Improvement,
-    magic::MagicTradition,
     priority::PriorityLevel,
     qualities::Quality,
     validation::{ValidationError, ValidationSeverity},
 };
 
-use crate::engine::{effects::EffectKind, fit, resolver, sheet, stacker};
+use crate::engine::{effects::EffectKind, fit, magic, resolver, sheet, stacker};
 
 use super::{
     life_modules,
@@ -62,7 +61,8 @@ impl SR5Rules {
         build: &BuildSettings,
         error: &mut dyn FnMut(&str, String),
     ) {
-        const MAXIMUM: u8 = 6;
+        // Each grade of initiation makes room for one more.
+        let maximum = 6 + draft.purchases.initiations.len() as u8;
         let priority = draft.priority_selection.as_ref();
         let priority = priority.filter(|_| !is_point_buy(build));
         let level = priority.map(|p| p.magic_or_resonance);
@@ -99,33 +99,15 @@ impl SR5Rules {
                 "attributes.magic",
                 format!("Magic or resonance attribute is required (starting {starting})"),
             ),
-            Some(v) if v > MAXIMUM => error(
+            Some(v) if v > maximum => error(
                 "attributes.magic",
-                format!("Magic/resonance rating {v} exceeds maximum {MAXIMUM}"),
+                format!("Magic/resonance rating {v} exceeds maximum {maximum}"),
             ),
             Some(v) if v < starting => error(
                 "attributes.magic",
                 format!("Magic/resonance rating {v} is below its free starting {starting}"),
             ),
-            Some(v) => {
-                let essence = self.essence(&draft.all_augmentations(), &draft.qualities);
-                let magic = special_after_loss(v, starting, essence);
-                let points = match tradition {
-                    MagicTradition::Adept => magic,
-                    MagicTradition::MysticAdept => sr5_karma::power_points(draft).min(magic),
-                    MagicTradition::Magician | MagicTradition::Technomancer => return,
-                };
-                let used = sr5_karma::power_cost(draft);
-                if used > i32::from(points) * 100 {
-                    error(
-                        "adept_powers",
-                        format!(
-                            "Powers cost {:.2} power points; there are {points}",
-                            f64::from(used) / 100.0
-                        ),
-                    );
-                }
-            }
+            Some(_) => {}
         }
     }
 
@@ -524,6 +506,9 @@ impl CharacterRules for SR5Rules {
         }
 
         self.validate_magic(draft, &build, &mut error);
+        for (field, message) in magic::problems(&self.apply_improvements(&draft.as_base(), &[])) {
+            error(field, message);
+        }
 
         let essence = self.essence(&draft.all_augmentations(), &draft.qualities);
         if essence.0 <= 0 {
@@ -631,6 +616,7 @@ impl CharacterRules for SR5Rules {
             effects: sheet.effects,
             unapplied: sheet.unapplied,
             pools: Default::default(),
+            magic: Default::default(),
             arms: Default::default(),
             vehicles: Default::default(),
             computed_attributes: attributes,
@@ -638,7 +624,7 @@ impl CharacterRules for SR5Rules {
             total_karma_earned: 0,
             total_karma_spent: 0,
             nuyen: 0,
-            initiation_grade: 0,
+            initiation_grade: base.purchases.initiations.len() as u8,
             submersion_grade: 0,
         }
     }
