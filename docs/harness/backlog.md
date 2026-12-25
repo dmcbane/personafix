@@ -339,7 +339,10 @@ Ground rules for every item and every agent brief:
 - id: PC-13 status: todo   deps: [PC-1]  desc: House-rule settings, sourcebook selection, custom data, packs.
 - id: PC-14 status: todo   deps: [PC-1]  desc: Sheets, PDF export, `.chum`/`.chum5` round trip.
 - id: PC-17 status: todo   deps: [PC-1]  desc: Bonuses of player characters still unsupported in `coverage.md`: movement, critter and optional powers of playable metatypes, `disablequality`, `addware`, `addgear`, limits on spells and metamagics, and small ones. Contacts, fame and reputation belong to PC-11.
-- id: PC-15 status: todo   deps: [PC-1]  desc: SR6 characters. First one slice from priorities to a saved and reopened character, then gear, magic, Matrix and vehicles. Starts after PC-4, PC-7 and PC-10 are merged. SR6 stays refused in the app until the slice works. Priority rows travel with the draft like `racial_limits`; they don't go in code.
+- id: PC-15 status: todo   deps: [PC-1]  desc: SR6 characters, first path: from priorities to a character that can be saved, reopened and advanced. SR6 stays refused in the app until it works. Priority rows travel with the draft like `racial_limits`; they don't go in code.
+- id: PC-18 status: todo   deps: [PC-15, PC-16] desc: SR6 gear: shop, weapons with attack ratings, armor, augmentations, vehicles and drones.
+- id: PC-19 status: todo   deps: [PC-15, PC-16] desc: SR6 magic: spells, rituals, powers, traditions, mentors, spirits, foci, initiation.
+- id: PC-20 status: todo   deps: [PC-18] desc: SR6 Matrix: commlinks, decks, programs, Matrix actions, technomancers. Dale asked for PC-18, PC-19 and PC-20 in this order.
 - id: PC-16 status: done   deps: [PA-2]  desc: Read the SR6 books into the catalogue: PDF to `vendor/sr6-book/*.json`, and from there with `make migrate`. **0.71.0.** Left: equipment packs of the Companion, weaknesses of critters.
 
 ## PD — Platform (last)
