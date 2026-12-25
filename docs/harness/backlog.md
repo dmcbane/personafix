@@ -314,7 +314,7 @@ Ground rules for every item and every agent brief:
 - id: PA-6  status: done   deps: [PA-2]        desc: Data-driven metatypes and metavariants (importer currently drops metavariant silently). **0.54.0.** Granting racial qualities waits for PA-8.
 - id: PA-7  status: todo   deps: [PA-2]        desc: Build method field: BP, Karma, Priority, Sum-to-Ten, Life Modules. SR5 special points and starting Magic must come from the priority table: they depend on metatype and talent (e.g. A: human 9, elf 8; B: adept 6, magician 4), but are fixed per level now.
 - id: PA-8  status: todo   deps: [PA-5]        desc: Nested owned items and generic acquire/modify/remove ledger events.
-- id: PA-9  status: done   deps: []            desc: Split `commands.rs`, `characterStore.ts`, `SavedCharacterView.tsx` by area.
+- id: PA-9  status: done   deps: []            desc: Split `commands.rs`, `characterStore.ts`, `SavedCharacterView.tsx` by area. Left over: `commands/paths.rs` ignores errors in the recent-campaigns file and can overwrite an unreadable one.
 
 ## PB — Oracle
 - id: PB-1  status: todo   deps: [PA-5, PA-6]  desc: All `.chum5` samples: computed attributes equal Chummer `<totalvalue>`.

@@ -28,7 +28,9 @@ pub fn project(
     let mut initiation_grade: u8 = 0;
     let mut submersion_grade: u8 = 0;
 
+    let mut previous = None;
     for event in events {
+        let previous = previous.replace(event);
         match event {
             LedgerEvent::RunCompleted { .. } => {
                 // Informational only — karma/nuyen come from separate events
@@ -39,7 +41,9 @@ pub fn project(
             }
 
             LedgerEvent::KarmaSpent { amount, .. } => {
-                karma_spent += amount;
+                if !repeats_improvement(event, previous) {
+                    karma_spent += amount;
+                }
             }
 
             LedgerEvent::NuyenReceived { amount, .. } => {
@@ -187,6 +191,34 @@ pub fn project(
     computed
 }
 
+/// Up to 0.54.0 the app logged each raise twice: the improvement, which carries its karma cost, and
+/// then a separate karma expense. Ledgers can't be edited, so the second entry is recognised here.
+fn repeats_improvement(event: &LedgerEvent, previous: Option<&LedgerEvent>) -> bool {
+    let LedgerEvent::KarmaSpent {
+        amount,
+        description,
+    } = event
+    else {
+        return false;
+    };
+    let (name, from, to, cost) = match previous {
+        Some(LedgerEvent::SkillImproved {
+            skill_name,
+            from,
+            to,
+            karma_cost,
+        }) => (skill_name, from, to, karma_cost),
+        Some(LedgerEvent::AttributeImproved {
+            attribute,
+            from,
+            to,
+            karma_cost,
+        }) => (attribute, from, to, karma_cost),
+        _ => return false,
+    };
+    amount == cost && *description == format!("{name} {from} → {to}")
+}
+
 fn apply_attribute_change(base: &mut CharacterBase, attribute: &str, new_value: u8) {
     match attribute.to_lowercase().as_str() {
         "body" | "bod" => base.attributes.body = new_value,
@@ -269,6 +301,29 @@ mod tests {
             priority_selection: None,
             magic_tradition: None,
         }
+    }
+
+    #[test]
+    fn raises_logged_twice_are_charged_once() {
+        let raise = LedgerEvent::AttributeImproved {
+            attribute: "body".to_string(),
+            from: 3,
+            to: 4,
+            karma_cost: 20,
+        };
+        let spent = |description: &str| LedgerEvent::KarmaSpent {
+            amount: 20,
+            description: description.to_string(),
+        };
+        let total =
+            |events: &[LedgerEvent]| project(&make_base(), events, &SR4Rules).total_karma_spent;
+        assert_eq!(total(&[raise.clone(), spent("body 3 → 4")]), 20);
+        // Real expenses still count.
+        assert_eq!(total(&[raise.clone(), spent("Bought off a quality")]), 40);
+        assert_eq!(
+            total(&[raise, spent("body 3 → 4"), spent("body 3 → 4")]),
+            40
+        );
     }
 
     #[test]

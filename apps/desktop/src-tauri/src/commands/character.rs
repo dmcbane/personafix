@@ -1,7 +1,6 @@
 use sqlx::{FromRow, SqlitePool};
 use tauri::State;
 
-use personafix_core::ledger::events::LedgerEvent;
 use personafix_core::ledger::projection;
 use personafix_core::model::{
     attributes::{Attributes, Metatype, RacialLimits},
@@ -10,6 +9,7 @@ use personafix_core::model::{
     validation::ValidationError,
 };
 
+use super::ledger::get_ledger_db;
 use super::metatypes::get_racial_limits_for;
 use super::{get_pool, parse_edition, rules_for_edition};
 use crate::error::AppError;
@@ -181,26 +181,18 @@ pub async fn get_character_db(pool: &SqlitePool, id: &str) -> Result<ComputedCha
         priority_selection: row
             .priority_selection_json
             .as_deref()
-            .and_then(|s| serde_json::from_str(s).ok()),
+            .map(serde_json::from_str)
+            .transpose()?,
         magic_tradition: row
             .magic_tradition
             .as_deref()
-            .and_then(|s| serde_json::from_str(s).ok()),
+            .map(serde_json::from_str)
+            .transpose()?,
         tradition_name: row.tradition_name,
         notes: row.notes,
     };
 
-    let ledger_rows: Vec<(String,)> =
-        sqlx::query_as("SELECT payload_json FROM ledger WHERE character_id = ? ORDER BY id")
-            .bind(id)
-            .fetch_all(pool)
-            .await?;
-
-    let events: Vec<LedgerEvent> = ledger_rows
-        .iter()
-        .filter_map(|(json,)| serde_json::from_str(json).ok())
-        .collect();
-
+    let events = get_ledger_db(pool, id).await?;
     let rules = rules_for_edition(&edition)?;
     let computed = projection::project(&base, &events, rules.as_ref());
 

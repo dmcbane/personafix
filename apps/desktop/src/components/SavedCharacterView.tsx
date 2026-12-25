@@ -1,3 +1,4 @@
+import type { ComputedCharacter } from "../store/types";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
@@ -21,6 +22,11 @@ interface Props {
 
 export default function SavedCharacterView({ onPlayMode }: Props) {
   const saved = useCharacterStore((s) => s.savedCharacter);
+  if (!saved) return null;
+  return <CharacterView key={saved.base.id} saved={saved} onPlayMode={onPlayMode} />;
+}
+
+function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter }) {
   const reset = useCharacterStore((s) => s.reset);
   const applyEvent = useCharacterStore((s) => s.applyEvent);
   const initiate = useCharacterStore((s) => s.initiate);
@@ -49,8 +55,6 @@ export default function SavedCharacterView({ onPlayMode }: Props) {
   const [notesSaving, setNotesSaving] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
 
-  if (!saved) return null;
-
   const characterId = saved.base.id;
   const base = saved.base;
 
@@ -59,8 +63,8 @@ export default function SavedCharacterView({ onPlayMode }: Props) {
     try {
       const events = await invoke<LedgerEvent[]>("get_ledger", { characterId });
       setLedgerEvents(events);
-    } catch {
-      // non-fatal
+    } catch (err) {
+      setEventError(fmtErr(err));
     } finally {
       setLedgerLoading(false);
     }
@@ -178,7 +182,6 @@ export default function SavedCharacterView({ onPlayMode }: Props) {
     setEventError(null);
     try {
       await applyEvent(characterId, { SkillImproved: { skill_name: skillName, from, to, karma_cost: karmaCost } });
-      await applyEvent(characterId, { KarmaSpent: { amount: karmaCost, description: `${skillName} ${from} → ${to}` } });
       if (showLedger) await loadLedger();
     } catch (err) {
       setEventError(fmtErr(err));
@@ -199,7 +202,6 @@ export default function SavedCharacterView({ onPlayMode }: Props) {
     setEventError(null);
     try {
       await applyEvent(characterId, { AttributeImproved: { attribute: attr, from, to, karma_cost: karmaCost } });
-      await applyEvent(characterId, { KarmaSpent: { amount: karmaCost, description: `${attr} ${from} → ${to}` } });
       if (showLedger) await loadLedger();
     } catch (err) {
       setEventError(fmtErr(err));

@@ -94,8 +94,8 @@ function App() {
 
   // Load recent campaigns and campaigns directory on mount.
   useEffect(() => {
-    invoke<RecentCampaign[]>("get_recent_campaigns").then(setRecents).catch(() => {});
-    invoke<string>("get_campaigns_dir").then(setCampaignsDir).catch(() => {});
+    invoke<RecentCampaign[]>("get_recent_campaigns").then(setRecents).catch((err) => setError(fmtErr(err)));
+    invoke<string>("get_campaigns_dir").then(setCampaignsDir).catch((err) => setError(fmtErr(err)));
   }, []);
 
   // Auto-load game data on mount and whenever the edition selector changes.
@@ -107,7 +107,7 @@ function App() {
   useEffect(() => {
     if (campaign && !draft && !savedCharacter) {
       setPlayMode(false);
-      listCharacters(campaign.id).catch(() => {});
+      listCharacters(campaign.id).catch((err) => setError(fmtErr(err)));
     }
   }, [campaign, draft, savedCharacter]);
 
@@ -149,7 +149,7 @@ function App() {
       setCampaign(result);
       setEdition(result.edition);
       await listCharacters(result.id);
-      invoke<RecentCampaign[]>("get_recent_campaigns").then(setRecents).catch(() => {});
+      invoke<RecentCampaign[]>("get_recent_campaigns").then(setRecents).catch((err) => setError(fmtErr(err)));
       setError(null);
     } catch (err) {
       setError(fmtErr(err));
@@ -163,7 +163,7 @@ function App() {
       setCampaign(result);
       setEdition(result.edition);
       await listCharacters(result.id);
-      invoke<RecentCampaign[]>("get_recent_campaigns").then(setRecents).catch(() => {});
+      invoke<RecentCampaign[]>("get_recent_campaigns").then(setRecents).catch((err) => setError(fmtErr(err)));
       setError(null);
     } catch (err) {
       setRecentErrors((prev) => ({ ...prev, [path]: fmtErr(err) }));
@@ -221,7 +221,7 @@ function App() {
       setCampaign(result);
       setEdition(result.edition);
       await listCharacters(result.id);
-      invoke<RecentCampaign[]>("get_recent_campaigns").then(setRecents).catch(() => {});
+      invoke<RecentCampaign[]>("get_recent_campaigns").then(setRecents).catch((err) => setError(fmtErr(err)));
       setError(null);
     } catch (err) {
       setError(fmtErr(err));

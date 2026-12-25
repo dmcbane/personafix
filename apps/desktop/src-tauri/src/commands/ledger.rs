@@ -168,11 +168,14 @@ mod tests {
 
         let events = get_ledger_db(&pool, "ch1").await.unwrap();
         assert_eq!(events.len(), 2);
-        matches!(&events[0], LedgerEvent::KarmaReceived { amount: 5, .. });
-        matches!(
+        assert!(matches!(
+            &events[0],
+            LedgerEvent::KarmaReceived { amount: 5, .. }
+        ));
+        assert!(matches!(
             &events[1],
             LedgerEvent::NuyenReceived { amount: 10_000, .. }
-        );
+        ));
     }
 
     #[tokio::test]
@@ -309,5 +312,6 @@ mod tests {
         .await
         .unwrap();
         assert!(get_ledger_db(&pool, "ch1").await.is_err());
+        assert!(get_character_db(&pool, "ch1").await.is_err());
     }
 }
