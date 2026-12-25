@@ -82,10 +82,10 @@ export default function QualityPanel() {
   const limit = draft.build?.quality_limit ?? (sr4 ? 35 : 25);
 
   const posCost = draft.qualities
-    .filter((q) => q.quality_type === "Positive" && !q.outside_limit)
+    .filter((q) => q.quality_type === "Positive" && !q.outside_limit && !q.free)
     .reduce((sum, q) => sum + Math.abs(q.cost) * factor, 0);
   const negCost = draft.qualities
-    .filter((q) => q.quality_type === "Negative" && !q.outside_limit)
+    .filter((q) => q.quality_type === "Negative" && !q.outside_limit && !q.free)
     .reduce((sum, q) => sum + Math.abs(q.cost) * factor, 0);
 
   const qualitySource: Omit<Quality, "id">[] = gameDataLoaded
@@ -224,11 +224,13 @@ export default function QualityPanel() {
                 )}
               </span>
               <span className="text-cyber-text-dim font-mono text-xs">
-                {q.cost * factor} {costUnit}
+                {q.free ? "free" : `${q.cost * factor} ${costUnit}`}
               </span>
               <button
+                disabled={q.free}
+                title={q.free ? "Comes with a life module" : undefined}
                 onClick={() => { removeQuality(q.id); validate(); }}
-                className="text-cyber-red hover:text-cyber-red/80 ml-2 transition-colors"
+                className="disabled:opacity-30 text-cyber-red hover:text-cyber-red/80 ml-2 transition-colors"
               >
                 X
               </button>

@@ -2,6 +2,8 @@ import { fmtErr } from "../utils";
 import { create } from "zustand";
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  BuildMethod,
+  LifeModule,
   RacialLimits,
   Skill,
   Quality,
@@ -80,6 +82,11 @@ interface CharacterState {
   setFormRating: (formId: string, rating: number) => void;
   /** Rating 0 removes the group. */
   setSkillGroup: (name: string, members: string[], rating: number) => void;
+  changeKnowledgeRating: (name: string, rating: number) => void;
+  /** Replaces the life modules, and everything they give. */
+  setLifeModules: (modules: LifeModule[]) => Promise<void>;
+  /** Applies them again, after Magic or Resonance came or went. */
+  refreshLifeModules: () => void;
   /** null: as many points as the gear needs. */
   setNuyenPoints: (points: number | null) => void;
   addSpecialization: (skillId: string, specName: string) => void;
@@ -152,9 +159,13 @@ const TALENTS: Record<string, MagicTradition> = {
   Technomancer: "Technomancer",
 };
 
+function isPointMethod(method: BuildMethod | undefined): boolean {
+  return method === "Karma" || method === "LifeModules";
+}
+
 /** SR5 without priorities: everything is bought with karma. */
 export function isPointBuy(draft: CharacterDraft): boolean {
-  return draft.edition === "SR5" && draft.build?.method === "Karma";
+  return draft.edition === "SR5" && isPointMethod(draft.build?.method);
 }
 
 /** What a quality changes by awakening the character; undefined if it doesn't. With SR5
@@ -201,7 +212,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
     console.log("[personafix] startNewCharacter:", { edition, limits, name });
 
     const levels = build.priority_array;
-    const priorities = edition === "SR5" && build.method !== "Karma";
+    const priorities = edition === "SR5" && !isPointMethod(build.method);
     const tradition = priorities ? defaultTradition(levels[2], "Magician") : null;
     const draft: CharacterDraft = {
       name,
@@ -365,7 +376,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
     set({
       draft: {
         ...draft,
-        skill_groups: rating > 0 ? [...others, { name, skills: members, rating, karma }] : others,
+        skill_groups: rating > 0 ? [...others, { ...old, name, skills: members, rating, karma }] : others,
         skills,
       },
     });
@@ -416,6 +427,13 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
     set({ draft: { ...draft, knowledge_skills: skills } });
   },
 
+  changeKnowledgeRating: (name, rating) => {
+    const { draft } = get();
+    if (!draft) return;
+    const skills = draft.knowledge_skills.map((s) => (s.name === name ? { ...s, rating } : s));
+    set({ draft: { ...draft, knowledge_skills: skills } });
+  },
+
   setSpecializationKarma: (skillId, name, karma) => {
     const { draft } = get();
     if (!draft) return;
@@ -431,6 +449,24 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
     if (!draft) return;
     const change = (s: Skill): Skill => ({ ...s, free: rating, rating: Math.max(s.rating, rating) });
     set({ draft: { ...draft, skills: draft.skills.map((s) => (s.id === skillId ? change(s) : s)) } });
+  },
+
+  setLifeModules: async (modules) => {
+    const { draft } = get();
+    if (!draft) return;
+    const result = await invoke<{ draft: CharacterDraft }>("set_life_modules", { draft, modules });
+    // The draft was changed meanwhile: work from that.
+    if (get().draft !== draft) return get().setLifeModules(modules);
+    set({ draft: result.draft });
+  },
+
+  refreshLifeModules: () => {
+    const modules = get().draft?.purchases.life_modules;
+    if (!modules?.length) return;
+    get().setLifeModules(modules).catch((err) => {
+      const message = `Couldn't apply the life modules: ${fmtErr(err)}`;
+      set({ validationErrors: [{ severity: "Error", field: "life_modules", message }] });
+    });
   },
 
   setNuyenPoints: (points) => {
@@ -496,18 +532,21 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
         qualities: [...draft.qualities, quality],
       },
     });
+    if (talent(draft, quality.name)) get().refreshLifeModules();
   },
 
   removeQuality: (qualityId) => {
     const { draft } = get();
     if (!draft) return;
+    const awakened = talent(draft, draft.qualities.find((q) => q.id === qualityId)?.name);
     set({
       draft: {
         ...draft,
-        ...(talent(draft, draft.qualities.find((q) => q.id === qualityId)?.name) && NO_TALENT(draft)),
+        ...(awakened && NO_TALENT(draft)),
         qualities: draft.qualities.filter((q) => q.id !== qualityId),
       },
     });
+    if (awakened) get().refreshLifeModules();
   },
 
   addItem: (item, holderId) => {

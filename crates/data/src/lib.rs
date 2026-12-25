@@ -1,5 +1,6 @@
 pub mod build;
 pub mod catalog;
+pub mod life_modules;
 pub mod metatypes;
 pub mod shop;
 

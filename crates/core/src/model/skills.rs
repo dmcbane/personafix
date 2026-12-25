@@ -73,4 +73,10 @@ pub struct KnowledgeSkill {
     /// SR5: how much of `rating` was bought with karma, not points.
     #[serde(default)]
     pub karma: u8,
+    /// SR5: how much of `rating` came free.
+    #[serde(default)]
+    pub free: u8,
+    /// SR5: a life module gave it, or some of its levels.
+    #[serde(default)]
+    pub granted: bool,
 }

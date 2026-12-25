@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.61.0] - 2026-12-25
+
+### Added
+- SR5 Life Modules: all 165 modules with their versions. Pick one for each stage of life; choices
+  such as languages, cities and skills are asked for, and what a module gives is free. Levels
+  bought on top are kept when modules change.
+- Knowledge skills can be raised and lowered after adding them.
+
+### Known gaps
+- Exporting such a character to Chummer leaves out the modules themselves, so Chummer counts its
+  karma differently.
+
 ## [0.60.1] - 2026-12-25
 
 ### Fixed

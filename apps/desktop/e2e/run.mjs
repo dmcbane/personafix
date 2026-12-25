@@ -185,6 +185,36 @@ const steps = {
     await page.text("SR5 Human");
   },
 
+  async "SR5 life modules give levels that stay when others are bought"() {
+    await newCampaign("SR5");
+    await page.select("Life Modules");
+    await page.click("Start Building");
+    await page.text("Karma: 0/750");
+    await page.select("United Canadian American States");
+    await page.select("General UCAS");
+    await page.text("English (native)");
+    await page.select("French"); // the same choice in the module and its version
+    await page.text("French +3");
+    await shot("sr5-life-choices");
+    await page.click("Add");
+    await page.text("Karma: 15/750");
+    await page.select("Farm Living"); // the next stage opened by itself
+    await page.click("Add");
+    await page.text("Karma: 55/750");
+    await shot("sr5-life-modules");
+    await page.click("Qualities");
+    await page.text("Uneducated");
+    await page.click("Skills");
+    await page.text("Etiquette");
+    await shot("sr5-life-skills");
+    await page.click("Life");
+    await page.click("Remove Farm Living");
+    await page.text("Karma: 15/750");
+    await page.click("Save Character");
+    await page.text("SINner (National)");
+    await shot("sr5-life-sheet");
+  },
+
   async "SR5 Sum-to-Ten allows repeated levels and checks the total"() {
     await newCampaign("SR5");
     await page.select("Sum-to-Ten");

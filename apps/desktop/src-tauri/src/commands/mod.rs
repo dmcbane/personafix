@@ -3,6 +3,7 @@ pub mod character;
 pub mod game_data;
 pub mod import_export;
 pub mod ledger;
+pub mod life_modules;
 pub mod metatypes;
 pub mod paths;
 pub mod shop;

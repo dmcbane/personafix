@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use super::{edition::Edition, priority::PriorityLevel};
+use super::{edition::Edition, life_modules::LifeModule, priority::PriorityLevel};
 
 /// How a new character is paid for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -127,6 +127,9 @@ pub struct Purchases {
     /// SR5: a mystic adept's power points. None: as many as the powers cost.
     #[serde(default)]
     pub power_points: Option<u8>,
+    /// SR5: the stages of life the character was built from.
+    #[serde(default)]
+    pub life_modules: Vec<LifeModule>,
     /// SR5: anything else karma was spent on, such as bonding a focus.
     #[serde(default)]
     pub other: Vec<OtherPurchase>,

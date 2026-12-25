@@ -10,6 +10,7 @@ use crate::model::{
     build::{BuildMethod, BuildSettings},
     character::CharacterDraft,
     contacts::Contact,
+    life_modules::{LifeModule, ModuleGrant},
     magic::MagicTradition,
     priority::PrioritySelection,
     qualities::{Quality, QualityType},
@@ -120,6 +121,10 @@ pub fn accounts(
     };
     let mut out = Accounts::default();
     out.karma.push(("metatype", "Metatype", metatype_karma));
+    if build.method == BuildMethod::LifeModules {
+        let modules = calc.modules().map(|m| m.karma).sum();
+        out.karma.push(("life_modules", "Life modules", modules));
+    }
     calc.attributes(&mut out);
     calc.skills(&mut out);
     calc.knowledge(&mut out);
@@ -141,6 +146,13 @@ struct Calculator<'a> {
 }
 
 impl Calculator<'_> {
+    /// None in builds without them.
+    fn modules(&self) -> impl Iterator<Item = &LifeModule> {
+        let used = self.build.method == BuildMethod::LifeModules;
+        let all = self.draft.purchases.life_modules.iter();
+        all.filter(move |_| used)
+    }
+
     fn has_quality(&self, name: &str) -> bool {
         self.draft.qualities.iter().any(|q| q.name == name)
     }
@@ -292,17 +304,23 @@ impl Calculator<'_> {
         let mut karma = 0;
         for skill in self.draft.knowledge_skills.iter().filter(|s| !s.native) {
             let rating = i32::from(skill.rating);
-            let bought = i32::from(skill.karma).min(rating);
+            let paid = (rating - i32::from(skill.free)).max(0);
+            let bought = i32::from(skill.karma).min(paid);
             let specs = skill.specializations.iter().filter(|s| !s.free);
             let (by_karma, by_points): (Vec<_>, Vec<_>) = specs.partition(|s| s.karma);
             let (points, price) = self.category_percent(&skill.category);
-            let used = rating - bought + by_points.len() as i32;
+            let used = paid - bought + by_points.len() as i32;
             out.knowledge_points += percent(used, points);
             let cost = steps(rating - bought, rating) + SPECIALIZATION * by_karma.len() as i32;
             karma += percent(cost, price);
         }
         let a = &self.draft.attributes;
-        out.knowledge_pool = 2 * (i32::from(a.intuition) + i32::from(a.logic));
+        let grants = self.modules().flat_map(|m| &m.grants);
+        let extra = grants.map(|g| match g {
+            ModuleGrant::KnowledgePoints { points } => *points,
+            _ => 0,
+        });
+        out.knowledge_pool = 2 * (i32::from(a.intuition) + i32::from(a.logic)) + extra.sum::<i32>();
         out.karma.push(("knowledge", "Knowledge", karma));
     }
 
@@ -388,7 +406,11 @@ impl Calculator<'_> {
         let priority = priority.filter(|_| !self.point_buy);
         let granted = priority.and_then(|p| self.build.resources.get(&p.resources));
         let gear = self.draft.gear_account();
-        let granted = granted.copied().unwrap_or(0) + gear.extra_nuyen;
+        let modules = self.modules().flat_map(|m| &m.grants).map(|g| match g {
+            ModuleGrant::Nuyen { amount } => *amount,
+            _ => 0,
+        });
+        let granted = granted.copied().unwrap_or(0) + gear.extra_nuyen + modules.sum::<i64>();
         let karma = self.draft.purchases.nuyen_points.unwrap_or_else(|| {
             let missing = (gear.cost - granted).max(0);
             let needed = (missing + NUYEN_PER_KARMA - 1) / NUYEN_PER_KARMA;

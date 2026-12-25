@@ -47,6 +47,7 @@ export interface Specialization {
   bonus: number;
   /** SR5: bought with karma, not a skill point. */
   karma?: boolean;
+  free?: boolean;
 }
 
 export interface Skill {
@@ -62,6 +63,8 @@ export interface Skill {
   karma?: number;
   /** SR5: how much of the rating came free with the priority. */
   free?: number;
+  /** SR5: how much of the rating came free with life modules. */
+  free_karma?: number;
 }
 
 export interface SkillGroup {
@@ -70,6 +73,8 @@ export interface SkillGroup {
   rating: number;
   /** SR5: how much of the rating was bought with karma. */
   karma?: number;
+  /** SR5: how much of the rating came free. */
+  free?: number;
 }
 
 export interface Quality {
@@ -82,6 +87,8 @@ export interface Quality {
   improvements: unknown[];
   incompatible_with: string[];
   outside_limit?: boolean;
+  /** Came with something else and costs nothing. */
+  free?: boolean;
   metagenic?: boolean;
   spell_points?: boolean;
   /** Its game data, which its bonuses are read from. */
@@ -166,7 +173,35 @@ export interface Purchases {
   nuyen_points: number | null;
   /** SR5: levels bought with karma, by attribute. */
   attribute_karma?: Record<string, number>;
+  /** SR5: levels that came free, by attribute. */
+  attribute_free?: Record<string, number>;
+  life_modules?: LifeModule[];
 }
+
+/** A stage of life and what it gives. Only the backend looks into the grants. */
+export interface LifeModule {
+  id: string;
+  module_id: string;
+  name: string;
+  version: string;
+  stage: string;
+  karma: number;
+  source: string;
+  page: string;
+  grants: ModuleGrant[];
+  notes: string[];
+}
+
+export type ModuleGrant =
+  | { Attribute: { attribute: string; levels: number } }
+  | { Skill: { name: string; levels: number; specialization: string } }
+  | { SkillGroup: { name: string; levels: number } }
+  | { Knowledge: { name: string; levels: number; native: boolean; specialization: string } }
+  | { KnowledgePoints: { points: number } }
+  | { Quality: { quality: Quality; times: number } }
+  | { Sinner: { quality: Quality } }
+  | { Contact: { name: string; connection: number; loyalty: number } }
+  | { Nuyen: { amount: number } };
 
 export interface BuildSettings {
   name: string;
@@ -373,6 +408,10 @@ export interface KnowledgeSkill {
   native: boolean;
   /** SR5: how much of the rating was bought with karma. */
   karma?: number;
+  /** SR5: how much of the rating came free. */
+  free?: number;
+  /** SR5: came with a life module. */
+  granted?: boolean;
 }
 
 export interface DraftVehicle {

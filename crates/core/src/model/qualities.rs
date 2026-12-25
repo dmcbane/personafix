@@ -11,7 +11,7 @@ pub enum QualityType {
     Negative,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct Quality {
     pub id: String,

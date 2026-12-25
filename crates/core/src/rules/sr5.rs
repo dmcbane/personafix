@@ -2,7 +2,7 @@ use crate::model::{
     attributes::{Attributes, Metatype, PriorityGrant, RacialLimits},
     augmentations::{Augmentation, AugmentationGrade, AugmentationType, Essence},
     belongings::Belongings,
-    build::{Budget, BuildSettings},
+    build::{Budget, BuildMethod, BuildSettings},
     character::{CharacterBase, CharacterDraft, ComputedCharacter},
     edition::Edition,
     improvements::Improvement,
@@ -15,6 +15,7 @@ use crate::model::{
 use crate::engine::{effects::EffectKind, resolver, sheet, stacker};
 
 use super::{
+    life_modules,
     sr5_karma::{self, Accounts, is_point_buy, special_after_loss, special_start},
     sr5_priority,
     traits::CharacterRules,
@@ -277,6 +278,10 @@ impl CharacterRules for SR5Rules {
         // Knowledge beyond its own points is paid with skill points, where there are any.
         let extra_knowledge = (accounts.knowledge_points - accounts.knowledge_pool).max(0);
         if is_point_buy(&build) {
+            if build.method == BuildMethod::LifeModules {
+                let spent = accounts.karma_on("life_modules");
+                lines.push(Budget::part("life_modules", "Modules", spent));
+            }
             for (key, label) in [
                 ("attributes", "Attr"),
                 ("skills", "Skills"),
@@ -389,6 +394,24 @@ impl CharacterRules for SR5Rules {
 
         validate_attribute_bounds(&mut errors, &draft.attributes, &limits);
 
+        if build.method == BuildMethod::LifeModules {
+            // They were applied when chosen; this only finds what didn't fit.
+            let lost = life_modules::apply(&mut draft.clone(), &limits);
+            let notes = draft.purchases.life_modules.iter().flat_map(|m| {
+                let note = |n: &String| format!("{}: {n}", m.name);
+                m.notes.iter().map(note)
+            });
+            errors.extend(
+                lost.into_iter()
+                    .chain(notes)
+                    .map(|message| ValidationError {
+                        severity: ValidationSeverity::Warning,
+                        field: "life_modules".to_string(),
+                        message,
+                    }),
+            );
+        }
+
         let mut error = |field: &str, message: String| {
             errors.push(ValidationError {
                 severity: ValidationSeverity::Error,
@@ -470,7 +493,7 @@ impl CharacterRules for SR5Rules {
                     ),
                 );
             }
-            if skill.specializations.len() > 1 {
+            if skill.specializations.iter().filter(|s| !s.free).count() > 1 {
                 error(
                     &field,
                     format!("{} can have one specialization at creation", skill.name),

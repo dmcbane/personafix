@@ -82,7 +82,8 @@ export default function AttributePanel() {
       )}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
         {ATTRIBUTE_NAMES.map((attr) => {
-          const min = limits[attr][0];
+          // Free levels from life modules can't be sold.
+          const min = limits[attr][0] + (draft.purchases.attribute_free?.[attr] ?? 0);
           const max = limits[attr][1];
           const value = draft.attributes[attr];
 
@@ -112,7 +113,7 @@ export default function AttributePanel() {
                 +
               </button>
               <span className="text-cyber-text-dim text-xs ml-1 font-mono">
-                {min}-{max}
+                {limits[attr][0]}-{max}
               </span>
               {isSR5 && (
                 <KarmaStepper

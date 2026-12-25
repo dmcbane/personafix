@@ -32,6 +32,11 @@ const FALLBACK_SKILLS = [
   { name: "Gymnastics", attr: "AGI" },
 ];
 
+/** Some of it is a life module's, so it can't be taken off as a whole. */
+function fromModule(skill: Skill): boolean {
+  return (skill.free_karma ?? 0) > 0 || skill.specializations.some((s) => s.free);
+}
+
 export default function SkillPanel() {
   const draft = useCharacterStore((s) => s.draft);
   const budget = useCharacterStore((s) => s.budget);
@@ -45,6 +50,7 @@ export default function SkillPanel() {
   const removeKnowledgeSkill = useCharacterStore((s) => s.removeKnowledgeSkill);
   const changeSkillKarma = useCharacterStore((s) => s.changeSkillKarma);
   const changeGroupKarma = useCharacterStore((s) => s.changeGroupKarma);
+  const changeKnowledgeRating = useCharacterStore((s) => s.changeKnowledgeRating);
   const changeKnowledgeKarma = useCharacterStore((s) => s.changeKnowledgeKarma);
   const setSpecializationKarma = useCharacterStore((s) => s.setSpecializationKarma);
   const setFreeSkill = useCharacterStore((s) => s.setFreeSkill);
@@ -279,7 +285,7 @@ export default function SkillPanel() {
                   onClick={() =>
                     handleRatingChange(skill.id, skill.rating - 1)
                   }
-                  disabled={skill.rating <= (groupRating.get(skill.name) ?? 0) + 1}
+                  disabled={skill.rating <= (groupRating.get(skill.name) ?? 0) + Math.max(1, skill.free_karma ?? 0)}
                   className="w-7 h-7 rounded bg-cyber-surface border border-cyber-border hover:border-cyber-green-dim disabled:opacity-30 text-sm text-cyber-text transition-colors"
                 >
                   -
@@ -319,11 +325,14 @@ export default function SkillPanel() {
                   </label>
                 )}
                 <button
+                  aria-label={`Remove ${skill.name}`}
+                  disabled={fromModule(skill)}
+                  title={fromModule(skill) ? "Comes with a life module" : undefined}
                   onClick={() => {
                     removeSkill(skill.id);
                     validate();
                   }}
-                  className="text-cyber-red hover:text-cyber-red/80 text-sm ml-2 transition-colors"
+                  className="disabled:opacity-30 text-cyber-red hover:text-cyber-red/80 text-sm ml-2 transition-colors"
                 >
                   X
                 </button>
@@ -337,7 +346,7 @@ export default function SkillPanel() {
                       className="inline-flex items-center gap-1 text-xs font-mono bg-cyber-surface border border-cyber-border rounded px-2 py-0.5 text-cyber-blue"
                     >
                       {sp.name} (+{sp.bonus})
-                      {isSR5 && (
+                      {isSR5 && !sp.free && (
                         <button
                           onClick={() => setSpecializationKarma(skill.id, sp.name, !sp.karma)}
                           className="text-cyber-purple hover:underline"
@@ -347,8 +356,9 @@ export default function SkillPanel() {
                         </button>
                       )}
                       <button
+                        disabled={sp.free}
                         onClick={() => removeSpecialization(skill.id, sp.name)}
-                        className="text-cyber-red/70 hover:text-cyber-red ml-0.5"
+                        className="disabled:opacity-30 text-cyber-red/70 hover:text-cyber-red ml-0.5"
                         title="Remove"
                       >
                         ×
@@ -434,7 +444,7 @@ export default function SkillPanel() {
                 </span>
                 <button
                   onClick={() => setSkillGroup(g.name, g.skills, g.rating - 1)}
-                  disabled={g.rating <= 1}
+                  disabled={g.rating <= Math.max(1, g.free ?? 0)}
                   aria-label={`Lower ${g.name}`}
                   className="w-7 h-7 rounded bg-cyber-surface border border-cyber-border hover:border-cyber-green-dim disabled:opacity-30 text-sm text-cyber-text transition-colors"
                 >
@@ -458,9 +468,11 @@ export default function SkillPanel() {
                   />
                 )}
                 <button
+                  disabled={(g.free ?? 0) > 0}
+                  title={(g.free ?? 0) > 0 ? "Comes with a life module" : undefined}
                   onClick={() => setSkillGroup(g.name, g.skills, 0)}
                   aria-label={`Remove ${g.name}`}
-                  className="text-cyber-red hover:text-cyber-red/80 text-sm ml-2 transition-colors"
+                  className="disabled:opacity-30 text-cyber-red hover:text-cyber-red/80 text-sm ml-2 transition-colors"
                 >
                   X
                 </button>
@@ -554,10 +566,32 @@ export default function SkillPanel() {
                       onChange={(change) => changeKnowledgeKarma(k.name, change)}
                     />
                   )}
+                  {!k.native && (
+                    <button
+                      aria-label={`Lower ${k.name}`}
+                      disabled={k.rating <= Math.max(1, (k.free ?? 0) + (k.karma ?? 0))}
+                      onClick={() => changeKnowledgeRating(k.name, k.rating - 1)}
+                      className="w-5 h-5 rounded bg-cyber-surface border border-cyber-border disabled:opacity-30 text-xs"
+                    >
+                      -
+                    </button>
+                  )}
                   <span className="font-mono text-cyber-heading">{k.native ? "Native" : k.rating}</span>
+                  {!k.native && (
+                    <button
+                      aria-label={`Raise ${k.name}`}
+                      disabled={k.rating >= maxRating}
+                      onClick={() => changeKnowledgeRating(k.name, k.rating + 1)}
+                      className="w-5 h-5 rounded bg-cyber-surface border border-cyber-border disabled:opacity-30 text-xs"
+                    >
+                      +
+                    </button>
+                  )}
                   <button
+                    disabled={k.granted}
+                    title={k.granted ? "Comes with a life module" : undefined}
                     onClick={() => removeKnowledgeSkill(k.name)}
-                    className="text-cyber-red hover:text-cyber-red/80 text-sm transition-colors"
+                    className="disabled:opacity-30 text-cyber-red hover:text-cyber-red/80 text-sm transition-colors"
                   >X</button>
                 </div>
               </div>

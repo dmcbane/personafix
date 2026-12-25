@@ -3,7 +3,7 @@ use ts_rs::TS;
 
 /// An improvement modifies a character's stats. Qualities, augmentations, adept powers,
 /// and gear all produce improvements. The engine resolves them into a final ComputedCharacter.
-#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub enum Improvement {
     AttributeModifier {

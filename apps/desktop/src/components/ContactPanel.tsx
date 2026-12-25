@@ -121,13 +121,14 @@ export default function ContactPanel() {
                   LOY {c.loyalty}
                 </span>
                 <span className="text-cyber-text-dim">
-                  ({c.enemy && "−"}
-                  {points(c) * pointCost} {costUnit})
+                  {c.free ? "(free)" : `(${c.enemy ? "−" : ""}${points(c) * pointCost} ${costUnit})`}
                 </span>
               </div>
               <button
+                disabled={c.free}
+                title={c.free ? "Comes with a life module" : undefined}
                 onClick={() => { removeContact(c.id); validate(); }}
-                className="text-cyber-red hover:text-cyber-red/80 transition-colors ml-1"
+                className="disabled:opacity-30 text-cyber-red hover:text-cyber-red/80 transition-colors ml-1"
               >
                 X
               </button>

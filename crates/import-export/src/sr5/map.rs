@@ -438,6 +438,7 @@ fn map_kno_skills(items: &[super::parse::Chum5KnoSkill]) -> Vec<KnowledgeSkill> 
                 // Native languages are the ones without a rating.
                 native: k.category == "Language" && total == 0,
                 karma: rating(karma),
+                ..Default::default()
             }
         })
         .collect()

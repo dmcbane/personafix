@@ -444,6 +444,22 @@ Data: `lifemodules.xml`, 165 modules; 26 of them offer versions (186 versions in
 - Recommended: treat the module and its qualities as costing exactly the module's karma, and grant
   the SINner level outright.
 
+### 5.4 What personafix does differently
+
+`crates/data/src/life_modules.rs` reads the modules, `crates/core/src/rules/life_modules.rs` applies
+them. Chummer has no sample characters for this, so it is tested on the data alone: every module
+and version is read, and the qualities given agree with `freepositivequalities` and
+`freenegativequalities` wherever those are set, apart from three entries listed in the test.
+
+- A module costs its karma and nothing else. Its qualities are free and outside the limit.
+- SINner is granted outright, at the highest level, unless the player chose one.
+- Knowledge skills are created. What the player leaves open, and values over 6, become points for
+  any knowledge skill, which is all Chummer gives.
+- A language at 0 is a mother tongue.
+- `skilllevel` and `skillgrouplevel` with `options`, and `selectskill`, give levels of the chosen
+  skill. A `spec` gives that specialization for free.
+- The same quality from two modules counts once. Levels over a maximum are lost, with a warning.
+
 ## 6. Moving to career mode
 
 ### 6.1 Blocking errors (CC:22280-23548)

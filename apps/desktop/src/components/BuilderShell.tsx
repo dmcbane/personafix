@@ -6,6 +6,7 @@ import QualityPanel from "./QualityPanel";
 import ContactPanel from "./ContactPanel";
 import AugmentationPanel from "./AugmentationPanel";
 import GearPanel from "./GearPanel";
+import LifeModulePanel from "./LifeModulePanel";
 import MagicPanel from "./MagicPanel";
 import PriorityPanel from "./PriorityPanel";
 import SummaryBar from "./SummaryBar";
@@ -18,7 +19,8 @@ type Tab =
   | "augmentations"
   | "gear"
   | "magic"
-  | "contacts";
+  | "contacts"
+  | "life";
 
 export default function BuilderShell({
   campaignId,
@@ -43,8 +45,11 @@ export default function BuilderShell({
 
   const isSR5 = draft.edition === "SR5" && !isPointBuy(draft);
 
+  const lifeModules = draft.edition === "SR5" && draft.build?.method === "LifeModules";
+
   const tabs: { key: Tab; label: string }[] = [
     ...(isSR5 ? [{ key: "priority" as Tab, label: "Priority" }] : []),
+    ...(lifeModules ? [{ key: "life" as Tab, label: "Life" }] : []),
     { key: "attributes", label: "Attributes" },
     { key: "skills", label: "Skills" },
     { key: "qualities", label: "Qualities" },
@@ -55,7 +60,7 @@ export default function BuilderShell({
   ];
 
   const [activeTab, setActiveTab] = useState<Tab>(
-    isSR5 ? "priority" : "attributes",
+    isSR5 ? "priority" : lifeModules ? "life" : "attributes",
   );
 
   const handleSave = async () => {
@@ -141,6 +146,7 @@ export default function BuilderShell({
           >
             {tab.label}
             {tab.key !== "priority" &&
+              tab.key !== "life" &&
               realErrors.some((e) =>
                 e.field.startsWith(
                   tab.key === "attributes"
@@ -166,6 +172,7 @@ export default function BuilderShell({
       {/* Panel content */}
       <div className="flex-1 overflow-y-auto p-6">
         {activeTab === "priority" && <PriorityPanel />}
+        {activeTab === "life" && <LifeModulePanel />}
         {activeTab === "attributes" && <AttributePanel />}
         {activeTab === "skills" && <SkillPanel />}
         {activeTab === "qualities" && <QualityPanel />}

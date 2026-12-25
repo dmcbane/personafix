@@ -39,11 +39,12 @@ const APPLIED: [&str; 14] = [
 ];
 
 /// Build methods the rules engine can check.
-const SUPPORTED: [BuildMethod; 4] = [
+const SUPPORTED: [BuildMethod; 5] = [
     BuildMethod::BuildPoints,
     BuildMethod::Priority,
     BuildMethod::SumToTen,
     BuildMethod::Karma,
+    BuildMethod::LifeModules,
 ];
 
 /// The presets that can be used for a new character. An edition without any in the data gets its
