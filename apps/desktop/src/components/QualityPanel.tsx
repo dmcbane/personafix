@@ -1,3 +1,4 @@
+import { TraitChoice, useTrait } from "./useTrait";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useCharacterStore, type Quality } from "../store/characterStore";
@@ -43,6 +44,8 @@ export default function QualityPanel() {
   const [filter, setFilter] = useState<"All" | "Positive" | "Negative">("All");
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState("");
+
+  const picked = useTrait(gameDataLoaded ? (draft?.edition ?? "") : "", "qualities/qualities", selected);
 
   const [blocked, setBlocked] = useState<Record<string, string>>({});
   const [checkError, setCheckError] = useState<string | null>(null);
@@ -112,6 +115,8 @@ export default function QualityPanel() {
     if (!q || blocked[q.name]) return;
     addQuality({
       ...q,
+      data: picked.trait?.data ?? null,
+      choice: picked.choice,
       id: q.name.toLowerCase().replace(/ /g, "_").replace(/[()]/g, ""),
     });
     setSelected("");
@@ -181,12 +186,14 @@ export default function QualityPanel() {
         </select>
         <button
           onClick={handleAdd}
-          disabled={!selected}
+          disabled={!selected || (gameDataLoaded && !picked.trait)}
           className="px-4 py-1.5 bg-cyber-green-dim hover:bg-cyber-green/20 border border-cyber-green-dim hover:border-cyber-green rounded text-sm disabled:opacity-50 text-cyber-green font-mono transition-all"
         >
           Add
         </button>
       </div>
+
+      <TraitChoice picked={picked} />
 
       {checkError && (
         <p className="text-cyber-red text-xs font-mono mb-4">
@@ -209,6 +216,7 @@ export default function QualityPanel() {
               </span>
               <span className="flex-1">
                 {q.name}
+                {q.choice ? ` (${q.choice})` : ""}
                 {blocked[q.name] && (
                   <span className="block text-xs text-cyber-red">{blocked[q.name]}</span>
                 )}

@@ -138,7 +138,9 @@ pub async fn import_chummer_character_db(
                 message: e.to_string(),
             };
             let chum = sr4::parse_file(path).map_err(import_error)?;
-            let base = sr4::import_sr4(&chum, campaign_id, &new_id).map_err(import_error)?;
+            let base = sr4::import_sr4(&chum, game_data_pool, campaign_id, &new_id)
+                .await
+                .map_err(import_error)?;
             create_character_db(
                 campaign_pool,
                 &new_id,

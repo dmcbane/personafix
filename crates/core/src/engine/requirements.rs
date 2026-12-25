@@ -68,9 +68,9 @@ impl Facts {
     /// Facts about a character being created. `essence` is what is left after installed ware.
     pub fn from_draft(draft: &CharacterDraft, essence: f64) -> Self {
         let limits = draft.racial_limits.as_ref();
+        let augmentations = draft.all_augmentations();
         let ware = |kind: AugmentationType| -> Vec<Owned> {
-            draft
-                .augmentations
+            augmentations
                 .iter()
                 .filter(|a| a.augmentation_type == kind)
                 .map(|a| Owned::named(&a.name))

@@ -1,44 +1,24 @@
 //! Imports Chummer5a's sample characters and checks what their priorities give against the totals
 //! Chummer saved in the same files.
 
-use std::path::Path;
+mod common;
 
+use common::as_draft;
 use personafix_core::model::{
     build::{Budget, BuildMethod},
-    character::{CharacterBase, CharacterDraft},
     edition::Edition,
 };
 use personafix_core::rules::{
     sr5::SR5Rules, sr5_priority::validate_priority_selection, traits::CharacterRules,
 };
-use personafix_data::catalog::xml_to_json;
 use personafix_import_export::{export::sr5::export_sr5, sr5};
-use sqlx::SqlitePool;
-
-fn as_draft(base: &CharacterBase) -> CharacterDraft {
-    let mut json = serde_json::to_value(base).unwrap();
-    json["creation_points_spent"] = 0.into();
-    json["nuyen_spent"] = 0.into();
-    serde_json::from_value(json).unwrap()
-}
 
 #[tokio::test]
 #[ignore = "needs vendor/ and game_data.db"]
 async fn priorities_give_what_chummer_saved() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let url = format!("sqlite:{}?mode=ro", root.join("game_data.db").display());
-    let pool = SqlitePool::connect(&url).await.unwrap();
+    let pool = common::pool().await;
     let (mut checked, mut sum_to_ten, mut in_creation, mut wrong) = (0, 0, 0, Vec::new());
-    for entry in std::fs::read_dir(root.join("vendor/chummer5a/Chummer.Tests/TestFiles")).unwrap() {
-        let path = entry.unwrap().path();
-        if path.extension().and_then(|e| e.to_str()) != Some("chum5") {
-            continue;
-        }
-        let name = path.file_stem().unwrap().to_string_lossy().into_owned();
-        let chum = sr5::parse_file(&path).unwrap();
-        let base = sr5::map::import_sr5(&chum, &pool, "c", "id")
-            .await
-            .unwrap_or_else(|e| panic!("{name}: {e}"));
+    for (name, raw, base) in common::sr5_saves().await {
         let build = base
             .build
             .clone()
@@ -50,7 +30,6 @@ async fn priorities_give_what_chummer_saved() {
         {
             wrong.push(format!("{name}: {error}"));
         }
-        let raw = xml_to_json(&std::fs::read_to_string(&path).unwrap()).unwrap();
         let created = raw["created"] == "True";
         let saved = |field: &str| raw[field].as_str().unwrap().parse::<i64>().unwrap();
         let budget = SR5Rules.budget(&as_draft(&base));
@@ -121,5 +100,46 @@ async fn priorities_give_what_chummer_saved() {
         assert_eq!(base.edition, Edition::SR5);
     }
     assert_eq!((checked, sum_to_ten, in_creation), (34, 31, 27));
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// What is left to spend, against what the file says. The samples were saved in 2018, and Chummer
+/// has since changed how it prices lifestyles. Those that differ have the amount today's rules
+/// leave, worked out separately from the same files (`docs/parity/costs-sr5.md`, section 11).
+#[tokio::test]
+#[ignore = "needs vendor/ and game_data.db"]
+async fn what_is_left_to_spend_matches() {
+    let repriced = [
+        ("Apex Predator", 4.5),
+        ("BLUE", -243.6667),
+        ("Bastion", 15.0),
+        ("Gangerbean", -460.0),
+        ("Gentle Earthquake", 315.0),
+        ("Mittens Chargen", 2290.0),
+        ("Monomax (approved) 3", 8.0),
+        ("Ocelot2.0", 119.0),
+        ("Popstar", 1223.0),
+        ("Rez0luti0n2.0", 499.2),
+        ("Skink", 110.0),
+        ("Yeti-#ffffff2", 1161.0),
+    ];
+    let (mut checked, mut wrong) = (0, vec![]);
+    for (name, raw, base) in common::sr5_saves().await {
+        if raw["created"] == "True" {
+            continue;
+        }
+        checked += 1;
+        let gear = as_draft(&base).gear_account();
+        wrong.extend(gear.problems.iter().map(|p| format!("{name}: {p}")));
+        let saved = |field: &str| raw[field].as_str().unwrap().parse::<f64>().unwrap();
+        let left = saved("startingnuyen") + saved("nuyenbp") * 2000.0 - gear.cost as f64;
+        let known = repriced.iter().find(|(n, _)| *n == name);
+        let expected = known.map_or(saved("nuyen"), |(_, left)| *left);
+        // We charge for part of a nuyen as a whole one.
+        if left != expected.floor() {
+            wrong.push(format!("{name}: {left} left, expected {expected}"));
+        }
+    }
+    assert_eq!(checked, 27);
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }

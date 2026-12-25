@@ -21,7 +21,7 @@ pub struct BuildPreset {
 }
 
 /// Settings that personafix uses, or that don't change any rule.
-const APPLIED: [&str; 13] = [
+const APPLIED: [&str; 14] = [
     "id",
     "name",
     "gameplayoptionname",
@@ -35,6 +35,7 @@ const APPLIED: [&str; 13] = [
     "contactpointsexpression",
     "customdatadirectorynames",
     "nuyenmaxbp",
+    "limbcount",
 ];
 
 /// Build methods the rules engine can check.
@@ -150,6 +151,7 @@ fn from_item(
         quality_limit: number(item, name, "qualitykarmalimit")?,
         contact_multiplier,
         max_nuyen_karma: number(item, name, "nuyenmaxbp")?,
+        limb_count: number(item, name, "limbcount")?,
         resources: tables
             .get(table)
             .cloned()
@@ -206,7 +208,8 @@ mod tests {
         json!({
             "name": "Mine", "buildmethod": "SumtoTen", "buildpoints": "35", "sumtoten": "14",
             "priorityarray": "BCDEE", "prioritytable": "Rich", "qualitykarmalimit": "30", "nuyenmaxbp": "10",
-            "contactpointsexpression": "{CHAUnaug} * 6", "limbcount": "5"
+            "contactpointsexpression": "{CHAUnaug} * 6", "limbcount": "5",
+            "excludelimbslot": "skull"
         })
     }
 
@@ -216,14 +219,14 @@ mod tests {
 
     #[test]
     fn a_preset_is_read_and_unapplied_rules_are_named() {
-        let preset = from_item(&item(), Some(&json!({"limbcount": "6"})), &tables()).unwrap();
+        let preset = from_item(&item(), Some(&json!({"excludelimbslot": ""})), &tables()).unwrap();
         let s = preset.settings;
         assert_eq!(s.method, BuildMethod::SumToTen);
         assert_eq!((s.points, s.sum_to_ten, s.quality_limit), (35, 14, 30));
         assert_eq!(s.priority_array, [B, C, D, E, E]);
-        assert_eq!(s.contact_multiplier, 6);
+        assert_eq!((s.contact_multiplier, s.limb_count), (6, 5));
         assert_eq!(s.resources[&A], 9);
-        assert_eq!(preset.ignored, ["limbcount"]);
+        assert_eq!(preset.ignored, ["excludelimbslot"]);
     }
 
     #[test]

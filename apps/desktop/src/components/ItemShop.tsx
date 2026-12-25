@@ -1,0 +1,276 @@
+import { useEffect, useMemo, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { useCharacterStore } from "../store/characterStore";
+import type { AugmentationGrade, OwnedItem } from "../store/types";
+import { fmtErr } from "../utils";
+import ItemTree from "./ItemTree";
+import { KINDS, partKinds } from "./itemKinds";
+
+interface Listing {
+  name: string;
+  category: string;
+  source: string;
+}
+
+interface Offer {
+  item: OwnedItem;
+  cost: number;
+  price_range: [number, number] | null;
+  /** In hundredths. */
+  essence: number;
+  rating_range: [number, number] | null;
+  ungraded: boolean;
+  needs_choice: boolean;
+}
+
+const GRADES: Record<AugmentationGrade, string> = {
+  Standard: "Standard",
+  Alpha: "Alphaware",
+  Beta: "Betaware",
+  Delta: "Deltaware",
+  Used: "Used",
+};
+
+/** What the player has typed or picked for the item on offer. */
+const BLANK = { rating: 1, price: null as number | null, choice: "", quantity: 1 };
+
+const FIELD = "bg-cyber-card border border-cyber-border rounded px-2 py-1 text-sm text-cyber-text";
+
+const TAB = (active: boolean) =>
+  `px-3 py-1 text-xs font-mono rounded border transition-colors ${
+    active
+      ? "border-cyber-blue text-cyber-blue bg-cyber-blue/10"
+      : "border-cyber-border text-cyber-text-dim hover:border-cyber-border-bright"
+  }`;
+
+/** Buys items of the given kinds, and fits parts into them. */
+export default function ItemShop({ title, kinds }: { title: string; kinds: string[] }) {
+  const draft = useCharacterStore((s) => s.draft);
+  const addItem = useCharacterStore((s) => s.addItem);
+  const [holder, setHolder] = useState<OwnedItem | null>(null);
+  const [kind, setKind] = useState(kinds[0]);
+  const [list, setList] = useState<Listing[]>([]);
+  const [search, setSearch] = useState("");
+  const [category, setCategory] = useState("");
+  const [name, setName] = useState("");
+  const [grade, setGrade] = useState<AugmentationGrade>("Standard");
+  const [want, setWant] = useState(BLANK);
+  const [offer, setOffer] = useState<Offer | null>(null);
+  const [error, setError] = useState("");
+
+  const edition = draft?.edition ?? "";
+  const agility = draft?.racial_limits?.agility[1] ?? null;
+  const strength = draft?.racial_limits?.strength[1] ?? null;
+
+  useEffect(() => {
+    setList([]);
+    if (!edition) return;
+    let current = true;
+    invoke<Listing[]>("list_items", { edition, kind })
+      .then((l) => current && setList(l))
+      .catch((err) => current && setError(fmtErr(err)));
+    return () => {
+      current = false;
+    };
+  }, [edition, kind]);
+
+  const graded = !holder && (kind.startsWith("cyberware") || kind.startsWith("bioware"));
+  useEffect(() => {
+    setOffer(null);
+    setError("");
+    if (!name) return;
+    let current = true;
+    const limb_max = agility !== null && strength !== null ? [agility, strength] : null;
+    const order = { ...want, kind, name, grade: graded ? grade : null, limb_max };
+    invoke<Offer>("offer_item", { edition, order, holder })
+      .then((o) => current && setOffer(o))
+      .catch((err) => current && setError(fmtErr(err)));
+    return () => {
+      current = false;
+    };
+  }, [edition, kind, name, want, grade, graded, holder, agility, strength]);
+
+  const categories = useMemo(() => [...new Set(list.map((l) => l.category))].filter(Boolean).sort(), [list]);
+  const shown = list.filter(
+    (l) =>
+      (!category || l.category === category) && l.name.toLowerCase().includes(search.toLowerCase()),
+  );
+
+  if (!draft) return null;
+
+  const pick = (next: string) => {
+    setName(next);
+    setWant(BLANK);
+  };
+  const open = (nextKind: string, nextHolder: OwnedItem | null) => {
+    setKind(nextKind);
+    setHolder(nextHolder);
+    setSearch("");
+    setCategory("");
+    pick("");
+  };
+  const add = () => {
+    if (!offer) return;
+    addItem(offer.item, holder?.id ?? null);
+    pick("");
+  };
+  const tabs = holder ? partKinds(holder.kind, draft.edition) : kinds;
+  const [minRating, maxRating] = offer?.rating_range ?? [0, 0];
+
+  return (
+    <div>
+      <h2 className="text-xl font-semibold mb-4 text-cyber-heading">// {title}</h2>
+
+      {holder && (
+        <div className="flex items-center gap-3 mb-3 text-sm text-cyber-text">
+          <span>
+            Adding to <strong>{holder.name}</strong>. Check capacity and mounts yourself: they
+            aren't checked yet.
+          </span>
+          <button onClick={() => open(kinds[0], null)} className={TAB(false)}>
+            Done
+          </button>
+        </div>
+      )}
+
+      <div className="flex gap-2 mb-3 flex-wrap">
+        {tabs.map((k) => (
+          <button key={k} onClick={() => open(k, holder)} className={TAB(kind === k)}>
+            {KINDS[k]}
+          </button>
+        ))}
+      </div>
+
+      <div className="flex gap-2 mb-3 flex-wrap">
+        <input
+          type="text"
+          value={search}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            pick("");
+          }}
+          placeholder={`Search ${KINDS[kind].toLowerCase()}…`}
+          className={`${FIELD} w-44`}
+        />
+        {categories.length > 1 && (
+          <select
+            aria-label="Category"
+            value={category}
+            onChange={(e) => {
+              setCategory(e.target.value);
+              pick("");
+            }}
+            className={`${FIELD} w-44`}
+          >
+            <option value="">All categories</option>
+            {categories.map((c) => (
+              <option key={c}>{c}</option>
+            ))}
+          </select>
+        )}
+        <select
+          aria-label={KINDS[kind]}
+          value={name}
+          onChange={(e) => pick(e.target.value)}
+          className={`${FIELD} flex-1 min-w-48`}
+        >
+          <option value="">Choose from {shown.length}…</option>
+          {shown.map((l) => (
+            <option key={l.name} value={l.name}>
+              {l.name}
+            </option>
+          ))}
+        </select>
+        <button
+          onClick={add}
+          disabled={!offer}
+          className="px-4 py-1.5 bg-cyber-green-dim hover:bg-cyber-green/20 border border-cyber-green-dim hover:border-cyber-green rounded text-sm disabled:opacity-50 text-cyber-green font-mono transition-all"
+        >
+          Add
+        </button>
+      </div>
+
+      {error && <p className="text-cyber-red text-xs font-mono mb-4">{error}</p>}
+      {(offer || graded) && (
+        <div className="flex items-center gap-4 flex-wrap text-xs font-mono text-cyber-text-dim mb-4">
+          {graded && !offer?.ungraded && (
+            <label className="flex items-center gap-2">
+              Grade
+              <select
+                value={grade}
+                onChange={(e) => setGrade(e.target.value as AugmentationGrade)}
+                className={FIELD}
+              >
+                {Object.entries(GRADES).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {offer?.rating_range && (
+            <label className="flex items-center gap-2">
+              Rating
+              <input
+                type="number"
+                min={minRating}
+                max={maxRating}
+                value={offer.item.rating}
+                onChange={(e) => setWant({ ...want, rating: Math.min(maxRating, Math.max(minRating, Number(e.target.value))) })}
+                className={`${FIELD} w-16`}
+              />
+            </label>
+          )}
+          {kind === "gear/gears" && offer && (
+            <label className="flex items-center gap-2">
+              Quantity
+              <input
+                type="number"
+                min={1}
+                value={want.quantity}
+                onChange={(e) => setWant({ ...want, quantity: Math.max(1, Number(e.target.value)) })}
+                className={`${FIELD} w-20`}
+              />
+            </label>
+          )}
+          {offer?.price_range && (
+            <label className="flex items-center gap-2">
+              Price ({offer.price_range[0].toLocaleString()}–{offer.price_range[1].toLocaleString()}¥)
+              <input
+                type="number"
+                value={want.price ?? offer.price_range[0]}
+                onChange={(e) => setWant({ ...want, price: Math.round(Number(e.target.value)) })}
+                className={`${FIELD} w-28`}
+              />
+            </label>
+          )}
+          {offer?.needs_choice && (
+            <label className="flex items-center gap-2">
+              For which one?
+              <input
+                type="text"
+                value={want.choice}
+                onChange={(e) => setWant({ ...want, choice: e.target.value })}
+                placeholder="AGI, Pistols…"
+                className={`${FIELD} w-32`}
+              />
+            </label>
+          )}
+          {offer && (
+            <span>
+              Cost: <span className="text-cyber-blue">{offer.cost.toLocaleString()}¥</span>
+            </span>
+          )}
+          {offer && offer.essence !== 0 && (
+            <span>
+              Essence: <span className="text-cyber-blue">{(offer.essence / 100).toFixed(2)}</span>
+            </span>
+          )}
+        </div>
+      )}
+
+      <ItemTree kinds={kinds} onFit={(item) => open(partKinds(item.kind, draft.edition)[0], item)} />
+    </div>
+  );
+}

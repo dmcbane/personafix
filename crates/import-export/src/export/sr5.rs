@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, HashMap};
 use sqlx::SqlitePool;
 
 use personafix_core::model::{
+    belongings::Belongings,
     build::{BuildMethod, BuildSettings},
     character::CharacterBase,
     edition::Edition,
@@ -296,9 +297,11 @@ fn build_xml(base: &CharacterBase, suid_by_name: &HashMap<String, String>) -> Im
         "  <improvements>\n{improvements}  </improvements>\n"
     ));
 
+    // Belongings are written without what is fitted in them.
+    let belongings = Belongings::of(base);
     // Cyberwares
     xml.push_str("  <cyberwares>\n");
-    for a in &base.augmentations {
+    for a in &belongings.augmentations {
         let ess = format!("{:.2}", a.essence_cost as f64 / 100.0);
         xml.push_str(&format!(
             "    <cyberware><name>{}</name><improvementsource>{:?}</improvementsource><grade>{:?}</grade><ess>{}</ess></cyberware>\n",
@@ -359,7 +362,7 @@ fn build_xml(base: &CharacterBase, suid_by_name: &HashMap<String, String>) -> Im
 
     // Weapons
     xml.push_str("  <weapons>\n");
-    for w in &base.weapons {
+    for w in &belongings.weapons {
         xml.push_str(&format!(
             "    <weapon><name>{}</name><category>{}</category><damage>{}</damage><ap>{}</ap><mode>{}</mode><ammo>{}</ammo></weapon>\n",
             escape_xml(&w.name), escape_xml(&w.category), escape_xml(&w.damage), escape_xml(&w.ap), escape_xml(&w.mode), escape_xml(&w.ammo)
@@ -369,7 +372,7 @@ fn build_xml(base: &CharacterBase, suid_by_name: &HashMap<String, String>) -> Im
 
     // Armors
     xml.push_str("  <armors>\n");
-    for a in &base.armor {
+    for a in &belongings.armor {
         xml.push_str(&format!(
             "    <armor><name>{}</name><armor>{}</armor></armor>\n",
             escape_xml(&a.name),
@@ -380,7 +383,7 @@ fn build_xml(base: &CharacterBase, suid_by_name: &HashMap<String, String>) -> Im
 
     // Gears
     xml.push_str("  <gears>\n");
-    for g in &base.gear {
+    for g in &belongings.gear {
         let rating = g.rating.map(|r| r.to_string()).unwrap_or_default();
         xml.push_str(&format!(
             "    <gear><name>{}</name><category>{}</category><rating>{}</rating></gear>\n",
@@ -393,7 +396,7 @@ fn build_xml(base: &CharacterBase, suid_by_name: &HashMap<String, String>) -> Im
 
     // Vehicles
     xml.push_str("  <vehicles>\n");
-    for v in &base.vehicles {
+    for v in &belongings.vehicles {
         xml.push_str(&format!(
             "    <vehicle><name>{}</name><handling>{}</handling><speed>{}</speed><accel>{}</accel><body>{}</body><pilot>{}</pilot><sensor>{}</sensor></vehicle>\n",
             escape_xml(&v.name), escape_xml(&v.handling), v.speed, v.acceleration, v.body, v.pilot, v.sensor

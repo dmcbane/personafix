@@ -31,6 +31,8 @@ pub enum EffectKind {
     SkillAttribute,
     Armor,
     DamageResistance,
+    /// Eases what wearing too much armor costs; negative.
+    ArmorEncumbrance,
     Dodge,
     Reach,
     UnarmedDamage,
@@ -54,6 +56,13 @@ pub enum EffectKind {
     Memory,
     /// Percentage change to lifestyle cost.
     LifestyleCost,
+    /// The same, for standard lifestyles only.
+    BasicLifestyleCost,
+    /// Percent of the normal price of genetic work, and of transgenics.
+    GenetechCost,
+    TransgenicsCost,
+    /// Added to the nuyen to spend at creation.
+    Nuyen,
     EnableFeature,
     /// Bonus for having several cyberlimbs; see [`super::limbs::seeker_effects`].
     LimbSynergy,
@@ -88,6 +97,9 @@ pub struct Effect {
     /// Situational; not part of the normal total.
     #[serde(default)]
     pub condition: String,
+    /// The quality, item or other thing that gives it.
+    #[serde(default)]
+    pub source: String,
 }
 
 impl Effect {
@@ -103,6 +115,7 @@ impl Effect {
             group: None,
             exclude: String::new(),
             condition: String::new(),
+            source: String::new(),
         }
     }
 }
@@ -143,11 +156,12 @@ fn scalar_kind(tag: &str, edition: Edition) -> Option<(EffectKind, Support)> {
         "initiativepass" | "initiativedice" => (InitiativeDice, Applied),
         "initiativepassadd" | "initiativediceadd" => (InitiativeDiceExtra, Applied),
         "armor" if edition != Edition::SR4 => (Armor, Applied),
-        "physicallimit" => (PhysicalLimit, Applied),
-        "mentallimit" => (MentalLimit, Applied),
-        "sociallimit" => (SocialLimit, Applied),
-        "essencepenalty" | "essencepenaltyt100" => (Essence, Applied),
+        "physicallimit" => (PhysicalLimit, Recorded),
+        "mentallimit" => (MentalLimit, Recorded),
+        "sociallimit" => (SocialLimit, Recorded),
+        "essencepenalty" | "essencepenaltyt100" => (Essence, Recorded),
         "damageresistance" => (DamageResistance, Recorded),
+        "armorencumbrancepenalty" => (ArmorEncumbrance, Applied),
         "dodge" => (Dodge, Recorded),
         "reach" => (Reach, Recorded),
         "unarmeddv" => (UnarmedDamage, Recorded),
@@ -155,7 +169,11 @@ fn scalar_kind(tag: &str, edition: Edition) -> Option<(EffectKind, Support)> {
         "composure" => (Composure, Recorded),
         "judgeintentions" => (JudgeIntentions, Recorded),
         "memory" => (Memory, Recorded),
-        "lifestylecost" => (LifestyleCost, Recorded),
+        "lifestylecost" => (LifestyleCost, Applied),
+        "basiclifestylecost" => (BasicLifestyleCost, Applied),
+        "genetechcostmultiplier" => (GenetechCost, Applied),
+        "transgenicsgenetechcost" => (TransgenicsCost, Applied),
+        "nuyenamt" => (Nuyen, Applied),
         _ => return None,
     })
 }
@@ -166,9 +184,8 @@ pub fn support(tag: &str, edition: Edition) -> Support {
     }
     match tag {
         "specificattribute" | "attribute" | "selectattribute" | "selectattributes"
-        | "replaceattributes" | "conditionmonitor" | "cyberseeker" => Support::Applied,
-        "armor"
-        | "enableattribute"
+        | "replaceattributes" | "conditionmonitor" | "cyberseeker" | "armor" => Support::Applied,
+        "enableattribute"
         | "addattribute"
         | "specificskill"
         | "skillgroup"
@@ -223,6 +240,10 @@ impl<V: Variables + ?Sized> Compiler<'_, V> {
                     .map(|g| format!("group{g}"))
                     .or_else(|| self.group(node)),
             };
+            e.condition = attr(node, "condition").unwrap_or_default();
+            if let Some(lifestyle) = attr(node, "lifestyle") {
+                e.name = lifestyle.to_string();
+            }
             return self.out.effects.push(e);
         }
         match tag {
@@ -461,6 +482,9 @@ fn text(node: &Value, field: &str) -> String {
 
 // -- Totals --
 
+/// Stacking group of bonuses the player made up.
+pub const CUSTOM: &str = "custom";
+
 /// Add up values under the edition's stacking rules. Each entry is `(value, group)`.
 pub fn stack<'a>(
     entries: impl IntoIterator<Item = (f64, Option<&'a str>)>,
@@ -469,8 +493,11 @@ pub fn stack<'a>(
     let mut plain = 0.0;
     let mut sums: BTreeMap<&str, f64> = BTreeMap::new();
     let mut best: BTreeMap<&str, f64> = BTreeMap::new();
+    let mut custom = 0.0;
     for (value, group) in entries {
         match group {
+            // Bonuses the player made up add to whatever the rest comes to.
+            Some(CUSTOM) => custom += value,
             None => plain += value,
             Some(g) => {
                 *sums.entry(g).or_default() += value;
@@ -483,13 +510,14 @@ pub fn stack<'a>(
     let first = best.get("precedence0").copied();
     let second = sums.get("precedence1").copied();
     let always = sums.get("precedence-1").copied().unwrap_or(0.0);
-    match (edition, first, second) {
-        (Edition::SR4, Some(p0), _) => p0,
-        (Edition::SR4, None, Some(p1)) => p1,
-        (_, Some(p0), _) => plain.max(p0 + always),
-        (_, None, Some(p1)) => plain.max(p1 + always),
-        (_, None, None) => plain + best.values().sum::<f64>(),
-    }
+    custom
+        + match (edition, first, second) {
+            (Edition::SR4, Some(p0), _) => p0,
+            (Edition::SR4, None, Some(p1)) => p1,
+            (_, Some(p0), _) => plain.max(p0 + always),
+            (_, None, Some(p1)) => plain.max(p1 + always),
+            (_, None, None) => plain + best.values().sum::<f64>(),
+        }
 }
 
 /// Total of one kind of effect, leaving out situational ones.
@@ -563,7 +591,11 @@ pub fn attribute_total(
             edition,
         )
     };
-    let natural = (limits.min + points + bonus(true)).min(limits.max);
+    let natural = match edition {
+        // Only what was bought is held to the maximum.
+        Edition::SR4 => (limits.min + points).min(limits.max) + bonus(true),
+        _ => (limits.min + points + bonus(true)).min(limits.max),
+    };
     let value = (natural + bonus(false)).round();
     // Edge, Magic and Resonance can reach 0; the rest never fall below 1.
     let floor = if limits.max <= 0.0 || matches!(code, "EDG" | "MAG" | "RES" | "DEP") {

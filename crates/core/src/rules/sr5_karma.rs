@@ -387,9 +387,10 @@ impl Calculator<'_> {
         let priority = self.draft.priority_selection.as_ref();
         let priority = priority.filter(|_| !self.point_buy);
         let granted = priority.and_then(|p| self.build.resources.get(&p.resources));
-        let granted = granted.copied().unwrap_or(0);
+        let gear = self.draft.gear_account();
+        let granted = granted.copied().unwrap_or(0) + gear.extra_nuyen;
         let karma = self.draft.purchases.nuyen_points.unwrap_or_else(|| {
-            let missing = (self.draft.gear_cost() - granted).max(0);
+            let missing = (gear.cost - granted).max(0);
             let needed = (missing + NUYEN_PER_KARMA - 1) / NUYEN_PER_KARMA;
             i32::try_from(needed)
                 .unwrap_or(i32::MAX)

@@ -1,22 +1,24 @@
 import type { Dispatch, SetStateAction } from "react";
 import { type ComputedCharacter } from "../../store/characterStore";
+import ItemName from "./ItemName";
 import SheetSection from "./SheetSection";
 
 export default function CharacterSheetSection({
-  base,
+  saved,
   showSheet,
   setShowSheet,
   hasSpells,
   hasPowers,
   hasForms,
 }: {
-  base: ComputedCharacter["base"];
+  saved: ComputedCharacter;
   showSheet: boolean;
   setShowSheet: Dispatch<SetStateAction<boolean>>;
   hasSpells: boolean;
   hasPowers: boolean;
   hasForms: boolean;
 }) {
+  const { base, belongings, unapplied } = saved;
   return (
     <div className="bg-cyber-card border border-cyber-border rounded-lg p-4 mb-4">
       <button onClick={() => setShowSheet((s) => !s)}
@@ -73,7 +75,7 @@ export default function CharacterSheetSection({
                       {q.quality_type === "Positive" ? "+" : "−"}
                     </span>
                     <span className="flex-1 text-cyber-text">{q.name}</span>
-                    <span className="text-cyber-text-dim font-mono text-xs shrink-0">{q.cost} BP</span>
+                    <span className="text-cyber-text-dim font-mono text-xs shrink-0">{q.cost} {base.edition === "SR4" ? "BP" : "karma"}</span>
                   </div>
                 ))}
               </div>
@@ -81,15 +83,15 @@ export default function CharacterSheetSection({
           )}
 
           {/* Augmentations */}
-          {base.augmentations.length > 0 && (
+          {belongings.augmentations.length > 0 && (
             <SheetSection title="Augmentations">
               <div className="space-y-1">
-                {base.augmentations.map((a) => (
+                {belongings.augmentations.map((a) => (
                   <div key={a.id} className="flex items-center gap-2 bg-cyber-surface border border-cyber-border rounded px-3 py-1.5 text-sm">
                     <span className="text-xs font-mono px-1.5 py-0.5 rounded shrink-0 bg-cyber-blue/10 border border-cyber-blue/30 text-cyber-blue">
                       {a.augmentation_type.slice(0, 3)}
                     </span>
-                    <span className="flex-1 text-cyber-text">{a.name}</span>
+                    <ItemName item={a} belongings={belongings} />
                     <span className="text-cyber-text-dim font-mono text-xs shrink-0">{a.grade}</span>
                     <span className="text-cyber-yellow font-mono text-xs shrink-0">
                       {(a.essence_cost / 100).toFixed(2)}E
@@ -182,12 +184,12 @@ export default function CharacterSheetSection({
           )}
 
           {/* Weapons */}
-          {base.weapons.length > 0 && (
+          {belongings.weapons.length > 0 && (
             <SheetSection title="Weapons">
               <div className="space-y-1">
-                {base.weapons.map((w) => (
+                {belongings.weapons.map((w) => (
                   <div key={w.id} className="flex items-center gap-2 bg-cyber-surface border border-cyber-border rounded px-3 py-1.5 text-sm">
-                    <span className="flex-1 text-cyber-text">{w.name}</span>
+                    <ItemName item={w} belongings={belongings} />
                     <span className="text-cyber-text-dim font-mono text-xs shrink-0">{w.category}</span>
                     <span className="text-cyber-yellow font-mono text-xs shrink-0">{w.damage}</span>
                   </div>
@@ -197,12 +199,12 @@ export default function CharacterSheetSection({
           )}
 
           {/* Armor */}
-          {base.armor.length > 0 && (
+          {belongings.armor.length > 0 && (
             <SheetSection title="Armor">
               <div className="space-y-1">
-                {base.armor.map((a) => (
+                {belongings.armor.map((a) => (
                   <div key={a.id} className="flex items-center gap-2 bg-cyber-surface border border-cyber-border rounded px-3 py-1.5 text-sm">
-                    <span className="flex-1 text-cyber-text">{a.name}</span>
+                    <ItemName item={a} belongings={belongings} />
                     <span className="text-cyber-blue font-mono text-xs shrink-0">
                       {a.armor_value} armor
                     </span>
@@ -213,12 +215,12 @@ export default function CharacterSheetSection({
           )}
 
           {/* Vehicles */}
-          {base.vehicles.length > 0 && (
+          {belongings.vehicles.length > 0 && (
             <SheetSection title="Vehicles">
               <div className="space-y-1">
-                {base.vehicles.map((v) => (
+                {belongings.vehicles.map((v) => (
                   <div key={v.id} className="flex items-center gap-2 bg-cyber-surface border border-cyber-border rounded px-3 py-1.5 text-sm">
-                    <span className="flex-1 text-cyber-text">{v.name}</span>
+                    <ItemName item={v} belongings={belongings} />
                     <span className="text-cyber-text-dim font-mono text-xs shrink-0">
                       Bod {v.body} / Han {v.handling} / Pil {v.pilot}
                     </span>
@@ -228,11 +230,38 @@ export default function CharacterSheetSection({
             </SheetSection>
           )}
 
-          {base.qualities.length === 0 && base.augmentations.length === 0 &&
+          {/* Gear */}
+          {belongings.gear.length > 0 && (
+            <SheetSection title="Gear">
+              <div className="space-y-1">
+                {belongings.gear.map((g) => (
+                  <div key={g.id} className="flex items-center gap-2 bg-cyber-surface border border-cyber-border rounded px-3 py-1.5 text-sm">
+                    <ItemName item={g} belongings={belongings} />
+                    <span className="text-cyber-text-dim font-mono text-xs shrink-0">{g.category}</span>
+                  </div>
+                ))}
+              </div>
+            </SheetSection>
+          )}
+
+          {unapplied.length > 0 && (
+            <SheetSection title="Bonuses not applied yet">
+              <p className="text-xs text-cyber-text-dim mb-1">
+                personafix can't work these out yet, so add them yourself.
+              </p>
+              <ul className="space-y-1 text-xs font-mono text-cyber-yellow">
+                {unapplied.map((u, i) => (
+                  <li key={i}>{u}</li>
+                ))}
+              </ul>
+            </SheetSection>
+          )}
+
+          {base.qualities.length === 0 && belongings.augmentations.length === 0 &&
            base.spells.length === 0 && base.adept_powers.length === 0 &&
            base.complex_forms.length === 0 && base.contacts.length === 0 &&
-           base.weapons.length === 0 && base.armor.length === 0 &&
-           base.vehicles.length === 0 && (
+           belongings.weapons.length === 0 && belongings.armor.length === 0 &&
+           belongings.vehicles.length === 0 && belongings.gear.length === 0 && (
             <p className="text-cyber-text-dim text-sm font-mono">No equipment recorded.</p>
           )}
         </div>

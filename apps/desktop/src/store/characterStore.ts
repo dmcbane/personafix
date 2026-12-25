@@ -13,11 +13,8 @@ import type {
   MagicTradition,
   CharacterDraft,
   ComputedCharacter,
-  DraftAugmentation,
-  DraftWeapon,
-  DraftArmor,
+  OwnedItem,
   KnowledgeSkill,
-  DraftVehicle,
   DraftSpell,
   DraftAdeptPower,
   DraftComplexForm,
@@ -45,6 +42,8 @@ interface CharacterState {
   budget: Budget[];
   /** Rating of the skills that come free with an SR5 magic priority. */
   freeSkillRating: number;
+  /** Price of each item, parts included, by its id. */
+  itemCosts: Record<string, number>;
   /** Raise or lower a trait by levels bought with karma, on top of points. */
   changeAttributeKarma: (attr: string, change: number) => void;
   changeSkillKarma: (skillId: string, change: number) => void;
@@ -85,14 +84,10 @@ interface CharacterState {
   removeSpecialization: (skillId: string, specName: string) => void;
   addQuality: (quality: Quality) => void;
   removeQuality: (qualityId: string) => void;
-  addAugmentation: (aug: DraftAugmentation) => void;
-  removeAugmentation: (augId: string) => void;
-  addWeapon: (weapon: DraftWeapon) => void;
-  removeWeapon: (weaponId: string) => void;
-  addArmor: (armor: DraftArmor) => void;
-  removeArmor: (armorId: string) => void;
-  addVehicle: (vehicle: DraftVehicle) => void;
-  removeVehicle: (vehicleId: string) => void;
+  /** Add an item, or fit it into the one with this id. */
+  addItem: (item: OwnedItem, holderId: string | null) => void;
+  updateItem: (id: string, change: Partial<OwnedItem>) => void;
+  removeItem: (id: string) => void;
   addKnowledgeSkill: (skill: KnowledgeSkill) => void;
   removeKnowledgeSkill: (name: string) => void;
   addSpell: (spell: DraftSpell) => void;
@@ -114,6 +109,18 @@ interface CharacterState {
   submerge: (characterId: string, currentGrade: number) => Promise<void>;
   updateNotes: (characterId: string, notes: string) => Promise<void>;
   reset: () => void;
+}
+
+/** The items with one of them, at any depth, changed; null removes it. */
+function mapItems(
+  items: OwnedItem[],
+  id: string,
+  change: (item: OwnedItem) => OwnedItem | null,
+): OwnedItem[] {
+  return items.flatMap((item) => {
+    const next = item.id === id ? change(item) : { ...item, children: mapItems(item.children, id, change) };
+    return next ? [next] : [];
+  });
 }
 
 /** Keep a tradition if the level allows it, otherwise pick one that it does. */
@@ -174,6 +181,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
   budget: [],
   essence: 600,
   freeSkillRating: 0,
+  itemCosts: {},
   savedCharacter: null,
   characters: [],
 
@@ -217,6 +225,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
       armor: [],
       gear: [],
       vehicles: [],
+      items: [],
       priority_selection:
         priorities
           ? {
@@ -489,87 +498,25 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
     });
   },
 
-  addAugmentation: (aug) => {
+  addItem: (item, holderId) => {
     const { draft } = get();
     if (!draft) return;
-    set({ draft: { ...draft, augmentations: [...draft.augmentations, aug] } });
+    const items = holderId
+      ? mapItems(draft.items, holderId, (i) => ({ ...i, children: [...i.children, item] }))
+      : [...draft.items, item];
+    set({ draft: { ...draft, items } });
   },
 
-  removeAugmentation: (augId) => {
+  updateItem: (id, change) => {
     const { draft } = get();
     if (!draft) return;
-    set({
-      draft: {
-        ...draft,
-        augmentations: draft.augmentations.filter((a) => a.id !== augId),
-      },
-    });
+    set({ draft: { ...draft, items: mapItems(draft.items, id, (i) => ({ ...i, ...change })) } });
   },
 
-  addWeapon: (weapon) => {
+  removeItem: (id) => {
     const { draft } = get();
     if (!draft) return;
-    set({
-      draft: {
-        ...draft,
-        weapons: [...draft.weapons, weapon],
-      },
-    });
-  },
-
-  removeWeapon: (weaponId) => {
-    const { draft } = get();
-    if (!draft) return;
-    set({
-      draft: {
-        ...draft,
-        weapons: draft.weapons.filter((w) => w.id !== weaponId),
-      },
-    });
-  },
-
-  addArmor: (armor) => {
-    const { draft } = get();
-    if (!draft) return;
-    set({
-      draft: {
-        ...draft,
-        armor: [...draft.armor, armor],
-      },
-    });
-  },
-
-  removeArmor: (armorId) => {
-    const { draft } = get();
-    if (!draft) return;
-    set({
-      draft: {
-        ...draft,
-        armor: draft.armor.filter((a) => a.id !== armorId),
-      },
-    });
-  },
-
-  addVehicle: (vehicle) => {
-    const { draft } = get();
-    if (!draft) return;
-    set({
-      draft: {
-        ...draft,
-        vehicles: [...draft.vehicles, vehicle],
-      },
-    });
-  },
-
-  removeVehicle: (vehicleId) => {
-    const { draft } = get();
-    if (!draft) return;
-    set({
-      draft: {
-        ...draft,
-        vehicles: draft.vehicles.filter((v) => v.id !== vehicleId),
-      },
-    });
+    set({ draft: { ...draft, items: mapItems(draft.items, id, () => null) } });
   },
 
   addKnowledgeSkill: (skill) => {
@@ -710,12 +657,13 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
         budget: Budget[];
         essence: number;
         free_skill_rating: number;
+        item_costs: Record<string, number>;
       }>("review_draft", {
         draft,
       });
       // A newer draft has its own check on the way.
       if (get().draft !== draft) return;
-      set({ validationErrors: review.errors, budget: review.budget, essence: review.essence, freeSkillRating: review.free_skill_rating });
+      set({ validationErrors: review.errors, budget: review.budget, essence: review.essence, freeSkillRating: review.free_skill_rating, itemCosts: review.item_costs });
     } catch (err) {
       if (get().draft !== draft) return;
       set({
@@ -764,6 +712,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
       armor: draft.armor,
       gear: draft.gear,
       vehicles: draft.vehicles,
+      items: draft.items,
       priority_selection: draft.priority_selection,
       magic_tradition: draft.magic_tradition,
       tradition_name: draft.tradition_name,

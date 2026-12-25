@@ -250,7 +250,7 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
         <AttributesSection attrs={attrs} />
 
         {/* Derived Stats */}
-        <DerivedStatsSection base={base} saved={saved} attrs={attrs} />
+        <DerivedStatsSection saved={saved} attrs={attrs} />
 
         {/* Career */}
         <CareerSection
@@ -289,7 +289,7 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
 
         {/* Full Character Sheet (collapsible) */}
         <CharacterSheetSection
-          base={base}
+          saved={saved}
           showSheet={showSheet}
           setShowSheet={setShowSheet}
           hasSpells={hasSpells}

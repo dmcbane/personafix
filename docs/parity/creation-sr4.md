@@ -342,6 +342,8 @@ Thinly covered in the samples: one enemy, one paid metamagic. No stacked foci, p
 
 ## 6. Verification
 
+Nuyen has since been checked too: see `costs-sr4.md`.
+
 The formulas in section 2 were run over every save with a script.
 
 **Confirmed**

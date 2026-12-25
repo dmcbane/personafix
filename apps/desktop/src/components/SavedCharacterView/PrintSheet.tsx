@@ -1,3 +1,4 @@
+import { armorText, partsText } from "./items";
 import { metatypeLabel, type ComputedCharacter } from "../../store/characterStore";
 
 export default function PrintSheet({
@@ -17,6 +18,7 @@ export default function PrintSheet({
   hasPowers: boolean;
   hasForms: boolean;
 }) {
+  const { belongings } = saved;
   return (
     <div id="print-sheet" style={{ display: "none" }}>
       <h1>{base.name}</h1>
@@ -47,20 +49,20 @@ export default function PrintSheet({
         <div className="attr-box"><div className="attr-label">Stun CM</div><div className="attr-value">{saved.stun_condition_monitor}</div></div>
         <div className="attr-box"><div className="attr-label">Initiative</div><div className="attr-value">{saved.initiative}+{saved.initiative_dice}d6</div></div>
         <div className="attr-box"><div className="attr-label">Karma / Nuyen</div><div className="attr-value">{saved.total_karma_earned - saved.total_karma_spent}k / ¥{saved.nuyen.toLocaleString()}</div></div>
-        {base.armor.length > 0 && <div className="attr-box"><div className="attr-label">Effective Armor</div><div className="attr-value">{saved.effective_armor}</div></div>}
+        {belongings.armor.length > 0 && <div className="attr-box"><div className="attr-label">Effective Armor</div><div className="attr-value">{armorText(saved)}</div></div>}
       </div>
 
       {base.qualities.length > 0 && (<>
         <h2>Qualities</h2>
         {base.qualities.map((q) => (
-          <div key={q.id} className="item-row"><span>{q.name}</span><span>{q.quality_type} ({q.cost} BP)</span></div>
+          <div key={q.id} className="item-row"><span>{q.name}</span><span>{q.quality_type} ({q.cost} {base.edition === "SR4" ? "BP" : "karma"})</span></div>
         ))}
       </>)}
 
-      {base.augmentations.length > 0 && (<>
+      {belongings.augmentations.length > 0 && (<>
         <h2>Augmentations</h2>
-        {base.augmentations.map((a) => (
-          <div key={a.id} className="item-row"><span>{a.name}</span><span>{a.augmentation_type} · {a.grade} · {(a.essence_cost / 100).toFixed(2)}E</span></div>
+        {belongings.augmentations.map((a) => (
+          <div key={a.id} className="item-row"><span>{a.name}{partsText(belongings, a.id)}</span><span>{a.augmentation_type} · {a.grade} · {(a.essence_cost / 100).toFixed(2)}E</span></div>
         ))}
       </>)}
 
@@ -118,32 +120,32 @@ export default function PrintSheet({
         ))}
       </>)}
 
-      {base.weapons.length > 0 && (<>
+      {belongings.weapons.length > 0 && (<>
         <h2>Weapons</h2>
-        {base.weapons.map((w) => (
-          <div key={w.id} className="item-row"><span>{w.name}</span><span>{w.damage} · {w.mode}</span></div>
+        {belongings.weapons.map((w) => (
+          <div key={w.id} className="item-row"><span>{w.name}{partsText(belongings, w.id)}</span><span>{w.damage} · {w.mode}</span></div>
         ))}
       </>)}
 
-      {base.armor.length > 0 && (<>
+      {belongings.armor.length > 0 && (<>
         <h2>Armor</h2>
-        {base.armor.map((a) => (
-          <div key={a.id} className="item-row"><span>{a.name}</span><span>Armor {a.armor_value}</span></div>
+        {belongings.armor.map((a) => (
+          <div key={a.id} className="item-row"><span>{a.name}{partsText(belongings, a.id)}</span><span>Armor {a.armor_value}</span></div>
         ))}
       </>)}
 
-      {base.vehicles.length > 0 && (<>
+      {belongings.vehicles.length > 0 && (<>
         <h2>Vehicles</h2>
-        {base.vehicles.map((v) => (
-          <div key={v.id} className="item-row"><span>{v.name}</span><span>Bod {v.body} / Han {v.handling} / Pil {v.pilot}</span></div>
+        {belongings.vehicles.map((v) => (
+          <div key={v.id} className="item-row"><span>{v.name}{partsText(belongings, v.id)}</span><span>Bod {v.body} / Han {v.handling} / Pil {v.pilot}</span></div>
         ))}
       </>)}
 
-      {base.gear.length > 0 && (<>
+      {belongings.gear.length > 0 && (<>
         <h2>Gear</h2>
-        {base.gear.map((g) => (
+        {belongings.gear.map((g) => (
           <div key={g.id} className="item-row">
-            <span>{g.name}</span>
+            <span>{g.name}{partsText(belongings, g.id)}</span>
             <span>{g.category}{g.rating !== null && g.rating !== undefined ? ` R${g.rating}` : ""}</span>
           </div>
         ))}

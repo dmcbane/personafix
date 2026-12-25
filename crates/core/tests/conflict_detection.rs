@@ -60,6 +60,7 @@ fn legal_human_draft() -> CharacterDraft {
         armor: vec![],
         gear: vec![],
         vehicles: vec![],
+        items: vec![],
         knowledge_skills: vec![],
         priority_selection: None,
         magic_tradition: None,
@@ -97,6 +98,7 @@ fn augmentation(id: &str, essence_cost: i32) -> Augmentation {
         improvements: vec![],
         ungraded: false,
         prototype: None,
+        grade_percent: None,
     }
 }
 

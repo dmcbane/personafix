@@ -1,3 +1,4 @@
+import { TraitChoice, useTrait } from "./useTrait";
 import { useState } from "react";
 import {
   useCharacterStore,
@@ -103,6 +104,7 @@ export default function MagicPanel() {
   const [selected, setSelected] = useState("");
   const [powerSearch, setPowerSearch] = useState("");
   const [selectedPower, setSelectedPower] = useState("");
+  const picked = useTrait(draft?.edition ?? "", "powers/powers", selectedPower);
   const [formSearch, setFormSearch] = useState("");
   const [selectedForm, setSelectedForm] = useState("");
 
@@ -188,8 +190,10 @@ export default function MagicPanel() {
 
   const handleAddPower = () => {
     const gp = availablePowers.find((p) => p.name === selectedPower);
-    if (!gp) return;
+    if (!gp || !picked.trait) return;
     const power: DraftAdeptPower = {
+      data: picked.trait.data,
+      choice: picked.choice,
       id: gp.id,
       name: gp.name,
       // Convert decimal string "0.25" → centessence integer 25 to match Rust i32
@@ -295,12 +299,13 @@ export default function MagicPanel() {
             </select>
             <button
               onClick={handleAddPower}
-              disabled={!selectedPower}
+              disabled={!picked.trait}
               className="px-4 py-1.5 bg-cyber-green-dim hover:bg-cyber-green/20 border border-cyber-green-dim hover:border-cyber-green rounded text-sm disabled:opacity-50 text-cyber-green font-mono transition-all"
             >
               Add
             </button>
           </div>
+          <TraitChoice picked={picked} />
 
           {/* Equipped powers list */}
           {draft.adept_powers.length === 0 ? (

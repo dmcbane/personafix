@@ -321,7 +321,7 @@ pub async fn check_qualities_db(
 
     let rules = rules_for_edition(&draft.edition)?;
     let essence = rules
-        .essence(&draft.augmentations, &draft.qualities)
+        .essence(&draft.all_augmentations(), &draft.qualities)
         .as_f64();
     let facts = Facts::from_draft(draft, essence);
 

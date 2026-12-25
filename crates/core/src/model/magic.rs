@@ -59,6 +59,13 @@ pub struct AdeptPower {
     /// Paid once, on top of the cost of each level.
     #[serde(default)]
     pub extra_cost: i32,
+    /// The catalogue entry it came from, which has its effects. None: saved before this was kept.
+    #[serde(default)]
+    #[ts(type = "Record<string, unknown> | null")]
+    pub data: Option<serde_json::Value>,
+    /// What the player picked for it, such as an attribute.
+    #[serde(default)]
+    pub choice: String,
 }
 
 impl AdeptPower {

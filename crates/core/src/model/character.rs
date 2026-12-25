@@ -1,14 +1,24 @@
+use std::collections::HashMap;
+
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
+
+use crate::engine::{
+    effects::{Effect, Limits, effective_limits},
+    prices::{self, Modifiers},
+    sheet,
+};
 
 use super::{
     attributes::{Attributes, Metatype, RacialLimits},
     augmentations::Augmentation,
+    belongings::Belongings,
     build::{BuildSettings, Purchases},
     contacts::Contact,
     edition::Edition,
     gear::{Armor, GearItem, Vehicle, Weapon},
     improvements::Improvement,
+    items::OwnedItem,
     magic::{AdeptPower, ComplexForm, MagicTradition, Spell},
     priority::PrioritySelection,
     qualities::Quality,
@@ -46,6 +56,9 @@ pub struct CharacterDraft {
     pub armor: Vec<Armor>,
     pub gear: Vec<GearItem>,
     pub vehicles: Vec<Vehicle>,
+    /// Belongings with their parts. The lists above are from before this existed.
+    #[serde(default)]
+    pub items: Vec<OwnedItem>,
     /// SR5 only.
     pub priority_selection: Option<PrioritySelection>,
     /// SR5 only. Which awakened tradition the character follows.
@@ -60,16 +73,97 @@ pub struct CharacterDraft {
     pub nuyen_spent: i64,
 }
 
+/// What a character's belongings come to.
+#[derive(Debug, Clone, Default)]
+pub struct GearAccount {
+    pub cost: i64,
+    /// Nuyen to spend beyond what the build gives, such as from In Debt.
+    pub extra_nuyen: i64,
+    /// What couldn't be priced.
+    pub problems: Vec<String>,
+}
+
 impl CharacterDraft {
-    /// What all the character's belongings cost.
-    pub fn gear_cost(&self) -> i64 {
+    /// The character as it would be saved.
+    pub fn as_base(&self) -> CharacterBase {
+        CharacterBase {
+            id: String::new(),
+            campaign_id: String::new(),
+            name: self.name.clone(),
+            edition: self.edition,
+            metatype: self.metatype.clone(),
+            racial_limits: self.racial_limits.clone(),
+            build: self.build.clone(),
+            purchases: self.purchases.clone(),
+            attributes: self.attributes.clone(),
+            skills: self.skills.clone(),
+            skill_groups: self.skill_groups.clone(),
+            knowledge_skills: self.knowledge_skills.clone(),
+            qualities: self.qualities.clone(),
+            augmentations: self.augmentations.clone(),
+            spells: self.spells.clone(),
+            adept_powers: self.adept_powers.clone(),
+            complex_forms: self.complex_forms.clone(),
+            contacts: self.contacts.clone(),
+            weapons: self.weapons.clone(),
+            armor: self.armor.clone(),
+            gear: self.gear.clone(),
+            vehicles: self.vehicles.clone(),
+            items: self.items.clone(),
+            priority_selection: self.priority_selection.clone(),
+            magic_tradition: self.magic_tradition,
+            tradition_name: self.tradition_name.clone(),
+            notes: String::new(),
+        }
+    }
+
+    pub fn gear_account(&self) -> GearAccount {
         let weapons = self.weapons.iter().map(|i| i.cost);
         let armor = self.armor.iter().map(|i| i.cost);
         let gear = self.gear.iter().map(|i| i.cost);
         let vehicles = self.vehicles.iter().map(|i| i.cost);
         let augmentations = self.augmentations.iter().map(|i| i.cost);
-        let items = weapons.chain(armor).chain(gear).chain(vehicles);
-        items.chain(augmentations).sum::<i64>() + self.nuyen_spent
+        let old = weapons.chain(armor).chain(gear).chain(vehicles);
+        let old = old.chain(augmentations).sum::<i64>() + self.nuyen_spent;
+
+        let modifiers = self.price_modifiers();
+        let (items, problems) = prices::all(&self.items, &modifiers, self.edition);
+        GearAccount {
+            // Part of a nuyen still has to be paid.
+            cost: old + (items - 1e-6).ceil() as i64,
+            extra_nuyen: modifiers.extra_nuyen as i64,
+            problems,
+        }
+    }
+
+    /// What the character does to prices.
+    fn price_modifiers(&self) -> Modifiers {
+        let limits = self.racial_limits.as_ref();
+        let effects = sheet::compute(&self.as_base(), limits).effects;
+        let mut modifiers = Modifiers::from_effects(&effects, self.edition);
+        modifiers.limb_max = limits.map(|l| {
+            let highest = |code, (min, max): (u8, u8)| {
+                let (min, max) = (f64::from(min), f64::from(max));
+                effective_limits(&effects, code, Limits { min, max, aug: max }).max
+            };
+            (highest("AGI", l.agility), highest("STR", l.strength))
+        });
+        modifiers
+    }
+
+    /// The price of each item, by its id. Leaves out any without one: `gear_account` names them.
+    pub fn item_costs(&self) -> HashMap<String, f64> {
+        let modifiers = self.price_modifiers();
+        let cost = |item: &OwnedItem| {
+            let cost = prices::total(item, &modifiers, self.edition).ok()?;
+            Some((item.id.clone(), cost))
+        };
+        self.items.iter().filter_map(cost).collect()
+    }
+
+    /// What all the character's belongings cost.
+    pub fn gear_cost(&self) -> i64 {
+        self.gear_account().cost
     }
 }
 
@@ -105,6 +199,9 @@ pub struct CharacterBase {
     pub armor: Vec<Armor>,
     pub gear: Vec<GearItem>,
     pub vehicles: Vec<Vehicle>,
+    /// Belongings with their parts. The lists above are from before this existed.
+    #[serde(default)]
+    pub items: Vec<OwnedItem>,
     pub priority_selection: Option<PrioritySelection>,
     #[serde(default)]
     pub magic_tradition: Option<MagicTradition>,
@@ -121,6 +218,12 @@ pub struct CharacterBase {
 #[ts(export)]
 pub struct ComputedCharacter {
     pub base: CharacterBase,
+    /// What it owns, as lists.
+    pub belongings: Belongings,
+    /// Bonuses from what it has.
+    pub effects: Vec<Effect>,
+    /// Bonuses that aren't applied yet, worded for display.
+    pub unapplied: Vec<String>,
     /// All resolved improvements (from qualities, augmentations, gear, etc.).
     pub active_improvements: Vec<Improvement>,
     /// Final computed attributes after all improvements.
@@ -147,6 +250,9 @@ pub struct ComputedCharacter {
     pub submersion_grade: u8,
     /// Effective armor rating after edition-specific stacking rules.
     pub effective_armor: u32,
+    /// Impact armor. SR4 only.
+    #[serde(default)]
+    pub impact_armor: Option<u32>,
 }
 
 /// Lightweight summary for list views.

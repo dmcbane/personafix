@@ -110,6 +110,38 @@ fn grants(
     Ok(grants)
 }
 
+fn bonus_of(data: &Value) -> Option<Value> {
+    data.get("bonus").filter(|b| b.is_object()).cloned()
+}
+
+/// What a metatype gives besides attributes. None: nothing, or it isn't in the game data.
+pub async fn bonus(
+    pool: &SqlitePool,
+    edition: Edition,
+    metatype: &str,
+    metavariant: Option<&str>,
+) -> DataResult<Option<Value>> {
+    let row: Option<(String,)> = sqlx::query_as(
+        "SELECT data_json FROM catalog WHERE edition = ? AND name = ? \
+         AND kind IN ('metatypes/metatypes', 'critters/metatypes') ORDER BY kind DESC",
+    )
+    .bind(edition.to_string())
+    .bind(metatype)
+    .fetch_optional(pool)
+    .await?;
+    let Some((json,)) = row else { return Ok(None) };
+    let data: Value =
+        serde_json::from_str(&json).map_err(|e| DataError::Invalid(format!("{metatype}: {e}")))?;
+    let Some(variant) = metavariant else {
+        return Ok(bonus_of(&data));
+    };
+    let variants = many(data.pointer("/metavariants/metavariant"));
+    let found = variants
+        .into_iter()
+        .find(|v| field(v, "name") == Some(variant));
+    Ok(found.and_then(bonus_of))
+}
+
 /// SR4 metavariants leave out the limits they share with their metatype, hence `parent`.
 fn option(
     name: &str,
@@ -153,6 +185,7 @@ fn option(
             metavariant: metavariant.map(str::to_string),
             category: field(parent, "category").unwrap_or_default().to_string(),
             priority: vec![],
+            bonus: bonus_of(data),
             cost: cost
                 .parse()
                 .map_err(|_| DataError::Invalid(format!("{label}: {cost_key} is '{cost}'")))?,
@@ -251,8 +284,12 @@ mod tests {
                     .iter()
                     .find(|o| o.limits.metatype == metatype && o.limits.metavariant.is_none())
                     .unwrap();
-                if found.limits != built_in {
-                    different.push(format!("data {:?}\n  built in {built_in:?}", found.limits));
+                // The built-in ones are only for characters saved without limits, and have none of
+                // the bonuses.
+                let mut limits = found.limits.clone();
+                limits.bonus = None;
+                if limits != built_in {
+                    different.push(format!("data {limits:?}\n  built in {built_in:?}"));
                 }
             }
             if edition == Edition::SR5 {

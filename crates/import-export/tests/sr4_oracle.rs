@@ -1,47 +1,14 @@
 //! Imports the characters that come with Chummer's SR4 version and checks our accounts of them.
 
-use std::path::{Path, PathBuf};
+mod common;
 
-use personafix_core::model::character::{CharacterBase, CharacterDraft};
+use common::{as_draft, sr4_saves};
 use personafix_core::rules::{sr4::SR4Rules, sr4_bp, traits::CharacterRules};
-use personafix_import_export::sr4;
 
-fn as_draft(base: &CharacterBase) -> CharacterDraft {
-    let mut json = serde_json::to_value(base).unwrap();
-    json["creation_points_spent"] = 0.into();
-    json["nuyen_spent"] = 0.into();
-    serde_json::from_value(json).unwrap()
-}
-
-fn saves(dir: &Path, out: &mut Vec<PathBuf>) {
-    for entry in std::fs::read_dir(dir).unwrap() {
-        let path = entry.unwrap().path();
-        if path.is_dir() {
-            saves(&path, out);
-        } else if path.extension().is_some_and(|e| e == "chum") {
-            out.push(path);
-        }
-    }
-}
-
-fn load(folder: &str) -> Vec<(String, serde_json::Value, CharacterBase)> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../vendor/ChummerGenSR4/bin/saves");
-    let mut paths = vec![];
-    saves(&root.join(folder), &mut paths);
-    let mut out = vec![];
-    for path in paths {
-        let name = path.strip_prefix(&root).unwrap().display().to_string();
-        let raw = sr4::parse_file(&path).unwrap_or_else(|e| panic!("{name}: {e}"));
-        let base = sr4::import_sr4(&raw, "c", "id").unwrap_or_else(|e| panic!("{name}: {e}"));
-        out.push((name, raw, base));
-    }
-    out
-}
-
-#[test]
+#[tokio::test]
 #[ignore = "needs vendor/"]
-fn archetypes_cost_exactly_400_bp_and_are_legal() {
-    let all = load("examples");
+async fn archetypes_cost_exactly_400_bp_and_are_legal() {
+    let all = sr4_saves("examples").await;
     assert_eq!(all.len(), 16);
     let mut wrong = vec![];
     for (name, raw, base) in &all {
@@ -73,10 +40,10 @@ fn archetypes_cost_exactly_400_bp_and_are_legal() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-#[test]
+#[tokio::test]
 #[ignore = "needs vendor/"]
-fn every_sample_imports_and_has_chummers_free_knowledge_points() {
-    let all = load("");
+async fn every_sample_imports_and_has_chummers_free_knowledge_points() {
+    let all = sr4_saves("").await;
     assert_eq!(all.len(), 398);
     for (name, raw, base) in &all {
         let draft = as_draft(base);
@@ -85,12 +52,12 @@ fn every_sample_imports_and_has_chummers_free_knowledge_points() {
     }
 }
 
-#[test]
+#[tokio::test]
 #[ignore = "needs vendor/"]
-fn skills_essence_and_magic_match_the_saves() {
+async fn skills_essence_and_magic_match_the_saves() {
     let mut wrong = vec![];
     let mut both_kinds = 0;
-    for (name, raw, base) in &load("") {
+    for (name, raw, base) in &sr4_saves("").await {
         let saved = |list: &str, item: &str| match &raw[list][item] {
             serde_json::Value::Array(all) => all.clone(),
             serde_json::Value::Null => vec![],
@@ -115,7 +82,11 @@ fn skills_essence_and_magic_match_the_saves() {
         }
 
         let computed = SR4Rules.apply_improvements(base, &[]).computed_attributes;
-        let kinds = |k| base.augmentations.iter().any(|a| a.augmentation_type == k);
+        let kinds = |k| {
+            base.all_augmentations()
+                .iter()
+                .any(|a| a.augmentation_type == k)
+        };
         use personafix_core::model::augmentations::AugmentationType;
         both_kinds +=
             i32::from(kinds(AugmentationType::Cyberware) && kinds(AugmentationType::Bioware));
@@ -153,5 +124,66 @@ fn skills_essence_and_magic_match_the_saves() {
             .position(|w| w.contains(&format!("/{name}.chum")));
         wrong.remove(found.unwrap_or_else(|| panic!("{name} matches now; drop it from the list")));
     }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[tokio::test]
+#[ignore = "needs vendor/"]
+async fn attributes_match_the_saves() {
+    let (mut checked, mut wrong) = (0, vec![]);
+    for (name, raw, base) in sr4_saves("").await {
+        let sheet = SR4Rules.apply_improvements(&base, &[]);
+        for (code, ours) in common::physical_and_mental(&sheet.computed_attributes) {
+            let theirs = common::saved_attribute(&raw, code, "totalvalue");
+            checked += 1;
+            if ours != theirs {
+                wrong.push(format!("{name} {code}: ours {ours}, saved {theirs}"));
+            }
+        }
+    }
+    assert!(checked > 3500, "only {checked} checked");
+    assert!(
+        wrong.is_empty(),
+        "{} of {checked} differ:\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
+}
+
+/// Finished characters rolled their starting money from what was left over: one die, assumed to be
+/// left at 1, plus one for each 100 left, up to three; all times ten.
+#[tokio::test]
+#[ignore = "needs vendor/"]
+async fn what_is_left_over_explains_the_starting_nuyen() {
+    let (mut checked, mut priced, mut wrong) = (0, 0, vec![]);
+    for (name, raw, base) in sr4_saves("").await {
+        let draft = as_draft(&base);
+        let gear = draft.gear_account();
+        wrong.extend(gear.problems.iter().map(|p| format!("{name}: {p}")));
+        priced += i32::from(gear.cost > 0);
+        let per_point = if raw["buildmethod"] == "Karma" {
+            2_500
+        } else {
+            5_000
+        };
+        let points = i64::from(base.purchases.nuyen_points.unwrap());
+        let left = points * per_point + gear.extra_nuyen - gear.cost;
+
+        let expenses = match &raw["expenses"]["expense"] {
+            serde_json::Value::Array(all) => all.clone(),
+            serde_json::Value::Null => vec![],
+            one => vec![one.clone()],
+        };
+        let start = expenses.iter().find(|e| e["reason"] == "Starting Nuyen");
+        let Some(start) = start else { continue };
+        let saved: f64 = start["amount"].as_str().unwrap().parse().unwrap();
+        let ours = ((1 + left.div_euclid(100).min(3)) * 10).max(0);
+        checked += 1;
+        if ours != saved as i64 {
+            wrong.push(format!("{name}: {left} left gives {ours}, saved {saved}"));
+        }
+    }
+    assert_eq!(checked, 133);
+    assert!(priced > 200, "only {priced} own something");
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }

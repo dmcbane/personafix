@@ -1,7 +1,10 @@
+pub mod armor;
 pub mod effects;
 pub mod expr;
 pub mod limbs;
+pub mod prices;
 pub mod requirements;
 pub mod resolver;
+pub mod sheet;
 pub mod stacker;
 pub mod validator;

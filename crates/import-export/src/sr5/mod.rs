@@ -12,7 +12,9 @@ pub fn parse_file(path: &Path) -> ImportResult<Chum5Character> {
 }
 
 pub fn parse_str(xml: &str) -> ImportResult<Chum5Character> {
-    quick_xml::de::from_str(xml).map_err(ImportError::Xml)
+    let mut chum: Chum5Character = quick_xml::de::from_str(xml).map_err(ImportError::Xml)?;
+    chum.raw = personafix_data::catalog::xml_to_json(xml)?;
+    Ok(chum)
 }
 
 #[cfg(test)]

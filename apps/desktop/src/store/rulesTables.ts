@@ -2,16 +2,7 @@ import type {
   MagicTradition,
   RacialLimits,
   PriorityLevel,
-  AugmentationGrade,
 } from "./types";
-
-export const GRADE_MULTIPLIER: Record<AugmentationGrade, number> = {
-  Standard: 100,
-  Alpha: 80,
-  Beta: 70,
-  Delta: 50,
-  Used: 125,
-};
 
 export const KNOWLEDGE_SKILL_CATEGORIES = [
   "Academic",

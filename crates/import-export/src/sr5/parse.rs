@@ -7,6 +7,9 @@ use crate::error::{ImportError, ImportResult};
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename = "character", default)]
 pub struct Chum5Character {
+    /// The whole file. Items are read from here, since they nest and have many kinds of fields.
+    #[serde(skip)]
+    pub raw: serde_json::Value,
     #[serde(default)]
     pub name: String,
     #[serde(default)]

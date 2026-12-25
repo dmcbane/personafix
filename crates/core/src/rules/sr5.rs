@@ -1,6 +1,7 @@
 use crate::model::{
     attributes::{Attributes, Metatype, PriorityGrant, RacialLimits},
     augmentations::{Augmentation, AugmentationGrade, AugmentationType, Essence},
+    belongings::Belongings,
     build::{Budget, BuildSettings},
     character::{CharacterBase, CharacterDraft, ComputedCharacter},
     edition::Edition,
@@ -11,7 +12,7 @@ use crate::model::{
     validation::{ValidationError, ValidationSeverity},
 };
 
-use crate::engine::{resolver, stacker};
+use crate::engine::{effects::EffectKind, resolver, sheet, stacker};
 
 use super::{
     sr5_karma::{self, Accounts, is_point_buy, special_after_loss, special_start},
@@ -106,7 +107,7 @@ impl SR5Rules {
                 format!("Magic/resonance rating {v} is below its free starting {starting}"),
             ),
             Some(v) => {
-                let essence = self.essence(&draft.augmentations, &draft.qualities);
+                let essence = self.essence(&draft.all_augmentations(), &draft.qualities);
                 let magic = special_after_loss(v, starting, essence);
                 let points = match tradition {
                     MagicTradition::Adept => magic,
@@ -175,7 +176,7 @@ fn creation(draft: &CharacterDraft, limits: &RacialLimits) -> Creation {
         None if is_point_buy(&build) => limits.cost,
         None => 0,
     };
-    let essence = SR5Rules.essence(&draft.augmentations, &draft.qualities);
+    let essence = SR5Rules.essence(&draft.all_augmentations(), &draft.qualities);
     let accounts = sr5_karma::accounts(draft, limits, &build, essence, metatype_karma);
     Creation {
         build,
@@ -215,7 +216,9 @@ impl CharacterRules for SR5Rules {
             if a.ungraded {
                 return a.essence_cost;
             }
-            let mut percent = Self::grade_multiplier(a.grade);
+            let mut percent = a
+                .grade_percent
+                .unwrap_or_else(|| Self::grade_multiplier(a.grade));
             if biocompatible(ware) {
                 percent -= 10;
             }
@@ -420,6 +423,9 @@ impl CharacterRules for SR5Rules {
                 ),
             );
         }
+        for problem in draft.gear_account().problems {
+            error("nuyen", format!("No price for {problem}"));
+        }
         let karma = draft.purchases.nuyen_points.unwrap_or(0);
         if karma > build.max_nuyen_karma {
             error(
@@ -494,7 +500,7 @@ impl CharacterRules for SR5Rules {
 
         self.validate_magic(draft, &build, &mut error);
 
-        let essence = self.essence(&draft.augmentations, &draft.qualities);
+        let essence = self.essence(&draft.all_augmentations(), &draft.qualities);
         if essence.0 <= 0 {
             error(
                 "augmentations",
@@ -542,12 +548,15 @@ impl CharacterRules for SR5Rules {
         let mut all_improvements = resolver::resolve_improvements(base);
         all_improvements.extend(improvements.iter().cloned());
 
-        let computed_attributes =
-            stacker::apply_improvements_to_attributes(&base.attributes, &all_improvements);
+        let limits = base.racial_limits.clone();
+        let limits = limits.or_else(|| self.racial_limits(&base.metatype));
+        let sheet = sheet::compute(base, limits.as_ref());
+        // Characters from before items carried their game data have these instead.
+        let mut attributes =
+            stacker::apply_improvements_to_attributes(&sheet.attributes, &all_improvements);
 
-        let essence = self.essence(&base.augmentations, &base.qualities);
-        let mut final_attributes = computed_attributes;
-        final_attributes.essence = essence.0;
+        let essence = self.essence(&base.all_augmentations(), &base.qualities);
+        attributes.essence = essence.0;
         let build = base.build.clone();
         let build = build.unwrap_or_else(|| BuildSettings::standard(Edition::SR5));
         let start = special_start(
@@ -556,55 +565,52 @@ impl CharacterRules for SR5Rules {
             base.purchases.special_start,
             &build,
         );
-        for special in [&mut final_attributes.magic, &mut final_attributes.resonance] {
+        for special in [&mut attributes.magic, &mut attributes.resonance] {
             // Without a starting value the whole rating is at risk.
             *special = special.map(|v| special_after_loss(v, start.unwrap_or(v), essence));
         }
 
-        let phys_cm = self.physical_condition_monitor(final_attributes.body);
-        let stun_cm = self.stun_condition_monitor(final_attributes.willpower);
-        let init = self.initiative_score(final_attributes.reaction, final_attributes.intuition);
+        let bonus = |kind: EffectKind| sheet.total(kind, Edition::SR5);
+        let boxes =
+            |base: u8, kind: EffectKind| (i32::from(base) + bonus(kind)).clamp(0, 255) as u8;
+        let physical = self.physical_condition_monitor(attributes.body);
+        let stun = self.stun_condition_monitor(attributes.willpower);
+        let initiative = self.initiative_score(attributes.reaction, attributes.intuition)
+            + bonus(EffectKind::Initiative);
+        let old_dice = all_improvements.iter().map(|imp| match imp {
+            Improvement::InitiativeDice { value } => *value,
+            _ => 0,
+        });
+        let dice = i32::from(self.initiative_dice())
+            + old_dice.sum::<i32>()
+            + bonus(EffectKind::InitiativeDice)
+            + bonus(EffectKind::InitiativeDiceExtra);
 
-        let bonus_init_dice: i32 = all_improvements
-            .iter()
-            .filter_map(|imp| {
-                if let Improvement::InitiativeDice { value } = imp {
-                    Some(*value)
-                } else {
-                    None
-                }
-            })
-            .sum();
-        let init_dice = (self.initiative_dice() as i32 + bonus_init_dice).clamp(1, 5) as u8;
+        let belongings = Belongings::of(base);
+        let worn = base.armor.iter().filter(|a| a.armor_value > 0);
+        let worn: Vec<u32> = worn.map(|a| a.armor_value as u32).collect();
+        let old_armor = self.effective_armor(&worn) as i32;
+        let armor = sheet.worn.rating.max(old_armor) + bonus(EffectKind::Armor);
 
         ComputedCharacter {
+            physical_condition_monitor: boxes(physical, EffectKind::PhysicalMonitor),
+            stun_condition_monitor: boxes(stun, EffectKind::StunMonitor),
+            initiative,
+            initiative_dice: dice.clamp(1, 5) as u8,
+            effective_armor: armor.max(0) as u32,
+            impact_armor: None,
             base: base.clone(),
+            belongings,
             active_improvements: all_improvements,
-            computed_attributes: final_attributes,
+            effects: sheet.effects,
+            unapplied: sheet.unapplied,
+            computed_attributes: attributes,
             validation_errors: Vec::new(),
             total_karma_earned: 0,
             total_karma_spent: 0,
             nuyen: 0,
-            physical_condition_monitor: phys_cm,
-            stun_condition_monitor: stun_cm,
-            initiative: init,
-            initiative_dice: init_dice,
             initiation_grade: 0,
             submersion_grade: 0,
-            effective_armor: {
-                let ratings: Vec<u32> = base
-                    .armor
-                    .iter()
-                    .filter_map(|a| {
-                        if a.armor_value > 0 {
-                            Some(a.armor_value as u32)
-                        } else {
-                            None
-                        }
-                    })
-                    .collect();
-                self.effective_armor(&ratings)
-            },
         }
     }
 
@@ -643,6 +649,7 @@ impl CharacterRules for SR5Rules {
                 category: "Metahuman".to_string(),
                 cost: 0,
                 priority: sr5_priority::core_metatype_grants(metatype),
+                bonus: None,
             },
             Metatype::Elf => RacialLimits {
                 metatype: metatype.clone(),
@@ -660,6 +667,7 @@ impl CharacterRules for SR5Rules {
                 category: "Metahuman".to_string(),
                 cost: 40,
                 priority: sr5_priority::core_metatype_grants(metatype),
+                bonus: None,
             },
             Metatype::Dwarf => RacialLimits {
                 metatype: metatype.clone(),
@@ -677,6 +685,7 @@ impl CharacterRules for SR5Rules {
                 category: "Metahuman".to_string(),
                 cost: 50,
                 priority: sr5_priority::core_metatype_grants(metatype),
+                bonus: None,
             },
             Metatype::Ork => RacialLimits {
                 metatype: metatype.clone(),
@@ -694,6 +703,7 @@ impl CharacterRules for SR5Rules {
                 category: "Metahuman".to_string(),
                 cost: 50,
                 priority: sr5_priority::core_metatype_grants(metatype),
+                bonus: None,
             },
             Metatype::Troll => RacialLimits {
                 metatype: metatype.clone(),
@@ -711,6 +721,7 @@ impl CharacterRules for SR5Rules {
                 category: "Metahuman".to_string(),
                 cost: 90,
                 priority: sr5_priority::core_metatype_grants(metatype),
+                bonus: None,
             },
             Metatype::Other(_) => return None,
         };
@@ -1540,6 +1551,7 @@ mod tests {
             armor: vec![],
             gear: vec![],
             vehicles: vec![],
+            items: vec![],
             knowledge_skills: vec![],
             priority_selection: Some(PrioritySelection {
                 metatype: PriorityLevel::D,
@@ -1597,6 +1609,7 @@ mod tests {
             armor: vec![],
             gear: vec![],
             vehicles: vec![],
+            items: vec![],
             knowledge_skills: vec![],
             tradition_name: None,
             notes: String::new(),
@@ -1659,6 +1672,7 @@ mod tests {
             armor: vec![],
             gear: vec![],
             vehicles: vec![],
+            items: vec![],
             knowledge_skills: vec![],
             priority_selection: Some(PrioritySelection {
                 metatype: PriorityLevel::D,
@@ -1710,6 +1724,7 @@ mod tests {
             armor: vec![],
             gear: vec![],
             vehicles: vec![],
+            items: vec![],
             knowledge_skills: vec![],
             tradition_name: None,
             notes: String::new(),
@@ -1758,6 +1773,7 @@ mod tests {
             improvements: vec![],
             ungraded: false,
             prototype: None,
+            grade_percent: None,
         }
     }
 

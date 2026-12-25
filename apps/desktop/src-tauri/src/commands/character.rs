@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use serde::Serialize;
 use sqlx::{FromRow, SqlitePool};
 use tauri::State;
@@ -144,6 +146,7 @@ pub async fn get_character_db(pool: &SqlitePool, id: &str) -> Result<ComputedCha
         armor_json: String,
         gear_json: String,
         vehicles_json: String,
+        items_json: Option<String>,
         priority_selection_json: Option<String>,
         magic_tradition: Option<String>,
         tradition_name: Option<String>,
@@ -154,7 +157,7 @@ pub async fn get_character_db(pool: &SqlitePool, id: &str) -> Result<ComputedCha
         "SELECT racial_limits_json, build_json, purchases_json, attributes_json, skills_json, skill_groups_json, knowledge_skills_json, \
              qualities_json, augmentations_json, spells_json, adept_powers_json, \
              complex_forms_json, contacts_json, weapons_json, armor_json, gear_json, \
-             vehicles_json, priority_selection_json, magic_tradition, tradition_name, notes \
+             vehicles_json, items_json, priority_selection_json, magic_tradition, tradition_name, notes \
              FROM character_base WHERE character_id = ?",
     )
     .bind(id)
@@ -193,6 +196,12 @@ pub async fn get_character_db(pool: &SqlitePool, id: &str) -> Result<ComputedCha
         armor: serde_json::from_str(&row.armor_json)?,
         gear: serde_json::from_str(&row.gear_json)?,
         vehicles: serde_json::from_str(&row.vehicles_json)?,
+        items: row
+            .items_json
+            .as_deref()
+            .map(serde_json::from_str)
+            .transpose()?
+            .unwrap_or_default(),
         priority_selection: row
             .priority_selection_json
             .as_deref()
@@ -223,6 +232,8 @@ pub struct DraftReview {
     pub essence: i32,
     /// Rating of the skills that come free with an SR5 magic priority.
     pub free_skill_rating: u8,
+    /// Price of each item, parts included, by its id. Ones without a price are among the errors.
+    pub item_costs: HashMap<String, f64>,
 }
 
 /// Check a character draft with its edition's rules, and total up what it has spent.
@@ -235,8 +246,11 @@ pub fn review_draft_with_rules(draft: &CharacterDraft) -> Result<DraftReview, Ap
     Ok(DraftReview {
         errors: rules.validate_creation(draft),
         budget: rules.budget(draft),
-        essence: rules.essence(&draft.augmentations, &draft.qualities).0,
+        essence: rules
+            .essence(&draft.all_augmentations(), &draft.qualities)
+            .0,
         free_skill_rating,
+        item_costs: draft.item_costs(),
     })
 }
 
@@ -267,6 +281,7 @@ pub async fn save_character_base_db(
     let armor_json = serde_json::to_string(&base.armor)?;
     let gear_json = serde_json::to_string(&base.gear)?;
     let vehicles_json = serde_json::to_string(&base.vehicles)?;
+    let items_json = serde_json::to_string(&base.items)?;
     let priority_json = base
         .priority_selection
         .as_ref()
@@ -284,7 +299,7 @@ pub async fn save_character_base_db(
          knowledge_skills_json = ?, \
          qualities_json = ?, augmentations_json = ?, spells_json = ?, adept_powers_json = ?, \
          complex_forms_json = ?, contacts_json = ?, weapons_json = ?, armor_json = ?, \
-         gear_json = ?, vehicles_json = ?, priority_selection_json = ?, magic_tradition = ?, \
+         gear_json = ?, vehicles_json = ?, items_json = ?, priority_selection_json = ?, magic_tradition = ?, \
          tradition_name = ?, notes = ? \
          WHERE character_id = ?",
     )
@@ -306,6 +321,7 @@ pub async fn save_character_base_db(
     .bind(&armor_json)
     .bind(&gear_json)
     .bind(&vehicles_json)
+    .bind(&items_json)
     .bind(&priority_json)
     .bind(&magic_tradition_json)
     .bind(&base.tradition_name)
@@ -573,6 +589,7 @@ mod tests {
             armor: vec![],
             gear: vec![],
             vehicles: vec![],
+            items: vec![],
             knowledge_skills: vec![],
             priority_selection: None,
             magic_tradition: None,
@@ -626,6 +643,7 @@ mod tests {
             armor: vec![],
             gear: vec![],
             vehicles: vec![],
+            items: vec![],
             knowledge_skills: vec![],
             priority_selection: None,
             magic_tradition: None,
@@ -700,6 +718,7 @@ mod tests {
             armor: vec![],
             gear: vec![],
             vehicles: vec![],
+            items: vec![],
             knowledge_skills: vec![],
             priority_selection: None,
             magic_tradition: None,
@@ -815,6 +834,7 @@ mod tests {
             armor: vec![],
             gear: vec![],
             vehicles: vec![],
+            items: vec![],
             knowledge_skills: vec![],
             priority_selection: None,
             magic_tradition: None,
@@ -910,6 +930,7 @@ mod tests {
             armor: vec![],
             gear: vec![],
             vehicles: vec![],
+            items: vec![],
             knowledge_skills: vec![],
             priority_selection: Some(PrioritySelection {
                 metatype: PriorityLevel::D,
@@ -1004,6 +1025,7 @@ mod tests {
             armor: vec![],
             gear: vec![],
             vehicles: vec![],
+            items: vec![],
             knowledge_skills: vec![],
             priority_selection: None,
             magic_tradition: None,
@@ -1078,6 +1100,7 @@ mod tests {
             armor: vec![],
             gear: vec![],
             vehicles: vec![],
+            items: vec![],
             knowledge_skills: vec![],
             priority_selection: None,
             magic_tradition: Some(MagicTradition::Magician),

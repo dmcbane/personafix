@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.59.0] - 2026-12-25
+
+### Added
+- Items can hold other items: accessories on weapons, mods in armor and vehicles, ware in cyberlimbs,
+  plug-ins in gear. Anything sold with parts comes with them. Capacity, mounts and vehicle weapon
+  mounts aren't checked or offered yet.
+- The builder sells gear and lifestyles as well as weapons, armor, vehicles and augmentations.
+- Character sheets apply bonuses from qualities, adept powers, metatypes, augmentations, gear and
+  worn armor, and list the ones they can't apply yet.
+- Prices follow the full rules of each edition: grades, discounts, packs of ammunition, parts priced
+  by what they go in, and lifestyles.
+- SR4 sheets show impact armor, and heavy armor slows a character down.
+- Importing `.chum` and `.chum5` files keeps what is fitted in items, lifestyles, and bonuses the
+  player added by hand.
+
+### Changed
+- A quality or power that needs a choice, such as Exceptional Attribute, asks for it.
+
 ## [0.58.1] - 2026-12-25
 
 ### Fixed

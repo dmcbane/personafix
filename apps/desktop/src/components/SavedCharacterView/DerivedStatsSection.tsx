@@ -1,15 +1,15 @@
 import { type ComputedCharacter } from "../../store/characterStore";
+import { armorText } from "./items";
 import StatBox from "./StatBox";
 
 export default function DerivedStatsSection({
-  base,
   saved,
   attrs,
 }: {
-  base: ComputedCharacter["base"];
   saved: ComputedCharacter;
   attrs: ComputedCharacter["computed_attributes"];
 }) {
+  const { belongings } = saved;
   return (
     <div className="bg-cyber-card border border-cyber-border rounded-lg p-4 mb-4">
       <h2 className="text-lg font-semibold mb-3 text-cyber-heading font-mono">// Derived Stats</h2>
@@ -22,10 +22,10 @@ export default function DerivedStatsSection({
         {attrs.resonance !== null && <StatBox label="Resonance" value={attrs.resonance} accent="blue" />}
         {saved.initiation_grade > 0 && <StatBox label="Init. Grade" value={saved.initiation_grade} accent="purple" />}
         {saved.submersion_grade > 0 && <StatBox label="Subm. Grade" value={saved.submersion_grade} accent="blue" />}
-        {base.armor.length > 0 && (
+        {belongings.armor.length > 0 && (
           <StatBox
-            label={`Armor${base.edition === "SR5" && base.armor.length > 1 ? " (stacked)" : ""}`}
-            value={saved.effective_armor}
+            label={saved.impact_armor !== null ? "Armor (B/I)" : "Armor"}
+            value={armorText(saved)}
           />
         )}
       </div>

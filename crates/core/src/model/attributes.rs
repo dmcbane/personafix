@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use ts_rs::TS;
 
 use super::{edition::Edition, priority::PriorityLevel};
@@ -103,6 +104,10 @@ pub struct RacialLimits {
     /// Empty if unknown.
     #[serde(default)]
     pub priority: Vec<PriorityGrant>,
+    /// What the metatype gives besides attributes, as in the game data's `bonus`.
+    #[serde(default)]
+    #[ts(type = "Record<string, unknown> | null")]
+    pub bonus: Option<Value>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]

@@ -36,4 +36,11 @@ pub struct Quality {
     /// SR5: free spells can pay for it, 5 karma each.
     #[serde(default)]
     pub spell_points: bool,
+    /// The catalogue entry it came from, which has its effects. None: saved before this was kept.
+    #[serde(default)]
+    #[ts(type = "Record<string, unknown> | null")]
+    pub data: Option<serde_json::Value>,
+    /// What the player picked for it, such as an attribute.
+    #[serde(default)]
+    pub choice: String,
 }

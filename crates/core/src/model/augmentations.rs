@@ -40,6 +40,9 @@ pub struct Augmentation {
     /// SR5: whether Prototype Transhuman's free Essence covers it. None: if there is any left.
     #[serde(default)]
     pub prototype: Option<bool>,
+    /// What its grade does to its Essence cost, in percent, for grades `grade` doesn't list.
+    #[serde(default)]
+    pub grade_percent: Option<i32>,
 }
 
 /// Computed essence value. Stored as centessence to avoid floating point.

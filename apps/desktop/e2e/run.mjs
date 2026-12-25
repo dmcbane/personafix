@@ -48,6 +48,16 @@ const steps = {
     await page.text("BP: 33/400"); // 3 × 5,000¥
     await page.text("Essence: 4.00");
     await page.click("Gear");
+    await page.click("Armor");
+    await page.select("Armor Jacket");
+    await page.click("Add");
+    await page.click("Add a part to Armor Jacket");
+    await page.select("Nonconductivity");
+    await page.click("Add");
+    await page.click("Done");
+    await page.click("Remove Nonconductivity");
+    await page.click("Remove Armor Jacket");
+    await page.text("¥: 11,000/15,000");
     await page.click("Vehicles");
     await page.select("Suzuki Mirage");
     await page.click("Add");
@@ -110,6 +120,32 @@ const steps = {
     await page.text("Karma: 15/25");
     await page.text("Attr: 1/20");
     await shot("sr5-karma-on-points");
+  },
+
+  async "SR5 bonuses from a quality and a customized arm reach the sheet"() {
+    await newCampaign("SR5");
+    await page.click("Start Building");
+    await page.click("Qualities");
+    await page.select("+ Exceptional Attribute");
+    await page.fill("AGI", "BOD");
+    await page.click("Add");
+    await page.text("Exceptional Attribute (BOD)");
+    await page.click("Augs");
+    await page.select("Obvious Full Arm");
+    await page.text("Cost: 15,000¥ Essence: 1.00");
+    await page.click("Add");
+    await page.click("Add a part to Obvious Full Arm");
+    await page.select("Customized Strength");
+    await page.text("Cost: 5,000¥");
+    await page.click("Add");
+    await page.click("Done");
+    await page.text("20,000¥");
+    await page.text("Essence: 5.00");
+    await shot("sr5-arm");
+    await page.click("Save Character");
+    await page.click("// Character Sheet");
+    await page.text("Obvious Full Arm with Customized Strength 4");
+    await shot("sr5-arm-sheet");
   },
 
   async "SR5 karma build pays for a magician"() {

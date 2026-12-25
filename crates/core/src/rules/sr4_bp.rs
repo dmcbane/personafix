@@ -227,7 +227,9 @@ pub fn cost_resources(draft: &CharacterDraft) -> i32 {
     draft.purchases.nuyen_points.unwrap_or_else(|| {
         let per_point = method(draft).nuyen_per_point;
         // Any part of a point costs a whole one.
-        ((draft.gear_cost().max(0) + per_point - 1) / per_point) as i32
+        let gear = draft.gear_account();
+        let missing = (gear.cost - gear.extra_nuyen).max(0);
+        ((missing + per_point - 1) / per_point) as i32
     })
 }
 
@@ -326,6 +328,7 @@ mod tests {
             category: String::new(),
             cost: 0,
             priority: vec![],
+            bonus: None,
         }
     }
 
@@ -363,6 +366,7 @@ mod tests {
             armor: vec![],
             gear: vec![],
             vehicles: vec![],
+            items: vec![],
             knowledge_skills: vec![],
             priority_selection: None,
             magic_tradition: None,

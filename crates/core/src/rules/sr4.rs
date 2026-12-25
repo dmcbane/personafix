@@ -1,6 +1,7 @@
 use crate::model::{
     attributes::{Attributes, Metatype, RacialLimits},
     augmentations::{Augmentation, AugmentationGrade, AugmentationType, Essence},
+    belongings::Belongings,
     build::{Budget, BuildSettings},
     character::{CharacterBase, CharacterDraft, ComputedCharacter},
     edition::Edition,
@@ -9,7 +10,7 @@ use crate::model::{
     validation::{ValidationError, ValidationSeverity},
 };
 
-use crate::engine::{resolver, stacker};
+use crate::engine::{effects::EffectKind, resolver, sheet, stacker};
 
 use super::{sr4_bp, traits::CharacterRules};
 
@@ -58,7 +59,11 @@ impl CharacterRules for SR4Rules {
             augmentations
                 .iter()
                 .filter(|a| a.augmentation_type == kind)
-                .map(|a| a.essence_cost * Self::grade_multiplier(a.grade))
+                .map(|a| {
+                    a.essence_cost
+                        * a.grade_percent
+                            .unwrap_or_else(|| Self::grade_multiplier(a.grade))
+                })
                 .sum()
         };
         let cyberware = total(AugmentationType::Cyberware);
@@ -96,12 +101,10 @@ impl CharacterRules for SR4Rules {
                 .soft(),
             );
         }
-        lines.push(Budget::new(
-            "nuyen",
-            "¥",
-            draft.gear_cost(),
-            i64::from(sr4_bp::cost_resources(draft)) * method.nuyen_per_point,
-        ));
+        let gear = draft.gear_account();
+        let bought = i64::from(sr4_bp::cost_resources(draft)) * method.nuyen_per_point;
+        let available = bought + gear.extra_nuyen;
+        lines.push(Budget::new("nuyen", "¥", gear.cost, available));
         lines
     }
 
@@ -249,15 +252,16 @@ impl CharacterRules for SR4Rules {
                 format!("Resource {unit} ({points}) exceeds maximum ({max_points})"),
             );
         }
-        let bought = i64::from(points) * method.nuyen_per_point;
-        if draft.gear_cost() > bought {
+        let gear = draft.gear_account();
+        let bought = i64::from(points) * method.nuyen_per_point + gear.extra_nuyen;
+        if gear.cost > bought {
             error(
                 "nuyen",
-                format!(
-                    "Gear costs {}¥ but only {bought}¥ was bought",
-                    draft.gear_cost()
-                ),
+                format!("Gear costs {}¥ but only {bought}¥ was bought", gear.cost),
             );
+        }
+        for problem in gear.problems {
+            error("nuyen", format!("No price for {problem}"));
         }
 
         // Spells and complex forms are limited by skill and Logic.
@@ -314,7 +318,7 @@ impl CharacterRules for SR4Rules {
         }
 
         // Essence overage: augmentations cannot collectively cost more than 6.00 essence.
-        let remaining_essence = self.calculate_essence(&draft.augmentations);
+        let remaining_essence = self.calculate_essence(&draft.all_augmentations());
         if remaining_essence.0 <= 0 {
             errors.push(ValidationError {
                 severity: ValidationSeverity::Error,
@@ -360,67 +364,62 @@ impl CharacterRules for SR4Rules {
         let mut all_improvements = resolver::resolve_improvements(base);
         all_improvements.extend(improvements.iter().cloned());
 
-        // Apply attribute modifiers
-        let computed_attributes =
-            stacker::apply_improvements_to_attributes(&base.attributes, &all_improvements);
+        let limits = base.racial_limits.clone();
+        let limits = limits.or_else(|| self.racial_limits(&base.metatype));
+        let sheet = sheet::compute(base, limits.as_ref());
+        // Characters from before items carried their game data have these instead.
+        let mut attributes =
+            stacker::apply_improvements_to_attributes(&sheet.attributes, &all_improvements);
 
-        // Calculate essence from augmentations
-        let essence = self.calculate_essence(&base.augmentations);
-        let mut final_attributes = computed_attributes;
-        final_attributes.essence = essence.0;
-        for special in [&mut final_attributes.magic, &mut final_attributes.resonance] {
+        let essence = self.essence(&base.all_augmentations(), &base.qualities);
+        attributes.essence = essence.0;
+        for special in [&mut attributes.magic, &mut attributes.resonance] {
             *special = special.map(|v| v.saturating_sub(essence.special_loss()));
         }
 
-        // Derived stats
-        let phys_cm = self.physical_condition_monitor(final_attributes.body);
-        let stun_cm = self.stun_condition_monitor(final_attributes.willpower);
-        let init = self.initiative_score(final_attributes.reaction, final_attributes.intuition);
+        let bonus = |kind: EffectKind| sheet.total(kind, Edition::SR4);
+        let boxes =
+            |base: u8, kind: EffectKind| (i32::from(base) + bonus(kind)).clamp(0, 255) as u8;
+        let physical = self.physical_condition_monitor(attributes.body);
+        let stun = self.stun_condition_monitor(attributes.willpower);
+        let initiative = self.initiative_score(attributes.reaction, attributes.intuition)
+            + bonus(EffectKind::Initiative);
+        let old_dice = all_improvements.iter().map(|imp| match imp {
+            Improvement::InitiativeDice { value } => *value,
+            _ => 0,
+        });
+        let dice = i32::from(self.initiative_dice())
+            + old_dice.sum::<i32>()
+            + bonus(EffectKind::InitiativeDice)
+            + bonus(EffectKind::InitiativeDiceExtra);
 
-        // Count initiative dice bonuses from improvements
-        let bonus_init_dice: i32 = all_improvements
-            .iter()
-            .filter_map(|imp| {
-                if let Improvement::InitiativeDice { value } = imp {
-                    Some(*value)
-                } else {
-                    None
-                }
-            })
-            .sum();
-        let init_dice = (self.initiative_dice() as i32 + bonus_init_dice).clamp(1, 5) as u8;
-
-        // Validation on current state
-        let validation_errors = Vec::new();
-
-        let armor_ratings: Vec<u32> = base
-            .armor
-            .iter()
-            .filter_map(|a| {
-                if a.armor_value > 0 {
-                    Some(a.armor_value as u32)
-                } else {
-                    None
-                }
-            })
-            .collect();
-        let effective_armor = self.effective_armor(&armor_ratings);
+        let belongings = Belongings::of(base);
+        let worn = base.armor.iter().filter(|a| a.armor_value > 0);
+        let worn: Vec<u32> = worn.map(|a| a.armor_value as u32).collect();
+        let old_armor = self.effective_armor(&worn) as i32;
+        let armor = sheet.worn.rating.max(old_armor) + bonus(EffectKind::Armor);
+        let impact = sheet.effects.iter().filter(|e| e.kind == EffectKind::Armor);
+        let impact = sheet.worn.impact + impact.map(|e| e.aug as i32).sum::<i32>();
 
         ComputedCharacter {
+            physical_condition_monitor: boxes(physical, EffectKind::PhysicalMonitor),
+            stun_condition_monitor: boxes(stun, EffectKind::StunMonitor),
+            initiative,
+            initiative_dice: dice.clamp(1, 5) as u8,
+            effective_armor: armor.max(0) as u32,
+            impact_armor: (!base.items.is_empty()).then_some(impact.max(0) as u32),
             base: base.clone(),
+            belongings,
             active_improvements: all_improvements,
-            computed_attributes: final_attributes,
-            validation_errors,
+            effects: sheet.effects,
+            unapplied: sheet.unapplied,
+            computed_attributes: attributes,
+            validation_errors: Vec::new(),
             total_karma_earned: 0,
             total_karma_spent: 0,
             nuyen: 0,
-            physical_condition_monitor: phys_cm,
-            stun_condition_monitor: stun_cm,
-            initiative: init,
-            initiative_dice: init_dice,
             initiation_grade: 0,
             submersion_grade: 0,
-            effective_armor,
         }
     }
 
@@ -459,6 +458,7 @@ impl CharacterRules for SR4Rules {
                 category: "Metahuman".to_string(),
                 cost: 0,
                 priority: vec![],
+                bonus: None,
             },
             Metatype::Elf => RacialLimits {
                 metatype: metatype.clone(),
@@ -476,6 +476,7 @@ impl CharacterRules for SR4Rules {
                 category: "Metahuman".to_string(),
                 cost: 30,
                 priority: vec![],
+                bonus: None,
             },
             Metatype::Dwarf => RacialLimits {
                 metatype: metatype.clone(),
@@ -493,6 +494,7 @@ impl CharacterRules for SR4Rules {
                 category: "Metahuman".to_string(),
                 cost: 25,
                 priority: vec![],
+                bonus: None,
             },
             Metatype::Ork => RacialLimits {
                 metatype: metatype.clone(),
@@ -510,6 +512,7 @@ impl CharacterRules for SR4Rules {
                 category: "Metahuman".to_string(),
                 cost: 20,
                 priority: vec![],
+                bonus: None,
             },
             Metatype::Troll => RacialLimits {
                 metatype: metatype.clone(),
@@ -527,6 +530,7 @@ impl CharacterRules for SR4Rules {
                 category: "Metahuman".to_string(),
                 cost: 40,
                 priority: vec![],
+                bonus: None,
             },
             Metatype::Other(_) => return None,
         };
@@ -1089,6 +1093,7 @@ mod tests {
             armor: vec![],
             gear: vec![],
             vehicles: vec![],
+            items: vec![],
             knowledge_skills: vec![],
             priority_selection: None,
             magic_tradition: None,
@@ -1146,6 +1151,7 @@ mod tests {
             armor: vec![],
             gear: vec![],
             vehicles: vec![],
+            items: vec![],
             knowledge_skills: vec![],
             tradition_name: None,
             notes: String::new(),
@@ -1205,6 +1211,7 @@ mod tests {
             armor: vec![],
             gear: vec![],
             vehicles: vec![],
+            items: vec![],
             knowledge_skills: vec![],
             priority_selection: None,
             magic_tradition: None,
@@ -1250,6 +1257,7 @@ mod tests {
             armor: vec![],
             gear: vec![],
             vehicles: vec![],
+            items: vec![],
             knowledge_skills: vec![],
             tradition_name: None,
             notes: String::new(),
@@ -1298,6 +1306,7 @@ mod tests {
             improvements: vec![],
             ungraded: false,
             prototype: None,
+            grade_percent: None,
         }
     }
 

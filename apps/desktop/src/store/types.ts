@@ -84,6 +84,9 @@ export interface Quality {
   outside_limit?: boolean;
   metagenic?: boolean;
   spell_points?: boolean;
+  /** Its game data, which its bonuses are read from. */
+  data?: Record<string, unknown> | null;
+  choice?: string;
 }
 
 // Subset of Rust's LedgerEvent enum (externally tagged serde format)
@@ -204,6 +207,7 @@ export interface CharacterDraft {
   armor: DraftArmor[];
   gear: unknown[];
   vehicles: DraftVehicle[];
+  items: OwnedItem[];
   priority_selection: PrioritySelection | null;
   magic_tradition: MagicTradition | null;
   tradition_name: string | null;
@@ -211,7 +215,45 @@ export interface CharacterDraft {
   nuyen_spent: number;
 }
 
+/** Anything from the game data that a character has, with what is fitted in it. */
+export interface OwnedItem {
+  id: string;
+  /** Catalogue kind, such as "gear/gears". */
+  kind: string;
+  catalog_id: string;
+  name: string;
+  /** 0: it has no rating. */
+  rating: number;
+  grade: { name: string; cost: number; essence: number } | null;
+  quantity: number;
+  choice: string;
+  included: boolean;
+  equipped: boolean;
+  wireless: boolean;
+  bonded: boolean;
+  prototype: boolean | null;
+  discounted: boolean;
+  data: Record<string, unknown>;
+  children: OwnedItem[];
+}
+
+/** What a character owns: older characters' lists and newer ones' items, together. */
+export interface Belongings {
+  augmentations: DraftAugmentation[];
+  weapons: DraftWeapon[];
+  armor: DraftArmor[];
+  gear: GearItem[];
+  vehicles: DraftVehicle[];
+  /** What is fitted or carried in an item, by the item's id. */
+  parts: { item_id: string; names: string[] }[];
+}
+
 export interface ComputedCharacter {
+  belongings: Belongings;
+  /** Bonuses in the game data that aren't applied yet. */
+  unapplied: string[];
+  /** SR4 only. */
+  impact_armor: number | null;
   base: {
     id: string;
     name: string;
@@ -355,6 +397,9 @@ export interface DraftAdeptPower {
   page: string;
   /** Paid once, in hundredths, on top of each level. */
   extra_cost?: number;
+  /** Its game data, which its bonuses are read from. */
+  data?: Record<string, unknown> | null;
+  choice?: string;
 }
 
 export interface DraftComplexForm {

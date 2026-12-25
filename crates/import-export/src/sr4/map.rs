@@ -6,35 +6,23 @@
 use personafix_core::engine::expr;
 use personafix_core::model::{
     attributes::{Attributes, Metatype, RacialLimits},
-    augmentations::{Augmentation, AugmentationGrade, AugmentationType},
     build::{BuildSettings, Purchases},
     character::CharacterBase,
     contacts::Contact,
     edition::Edition,
-    gear::{Armor, GearItem, Vehicle, Weapon},
     magic::{AdeptPower, ComplexForm, MagicTradition, Spell, SpellCategory, SpellType},
     qualities::{Quality, QualityType},
     skills::{KnowledgeSkill, Skill, SkillGroup, Specialization},
 };
+use personafix_data::{metatypes, shop};
 use serde_json::Value;
+use sqlx::SqlitePool;
 
 use crate::error::{ImportError, ImportResult};
-
-fn text<'a>(node: &'a Value, field: &str) -> &'a str {
-    node.get(field).and_then(Value::as_str).unwrap_or("").trim()
-}
+use crate::items::{self, each, text};
 
 fn flag(node: &Value, field: &str) -> bool {
     text(node, field) == "True"
-}
-
-/// The entries of a list such as `<skills><skill/>…</skills>`.
-fn each<'a>(root: &'a Value, list: &str, item: &str) -> Vec<&'a Value> {
-    match root.get(list).and_then(|l| l.get(item)) {
-        None => vec![],
-        Some(Value::Array(items)) => items.iter().collect(),
-        Some(one) => vec![one],
-    }
 }
 
 /// A whole number; empty means 0.
@@ -78,58 +66,12 @@ impl Importer {
         }
     }
 
-    fn cost(&mut self, node: &Value) -> i64 {
-        self.amount(node, "cost").round() as i64
-    }
-
-    fn augmentation(&mut self, item: &Value) -> Augmentation {
-        let grade = match text(item, "grade") {
-            "Standard" | "" => AugmentationGrade::Standard,
-            "Alphaware" => AugmentationGrade::Alpha,
-            "Betaware" => AugmentationGrade::Beta,
-            "Deltaware" => AugmentationGrade::Delta,
-            other if other.contains("Second-Hand") => AugmentationGrade::Used,
-            other => {
-                self.left_out
-                    .push(format!("grade {other} of {}", text(item, "name")));
-                AugmentationGrade::Standard
-            }
-        };
-        let markup = match grade {
-            AugmentationGrade::Standard => 1.0,
-            AugmentationGrade::Alpha => 2.0,
-            AugmentationGrade::Beta => 4.0,
-            AugmentationGrade::Delta => 10.0,
-            AugmentationGrade::Used => 0.5,
-        };
-        Augmentation {
-            id: text(item, "guid").to_string(),
-            name: text(item, "name").to_string(),
-            augmentation_type: if text(item, "improvementsource") == "Bioware" {
-                AugmentationType::Bioware
-            } else {
-                AugmentationType::Cyberware
-            },
-            grade,
-            essence_cost: (self.amount(item, "ess") * 100.0).round() as i32,
-            availability: text(item, "avail").to_string(),
-            cost: (self.amount(item, "cost") * markup).round() as i64,
-            source: text(item, "source").to_string(),
-            page: text(item, "page").to_string(),
-            improvements: vec![],
-            ungraded: false,
-            prototype: None,
-        }
-    }
-
     /// Lists that have no counterpart yet.
     fn note_unsupported(&mut self, root: &Value) {
         for (list, item, label) in [
-            ("lifestyles", "lifestyle", "lifestyles"),
             ("foci", "focus", "bonded foci"),
             ("stackedfoci", "stackedfocus", "stacked foci"),
             ("spirits", "spirit", "spirits and sprites"),
-            ("martialarts", "martialart", "martial arts"),
             (
                 "martialartmaneuvers",
                 "martialartmaneuver",
@@ -140,29 +82,11 @@ impl Importer {
                 "initiationgrade",
                 "initiation or submersion grades",
             ),
-            ("metamagics", "metamagic", "metamagics or echoes"),
-            ("critterpowers", "critterpower", "critter powers"),
             ("expenses", "expense", "karma and nuyen log entries"),
         ] {
             let n = each(root, list, item).len();
             if n > 0 {
                 self.left_out.push(format!("{n} {label}"));
-            }
-        }
-        for (list, item, child) in [
-            ("weapons", "weapon", "accessories"),
-            ("armors", "armor", "armormods"),
-            ("cyberwares", "cyberware", "children"),
-            ("gears", "gear", "children"),
-            ("vehicles", "vehicle", "mods"),
-        ] {
-            let with_parts = each(root, list, item)
-                .into_iter()
-                .filter(|i| i.get(child).is_some_and(Value::is_object))
-                .count();
-            if with_parts > 0 {
-                self.left_out
-                    .push(format!("what is fitted inside {with_parts} {list}"));
             }
         }
     }
@@ -206,8 +130,9 @@ impl AttributeSet<'_> {
     }
 }
 
-pub fn import_sr4(
+pub async fn import_sr4(
     root: &Value,
+    pool: &SqlitePool,
     campaign_id: &str,
     character_id: &str,
 ) -> ImportResult<CharacterBase> {
@@ -224,7 +149,8 @@ pub fn import_sr4(
         "" => return Err(ImportError::Invalid("no metatype in file".to_string())),
         name => Metatype::from(name),
     };
-    let racial_limits = RacialLimits {
+    let grades = &shop::grades(pool, Edition::SR4).await?;
+    let mut racial_limits = RacialLimits {
         metatype: metatype.clone(),
         edition: Edition::SR4,
         body: attributes.range("BOD")?,
@@ -242,7 +168,11 @@ pub fn import_sr4(
         category: text(root, "metatypecategory").to_string(),
         cost: number(root, "metatypebp")?,
         priority: vec![],
+        bonus: None,
     };
+    let variant = racial_limits.metavariant.as_deref();
+    racial_limits.bonus =
+        metatypes::bonus(pool, Edition::SR4, text(root, "metatype"), variant).await?;
 
     // Until a character is finished, Magic and Resonance are saved with the Essence loss taken
     // off. The points were still paid for.
@@ -364,6 +294,8 @@ pub fn import_sr4(
             incompatible_with: vec![],
             free: text(q, "qualitysource").starts_with("Metatype"),
             outside_limit: text(q, "contributetolimit") == "False",
+            data: items::snapshot(q),
+            choice: text(q, "extra").to_string(),
             ..Default::default()
         });
     }
@@ -448,76 +380,14 @@ pub fn import_sr4(
             source: text(p, "source").to_string(),
             page: text(p, "page").to_string(),
             rating: text(p, "rating").parse().unwrap_or(0),
+            data: items::snapshot(p),
+            choice: text(p, "extra").to_string(),
             ..Default::default()
         })
         .collect();
 
-    let augmentations = each(root, "cyberwares", "cyberware")
-        .into_iter()
-        .map(|c| im.augmentation(c))
-        .collect();
-    let weapons = each(root, "weapons", "weapon")
-        .into_iter()
-        .map(|w| Weapon {
-            id: text(w, "guid").to_string(),
-            name: text(w, "name").to_string(),
-            category: text(w, "category").to_string(),
-            damage: text(w, "damage").to_string(),
-            ap: text(w, "ap").to_string(),
-            mode: text(w, "mode").to_string(),
-            recoil_comp: im.amount(w, "rc") as i32,
-            ammo: text(w, "ammo").to_string(),
-            availability: text(w, "avail").to_string(),
-            cost: im.cost(w),
-            source: text(w, "source").to_string(),
-            page: text(w, "page").to_string(),
-        })
-        .collect();
-    let armor = each(root, "armors", "armor")
-        .into_iter()
-        .map(|a| Armor {
-            id: text(a, "guid").to_string(),
-            name: text(a, "name").to_string(),
-            armor_value: im.amount(a, "b") as i32,
-            availability: text(a, "avail").to_string(),
-            cost: im.cost(a),
-            source: text(a, "source").to_string(),
-            page: text(a, "page").to_string(),
-        })
-        .collect();
-    let gear = each(root, "gears", "gear")
-        .into_iter()
-        .map(|g| GearItem {
-            id: text(g, "guid").to_string(),
-            name: text(g, "name").to_string(),
-            category: text(g, "category").to_string(),
-            rating: text(g, "rating").parse().ok().filter(|r| *r > 0),
-            availability: text(g, "avail").to_string(),
-            cost: im.cost(g),
-            source: text(g, "source").to_string(),
-            page: text(g, "page").to_string(),
-        })
-        .collect();
-    let first = |v: &str| v.split('/').next().unwrap_or("").to_string();
-    let mut vehicles = Vec::new();
-    for v in each(root, "vehicles", "vehicle") {
-        vehicles.push(Vehicle {
-            id: text(v, "guid").to_string(),
-            name: text(v, "name").to_string(),
-            handling: text(v, "handling").to_string(),
-            speed: number(v, "speed")?,
-            // "15/30": walking and running rate.
-            acceleration: first(text(v, "accel")).parse().unwrap_or(0),
-            body: number(v, "body")?,
-            armor: number(v, "armor")?,
-            pilot: number(v, "pilot")?,
-            sensor: number(v, "sensor")?,
-            availability: text(v, "avail").to_string(),
-            cost: im.cost(v),
-            source: text(v, "source").to_string(),
-            page: text(v, "page").to_string(),
-        });
-    }
+    let mut items = items::read(root, grades, &mut im.left_out);
+    items.extend(items::custom(root, &mut im.left_out));
 
     im.note_unsupported(root);
     for (quality, field) in [
@@ -577,15 +447,16 @@ pub fn import_sr4(
         skill_groups,
         knowledge_skills,
         qualities,
-        augmentations,
+        augmentations: vec![],
         spells,
         adept_powers,
         complex_forms,
         contacts,
-        weapons,
-        armor,
-        gear,
-        vehicles,
+        weapons: vec![],
+        armor: vec![],
+        gear: vec![],
+        vehicles: vec![],
+        items,
         priority_selection: None,
         magic_tradition,
         tradition_name: Some(text(root, "tradition").to_string()).filter(|t| !t.is_empty()),

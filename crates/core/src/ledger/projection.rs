@@ -301,6 +301,7 @@ mod tests {
             armor: vec![],
             gear: vec![],
             vehicles: vec![],
+            items: vec![],
             knowledge_skills: vec![],
             tradition_name: None,
             notes: String::new(),
