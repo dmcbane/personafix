@@ -62,7 +62,18 @@ impl CharacterRules for SR4Rules {
 
     fn validate_creation(&self, draft: &CharacterDraft) -> Vec<ValidationError> {
         let mut errors = Vec::new();
-        let limits = self.racial_limits(draft.metatype);
+        let Some(limits) = draft
+            .racial_limits
+            .clone()
+            .or_else(|| self.racial_limits(&draft.metatype))
+        else {
+            errors.push(ValidationError {
+                severity: ValidationSeverity::Error,
+                field: "metatype".to_string(),
+                message: format!("No attribute limits known for {}", draft.metatype),
+            });
+            return errors;
+        };
 
         // Check attribute bounds
         validate_attribute_bounds(&mut errors, &draft.attributes, &limits);
@@ -263,11 +274,11 @@ impl CharacterRules for SR4Rules {
         1
     }
 
-    fn racial_limits(&self, metatype: Metatype) -> RacialLimits {
+    fn racial_limits(&self, metatype: &Metatype) -> Option<RacialLimits> {
         let edition = Edition::SR4;
-        match metatype {
+        let limits = match metatype {
             Metatype::Human => RacialLimits {
-                metatype,
+                metatype: metatype.clone(),
                 edition,
                 body: (1, 6),
                 agility: (1, 6),
@@ -278,9 +289,12 @@ impl CharacterRules for SR4Rules {
                 intuition: (1, 6),
                 charisma: (1, 6),
                 edge: (2, 7),
+                metavariant: None,
+                category: "Metahuman".to_string(),
+                cost: 0,
             },
             Metatype::Elf => RacialLimits {
-                metatype,
+                metatype: metatype.clone(),
                 edition,
                 body: (1, 6),
                 agility: (2, 7),
@@ -291,24 +305,30 @@ impl CharacterRules for SR4Rules {
                 intuition: (1, 6),
                 charisma: (3, 8),
                 edge: (1, 6),
+                metavariant: None,
+                category: "Metahuman".to_string(),
+                cost: 30,
             },
             Metatype::Dwarf => RacialLimits {
-                metatype,
+                metatype: metatype.clone(),
                 edition,
                 body: (2, 7),
                 agility: (1, 6),
                 reaction: (1, 5),
-                strength: (2, 8),
+                strength: (3, 8),
                 willpower: (2, 7),
                 logic: (1, 6),
                 intuition: (1, 6),
                 charisma: (1, 6),
                 edge: (1, 6),
+                metavariant: None,
+                category: "Metahuman".to_string(),
+                cost: 25,
             },
             Metatype::Ork => RacialLimits {
-                metatype,
+                metatype: metatype.clone(),
                 edition,
-                body: (3, 8),
+                body: (4, 9),
                 agility: (1, 6),
                 reaction: (1, 6),
                 strength: (3, 8),
@@ -317,9 +337,12 @@ impl CharacterRules for SR4Rules {
                 intuition: (1, 6),
                 charisma: (1, 5),
                 edge: (1, 6),
+                metavariant: None,
+                category: "Metahuman".to_string(),
+                cost: 20,
             },
             Metatype::Troll => RacialLimits {
-                metatype,
+                metatype: metatype.clone(),
                 edition,
                 body: (5, 10),
                 agility: (1, 5),
@@ -330,8 +353,13 @@ impl CharacterRules for SR4Rules {
                 intuition: (1, 5),
                 charisma: (1, 4),
                 edge: (1, 6),
+                metavariant: None,
+                category: "Metahuman".to_string(),
+                cost: 40,
             },
-        }
+            Metatype::Other(_) => return None,
+        };
+        Some(limits)
     }
 
     fn max_skill_rating_at_creation(&self) -> u8 {
@@ -488,14 +516,14 @@ mod tests {
 
     #[test]
     fn racial_limits_human() {
-        let limits = rules().racial_limits(Metatype::Human);
+        let limits = rules().racial_limits(&Metatype::Human).unwrap();
         assert_eq!(limits.body, (1, 6));
         assert_eq!(limits.edge, (2, 7));
     }
 
     #[test]
     fn racial_limits_elf() {
-        let limits = rules().racial_limits(Metatype::Elf);
+        let limits = rules().racial_limits(&Metatype::Elf).unwrap();
         assert_eq!(limits.agility, (2, 7));
         assert_eq!(limits.charisma, (3, 8));
         assert_eq!(limits.edge, (1, 6));
@@ -503,17 +531,17 @@ mod tests {
 
     #[test]
     fn racial_limits_dwarf() {
-        let limits = rules().racial_limits(Metatype::Dwarf);
+        let limits = rules().racial_limits(&Metatype::Dwarf).unwrap();
         assert_eq!(limits.body, (2, 7));
-        assert_eq!(limits.strength, (2, 8));
+        assert_eq!(limits.strength, (3, 8));
         assert_eq!(limits.reaction, (1, 5));
         assert_eq!(limits.willpower, (2, 7));
     }
 
     #[test]
     fn racial_limits_ork() {
-        let limits = rules().racial_limits(Metatype::Ork);
-        assert_eq!(limits.body, (3, 8));
+        let limits = rules().racial_limits(&Metatype::Ork).unwrap();
+        assert_eq!(limits.body, (4, 9));
         assert_eq!(limits.strength, (3, 8));
         assert_eq!(limits.charisma, (1, 5));
         assert_eq!(limits.logic, (1, 5));
@@ -521,7 +549,7 @@ mod tests {
 
     #[test]
     fn racial_limits_troll() {
-        let limits = rules().racial_limits(Metatype::Troll);
+        let limits = rules().racial_limits(&Metatype::Troll).unwrap();
         assert_eq!(limits.body, (5, 10));
         assert_eq!(limits.strength, (5, 10));
         assert_eq!(limits.agility, (1, 5));
@@ -731,6 +759,7 @@ mod tests {
             name: "Street Samurai".to_string(),
             edition: Edition::SR4,
             metatype: Metatype::Human,
+            racial_limits: None,
             attributes: Attributes {
                 body: 5,
                 agility: 5,
@@ -800,7 +829,7 @@ mod tests {
         draft.creation_points_spent = 0; // Will be calculated
 
         // Verify BP breakdown
-        let limits = rules().racial_limits(Metatype::Human);
+        let limits = rules().racial_limits(&Metatype::Human).unwrap();
         assert_eq!(sr4_bp::bp_cost_attributes(&draft, &limits), 220);
         assert_eq!(sr4_bp::bp_cost_skills(&draft), 88);
         assert_eq!(sr4_bp::bp_cost_qualities(&draft), 0);
@@ -826,7 +855,8 @@ mod tests {
             campaign_id: "camp1".to_string(),
             name: draft.name.clone(),
             edition: Edition::SR4,
-            metatype: draft.metatype,
+            metatype: draft.metatype.clone(),
+            racial_limits: None,
             attributes: draft.attributes.clone(),
             skills: draft.skills.clone(),
             skill_groups: draft.skill_groups.clone(),
@@ -871,6 +901,7 @@ mod tests {
             name: "Legal Human".to_string(),
             edition: Edition::SR4,
             metatype: Metatype::Human,
+            racial_limits: None,
             attributes: Attributes {
                 body: 3,
                 agility: 3,
@@ -916,6 +947,7 @@ mod tests {
             name: "Test Character".to_string(),
             edition: Edition::SR4,
             metatype: Metatype::Human,
+            racial_limits: None,
             attributes: Attributes {
                 body: 4,
                 agility: 4,

@@ -102,7 +102,8 @@ pub fn bp_cost_contacts(draft: &CharacterDraft) -> i32 {
 
 /// Total BP spent on the draft character.
 pub fn bp_total(draft: &CharacterDraft, limits: &RacialLimits) -> i32 {
-    bp_cost_attributes(draft, limits)
+    limits.cost
+        + bp_cost_attributes(draft, limits)
         + bp_cost_skills(draft)
         + bp_cost_qualities(draft)
         + bp_cost_resources(draft)
@@ -111,6 +112,14 @@ pub fn bp_total(draft: &CharacterDraft, limits: &RacialLimits) -> i32 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn metatype_costs_bp() {
+        let mut limits = human_limits();
+        let human = bp_total(&minimal_draft(), &limits);
+        limits.cost = 30;
+        assert_eq!(bp_total(&minimal_draft(), &limits), human + 30);
+    }
+
     use super::*;
     use crate::model::{
         attributes::{Attributes, Metatype},
@@ -133,6 +142,9 @@ mod tests {
             intuition: (1, 6),
             charisma: (1, 6),
             edge: (2, 7),
+            metavariant: None,
+            category: String::new(),
+            cost: 0,
         }
     }
 
@@ -141,6 +153,7 @@ mod tests {
             name: "Test".to_string(),
             edition: Edition::SR4,
             metatype: Metatype::Human,
+            racial_limits: None,
             attributes: Attributes {
                 body: 1,
                 agility: 1,

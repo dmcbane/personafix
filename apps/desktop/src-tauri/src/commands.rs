@@ -13,6 +13,7 @@ use personafix_core::model::{
     validation::ValidationError,
 };
 use personafix_core::rules::{sr4::SR4Rules, sr5::SR5Rules, traits::CharacterRules};
+use personafix_data::metatypes::{self, MetatypeOption};
 
 use crate::error::AppError;
 use crate::state::AppState;
@@ -56,17 +57,6 @@ fn rules_for_edition(edition: &Edition) -> Result<Box<dyn CharacterRules>, AppEr
 pub fn parse_edition(s: &str) -> Result<Edition, AppError> {
     s.parse()
         .map_err(|e: UnknownEdition| AppError::validation(e.to_string()))
-}
-
-pub fn parse_metatype(s: &str) -> Result<Metatype, AppError> {
-    match s {
-        "Human" => Ok(Metatype::Human),
-        "Elf" => Ok(Metatype::Elf),
-        "Dwarf" => Ok(Metatype::Dwarf),
-        "Ork" => Ok(Metatype::Ork),
-        "Troll" => Ok(Metatype::Troll),
-        _ => Err(AppError::validation(format!("Unknown metatype: {s}"))),
-    }
 }
 
 // ============================================================
@@ -209,6 +199,7 @@ pub async fn import_character_json_db(
         &new_base.edition,
         &new_base.name,
         &new_base.metatype,
+        new_base.racial_limits.as_ref(),
     )
     .await?;
 
@@ -248,33 +239,23 @@ pub async fn import_chummer_character_db(
                 kind: "import".to_string(),
                 message: e.to_string(),
             })?;
-            // Create a placeholder record first so create_character_db sets up the row,
-            // then import_sr5 builds the full CharacterBase and we overwrite with save.
-            let metatype = sr5::map::parse_metatype(&chum.metatype).map_err(|e| AppError {
-                kind: "import".to_string(),
-                message: e.to_string(),
-            })?;
-            let char_name = if chum.name.is_empty() {
-                "Imported Character".to_string()
-            } else {
-                chum.name.clone()
-            };
-            create_character_db(
-                campaign_pool,
-                &new_id,
-                campaign_id,
-                &Edition::SR5,
-                &char_name,
-                &metatype,
-            )
-            .await?;
-
+            // Convert before writing anything, so a failed import leaves no empty character.
             let base = sr5::map::import_sr5(&chum, game_data_pool, campaign_id, &new_id)
                 .await
                 .map_err(|e| AppError {
                     kind: "import".to_string(),
                     message: e.to_string(),
                 })?;
+            create_character_db(
+                campaign_pool,
+                &new_id,
+                campaign_id,
+                &Edition::SR5,
+                &base.name,
+                &base.metatype,
+                base.racial_limits.as_ref(),
+            )
+            .await?;
             save_character_base_db(campaign_pool, &base).await?;
         }
         "chum" => {
@@ -339,24 +320,29 @@ pub async fn create_campaign_db(
     })
 }
 
+fn read_limits(json: Option<String>) -> Result<Option<RacialLimits>, AppError> {
+    Ok(json.as_deref().map(serde_json::from_str).transpose()?)
+}
+
 pub async fn list_characters_db(
     pool: &SqlitePool,
     campaign_id: &str,
 ) -> Result<Vec<CharacterSummary>, AppError> {
-    let rows: Vec<(String, String, String, String)> =
-        sqlx::query_as("SELECT c.id, c.name, c.edition, cb.metatype FROM characters c JOIN character_base cb ON c.id = cb.character_id WHERE c.campaign_id = ?")
+    let rows: Vec<(String, String, String, String, Option<String>)> =
+        sqlx::query_as("SELECT c.id, c.name, c.edition, cb.metatype, cb.racial_limits_json FROM characters c JOIN character_base cb ON c.id = cb.character_id WHERE c.campaign_id = ?")
             .bind(campaign_id)
             .fetch_all(pool)
             .await?;
 
     // Unreadable rows are errors: guessing an edition or metatype would misreport the character.
     rows.into_iter()
-        .map(|(id, name, edition, metatype)| {
+        .map(|(id, name, edition, metatype, limits)| {
             Ok(CharacterSummary {
                 id,
                 name,
                 edition: parse_edition(&edition)?,
-                metatype: parse_metatype(&metatype)?,
+                metatype: Metatype::from(metatype.as_str()),
+                metavariant: read_limits(limits)?.and_then(|l| l.metavariant),
                 total_karma: 0,
             })
         })
@@ -370,9 +356,13 @@ pub async fn create_character_db(
     edition: &Edition,
     name: &str,
     metatype: &Metatype,
+    racial_limits: Option<&RacialLimits>,
 ) -> Result<CharacterSummary, AppError> {
-    let rules = rules_for_edition(edition)?;
-    let limits = rules.racial_limits(*metatype);
+    let limits = match racial_limits {
+        Some(limits) => limits.clone(),
+        None => get_racial_limits_for(edition, metatype)?,
+    };
+    let limits_json = racial_limits.map(serde_json::to_string).transpose()?;
 
     let attributes = Attributes {
         body: limits.body.0,
@@ -390,7 +380,7 @@ pub async fn create_character_db(
     };
 
     let edition_str = edition.to_string();
-    let metatype_str = format!("{metatype:?}");
+    let metatype_str = metatype.to_string();
     let attributes_json = serde_json::to_string(&attributes)?;
 
     sqlx::query("INSERT INTO characters (id, campaign_id, edition, name) VALUES (?, ?, ?, ?)")
@@ -402,11 +392,13 @@ pub async fn create_character_db(
         .await?;
 
     sqlx::query(
-        "INSERT INTO character_base (character_id, metatype, attributes_json) VALUES (?, ?, ?)",
+        "INSERT INTO character_base (character_id, metatype, attributes_json, racial_limits_json) \
+         VALUES (?, ?, ?, ?)",
     )
     .bind(id)
     .bind(&metatype_str)
     .bind(&attributes_json)
+    .bind(&limits_json)
     .execute(pool)
     .await?;
 
@@ -414,7 +406,8 @@ pub async fn create_character_db(
         id: id.to_string(),
         name: name.to_string(),
         edition: *edition,
-        metatype: *metatype,
+        metatype: metatype.clone(),
+        metavariant: limits.metavariant,
         total_karma: 0,
     })
 }
@@ -432,11 +425,12 @@ pub async fn get_character_db(pool: &SqlitePool, id: &str) -> Result<ComputedCha
         .ok_or_else(|| AppError::not_found("character", id))?;
 
     let edition = parse_edition(&edition_str)?;
-    let metatype = parse_metatype(&metatype_str)?;
+    let metatype = Metatype::from(metatype_str.as_str());
 
     // Load all JSON columns from character_base
     #[derive(FromRow)]
     struct CharacterBaseRow {
+        racial_limits_json: Option<String>,
         attributes_json: String,
         skills_json: String,
         skill_groups_json: String,
@@ -458,7 +452,7 @@ pub async fn get_character_db(pool: &SqlitePool, id: &str) -> Result<ComputedCha
     }
 
     let row: CharacterBaseRow = sqlx::query_as(
-        "SELECT attributes_json, skills_json, skill_groups_json, knowledge_skills_json, \
+        "SELECT racial_limits_json, attributes_json, skills_json, skill_groups_json, knowledge_skills_json, \
              qualities_json, augmentations_json, spells_json, adept_powers_json, \
              complex_forms_json, contacts_json, weapons_json, armor_json, gear_json, \
              vehicles_json, priority_selection_json, magic_tradition, tradition_name, notes \
@@ -474,6 +468,7 @@ pub async fn get_character_db(pool: &SqlitePool, id: &str) -> Result<ComputedCha
         name,
         edition,
         metatype,
+        racial_limits: read_limits(row.racial_limits_json)?,
         attributes: serde_json::from_str(&row.attributes_json)?,
         skills: serde_json::from_str(&row.skills_json)?,
         skill_groups: serde_json::from_str(&row.skill_groups_json)?,
@@ -559,12 +554,10 @@ pub async fn get_ledger_db(
             .fetch_all(pool)
             .await?;
 
-    let events: Vec<LedgerEvent> = rows
-        .iter()
-        .filter_map(|(json,)| serde_json::from_str(json).ok())
-        .collect();
-
-    Ok(events)
+    // Skipping an unreadable event would silently change karma, nuyen and ratings.
+    rows.iter()
+        .map(|(json,)| Ok(serde_json::from_str(json)?))
+        .collect()
 }
 
 /// Get racial attribute limits for a metatype in a given edition.
@@ -573,7 +566,9 @@ pub fn get_racial_limits_for(
     metatype: &Metatype,
 ) -> Result<RacialLimits, AppError> {
     let rules = rules_for_edition(edition)?;
-    Ok(rules.racial_limits(*metatype))
+    rules
+        .racial_limits(metatype)
+        .ok_or_else(|| AppError::validation(format!("No attribute limits known for {metatype}")))
 }
 
 /// Validate a character draft using the appropriate edition's rules.
@@ -587,7 +582,12 @@ pub async fn save_character_base_db(
     pool: &SqlitePool,
     base: &CharacterBase,
 ) -> Result<(), AppError> {
-    let metatype_str = format!("{:?}", base.metatype);
+    let metatype_str = base.metatype.to_string();
+    let limits_json = base
+        .racial_limits
+        .as_ref()
+        .map(serde_json::to_string)
+        .transpose()?;
     let attributes_json = serde_json::to_string(&base.attributes)?;
     let skills_json = serde_json::to_string(&base.skills)?;
     let skill_groups_json = serde_json::to_string(&base.skill_groups)?;
@@ -615,7 +615,7 @@ pub async fn save_character_base_db(
 
     sqlx::query(
         "UPDATE character_base SET \
-         metatype = ?, attributes_json = ?, skills_json = ?, skill_groups_json = ?, \
+         metatype = ?, racial_limits_json = ?, attributes_json = ?, skills_json = ?, skill_groups_json = ?, \
          knowledge_skills_json = ?, \
          qualities_json = ?, augmentations_json = ?, spells_json = ?, adept_powers_json = ?, \
          complex_forms_json = ?, contacts_json = ?, weapons_json = ?, armor_json = ?, \
@@ -624,6 +624,7 @@ pub async fn save_character_base_db(
          WHERE character_id = ?",
     )
     .bind(&metatype_str)
+    .bind(&limits_json)
     .bind(&attributes_json)
     .bind(&skills_json)
     .bind(&skill_groups_json)
@@ -1021,12 +1022,12 @@ pub async fn create_character(
     campaign_id: String,
     edition: String,
     name: String,
-    metatype: String,
+    metatype: Metatype,
+    racial_limits: Option<RacialLimits>,
     state: State<'_, AppState>,
 ) -> Result<CharacterSummary, AppError> {
     let pool = get_pool(&state).await?;
     let edition_enum = parse_edition(&edition)?;
-    let metatype_enum = parse_metatype(&metatype)?;
     let id = uuid::Uuid::new_v4().to_string();
     create_character_db(
         &pool,
@@ -1034,7 +1035,8 @@ pub async fn create_character(
         &campaign_id,
         &edition_enum,
         &name,
-        &metatype_enum,
+        &metatype,
+        racial_limits.as_ref(),
     )
     .await
 }
@@ -1068,11 +1070,39 @@ pub async fn get_ledger(
     get_ledger_db(&pool, &character_id).await
 }
 
+/// Metatypes for a new character: everything in the loaded game data, or the built-in core
+/// metatypes when none is loaded.
+pub async fn list_metatypes_db(
+    game_data: Option<&SqlitePool>,
+    edition: Edition,
+) -> Result<Vec<MetatypeOption>, AppError> {
+    if let Some(pool) = game_data {
+        return metatypes::list(pool, edition).await.map_err(|e| AppError {
+            kind: "game_data".to_string(),
+            message: format!("Can't read metatypes; rebuild the game data file: {e}"),
+        });
+    }
+    Metatype::CORE
+        .iter()
+        .map(|m| {
+            Ok(MetatypeOption {
+                limits: get_racial_limits_for(&edition, m)?,
+                source: String::new(),
+                page: String::new(),
+                qualities: vec![],
+            })
+        })
+        .collect()
+}
+
 #[tauri::command]
-pub fn get_racial_limits(edition: String, metatype: String) -> Result<RacialLimits, AppError> {
-    let edition_enum = parse_edition(&edition)?;
-    let metatype_enum = parse_metatype(&metatype)?;
-    get_racial_limits_for(&edition_enum, &metatype_enum)
+pub async fn list_metatypes(
+    edition: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<MetatypeOption>, AppError> {
+    let edition = parse_edition(&edition)?;
+    let pool = state.game_data_pool.read().await.clone();
+    list_metatypes_db(pool.as_ref(), edition).await
 }
 
 #[tauri::command]
@@ -1662,12 +1692,21 @@ mod tests {
             &Edition::SR4,
             "Runner",
             &Metatype::Human,
+            None,
         )
         .await
         .unwrap();
-        create_character_db(&pool, "ch2", "c1", &Edition::SR5, "Adept", &Metatype::Elf)
-            .await
-            .unwrap();
+        create_character_db(
+            &pool,
+            "ch2",
+            "c1",
+            &Edition::SR5,
+            "Adept",
+            &Metatype::Elf,
+            None,
+        )
+        .await
+        .unwrap();
 
         let chars = list_characters_db(&pool, "c1").await.unwrap();
         assert_eq!(chars.len(), 2);
@@ -1684,7 +1723,7 @@ mod tests {
             .await
             .unwrap();
 
-        // Create an Ork (SR4: BOD 3-8, STR 3-8)
+        // Create an Ork (SR4: BOD 4-9, STR 3-8)
         create_character_db(
             &pool,
             "ch1",
@@ -1692,12 +1731,13 @@ mod tests {
             &Edition::SR4,
             "Ork Runner",
             &Metatype::Ork,
+            None,
         )
         .await
         .unwrap();
 
         let computed = get_character_db(&pool, "ch1").await.unwrap();
-        assert_eq!(computed.computed_attributes.body, 3); // Ork minimum
+        assert_eq!(computed.computed_attributes.body, 4); // Ork minimum
         assert_eq!(computed.computed_attributes.strength, 3); // Ork minimum
         assert_eq!(computed.computed_attributes.charisma, 1); // Ork CHA min
     }
@@ -1715,6 +1755,7 @@ mod tests {
             &Edition::SR4,
             "Runner",
             &Metatype::Human,
+            None,
         )
         .await
         .unwrap();
@@ -1757,6 +1798,7 @@ mod tests {
             &Edition::SR4,
             "Runner",
             &Metatype::Human,
+            None,
         )
         .await
         .unwrap();
@@ -1795,6 +1837,7 @@ mod tests {
             &Edition::SR4,
             "Runner",
             &Metatype::Human,
+            None,
         )
         .await
         .unwrap();
@@ -1845,6 +1888,7 @@ mod tests {
             &Edition::SR4,
             "Runner",
             &Metatype::Human,
+            None,
         )
         .await
         .unwrap();
@@ -1883,6 +1927,7 @@ mod tests {
             &Edition::SR4,
             "Street Sam",
             &Metatype::Human,
+            None,
         )
         .await
         .unwrap();
@@ -1972,6 +2017,7 @@ mod tests {
             name: "Test".to_string(),
             edition: Edition::SR4,
             metatype: Metatype::Human,
+            racial_limits: None,
             attributes: Attributes {
                 body: 3,
                 agility: 3,
@@ -2022,6 +2068,7 @@ mod tests {
             name: "Test".to_string(),
             edition: Edition::SR4,
             metatype: Metatype::Human,
+            racial_limits: None,
             attributes: Attributes {
                 body: 8, // Over max of 6
                 agility: 1,
@@ -2072,6 +2119,7 @@ mod tests {
             &Edition::SR4,
             "Runner",
             &Metatype::Human,
+            None,
         )
         .await
         .unwrap();
@@ -2084,6 +2132,7 @@ mod tests {
             name: "Runner".to_string(),
             edition: Edition::SR4,
             metatype: Metatype::Human,
+            racial_limits: None,
             attributes: Attributes {
                 body: 4,
                 agility: 5,
@@ -2150,6 +2199,7 @@ mod tests {
             &Edition::SR4,
             "Street Sam",
             &Metatype::Human,
+            None,
         )
         .await
         .unwrap();
@@ -2160,6 +2210,7 @@ mod tests {
             name: "Street Sam".to_string(),
             edition: Edition::SR4,
             metatype: Metatype::Human,
+            racial_limits: None,
             attributes: Attributes {
                 body: 5,
                 agility: 5,
@@ -2258,9 +2309,17 @@ mod tests {
         create_campaign_db(&pool, "c1", "Campaign", "SR4")
             .await
             .unwrap();
-        create_character_db(&pool, "ch1", "c1", &Edition::SR5, "Adept", &Metatype::Human)
-            .await
-            .unwrap();
+        create_character_db(
+            &pool,
+            "ch1",
+            "c1",
+            &Edition::SR5,
+            "Adept",
+            &Metatype::Human,
+            None,
+        )
+        .await
+        .unwrap();
 
         let base = CharacterBase {
             id: "ch1".to_string(),
@@ -2268,6 +2327,7 @@ mod tests {
             name: "Adept".to_string(),
             edition: Edition::SR5,
             metatype: Metatype::Human,
+            racial_limits: None,
             attributes: Attributes {
                 body: 4,
                 agility: 5,
@@ -2549,6 +2609,7 @@ mod tests {
             &Edition::SR4,
             "Sniper",
             &Metatype::Human,
+            None,
         )
         .await
         .unwrap();
@@ -2559,6 +2620,7 @@ mod tests {
             name: "Sniper".to_string(),
             edition: Edition::SR4,
             metatype: Metatype::Human,
+            racial_limits: None,
             attributes: Attributes {
                 body: 4,
                 agility: 5,
@@ -2629,6 +2691,7 @@ mod tests {
             &Edition::SR5,
             "Magician",
             &Metatype::Human,
+            None,
         )
         .await
         .unwrap();
@@ -2639,6 +2702,7 @@ mod tests {
             name: "Magician".to_string(),
             edition: Edition::SR5,
             metatype: Metatype::Human,
+            racial_limits: None,
             attributes: Attributes {
                 body: 3,
                 agility: 3,
@@ -2730,9 +2794,17 @@ mod tests {
         create_campaign_db(&pool, "c1", "Campaign", "SR4")
             .await
             .unwrap();
-        create_character_db(&pool, "ch1", "c1", &Edition::SR5, "Razor", &Metatype::Elf)
-            .await
-            .unwrap();
+        create_character_db(
+            &pool,
+            "ch1",
+            "c1",
+            &Edition::SR5,
+            "Razor",
+            &Metatype::Elf,
+            None,
+        )
+        .await
+        .unwrap();
 
         let mut computed = get_character_db(&pool, "ch1").await.unwrap();
         computed.base.skills.push(Skill {
@@ -2834,5 +2906,115 @@ mod tests {
             base.skills.iter().any(|s| s.rating > 0),
             "should have at least one skill with rating > 0"
         );
+    }
+
+    fn dryad() -> RacialLimits {
+        let mut limits = get_racial_limits_for(&Edition::SR4, &Metatype::Elf).unwrap();
+        limits.metavariant = Some("Dryad".to_string());
+        limits.agility = (3, 8);
+        limits.cost = 45;
+        limits
+    }
+
+    #[tokio::test]
+    async fn metavariants_survive_saving_and_listing() {
+        let pool = setup_test_db().await;
+        create_campaign_db(&pool, "c1", "C", "SR4").await.unwrap();
+        let limits = dryad();
+        create_character_db(
+            &pool,
+            "ch1",
+            "c1",
+            &Edition::SR4,
+            "Ivy",
+            &Metatype::Elf,
+            Some(&limits),
+        )
+        .await
+        .unwrap();
+        let base = get_character_db(&pool, "ch1").await.unwrap().base;
+        assert_eq!(base.attributes.agility, 3);
+        save_character_base_db(&pool, &base).await.unwrap();
+        let base = get_character_db(&pool, "ch1").await.unwrap().base;
+        assert_eq!(base.racial_limits, Some(limits));
+        let listed = list_characters_db(&pool, "c1").await.unwrap();
+        assert_eq!(listed[0].metavariant.as_deref(), Some("Dryad"));
+    }
+
+    #[tokio::test]
+    async fn metatypes_without_known_limits_are_refused() {
+        let pool = setup_test_db().await;
+        create_campaign_db(&pool, "c1", "C", "SR4").await.unwrap();
+        let naga = Metatype::from("Naga");
+        let result = create_character_db(&pool, "ch1", "c1", &Edition::SR4, "N", &naga, None).await;
+        assert!(result.unwrap_err().message.contains("Naga"));
+        assert!(list_characters_db(&pool, "c1").await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn core_metatypes_are_offered_without_game_data() {
+        let options = list_metatypes_db(None, Edition::SR4).await.unwrap();
+        assert_eq!(options.len(), 5);
+        assert_eq!(options[1].limits.cost, 30);
+    }
+
+    #[tokio::test]
+    async fn unreadable_ledger_events_are_an_error() {
+        let pool = setup_test_db().await;
+        create_campaign_db(&pool, "c1", "C", "SR4").await.unwrap();
+        create_character_db(&pool, "ch1", "c1", &Edition::SR4, "X", &Metatype::Ork, None)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO ledger (character_id, event_type, payload_json) VALUES ('ch1', 'x', '{')",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        assert!(get_ledger_db(&pool, "ch1").await.is_err());
+    }
+
+    #[tokio::test]
+    async fn failed_chummer_import_leaves_no_character() {
+        let pool = setup_test_db().await;
+        let game = setup_game_data_db().await;
+        create_campaign_db(&pool, "c1", "C", "SR5").await.unwrap();
+        let path = std::env::temp_dir().join(format!("pf_test_{}.chum5", uuid::Uuid::new_v4()));
+        std::fs::write(&path, "<character><metatype>Naga</metatype></character>").unwrap();
+        let result = import_chummer_character_db(&pool, &game, "c1", &path.to_string_lossy()).await;
+        std::fs::remove_file(&path).unwrap();
+        assert!(result.is_err());
+        assert!(list_characters_db(&pool, "c1").await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn exported_metavariants_can_be_imported_again() {
+        use personafix_import_export::{export::sr5::export_sr5, sr5};
+        let pool = setup_test_db().await;
+        let game = setup_game_data_db().await;
+        create_campaign_db(&pool, "c1", "C", "SR5").await.unwrap();
+        let mut limits = dryad();
+        limits.edition = Edition::SR5;
+        create_character_db(
+            &pool,
+            "ch1",
+            "c1",
+            &Edition::SR5,
+            "Ivy",
+            &Metatype::Elf,
+            Some(&limits),
+        )
+        .await
+        .unwrap();
+        let mut base = get_character_db(&pool, "ch1").await.unwrap().base;
+        base.attributes.agility = 6;
+        let xml = export_sr5(&base, &game).await.unwrap();
+        let chum = sr5::parse_str(&xml).unwrap();
+        let back = sr5::map::import_sr5(&chum, &game, "c1", "ch2")
+            .await
+            .unwrap();
+        assert_eq!(back.racial_limits, Some(limits));
+        assert_eq!(back.attributes.agility, 6);
+        assert_eq!(back.attributes.charisma, base.attributes.charisma);
     }
 }

@@ -8,6 +8,13 @@ pub struct Chum5Character {
     pub name: String,
     #[serde(default)]
     pub metatype: String,
+    #[serde(default)]
+    pub metavariant: String,
+    #[serde(default)]
+    pub metatypecategory: String,
+    /// The metatype's karma cost.
+    #[serde(default)]
+    pub metatypebp: String,
     #[serde(rename = "prioritymetatype", default)]
     pub priority_metatype: String,
     #[serde(rename = "priorityattributes", default)]
@@ -94,6 +101,8 @@ pub struct Chum5Attribute {
     /// `base` and `karma` are points bought on top of this racial minimum.
     #[serde(default)]
     pub metatypemin: String,
+    #[serde(default)]
+    pub metatypemax: String,
     /// Only written by older versions (seen in 5.183, gone by 5.202), which include the minimum in `base`.
     #[serde(default)]
     pub value: Option<String>,

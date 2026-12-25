@@ -311,7 +311,7 @@ Ground rules for every item and every agent brief:
 - id: PA-3  status: done   deps: [PA-2]        desc: Expression evaluator (ratings, costs, availability).
 - id: PA-4  status: todo   deps: [PA-2, PA-3]  desc: Requirement evaluator (`required` / `forbidden`).
 - id: PA-5  status: todo   deps: [PA-2, PA-3]  desc: Structured effects from `<bonus>`, resolved from every owned item, plus generated coverage report with ratchet. **Status (0.53.0):** engine, stacking, limits and limbs done; see `docs/parity/coverage.md` for tags still unsupported. Not connected to the app yet.
-- id: PA-6  status: todo   deps: [PA-2]        desc: Data-driven metatypes and metavariants (importer currently drops metavariant silently).
+- id: PA-6  status: done   deps: [PA-2]        desc: Data-driven metatypes and metavariants (importer currently drops metavariant silently). **0.54.0.** Granting racial qualities waits for PA-8.
 - id: PA-7  status: todo   deps: [PA-2]        desc: Build method field: BP, Karma, Priority, Sum-to-Ten, Life Modules.
 - id: PA-8  status: todo   deps: [PA-5]        desc: Nested owned items and generic acquire/modify/remove ledger events.
 - id: PA-9  status: todo   deps: []            desc: Split `commands.rs`, `characterStore.ts`, `SavedCharacterView.tsx` by area.

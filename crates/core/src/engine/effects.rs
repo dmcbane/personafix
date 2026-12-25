@@ -238,7 +238,7 @@ impl<V: Variables + ?Sized> Compiler<'_, V> {
             "selectattributes" => {
                 if let Some(choice) = self.choice(tag) {
                     let picks = node.get("selectattribute").map(each).unwrap_or_default();
-                    let names = expand_picks(&choice);
+                    let names = expand_picks(&choice, picks.len());
                     if names.len() == picks.len() {
                         for (pick, name) in picks.into_iter().zip(names) {
                             self.attribute(tag, pick, name);
@@ -406,7 +406,8 @@ fn strip_amount(choice: &str) -> &str {
 }
 
 /// "BOD (2), AGI" → BOD, BOD, AGI: identical picks are stored once with a count.
-fn expand_picks(choice: &str) -> Vec<&str> {
+/// Stops just past `expected`: choices come from character files, so counts can't be trusted.
+fn expand_picks(choice: &str, expected: usize) -> Vec<&str> {
     choice
         .split(',')
         .flat_map(|part| {
@@ -416,6 +417,7 @@ fn expand_picks(choice: &str) -> Vec<&str> {
                 .unwrap_or(1);
             std::iter::repeat_n(strip_amount(part), count)
         })
+        .take(expected + 1)
         .collect()
 }
 
@@ -717,8 +719,10 @@ mod tests {
             attribute_total(&c.effects, "AGI", 0.0, HUMAN, Edition::SR5),
             2
         );
-        let c = run(Edition::SR5, bonus, 1.0, Some("BOD"));
-        assert_eq!(c.problems.len(), 1);
+        for wrong in ["BOD", "BOD (18446744073709551615)"] {
+            let c = run(Edition::SR5, bonus.clone(), 1.0, Some(wrong));
+            assert_eq!(c.problems.len(), 1, "{wrong}");
+        }
     }
 
     #[test]

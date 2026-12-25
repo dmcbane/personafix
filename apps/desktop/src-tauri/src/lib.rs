@@ -18,7 +18,7 @@ pub fn run() {
             commands::get_character,
             commands::apply_event,
             commands::get_ledger,
-            commands::get_racial_limits,
+            commands::list_metatypes,
             commands::validate_draft,
             commands::save_character_base,
             commands::load_game_data,

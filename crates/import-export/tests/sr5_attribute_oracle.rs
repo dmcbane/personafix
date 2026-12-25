@@ -188,3 +188,25 @@ fn attributes_match_chummer() {
         wrong.len()
     );
 }
+
+#[test]
+#[ignore = "requires vendor/chummer5a; run with: cargo test -- --ignored"]
+fn metavariants_are_read_from_every_sample() {
+    use personafix_import_export::sr5::{map, parse_file};
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../vendor/chummer5a/Chummer.Tests/TestFiles");
+    let mut variants = 0;
+    for entry in std::fs::read_dir(dir).expect("vendor test files") {
+        let path = entry.unwrap().path();
+        if path.extension().and_then(|e| e.to_str()) != Some("chum5") {
+            continue;
+        }
+        let chum = parse_file(&path).unwrap();
+        let metatype = map::parse_metatype(&chum.metatype).unwrap();
+        let limits = map::map_racial_limits(&chum, &metatype)
+            .unwrap()
+            .expect("samples record their limits");
+        variants += usize::from(limits.metavariant.is_some());
+    }
+    assert_eq!(variants, 10);
+}

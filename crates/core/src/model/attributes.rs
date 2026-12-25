@@ -26,7 +26,7 @@ pub struct Attributes {
     pub resonance: Option<u8>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub enum Metatype {
     Human,
@@ -34,10 +34,50 @@ pub enum Metatype {
     Dwarf,
     Ork,
     Troll,
+    /// Any other metatype in the game data, by its exact name.
+    #[serde(untagged)]
+    Other(String),
+}
+
+impl Metatype {
+    /// The metatypes whose limits are built in, so they work without game data.
+    pub const CORE: [Metatype; 5] = [
+        Metatype::Human,
+        Metatype::Elf,
+        Metatype::Dwarf,
+        Metatype::Ork,
+        Metatype::Troll,
+    ];
+
+    pub fn name(&self) -> &str {
+        match self {
+            Metatype::Human => "Human",
+            Metatype::Elf => "Elf",
+            Metatype::Dwarf => "Dwarf",
+            Metatype::Ork => "Ork",
+            Metatype::Troll => "Troll",
+            Metatype::Other(name) => name,
+        }
+    }
+}
+
+impl From<&str> for Metatype {
+    fn from(name: &str) -> Self {
+        Metatype::CORE
+            .into_iter()
+            .find(|m| m.name() == name)
+            .unwrap_or_else(|| Metatype::Other(name.to_string()))
+    }
+}
+
+impl std::fmt::Display for Metatype {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.name())
+    }
 }
 
 /// Racial attribute limits for a metatype in a given edition.
-#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct RacialLimits {
     pub metatype: Metatype,
@@ -51,4 +91,31 @@ pub struct RacialLimits {
     pub intuition: (u8, u8),
     pub charisma: (u8, u8),
     pub edge: (u8, u8),
+    #[serde(default)]
+    pub metavariant: Option<String>,
+    /// "Metahuman", "Shapeshifter" and so on.
+    #[serde(default)]
+    pub category: String,
+    /// BP in SR4; karma in SR5, where only point-buy characters pay it.
+    #[serde(default)]
+    pub cost: i32,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn metatypes_are_saved_as_plain_names() {
+        for (name, metatype) in [
+            ("Ork", Metatype::Ork),
+            ("Naga", Metatype::Other("Naga".to_string())),
+        ] {
+            let json = format!("\"{name}\"");
+            assert_eq!(serde_json::to_string(&metatype).unwrap(), json);
+            assert_eq!(serde_json::from_str::<Metatype>(&json).unwrap(), metatype);
+            assert_eq!(Metatype::from(name), metatype);
+            assert_eq!(metatype.to_string(), name);
+        }
+    }
 }

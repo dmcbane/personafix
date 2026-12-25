@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use sqlx::SqlitePool;
 
 use personafix_core::model::{
-    attributes::{Attributes, Metatype},
+    attributes::{Attributes, Metatype, RacialLimits},
     augmentations::{Augmentation, AugmentationGrade, AugmentationType},
     character::CharacterBase,
     contacts::Contact,
@@ -28,6 +28,7 @@ pub async fn import_sr5(
     let game_qualities = load_qualities(pool, "SR5").await?;
 
     let metatype = parse_metatype(&chum.metatype)?;
+    let racial_limits = map_racial_limits(chum, &metatype)?;
     let attributes = map_attributes(chum);
     let magic_tradition = detect_tradition(chum);
 
@@ -55,6 +56,7 @@ pub async fn import_sr5(
         },
         edition: Edition::SR5,
         metatype,
+        racial_limits,
         attributes,
         skills,
         skill_groups: vec![],
@@ -118,15 +120,59 @@ fn map_attributes(chum: &Chum5Character) -> Attributes {
 
 pub fn parse_metatype(s: &str) -> ImportResult<Metatype> {
     match s.trim() {
-        "Human" => Ok(Metatype::Human),
-        "Elf" => Ok(Metatype::Elf),
-        "Dwarf" => Ok(Metatype::Dwarf),
-        "Ork" | "Orc" => Ok(Metatype::Ork),
-        "Troll" => Ok(Metatype::Troll),
-        other => Err(ImportError::Invalid(format!(
-            "metatype '{other}' is not supported yet"
-        ))),
+        "" => Err(ImportError::Invalid("no metatype in file".to_string())),
+        "Orc" => Ok(Metatype::Ork),
+        name => Ok(Metatype::from(name)),
     }
+}
+
+/// The limits Chummer recorded for this character. Files without them can only be a core metatype.
+pub fn map_racial_limits(
+    chum: &Chum5Character,
+    metatype: &Metatype,
+) -> ImportResult<Option<RacialLimits>> {
+    let metavariant = Some(chum.metavariant.trim())
+        .filter(|v| !v.is_empty() && *v != "None")
+        .map(str::to_string);
+    let find = |code: &str| chum.attributes.items.iter().find(|a| a.name == code);
+    if !find("BOD").is_some_and(|a| !a.metatypemax.is_empty()) {
+        return match (metatype, &metavariant) {
+            (Metatype::Other(name), _) | (_, Some(name)) => Err(ImportError::Invalid(format!(
+                "the file doesn't include the attribute limits of '{name}'"
+            ))),
+            _ => Ok(None),
+        };
+    }
+    let range = |code: &str| -> ImportResult<(u8, u8)> {
+        let limits = find(code).and_then(|a| {
+            let min = a.metatypemin.parse().ok()?;
+            let max = a.metatypemax.parse().ok()?;
+            Some((min, max))
+        });
+        limits.ok_or_else(|| ImportError::Invalid(format!("unreadable limits for {code}")))
+    };
+    let cost = match chum.metatypebp.trim() {
+        "" => 0,
+        text => text
+            .parse()
+            .map_err(|_| ImportError::Invalid(format!("metatype cost is '{text}'")))?,
+    };
+    Ok(Some(RacialLimits {
+        metatype: metatype.clone(),
+        edition: Edition::SR5,
+        body: range("BOD")?,
+        agility: range("AGI")?,
+        reaction: range("REA")?,
+        strength: range("STR")?,
+        willpower: range("WIL")?,
+        logic: range("LOG")?,
+        intuition: range("INT")?,
+        charisma: range("CHA")?,
+        edge: range("EDG")?,
+        metavariant,
+        category: chum.metatypecategory.clone(),
+        cost,
+    }))
 }
 
 fn detect_tradition(chum: &Chum5Character) -> Option<MagicTradition> {
@@ -595,9 +641,38 @@ mod tests {
     }
 
     #[test]
-    fn unsupported_metatype_is_an_error_not_a_human() {
-        assert!(matches!(parse_metatype("Ork"), Ok(Metatype::Ork)));
-        let err = parse_metatype("Shapeshifter: Vulpine").unwrap_err();
-        assert!(err.to_string().contains("Shapeshifter: Vulpine"), "{err}");
+    fn metavariant_and_limits_are_kept() {
+        let attributes: String = [
+            "BOD", "AGI", "REA", "STR", "CHA", "INT", "LOG", "WIL", "EDG",
+        ]
+        .iter()
+        .map(|a| {
+            format!(
+                "<attribute><name>{a}</name><metatypemin>2</metatypemin>\
+                     <metatypemax>7</metatypemax></attribute>"
+            )
+        })
+        .collect();
+        let c = chum(&format!(
+            "<metatype>Shapeshifter: Vulpine</metatype><metavariant>Human</metavariant>\
+             <metatypebp>100</metatypebp><attributes>{attributes}</attributes>"
+        ));
+        let metatype = parse_metatype(&c.metatype).unwrap();
+        assert_eq!(metatype.name(), "Shapeshifter: Vulpine");
+        let limits = map_racial_limits(&c, &metatype).unwrap().unwrap();
+        assert_eq!(limits.metavariant.as_deref(), Some("Human"));
+        assert_eq!((limits.edge, limits.cost), ((2, 7), 100));
+    }
+
+    #[test]
+    fn unknown_limits_are_an_error_not_a_guess() {
+        let c = chum("<metatype>Naga</metatype>");
+        let err = map_racial_limits(&c, &parse_metatype("Naga").unwrap()).unwrap_err();
+        assert!(err.to_string().contains("Naga"), "{err}");
+        let c = chum("<metatype>Elf</metatype><metavariant>Dryad</metavariant>");
+        assert!(map_racial_limits(&c, &Metatype::Elf).is_err());
+        let c = chum("<metatype>Elf</metatype>");
+        assert_eq!(map_racial_limits(&c, &Metatype::Elf).unwrap(), None);
+        assert!(parse_metatype(" ").is_err());
     }
 }

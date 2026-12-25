@@ -41,7 +41,7 @@ export default function SummaryBar() {
   // SR4: nuyen spent converts to BP at ¥5000/BP (mirrors sr4_bp::bp_cost_resources)
   const resourceBP = Math.floor(draft.nuyen_spent / 5000);
 
-  const totalBP = attrBP + skillBP + qualBP + contactBP + resourceBP;
+  const totalBP = limits.cost + attrBP + skillBP + qualBP + contactBP + resourceBP;
 
   // SR5 budget computations
   const isSR5 = draft.edition === "SR5";

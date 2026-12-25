@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.54.0] - 2026-12-25
+
+### Added
+- New characters can be any metatype or metavariant in the game data, with its own attribute limits.
+  Qualities a metatype comes with are listed but still have to be added by hand.
+- Chummer 5 import keeps the metavariant and attribute limits, and accepts shapeshifters and other
+  metatypes that used to be refused.
+
+### Fixed
+- SR4 characters now pay BP for their metatype.
+- SR4 dwarves start at Strength 3 (was 2); SR4 orks have Body 4-9 (was 3-8).
+- Chummer 5 export writes racial minimums and maximums, so attributes are read back correctly.
+- A ledger event that can't be read is reported instead of being left out of the character's totals.
+- A failed Chummer import no longer leaves an empty character behind.
+- A crafted character file could use up all memory through a huge pick count.
+
 ## [0.53.0] - 2026-12-25
 
 ### Added

@@ -5,7 +5,8 @@ import { fmtErr } from "./utils";
 import {
   useCharacterStore,
   type Edition,
-  type MetatypeKey,
+  metatypeLabel,
+  type MetatypeOption,
 } from "./store/characterStore";
 import { useGameDataStore } from "./store/gameDataStore";
 import { useSettingsStore, FONT_SIZE_PX } from "./store/settingsStore";
@@ -27,7 +28,6 @@ interface RecentCampaign {
 }
 
 const EDITIONS: Edition[] = ["SR4", "SR5"];
-const METATYPES: MetatypeKey[] = ["Human", "Elf", "Dwarf", "Ork", "Troll"];
 
 function App() {
   const draft = useCharacterStore((s) => s.draft);
@@ -55,7 +55,8 @@ function App() {
   const [campaignName, setCampaignName] = useState("My Campaign");
   const [charName, setCharName] = useState("Street Samurai");
   const [edition, setEdition] = useState<Edition>("SR4");
-  const [metatype, setMetatype] = useState<MetatypeKey>("Human");
+  const [metatypes, setMetatypes] = useState<MetatypeOption[]>([]);
+  const [metatypeIndex, setMetatypeIndex] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [gameDataPath, setGameDataPath] = useState("game_data.db");
 
@@ -70,6 +71,26 @@ function App() {
     }
     html.style.fontSize = FONT_SIZE_PX[fontSize];
   }, [theme, font, fontSize]);
+
+  // Offer the metatypes of the current edition; the list grows once game data is loaded.
+  const activeEdition = campaign?.edition ?? edition;
+  useEffect(() => {
+    let current = true;
+    invoke<MetatypeOption[]>("list_metatypes", { edition: activeEdition })
+      .then((options) => {
+        if (!current) return;
+        setMetatypes(options);
+        setMetatypeIndex(0);
+      })
+      .catch((err) => {
+        if (!current) return;
+        setMetatypes([]);
+        setError(fmtErr(err));
+      });
+    return () => {
+      current = false;
+    };
+  }, [activeEdition, gameDataLoaded]);
 
   // Load recent campaigns and campaigns directory on mount.
   useEffect(() => {
@@ -232,14 +253,19 @@ function App() {
   };
 
   const handleStartBuilder = async () => {
-    const characterEdition = campaign?.edition ?? edition;
+    const characterEdition = activeEdition;
+    const chosen = metatypes[metatypeIndex];
+    if (!chosen) {
+      setError("Choose a metatype first");
+      return;
+    }
     try {
       await loadGameData(gameDataPath, characterEdition);
     } catch {
       // Non-fatal — panels fall back to seed data if db unavailable
     }
     try {
-      await startNewCharacter(characterEdition, metatype, charName);
+      await startNewCharacter(characterEdition, chosen.limits, charName);
       setError(null);
     } catch (err) {
       setError(fmtErr(err));
@@ -388,7 +414,7 @@ function App() {
                             {c.name}
                           </span>
                           <span className="text-cyber-text-dim text-xs font-mono">
-                            {c.edition} {c.metatype}
+                            {c.edition} {metatypeLabel(c.metatype, c.metavariant)}
                           </span>
                         </div>
                         <button
@@ -440,16 +466,23 @@ function App() {
                     Metatype
                   </label>
                   <select
-                    value={metatype}
-                    onChange={(e) => setMetatype(e.target.value as MetatypeKey)}
+                    value={metatypeIndex}
+                    onChange={(e) => setMetatypeIndex(Number(e.target.value))}
                     className="w-full bg-cyber-card border border-cyber-border rounded px-3 py-2 text-sm"
                   >
-                    {METATYPES.map((m) => (
-                      <option key={m} value={m}>
-                        {m}
+                    {metatypes.map((m, i) => (
+                      <option key={i} value={i}>
+                        {metatypeLabel(m.limits.metatype, m.limits.metavariant)}
+                        {activeEdition === "SR4" ? ` · ${m.limits.cost} BP` : ""}
                       </option>
                     ))}
                   </select>
+                  {(metatypes[metatypeIndex]?.qualities.length ?? 0) > 0 && (
+                    <p className="text-xs text-cyber-text-dim mt-1">
+                      Comes with: {metatypes[metatypeIndex].qualities.join(", ")} (add these
+                      yourself for now)
+                    </p>
+                  )}
                 </div>
 
                 {/* Game data status */}

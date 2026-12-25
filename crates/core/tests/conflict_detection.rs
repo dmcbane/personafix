@@ -31,6 +31,7 @@ fn legal_human_draft() -> CharacterDraft {
         name: "Conflict Test".to_string(),
         edition: Edition::SR4,
         metatype: Metatype::Human,
+        racial_limits: None,
         attributes: Attributes {
             body: 3,
             agility: 3,

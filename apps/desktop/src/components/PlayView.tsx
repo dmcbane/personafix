@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { useCharacterStore } from "../store/characterStore";
+import { metatypeLabel, useCharacterStore } from "../store/characterStore";
 import { rollPool, DieIcon, type RollResult } from "./DiceRoller";
 
 interface Props {
@@ -68,7 +68,7 @@ export default function PlayView({ onBack }: Props) {
         <div>
           <h1 className="text-2xl font-bold text-cyber-heading">{saved.base.name}</h1>
           <p className="text-cyber-text-dim text-sm font-mono">
-            {saved.base.edition} {saved.base.metatype} // Play Mode
+            {saved.base.edition} {metatypeLabel(saved.base.metatype, saved.base.racial_limits?.metavariant)} // Play Mode
           </p>
         </div>
         <button

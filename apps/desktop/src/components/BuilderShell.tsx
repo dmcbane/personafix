@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useCharacterStore } from "../store/characterStore";
+import { metatypeLabel, useCharacterStore } from "../store/characterStore";
 import AttributePanel from "./AttributePanel";
 import SkillPanel from "./SkillPanel";
 import QualityPanel from "./QualityPanel";
@@ -91,7 +91,7 @@ export default function BuilderShell({
             {draft.name}
           </h1>
           <p className="text-cyber-text-dim text-sm font-mono">
-            {draft.edition} {draft.metatype} // Character Builder
+            {draft.edition} {metatypeLabel(draft.metatype, draft.racial_limits?.metavariant)} // Character Builder
           </p>
         </div>
         <div className="flex items-center gap-3">

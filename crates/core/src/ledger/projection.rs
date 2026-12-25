@@ -219,6 +219,7 @@ mod tests {
             name: "Test Runner".to_string(),
             edition: Edition::SR4,
             metatype: Metatype::Human,
+            racial_limits: None,
             attributes: Attributes {
                 body: 4,
                 agility: 5,

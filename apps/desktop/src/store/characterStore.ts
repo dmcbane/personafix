@@ -29,6 +29,22 @@ export interface RacialLimits {
   intuition: [number, number];
   charisma: [number, number];
   edge: [number, number];
+  metavariant: string | null;
+  category: string;
+  /** BP in SR4; karma in SR5 point buy. */
+  cost: number;
+}
+
+/** A metatype or metavariant offered for a new character. */
+export interface MetatypeOption {
+  limits: RacialLimits;
+  source: string;
+  page: string;
+  qualities: string[];
+}
+
+export function metatypeLabel(metatype: string, metavariant?: string | null): string {
+  return metavariant ? `${metatype} (${metavariant})` : metatype;
 }
 
 export interface Skill {
@@ -114,6 +130,7 @@ export interface CharacterDraft {
   name: string;
   edition: "SR4" | "SR5";
   metatype: string;
+  racial_limits: RacialLimits | null;
   attributes: Attributes;
   skills: Skill[];
   skill_groups: unknown[];
@@ -141,6 +158,7 @@ export interface ComputedCharacter {
     name: string;
     edition: string;
     metatype: string;
+    racial_limits: RacialLimits | null;
     attributes: Attributes;
     skills: Skill[];
     knowledge_skills: KnowledgeSkill[];
@@ -309,12 +327,12 @@ export interface CharacterSummary {
   id: string;
   name: string;
   edition: Edition;
-  metatype: MetatypeKey;
+  metatype: string;
+  metavariant: string | null;
   total_karma: number;
 }
 
 export type Edition = "SR4" | "SR5";
-export type MetatypeKey = "Human" | "Elf" | "Dwarf" | "Ork" | "Troll";
 
 export const ATTRIBUTE_NAMES = [
   "body",
@@ -418,7 +436,7 @@ interface CharacterState {
   // Actions
   startNewCharacter: (
     edition: Edition,
-    metatype: MetatypeKey,
+    limits: RacialLimits,
     name: string,
   ) => Promise<void>;
   setAttribute: (attr: AttributeName, value: number) => void;
@@ -471,18 +489,14 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
   savedCharacter: null,
   characters: [],
 
-  startNewCharacter: async (edition, metatype, name) => {
-    console.log("[personafix] startNewCharacter:", { edition, metatype, name });
-    const limits = await invoke<RacialLimits>("get_racial_limits", {
-      edition,
-      metatype,
-    });
-    console.log("[personafix] racial limits:", limits);
+  startNewCharacter: async (edition, limits, name) => {
+    console.log("[personafix] startNewCharacter:", { edition, limits, name });
 
     const draft: CharacterDraft = {
       name,
       edition,
-      metatype,
+      metatype: limits.metatype,
+      racial_limits: limits,
       attributes: {
         body: limits.body[0],
         agility: limits.agility[0],
@@ -917,6 +931,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
       edition: draft.edition,
       name: draft.name,
       metatype: draft.metatype,
+      racialLimits: draft.racial_limits,
     });
 
     // Build CharacterBase from draft
@@ -926,6 +941,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
       name: draft.name,
       edition: draft.edition,
       metatype: draft.metatype,
+      racial_limits: draft.racial_limits,
       attributes: draft.attributes,
       skills: draft.skills,
       skill_groups: draft.skill_groups,

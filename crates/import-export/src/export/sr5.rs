@@ -6,11 +6,13 @@ use personafix_core::model::{
     character::CharacterBase, magic::MagicTradition, priority::PriorityLevel,
 };
 
-use crate::error::ImportResult;
+use personafix_core::rules::{sr5::SR5Rules, traits::CharacterRules};
+
+use crate::error::{ImportError, ImportResult};
 
 pub async fn export_sr5(base: &CharacterBase, game_data_pool: &SqlitePool) -> ImportResult<String> {
     let suid_by_name = load_skill_suids(game_data_pool, "SR5").await?;
-    Ok(build_xml(base, &suid_by_name))
+    build_xml(base, &suid_by_name)
 }
 
 async fn load_skill_suids(
@@ -48,7 +50,14 @@ fn magic_flags(
     }
 }
 
-fn build_xml(base: &CharacterBase, suid_by_name: &HashMap<String, String>) -> String {
+fn build_xml(base: &CharacterBase, suid_by_name: &HashMap<String, String>) -> ImportResult<String> {
+    let limits = base
+        .racial_limits
+        .clone()
+        .or_else(|| SR5Rules.racial_limits(&base.metatype))
+        .ok_or_else(|| {
+            ImportError::Invalid(format!("no attribute limits known for {}", base.metatype))
+        })?;
     let attrs = &base.attributes;
     let (magenabled, adept, magician, technomancer) = magic_flags(base.magic_tradition);
 
@@ -66,12 +75,36 @@ fn build_xml(base: &CharacterBase, suid_by_name: &HashMap<String, String>) -> St
         })
         .unwrap_or(("E", "B", "C", "A", "D"));
 
+    // Chummer counts points above the racial minimum, so both are needed to read a value back.
+    let attribute_xml: String = [
+        ("BOD", attrs.body, limits.body),
+        ("AGI", attrs.agility, limits.agility),
+        ("REA", attrs.reaction, limits.reaction),
+        ("STR", attrs.strength, limits.strength),
+        ("WIL", attrs.willpower, limits.willpower),
+        ("LOG", attrs.logic, limits.logic),
+        ("INT", attrs.intuition, limits.intuition),
+        ("CHA", attrs.charisma, limits.charisma),
+        ("EDG", attrs.edge, limits.edge),
+    ]
+    .into_iter()
+    .map(|(name, value, (min, max))| {
+        let base = i32::from(value) - i32::from(min);
+        format!(
+            "    <attribute><name>{name}</name><metatypemin>{min}</metatypemin>\
+             <metatypemax>{max}</metatypemax><base>{base}</base><karma>0</karma></attribute>\n"
+        )
+    })
+    .collect();
+
     let mut xml = format!(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <character>
   <name>{}</name>
-  <metatype>{:?}</metatype>
-  <metatypecategory>Metahuman</metatypecategory>
+  <metatype>{}</metatype>
+  <metavariant>{}</metavariant>
+  <metatypecategory>{}</metatypecategory>
+  <metatypebp>{}</metatypebp>
   <prioritymetatype>{}</prioritymetatype>
   <priorityattributes>{}</priorityattributes>
   <priorityspecial>{}</priorityspecial>
@@ -85,22 +118,16 @@ fn build_xml(base: &CharacterBase, suid_by_name: &HashMap<String, String>) -> St
   <karma>0</karma>
   <totalkarma>0</totalkarma>
   <attributes>
-    <attribute><name>BOD</name><base>{}</base><karma>0</karma></attribute>
-    <attribute><name>AGI</name><base>{}</base><karma>0</karma></attribute>
-    <attribute><name>REA</name><base>{}</base><karma>0</karma></attribute>
-    <attribute><name>STR</name><base>{}</base><karma>0</karma></attribute>
-    <attribute><name>WIL</name><base>{}</base><karma>0</karma></attribute>
-    <attribute><name>LOG</name><base>{}</base><karma>0</karma></attribute>
-    <attribute><name>INT</name><base>{}</base><karma>0</karma></attribute>
-    <attribute><name>CHA</name><base>{}</base><karma>0</karma></attribute>
-    <attribute><name>EDG</name><base>{}</base><karma>0</karma></attribute>
-    <attribute><name>ESS</name><base>6</base><karma>0</karma></attribute>
+{}    <attribute><name>ESS</name><base>6</base><karma>0</karma></attribute>
     <attribute><name>MAG</name><base>{}</base><karma>0</karma></attribute>
     <attribute><name>RES</name><base>{}</base><karma>0</karma></attribute>
   </attributes>
 "#,
         escape_xml(&base.name),
-        base.metatype,
+        escape_xml(base.metatype.name()),
+        escape_xml(limits.metavariant.as_deref().unwrap_or_default()),
+        escape_xml(&limits.category),
+        limits.cost,
         pm,
         pa,
         ps,
@@ -110,15 +137,7 @@ fn build_xml(base: &CharacterBase, suid_by_name: &HashMap<String, String>) -> St
         adept,
         magician,
         technomancer,
-        attrs.body,
-        attrs.agility,
-        attrs.reaction,
-        attrs.strength,
-        attrs.willpower,
-        attrs.logic,
-        attrs.intuition,
-        attrs.charisma,
-        attrs.edge,
+        attribute_xml,
         attrs.magic.unwrap_or(0),
         attrs.resonance.unwrap_or(0),
     );
@@ -265,7 +284,7 @@ fn build_xml(base: &CharacterBase, suid_by_name: &HashMap<String, String>) -> St
     xml.push_str("  </vehicles>\n");
 
     xml.push_str("</character>\n");
-    xml
+    Ok(xml)
 }
 
 fn escape_xml(s: &str) -> String {

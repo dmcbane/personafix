@@ -38,6 +38,7 @@ mod tests {
             name: "Test".to_string(),
             edition: Edition::SR4,
             metatype: Metatype::Human,
+            racial_limits: None,
             attributes: Attributes::default(),
             skills: vec![],
             skill_groups: vec![],

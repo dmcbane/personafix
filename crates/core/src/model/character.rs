@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::{
-    attributes::{Attributes, Metatype},
+    attributes::{Attributes, Metatype, RacialLimits},
     augmentations::Augmentation,
     contacts::Contact,
     edition::Edition,
@@ -22,6 +22,9 @@ pub struct CharacterDraft {
     pub name: String,
     pub edition: Edition,
     pub metatype: Metatype,
+    /// Limits from the game data. None: use the built-in ones for a core metatype.
+    #[serde(default)]
+    pub racial_limits: Option<RacialLimits>,
     pub attributes: Attributes,
     pub skills: Vec<Skill>,
     pub skill_groups: Vec<SkillGroup>,
@@ -59,6 +62,9 @@ pub struct CharacterBase {
     pub name: String,
     pub edition: Edition,
     pub metatype: Metatype,
+    /// Limits from the game data. None: use the built-in ones for a core metatype.
+    #[serde(default)]
+    pub racial_limits: Option<RacialLimits>,
     pub attributes: Attributes,
     pub skills: Vec<Skill>,
     pub skill_groups: Vec<SkillGroup>,
@@ -126,5 +132,7 @@ pub struct CharacterSummary {
     pub name: String,
     pub edition: Edition,
     pub metatype: Metatype,
+    #[serde(default)]
+    pub metavariant: Option<String>,
     pub total_karma: i32,
 }

@@ -1,4 +1,5 @@
 pub mod catalog;
+pub mod metatypes;
 
 use personafix_core::model::{
     augmentations::Augmentation, edition::Edition, gear::*, magic::*, qualities::Quality,
