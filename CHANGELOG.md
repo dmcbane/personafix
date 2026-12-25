@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.51.0] - 2026-12-25
+
+### Added
+- Generic game-data catalogue: every named item in the SR4 and SR5 Chummer data files, with all of
+  its fields (6,927 SR4 and 9,423 SR5 items). Not yet used by the UI.
+- `Edition::SR6` in the model and schema, with the 112 sixth-edition entries the 6e fork provides.
+  SR6 characters can't be created yet and say so.
+- `personafix-migrate --sr6-path`.
+- Chummer parity plan in `docs/harness/backlog.md`.
+
+### Fixed
+- Installed apps can create campaigns: schema migrations are now embedded instead of being read
+  from the developer's source folder.
+- Campaigns from older versions are upgraded when opened.
+- An unreadable edition or metatype in the character list is now an error, not "SR5" or "Human".
+
 ## [0.50.1] - 2026-12-25
 
 ### Fixed

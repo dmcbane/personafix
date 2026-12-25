@@ -2,6 +2,7 @@ use std::path::Path;
 
 use sqlx::SqlitePool;
 
+use crate::catalog::CatalogItem;
 use crate::error::MigrateResult;
 use crate::xml::ParsedGameData;
 
@@ -16,10 +17,7 @@ pub async fn seed(db_path: &Path, datasets: &[ParsedGameData]) -> MigrateResult<
     let db_url = format!("sqlite:{}?mode=rwc", db_path.display());
     let pool = SqlitePool::connect(&db_url).await?;
 
-    // Run migrations from crates/data/migrations/
-    let migrations_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../data/migrations");
-    let migrator = sqlx::migrate::Migrator::new(migrations_dir).await?;
-    migrator.run(&pool).await?;
+    personafix_data::MIGRATOR.run(&pool).await?;
 
     for data in datasets {
         seed_edition(&pool, data).await?;
@@ -248,5 +246,37 @@ async fn seed_edition(pool: &SqlitePool, data: &ParsedGameData) -> MigrateResult
     }
 
     tx.commit().await?;
+    Ok(())
+}
+
+/// Replace one edition's catalogue. Items removed upstream disappear here too.
+pub async fn seed_catalog(
+    db_path: &Path,
+    edition: &str,
+    items: &[CatalogItem],
+) -> MigrateResult<()> {
+    let pool = SqlitePool::connect(&format!("sqlite:{}?mode=rw", db_path.display())).await?;
+    let mut tx = pool.begin().await?;
+    sqlx::query("DELETE FROM catalog WHERE edition = ?")
+        .bind(edition)
+        .execute(&mut *tx)
+        .await?;
+    for item in items {
+        sqlx::query(
+            "INSERT INTO catalog (edition, kind, id, name, category, source, page, data_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(edition)
+        .bind(&item.kind)
+        .bind(&item.id)
+        .bind(&item.name)
+        .bind(&item.category)
+        .bind(&item.source)
+        .bind(&item.page)
+        .bind(item.data.to_string())
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    pool.close().await;
     Ok(())
 }

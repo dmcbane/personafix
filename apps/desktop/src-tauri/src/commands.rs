@@ -9,7 +9,7 @@ use personafix_core::ledger::projection;
 use personafix_core::model::{
     attributes::{Attributes, Metatype, RacialLimits},
     character::{CharacterBase, CharacterDraft, CharacterSummary, ComputedCharacter},
-    edition::Edition,
+    edition::{Edition, UnknownEdition},
     validation::ValidationError,
 };
 use personafix_core::rules::{sr4::SR4Rules, sr5::SR5Rules, traits::CharacterRules};
@@ -43,19 +43,19 @@ async fn get_pool(state: &State<'_, AppState>) -> Result<SqlitePool, AppError> {
     })
 }
 
-fn rules_for_edition(edition: &Edition) -> Box<dyn CharacterRules> {
+fn rules_for_edition(edition: &Edition) -> Result<Box<dyn CharacterRules>, AppError> {
     match edition {
-        Edition::SR4 => Box::new(SR4Rules),
-        Edition::SR5 => Box::new(SR5Rules),
+        Edition::SR4 => Ok(Box::new(SR4Rules)),
+        Edition::SR5 => Ok(Box::new(SR5Rules)),
+        Edition::SR6 => Err(AppError::validation(
+            "SR6 characters are not supported yet".to_string(),
+        )),
     }
 }
 
 pub fn parse_edition(s: &str) -> Result<Edition, AppError> {
-    match s {
-        "SR4" => Ok(Edition::SR4),
-        "SR5" => Ok(Edition::SR5),
-        _ => Err(AppError::validation(format!("Unknown edition: {s}"))),
-    }
+    s.parse()
+        .map_err(|e: UnknownEdition| AppError::validation(e.to_string()))
 }
 
 pub fn parse_metatype(s: &str) -> Result<Metatype, AppError> {
@@ -129,6 +129,13 @@ pub fn record_recent_campaign_sync(path: &str, name: &str) {
 // -- Open campaign (testable core) --
 
 pub async fn open_campaign_db(pool: &SqlitePool) -> Result<Campaign, AppError> {
+    // Files created by older versions need the newer tables and columns. Check that this is
+    // a campaign first, so opening some other SQLite file never writes our schema into it.
+    sqlx::query("SELECT id FROM campaigns LIMIT 1")
+        .fetch_one(pool)
+        .await?;
+    personafix_data::MIGRATOR.run(pool).await?;
+
     let row: (String, String, String) =
         sqlx::query_as("SELECT id, name, edition FROM campaigns LIMIT 1")
             .fetch_one(pool)
@@ -316,10 +323,7 @@ pub async fn create_campaign_db(
     name: &str,
     edition: &str,
 ) -> Result<Campaign, AppError> {
-    let migrations =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../crates/data/migrations");
-    let migrator = sqlx::migrate::Migrator::new(migrations).await?;
-    migrator.run(pool).await?;
+    personafix_data::MIGRATOR.run(pool).await?;
 
     sqlx::query("INSERT INTO campaigns (id, name, edition) VALUES (?, ?, ?)")
         .bind(id)
@@ -345,27 +349,18 @@ pub async fn list_characters_db(
             .fetch_all(pool)
             .await?;
 
-    let summaries = rows
-        .into_iter()
-        .map(|(id, name, edition, metatype)| CharacterSummary {
-            id,
-            name,
-            edition: match edition.as_str() {
-                "SR4" => Edition::SR4,
-                _ => Edition::SR5,
-            },
-            metatype: match metatype.as_str() {
-                "Elf" => Metatype::Elf,
-                "Dwarf" => Metatype::Dwarf,
-                "Ork" => Metatype::Ork,
-                "Troll" => Metatype::Troll,
-                _ => Metatype::Human,
-            },
-            total_karma: 0,
+    // Unreadable rows are errors: guessing an edition or metatype would misreport the character.
+    rows.into_iter()
+        .map(|(id, name, edition, metatype)| {
+            Ok(CharacterSummary {
+                id,
+                name,
+                edition: parse_edition(&edition)?,
+                metatype: parse_metatype(&metatype)?,
+                total_karma: 0,
+            })
         })
-        .collect();
-
-    Ok(summaries)
+        .collect()
 }
 
 pub async fn create_character_db(
@@ -376,7 +371,7 @@ pub async fn create_character_db(
     name: &str,
     metatype: &Metatype,
 ) -> Result<CharacterSummary, AppError> {
-    let rules = rules_for_edition(edition);
+    let rules = rules_for_edition(edition)?;
     let limits = rules.racial_limits(*metatype);
 
     let attributes = Attributes {
@@ -516,7 +511,7 @@ pub async fn get_character_db(pool: &SqlitePool, id: &str) -> Result<ComputedCha
         .filter_map(|(json,)| serde_json::from_str(json).ok())
         .collect();
 
-    let rules = rules_for_edition(&edition);
+    let rules = rules_for_edition(&edition)?;
     let computed = projection::project(&base, &events, rules.as_ref());
 
     Ok(computed)
@@ -573,15 +568,18 @@ pub async fn get_ledger_db(
 }
 
 /// Get racial attribute limits for a metatype in a given edition.
-pub fn get_racial_limits_for(edition: &Edition, metatype: &Metatype) -> RacialLimits {
-    let rules = rules_for_edition(edition);
-    rules.racial_limits(*metatype)
+pub fn get_racial_limits_for(
+    edition: &Edition,
+    metatype: &Metatype,
+) -> Result<RacialLimits, AppError> {
+    let rules = rules_for_edition(edition)?;
+    Ok(rules.racial_limits(*metatype))
 }
 
 /// Validate a character draft using the appropriate edition's rules.
-pub fn validate_draft_with_rules(draft: &CharacterDraft) -> Vec<ValidationError> {
-    let rules = rules_for_edition(&draft.edition);
-    rules.validate_creation(draft)
+pub fn validate_draft_with_rules(draft: &CharacterDraft) -> Result<Vec<ValidationError>, AppError> {
+    let rules = rules_for_edition(&draft.edition)?;
+    Ok(rules.validate_creation(draft))
 }
 
 /// Save a finalized character base to the database (overwriting any existing base).
@@ -1074,11 +1072,11 @@ pub async fn get_ledger(
 pub fn get_racial_limits(edition: String, metatype: String) -> Result<RacialLimits, AppError> {
     let edition_enum = parse_edition(&edition)?;
     let metatype_enum = parse_metatype(&metatype)?;
-    Ok(get_racial_limits_for(&edition_enum, &metatype_enum))
+    get_racial_limits_for(&edition_enum, &metatype_enum)
 }
 
 #[tauri::command]
-pub fn validate_draft(draft: CharacterDraft) -> Vec<ValidationError> {
+pub fn validate_draft(draft: CharacterDraft) -> Result<Vec<ValidationError>, AppError> {
     validate_draft_with_rules(&draft)
 }
 
@@ -1567,11 +1565,68 @@ mod tests {
 
     async fn setup_test_db() -> SqlitePool {
         let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
-        let migrations =
-            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../crates/data/migrations");
-        let migrator = sqlx::migrate::Migrator::new(migrations).await.unwrap();
-        migrator.run(&pool).await.unwrap();
+        personafix_data::MIGRATOR.run(&pool).await.unwrap();
         pool
+    }
+
+    /// A campaign written by 0.50 (schema 6) must open with its characters and ledger intact.
+    #[tokio::test]
+    async fn opening_an_older_campaign_upgrades_it() {
+        let pool = SqlitePool::connect("sqlite::memory:").await.unwrap(); // foreign keys are on by default
+        let old = sqlx::migrate::Migrator {
+            migrations: personafix_data::MIGRATOR
+                .iter()
+                .filter(|m| m.version <= 6)
+                .cloned()
+                .collect::<Vec<_>>()
+                .into(),
+            ..sqlx::migrate::Migrator::DEFAULT
+        };
+        old.run(&pool).await.unwrap();
+        for sql in [
+            "INSERT INTO campaigns (id, name, edition) VALUES ('c1', 'Old', 'SR5')",
+            "INSERT INTO characters (id, campaign_id, edition, name) VALUES ('ch1', 'c1', 'SR5', 'Cerri')",
+            "INSERT INTO character_base (character_id, metatype, attributes_json) VALUES ('ch1', 'Elf', '{}')",
+            "INSERT INTO ledger (character_id, event_type, payload_json) VALUES ('ch1', 'KarmaReceived', '{}')",
+        ] {
+            sqlx::query(sql).execute(&pool).await.unwrap();
+        }
+
+        let campaign = open_campaign_db(&pool).await.unwrap();
+        assert_eq!(campaign.edition, "SR5");
+        let chars = list_characters_db(&pool, "c1").await.unwrap();
+        assert_eq!((chars.len(), chars[0].edition), (1, Edition::SR5));
+        let (ledger,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM ledger")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(ledger, 1);
+        let broken = sqlx::query("PRAGMA foreign_key_check")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+        assert!(broken.is_empty());
+        assert!(
+            sqlx::query("DELETE FROM ledger")
+                .execute(&pool)
+                .await
+                .is_err()
+        );
+        sqlx::query("INSERT INTO campaigns (id, name, edition) VALUES ('c2', 'New', 'SR6')")
+            .execute(&pool)
+            .await
+            .expect("SR6 is allowed after the upgrade");
+    }
+
+    #[tokio::test]
+    async fn opening_a_non_campaign_file_leaves_it_untouched() {
+        let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
+        assert!(open_campaign_db(&pool).await.is_err());
+        let (tables,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM sqlite_master")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(tables, 0);
     }
 
     #[tokio::test]
@@ -1899,14 +1954,14 @@ mod tests {
 
     #[test]
     fn test_get_racial_limits_sr4_human() {
-        let limits = get_racial_limits_for(&Edition::SR4, &Metatype::Human);
+        let limits = get_racial_limits_for(&Edition::SR4, &Metatype::Human).unwrap();
         assert_eq!(limits.body, (1, 6));
         assert_eq!(limits.edge, (2, 7));
     }
 
     #[test]
     fn test_get_racial_limits_sr5_ork() {
-        let limits = get_racial_limits_for(&Edition::SR5, &Metatype::Ork);
+        let limits = get_racial_limits_for(&Edition::SR5, &Metatype::Ork).unwrap();
         assert_eq!(limits.body, (4, 9));
         assert_eq!(limits.strength, (3, 8));
     }
@@ -1950,7 +2005,7 @@ mod tests {
             creation_points_spent: 0,
             nuyen_spent: 0,
         };
-        let errors = validate_draft_with_rules(&draft);
+        let errors = validate_draft_with_rules(&draft).unwrap();
         let real_errors: Vec<_> = errors
             .iter()
             .filter(|e| e.severity == personafix_core::model::validation::ValidationSeverity::Error)
@@ -2000,7 +2055,7 @@ mod tests {
             creation_points_spent: 0,
             nuyen_spent: 0,
         };
-        let errors = validate_draft_with_rules(&draft);
+        let errors = validate_draft_with_rules(&draft).unwrap();
         assert!(errors.iter().any(|e| e.field == "attributes.body"));
     }
 
@@ -2276,10 +2331,7 @@ mod tests {
 
     async fn setup_game_data_db() -> SqlitePool {
         let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
-        let migrations =
-            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../crates/data/migrations");
-        let migrator = sqlx::migrate::Migrator::new(migrations).await.unwrap();
-        migrator.run(&pool).await.unwrap();
+        personafix_data::MIGRATOR.run(&pool).await.unwrap();
 
         // Seed sample skills
         for (id, name, attr, group, edition) in [

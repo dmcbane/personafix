@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-**personafix** is a ShadowRun character creation and management tool supporting SR4 and SR5 editions. Named after the in-game "personafix" chip. Three-phase roadmap: Desktop (Tauri + React) -> Web (Next.js + Axum) -> Mobile (Tauri Mobile).
+**personafix** is a ShadowRun character creation and management tool supporting SR4 and SR5 editions (SR6 in progress). Named after the in-game "personafix" chip. Three-phase roadmap: Desktop (Tauri + React) -> Web (Next.js + Axum) -> Mobile (Tauri Mobile).
 
 ## Quick Start
 
@@ -60,6 +60,9 @@ Frontend: React 19 + TypeScript + Vite + Tailwind CSS + Zustand. Character store
 - **Append-only ledger**: Character state is never mutated in place. All changes are events. Current sheet is a projection. The `ledger` table has triggers preventing UPDATE/DELETE.
 - **Edition as a discriminant**: SR4 and SR5 coexist via trait dispatch (`CharacterRules`), not boolean flags.
 - **Essence as centessence**: Stored as integer hundredths (600 = 6.00) to avoid floating point.
+- **Game-data catalogue**: `catalog` table holds every Chummer item as JSON, keyed by edition + kind (`"<file>/<container>"`, e.g. `armor/mods`). Prefer it over the older typed tables for new work.
+- **Migrations are embedded** (`personafix_data::MIGRATOR`) and shared by `game_data.db` and `.srx` files. Never edit a released migration.
+- **Chummer is GPL-3**: learn behaviour from `vendor/`, write original code, never translate it. See the parity section of `docs/harness/backlog.md`.
 - **Portable character files**: Each campaign is a `.srx` SQLite file.
 - **IPC commands are testable**: Core logic extracted into `*_db` functions taking `&SqlitePool`, tested against in-memory SQLite. Tauri `#[command]` functions are thin wrappers.
 

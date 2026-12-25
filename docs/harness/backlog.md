@@ -289,3 +289,56 @@ Status: `todo` · `doing` · `done` · `parked`
   accept: settingsStore unit test (theme/font/size set → state + localStorage key);
           L4 spot-check: switch each theme, verify opacity variants render translucent
           (bg-cyber-green/20 class), switch to OpenDyslexic, switch font sizes.
+
+---
+
+# Chummer parity (4e / 5e / 6e) — started 2026-12-25
+
+Ground rules for every item and every agent brief:
+- **Licensing:** Chummer is GPL-3, personafix is MIT/Apache. Learn behaviour, formulas and file
+  formats from the source; write original code. Never translate the C#. Never commit vendor data.
+- **6e:** use only what `vendor/chummer6e` provides (entries sourced `SR6`/`SWC`, its priority table
+  and settings preset). Leave gaps visibly empty; do not fill them from memory or with 5e items.
+  Ask Dale before adopting anything from that fork that conflicts with the 5e version.
+- **Unknown data is loud:** an unhandled bonus or requirement is reported as unsupported, not dropped.
+- Explore vendor code with the `graphify` CLI. Use absolute paths: each `vendor/*` is its own git repo.
+- Work in the main tree, not worktrees (`vendor/` and `game_data.db` are git-ignored).
+- Gate: `cargo test --workspace -- --include-ignored`, clippy, fmt, `tsc`.
+
+## PA — Foundations (serial)
+- id: PA-1  status: done   deps: []            desc: `Edition::SR6` through model, schema and loaders.
+- id: PA-2  status: done   deps: [PA-1]        desc: Generic catalogue holding every Chummer item and field.
+- id: PA-3  status: todo   deps: [PA-2]        desc: Expression evaluator (ratings, costs, availability).
+- id: PA-4  status: todo   deps: [PA-2, PA-3]  desc: Requirement evaluator (`required` / `forbidden`).
+- id: PA-5  status: todo   deps: [PA-2, PA-3]  desc: Structured effects from `<bonus>`, resolved from every owned item, plus generated coverage report with ratchet.
+- id: PA-6  status: todo   deps: [PA-2]        desc: Data-driven metatypes and metavariants (importer currently drops metavariant silently).
+- id: PA-7  status: todo   deps: [PA-2]        desc: Build method field: BP, Karma, Priority, Sum-to-Ten, Life Modules.
+- id: PA-8  status: todo   deps: [PA-5]        desc: Nested owned items and generic acquire/modify/remove ledger events.
+- id: PA-9  status: todo   deps: []            desc: Split `commands.rs`, `characterStore.ts`, `SavedCharacterView.tsx` by area.
+
+## PB — Oracle
+- id: PB-1  status: todo   deps: [PA-5, PA-6]  desc: All `.chum5` samples: computed attributes equal Chummer `<totalvalue>`.
+- id: PB-2  status: todo   deps: [PA-5, PA-6]  desc: SR4 `.chum` import, checked the same way against the bundled NPC saves.
+
+## PC — Feature areas (template slice first, then parallel agents)
+- id: PC-1  status: todo   deps: [PA-5, PA-8, PA-9]  desc: TEMPLATE — SR5 qualities end to end.
+- id: PC-2  status: todo   deps: [PC-1]  desc: Creation methods for each edition.
+- id: PC-3  status: todo   deps: [PC-1]  desc: Skills, groups, knowledge skills, specialisations, martial arts.
+- id: PC-4  status: todo   deps: [PC-1]  desc: Gear with nesting, commlinks/cyberdecks, programs, drugs.
+- id: PC-5  status: todo   deps: [PC-1]  desc: Weapons with accessories, ammo, recoil and range.
+- id: PC-6  status: todo   deps: [PC-1]  desc: Armor and armor mods.
+- id: PC-7  status: todo   deps: [PC-1]  desc: Cyberware/bioware grades, capacity, suites, limbs.
+- id: PC-8  status: todo   deps: [PC-1]  desc: Vehicles, drones, mods, weapon mounts.
+- id: PC-9  status: todo   deps: [PC-1]  desc: Magic: traditions, mentors, spirits, foci, rituals, initiation, metamagic, powers.
+- id: PC-10 status: todo   deps: [PC-1]  desc: Resonance: streams, sprites, complex forms, submersion, echoes, paragons.
+- id: PC-11 status: todo   deps: [PC-1]  desc: Lifestyles, contacts, calendar, expenses, reputation.
+- id: PC-12 status: todo   deps: [PC-1]  desc: Critters, critter powers, A.I.s and other special metatypes.
+- id: PC-13 status: todo   deps: [PC-1]  desc: House-rule settings, sourcebook selection, custom data, packs.
+- id: PC-14 status: todo   deps: [PC-1]  desc: Sheets, PDF export, `.chum`/`.chum5` round trip.
+- id: PC-15 status: todo   deps: [PC-1]  desc: SR6 character flow from the fork data.
+
+## PD — Platform (last)
+- id: PD-1  status: todo   deps: [PC-13] desc: Data editor.
+- id: PD-2  status: todo   deps: [PC-14] desc: Translations.
+- id: PD-3  status: todo   deps: [PC-14] desc: Plugin system.
+- id: PD-4  status: todo   deps: [PC-14] desc: Online character hub. HUMAN CHECKPOINT: hosting, accounts, privacy. Must stay optional.

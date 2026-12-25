@@ -1,3 +1,4 @@
+mod catalog;
 mod db;
 mod error;
 mod xml;
@@ -20,6 +21,10 @@ struct Cli {
     #[arg(long)]
     sr5_path: Option<PathBuf>,
 
+    /// Path to Chummer6e data directory (e.g. vendor/chummer6e/Chummer/data)
+    #[arg(long)]
+    sr6_path: Option<PathBuf>,
+
     /// Output SQLite database path
     #[arg(long, default_value = "game_data.db")]
     output: PathBuf,
@@ -29,9 +34,9 @@ struct Cli {
 async fn main() -> MigrateResult<()> {
     let cli = Cli::parse();
 
-    if cli.sr4_path.is_none() && cli.sr5_path.is_none() {
+    if cli.sr4_path.is_none() && cli.sr5_path.is_none() && cli.sr6_path.is_none() {
         return Err(error::MigrateError::Other(
-            "At least one of --sr4-path or --sr5-path must be provided".to_string(),
+            "At least one of --sr4-path, --sr5-path or --sr6-path must be provided".to_string(),
         ));
     }
 
@@ -77,6 +82,20 @@ async fn main() -> MigrateResult<()> {
 
     println!("Seeding database: {}", cli.output.display());
     db::seed(&cli.output, &datasets).await?;
+
+    for (edition, path, filter) in [
+        ("SR4", &cli.sr4_path, catalog::Filter::Everything),
+        ("SR5", &cli.sr5_path, catalog::Filter::Everything),
+        ("SR6", &cli.sr6_path, catalog::Filter::SixthEditionOnly),
+    ] {
+        let Some(path) = path else { continue };
+        let loaded = catalog::load_dir(path, filter)?;
+        for warning in &loaded.warnings {
+            eprintln!("  warning: {warning}");
+        }
+        println!("  {edition} catalogue: {} items", loaded.items.len());
+        db::seed_catalog(&cli.output, edition, &loaded.items).await?;
+    }
     println!("Done.");
 
     Ok(())

@@ -4,6 +4,9 @@ use personafix_core::model::{
 };
 use thiserror::Error;
 
+/// Schema migrations, embedded so installed apps don't need the source tree.
+pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
+
 #[derive(Debug, Error)]
 pub enum DataError {
     #[error("database error: {0}")]

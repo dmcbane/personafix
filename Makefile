@@ -81,6 +81,7 @@ migrate: check-deps ## Run the data migration tool (requires vendor/ repos)
 	cargo run --bin personafix-migrate -- \
 		--sr5-path vendor/chummer5a/Chummer/data \
 		--sr4-path vendor/ChummerGenSR4/bin/data \
+		--sr6-path vendor/chummer6e/Chummer/data \
 		--output game_data.db
 
 clean: ## Clean all build artifacts
