@@ -22,7 +22,8 @@ the font of each piece of text. The fonts tell a table heading from a cell and f
 
 ### Another machine
 
-Corrections are made by hand and git ignores them, so the PDFs alone don't give the same data. Copy
+Corrections are made by hand and git ignores them, so the PDFs alone don't give the same data. The
+folders `corrections/` and `expected/` can't be made again by a script: keep a backup. Copy
 the folder `vendor/sr6-book/` privately and run `make migrate`. To extract again there, copy at
 least `vendor/sr6-book/corrections/`, add the PDFs, and install poppler.
 

@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.76.1] - 2026-12-25
+
+### Fixed
+- SR6 decks, consoles, programs, control rigs, drones, autosofts and foci bought with an earlier
+  version work without buying them again. What they do is filled in from the game data when the
+  character is opened; prices and choices stay.
+- `make extract-sr6-book` ended with an error in 0.75.0 because of three notes in the corrections.
+
 ## [0.76.0] - 2026-12-25
 
 ### Added

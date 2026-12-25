@@ -204,7 +204,10 @@ pub(crate) async fn picks(
 }
 
 /// What was picked. After a colon stands what it is for, such as a weapon.
-fn picked<'a>(entries: &'a [(Listing, Value)], choice: &str) -> Option<&'a (Listing, Value)> {
+pub(crate) fn picked<'a>(
+    entries: &'a [(Listing, Value)],
+    choice: &str,
+) -> Option<&'a (Listing, Value)> {
     let name = choice.split(':').next().unwrap_or_default().trim();
     entries
         .iter()
@@ -620,13 +623,13 @@ fn places(draft: &CharacterDraft, item: &OwnedItem) -> DataResult<Vec<Place>> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::shop::tests::{add, ask, human, order};
     use personafix_core::model::attributes::Metatype;
 
     /// A catalogue of invented things.
-    async fn shop(entries: &[(&str, Value)]) -> SqlitePool {
+    pub(crate) async fn shop(entries: &[(&str, Value)]) -> SqlitePool {
         let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
         crate::MIGRATOR.run(&pool).await.unwrap();
         for (kind, data) in entries {
@@ -647,7 +650,7 @@ mod tests {
         pool
     }
 
-    fn runner() -> CharacterDraft {
+    pub(crate) fn runner() -> CharacterDraft {
         human(SR6)
     }
 

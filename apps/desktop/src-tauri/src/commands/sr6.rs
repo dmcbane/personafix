@@ -13,6 +13,7 @@ use personafix_data::{
     skills,
     sr6::{QualityList, qualities, settle},
     sr6_matrix as sr6_matrix_data,
+    sr6_refresh::refresh,
 };
 
 use super::{character::DraftReview, get_game_pool};
@@ -49,11 +50,33 @@ async fn with_learning(
     Ok(c)
 }
 
+/// The numbers that follow from what it has; what came from its history stays.
+fn recalculated(c: ComputedCharacter) -> ComputedCharacter {
+    let mut now = SR6Rules.apply_improvements(&c.base, &c.active_improvements);
+    let history = c.validation_errors.into_iter();
+    now.validation_errors
+        .extend(history.filter(|e| e.field == "ledger"));
+    ComputedCharacter {
+        condition: c.condition,
+        total_karma_earned: c.total_karma_earned,
+        total_karma_spent: c.total_karma_spent,
+        nuyen: c.nuyen,
+        initiation_grade: c.initiation_grade,
+        submersion_grade: c.submersion_grade,
+        ..now
+    }
+}
+
 /// The character with its dice pools and what karma can raise.
 pub async fn with_pools(
-    c: ComputedCharacter,
+    mut c: ComputedCharacter,
     game: Option<&SqlitePool>,
 ) -> Result<ComputedCharacter, AppError> {
+    if let Some(game) = game
+        && refresh(game, &mut c.base.items, &mut c.base.qualities).await?
+    {
+        c = recalculated(c);
+    }
     with_learning(c, game, false).await
 }
 
@@ -63,7 +86,11 @@ pub async fn review(
     mut draft: CharacterDraft,
 ) -> Result<DraftReview, AppError> {
     let notes = match game {
-        Some(game) => settle(game, &mut draft).await?,
+        Some(game) => {
+            let notes = settle(game, &mut draft).await?;
+            refresh(game, &mut draft.items, &mut draft.qualities).await?;
+            notes
+        }
         None => vec![],
     };
     let now = SR6Rules.apply_improvements(&draft.as_base(), &[]);
@@ -120,7 +147,10 @@ mod tests {
     use crate::commands::ledger::{apply_with_grants, check_events_db};
     use crate::commands::test_support::setup_test_db;
     use personafix_core::ledger::events::LedgerEvent;
-    use personafix_core::model::{character::CharacterDraft, items::OwnedItem};
+    use personafix_core::model::{
+        character::{CharacterDraft, ComputedCharacter},
+        items::OwnedItem,
+    };
     use serde_json::json;
 
     /// Invented limits, priorities and numbers.
@@ -228,6 +258,51 @@ mod tests {
         assert_eq!(c.pools.skills[0].pool, Some(7));
         assert!(c.pools.limits.is_empty() && c.arms.weapons.is_empty());
         assert_eq!(c.sr6.unwrap().minor_actions, 2);
+    }
+
+    /// Something bought with game data that didn't say yet what it does.
+    #[tokio::test]
+    async fn gear_bought_earlier_works_with_newer_game_data() {
+        let game = setup_test_db().await;
+        let now = json!({"name": "Vest", "cost": 90, "effects": {"defenseRating": 3}});
+        sqlx::query(
+            "INSERT INTO catalog (edition, kind, id, name, category, source, page, data_json) \
+             VALUES ('SR6', 'gear/gears', 'vest', 'Vest', '', '', '', ?)",
+        )
+        .bind(now.to_string())
+        .execute(&game)
+        .await
+        .unwrap();
+        let mut draft = draft();
+        draft.items = vec![
+            serde_json::from_value(json!({
+                "id": "1", "kind": "gear/gears", "catalog_id": "vest", "name": "Vest",
+                "data": {"name": "Vest", "cost": 50},
+            }))
+            .unwrap(),
+        ];
+        let review = review_draft_db(Some(&game), draft.clone()).await.unwrap();
+        assert_eq!(review.items[0].data["effects"], now["effects"]);
+        assert_eq!(review.item_costs["1"], 50.0);
+
+        let pool = setup_test_db().await;
+        create_campaign_db(&pool, "c1", "Campaign", "SR6")
+            .await
+            .unwrap();
+        let mut base = draft.as_base();
+        (base.id, base.campaign_id) = ("ch1".to_string(), "c1".to_string());
+        let start = LedgerEvent::NuyenReceived {
+            amount: 700,
+            reason: String::new(),
+            run_id: None,
+        };
+        add_character_db(&pool, &base, &[start]).await.unwrap();
+        let before = get_character_db(&pool, "ch1").await.unwrap();
+        let after = with_pools(before.clone(), Some(&game)).await.unwrap();
+        assert_eq!(after.base.items[0].data["effects"], now["effects"]);
+        assert_eq!(after.nuyen, before.nuyen);
+        let defense = |c: ComputedCharacter| c.sr6.unwrap().defense_rating;
+        assert_eq!(defense(after), defense(before) + 3);
     }
 
     #[tokio::test]
