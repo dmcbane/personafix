@@ -8,6 +8,7 @@ use crate::engine::{magic, resonance};
 use crate::model::{
     character::{CharacterBase, ComputedCharacter},
     contacts::Contact,
+    edition::Edition,
     gear::GearItem,
     items,
     items::OwnedItem,
@@ -32,6 +33,7 @@ pub fn project(
     let mut nuyen: i64 = 0;
     // As many as the powers needed when play started; powers learned since don't add to them.
     let mystic = base.magic_tradition == Some(MagicTradition::MysticAdept);
+    let mystic = mystic && matches!(base.edition, Edition::SR4 | Edition::SR5);
     if mystic && base.purchases.power_points.is_none() && !events.is_empty() {
         let start = rules.apply_improvements(base, &[]);
         working.purchases.power_points = Some(magic::points_needed(&start));
@@ -122,6 +124,19 @@ pub fn project(
                 if !skills::specialize(&mut working, skill_name, *knowledge, specialization) {
                     problems.push(format!(
                         "{skill_name} was specialized in {specialization}, but isn't known"
+                    ));
+                }
+                karma_spent += karma_cost;
+            }
+
+            LedgerEvent::ExpertiseLearned {
+                skill_name,
+                specialization,
+                karma_cost,
+            } => {
+                if !skills::become_expert(&mut working, skill_name, specialization) {
+                    problems.push(format!(
+                        "{skill_name} ({specialization}) became an expertise, but isn't known"
                     ));
                 }
                 karma_spent += karma_cost;
@@ -391,11 +406,17 @@ pub fn project(
     computed.nuyen = nuyen;
     computed.initiation_grade = working.purchases.initiations.len() as u8;
     computed.submersion_grade = working.purchases.submersions.len() as u8;
-    let magical = magic::problems(&computed).into_iter();
-    let magical = magical.chain(resonance::problems(&computed, false));
+    let magical = match computed.base.edition {
+        Edition::SR4 | Edition::SR5 => magic::problems(&computed)
+            .into_iter()
+            .chain(resonance::problems(&computed, false))
+            .collect(),
+        // Its rules check that themselves.
+        Edition::SR6 => vec![],
+    };
     computed
         .validation_errors
-        .extend(magical.map(|(field, message)| ValidationError {
+        .extend(magical.into_iter().map(|(field, message)| ValidationError {
             severity: ValidationSeverity::Warning,
             field: field.to_string(),
             message,
@@ -1066,5 +1087,22 @@ mod tests {
             assert_eq!((top.len(), problems.len()), (2, 1), "{to}");
             assert_eq!(items[0].children.len(), 1);
         }
+    }
+
+    #[test]
+    fn sr6_characters_are_not_checked_against_sr5_magic() {
+        use crate::rules::sr5::SR5Rules;
+        let complains = |edition| {
+            let mut base = crate::engine::sheet::tests::base(edition);
+            base.magic_tradition = Some(MagicTradition::Technomancer);
+            base.attributes.resonance = Some(1);
+            let form = |n: i32| serde_json::json!({"id": n.to_string(), "name": n.to_string(), "data": {}});
+            base.complex_forms = (0..9)
+                .map(|n| crate::model::magic::ComplexForm::new(n.to_string(), form(n)).unwrap())
+                .collect();
+            !project(&base, &[], &SR5Rules).validation_errors.is_empty()
+        };
+        assert!(complains(Edition::SR5));
+        assert!(!complains(Edition::SR6));
     }
 }

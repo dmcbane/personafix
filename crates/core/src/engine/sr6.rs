@@ -1,0 +1,303 @@
+//! SR6: what a character's attributes, skills and qualities come to. Page numbers are those of the
+//! core rulebook.
+
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
+use super::pools::{Pool, Pools, SkillFacts, SkillPool};
+use crate::model::{
+    attributes::{Attributes, RacialLimits},
+    character::{CharacterBase, ComputedCharacter},
+    magic::MagicTradition,
+    qualities::Quality,
+    skills::{KnowledgeSkill, Skill},
+    sr6::{Sr6Effects, effects},
+};
+
+pub const LANGUAGE: &str = "Language";
+/// Levels of a language: known, specialist, expert.
+pub const LANGUAGE_LEVELS: u8 = 3;
+pub const SPECIALIZED: u8 = 2;
+pub const EXPERT: u8 = 3;
+
+/// Physical and mental attributes: field, code and name.
+pub const ATTRIBUTES: [(&str, &str, &str); 8] = [
+    ("body", "BOD", "Body"),
+    ("agility", "AGI", "Agility"),
+    ("reaction", "REA", "Reaction"),
+    ("strength", "STR", "Strength"),
+    ("willpower", "WIL", "Willpower"),
+    ("logic", "LOG", "Logic"),
+    ("intuition", "INT", "Intuition"),
+    ("charisma", "CHA", "Charisma"),
+];
+pub const SPECIAL: [(&str, &str, &str); 3] = [
+    ("edge", "EDG", "Edge"),
+    ("magic", "MAG", "Magic"),
+    ("resonance", "RES", "Resonance"),
+];
+
+/// Numbers that only SR6 has.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Sr6Sheet {
+    /// Without armor.
+    pub defense_rating: i32,
+    /// At close range; there is none further away.
+    pub unarmed_attack_rating: i32,
+    pub major_actions: i32,
+    pub minor_actions: i32,
+    pub lift_kg: i32,
+    pub lift_overhead_kg: i32,
+}
+
+/// An attribute by its field or code. None: the character has none.
+pub fn attribute(a: &Attributes, which: &str) -> Option<u8> {
+    match which {
+        "body" | "BOD" => Some(a.body),
+        "agility" | "AGI" => Some(a.agility),
+        "reaction" | "REA" => Some(a.reaction),
+        "strength" | "STR" => Some(a.strength),
+        "willpower" | "WIL" => Some(a.willpower),
+        "logic" | "LOG" => Some(a.logic),
+        "intuition" | "INT" => Some(a.intuition),
+        "charisma" | "CHA" => Some(a.charisma),
+        "edge" | "EDG" => Some(a.edge),
+        "magic" | "MAG" => a.magic,
+        "resonance" | "RES" => a.resonance,
+        _ => None,
+    }
+}
+
+/// Lowest and highest natural rating. Magic and Resonance go to 6 for everyone (p. 65).
+fn range(limits: &RacialLimits, field: &str) -> (u8, u8) {
+    match field {
+        "body" => limits.body,
+        "agility" => limits.agility,
+        "reaction" => limits.reaction,
+        "strength" => limits.strength,
+        "willpower" => limits.willpower,
+        "logic" => limits.logic,
+        "intuition" => limits.intuition,
+        "charisma" => limits.charisma,
+        "edge" => limits.edge,
+        _ => (0, 6),
+    }
+}
+
+/// What all of a character's qualities do.
+pub struct Traits {
+    all: Vec<(String, Sr6Effects)>,
+    /// Effects that couldn't be read.
+    pub problems: Vec<String>,
+}
+
+impl Traits {
+    pub fn of(qualities: &[Quality]) -> Self {
+        let mut traits = Traits {
+            all: vec![],
+            problems: vec![],
+        };
+        for q in qualities {
+            match effects(q) {
+                Ok(e) => traits.all.push((q.choice.to_lowercase(), e)),
+                Err(problem) => traits.problems.push(problem),
+            }
+        }
+        traits
+    }
+
+    fn chosen<'a>(&'a self, names: &[&str]) -> impl Iterator<Item = &'a Sr6Effects> {
+        let names: Vec<String> = names.iter().map(|n| n.to_lowercase()).collect();
+        let mine = self.all.iter().filter(move |(c, _)| names.contains(c));
+        mine.map(|(_, e)| e)
+    }
+
+    fn all(&self) -> impl Iterator<Item = &Sr6Effects> {
+        self.all.iter().map(|(_, e)| e)
+    }
+
+    pub fn skill_maximum(&self, skill: &str, usual: i32) -> i32 {
+        usual + self.chosen(&[skill]).map(|e| e.skill_maximum).sum::<i32>()
+    }
+
+    pub fn forbids(&self, skill: &str) -> bool {
+        self.chosen(&[skill]).any(|e| e.no_ranks)
+    }
+
+    pub fn physical_boxes(&self) -> i32 {
+        self.all().map(|e| e.physical_boxes).sum()
+    }
+
+    pub fn defense_rating(&self) -> i32 {
+        self.all().map(|e| e.defense_rating).sum()
+    }
+
+    /// Nuyen for each karma (p. 66).
+    pub fn nuyen_per_karma(&self) -> i64 {
+        let better = self.all().map(|e| e.nuyen_per_karma).max();
+        better.filter(|n| *n > 0).unwrap_or(2_000)
+    }
+
+    /// How many attributes, and skills, can start at their highest (p. 64-65).
+    pub fn at_maximum(&self) -> (usize, usize) {
+        // One that forbids it wins over one that allows more.
+        let number = |all: Vec<usize>| match all.contains(&0) {
+            true => 0,
+            false => all.into_iter().max().unwrap_or(1),
+        };
+        let attributes = self.all().filter_map(|e| e.attributes_at_maximum);
+        let skills = self.all().filter_map(|e| e.skills_at_maximum);
+        (number(attributes.collect()), number(skills.collect()))
+    }
+
+    /// Lowest and highest natural rating of an attribute, by its field.
+    pub fn attribute_range(&self, limits: &RacialLimits, field: &str) -> (i32, i32) {
+        let (least, most) = range(limits, field);
+        let names = ATTRIBUTES.iter().chain(&SPECIAL);
+        let names = names.filter(|a| a.0 == field).flat_map(|a| [a.0, a.1, a.2]);
+        let names: Vec<&str> = names.collect();
+        let more: i32 = self.chosen(&names).map(|e| e.attribute_maximum).sum();
+        (i32::from(least), i32::from(most) + more)
+    }
+}
+
+/// Adjustment points raise Edge, Magic and Resonance, and what the metatype can have above 6
+/// (p. 64). Qualities that raise a limit don't count.
+pub fn adjustable(limits: &RacialLimits, field: &str) -> bool {
+    SPECIAL.iter().any(|s| s.0 == field) || range(limits, field).1 > 6
+}
+
+/// Why a character can't learn a skill. None: it can.
+pub fn skill_blocked(
+    tradition: Option<MagicTradition>,
+    traits: &Traits,
+    name: &str,
+    attribute: &str,
+) -> Option<String> {
+    use MagicTradition::*;
+    if traits.forbids(name) {
+        return Some("a quality rules it out".to_string());
+    }
+    match (attribute, tradition) {
+        ("RES", Some(Technomancer)) => None,
+        ("RES", _) => Some("only technomancers can learn it".to_string()),
+        ("MAG", Some(Magician | MysticAdept)) => None,
+        // p. 159
+        ("MAG", Some(t)) if t.aspect() == Some(name) => None,
+        ("MAG", Some(t)) if t.aspect().is_some() => {
+            Some("aspected magicians have only one magical skill".to_string())
+        }
+        ("MAG", _) => Some("only magicians can learn it".to_string()),
+        _ => None,
+    }
+}
+
+/// How a language is spoken, or that the character knows about something (p. 97-99).
+pub fn knowledge_level(k: &KnowledgeSkill) -> &'static str {
+    match (k.category.as_str(), k.native, k.rating) {
+        (_, true, _) => "native",
+        (LANGUAGE, _, 0 | 1) => "basic",
+        (LANGUAGE, _, 2) => "specialist",
+        (LANGUAGE, _, _) => "expert",
+        _ => "",
+    }
+}
+
+fn skill_pool(c: &ComputedCharacter, fact: &SkillFacts, own: Option<&Skill>) -> SkillPool {
+    let rating = own.map_or(0, |s| i32::from(s.rating));
+    let value = attribute(&c.computed_attributes, &fact.attribute).map(i32::from);
+    let pool = match (value, own) {
+        (None, _) => None,
+        // One kind of weapon at a time (p. 95).
+        (Some(_), Some(s)) if fact.exotic && s.specializations.is_empty() => None,
+        (Some(value), _) if rating > 0 => Some(value + rating),
+        // p. 92
+        (Some(value), _) if fact.defaults => Some(value - 1).filter(|p| *p > 0),
+        _ => None,
+    };
+    SkillPool {
+        name: fact.name.clone(),
+        attribute: fact.attribute.clone(),
+        rating,
+        pool,
+        specializations: own.map(|s| s.specializations.clone()).unwrap_or_default(),
+        ..Default::default()
+    }
+}
+
+fn tests(a: &Attributes) -> Vec<Pool> {
+    let test = |name: &str, one: u8, two: u8| Pool {
+        name: name.to_string(),
+        value: i32::from(one) + i32::from(two),
+        ..Default::default()
+    };
+    vec![
+        test("Defense", a.reaction, a.intuition),
+        test("Resist damage", a.body, 0),
+        // p. 67-68
+        test("Composure", a.willpower, a.charisma),
+        test("Judge intentions", a.willpower, a.intuition),
+        test("Memory", a.logic, a.intuition),
+        test("Lift and carry", a.body, a.willpower),
+    ]
+}
+
+pub fn pools(c: &ComputedCharacter, facts: &[SkillFacts]) -> Pools {
+    let own = |name: &str| c.base.skills.iter().find(|s| s.name == name);
+    let mut skills: Vec<SkillPool> = facts
+        .iter()
+        .filter(|f| !f.knowledge)
+        .map(|f| skill_pool(c, f, own(&f.name)))
+        .collect();
+    for s in &c.base.skills {
+        if facts.iter().any(|f| f.name == s.name) {
+            continue;
+        }
+        let fact = SkillFacts {
+            name: s.name.clone(),
+            attribute: s.linked_attribute.clone(),
+            exotic: s.exotic,
+            ..Default::default()
+        };
+        skills.push(skill_pool(c, &fact, Some(s)));
+    }
+    Pools {
+        skills,
+        limits: vec![],
+        tests: tests(&c.computed_attributes),
+        // p. 319
+        wound_step: 3,
+        wound_offset: 0,
+    }
+}
+
+pub fn sheet(a: &Attributes, traits: &Traits, initiative_dice: u8) -> Sr6Sheet {
+    let strength = i32::from(a.strength);
+    Sr6Sheet {
+        defense_rating: i32::from(a.body) + traits.defense_rating(),
+        unarmed_attack_rating: i32::from(a.reaction) + strength,
+        major_actions: 1,
+        // p. 40
+        minor_actions: 1 + i32::from(initiative_dice),
+        // p. 68
+        lift_kg: strength * strength * 10,
+        lift_overhead_kg: strength * strength * 5,
+    }
+}
+
+/// Notes on what the app can't apply, with where to read about it.
+pub fn unapplied(base: &CharacterBase) -> Vec<String> {
+    let mut notes = Traits::of(&base.qualities).problems;
+    for q in &base.qualities {
+        let Some(data) = &q.data else {
+            notes.push(format!("{}: the game data doesn't have it", q.label()));
+            continue;
+        };
+        if data["effectInProse"] == true {
+            let place = format!("{} p. {}", q.source, q.page);
+            notes.push(format!("{}: not applied, see {place}", q.label()));
+        }
+    }
+    notes
+}

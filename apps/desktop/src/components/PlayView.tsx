@@ -7,6 +7,7 @@ import DrugList from "./DrugList";
 import MatrixCard from "./MatrixCard";
 import Threading from "./resonance/Threading";
 import { initiativeLine } from "./resonance/text";
+import { EdgeCounter, PlayCard } from "./sr6/Sheet";
 import VehicleCard from "./VehicleCard";
 import { rollPool, DieIcon, type RollResult } from "./DiceRoller";
 import WeaponList from "./WeaponList";
@@ -53,13 +54,14 @@ export default function PlayView({ onBack }: Props) {
   const [error, setError] = useState("");
 
   const woundMod = woundModifier(saved.pools, physFilled, stunFilled);
+  const sr6 = saved.base.edition === "SR6";
   const sr4 = saved.base.edition === "SR4";
   // Another initiative counts in VR: a living persona's, or that of the device in use.
   const device = saved.matrix.initiative.filter((i) => i.mode !== "AR").map((i) => ({ ...i, name: i.mode }));
   const matrix = saved.matrix.devices.some((d) => d.active) ? device : saved.resonance.persona?.initiatives ?? [];
   const [where, setWhere] = useState("");
   const here = matrix.find((i) => i.name === where) ?? { name: "", score: saved.initiative, dice: saved.initiative_dice };
-  const initiative = Math.max(0, here.score + woundMod);
+  const initiative = Math.max(0, here.score + (sr6 ? 0 : woundMod));
   const edgeRemaining = edgeMax - edgeSpent;
 
   const rollInitiative = () => {
@@ -204,7 +206,7 @@ export default function PlayView({ onBack }: Props) {
                   <span className="text-2xl font-bold font-mono text-cyber-green">{initScore}</span>
                   <span className="text-cyber-text-dim text-sm font-mono ml-2">score</span>
                 </div>
-                <div className="flex items-center justify-between">
+                {!sr6 && <><div className="flex items-center justify-between">
                   <span className="text-xs text-cyber-text-dim font-mono">Pass</span>
                   <div className="flex items-center gap-2">
                     <button
@@ -227,13 +229,13 @@ export default function PlayView({ onBack }: Props) {
                     {sr4 ? (initPass <= here.dice ? initScore : 0) : Math.max(0, initScore - (initPass - 1) * 10)}
                   </span>
                   <span className="text-cyber-text-dim text-xs font-mono ml-1">this pass</span>
-                </div>
+                </div></>}
               </div>
             )}
           </div>
 
           {/* Edge */}
-          <div className="bg-cyber-card border border-cyber-border rounded-lg p-4">
+          {sr6 ? <EdgeCounter attribute={edgeMax} /> : <div className="bg-cyber-card border border-cyber-border rounded-lg p-4">
             <div className="flex items-center justify-between mb-3">
               <h2 className="text-sm font-semibold text-cyber-heading font-mono">// Edge</h2>
               <span className="text-xs font-mono text-cyber-text-dim">
@@ -256,7 +258,7 @@ export default function PlayView({ onBack }: Props) {
             >
               Reset
             </button>
-          </div>
+          </div>}
         </div>
 
         {/* Column 3: Dice Roller */}
@@ -309,6 +311,7 @@ export default function PlayView({ onBack }: Props) {
         </div>
       </div>
 
+      {sr6 ? <PlayCard saved={saved} /> : <>
       <Casting
         saved={saved}
         wounds={woundMod}
@@ -324,6 +327,7 @@ export default function PlayView({ onBack }: Props) {
         {error && <p className="text-cyber-red text-xs font-mono mb-2">{error}</p>}
         <WeaponList arms={saved.arms} wounds={woundMod} busy={loading} onRoll={(dice, label) => rollDice(label, dice)} onLoad={load} />
       </div>
+      </>}
       {saved.matrix.devices.length > 0 && (
         <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4">
           <h2 className="text-sm font-semibold text-cyber-heading font-mono mb-3">// Matrix</h2>

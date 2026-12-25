@@ -19,7 +19,12 @@ export default function LearningSection({
   applying: boolean;
   apply: (event: LedgerEvent) => Promise<void>;
 }) {
-  const { base, learning } = saved;
+  const { base } = saved;
+  const sr6 = base.edition === "SR6";
+  // An SR6 exotic skill is learned like any other, and each weapon is a specialization.
+  const learning = sr6
+    ? { ...saved.learning, skills: saved.learning.skills.map((r) => ({ ...r, exotic: false })) }
+    : saved.learning;
   const left = saved.total_karma_earned - saved.total_karma_spent;
   const shared = { left, applying };
   const named = (r: Raise) => base.skills.find((s) => s.name === r.name)?.specializations ?? [];
@@ -59,6 +64,12 @@ export default function LearningSection({
               raise={r}
               has={r.exotic ? [] : named(r).map((s) => s.name)}
               {...shared}
+              experts={named(r).filter((s) => s.bonus === 2).map((s) => s.name)}
+              onExpert={(specialization) =>
+                apply({
+                  ExpertiseLearned: { skill_name: r.name, specialization, karma_cost: r.expertise ?? 0 },
+                })
+              }
               onSpecialize={specialize(r, false)}
               onRaise={() =>
                 apply({
@@ -85,7 +96,7 @@ export default function LearningSection({
                 rating: 1,
                 specializations: subject ? [{ name: subject, bonus: 2 }] : [],
                 category: r.category,
-                exotic: r.exotic,
+                exotic: saved.learning.skills.some((s) => s.name === r.name && s.exotic),
               },
               karma_cost: r.karma,
             },
@@ -93,8 +104,8 @@ export default function LearningSection({
         }
       />
 
-      <h3 className={heading}>Skill groups</h3>
-      <Groups
+      {!sr6 && <h3 className={heading}>Skill groups</h3>}
+      {!sr6 && <Groups
         groups={learning.groups}
         owned={base.skill_groups.map((g) => g.name)}
         {...shared}
@@ -105,7 +116,7 @@ export default function LearningSection({
             },
           })
         }
-      />
+      />}
 
       <h3 className={heading}>Knowledge and languages</h3>
       <Rows>
@@ -137,8 +148,8 @@ export default function LearningSection({
         }
       />
 
-      <h3 className={heading}>Martial arts</h3>
-      <MartialArtsPanel
+      {!sr6 && <h3 className={heading}>Martial arts</h3>}
+      {!sr6 && <MartialArtsPanel
         edition={base.edition}
         items={base.items}
         prices={learning.martial_arts}
@@ -149,7 +160,7 @@ export default function LearningSection({
         onRate={(art, rating, karma) =>
           void apply({ ItemChanged: { item_id: art.id, item_name: art.name, change: { rating }, nuyen: 0, karma } })
         }
-      />
+      />}
     </>
   );
 }
@@ -182,13 +193,18 @@ function RaiseButton({ raise: r, left, applying, onRaise }: Shared & { raise: Ra
 function Row({
   raise: r,
   has,
+  experts = [],
   onRaise,
+  onExpert,
   onSpecialize,
   ...shared
 }: Shared & {
   raise: Raise;
   /** Its specializations. */
   has: string[];
+  /** Those that can become an expertise. */
+  experts?: string[];
+  onExpert?: (name: string) => Promise<void>;
   onRaise: () => void;
   onSpecialize: (name: string) => Promise<void>;
 }) {
@@ -204,6 +220,18 @@ function Row({
         </span>
         <span className="text-xs font-mono text-cyber-blue">{r.from}</span>
         <RaiseButton raise={r} onRaise={onRaise} {...shared} />
+        {r.expertise !== null && experts.map((s) => (
+          <button
+            key={s}
+            aria-label={`Expert in ${s}`}
+            title={`Make ${s} an expertise, for ${r.expertise} karma`}
+            disabled={shared.applying || (r.expertise ?? 0) > shared.left}
+            onClick={() => void onExpert?.(s)}
+            className={button}
+          >
+            Expert
+          </button>
+        ))}
         {price !== null && (
           <button
             aria-label={`Specialize ${r.name} in play`}

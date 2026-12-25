@@ -28,7 +28,7 @@ interface RecentCampaign {
   last_opened: string;
 }
 
-const EDITIONS: Edition[] = ["SR4", "SR5"];
+const EDITIONS: Edition[] = ["SR4", "SR5", "SR6"];
 
 function App() {
   const draft = useCharacterStore((s) => s.draft);
@@ -494,8 +494,7 @@ function App() {
                   </select>
                   {(metatypes[metatypeIndex]?.qualities.length ?? 0) > 0 && (
                     <p className="text-xs text-cyber-text-dim mt-1">
-                      Comes with: {metatypes[metatypeIndex].qualities.join(", ")} (add these
-                      yourself for now)
+                      Comes with: {metatypes[metatypeIndex].qualities.join(", ")} {activeEdition !== "SR6" && "(add these yourself for now)"}
                     </p>
                   )}
                 </div>

@@ -56,7 +56,7 @@ pub fn core_metatype_grants(metatype: &Metatype) -> Vec<PriorityGrant> {
 
 /// Starting Magic or Resonance for a tradition at a priority level. None: not available there.
 pub fn starting_magic(level: PriorityLevel, tradition: MagicTradition) -> Option<u8> {
-    use MagicTradition::{Adept, Magician, MysticAdept, Technomancer};
+    use MagicTradition::*;
     use PriorityLevel::{A, B, C, D, E};
     match (tradition, level) {
         (Magician | MysticAdept | Technomancer, A) | (Adept, B) => Some(6),
@@ -64,6 +64,8 @@ pub fn starting_magic(level: PriorityLevel, tradition: MagicTradition) -> Option
         (Magician | MysticAdept | Technomancer, C) => Some(3),
         (Adept, D) => Some(2),
         (Adept, A) | (Magician | MysticAdept | Technomancer, D) | (_, E) => None,
+        // Not offered for SR5 yet.
+        (AspectedSorcery | AspectedConjuring | AspectedEnchanting, _) => None,
     }
 }
 

@@ -6,4 +6,6 @@ pub mod sr4_bp;
 pub mod sr5;
 pub mod sr5_karma;
 pub mod sr5_priority;
+pub mod sr6;
+pub mod sr6_creation;
 pub mod traits;

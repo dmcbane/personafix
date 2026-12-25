@@ -19,6 +19,8 @@ pub mod requirements;
 pub mod resolver;
 pub mod resonance;
 pub mod sheet;
+pub mod sr6;
+pub mod sr6_learning;
 pub mod stacker;
 pub mod validator;
 pub mod vehicles;

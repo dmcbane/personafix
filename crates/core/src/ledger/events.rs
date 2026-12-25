@@ -101,6 +101,12 @@ pub enum LedgerEvent {
         specialization: String,
         karma_cost: i32,
     },
+    /// SR6: a specialization turned into an expertise.
+    ExpertiseLearned {
+        skill_name: String,
+        specialization: String,
+        karma_cost: i32,
+    },
     /// Attribute improved via karma.
     AttributeImproved {
         attribute: String,

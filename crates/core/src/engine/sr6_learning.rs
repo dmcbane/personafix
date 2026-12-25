@@ -1,0 +1,436 @@
+//! SR6: what karma can raise, at creation and in play. Core p. 68-69.
+
+use super::learning::{Learning, Raise};
+use super::pools::SkillFacts;
+use super::sr6::{
+    ATTRIBUTES, EXPERT, LANGUAGE, LANGUAGE_LEVELS, SPECIAL, SPECIALIZED, Traits, attribute,
+    skill_blocked,
+};
+use crate::ledger::events::LedgerEvent;
+use crate::model::{
+    character::ComputedCharacter,
+    skills::{Skill, Specialization},
+    sr6::quality_price,
+};
+use crate::rules::{
+    sr6::MOST_IN_PLAY,
+    sr6_creation::{EXPERTISE, KNOWLEDGE, MOST_AT_CREATION, SPECIALIZATION, levels},
+};
+
+/// Ranks it takes to become an expert.
+const EXPERT_FROM: u8 = 5;
+
+fn has(all: &[Specialization], bonus: u8) -> bool {
+    all.iter().any(|s| s.bonus == bonus)
+}
+
+fn raise(name: &str, from: u8, most: i32, reason: Option<String>) -> Raise {
+    let at_most = i32::from(from) >= most;
+    let at_most = at_most.then(|| "at its highest".to_string());
+    Raise {
+        name: name.to_string(),
+        from,
+        most,
+        karma: levels(from.into(), i32::from(from) + 1),
+        blocked: reason.or(at_most).unwrap_or_default(),
+        ..Default::default()
+    }
+}
+
+fn skill(c: &ComputedCharacter, traits: &Traits, fact: &SkillFacts, creation: bool) -> Raise {
+    let own = c.base.skills.iter().find(|s| s.name == fact.name);
+    let from = own.map_or(0, |s| s.rating);
+    let usual = match creation {
+        true => MOST_AT_CREATION,
+        false => MOST_IN_PLAY.into(),
+    };
+    let most = traits.skill_maximum(&fact.name, usual);
+    let reason = skill_blocked(c.base.magic_tradition, traits, &fact.name, &fact.attribute);
+    let special = own.map(|s| s.specializations.as_slice()).unwrap_or(&[]);
+    // The first has to become an expertise before there can be another (p. 69).
+    let room = match creation {
+        true => special.is_empty(),
+        false => !has(special, SPECIALIZED),
+    };
+    let expert = !creation
+        && !fact.exotic
+        && from >= EXPERT_FROM
+        && has(special, SPECIALIZED)
+        && !has(special, EXPERT);
+    Raise {
+        attribute: fact.attribute.clone(),
+        category: fact.category.clone(),
+        exotic: fact.exotic,
+        specialization: (from > 0 && (room || fact.exotic)).then_some(SPECIALIZATION),
+        expertise: expert.then_some(EXPERTISE),
+        suggestions: fact.specializations.clone(),
+        ..raise(&fact.name, from, most, reason)
+    }
+}
+
+fn knowledge(c: &ComputedCharacter) -> Vec<Raise> {
+    let all = c.base.knowledge_skills.iter();
+    let languages = all.filter(|k| k.category == LANGUAGE && !k.native);
+    let raises = languages.map(|k| Raise {
+        category: k.category.clone(),
+        karma: KNOWLEDGE,
+        ..raise(&k.name, k.rating.max(1), LANGUAGE_LEVELS.into(), None)
+    });
+    raises.collect()
+}
+
+pub fn of(c: &ComputedCharacter, facts: &[SkillFacts], creation: bool) -> Learning {
+    let traits = Traits::of(&c.base.qualities);
+    let limits = c.base.racial_limits.as_ref();
+    let attributes = ATTRIBUTES.iter().chain(&SPECIAL);
+    let attributes = attributes.filter_map(|(field, code, _)| {
+        let value = attribute(&c.base.attributes, field)?;
+        let most = traits.attribute_range(limits?, field).1;
+        Some(Raise {
+            attribute: code.to_string(),
+            ..raise(field, value, most, None)
+        })
+    });
+    let new = |category: &str| Raise {
+        category: category.to_string(),
+        most: 1,
+        karma: KNOWLEDGE,
+        ..Default::default()
+    };
+    Learning {
+        attributes: attributes.collect(),
+        skills: facts
+            .iter()
+            .filter(|f| !f.knowledge)
+            .map(|f| skill(c, &traits, f, creation))
+            .collect(),
+        knowledge: knowledge(c),
+        new_knowledge: vec![new("Knowledge"), new(LANGUAGE)],
+        ..Default::default()
+    }
+}
+
+/// What an event may cost. None: it has no price in the rules.
+fn price(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<(i32, i32)>, String> {
+    let l = &c.learning;
+    let find = |all: &[Raise], name: &str| -> Result<Raise, String> {
+        let found = all.iter().find(|r| r.name == name).cloned();
+        found.ok_or_else(|| format!("{name} can't be raised"))
+    };
+    let next = |r: Raise, from: u8, to: u8| match () {
+        _ if !r.blocked.is_empty() => Err(format!("{}: {}", r.name, r.blocked)),
+        _ if (from, to) != (r.from, r.from + 1) => {
+            Err(format!("{} goes from {} to {}", r.name, r.from, r.from + 1))
+        }
+        _ => Ok(r.karma),
+    };
+    let unavailable = |what: &str| Err(format!("{what} isn't available for SR6 yet"));
+    let paid = match event {
+        LedgerEvent::AttributeImproved {
+            attribute,
+            from,
+            to,
+            karma_cost,
+        } => (
+            next(find(&l.attributes, attribute)?, *from, *to)?,
+            *karma_cost,
+        ),
+        LedgerEvent::SkillImproved {
+            skill_name,
+            from,
+            to,
+            karma_cost,
+            ..
+        } => (next(find(&l.skills, skill_name)?, *from, *to)?, *karma_cost),
+        LedgerEvent::SkillLearned { skill, karma_cost } => {
+            check_new_skill(skill)?;
+            (
+                next(find(&l.skills, &skill.name)?, 0, skill.rating)?,
+                *karma_cost,
+            )
+        }
+        LedgerEvent::KnowledgeSkillImproved {
+            skill_name,
+            from,
+            to,
+            karma_cost,
+        } => (
+            next(find(&l.knowledge, skill_name)?, *from, *to)?,
+            *karma_cost,
+        ),
+        LedgerEvent::KnowledgeSkillLearned { skill, karma_cost } => {
+            let name = skill.name.trim().to_lowercase();
+            let mut known = c.base.knowledge_skills.iter();
+            if name.is_empty() {
+                return Err("Name the skill".to_string());
+            }
+            if known.any(|k| k.name.to_lowercase() == name) {
+                return Err(format!("{} is known already", skill.name));
+            }
+            if skill.native {
+                return Err("Native languages are only learned as a child".to_string());
+            }
+            if skill.rating != 1 || !skill.specializations.is_empty() {
+                return Err(format!("{} starts at its first level", skill.name));
+            }
+            (KNOWLEDGE, *karma_cost)
+        }
+        LedgerEvent::SpecializationLearned {
+            skill_name,
+            knowledge,
+            specialization,
+            karma_cost,
+        } => {
+            if *knowledge {
+                return Err("Knowledge skills have no specializations".to_string());
+            }
+            let price = find(&l.skills, skill_name)?.specialization;
+            let price = price
+                .ok_or_else(|| format!("{skill_name} can't have another specialization now"))?;
+            if specialization.trim().is_empty() {
+                return Err("Name the specialization".to_string());
+            }
+            let mut own = c.base.skills.iter().filter(|s| s.name == *skill_name);
+            if own.any(|s| s.specializations.iter().any(|s| s.name == *specialization)) {
+                return Err(format!("{skill_name} ({specialization}) is known already"));
+            }
+            (price, *karma_cost)
+        }
+        LedgerEvent::ExpertiseLearned {
+            skill_name,
+            karma_cost,
+            ..
+        } => {
+            let price = find(&l.skills, skill_name)?.expertise;
+            let price = price.ok_or_else(|| {
+                format!(
+                    "An expertise in {skill_name} needs a specialization and rank {EXPERT_FROM}"
+                )
+            })?;
+            (price, *karma_cost)
+        }
+        LedgerEvent::QualityAdded {
+            quality: Some(q),
+            karma_cost,
+            ..
+        } => (quality_price(q, false).unwrap_or(0), *karma_cost),
+        LedgerEvent::QualityRemoved {
+            quality_id,
+            karma_cost,
+            ..
+        } => {
+            let mut all = c.base.qualities.iter();
+            let q = all.find(|q| q.id == *quality_id);
+            let q = q.ok_or("The character doesn't have this quality")?;
+            if q.free {
+                return Err(format!("{} comes with the metatype", q.label()));
+            }
+            (quality_price(q, true).unwrap_or(0), *karma_cost)
+        }
+        LedgerEvent::QualityAdded { quality: None, .. } => {
+            return Err("Choose the quality from the game data".to_string());
+        }
+        LedgerEvent::RunCompleted { .. }
+        | LedgerEvent::KarmaReceived { .. }
+        | LedgerEvent::KarmaSpent { .. }
+        | LedgerEvent::NuyenReceived { .. }
+        | LedgerEvent::NuyenSpent { .. }
+        | LedgerEvent::ContactAdded { .. }
+        | LedgerEvent::ContactChanged { .. }
+        | LedgerEvent::ContactLost { .. } => return Ok(None),
+        LedgerEvent::SkillGroupImproved { .. } => {
+            return Err("SR6 has no skill groups".to_string());
+        }
+        LedgerEvent::GearAcquired { .. }
+        | LedgerEvent::GearLost { .. }
+        | LedgerEvent::ItemAcquired { .. }
+        | LedgerEvent::ItemChanged { .. }
+        | LedgerEvent::ItemMoved { .. }
+        | LedgerEvent::ItemRemoved { .. } => return unavailable("Gear"),
+        LedgerEvent::Initiated { .. }
+        | LedgerEvent::Submerged { .. }
+        | LedgerEvent::SpellLearned { .. }
+        | LedgerEvent::PowerChanged { .. }
+        | LedgerEvent::PowerRemoved { .. }
+        | LedgerEvent::PowerPointsChanged { .. }
+        | LedgerEvent::FormChanged { .. } => return unavailable("Magic and Resonance"),
+    };
+    Ok(Some(paid))
+}
+
+/// It is learned at its first rank, and specialized afterwards.
+fn check_new_skill(skill: &Skill) -> Result<(), String> {
+    match skill.specializations.is_empty() {
+        true => Ok(()),
+        false => Err(format!("{}: learn the skill first", skill.name)),
+    }
+}
+
+/// Refuses what the rules don't allow, or at another price.
+pub fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<(), String> {
+    let Some((price, paid)) = price(c, event)? else {
+        return Ok(());
+    };
+    let left = c.total_karma_earned - c.total_karma_spent;
+    if price != paid {
+        return Err(format!("That costs {price} karma, not {paid}"));
+    }
+    if price > left {
+        return Err(format!("That costs {price} karma, and {left} is left"));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine::sr6::pools;
+    use crate::ledger::projection::project;
+    use crate::model::{character::CharacterBase, magic::MagicTradition, skills::KnowledgeSkill};
+    use crate::rules::{sr6::SR6Rules, sr6_creation::tests::blank};
+
+    fn facts() -> Vec<SkillFacts> {
+        let fact = |name: &str, attribute: &str, defaults, exotic| SkillFacts {
+            name: name.to_string(),
+            attribute: attribute.to_string(),
+            defaults,
+            exotic,
+            ..Default::default()
+        };
+        vec![
+            fact("Dig", "BOD", true, false),
+            fact("Sniff", "INT", false, false),
+            fact("Sorcery", "MAG", false, false),
+            fact("Exotic Tools", "AGI", false, true),
+        ]
+    }
+
+    fn miner(rating: u8) -> CharacterBase {
+        let mut draft = blank();
+        draft.attributes.body = 4;
+        draft.skills = vec![Skill {
+            name: "Dig".to_string(),
+            linked_attribute: "BOD".to_string(),
+            rating,
+            ..Default::default()
+        }];
+        draft.as_base()
+    }
+
+    /// Plays the events with 500 karma, each checked before it counts.
+    fn play(base: &CharacterBase, new: &[LedgerEvent]) -> Result<ComputedCharacter, String> {
+        let mut events = vec![LedgerEvent::KarmaReceived {
+            amount: 500,
+            reason: String::new(),
+            run_id: None,
+        }];
+        let now = |events: &[LedgerEvent]| {
+            let mut c = project(base, events, &SR6Rules);
+            c.pools = pools(&c, &facts());
+            c.learning = of(&c, &facts(), false);
+            c
+        };
+        for event in new {
+            crate::engine::learning::check(&now(&events), event)?;
+            events.push(event.clone());
+        }
+        Ok(now(&events))
+    }
+
+    fn specialize(name: &str) -> LedgerEvent {
+        LedgerEvent::SpecializationLearned {
+            skill_name: "Dig".to_string(),
+            knowledge: false,
+            specialization: name.to_string(),
+            karma_cost: 5,
+        }
+    }
+
+    fn expert(name: &str) -> LedgerEvent {
+        LedgerEvent::ExpertiseLearned {
+            skill_name: "Dig".to_string(),
+            specialization: name.to_string(),
+            karma_cost: 5,
+        }
+    }
+
+    #[test]
+    fn only_an_expertise_makes_room_for_another_specialization() {
+        let sand = specialize("Sand");
+        assert!(play(&miner(4), &[sand.clone(), expert("Sand")]).is_err());
+        assert!(play(&miner(5), &[expert("Sand")]).is_err());
+        assert!(play(&miner(5), &[sand.clone(), specialize("Clay")]).is_err());
+        let all = [sand, expert("Sand"), specialize("Clay")];
+        let c = play(&miner(5), &all).unwrap();
+        let bonuses = c.base.skills[0].specializations.iter().map(|s| s.bonus);
+        assert_eq!(bonuses.collect::<Vec<_>>(), [3, 2]);
+        assert_eq!(c.total_karma_spent, 15);
+        let dig = &c.learning.skills[0];
+        assert_eq!((dig.specialization, dig.expertise), (None, None));
+    }
+
+    #[test]
+    fn attributes_and_skills_rise_to_their_limits() {
+        let raise = |from, to, karma_cost| LedgerEvent::AttributeImproved {
+            attribute: "body".to_string(),
+            from,
+            to,
+            karma_cost,
+        };
+        let c = play(&miner(9), &[raise(4, 5, 25)]).unwrap();
+        assert_eq!(c.computed_attributes.body, 5);
+        assert_eq!(c.pools.skills[0].pool, Some(14));
+        assert_eq!(c.learning.skills[0].blocked, "at its highest");
+        assert!(play(&miner(1), &[raise(4, 5, 10)]).is_err());
+        assert!(play(&miner(1), &[raise(4, 6, 55)]).is_err());
+        assert_eq!(c.learning.attributes[0].most, 8);
+        assert!(c.learning.attributes.iter().all(|r| r.name != "magic"));
+    }
+
+    #[test]
+    fn untrained_skills_lose_a_die_or_cannot_be_tried() {
+        let mut base = miner(1);
+        base.skills.clear();
+        let c = play(&base, &[]).unwrap();
+        let pools: Vec<_> = c.pools.skills.iter().map(|s| s.pool).collect();
+        assert_eq!(pools, [Some(3), None, None, None]);
+        assert!(!c.learning.skills[2].blocked.is_empty());
+        base.magic_tradition = Some(MagicTradition::AspectedSorcery);
+        let c = play(&base, &[]).unwrap();
+        assert!(c.learning.skills[2].blocked.is_empty());
+    }
+
+    #[test]
+    fn languages_have_levels_and_other_knowledge_has_not() {
+        let learn = |category: &str| LedgerEvent::KnowledgeSkillLearned {
+            skill: Box::new(KnowledgeSkill {
+                name: "Badger".to_string(),
+                category: category.to_string(),
+                rating: 1,
+                ..Default::default()
+            }),
+            karma_cost: 3,
+        };
+        let next = |from, to| LedgerEvent::KnowledgeSkillImproved {
+            skill_name: "Badger".to_string(),
+            from,
+            to,
+            karma_cost: 3,
+        };
+        let all = [learn(LANGUAGE), next(1, 2), next(2, 3)];
+        assert_eq!(play(&miner(1), &all).unwrap().total_karma_spent, 9);
+        assert!(play(&miner(1), &[learn("Knowledge"), next(1, 2)]).is_err());
+        let all = [learn(LANGUAGE), next(1, 2), next(2, 3), next(3, 4)];
+        assert!(play(&miner(1), &all).is_err());
+    }
+
+    #[test]
+    fn nothing_that_is_not_there_yet_can_be_bought() {
+        let gear = LedgerEvent::GearAcquired {
+            item_id: "x".to_string(),
+            item_name: "Spade".to_string(),
+            cost: 5,
+        };
+        assert!(play(&miner(1), &[gear]).unwrap_err().contains("Gear"));
+    }
+}

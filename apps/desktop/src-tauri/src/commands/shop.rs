@@ -7,7 +7,7 @@ use personafix_data::suites;
 use personafix_data::vehicles::{self, MountOption};
 use tauri::State;
 
-use super::get_game_pool;
+use super::{except_sr6, get_game_pool};
 use crate::error::AppError;
 use crate::state::AppState;
 
@@ -18,6 +18,7 @@ pub async fn list_items(
     kind: String,
     state: State<'_, AppState>,
 ) -> Result<Vec<Listing>, AppError> {
+    except_sr6(edition, "Items")?;
     let pool = get_game_pool(&state).await?;
     shop::list(&pool, edition, &kind)
         .await
@@ -32,6 +33,7 @@ pub async fn list_parts(
     holder: String,
     state: State<'_, AppState>,
 ) -> Result<Vec<Listing>, AppError> {
+    except_sr6(draft.edition, "Items")?;
     let pool = get_game_pool(&state).await?;
     vehicles::list_parts(&pool, &draft, &kind, &holder)
         .await
@@ -46,6 +48,7 @@ pub async fn mount_options(
     holder: String,
     state: State<'_, AppState>,
 ) -> Result<Vec<MountOption>, AppError> {
+    except_sr6(draft.edition, "Items")?;
     let pool = get_game_pool(&state).await?;
     vehicles::mount_options(&pool, &draft, &size, Some(&holder))
         .await
@@ -61,6 +64,7 @@ pub async fn offer_item(
     holder: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<Offer, AppError> {
+    except_sr6(draft.edition, "Items")?;
     let pool = get_game_pool(&state).await?;
     let mut new_id = || uuid::Uuid::new_v4().to_string();
     if order.kind == suites::SUITE {
@@ -83,6 +87,7 @@ pub async fn alter_item(
     career: bool,
     state: State<'_, AppState>,
 ) -> Result<Alteration, AppError> {
+    except_sr6(draft.edition, "Items")?;
     let pool = get_game_pool(&state).await?;
     alter::alter(&pool, &draft, &item, rating, grade.as_deref(), career)
         .await
@@ -92,6 +97,7 @@ pub async fn alter_item(
 /// What drugs can be made of.
 #[tauri::command]
 pub async fn drug_lab(edition: Edition, state: State<'_, AppState>) -> Result<Lab, AppError> {
+    except_sr6(edition, "Drugs")?;
     let pool = get_game_pool(&state).await?;
     drugs::lab(&pool, edition).await.map_err(AppError::from)
 }
@@ -102,6 +108,7 @@ pub async fn list_martial_arts(
     edition: Edition,
     state: State<'_, AppState>,
 ) -> Result<MartialArts, AppError> {
+    except_sr6(edition, "Martial arts")?;
     let pool = get_game_pool(&state).await?;
     martial_arts::list(&pool, edition)
         .await
@@ -117,6 +124,7 @@ pub async fn describe_trait(
     source: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<Trait, AppError> {
+    except_sr6(edition, "Bonuses of traits")?;
     let pool = get_game_pool(&state).await?;
     let source = source.unwrap_or_default();
     shop::describe_from(&pool, edition, &kind, &name, &source)

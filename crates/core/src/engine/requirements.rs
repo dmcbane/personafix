@@ -130,6 +130,9 @@ impl Facts {
                 MagicTradition::Adept => "Adept",
                 MagicTradition::MysticAdept => "Mystic Adept",
                 MagicTradition::Technomancer => "Technomancer",
+                MagicTradition::AspectedSorcery
+                | MagicTradition::AspectedConjuring
+                | MagicTradition::AspectedEnchanting => "Aspected Magician",
             }
             .to_string(),
             ..Default::default()

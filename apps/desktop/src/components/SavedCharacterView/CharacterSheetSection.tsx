@@ -1,6 +1,6 @@
 import type { Dispatch, SetStateAction } from "react";
 import { type ComputedCharacter } from "../../store/characterStore";
-import { martialArts, powersNow, qualityLabel, situationalText, softwareKnowledge } from "../../store/helpers";
+import { martialArts, powersNow, qualityLabel, situationalText, softwareKnowledge, sr6Knowledge } from "../../store/helpers";
 import { CastingNumbers, spellDetails } from "../magic/Spells";
 import DrugList from "../DrugList";
 import MatrixCard from "../MatrixCard";
@@ -234,7 +234,7 @@ export default function CharacterSheetSection({
                   <div key={k.name} className="flex items-center gap-2 bg-cyber-surface border border-cyber-border rounded px-3 py-1.5 text-sm">
                     <span className="flex-1 text-cyber-text">{[k.name, ...k.specializations.map((s) => s.name)].join(", ")}</span>
                     <span className="text-cyber-text-dim font-mono text-xs shrink-0">{k.category}</span>
-                    <span className="text-cyber-blue font-mono text-xs shrink-0">{k.native ? "Native" : `rating ${k.rating}, ${knowledgePool(k.name)} dice`}</span>
+                    <span className="text-cyber-blue font-mono text-xs shrink-0">{base.edition === "SR6" ? sr6Knowledge(k) : k.native ? "Native" : `rating ${k.rating}, ${knowledgePool(k.name)} dice`}</span>
                   </div>
                 ))}
                 {software.map((k) => (

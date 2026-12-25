@@ -22,6 +22,9 @@ fn specializations(data: &Value) -> Vec<String> {
 
 /// Every active skill, then every knowledge skill.
 pub async fn facts(pool: &SqlitePool, edition: Edition) -> DataResult<Vec<SkillFacts>> {
+    if edition == Edition::SR6 {
+        return crate::sr6::skills(pool).await;
+    }
     let rows: Vec<(String, String, String)> = sqlx::query_as(
         "SELECT kind, name, data_json FROM catalog
          WHERE edition = ? AND kind IN ('skills/skills', 'skills/knowledgeskills')

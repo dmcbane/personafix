@@ -7,7 +7,7 @@ use personafix_core::model::character::CharacterBase;
 
 use super::character::{add_character_db, get_character_base_db, get_character_db};
 use super::ledger::get_ledger_db;
-use super::{get_game_pool, get_pool};
+use super::{except_sr6, get_game_pool, get_pool, parse_edition};
 use crate::error::AppError;
 use crate::state::AppState;
 
@@ -111,6 +111,14 @@ pub async fn import_chummer_character_db(
     chum_path: &str,
 ) -> Result<String, AppError> {
     use personafix_import_export::{sr4, sr5};
+
+    let edition: Option<(String,)> = sqlx::query_as("SELECT edition FROM campaigns WHERE id = ?")
+        .bind(campaign_id)
+        .fetch_optional(campaign_pool)
+        .await?;
+    if let Some((edition,)) = edition {
+        except_sr6(parse_edition(&edition)?, "Chummer files")?;
+    }
 
     let path = std::path::Path::new(chum_path);
     let ext = path
@@ -216,6 +224,7 @@ pub async fn export_chummer_character_db(
     use personafix_import_export::export::sr5::export_sr5;
 
     let computed = get_character_db(campaign_pool, character_id).await?;
+    except_sr6(computed.base.edition, "Chummer files")?;
     let xml = export_sr5(&computed.base, game_data_pool)
         .await
         .map_err(|e| AppError {
@@ -281,6 +290,17 @@ mod tests {
     use crate::commands::test_support::{dryad, setup_game_data_db, setup_test_db};
     use personafix_core::model::attributes::Metatype;
     use personafix_core::model::edition::Edition;
+
+    #[tokio::test]
+    async fn an_sr6_campaign_takes_no_chummer_files() {
+        let pool = setup_test_db().await;
+        let campaign = create_campaign_db(&pool, "c1", "Campaign", "SR6").await;
+        campaign.unwrap();
+        let game = setup_game_data_db().await;
+        let refused = import_chummer_character_db(&pool, &game, "c1", "x.chum5").await;
+        let message = refused.unwrap_err().message;
+        assert!(message.contains("not available for SR6 yet"), "{message}");
+    }
 
     #[tokio::test]
     async fn test_export_import_json_roundtrip() {

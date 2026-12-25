@@ -1,5 +1,6 @@
 //! What learning does to a character's skills and skill groups.
 
+use crate::engine::sr6::EXPERT;
 use crate::model::{
     character::CharacterBase,
     edition::Edition,
@@ -87,6 +88,13 @@ pub fn raise_group(base: &mut CharacterBase, name: &str, members: &[String], to:
     for skill in base.skills.iter_mut().filter(|s| members.contains(&s.name)) {
         skill.rating = skill.rating.max(to);
     }
+}
+
+/// SR6: false if there is no such specialization.
+pub fn become_expert(base: &mut CharacterBase, skill: &str, name: &str) -> bool {
+    let skill = base.skills.iter_mut().find(|s| s.name == skill);
+    let found = skill.and_then(|s| s.specializations.iter_mut().find(|s| s.name == name));
+    found.map(|s| s.bonus = EXPERT).is_some()
 }
 
 /// False if there is no such skill.

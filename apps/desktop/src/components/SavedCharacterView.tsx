@@ -17,6 +17,7 @@ import CharacterSheetSection from "./SavedCharacterView/CharacterSheetSection";
 import NotesSection from "./SavedCharacterView/NotesSection";
 import TimelineSection from "./SavedCharacterView/TimelineSection";
 import ImprovementsSection from "./SavedCharacterView/ImprovementsSection";
+import { Qualities as Sr6Qualities } from "./sr6/Sheet";
 import PrintSheet from "./SavedCharacterView/PrintSheet";
 
 interface Props {
@@ -254,9 +255,15 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
         />
 
         {/* Full Character Sheet (collapsible) */}
-        <BelongingsSection saved={saved} applying={applying} apply={applyWithReload} />
-        <QualitiesSection saved={saved} applying={applying} apply={applyWithReload} />
-        <MagicSection saved={saved} />
+        {base.edition === "SR6" ? (
+          <Sr6Qualities saved={saved} applying={applying} apply={applyWithReload} />
+        ) : (
+          <>
+            <BelongingsSection saved={saved} applying={applying} apply={applyWithReload} />
+            <QualitiesSection saved={saved} applying={applying} apply={applyWithReload} />
+            <MagicSection saved={saved} />
+          </>
+        )}
 
         <CharacterSheetSection
           saved={saved}

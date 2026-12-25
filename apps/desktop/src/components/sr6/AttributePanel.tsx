@@ -1,0 +1,66 @@
+import { useCharacterStore } from "../../store/characterStore";
+import type { CharacterDraft, Raise } from "../../store/types";
+import { change, row, Stepper, Title } from "./ui";
+
+type Way = "points" | "attribute_adjusted" | "attribute_karma";
+
+const SPECIAL = ["edge", "magic", "resonance"];
+
+const rating = (draft: CharacterDraft, name: string) =>
+  draft.attributes[name as keyof CharacterDraft["attributes"]] ?? 0;
+
+function raise(name: string, way: Way, by: 1 | -1) {
+  change((draft) => {
+    const attributes = { ...draft.attributes, [name]: rating(draft, name) + by };
+    if (way === "points") return { ...draft, attributes };
+    const bought = { ...draft.purchases[way], [name]: (draft.purchases[way]?.[name] ?? 0) + by };
+    return { ...draft, attributes, purchases: { ...draft.purchases, [way]: bought } };
+  });
+}
+
+export default function AttributePanel() {
+  const draft = useCharacterStore((s) => s.draft);
+  const learning = useCharacterStore((s) => s.learning);
+  if (!draft) return null;
+  const talent = draft.build?.sr6?.talents[draft.priority_selection?.magic_or_resonance ?? "E"]
+    ?.find((t) => t.tradition === draft.magic_tradition);
+
+  const line = ({ name, attribute, most }: Raise) => {
+    const special = SPECIAL.includes(name);
+    const value = rating(draft, name);
+    const adjusted = draft.purchases.attribute_adjusted?.[name] ?? 0;
+    const karma = draft.purchases.attribute_karma?.[name] ?? 0;
+    const lowest = name === "magic" || name === "resonance"
+      ? talent?.rating ?? 0
+      : draft.racial_limits?.[name as "body"][0] ?? 1;
+    const shared = { name, canRaise: value < most };
+    return (
+      <div key={name} className={row}>
+        <span className="w-24 capitalize text-cyber-text">{name}</span>
+        <span className="w-20 font-mono">
+          <span className="font-bold text-cyber-blue">{value}</span>
+          <span className="text-cyber-text-dim">/{most}</span>
+        </span>
+        {!special && (
+          <Stepper {...shared} unit="points" value={value - lowest - adjusted - karma} onChange={(by) => raise(name, "points", by)} />
+        )}
+        {(special || (draft.racial_limits?.[name as "body"][1] ?? 0) > 6) && (
+          <Stepper {...shared} unit="adjustment" value={adjusted} onChange={(by) => raise(name, "attribute_adjusted", by)} />
+        )}
+        <Stepper {...shared} unit="karma levels" value={karma} onChange={(by) => raise(name, "attribute_karma", by)} />
+        <span className="ml-auto text-xs font-mono text-cyber-text-dim">{attribute}</span>
+      </div>
+    );
+  };
+
+  return (
+    <div>
+      <Title>Attributes</Title>
+      <p className="text-sm text-cyber-text-dim mb-4">
+        Adjustment points raise Edge, Magic or Resonance, and attributes that your metatype can take
+        above 6. A level bought with karma costs 5 times the new rating.
+      </p>
+      <div className="space-y-1">{learning?.attributes.map(line)}</div>
+    </div>
+  );
+}

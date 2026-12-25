@@ -1,6 +1,7 @@
-import { initiativeText, martialArts, powersNow, qualityLabel, situationalText, softwareKnowledge } from "../../store/helpers";
+import { initiativeText, martialArts, powersNow, qualityLabel, situationalText, softwareKnowledge, sr6Knowledge, traditionLabel } from "../../store/helpers";
 import { armorText, partsText, essenceText } from "./items";
 import { formDetails, formLabel, formNumbers, initiativeLine, learnedLines } from "../resonance/text";
+import { sr6Stats } from "../sr6/Sheet";
 import { weaponNumbers } from "../weaponNumbers";
 import { metatypeLabel, type ComputedCharacter } from "../../store/characterStore";
 
@@ -29,7 +30,7 @@ export default function PrintSheet({
     <div id="print-sheet" style={{ display: "none" }}>
       <h1>{base.name}</h1>
       <p style={{ color: "#555", fontSize: "0.85rem", marginBottom: "0.5rem" }}>
-        {base.edition} · {metatypeLabel(base.metatype, base.racial_limits?.metavariant)}{tradition ? ` · ${tradition}${base.tradition_name ? ` (${base.tradition_name})` : ""}` : ""}
+        {base.edition} · {metatypeLabel(base.metatype, base.racial_limits?.metavariant)}{tradition ? ` · ${traditionLabel(tradition)}${base.tradition_name ? ` (${base.tradition_name})` : ""}` : ""}
       </p>
 
       <h2>Attributes</h2>
@@ -55,6 +56,9 @@ export default function PrintSheet({
         <div className="attr-box"><div className="attr-label">Stun CM</div><div className="attr-value">{saved.stun_condition_monitor}</div></div>
         <div className="attr-box"><div className="attr-label">Initiative</div><div className="attr-value">{initiativeText(saved)}</div></div>
         <div className="attr-box"><div className="attr-label">Karma / Nuyen</div><div className="attr-value">{saved.total_karma_earned - saved.total_karma_spent}k / ¥{saved.nuyen.toLocaleString()}</div></div>
+        {sr6Stats(saved).map(([label, value]) => (
+          <div key={label} className="attr-box"><div className="attr-label">{label}</div><div className="attr-value">{value}</div></div>
+        ))}
         {pools.limits.map((l) => (
           <div key={l.name} className="attr-box"><div className="attr-label">{l.name} limit</div><div className="attr-value">{l.value}</div></div>
         ))}
@@ -110,7 +114,7 @@ export default function PrintSheet({
       {base.knowledge_skills.length + software.length > 0 && (<>
         <h2>Knowledge &amp; Language Skills</h2>
         {base.knowledge_skills.map((k) => (
-          <div key={k.name} className="item-row"><span>{[k.name, ...k.specializations.map((s) => s.name)].join(", ")}</span><span>{k.native ? "Native" : k.rating} ({k.category})</span></div>
+          <div key={k.name} className="item-row"><span>{[k.name, ...k.specializations.map((s) => s.name)].join(", ")}</span><span>{base.edition === "SR6" ? sr6Knowledge(k) : k.native ? "Native" : k.rating} ({k.category})</span></div>
         ))}
         {software.map((k) => (
           <div key={k.name} className="item-row"><span>{k.name}</span><span>{k.rating} (software)</span></div>

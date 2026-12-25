@@ -12,6 +12,7 @@ pub mod matrix;
 pub mod metatypes;
 pub mod shop;
 pub mod skills;
+pub mod sr6;
 pub mod suites;
 pub mod vehicles;
 

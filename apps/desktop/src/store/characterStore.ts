@@ -36,6 +36,8 @@ import {
   sr5StartingMagic,
 } from "./rulesTables";
 
+import { startSr6 } from "./sr6Draft";
+
 export * from "./types";
 export * from "./rulesTables";
 export * from "./helpers";
@@ -303,6 +305,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
       nuyen_spent: 0,
     };
 
+    if (edition === "SR6") startSr6(draft, limits, build);
     console.log("[personafix] draft created:", draft);
     set({
       draft,
@@ -832,7 +835,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
       history.push({ KarmaReceived: { amount: start.karma, reason, run_id: null } });
     }
     if (nuyen > 0) {
-      const reason = `Starting nuyen: ${start.lifestyle} lifestyle, rolled ${total} on ${start.dice}d6`;
+      const reason = start.dice === 0 ? "Left over from creation" : `Starting nuyen: ${start.lifestyle} lifestyle, rolled ${total} on ${start.dice}d6`;
       history.push({ NuyenReceived: { amount: nuyen, reason, run_id: null } });
     }
     const computed = await invoke<ComputedCharacter>("save_new_character", { base, history });

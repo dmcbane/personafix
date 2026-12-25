@@ -388,6 +388,7 @@ impl CharacterRules for SR4Rules {
             matrix: Default::default(),
             drugs: Default::default(),
             learning: Default::default(),
+            sr6: None,
             computed_attributes: attributes,
             validation_errors: Vec::new(),
             total_karma_earned: 0,

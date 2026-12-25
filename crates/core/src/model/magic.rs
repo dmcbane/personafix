@@ -4,7 +4,7 @@ use ts_rs::TS;
 /// Kind of an item for something picked from what another offers, such as a mentor's bonus.
 pub const CHOICE: &str = "mentors/choices";
 
-/// Which awakened tradition a character follows (SR5 only).
+/// Which awakened tradition a character follows (SR5 and SR6).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub enum MagicTradition {
@@ -12,6 +12,22 @@ pub enum MagicTradition {
     Adept,
     MysticAdept,
     Technomancer,
+    /// SR6: has only one of the three magical skills. SR5's data has these as qualities.
+    AspectedSorcery,
+    AspectedConjuring,
+    AspectedEnchanting,
+}
+
+impl MagicTradition {
+    /// The one magical skill of an SR6 aspected magician.
+    pub fn aspect(self) -> Option<&'static str> {
+        match self {
+            Self::AspectedSorcery => Some("Sorcery"),
+            Self::AspectedConjuring => Some("Conjuring"),
+            Self::AspectedEnchanting => Some("Enchanting"),
+            Self::Magician | Self::Adept | Self::MysticAdept | Self::Technomancer => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]

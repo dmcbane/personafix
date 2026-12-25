@@ -9,6 +9,7 @@ import GearPanel from "./GearPanel";
 import LifeModulePanel from "./LifeModulePanel";
 import MagicPanel from "./MagicPanel";
 import PriorityPanel from "./PriorityPanel";
+import Sr6Builder from "./sr6/Builder";
 import SummaryBar from "./SummaryBar";
 
 type Tab =
@@ -43,12 +44,13 @@ export default function BuilderShell({
 
   if (!draft) return null;
 
+  const isSR6 = draft.edition === "SR6";
   const isSR5 = draft.edition === "SR5" && !isPointBuy(draft);
 
   const lifeModules = draft.edition === "SR5" && draft.build?.method === "LifeModules";
 
   const tabs: { key: Tab; label: string }[] = [
-    ...(isSR5 ? [{ key: "priority" as Tab, label: "Priority" }] : []),
+    ...(isSR5 || isSR6 ? [{ key: "priority" as Tab, label: "Priority" }] : []),
     ...(lifeModules ? [{ key: "life" as Tab, label: "Life" }] : []),
     { key: "attributes", label: "Attributes" },
     { key: "skills", label: "Skills" },
@@ -60,7 +62,7 @@ export default function BuilderShell({
   ];
 
   const [activeTab, setActiveTab] = useState<Tab>(
-    isSR5 ? "priority" : lifeModules ? "life" : "attributes",
+    isSR5 || isSR6 ? "priority" : lifeModules ? "life" : "attributes",
   );
 
   const handleSave = async () => {
@@ -171,6 +173,7 @@ export default function BuilderShell({
 
       {/* Panel content */}
       <div className="flex-1 overflow-y-auto p-6">
+        {isSR6 ? <Sr6Builder tab={activeTab} /> : <>
         {activeTab === "priority" && <PriorityPanel />}
         {activeTab === "life" && <LifeModulePanel />}
         {activeTab === "attributes" && <AttributePanel />}
@@ -180,6 +183,7 @@ export default function BuilderShell({
         {activeTab === "gear" && <GearPanel />}
         {activeTab === "magic" && <MagicPanel />}
         {activeTab === "contacts" && <ContactPanel />}
+        </>}
       </div>
 
       {/* Summary bar */}

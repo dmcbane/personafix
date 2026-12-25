@@ -3,6 +3,7 @@ import { initiativeText, situationalText } from "../../store/helpers";
 import { armorText } from "./items";
 import StatBox from "./StatBox";
 import LivingPersona from "../resonance/LivingPersona";
+import { sr6Stats } from "../sr6/Sheet";
 
 export default function DerivedStatsSection({
   saved,
@@ -34,6 +35,7 @@ export default function DerivedStatsSection({
         {saved.arms.special_armor.map((a) => (
           <StatBox key={a.against} label={`Armor vs ${a.against}`} value={a.rating} />
         ))}
+        {sr6Stats(saved).map(([label, value]) => <StatBox key={label} label={label} value={value} />)}
         {pools.limits.map((l) => (
           <StatBox key={l.name} label={`${l.name} limit`} value={l.value} />
         ))}

@@ -43,6 +43,22 @@ pub struct Quality {
     /// What the player picked for it, such as an attribute.
     #[serde(default)]
     pub choice: String,
+    /// SR6: 0 if it has no levels. `cost` is for all of them.
+    #[serde(default)]
+    pub level: u8,
+}
+
+impl Quality {
+    /// Its name with its level and what was picked for it.
+    pub fn label(&self) -> String {
+        let level = (self.level > 0).then(|| self.level.to_string());
+        let choice = (!self.choice.is_empty()).then(|| self.choice.clone());
+        let details: Vec<String> = level.into_iter().chain(choice).collect();
+        match details.is_empty() {
+            true => self.name.clone(),
+            false => format!("{} ({})", self.name, details.join(", ")),
+        }
+    }
 }
 
 /// How the ids of qualities start that came with something else: then the id of that, and a number.

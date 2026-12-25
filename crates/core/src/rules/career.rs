@@ -3,7 +3,11 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use super::{sr4_bp, traits::CharacterRules};
+use super::{
+    sr4_bp,
+    sr6_creation::{KARMA_KEPT, NUYEN_KEPT},
+    traits::CharacterRules,
+};
 use crate::model::{character::CharacterDraft, edition::Edition};
 
 /// SR5 lets this much be kept.
@@ -31,7 +35,11 @@ pub fn starting_balance(draft: &CharacterDraft, rules: &dyn CharacterRules) -> S
         let line = budget.iter().find(|l| l.key == key);
         line.map_or(0, |l| (l.available.unwrap_or(0) - l.spent).max(0))
     };
-    let sr4 = draft.edition == Edition::SR4;
+    let sr4 = match draft.edition {
+        Edition::SR4 => true,
+        Edition::SR5 => false,
+        Edition::SR6 => return sr6_balance(left("karma"), left("resources")),
+    };
 
     // The lifestyle that pays best counts. Without one it's the street.
     let homes = draft.items.iter().filter(|i| i.file() == "lifestyles");
@@ -65,6 +73,18 @@ pub fn starting_balance(draft: &CharacterDraft, rules: &dyn CharacterRules) -> S
             multiplier,
             lifestyle,
         },
+    }
+}
+
+/// No lifestyle or dice: it keeps what is left, up to a limit.
+fn sr6_balance(karma: i64, nuyen: i64) -> StartingBalance {
+    StartingBalance {
+        karma: karma.min(KARMA_KEPT),
+        kept: nuyen.min(NUYEN_KEPT),
+        dice: 0,
+        bonus: 0,
+        multiplier: 0,
+        lifestyle: String::new(),
     }
 }
 
@@ -132,5 +152,13 @@ mod tests {
         let start = starting_balance(&draft, &SR5Rules);
         assert_eq!((start.kept, start.dice, start.multiplier), (5_000, 1, 20));
         assert_eq!(start.karma, 7);
+    }
+
+    #[test]
+    fn sr6_rolls_for_nothing_and_loses_what_is_over_the_limit() {
+        let some = sr6_balance(3, 400);
+        assert_eq!((some.karma, some.kept, some.dice), (3, 400, 0));
+        let most = sr6_balance(20, 90_000);
+        assert_eq!((most.karma, most.kept, most.multiplier), (5, 5_000, 0));
     }
 }

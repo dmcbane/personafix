@@ -642,6 +642,7 @@ fn map_qualities(chum: &Chum5Character, game_qualities: &HashMap<String, i32>) -
                 spell_points: parse_bool(&q.canbuywithspellpoints),
                 data: items::snapshot(node),
                 choice: items::text(node, "extra").to_string(),
+                level: 0,
             }
         })
         .collect();

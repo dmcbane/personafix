@@ -1,0 +1,716 @@
+//! SR6 entries of the catalogue, whose fields are described in `docs/parity/sr6-data.md`.
+
+use std::collections::BTreeMap;
+
+use personafix_core::{
+    engine::{pools::SkillFacts, sr6::ATTRIBUTES},
+    model::{
+        attributes::{Metatype, PriorityGrant, RacialLimits},
+        build::BuildSettings,
+        character::CharacterDraft,
+        edition::Edition,
+        magic::MagicTradition,
+        priority::PriorityLevel,
+        qualities::{GRANTED, Quality, QualityType},
+        sr6::{Sr6Priorities, Sr6Talent},
+    },
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use sqlx::SqlitePool;
+
+use crate::{DataError, DataResult, build::BuildPreset, metatypes::MetatypeOption};
+
+const QUALITIES: &str = "qualities/qualities";
+const METATYPES: &str = "metatypes/metatypes";
+/// Offered when the book gives no highest level.
+const LEVELS: i64 = 10;
+
+async fn load(pool: &SqlitePool, kind: &str) -> DataResult<Vec<Value>> {
+    let rows: Vec<(String,)> = sqlx::query_as(
+        "SELECT data_json FROM catalog WHERE edition = 'SR6' AND kind = ? ORDER BY rowid",
+    )
+    .bind(kind)
+    .fetch_all(pool)
+    .await?;
+    let read = |(json,): &(String,)| {
+        serde_json::from_str(json).map_err(|e| DataError::Invalid(format!("{kind}: {e}")))
+    };
+    rows.iter().map(read).collect()
+}
+
+fn text<'a>(item: &'a Value, field: &str) -> &'a str {
+    item[field].as_str().unwrap_or_default()
+}
+
+fn wrong(item: &Value, field: &str) -> DataError {
+    let (name, value) = (text(item, "name"), &item[field]);
+    DataError::Invalid(format!("{name}: {field} is {value}"))
+}
+
+/// A number, or text that is one.
+fn number<T: TryFrom<i64>>(item: &Value, field: &str) -> DataResult<T> {
+    let value = &item[field];
+    let value = value.as_i64().or_else(|| value.as_str()?.parse().ok());
+    let value = value.and_then(|v| T::try_from(v).ok());
+    value.ok_or_else(|| wrong(item, field))
+}
+
+fn level(item: &Value, field: &str) -> DataResult<PriorityLevel> {
+    serde_json::from_value(item[field].clone()).map_err(|_| wrong(item, field))
+}
+
+// -- Priorities --
+
+fn traditions(name: &str) -> Option<Vec<MagicTradition>> {
+    use MagicTradition::*;
+    match name {
+        "Full" => Some(vec![Magician]),
+        "Aspected" => Some(vec![AspectedSorcery, AspectedConjuring, AspectedEnchanting]),
+        "Mystic Adept" => Some(vec![MysticAdept]),
+        "Adept" => Some(vec![Adept]),
+        "Technomancer" => Some(vec![Technomancer]),
+        "Mundane" => Some(vec![]),
+        _ => None,
+    }
+}
+
+fn talents(row: &Value) -> DataResult<Vec<Sr6Talent>> {
+    let options = row["talentOptions"].as_array();
+    let mut talents = vec![];
+    for option in options.ok_or_else(|| wrong(row, "talentOptions"))? {
+        for tradition in traditions(text(option, "name")).ok_or_else(|| wrong(option, "name"))? {
+            let rating = number(option, "rating")?;
+            talents.push(Sr6Talent { tradition, rating });
+        }
+    }
+    Ok(talents)
+}
+
+/// Building with priorities. Empty: the books' tables aren't in the game data.
+pub async fn presets(pool: &SqlitePool) -> DataResult<Vec<BuildPreset>> {
+    let rows = load(pool, "priorities/priorities").await?;
+    let mut table = Sr6Priorities::default();
+    let mut resources = BTreeMap::new();
+    for row in &rows {
+        let level = level(row, "value")?;
+        match text(row, "category") {
+            "Heritage" => {}
+            "Attributes" => {
+                let points = number(row, "attributePoints")?;
+                table.attribute_points.insert(level, points);
+            }
+            "Skills" => {
+                table
+                    .skill_points
+                    .insert(level, number(row, "skillPoints")?);
+            }
+            "Talent" => {
+                table.talents.insert(level, talents(row)?);
+            }
+            "Resources" => {
+                resources.insert(level, number(row, "nuyen")?);
+            }
+            _ => return Err(wrong(row, "category")),
+        }
+    }
+    let columns = [
+        table.attribute_points.len(),
+        table.skill_points.len(),
+        table.talents.len(),
+        resources.len(),
+    ];
+    if columns.iter().all(|c| *c == 0) {
+        return Ok(vec![]);
+    }
+    if columns.iter().any(|c| *c != PriorityLevel::ALL.len()) {
+        let problem = "the SR6 priority table has gaps".to_string();
+        return Err(DataError::Invalid(problem));
+    }
+    let settings = BuildSettings {
+        name: "Priority".to_string(),
+        resources,
+        sr6: Some(table),
+        ..BuildSettings::standard(Edition::SR6)
+    };
+    Ok(vec![BuildPreset {
+        settings,
+        ignored: vec![],
+    }])
+}
+
+// -- Metatypes --
+
+/// Core metatypes are listed under each letter; the others have a number for each letter.
+fn grants(item: &Value, heritage: &[Value], karma: i32) -> DataResult<Vec<PriorityGrant>> {
+    let own = item["adjustmentPoints"].as_object();
+    let mut grants = vec![];
+    for row in heritage {
+        let level = level(row, "value")?;
+        let points = match own {
+            Some(own) => {
+                let points = own.get(text(row, "value")).cloned().unwrap_or(Value::Null);
+                match points.is_null() {
+                    true => None,
+                    false => Some(number(
+                        &json!({"name": item["name"], "points": points}),
+                        "points",
+                    )?),
+                }
+            }
+            None => {
+                let names = row["metatypeNames"].as_array();
+                let names = names.ok_or_else(|| wrong(row, "metatypeNames"))?;
+                let listed = names.contains(&item["name"]);
+                listed
+                    .then(|| number(row, "adjustmentPoints"))
+                    .transpose()?
+            }
+        };
+        grants.extend(points.map(|special_points| PriorityGrant {
+            level,
+            special_points,
+            karma,
+        }));
+    }
+    Ok(grants)
+}
+
+fn range(item: &Value, code: &str) -> DataResult<(u8, u8)> {
+    let range = &item["attributes"][code];
+    let bound = |field| number(range, field).map_err(|_| wrong(item, "attributes"));
+    Ok((bound("min")?, bound("max")?))
+}
+
+/// One for each price: some metavariants come in several variations.
+fn options(item: &Value, heritage: &[Value]) -> DataResult<Vec<MetatypeOption>> {
+    let name = text(item, "name");
+    let of = item["metatypeOf"].as_str();
+    let prices = match item["karmaByOption"].as_array() {
+        Some(all) => {
+            let price = |p: &Value| number(&json!({"name": name, "karma": p}), "karma");
+            all.iter().map(price).collect::<DataResult<Vec<i32>>>()?
+        }
+        None => vec![number(item, "karma")?],
+    };
+    let several = prices.len() > 1;
+    let racial = item["racialQualities"].as_array().into_iter().flatten();
+    let racial: Vec<String> = racial.map(|q| text(q, "text").to_string()).collect();
+    let option = |karma: i32| {
+        let label = match several {
+            true => format!("{name} ({karma} karma)"),
+            false => name.to_string(),
+        };
+
+        Ok(MetatypeOption {
+            limits: RacialLimits {
+                metatype: Metatype::from(of.unwrap_or(&label)),
+                metavariant: of.map(|_| label.clone()),
+                edition: Edition::SR6,
+                body: range(item, "bod")?,
+                agility: range(item, "agi")?,
+                reaction: range(item, "rea")?,
+                strength: range(item, "str")?,
+                willpower: range(item, "wil")?,
+                logic: range(item, "log")?,
+                intuition: range(item, "int")?,
+                charisma: range(item, "cha")?,
+                edge: range(item, "edg")?,
+                category: text(item, "category").to_string(),
+                cost: karma,
+                priority: grants(item, heritage, karma)?,
+                bonus: None,
+            },
+            source: text(item, "source").to_string(),
+            page: text(item, "page").to_string(),
+            qualities: racial.clone(),
+        })
+    };
+    prices.into_iter().map(option).collect()
+}
+
+/// Every metatype and metavariant that can be chosen.
+pub async fn metatypes(pool: &SqlitePool) -> DataResult<Vec<MetatypeOption>> {
+    let mut heritage = load(pool, "priorities/priorities").await?;
+    heritage.retain(|p| p["category"] == "Heritage");
+    let items = load(pool, METATYPES).await?;
+    let offered = items.iter().filter(|i| i["notInBook"] != true);
+    let mut all = vec![];
+    for item in offered {
+        all.extend(options(item, &heritage)?);
+    }
+    Ok(all)
+}
+
+// -- Skills --
+
+pub async fn skills(pool: &SqlitePool) -> DataResult<Vec<SkillFacts>> {
+    let items = load(pool, "skills/skills").await?;
+    let offered = items.iter().filter(|i| i["notInBook"] != true);
+    let fact = |item: &Value| {
+        let untrained = item["untrained"].as_bool();
+        let suggested = item["specializations"].as_array().into_iter().flatten();
+        let suggested = suggested.filter_map(Value::as_str).map(str::to_string);
+        Ok(SkillFacts {
+            name: text(item, "name").to_string(),
+            attribute: text(item, "attribute").to_string(),
+            category: text(item, "category").to_string(),
+            defaults: untrained.ok_or_else(|| wrong(item, "untrained"))?,
+            // Core p. 95: each weapon is a specialization.
+            exotic: text(item, "name").starts_with("Exotic"),
+            specializations: suggested.collect(),
+            ..Default::default()
+        })
+    };
+    offered.map(fact).collect()
+}
+
+// -- Qualities --
+
+/// A quality to choose, with what still has to be decided about it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct QualityOffer {
+    /// Without its cost and level, which come from the price chosen.
+    pub quality: Quality,
+    pub prices: Vec<QualityPrice>,
+    pub ask: Option<Ask>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct QualityPrice {
+    /// Empty if there is only one.
+    pub label: String,
+    pub karma: i32,
+    pub level: u8,
+}
+
+/// What the player has to name.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Ask {
+    pub what: String,
+    /// Empty: anything.
+    pub options: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct QualityList {
+    pub offers: Vec<QualityOffer>,
+    pub unavailable: Vec<Unavailable>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Unavailable {
+    pub name: String,
+    pub reason: String,
+}
+
+/// "Fear (Animal)" is a quality called "Fear" for which an animal has to be named.
+fn split_name(printed: &str) -> (String, Option<String>) {
+    let Some((before, rest)) = printed.split_once('(') else {
+        return (printed.to_string(), None);
+    };
+    let Some((inside, after)) = rest.split_once(')') else {
+        return (printed.to_string(), None);
+    };
+    let name = format!("{} {}", before.trim(), after.trim());
+    // "Fear (Animal, Severity)": the price says how severe it is.
+    let what = inside.split(',').next().unwrap_or(inside).trim();
+    (name.trim().to_string(), Some(what.to_string()))
+}
+
+fn quality(item: &Value) -> Quality {
+    Quality {
+        id: text(item, "id").to_string(),
+        name: split_name(text(item, "name")).0,
+        quality_type: match text(item, "category") {
+            "Negative" => QualityType::Negative,
+            _ => QualityType::Positive,
+        },
+        source: text(item, "source").to_string(),
+        page: text(item, "page").to_string(),
+        data: Some(item.clone()),
+        ..Default::default()
+    }
+}
+
+/// Prices of a quality whose cost depends on what it is about and how severe it is.
+fn combined_prices(item: &Value) -> DataResult<Vec<QualityPrice>> {
+    let most: i32 = number(item, "karmaTo")?;
+    let modifiers = |field: &str| -> DataResult<Vec<(String, i32)>> {
+        let all = item[field].as_object().ok_or_else(|| wrong(item, field))?;
+        let all = all.iter().map(|(label, value)| {
+            let value = value.as_i64().ok_or_else(|| wrong(item, field))?;
+            Ok((label.clone(), value as i32))
+        });
+        all.collect()
+    };
+    let severities = modifiers("severityKarmaModifier")?;
+    let mut prices = vec![];
+    for (allergen, less) in modifiers("allergenKarmaModifier")? {
+        for (severity, more) in &severities {
+            prices.push(QualityPrice {
+                label: format!("{allergen}, {severity}"),
+                karma: most + less + more,
+                level: 0,
+            });
+        }
+    }
+    prices.sort_by_key(|p| p.karma);
+    Ok(prices)
+}
+
+/// None: the book gives no fixed price.
+fn prices(item: &Value) -> DataResult<Option<Vec<QualityPrice>>> {
+    if item.get("severityKarmaModifier").is_some() {
+        return combined_prices(item).map(Some);
+    }
+    if item.get("karma").is_none() || item.get("karmaVaries").is_some() {
+        return Ok(None);
+    }
+    let karma: i32 = number(item, "karma")?;
+    if item["perLevel"] == true {
+        let bound = |field: &str, usual| match item.get(field) {
+            Some(_) => number(item, field),
+            None => Ok(usual),
+        };
+        let levels = bound("minLevel", 1)?..=bound("maxLevel", LEVELS)?;
+        let price = |level: i64| QualityPrice {
+            label: format!("level {level}"),
+            karma: karma * level as i32,
+            level: level as u8,
+        };
+        return Ok(Some(levels.map(price).collect()));
+    }
+    Ok(Some(vec![QualityPrice {
+        karma,
+        ..Default::default()
+    }]))
+}
+
+/// What can be chosen, and what can't with the reason.
+pub async fn qualities(pool: &SqlitePool) -> DataResult<QualityList> {
+    let skills = skills(pool).await?.into_iter().map(|s| s.name);
+    let skills: Vec<String> = skills.collect();
+    let attributes: Vec<String> = ATTRIBUTES.iter().map(|a| a.2.to_string()).collect();
+    let mut list = QualityList::default();
+    for item in &load(pool, QUALITIES).await? {
+        if item["notInBook"] == true || item["isGroup"] == true {
+            continue;
+        }
+        let place = format!("{} p. {}", text(item, "source"), text(item, "page"));
+        let missing = if item["metagenic"] == true {
+            Some("changelings aren't available yet".to_string())
+        } else if item["infected"] == true {
+            Some("the infected aren't available yet".to_string())
+        } else if item.get("qualityPath").is_some() {
+            Some("quality paths aren't available yet".to_string())
+        } else {
+            None
+        };
+        let prices = match missing {
+            None => prices(item)?,
+            Some(_) => None,
+        };
+        let Some(prices) = prices else {
+            let reason = missing.unwrap_or_else(|| format!("it has no fixed price, see {place}"));
+            list.unavailable.push(Unavailable {
+                name: text(item, "name").to_string(),
+                reason,
+            });
+            continue;
+        };
+        let ask = split_name(text(item, "name")).1.map(|what| Ask {
+            options: match what.to_lowercase().as_str() {
+                "skill" => skills.clone(),
+                "attribute" => attributes.clone(),
+                _ => vec![],
+            },
+            what,
+        });
+        list.offers.push(QualityOffer {
+            quality: quality(item),
+            prices,
+            ask,
+        });
+    }
+    list.offers
+        .sort_by(|a, b| a.quality.name.cmp(&b.quality.name));
+    Ok(list)
+}
+
+// -- What comes with a metatype --
+
+/// Gives the draft the qualities of its metatype instead of those it had from one. Returns notes
+/// for the player.
+pub async fn settle(pool: &SqlitePool, draft: &mut CharacterDraft) -> DataResult<Vec<String>> {
+    let start = format!("{GRANTED}metatype:");
+    let own = std::mem::take(&mut draft.qualities).into_iter();
+    let own: Vec<Quality> = own.filter(|q| !q.id.starts_with(&start)).collect();
+    let mut notes = vec![];
+    let limits = draft.racial_limits.as_ref();
+    let variant = limits.and_then(|l| l.metavariant.as_deref());
+    let name = variant.unwrap_or(draft.metatype.name());
+    let items = load(pool, METATYPES).await?;
+    // A variation's label has its price added.
+    let plain = name.split(" (").next().unwrap_or(name);
+    let item = items
+        .iter()
+        .find(|i| i["name"] == name)
+        .or_else(|| items.iter().find(|i| i["name"] == plain));
+    let Some(item) = item else {
+        draft.qualities = own;
+        return Ok(vec![format!("{name}: the game data doesn't have it")]);
+    };
+    let place = format!("{} p. {}", text(item, "source"), text(item, "page"));
+    if item["attributesAdjusted"] == true {
+        notes.push(format!(
+            "{name}: some limits depend on the variation, which isn't applied, see {place}"
+        ));
+    }
+    let powers = load(pool, "critterpowers/powers").await?;
+    let qualities = load(pool, QUALITIES).await?;
+    let racial = item["racialQualities"].as_array().into_iter().flatten();
+    for (i, racial) in racial.enumerate() {
+        let find = |all: &[Value], field: &str| {
+            let id = racial.get(field)?;
+            all.iter().find(|e| e["id"] == *id).cloned()
+        };
+        let entry = find(&qualities, "qualityId");
+        // Powers aren't applied yet, whether their entry says so or not.
+        let power = || {
+            let mut power = find(&powers, "powerId")?;
+            power["effectInProse"] = json!(true);
+            Some(power)
+        };
+        let entry = entry.or_else(power);
+        let entry = entry.unwrap_or_else(|| {
+            // The book names it, but describes it nowhere the app knows of.
+            json!({
+                "name": text(racial, "name"), "effectInProse": true,
+                "source": text(item, "source"), "page": text(item, "page"),
+            })
+        });
+        let level = match racial.get("level") {
+            Some(_) => number(racial, "level")?,
+            // Without a number, one that has levels is meant at its first.
+            None => u8::from(entry["perLevel"] == true),
+        };
+        draft.qualities.push(Quality {
+            id: format!("{start}{i}"),
+            level,
+            choice: text(racial, "detail").to_string(),
+            free: true,
+            ..quality(&entry)
+        });
+    }
+    draft.qualities.extend(own);
+    Ok(notes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Invented entries with invented numbers.
+    async fn game() -> SqlitePool {
+        let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
+        crate::MIGRATOR.run(&pool).await.unwrap();
+        let mut items = vec![];
+        for (value, n) in [("A", 5), ("B", 4), ("C", 3), ("D", 2), ("E", 1)] {
+            let row = |category: &str, more: Value| {
+                let mut row = json!({"name": format!("{value} {category}"), "value": value, "category": category});
+                row.as_object_mut()
+                    .unwrap()
+                    .extend(more.as_object().unwrap().clone());
+                ("priorities/priorities", row)
+            };
+            let core: &[&str] = if n < 4 { &["Mole"] } else { &[] };
+            items.push(row(
+                "Heritage",
+                json!({"adjustmentPoints": n * 11, "metatypeNames": core}),
+            ));
+            items.push(row("Attributes", json!({"attributePoints": n * 7})));
+            items.push(row("Skills", json!({"skillPoints": n * 13})));
+            items.push(row("Resources", json!({"nuyen": n * 111})));
+            let talents = match n {
+                1 => json!([{"name": "Mundane"}]),
+                _ => json!([
+                    {"name": "Full", "attribute": "MAG", "rating": n},
+                    {"name": "Aspected", "attribute": "MAG", "rating": n + 1},
+                ]),
+            };
+            items.push(row("Talent", json!({"talentOptions": talents})));
+        }
+        let mut attributes = json!({});
+        for code in [
+            "bod", "agi", "rea", "str", "wil", "log", "int", "cha", "edg",
+        ] {
+            attributes[code] = json!({"min": 1, "max": 6});
+        }
+        attributes["bod"]["max"] = json!(9);
+        let mole = json!({
+            "name": "Mole", "category": "Metahuman", "source": "XX", "page": "3", "karma": "0",
+            "attributes": attributes,
+            "racialQualities": [
+                {"text": "Tough Fur 2", "name": "Tough Fur", "level": 2, "qualityId": "fur"},
+                {"text": "Dig", "name": "Dig", "powerId": "dig"},
+                {"text": "Squint (Sun)", "name": "Squint", "detail": "Sun", "unresolved": true},
+            ],
+        });
+        let mut star = mole.clone();
+        for (field, value) in [
+            ("name", json!("Starnose")),
+            ("metatypeOf", json!("Mole")),
+            ("karma", json!("3")),
+            ("karmaByOption", json!([3, 7])),
+            ("attributesAdjusted", json!(true)),
+            (
+                "adjustmentPoints",
+                json!({"A": 9, "B": null, "C": 2, "D": null, "E": null}),
+            ),
+        ] {
+            star[field] = value;
+        }
+        items.extend([(METATYPES, mole), (METATYPES, star)]);
+        items.push(("critterpowers/powers", json!({"id": "dig", "name": "Dig"})));
+        items.push(("skills/skills", json!({"name": "Burrow", "attribute": "STR", "untrained": true, "specializations": ["Clay"]})));
+        items.push((
+            "skills/skills",
+            json!({"name": "Exotic Paws", "attribute": "AGI", "untrained": false}),
+        ));
+        for q in [
+            json!({"id": "fur", "name": "Tough Fur", "category": "Positive", "karma": "3", "perLevel": true, "minLevel": 1, "maxLevel": 4, "effectInProse": true}),
+            json!({"id": "nose", "name": "Good Nose (Skill)", "category": "Positive", "karma": "9"}),
+            json!({"id": "fear", "name": "Fear (Animal, Severity)", "category": "Negative", "karmaFrom": -1, "karmaTo": -9,
+                "allergenKarmaModifier": {"Owl": 0, "Cat": 4}, "severityKarmaModifier": {"Bad": 0, "Mild": 3}}),
+            json!({"id": "odd", "name": "Odd", "category": "Positive", "karmaMissing": true, "source": "XX", "page": "8"}),
+            json!({"id": "horns", "name": "Horns", "category": "Positive", "karma": "2", "metagenic": true}),
+            json!({"id": "fork", "name": "Fork", "category": "Positive", "karma": "2", "notInBook": true}),
+        ] {
+            items.push((QUALITIES, q));
+        }
+        for (i, (kind, data)) in items.into_iter().enumerate() {
+            sqlx::query(
+                "INSERT INTO catalog (edition, kind, id, name, category, source, page, data_json) \
+                 VALUES ('SR6', ?, ?, ?, '', '', '', ?)",
+            )
+            .bind(kind)
+            .bind(i.to_string())
+            .bind(text(&data, "name"))
+            .bind(data.to_string())
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+        pool
+    }
+
+    #[tokio::test]
+    async fn reads_the_priority_table() {
+        let presets = crate::build::presets(&game().await, Edition::SR6).await;
+        let settings = presets.unwrap().remove(0).settings;
+        let table = settings.sr6.unwrap();
+        assert_eq!(table.attribute_points[&PriorityLevel::B], 28);
+        assert_eq!(table.skill_points[&PriorityLevel::E], 13);
+        assert_eq!(settings.resources[&PriorityLevel::A], 555);
+        let talent = |t| table.talent(PriorityLevel::C, t);
+        assert_eq!(talent(MagicTradition::Magician), Some(3));
+        assert_eq!(talent(MagicTradition::AspectedConjuring), Some(4));
+        assert_eq!(talent(MagicTradition::Adept), None);
+        assert!(table.talents[&PriorityLevel::E].is_empty());
+    }
+
+    #[tokio::test]
+    async fn without_the_books_there_is_no_way_to_build() {
+        let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
+        crate::MIGRATOR.run(&pool).await.unwrap();
+        let presets = crate::build::presets(&pool, Edition::SR6).await.unwrap();
+        assert!(presets.is_empty());
+    }
+
+    #[tokio::test]
+    async fn metatypes_know_their_priorities() {
+        let game = game().await;
+        let all = crate::metatypes::list(&game, Edition::SR6);
+        let all = all.await.unwrap();
+        let points = |i: usize| {
+            let grants = all[i].limits.priority.iter();
+            let grants = grants.map(|g| (g.level, g.special_points, g.karma));
+            grants.collect::<Vec<_>>()
+        };
+        use PriorityLevel::{A, C, D, E};
+        assert_eq!(points(0), [(C, 33, 0), (D, 22, 0), (E, 11, 0)]);
+        assert_eq!(all[0].limits.body, (1, 9));
+        assert_eq!(all.len(), 3);
+        assert_eq!(points(1), [(A, 9, 3), (C, 2, 3)]);
+        assert_eq!(points(2), [(A, 9, 7), (C, 2, 7)]);
+        assert_eq!(all[2].limits.metatype, Metatype::from("Mole"));
+        let name = all[2].limits.metavariant.as_deref();
+        assert_eq!(name, Some("Starnose (7 karma)"));
+    }
+
+    #[tokio::test]
+    async fn skills_say_if_they_work_untrained() {
+        let game = game().await;
+        let all = crate::skills::facts(&game, Edition::SR6);
+        let all = all.await.unwrap();
+        assert!(all[0].defaults && !all[0].exotic);
+        assert!(!all[1].defaults && all[1].exotic);
+        assert_eq!(all[0].specializations, ["Clay"]);
+    }
+
+    #[tokio::test]
+    async fn qualities_list_every_price() {
+        let list = qualities(&game().await).await.unwrap();
+        let find = |name: &str| list.offers.iter().find(|o| o.quality.name == name).unwrap();
+        let karma = |name: &str| {
+            find(name)
+                .prices
+                .iter()
+                .map(|p| p.karma)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(karma("Tough Fur"), [3, 6, 9, 12]);
+        assert_eq!(karma("Fear"), [-9, -6, -5, -2]);
+        assert_eq!(find("Fear").ask.as_ref().unwrap().what, "Animal");
+        let ask = find("Good Nose").ask.as_ref().unwrap();
+        assert_eq!(ask.options, ["Burrow", "Exotic Paws"]);
+        let missing: Vec<_> = list.unavailable.iter().map(|u| u.name.as_str()).collect();
+        assert_eq!(missing, ["Odd", "Horns"]);
+        assert!(list.unavailable[0].reason.contains("XX p. 8"));
+        assert_eq!(list.offers.len(), 3);
+    }
+
+    #[tokio::test]
+    async fn a_metatype_brings_its_qualities() {
+        let game = game().await;
+        let options = metatypes(&game).await.unwrap();
+        let mut draft: CharacterDraft = serde_json::from_value(json!({
+            "name": "", "edition": "SR6", "metatype": "Mole",
+            "attributes": {"body": 1, "agility": 1, "reaction": 1, "strength": 1, "willpower": 1,
+                "logic": 1, "intuition": 1, "charisma": 1, "edge": 1, "essence": 600,
+                "magic": null, "resonance": null},
+            "skills": [], "skill_groups": [], "qualities": [], "augmentations": [], "spells": [],
+            "adept_powers": [], "complex_forms": [], "contacts": [], "weapons": [], "armor": [],
+            "gear": [], "vehicles": [], "priority_selection": null,
+            "creation_points_spent": 0, "nuyen_spent": 0,
+        }))
+        .unwrap();
+        draft.racial_limits = Some(options[0].limits.clone());
+        draft.qualities.push(Quality {
+            id: "own".to_string(),
+            ..Default::default()
+        });
+        assert!(settle(&game, &mut draft).await.unwrap().is_empty());
+        let labels =
+            |d: &CharacterDraft| d.qualities.iter().map(Quality::label).collect::<Vec<_>>();
+        let expected = ["Tough Fur (2)", "Dig", "Squint (Sun)", ""];
+        assert_eq!(labels(&draft), expected);
+        assert!(draft.qualities[..3].iter().all(|q| q.free));
+        // Again, for a metavariant: nothing doubles.
+        draft.racial_limits = Some(options[2].limits.clone());
+        let notes = settle(&game, &mut draft).await.unwrap();
+        assert_eq!(notes.len(), 1);
+        assert_eq!(labels(&draft), expected);
+    }
+}

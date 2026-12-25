@@ -5,6 +5,7 @@ use ts_rs::TS;
 
 use super::{
     edition::Edition, life_modules::LifeModule, magic::GradeStep, priority::PriorityLevel,
+    sr6::Sr6Priorities,
 };
 
 /// How a new character is paid for.
@@ -27,13 +28,13 @@ pub enum BuildMethod {
 pub struct BuildSettings {
     pub name: String,
     pub method: BuildMethod,
-    /// Build points in SR4; karma in SR5.
+    /// Build points in SR4; karma in SR5 and SR6.
     pub points: i32,
     /// What the levels must add up to with [`BuildMethod::SumToTen`].
     pub sum_to_ten: i32,
     /// The levels to hand out with [`BuildMethod::Priority`].
     pub priority_array: Vec<PriorityLevel>,
-    /// Most points of positive, and of negative, qualities.
+    /// Most points of positive, and of negative, qualities. SR6: most karma they can add up to.
     pub quality_limit: i32,
     /// Free contact points per point of Charisma.
     pub contact_multiplier: i32,
@@ -48,6 +49,9 @@ pub struct BuildSettings {
     /// Limbs a cyberlimb's attributes are averaged over.
     #[serde(default = "default_limb_count")]
     pub limb_count: u32,
+    /// SR6: what the priorities give.
+    #[serde(default)]
+    pub sr6: Option<Sr6Priorities>,
 }
 
 fn default_max_availability() -> i32 {
@@ -96,6 +100,7 @@ impl BuildSettings {
             max_nuyen_karma: default_max_nuyen_karma(),
             max_availability: default_max_availability(),
             limb_count: default_limb_count(),
+            sr6: None,
         };
         match edition {
             Edition::SR4 => BuildSettings {
@@ -107,7 +112,17 @@ impl BuildSettings {
                 resources: BTreeMap::new(),
                 ..priority
             },
-            Edition::SR5 | Edition::SR6 => priority,
+            Edition::SR5 => priority,
+            // Core p. 66-67. What the priorities give comes from the game data.
+            Edition::SR6 => BuildSettings {
+                points: 50,
+                quality_limit: 20,
+                contact_multiplier: 6,
+                resources: BTreeMap::new(),
+                max_nuyen_karma: i32::MAX,
+                max_availability: 6,
+                ..priority
+            },
         }
     }
 }
@@ -122,6 +137,9 @@ pub struct Purchases {
     /// SR5: levels bought with karma, by attribute ("body", "magic", …).
     #[serde(default)]
     pub attribute_karma: BTreeMap<String, u8>,
+    /// SR6: levels bought with adjustment points, by attribute.
+    #[serde(default)]
+    pub attribute_adjusted: BTreeMap<String, u8>,
     /// SR5: levels that came free, by attribute.
     #[serde(default)]
     pub attribute_free: BTreeMap<String, u8>,

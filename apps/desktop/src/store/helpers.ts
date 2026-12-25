@@ -1,12 +1,29 @@
-import type { ComputedCharacter, OwnedItem, Pools, Quality, Situational } from "./types";
+import type { ComputedCharacter, KnowledgeSkill, MagicTradition, OwnedItem, Pools, Quality, Situational } from "./types";
 
 export function metatypeLabel(metatype: string, metavariant?: string | null): string {
   return metavariant ? `${metatype} (${metavariant})` : metatype;
 }
 
 /** A quality with what was picked for it. SR4 imports have that in the name already. */
-export function qualityLabel({ name, choice }: Quality): string {
-  return choice && !name.endsWith(`(${choice})`) ? `${name} (${choice})` : name;
+export function qualityLabel({ name, choice, level }: Quality): string {
+  const label = level ? `${name} ${level}` : name;
+  return choice && !name.endsWith(`(${choice})`) ? `${label} (${choice})` : label;
+}
+
+const TRADITIONS: Partial<Record<MagicTradition, string>> = {
+  MysticAdept: "Mystic Adept",
+  AspectedSorcery: "Aspected Magician: Sorcery",
+  AspectedConjuring: "Aspected Magician: Conjuring",
+  AspectedEnchanting: "Aspected Magician: Enchanting",
+};
+
+export const traditionLabel = (t: MagicTradition): string => TRADITIONS[t] ?? t;
+
+/** SR6 knowledge has no ratings, and languages have named levels. */
+export function sr6Knowledge({ category, native, rating }: KnowledgeSkill): string {
+  if (native) return "Native";
+  if (category !== "Language") return "Known";
+  return ["Basic", "Basic", "Specialist"][rating] ?? "Expert";
 }
 
 /** SR4 rolls Initiative itself and acts several times; SR5 adds dice to it. */

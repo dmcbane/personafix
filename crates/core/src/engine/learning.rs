@@ -43,6 +43,9 @@ pub struct Raise {
     pub blocked: String,
     /// Price of a specialization. None: it can't have another.
     pub specialization: Option<i32>,
+    /// SR6: price of turning a specialization into an expertise. None: it can't be done now.
+    #[serde(default)]
+    pub expertise: Option<i32>,
     /// Specializations to suggest, or names of new knowledge skills.
     pub suggestions: Vec<String>,
 }
@@ -240,6 +243,7 @@ pub fn unlocked(
         Some(MagicTradition::Magician | MagicTradition::MysticAdept) => Some("Magician"),
         Some(MagicTradition::Adept) => Some("Adept"),
         Some(MagicTradition::Technomancer) => Some("Technomancer"),
+        Some(aspected) => aspected.aspect(),
         None => None,
     };
     given.into_iter().chain(chosen).any(covers)
@@ -624,6 +628,9 @@ impl Learner<'_> {
 /// Whether the rules allow an event, at the price it says. `c.learning` and
 /// `c.resonance` must be filled in.
 pub fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<(), String> {
+    if c.base.edition == Edition::SR6 {
+        return super::sr6_learning::check(c, event);
+    }
     let left = c.total_karma_earned - c.total_karma_spent;
     let afford = |karma: i32| match karma > left {
         true => Err(format!("That costs {karma} karma, and {left} is left")),
@@ -746,6 +753,7 @@ pub fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<(), String> {
             }
             afford(price)
         }
+        LedgerEvent::ExpertiseLearned { .. } => Err("Only SR6 has expertises".to_string()),
         _ => match magic::check_event(c, event)?
             .or(resonance::check(c, event)?)
             .or(martial_arts::check(c, event)?)

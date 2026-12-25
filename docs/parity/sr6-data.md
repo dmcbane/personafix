@@ -136,6 +136,23 @@ qualities have a minus.
 | `metagenic`, `metagenicCategory`, `infected`, `qualityPath` | Which list it belongs to |
 | `withdrawalTime`, `footnote` | From the quality's own table; the name has a mark |
 
+### Effects the app applies
+
+The extractor finds no `effects`. `vendor/sr6-book/corrections/quality-effects.json`, written by
+hand, adds them to qualities, and the app applies them. A field the app doesn't know is an error. Numbers count once for each level.
+
+| Field in `effects` | Meaning |
+|---|---|
+| `skillMaximum`, `attributeMaximum` | Added to the highest rating of the skill or attribute chosen for it |
+| `noRanks` | The chosen skill can't be learned |
+| `physicalBoxes`, `defenseRating` | Added to the physical monitor and the defense rating |
+| `nuyenPerKarma` | What a point of karma buys at creation |
+| `attributesAtMaximum`, `skillsAtMaximum` | How many can start at their highest; 0 forbids it |
+
+If something in the text is still not applied, keep `effectInProse`: the sheet then points to the
+page. `vendor/sr6-book/expected/characters.json` holds the printed characters, and how to pay for them,
+that the ignored test `sr6_samples` compares with.
+
 ## Combat
 
 `weapons/weapons`:

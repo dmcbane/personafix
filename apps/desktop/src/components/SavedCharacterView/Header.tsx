@@ -1,4 +1,4 @@
-import { metatypeLabel, type ComputedCharacter } from "../../store/characterStore";
+import { metatypeLabel, traditionLabel, type ComputedCharacter } from "../../store/characterStore";
 
 export default function Header({
   base,
@@ -21,7 +21,7 @@ export default function Header({
         <h1 className="text-3xl font-bold text-cyber-heading">{base.name}</h1>
         <p className="text-cyber-text-dim font-mono">
           {base.edition} {metatypeLabel(base.metatype, base.racial_limits?.metavariant)} // Character Sheet
-          {tradition && <span className="text-cyber-blue ml-2">[{tradition}{base.tradition_name ? ` · ${base.tradition_name}` : ""}]</span>}
+          {tradition && <span className="text-cyber-blue ml-2">[{traditionLabel(tradition)}{base.tradition_name ? ` · ${base.tradition_name}` : ""}]</span>}
         </p>
       </div>
       <div className="flex gap-2 flex-wrap">
@@ -41,13 +41,13 @@ export default function Header({
         >
           ↓ JSON
         </button>
-        <button
+        {base.edition !== "SR6" && <button
           onClick={handleExportChummer}
           title="Export to Chummer5a"
           className="px-3 py-2 bg-cyber-card border border-cyber-border hover:border-cyber-border-bright text-cyber-text-dim hover:text-cyber-text rounded text-sm transition-colors font-mono"
         >
           ↓ Chummer
-        </button>
+        </button>}
         <button
           onClick={() => window.print()}
           title="Print character sheet"

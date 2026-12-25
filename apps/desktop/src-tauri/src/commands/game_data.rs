@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
 use tauri::State;
 
-use super::get_game_pool;
 use super::paths::{project_root, resolve_path};
+use super::{except_sr6, get_game_pool};
 use crate::error::AppError;
 use crate::state::AppState;
 
@@ -334,6 +334,7 @@ pub async fn check_qualities_db(
     draft: &CharacterDraft,
     career: bool,
 ) -> Result<Vec<BlockedQuality>, AppError> {
+    except_sr6(draft.edition, "Requirements of qualities")?;
     let rows: Vec<(String, String)> = sqlx::query_as(
         "SELECT name, data_json FROM catalog \
          WHERE edition = ? AND kind = 'qualities/qualities' ORDER BY rowid",

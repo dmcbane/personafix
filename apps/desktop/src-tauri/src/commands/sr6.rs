@@ -1,0 +1,204 @@
+//! What the app does differently for SR6 characters.
+
+use sqlx::SqlitePool;
+use tauri::State;
+
+use personafix_core::engine::{sr6, sr6_learning};
+use personafix_core::model::{
+    character::{CharacterDraft, ComputedCharacter},
+    edition::Edition,
+};
+use personafix_core::rules::{sr6::SR6Rules, traits::CharacterRules};
+use personafix_data::{
+    skills,
+    sr6::{QualityList, qualities, settle},
+};
+
+use super::{character::DraftReview, get_game_pool};
+use crate::error::AppError;
+use crate::state::AppState;
+
+const NO_BOOK: &str = "The other skills, and what karma can raise: the SR6 game data isn't loaded";
+
+async fn with_learning(
+    mut c: ComputedCharacter,
+    game: Option<&SqlitePool>,
+    creation: bool,
+) -> Result<ComputedCharacter, AppError> {
+    let facts = match game {
+        Some(pool) => skills::facts(pool, Edition::SR6).await?,
+        None => vec![],
+    };
+    if facts.is_empty() {
+        c.unapplied.push(NO_BOOK.to_string());
+    }
+    c.pools = sr6::pools(&c, &facts);
+    c.learning = sr6_learning::of(&c, &facts, creation);
+    Ok(c)
+}
+
+/// The character with its dice pools and what karma can raise.
+pub async fn with_pools(
+    c: ComputedCharacter,
+    game: Option<&SqlitePool>,
+) -> Result<ComputedCharacter, AppError> {
+    with_learning(c, game, false).await
+}
+
+/// Gives the draft the qualities of its metatype, then checks it.
+pub async fn review(
+    game: Option<&SqlitePool>,
+    mut draft: CharacterDraft,
+) -> Result<DraftReview, AppError> {
+    let notes = match game {
+        Some(game) => settle(game, &mut draft).await?,
+        None => vec![],
+    };
+    let now = SR6Rules.apply_improvements(&draft.as_base(), &[]);
+    let now = with_learning(now, game, true).await?;
+    let mut unapplied = now.unapplied;
+    unapplied.extend(notes);
+    Ok(DraftReview {
+        errors: SR6Rules.validate_creation(&draft),
+        budget: SR6Rules.budget(&draft),
+        essence: draft.attributes.essence,
+        free_skill_rating: 0,
+        item_costs: Default::default(),
+        unapplied,
+        learning: now.learning,
+        native_languages: 1,
+        qualities: draft.qualities,
+        adept_powers: draft.adept_powers,
+        spells: draft.spells,
+        items: draft.items,
+        magic: Default::default(),
+        resonance: Default::default(),
+    })
+}
+
+/// The qualities to choose from with their prices, and those that can't be chosen.
+#[tauri::command]
+pub async fn list_sr6_qualities(state: State<'_, AppState>) -> Result<QualityList, AppError> {
+    let pool = get_game_pool(&state).await?;
+    Ok(qualities(&pool).await?)
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::commands::campaign::create_campaign_db;
+    use crate::commands::character::{
+        add_character_db, get_character_db, review_draft_db, with_pools,
+    };
+    use crate::commands::ledger::{apply_with_grants, check_events_db};
+    use crate::commands::test_support::setup_test_db;
+    use personafix_core::ledger::events::LedgerEvent;
+    use personafix_core::model::character::CharacterDraft;
+    use serde_json::json;
+
+    /// Invented limits, priorities and numbers.
+    fn draft() -> CharacterDraft {
+        serde_json::from_value(json!({
+            "name": "Digger", "edition": "SR6", "metatype": "Mole",
+            "racial_limits": {
+                "metatype": "Mole", "edition": "SR6", "body": [1, 9], "agility": [1, 6],
+                "reaction": [1, 6], "strength": [1, 6], "willpower": [1, 6], "logic": [1, 6],
+                "intuition": [1, 6], "charisma": [1, 6], "edge": [1, 5],
+                "priority": [{"level": "A", "special_points": 4, "karma": 0}],
+            },
+            "build": {
+                "name": "Priority", "method": "Priority", "points": 50, "sum_to_ten": 10,
+                "priority_array": ["A", "B", "C", "D", "E"], "quality_limit": 20,
+                "contact_multiplier": 6, "resources": {"D": 700},
+                "sr6": {
+                    "attribute_points": {"B": 14}, "skill_points": {"C": 9},
+                    "talents": {"E": []},
+                },
+            },
+            "purchases": {"attribute_adjusted": {"body": 2}},
+            "attributes": {"body": 3, "agility": 1, "reaction": 1, "strength": 1, "willpower": 1,
+                "logic": 1, "intuition": 1, "charisma": 1, "edge": 1, "essence": 600,
+                "magic": null, "resonance": null},
+            "skills": [{"id": "Dig", "name": "Dig", "linked_attribute": "BOD", "group": null,
+                "rating": 2, "specializations": []}],
+            "skill_groups": [], "qualities": [], "augmentations": [], "spells": [],
+            "adept_powers": [], "complex_forms": [], "contacts": [], "weapons": [], "armor": [],
+            "gear": [], "vehicles": [],
+            "priority_selection": {"metatype": "A", "attributes": "B", "skills": "C",
+                "resources": "D", "magic_or_resonance": "E"},
+            "creation_points_spent": 0, "nuyen_spent": 0,
+        }))
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_character_survives_saving_and_learns_in_play() {
+        let game = setup_test_db().await;
+        for (kind, data) in [
+            ("metatypes/metatypes", json!({"name": "Mole"})),
+            (
+                "skills/skills",
+                json!({"name": "Dig", "attribute": "BOD", "untrained": true}),
+            ),
+        ] {
+            sqlx::query(
+                "INSERT INTO catalog (edition, kind, id, name, category, source, page, data_json) \
+                 VALUES ('SR6', ?, ?, ?, '', '', '', ?)",
+            )
+            .bind(kind)
+            .bind(kind)
+            .bind(data["name"].as_str())
+            .bind(data.to_string())
+            .execute(&game)
+            .await
+            .unwrap();
+        }
+        let review = review_draft_db(Some(&game), draft()).await.unwrap();
+        let fatal = review
+            .errors
+            .iter()
+            .filter(|e| format!("{:?}", e.severity) == "Error");
+        assert_eq!(fatal.count(), 0, "{:?}", review.errors);
+        assert_eq!(review.learning.skills[0].most, 6);
+
+        let pool = setup_test_db().await;
+        create_campaign_db(&pool, "c1", "Campaign", "SR6")
+            .await
+            .unwrap();
+        let mut base = draft().as_base();
+        (base.id, base.campaign_id) = ("ch1".to_string(), "c1".to_string());
+        let earned = LedgerEvent::KarmaReceived {
+            amount: 40,
+            reason: String::new(),
+            run_id: None,
+        };
+        add_character_db(&pool, &base, &[earned]).await.unwrap();
+        let raise = |from, karma_cost| LedgerEvent::SkillImproved {
+            skill_name: "Dig".to_string(),
+            subject: String::new(),
+            from,
+            to: from + 1,
+            karma_cost,
+            linked_attribute: None,
+        };
+        let refused = check_events_db(&pool, Some(&game), "ch1", &[raise(2, 6)]).await;
+        assert!(refused.is_err());
+        let events = [raise(2, 15), raise(3, 20)];
+        check_events_db(&pool, Some(&game), "ch1", &events)
+            .await
+            .unwrap();
+        apply_with_grants(&pool, &game, "ch1", &events)
+            .await
+            .unwrap();
+
+        // Reopened without the game data, everything it was built with is still there.
+        let c = get_character_db(&pool, "ch1").await.unwrap();
+        let c = with_pools(c, None).await.unwrap();
+        assert_eq!((c.total_karma_earned, c.total_karma_spent), (40, 35));
+        assert_eq!(c.base.purchases.attribute_adjusted["body"], 2);
+        assert_eq!(c.base.build, draft().build);
+        assert_eq!(c.pools.skills.len(), 1);
+        assert_eq!(c.pools.skills[0].pool, Some(7));
+        assert!(c.pools.limits.is_empty() && c.arms.weapons.is_empty());
+        assert_eq!(c.sr6.unwrap().minor_actions, 2);
+    }
+}

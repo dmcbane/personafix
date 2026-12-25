@@ -13,4 +13,5 @@ pub mod magic;
 pub mod priority;
 pub mod qualities;
 pub mod skills;
+pub mod sr6;
 pub mod validation;

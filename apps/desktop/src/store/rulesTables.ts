@@ -71,7 +71,7 @@ export const PRIORITY_TABLE: Record<
 
 // Starting Magic or Resonance (mirrors sr5_priority::starting_magic). Missing: not available.
 const FULL_CASTER = { A: 6, B: 4, C: 3 };
-const SR5_STARTING_MAGIC: Record<MagicTradition, Partial<Record<PriorityLevel, number>>> = {
+const SR5_STARTING_MAGIC: Partial<Record<MagicTradition, Partial<Record<PriorityLevel, number>>>> = {
   Magician: FULL_CASTER,
   MysticAdept: FULL_CASTER,
   Technomancer: FULL_CASTER,
@@ -83,7 +83,7 @@ export function sr5StartingMagic(
   level: PriorityLevel | undefined,
   tradition: MagicTradition | null,
 ): number {
-  return (level && tradition && SR5_STARTING_MAGIC[tradition][level]) || 0;
+  return (level && tradition && SR5_STARTING_MAGIC[tradition]?.[level]) || 0;
 }
 
 /** Special attribute points from the metatype priority; null when it isn't allowed there. */

@@ -28,7 +28,7 @@ use personafix_data::{grants, skills};
 
 use super::ledger::{append_event, get_ledger_db};
 use super::metatypes::get_racial_limits_for;
-use super::{get_pool, parse_edition, rules_for_edition};
+use super::{get_pool, parse_edition, rules_for_edition, sr6};
 use crate::error::AppError;
 use crate::state::AppState;
 
@@ -270,6 +270,11 @@ pub async fn with_pools(
     mut computed: ComputedCharacter,
     game: Option<&SqlitePool>,
 ) -> Result<ComputedCharacter, AppError> {
+    match computed.base.edition {
+        Edition::SR4 | Edition::SR5 => {}
+        // What follows would give it SR5's skills, unarmed attack and monitors.
+        Edition::SR6 => return sr6::with_pools(computed, game).await,
+    }
     let facts = match game {
         Some(pool) => skills::facts(pool, computed.base.edition).await?,
         None => {
@@ -341,7 +346,10 @@ pub struct DraftReview {
 /// Check a character draft with its edition's rules, and total up what it has spent.
 pub fn review_draft_with_rules(draft: &CharacterDraft) -> Result<DraftReview, AppError> {
     let rules = rules_for_edition(&draft.edition)?;
-    let priority = draft.priority_selection.as_ref();
+    let priority = match draft.edition {
+        Edition::SR5 => draft.priority_selection.as_ref(),
+        Edition::SR4 | Edition::SR6 => None,
+    };
     let free_skill_rating = priority.zip(draft.magic_tradition).map_or(0, |(p, t)| {
         personafix_core::rules::sr5_priority::free_skills(p.magic_or_resonance, t).1
     });
@@ -372,6 +380,9 @@ pub async fn review_draft_db(
     game: Option<&SqlitePool>,
     mut draft: CharacterDraft,
 ) -> Result<DraftReview, AppError> {
+    if draft.edition == Edition::SR6 {
+        return sr6::review(game, draft).await;
+    }
     let rules = rules_for_edition(&draft.edition)?;
     let mut notes = vec![];
     if let Some(game) = game {
@@ -1393,5 +1404,22 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(ids, [("a".to_string(),), ("b".to_string(),)]);
+    }
+
+    #[tokio::test]
+    async fn sr6_never_gets_sr5_dice_pools_or_an_sr5_unarmed_attack() {
+        let pool = setup_test_db().await;
+        create_campaign_db(&pool, "c1", "Campaign", "SR5")
+            .await
+            .unwrap();
+        let human = Metatype::Human;
+        create_character_db(&pool, "ch1", "c1", &Edition::SR5, "One", &human, None)
+            .await
+            .unwrap();
+        let mut computed = get_character_db(&pool, "ch1").await.unwrap();
+        assert!(with_pools(computed.clone(), None).await.is_ok());
+        computed.base.edition = Edition::SR6;
+        let sr6 = with_pools(computed, None).await.unwrap();
+        assert!(sr6.arms.weapons.is_empty() && sr6.pools.limits.is_empty());
     }
 }

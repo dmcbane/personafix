@@ -54,6 +54,11 @@ fn magic_flags(
         Some(MagicTradition::Adept) => ("true", "true", "false", "false"),
         Some(MagicTradition::Magician) => ("true", "false", "true", "false"),
         Some(MagicTradition::MysticAdept) => ("true", "true", "true", "false"),
+        Some(
+            MagicTradition::AspectedSorcery
+            | MagicTradition::AspectedConjuring
+            | MagicTradition::AspectedEnchanting,
+        ) => ("true", "false", "true", "false"),
         Some(MagicTradition::Technomancer) => ("false", "false", "false", "true"),
         None => ("false", "false", "false", "false"),
     }

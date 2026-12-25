@@ -40,7 +40,7 @@ export default function ImprovementsSection({
         <>
           <LearningSection saved={saved} applying={applying} apply={apply} />
 
-          {base.contacts.length > 0 && (
+          {base.edition !== "SR6" && base.contacts.length > 0 && (
             <>
               <h3 className="text-xs font-mono text-cyber-text-dim mb-2 mt-4">
                 Contacts (cost = new rating in karma)

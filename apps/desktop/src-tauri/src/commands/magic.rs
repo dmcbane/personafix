@@ -11,7 +11,7 @@ use personafix_data::{
 use serde::Serialize;
 use tauri::State;
 
-use super::get_game_pool;
+use super::{except_sr6, get_game_pool};
 use crate::error::AppError;
 use crate::state::AppState;
 
@@ -32,6 +32,7 @@ pub async fn new_spell(
     name: String,
     state: State<'_, AppState>,
 ) -> Result<Learned<Spell>, AppError> {
+    except_sr6(edition, "Magic and Resonance")?;
     let pool = get_game_pool(&state).await?;
     let found = shop::describe(&pool, edition, "spells/spells", &name).await?;
     let learned = Spell::new(new_id(), found.data).map_err(DataError::Invalid)?;
@@ -45,6 +46,7 @@ pub async fn new_power(
     name: String,
     state: State<'_, AppState>,
 ) -> Result<Learned<AdeptPower>, AppError> {
+    except_sr6(edition, "Magic and Resonance")?;
     let pool = get_game_pool(&state).await?;
     let found = shop::describe(&pool, edition, "powers/powers", &name).await?;
     let learned = AdeptPower::new(new_id(), found.data).map_err(DataError::Invalid)?;
@@ -58,10 +60,11 @@ pub async fn new_complex_form(
     name: String,
     state: State<'_, AppState>,
 ) -> Result<Learned<ComplexForm>, AppError> {
+    except_sr6(edition, "Magic and Resonance")?;
     let pool = get_game_pool(&state).await?;
     let kind = match edition {
         Edition::SR4 => "programs/programs",
-        _ => "complexforms/complexforms",
+        Edition::SR5 | Edition::SR6 => "complexforms/complexforms",
     };
     let found = shop::describe(&pool, edition, kind, &name).await?;
     let learned = ComplexForm::new(new_id(), found.data).map_err(DataError::Invalid)?;
@@ -77,6 +80,7 @@ pub async fn list_mentor_choices(
     name: String,
     state: State<'_, AppState>,
 ) -> Result<Vec<MentorChoice>, AppError> {
+    except_sr6(edition, "Magic and Resonance")?;
     let pool = get_game_pool(&state).await?;
     let choices = magic::mentor_choices(&pool, edition, &kind, &name, &mut new_id).await?;
     Ok(choices)

@@ -8,6 +8,7 @@ pub mod magic;
 pub mod metatypes;
 pub mod paths;
 pub mod shop;
+pub mod sr6;
 #[cfg(test)]
 mod test_support;
 
@@ -15,7 +16,7 @@ use sqlx::SqlitePool;
 use tauri::State;
 
 use personafix_core::model::edition::{Edition, UnknownEdition};
-use personafix_core::rules::{sr4::SR4Rules, sr5::SR5Rules, traits::CharacterRules};
+use personafix_core::rules::{sr4::SR4Rules, sr5::SR5Rules, sr6::SR6Rules, traits::CharacterRules};
 
 use crate::error::AppError;
 use crate::state::AppState;
@@ -34,9 +35,17 @@ fn rules_for_edition(edition: &Edition) -> Result<Box<dyn CharacterRules>, AppEr
     match edition {
         Edition::SR4 => Ok(Box::new(SR4Rules)),
         Edition::SR5 => Ok(Box::new(SR5Rules)),
-        Edition::SR6 => Err(AppError::validation(
-            "SR6 characters are not supported yet".to_string(),
-        )),
+        Edition::SR6 => Ok(Box::new(SR6Rules)),
+    }
+}
+
+/// Refuses what isn't there for SR6 yet. Without this it would get SR5's rules.
+fn except_sr6(edition: Edition, what: &str) -> Result<(), AppError> {
+    match edition {
+        Edition::SR4 | Edition::SR5 => Ok(()),
+        Edition::SR6 => Err(AppError::validation(format!(
+            "{what}: not available for SR6 yet"
+        ))),
     }
 }
 

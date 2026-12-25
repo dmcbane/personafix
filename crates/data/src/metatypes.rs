@@ -22,6 +22,9 @@ pub struct MetatypeOption {
 
 /// Every choice in an edition, each metatype followed by its metavariants.
 pub async fn list(pool: &SqlitePool, edition: Edition) -> DataResult<Vec<MetatypeOption>> {
+    if edition == Edition::SR6 {
+        return crate::sr6::metatypes(pool).await;
+    }
     let rows: Vec<(String, String)> = sqlx::query_as(
         "SELECT name, data_json FROM catalog \
          WHERE edition = ? AND kind = 'metatypes/metatypes' ORDER BY rowid",

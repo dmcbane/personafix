@@ -94,6 +94,8 @@ export interface Quality {
   /** Its game data, which its bonuses are read from. */
   data?: Record<string, unknown> | null;
   choice?: string;
+  /** SR6: for those that have levels. */
+  level?: number;
 }
 
 // Subset of Rust's LedgerEvent enum (externally tagged serde format)
@@ -132,6 +134,7 @@ export type LedgerEvent =
   | { KnowledgeSkillLearned: { skill: KnowledgeSkill; karma_cost: number } }
   | { KnowledgeSkillImproved: { skill_name: string; from: number; to: number; karma_cost: number } }
   | { SpecializationLearned: { skill_name: string; knowledge: boolean; specialization: string; karma_cost: number } }
+  | { ExpertiseLearned: { skill_name: string; specialization: string; karma_cost: number } }
   | {
       AttributeImproved: {
         attribute: string;
@@ -196,6 +199,8 @@ export interface Purchases {
   nuyen_points: number | null;
   /** SR5: levels bought with karma, by attribute. */
   attribute_karma?: Record<string, number>;
+  /** SR6: levels bought with adjustment points, by attribute. */
+  attribute_adjusted?: Record<string, number>;
   /** SR5: levels that came free, by attribute. */
   attribute_free?: Record<string, number>;
   life_modules?: LifeModule[];
@@ -328,6 +333,33 @@ export interface BuildSettings {
   contact_multiplier: number;
   max_nuyen_karma: number;
   resources: Partial<Record<PriorityLevel, number>>;
+  /** SR6: the rest of the priority table. */
+  sr6?: Sr6Priorities | null;
+}
+
+export interface Sr6Priorities {
+  attribute_points: Partial<Record<PriorityLevel, number>>;
+  skill_points: Partial<Record<PriorityLevel, number>>;
+  talents: Partial<Record<PriorityLevel, { tradition: MagicTradition; rating: number }[]>>;
+}
+
+/** What only SR6 has on its sheet. */
+export interface Sr6Sheet {
+  defense_rating: number;
+  unarmed_attack_rating: number;
+  major_actions: number;
+  minor_actions: number;
+  lift_kg: number;
+  lift_overhead_kg: number;
+}
+
+export interface Sr6QualityList {
+  offers: {
+    quality: Quality;
+    prices: { label: string; karma: number; level: number }[];
+    ask: { what: string; options: string[] } | null;
+  }[];
+  unavailable: { name: string; reason: string }[];
 }
 
 export interface BuildPreset {
@@ -347,11 +379,18 @@ export interface Budget {
   soft: boolean;
 }
 
-export type MagicTradition = "Magician" | "Adept" | "MysticAdept" | "Technomancer";
+export type MagicTradition =
+  | "Magician"
+  | "Adept"
+  | "MysticAdept"
+  | "Technomancer"
+  | "AspectedSorcery"
+  | "AspectedConjuring"
+  | "AspectedEnchanting";
 
 export interface CharacterDraft {
   name: string;
-  edition: "SR4" | "SR5";
+  edition: Edition;
   metatype: string;
   racial_limits: RacialLimits | null;
   build: BuildSettings | null;
@@ -592,6 +631,8 @@ export interface Raise {
   blocked: string;
   /** Price of a specialization; null if it can't have another. */
   specialization: number | null;
+  /** SR6: price of turning a specialization into an expertise; null if there is none to turn. */
+  expertise: number | null;
   suggestions: string[];
 }
 
@@ -637,10 +678,11 @@ export interface ComputedCharacter {
   drugs: DrugSheet[];
   /** SR4 only. */
   impact_armor: number | null;
+  sr6: Sr6Sheet | null;
   base: {
     id: string;
     name: string;
-    edition: "SR4" | "SR5";
+    edition: Edition;
     metatype: string;
     racial_limits: RacialLimits | null;
     build: BuildSettings | null;
@@ -850,4 +892,4 @@ export interface CharacterSummary {
   total_karma: number;
 }
 
-export type Edition = "SR4" | "SR5";
+export type Edition = "SR4" | "SR5" | "SR6";

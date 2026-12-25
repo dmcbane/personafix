@@ -51,6 +51,9 @@ const SUPPORTED: [BuildMethod; 5] = [
 /// The presets that can be used for a new character. An edition without any in the data gets its
 /// standard method.
 pub async fn presets(pool: &SqlitePool, edition: Edition) -> DataResult<Vec<BuildPreset>> {
+    if edition == Edition::SR6 {
+        return crate::sr6::presets(pool).await;
+    }
     let settings = load(pool, edition, "settings/settings").await?;
     let tables = resource_tables(&load(pool, edition, "priorities/priorities").await?)?;
     let mut presets = Vec::new();
@@ -159,6 +162,7 @@ fn from_item(
             .get(table)
             .cloned()
             .ok_or_else(|| DataError::Invalid(format!("{name}: no priority table '{table}'")))?,
+        sr6: None,
     };
     let ignored = match (item.as_object(), standard) {
         (Some(fields), Some(standard)) => fields

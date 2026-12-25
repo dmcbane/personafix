@@ -26,6 +26,9 @@ pub fn get_racial_limits_for(
         .ok_or_else(|| AppError::validation(format!("No attribute limits known for {metatype}")))
 }
 
+const SR6_BOOKS: &str = "SR6 characters need game data made from your own books. \
+                         See docs/parity/sr6-data.md";
+
 /// Metatypes for a new character: everything in the loaded game data, or the built-in core
 /// metatypes when none is loaded.
 pub async fn list_metatypes_db(
@@ -37,6 +40,9 @@ pub async fn list_metatypes_db(
             kind: "game_data".to_string(),
             message: format!("Can't read metatypes; rebuild the game data file: {e}"),
         });
+    }
+    if edition == Edition::SR6 {
+        return Err(AppError::validation(SR6_BOOKS));
     }
     Metatype::CORE
         .iter()
@@ -68,15 +74,22 @@ pub async fn list_build_presets_db(
     edition: Edition,
 ) -> Result<Vec<BuildPreset>, AppError> {
     let Some(pool) = game_data else {
+        if edition == Edition::SR6 {
+            return Err(AppError::validation(SR6_BOOKS));
+        }
         return Ok(vec![BuildPreset {
             settings: BuildSettings::standard(edition),
             ignored: vec![],
         }]);
     };
-    build::presets(pool, edition).await.map_err(|e| AppError {
+    let presets = build::presets(pool, edition).await.map_err(|e| AppError {
         kind: "game_data".to_string(),
         message: format!("Can't read build methods; rebuild the game data file: {e}"),
-    })
+    })?;
+    if edition == Edition::SR6 && presets.is_empty() {
+        return Err(AppError::validation(SR6_BOOKS));
+    }
+    Ok(presets)
 }
 
 #[tauri::command]
@@ -105,6 +118,18 @@ mod tests {
         let limits = get_racial_limits_for(&Edition::SR5, &Metatype::Ork).unwrap();
         assert_eq!(limits.body, (4, 9));
         assert_eq!(limits.strength, (3, 8));
+    }
+
+    #[tokio::test]
+    async fn sr6_says_that_it_needs_the_books() {
+        let empty = crate::commands::test_support::setup_test_db().await;
+        for game in [None, Some(&empty)] {
+            let refused = list_build_presets_db(game, Edition::SR6).await;
+            assert!(refused.unwrap_err().message.contains("your own books"));
+        }
+        for edition in [Edition::SR4, Edition::SR5] {
+            assert!(list_build_presets_db(Some(&empty), edition).await.is_ok());
+        }
     }
 
     #[tokio::test]

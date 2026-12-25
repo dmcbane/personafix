@@ -14,16 +14,20 @@ export default function ContactPanel() {
 
   const [name, setName] = useState("");
   const [archetype, setArchetype] = useState(ARCHETYPES[0]);
-  const [connection, setConnection] = useState(2);
-  const [loyalty, setLoyalty] = useState(2);
+  const start = draft?.edition === "SR6" ? 1 : 2;
+  const [connection, setConnection] = useState(start);
+  const [loyalty, setLoyalty] = useState(start);
   const [groupRating, setGroupRating] = useState(0);
   const [enemy, setEnemy] = useState(false);
 
   if (!draft) return null;
 
   const isSR4 = draft.edition === "SR4";
+  // Ratings can't be above Charisma, and there is nothing to buy over the free points.
+  const isSR6 = draft.edition === "SR6";
+  const highest = isSR6 ? draft.attributes.charisma : 6;
   const isKarma = !isSR4 || draft.build?.method === "Karma";
-  const costUnit = isKarma ? "karma" : "BP";
+  const costUnit = isSR6 ? "points" : isKarma ? "karma" : "BP";
   /** SR4 karma characters pay twice as much per point. */
   const pointCost = isSR4 && isKarma ? 2 : 1;
 
@@ -55,8 +59,8 @@ export default function ContactPanel() {
     addContact(contact);
     validate();
     setName("");
-    setConnection(2);
-    setLoyalty(2);
+    setConnection(start);
+    setLoyalty(start);
     setGroupRating(0);
     setEnemy(false);
   };
@@ -87,7 +91,7 @@ export default function ContactPanel() {
               {totalContactPoints}
             </span>
             <span className="text-cyber-text-dim">/{sr5FreePool} free (CHA × {multiplier})</span>
-            {sr5Overflow > 0 && (
+            {!isSR6 && sr5Overflow > 0 && (
               <span className="text-cyber-yellow ml-2">
                 +{sr5Overflow} karma overflow
               </span>
@@ -168,30 +172,30 @@ export default function ContactPanel() {
           <div className="grid grid-cols-2 gap-2">
             <div>
               <label className="text-xs text-cyber-text-dim block mb-1 font-mono">
-                Connection (1–6)
+                Connection (1–{highest})
               </label>
               <input
                 type="number"
                 min={1}
-                max={6}
+                max={highest}
                 value={connection}
                 onChange={(e) =>
-                  setConnection(Math.min(6, Math.max(1, Number(e.target.value))))
+                  setConnection(Math.max(1, Math.min(highest, Number(e.target.value))))
                 }
                 className="w-full bg-cyber-surface border border-cyber-border rounded px-2 py-1.5 text-sm text-center"
               />
             </div>
             <div>
               <label className="text-xs text-cyber-text-dim block mb-1 font-mono">
-                Loyalty (1–6)
+                Loyalty (1–{highest})
               </label>
               <input
                 type="number"
                 min={1}
-                max={6}
+                max={highest}
                 value={loyalty}
                 onChange={(e) =>
-                  setLoyalty(Math.min(6, Math.max(1, Number(e.target.value))))
+                  setLoyalty(Math.max(1, Math.min(highest, Number(e.target.value))))
                 }
                 className="w-full bg-cyber-surface border border-cyber-border rounded px-2 py-1.5 text-sm text-center"
               />
@@ -222,7 +226,7 @@ export default function ContactPanel() {
             {isSR4
               ? <>Cost: <span className="text-cyber-blue">{enemy && "−"}
                 {(connection + loyalty + groupRating) * pointCost} {costUnit}</span></>
-              : <>{connection + loyalty} contact points {sr5Overflow > 0 ? <span className="text-cyber-yellow">(may cost karma)</span> : null}</>
+              : <>{connection + loyalty} contact points {!isSR6 && sr5Overflow > 0 ? <span className="text-cyber-yellow">(may cost karma)</span> : null}</>
             }
           </span>
           <button

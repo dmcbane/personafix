@@ -4,7 +4,7 @@ use tauri::State;
 use personafix_core::engine::learning;
 use personafix_core::ledger::events::LedgerEvent;
 use personafix_core::ledger::projection::project;
-use personafix_core::model::character::ComputedCharacter;
+use personafix_core::model::{character::ComputedCharacter, edition::Edition};
 use personafix_data::{
     grants::{New, brought_by},
     magic,
@@ -70,6 +70,15 @@ pub async fn apply_with_grants(
     let mut events = get_ledger_db(pool, character_id).await?;
     let known = events.len();
     let mut notes = vec![];
+    // Nothing an SR6 character gains in play brings something else yet.
+    if base.edition == Edition::SR6 {
+        let mut db = pool.begin().await?;
+        for event in new {
+            append_event(&mut db, character_id, event).await?;
+        }
+        db.commit().await?;
+        return Ok(notes);
+    }
     for event in new {
         events.push(event.clone());
         let new = match event {
@@ -205,7 +214,7 @@ mod tests {
     use crate::commands::campaign::create_campaign_db;
     use crate::commands::character::{create_character_db, get_character_db};
     use crate::commands::test_support::setup_test_db;
-    use personafix_core::model::{attributes::Metatype, edition::Edition, items::OwnedItem};
+    use personafix_core::model::{attributes::Metatype, items::OwnedItem};
     use personafix_data::shop;
 
     #[tokio::test]
