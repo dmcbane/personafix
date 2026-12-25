@@ -35,6 +35,7 @@ export default function SkillPanel() {
   const budget = useCharacterStore((s) => s.budget);
   const addSkill = useCharacterStore((s) => s.addSkill);
   const removeSkill = useCharacterStore((s) => s.removeSkill);
+  const setSkillGroup = useCharacterStore((s) => s.setSkillGroup);
   const updateSkillRating = useCharacterStore((s) => s.updateSkillRating);
   const addSpecialization = useCharacterStore((s) => s.addSpecialization);
   const removeSpecialization = useCharacterStore((s) => s.removeSpecialization);
@@ -50,11 +51,13 @@ export default function SkillPanel() {
   const [knowledgeName, setKnowledgeName] = useState("");
   const [knowledgeCategory, setKnowledgeCategory] = useState<string>(KNOWLEDGE_SKILL_CATEGORIES[0]);
   const [knowledgeRating, setKnowledgeRating] = useState(1);
+  const [knowledgeSpec, setKnowledgeSpec] = useState("");
+  const [knowledgeNative, setKnowledgeNative] = useState(false);
+  const [selectedGroup, setSelectedGroup] = useState("");
 
   if (!draft) return null;
 
   const maxRating = 6;
-  const bpCost = draft.skills.reduce((total, s) => total + s.rating * 4, 0);
 
   const isSR5 = draft.edition === "SR5";
   const line = (key: string) => budget.find((b) => b.key === key);
@@ -64,13 +67,21 @@ export default function SkillPanel() {
 
   // Use game data if loaded, otherwise fallback
   const skillSource = gameDataLoaded
-    ? gameSkills.map((gs) => ({ name: gs.name, attr: gs.linked_attribute, id: gs.id }))
-    : FALLBACK_SKILLS.map((s) => ({ ...s, id: s.name.toLowerCase().replace(/ /g, "_") }));
+    ? gameSkills.map((gs) => ({ name: gs.name, attr: gs.linked_attribute, id: gs.id, group: gs.skill_group, category: gs.category }))
+    : FALLBACK_SKILLS.map((s) => ({ ...s, group: null, category: "", id: s.name.toLowerCase().replace(/ /g, "_") }));
 
   // Collect unique attributes for filter buttons
   const uniqueAttrs = [...new Set(skillSource.map((s) => s.attr))].sort();
 
+  const groups = new Map<string, string[]>();
+  for (const s of skillSource) {
+    if (s.group) groups.set(s.group, [...(groups.get(s.group) ?? []), s.name]);
+  }
+  const grouped = new Set(draft.skill_groups.flatMap((g) => g.skills));
+  const maxGroupRating = isSR5 ? 6 : 4;
+
   const availableSkills = skillSource
+    .filter((cs) => !grouped.has(cs.name))
     .filter((cs) => !draft.skills.some((s) => s.name === cs.name))
     .filter((cs) => attrFilter === "all" || cs.attr === attrFilter)
     .filter((cs) =>
@@ -85,9 +96,11 @@ export default function SkillPanel() {
       id: skillDef.id || skillDef.name.toLowerCase().replace(/ /g, "_"),
       name: skillDef.name,
       linked_attribute: skillDef.attr,
-      group: null,
+      group: skillDef.group,
       rating: 1,
       specializations: [],
+      category: skillDef.category,
+      exotic: skillDef.name.startsWith("Exotic "),
     };
 
     addSkill(skill);
@@ -102,12 +115,18 @@ export default function SkillPanel() {
 
   const handleAddKnowledgeSkill = () => {
     if (!knowledgeName.trim()) return;
+    const native = knowledgeCategory === "Language" && knowledgeNative;
     const skill: KnowledgeSkill = {
       name: knowledgeName.trim(),
       category: knowledgeCategory,
-      rating: knowledgeRating,
+      rating: native ? 0 : knowledgeRating,
+      specializations:
+        !native && knowledgeSpec.trim() ? [{ name: knowledgeSpec.trim(), bonus: 2 }] : [],
+      native,
     };
     addKnowledgeSkill(skill);
+    setKnowledgeSpec("");
+    setKnowledgeNative(false);
     setKnowledgeName("");
     setKnowledgeRating(1);
   };
@@ -120,7 +139,8 @@ export default function SkillPanel() {
       <div className="flex gap-4 text-sm text-cyber-text-dim mb-4 font-mono">
         {draft.edition === "SR4" && (
           <span>
-            BP spent: <span className="text-cyber-green">{bpCost}</span>
+            {draft.build?.method === "Karma" ? "Karma" : "BP"} spent:{" "}
+            <span className="text-cyber-green">{line("skills")?.spent ?? 0}</span>
           </span>
         )}
         {isSR5 && (
@@ -137,7 +157,7 @@ export default function SkillPanel() {
             {sr5SkillAlloc}
             {sr5GroupAlloc > 0 && (
               <span className="ml-2 text-cyber-text-dim">
-                | Groups: 0/{sr5GroupAlloc}
+                | Groups: {line("skill_groups")?.spent ?? 0}/{sr5GroupAlloc}
               </span>
             )}
           </span>
@@ -322,6 +342,77 @@ export default function SkillPanel() {
         </div>
       )}
 
+      {/* Skill groups */}
+      {groups.size > 0 && (
+        <div className="mt-8">
+          <h3 className="text-lg font-semibold mb-3 text-cyber-heading">// Skill Groups</h3>
+          <div className="flex gap-2 mb-3">
+            <select
+              value={selectedGroup}
+              onChange={(e) => setSelectedGroup(e.target.value)}
+              className="bg-cyber-card border border-cyber-border rounded px-3 py-1.5 text-sm flex-1 text-cyber-text"
+            >
+              <option value="">Add a skill group...</option>
+              {[...groups]
+                .filter(([name]) => !draft.skill_groups.some((g) => g.name === name))
+                .sort(([a], [b]) => a.localeCompare(b))
+                .map(([name, members]) => (
+                  <option key={name} value={name}>
+                    {name} ({members.join(", ")})
+                  </option>
+                ))}
+            </select>
+            <button
+              onClick={() => {
+                setSkillGroup(selectedGroup, groups.get(selectedGroup) ?? [], 1);
+                setSelectedGroup("");
+              }}
+              disabled={!selectedGroup}
+              className="px-4 py-1.5 bg-cyber-green-dim hover:bg-cyber-green/20 border border-cyber-green-dim hover:border-cyber-green rounded text-sm disabled:opacity-50 text-cyber-green font-mono transition-all"
+            >
+              Add group
+            </button>
+          </div>
+          <div className="space-y-1.5">
+            {draft.skill_groups.map((g) => (
+              <div
+                key={g.name}
+                className="flex items-center gap-3 bg-cyber-card border border-cyber-border rounded px-3 py-2"
+              >
+                <span className="flex-1 text-sm">
+                  {g.name}{" "}
+                  <span className="text-cyber-text-dim font-mono text-xs">{g.skills.join(", ")}</span>
+                </span>
+                <button
+                  onClick={() => setSkillGroup(g.name, g.skills, g.rating - 1)}
+                  disabled={g.rating <= 1}
+                  aria-label={`Lower ${g.name}`}
+                  className="w-7 h-7 rounded bg-cyber-surface border border-cyber-border hover:border-cyber-green-dim disabled:opacity-30 text-sm text-cyber-text transition-colors"
+                >
+                  -
+                </button>
+                <span className="font-mono text-lg w-4 text-center text-cyber-heading">{g.rating}</span>
+                <button
+                  onClick={() => setSkillGroup(g.name, g.skills, g.rating + 1)}
+                  disabled={g.rating >= maxGroupRating}
+                  aria-label={`Raise ${g.name}`}
+                  className="w-7 h-7 rounded bg-cyber-surface border border-cyber-border hover:border-cyber-green-dim disabled:opacity-30 text-sm text-cyber-text transition-colors"
+                >
+                  +
+                </button>
+                <button
+                  onClick={() => setSkillGroup(g.name, g.skills, 0)}
+                  aria-label={`Remove ${g.name}`}
+                  className="text-cyber-red hover:text-cyber-red/80 text-sm ml-2 transition-colors"
+                >
+                  X
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Knowledge/Language Skills */}
       <div className="mt-8">
         <h3 className="text-lg font-semibold mb-3 text-cyber-heading">
@@ -345,6 +436,23 @@ export default function SkillPanel() {
               <option key={cat} value={cat}>{cat}</option>
             ))}
           </select>
+          {knowledgeCategory === "Language" && (
+            <label className="flex items-center gap-1 text-sm text-cyber-text-dim">
+              <input
+                type="checkbox"
+                checked={knowledgeNative}
+                onChange={(e) => setKnowledgeNative(e.target.checked)}
+              />
+              Native
+            </label>
+          )}
+          <input
+            type="text"
+            value={knowledgeSpec}
+            onChange={(e) => setKnowledgeSpec(e.target.value)}
+            placeholder="Specialization…"
+            className="bg-cyber-surface border border-cyber-border rounded px-2 py-1 text-sm text-cyber-text placeholder-cyber-text-dim focus:border-cyber-green outline-none w-36"
+          />
           <div className="flex items-center gap-1">
             <button
               onClick={() => setKnowledgeRating(Math.max(1, knowledgeRating - 1))}
@@ -353,8 +461,8 @@ export default function SkillPanel() {
             >-</button>
             <span className="font-mono text-cyber-heading w-4 text-center">{knowledgeRating}</span>
             <button
-              onClick={() => setKnowledgeRating(Math.min(12, knowledgeRating + 1))}
-              disabled={knowledgeRating >= 12}
+              onClick={() => setKnowledgeRating(Math.min(6, knowledgeRating + 1))}
+              disabled={knowledgeRating >= 6}
               className="w-7 h-7 rounded bg-cyber-surface border border-cyber-border hover:border-cyber-green-dim disabled:opacity-30 text-sm text-cyber-text transition-colors"
             >+</button>
           </div>
@@ -378,10 +486,10 @@ export default function SkillPanel() {
               >
                 <span className="text-cyber-text text-sm">
                   {k.name}{" "}
-                  <span className="text-cyber-text-dim font-mono text-xs">({k.category})</span>
+                  <span className="text-cyber-text-dim font-mono text-xs">({[k.category, ...k.specializations.map((sp) => sp.name)].join(", ")})</span>
                 </span>
                 <div className="flex items-center gap-2">
-                  <span className="font-mono text-cyber-heading">{k.rating}</span>
+                  <span className="font-mono text-cyber-heading">{k.native ? "Native" : k.rating}</span>
                   <button
                     onClick={() => removeKnowledgeSkill(k.name)}
                     className="text-cyber-red hover:text-cyber-red/80 text-sm transition-colors"

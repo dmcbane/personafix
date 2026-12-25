@@ -1,113 +1,293 @@
-//! SR4 Build Point (BP) calculation helpers for character creation.
+//! What a new SR4 character costs, in build points or in karma.
 //!
-//! Standard SR4 character creation uses 400 BP.
+//! Behaviour is specified in `docs/parity/creation-sr4.md`.
 
-use crate::model::{attributes::RacialLimits, character::CharacterDraft, qualities::QualityType};
+use crate::model::{
+    attributes::RacialLimits, build::BuildMethod, character::CharacterDraft,
+    qualities::QualityType, skills::KnowledgeSkill,
+};
 
-/// Standard BP budget for SR4 character creation.
-pub const STANDARD_BP: i32 = 400;
-
-/// Maximum BP that can be spent on resources (nuyen).
-pub const MAX_RESOURCE_BP: i32 = 50;
-
-/// Maximum BP from positive qualities.
-pub const MAX_POSITIVE_QUALITY_BP: i32 = 35;
-
-/// Maximum BP from negative qualities.
-pub const MAX_NEGATIVE_QUALITY_BP: i32 = 35;
-
-/// Nuyen per BP spent on resources.
-pub const NUYEN_PER_BP: i64 = 5000;
-
-/// BP cost for attributes: 10 BP per point above racial minimum.
-pub fn bp_cost_attributes(draft: &CharacterDraft, limits: &RacialLimits) -> i32 {
-    let mut cost = 0i32;
-    cost += (draft.attributes.body as i32 - limits.body.0 as i32) * 10;
-    cost += (draft.attributes.agility as i32 - limits.agility.0 as i32) * 10;
-    cost += (draft.attributes.reaction as i32 - limits.reaction.0 as i32) * 10;
-    cost += (draft.attributes.strength as i32 - limits.strength.0 as i32) * 10;
-    cost += (draft.attributes.willpower as i32 - limits.willpower.0 as i32) * 10;
-    cost += (draft.attributes.logic as i32 - limits.logic.0 as i32) * 10;
-    cost += (draft.attributes.intuition as i32 - limits.intuition.0 as i32) * 10;
-    cost += (draft.attributes.charisma as i32 - limits.charisma.0 as i32) * 10;
-    cost += (draft.attributes.edge as i32 - limits.edge.0 as i32) * 10;
-    // Magic/Resonance cost same as attributes if present
-    if let Some(mag) = draft.attributes.magic {
-        cost += mag as i32 * 10;
-    }
-    if let Some(res) = draft.attributes.resonance {
-        cost += res as i32 * 10;
-    }
-    cost
+/// Limits on the rules in `docs/parity/creation-sr4.md` section 1 that differ by method.
+#[derive(Debug, Clone, Copy)]
+pub struct Method {
+    pub karma: bool,
+    /// Cost of one point of quality, contact or enemy.
+    pub point: i32,
+    pub nuyen_per_point: i64,
+    pub max_nuyen_points: i32,
+    pub max_enemies: i32,
 }
 
-/// BP cost for active skills: 4 BP per rating point.
-/// BP cost for skill groups: 10 BP per rating point.
-pub fn bp_cost_skills(draft: &CharacterDraft) -> i32 {
-    let active: i32 = draft.skills.iter().map(|s| s.rating as i32 * 4).sum();
+pub fn method(draft: &CharacterDraft) -> Method {
+    match draft.build.as_ref().map(|b| b.method) {
+        Some(BuildMethod::Karma) => Method {
+            karma: true,
+            point: 2,
+            nuyen_per_point: 2_500,
+            max_nuyen_points: 100,
+            max_enemies: 50,
+        },
+        _ => Method {
+            karma: false,
+            point: 1,
+            nuyen_per_point: 5_000,
+            max_nuyen_points: 50,
+            max_enemies: 25,
+        },
+    }
+}
+
+/// `from + (from + 1) + … + to`
+fn sum(from: i32, to: i32) -> i32 {
+    (from..=to).sum()
+}
+
+fn has_quality(draft: &CharacterDraft, name: &str) -> bool {
+    draft.qualities.iter().any(|q| q.name == name)
+}
+
+/// Raising an attribute from `min` to `value`. Reaching the maximum costs extra build points.
+fn attribute(value: u8, (min, max): (u8, u8), karma: bool) -> i32 {
+    let (v, min, max) = (i32::from(value), i32::from(min), i32::from(max));
+    if karma {
+        5 * sum(min + 1, v)
+    } else {
+        let at_max = v == max && max > min;
+        10 * (v - min) + if at_max { 15 } else { 0 }
+    }
+}
+
+/// The eight physical and mental attributes, as (code, value, limits).
+pub fn primary(draft: &CharacterDraft, l: &RacialLimits) -> [(&'static str, u8, (u8, u8)); 8] {
+    let a = &draft.attributes;
+    [
+        ("BOD", a.body, l.body),
+        ("AGI", a.agility, l.agility),
+        ("REA", a.reaction, l.reaction),
+        ("STR", a.strength, l.strength),
+        ("CHA", a.charisma, l.charisma),
+        ("INT", a.intuition, l.intuition),
+        ("LOG", a.logic, l.logic),
+        ("WIL", a.willpower, l.willpower),
+    ]
+}
+
+pub fn cost_primary(draft: &CharacterDraft, limits: &RacialLimits) -> i32 {
+    let karma = method(draft).karma;
+    primary(draft, limits)
+        .into_iter()
+        .map(|(_, value, range)| attribute(value, range, karma))
+        .sum()
+}
+
+/// Edge, Magic and Resonance. Magic and Resonance are as bought, before any Essence loss.
+pub fn cost_special(draft: &CharacterDraft, limits: &RacialLimits) -> i32 {
+    let karma = method(draft).karma;
+    let a = &draft.attributes;
+    let talent: i32 = [a.magic, a.resonance]
+        .into_iter()
+        .flatten()
+        .filter(|v| *v > 0)
+        .map(|v| attribute(v, (1, 6), karma))
+        .sum();
+    attribute(a.edge, limits.edge, karma) + talent
+}
+
+pub fn cost_attributes(draft: &CharacterDraft, limits: &RacialLimits) -> i32 {
+    cost_primary(draft, limits) + cost_special(draft, limits)
+}
+
+/// Points above rating 6 cost double.
+fn skill_rating(rating: i32, karma: bool) -> i32 {
+    match (rating, karma) {
+        (0, _) => 0,
+        (r, false) => 4 * r + 4 * (r - 6).max(0),
+        (r, true) => 4 + 2 * sum(2, r) + 2 * sum(7, r),
+    }
+}
+
+/// Active skills, specializations and skill groups.
+pub fn cost_skills(draft: &CharacterDraft) -> i32 {
+    let karma = method(draft).karma;
+    let doubled: Vec<&str> = [
+        ("Uneducated", "Technical Active"),
+        ("Uncouth", "Social Active"),
+        ("Infirm", "Physical Active"),
+    ]
+    .into_iter()
+    .filter(|(quality, _)| has_quality(draft, quality))
+    .map(|(_, category)| category)
+    .collect();
+    let active: i32 = draft
+        .skills
+        .iter()
+        .map(|s| {
+            let factor = if doubled.contains(&s.category.as_str()) {
+                2
+            } else {
+                1
+            };
+            let specializations = if s.exotic { 0 } else { s.specializations.len() };
+            factor * skill_rating(s.rating.into(), karma) + 2 * specializations as i32
+        })
+        .sum();
     let groups: i32 = draft
         .skill_groups
         .iter()
-        .map(|g| g.rating as i32 * 10)
+        .map(|g| match (i32::from(g.rating), karma) {
+            (0, _) => 0,
+            (r, false) => 10 * r,
+            (r, true) => 10 + 5 * sum(2, r),
+        })
         .sum();
     active + groups
 }
 
-/// BP cost/gain for qualities.
-/// Positive qualities cost BP, negative qualities give BP back (returned as negative).
-pub fn bp_cost_qualities(draft: &CharacterDraft) -> i32 {
+/// Free knowledge skill points. Only build point characters get them.
+pub fn knowledge_pool(draft: &CharacterDraft) -> i32 {
+    if method(draft).karma {
+        0
+    } else {
+        (i32::from(draft.attributes.intuition) + i32::from(draft.attributes.logic)) * 3
+    }
+}
+
+/// Knowledge points used, or karma for characters built with karma.
+pub fn knowledge_needed(draft: &CharacterDraft) -> i32 {
+    let karma = method(draft).karma;
+    let linguist = draft.adept_powers.iter().any(|p| p.name == "Linguistics");
+    let uneducated = has_quality(draft, "Uneducated");
+    let one = |k: &KnowledgeSkill| {
+        let r = i32::from(k.rating);
+        let specializations = k.specializations.len() as i32;
+        let free_first = linguist && k.category == "Language" && r > 0;
+        if karma {
+            let rating = if r == 0 { 0 } else { 2 + sum(2, r) };
+            return rating + 2 * specializations - if free_first { 2 } else { 0 };
+        }
+        let schooling = matches!(k.category.as_str(), "Academic" | "Professional");
+        let rating = if uneducated && schooling { 2 * r } else { r };
+        rating + specializations - i32::from(free_first)
+    };
     draft
+        .knowledge_skills
+        .iter()
+        .filter(|k| !k.native)
+        .map(one)
+        .sum()
+}
+
+pub fn cost_knowledge(draft: &CharacterDraft) -> i32 {
+    let needed = knowledge_needed(draft);
+    if method(draft).karma {
+        needed
+    } else {
+        2 * (needed - knowledge_pool(draft)).max(0)
+    }
+}
+
+/// Points of one kind of quality. `limited`: only those that count against the limit.
+pub fn quality_points(draft: &CharacterDraft, kind: QualityType, limited: bool) -> i32 {
+    let points: i32 = draft
         .qualities
         .iter()
-        .map(|q| match q.quality_type {
-            QualityType::Positive => q.cost,
-            QualityType::Negative => -q.cost.abs(),
+        .filter(|q| q.quality_type == kind && !q.free && !(limited && q.outside_limit))
+        .map(|q| q.cost.abs())
+        .sum();
+    points * method(draft).point
+}
+
+/// Negative qualities give points back.
+pub fn cost_qualities(draft: &CharacterDraft) -> i32 {
+    quality_points(draft, QualityType::Positive, false)
+        - quality_points(draft, QualityType::Negative, false)
+}
+
+fn contact_points(draft: &CharacterDraft, enemies: bool) -> i32 {
+    let points: i32 = draft
+        .contacts
+        .iter()
+        .filter(|c| c.enemy == enemies && !c.free)
+        .map(|c| i32::from(c.connection) + i32::from(c.loyalty) + i32::from(c.group_rating))
+        .sum();
+    points * method(draft).point
+}
+
+pub fn cost_contacts(draft: &CharacterDraft) -> i32 {
+    contact_points(draft, false)
+}
+
+/// Points gained for having enemies.
+pub fn enemy_points(draft: &CharacterDraft) -> i32 {
+    contact_points(draft, true)
+}
+
+/// Points turned into nuyen: those the player chose, or enough to pay for the gear.
+pub fn cost_resources(draft: &CharacterDraft) -> i32 {
+    draft.purchases.nuyen_points.unwrap_or_else(|| {
+        let per_point = method(draft).nuyen_per_point;
+        // Any part of a point costs a whole one.
+        ((draft.nuyen_spent.max(0) + per_point - 1) / per_point) as i32
+    })
+}
+
+pub fn max_nuyen_points(draft: &CharacterDraft) -> i32 {
+    // Born Rich adds a fifth in either method.
+    let max = method(draft).max_nuyen_points;
+    max + if has_quality(draft, "Born Rich") {
+        max / 5
+    } else {
+        0
+    }
+}
+
+pub fn cost_spells(draft: &CharacterDraft) -> i32 {
+    let each = if method(draft).karma { 5 } else { 3 };
+    each * draft.spells.len() as i32
+}
+
+pub fn cost_complex_forms(draft: &CharacterDraft) -> i32 {
+    let karma = method(draft).karma;
+    draft
+        .complex_forms
+        .iter()
+        // Forms from before ratings were recorded count as rating 1.
+        .map(|f| (i32::from(f.rating.max(1)), f.category == "Skillsofts"))
+        .map(|(r, skillsoft)| {
+            if karma && !skillsoft {
+                2 + sum(2, r)
+            } else {
+                r
+            }
         })
         .sum()
 }
 
-/// BP spent on positive qualities only.
-pub fn bp_positive_qualities(draft: &CharacterDraft) -> i32 {
-    draft
-        .qualities
-        .iter()
-        .filter(|q| q.quality_type == QualityType::Positive)
-        .map(|q| q.cost)
-        .sum()
+/// Everything the character has spent, as (key, label, cost).
+pub fn costs(
+    draft: &CharacterDraft,
+    limits: &RacialLimits,
+) -> Vec<(&'static str, &'static str, i32)> {
+    let metatype = if method(draft).karma { 0 } else { limits.cost };
+    vec![
+        ("metatype", "Metatype", metatype),
+        ("attributes", "Attr", cost_attributes(draft, limits)),
+        ("skills", "Skills", cost_skills(draft)),
+        ("knowledge", "Knowledge", cost_knowledge(draft)),
+        ("qualities", "Qual", cost_qualities(draft)),
+        (
+            "contacts",
+            "Contacts",
+            cost_contacts(draft) - enemy_points(draft),
+        ),
+        ("spells", "Spells", cost_spells(draft)),
+        ("complex_forms", "Forms", cost_complex_forms(draft)),
+        ("resources", "Res", cost_resources(draft)),
+    ]
 }
 
-/// BP from negative qualities (absolute value).
-pub fn bp_negative_qualities(draft: &CharacterDraft) -> i32 {
-    draft
-        .qualities
-        .iter()
-        .filter(|q| q.quality_type == QualityType::Negative)
-        .map(|q| q.cost.abs())
-        .sum()
-}
-
-/// BP cost for resources: nuyen_spent / NUYEN_PER_BP.
-pub fn bp_cost_resources(draft: &CharacterDraft) -> i32 {
-    (draft.nuyen_spent / NUYEN_PER_BP) as i32
-}
-
-/// BP cost for contacts: 1 BP per (connection + loyalty) point.
-pub fn bp_cost_contacts(draft: &CharacterDraft) -> i32 {
-    draft
-        .contacts
-        .iter()
-        .map(|c| c.connection as i32 + c.loyalty as i32)
-        .sum()
-}
-
-/// Total BP spent on the draft character.
-pub fn bp_total(draft: &CharacterDraft, limits: &RacialLimits) -> i32 {
-    limits.cost
-        + bp_cost_attributes(draft, limits)
-        + bp_cost_skills(draft)
-        + bp_cost_qualities(draft)
-        + bp_cost_resources(draft)
-        + bp_cost_contacts(draft)
+pub fn total(draft: &CharacterDraft, limits: &RacialLimits) -> i32 {
+    costs(draft, limits).into_iter().map(|(_, _, c)| c).sum()
 }
 
 #[cfg(test)]
@@ -115,9 +295,9 @@ mod tests {
     #[test]
     fn metatype_costs_bp() {
         let mut limits = human_limits();
-        let human = bp_total(&minimal_draft(), &limits);
+        let human = total(&minimal_draft(), &limits);
         limits.cost = 30;
-        assert_eq!(bp_total(&minimal_draft(), &limits), human + 30);
+        assert_eq!(total(&minimal_draft(), &limits), human + 30);
     }
 
     use super::*;
@@ -156,6 +336,7 @@ mod tests {
             metatype: Metatype::Human,
             racial_limits: None,
             build: None,
+            purchases: Default::default(),
             attributes: Attributes {
                 body: 1,
                 agility: 1,
@@ -194,7 +375,7 @@ mod tests {
     #[test]
     fn bp_attributes_at_racial_min_costs_zero() {
         let draft = minimal_draft();
-        assert_eq!(bp_cost_attributes(&draft, &human_limits()), 0);
+        assert_eq!(cost_attributes(&draft, &human_limits()), 0);
     }
 
     #[test]
@@ -202,7 +383,7 @@ mod tests {
         let mut draft = minimal_draft();
         draft.attributes.body = 4; // 3 above min
         draft.attributes.agility = 3; // 2 above min
-        assert_eq!(bp_cost_attributes(&draft, &human_limits()), 50); // 30 + 20
+        assert_eq!(cost_attributes(&draft, &human_limits()), 50); // 30 + 20
     }
 
     #[test]
@@ -215,8 +396,9 @@ mod tests {
             group: None,
             rating: 4,
             specializations: vec![],
+            ..Default::default()
         });
-        assert_eq!(bp_cost_skills(&draft), 16);
+        assert_eq!(cost_skills(&draft), 16);
     }
 
     #[test]
@@ -231,6 +413,7 @@ mod tests {
             page: "1".to_string(),
             improvements: vec![],
             incompatible_with: vec![],
+            ..Default::default()
         });
         draft.qualities.push(Quality {
             id: "q2".to_string(),
@@ -241,15 +424,16 @@ mod tests {
             page: "1".to_string(),
             improvements: vec![],
             incompatible_with: vec![],
+            ..Default::default()
         });
-        assert_eq!(bp_cost_qualities(&draft), -5); // 5 - 10
+        assert_eq!(cost_qualities(&draft), -5); // 5 - 10
     }
 
     #[test]
     fn bp_resources_5000_nuyen_per_bp() {
         let mut draft = minimal_draft();
         draft.nuyen_spent = 100_000;
-        assert_eq!(bp_cost_resources(&draft), 20);
+        assert_eq!(cost_resources(&draft), 20);
     }
 
     #[test]
@@ -262,7 +446,111 @@ mod tests {
             loyalty: 2,
             archetype: "Fixer".to_string(),
             notes: String::new(),
+            ..Default::default()
         });
-        assert_eq!(bp_cost_contacts(&draft), 5);
+        assert_eq!(cost_contacts(&draft), 5);
+    }
+
+    fn karma_draft() -> CharacterDraft {
+        let mut draft = minimal_draft();
+        draft.build = Some(crate::model::build::BuildSettings::sr4_karma());
+        draft
+    }
+
+    #[test]
+    fn reaching_an_attribute_maximum_costs_15_more_build_points() {
+        let mut draft = minimal_draft();
+        draft.attributes.body = 6;
+        assert_eq!(cost_attributes(&draft, &human_limits()), 65);
+        let mut draft = karma_draft();
+        draft.attributes.body = 6;
+        assert_eq!(cost_attributes(&draft, &human_limits()), 100); // 5 × (2+3+4+5+6)
+    }
+
+    #[test]
+    fn the_first_point_of_magic_comes_with_the_quality() {
+        let mut draft = minimal_draft();
+        draft.attributes.magic = Some(5);
+        assert_eq!(cost_attributes(&draft, &human_limits()), 40);
+    }
+
+    #[test]
+    fn skills_above_six_specializations_and_doubled_categories() {
+        let skill = |rating, category: &str, specs: usize| Skill {
+            rating,
+            category: category.to_string(),
+            specializations: vec![Default::default(); specs],
+            ..Default::default()
+        };
+        let mut draft = minimal_draft();
+        draft.skills = vec![skill(7, "Combat Active", 1)];
+        assert_eq!(cost_skills(&draft), 34);
+        draft.skills[0].exotic = true;
+        assert_eq!(cost_skills(&draft), 32);
+        draft.skills = vec![skill(3, "Technical Active", 1)];
+        draft.qualities = vec![Quality {
+            name: "Uneducated".to_string(),
+            quality_type: QualityType::Negative,
+            cost: -20,
+            ..Default::default()
+        }];
+        assert_eq!(cost_skills(&draft), 26); // 2 × 12 + 2
+        let mut draft = karma_draft();
+        draft.skills = vec![skill(7, "Combat Active", 0)];
+        assert_eq!(cost_skills(&draft), 72);
+    }
+
+    #[test]
+    fn knowledge_skills_use_the_free_points_first() {
+        let skill = |rating, native| KnowledgeSkill {
+            name: "Bars".to_string(),
+            category: "Street".to_string(),
+            rating,
+            native,
+            ..Default::default()
+        };
+        let mut draft = minimal_draft(); // INT 1 + LOG 1: 6 free points
+        draft.knowledge_skills = vec![skill(6, false), skill(0, true)];
+        assert_eq!(cost_knowledge(&draft), 0);
+        draft.knowledge_skills.push(skill(2, false));
+        assert_eq!(cost_knowledge(&draft), 4);
+        let mut draft = karma_draft();
+        draft.knowledge_skills = vec![skill(3, false)];
+        assert_eq!(cost_knowledge(&draft), 7); // 2 + 2 + 3
+    }
+
+    #[test]
+    fn spells_forms_enemies_and_free_qualities() {
+        let mut draft = minimal_draft();
+        draft.complex_forms = vec![crate::model::magic::ComplexForm {
+            rating: 4,
+            ..Default::default()
+        }];
+        assert_eq!(cost_complex_forms(&draft), 4);
+        draft.contacts = vec![Contact {
+            connection: 2,
+            loyalty: 3,
+            enemy: true,
+            ..Default::default()
+        }];
+        assert_eq!((cost_contacts(&draft), enemy_points(&draft)), (0, 5));
+        draft.qualities = vec![Quality {
+            cost: 10,
+            free: true,
+            ..Default::default()
+        }];
+        assert_eq!(cost_qualities(&draft), 0);
+        draft.build = karma_draft().build;
+        assert_eq!(cost_complex_forms(&draft), 11); // 2 + 2 + 3 + 4
+        assert_eq!(enemy_points(&draft), 10);
+    }
+
+    #[test]
+    fn nuyen_costs_whole_points_unless_chosen() {
+        let mut draft = minimal_draft();
+        draft.nuyen_spent = 5_001;
+        assert_eq!(cost_resources(&draft), 2);
+        draft.purchases.nuyen_points = Some(20);
+        assert_eq!(cost_resources(&draft), 20);
     }
 }

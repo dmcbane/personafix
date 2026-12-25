@@ -56,10 +56,14 @@ pub async fn presets(pool: &SqlitePool, edition: Edition) -> DataResult<Vec<Buil
         }
     }
     if presets.is_empty() {
-        presets.push(BuildPreset {
-            settings: BuildSettings::standard(edition),
-            ignored: vec![],
-        });
+        presets.extend(
+            std::iter::once(BuildSettings::standard(edition))
+                .chain((edition == Edition::SR4).then(BuildSettings::sr4_karma))
+                .map(|settings| BuildPreset {
+                    settings,
+                    ignored: vec![],
+                }),
+        );
     }
     Ok(presets)
 }

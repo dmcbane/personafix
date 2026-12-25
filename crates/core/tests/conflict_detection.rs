@@ -33,6 +33,7 @@ fn legal_human_draft() -> CharacterDraft {
         metatype: Metatype::Human,
         racial_limits: None,
         build: None,
+        purchases: Default::default(),
         attributes: Attributes {
             body: 3,
             agility: 3,
@@ -78,6 +79,7 @@ fn quality(id: &str, qtype: QualityType, incompatible_with: Vec<String>) -> Qual
         page: "1".to_string(),
         improvements: vec![],
         incompatible_with,
+        ..Default::default()
     }
 }
 

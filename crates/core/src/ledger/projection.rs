@@ -111,6 +111,7 @@ pub fn project(
                     loyalty: *loyalty,
                     archetype: String::new(),
                     notes: String::new(),
+                    ..Default::default()
                 });
             }
 
@@ -165,6 +166,7 @@ pub fn project(
                     page: String::new(),
                     improvements: vec![],
                     incompatible_with: vec![],
+                    ..Default::default()
                 });
                 karma_spent += karma_cost;
             }
@@ -253,6 +255,7 @@ mod tests {
             metatype: Metatype::Human,
             racial_limits: None,
             build: None,
+            purchases: Default::default(),
             attributes: Attributes {
                 body: 4,
                 agility: 5,
@@ -275,6 +278,7 @@ mod tests {
                     group: None,
                     rating: 4,
                     specializations: vec![],
+                    ..Default::default()
                 },
                 Skill {
                     id: "dodge".to_string(),
@@ -283,6 +287,7 @@ mod tests {
                     group: None,
                     rating: 3,
                     specializations: vec![],
+                    ..Default::default()
                 },
             ],
             skill_groups: vec![],

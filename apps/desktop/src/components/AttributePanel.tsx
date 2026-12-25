@@ -33,19 +33,15 @@ export default function AttributePanel() {
     validate();
   };
 
-  const bpCost = ATTRIBUTE_NAMES.reduce((total, attr) => {
-    const min = limits[attr][0];
-    const current = draft.attributes[attr];
-    return total + (current - min) * 10;
-  }, 0);
-
   const isSR5 = draft.edition === "SR5";
   const line = (key: string) => budget.find((b) => b.key === key);
   const sr5AttrSpent = line("attributes")?.spent ?? 0;
   const sr5AttrAlloc = line("attributes")?.available ?? 0;
   const magicStarting = isSR5 && draft.priority_selection
     ? sr5StartingMagic(draft.priority_selection.magic_or_resonance, draft.magic_tradition)
-    : 0;
+    : !isSR5 && draft.magic_tradition
+      ? 1
+      : 0;
   // Hard cap for magic/resonance is 6 for all SR5 metatypes.
   // Raising above starting costs special attribute points (tracked in SummaryBar).
   const magicPriorityMax = magicStarting > 0 ? 6 : 0;
@@ -59,7 +55,8 @@ export default function AttributePanel() {
       </h2>
       {draft.edition === "SR4" && (
         <p className="text-sm text-cyber-text-dim mb-4 font-mono">
-          BP spent: <span className="text-cyber-green">{bpCost}</span>
+          {draft.build?.method === "Karma" ? "Karma" : "BP"} spent:{" "}
+          <span className="text-cyber-green">{line("attributes")?.spent ?? 0}</span>
         </p>
       )}
       {isSR5 && (
@@ -117,8 +114,8 @@ export default function AttributePanel() {
         })}
       </div>
 
-      {/* SR5 Magic / Resonance row */}
-      {isSR5 && magicPriorityMax > 0 && (() => {
+      {/* Magic / Resonance row */}
+      {magicPriorityMax > 0 && (() => {
         const isTech = draft.magic_tradition === "Technomancer";
         const attrLabel = isTech ? "RES" : "MAG";
         const curVal = isTech
@@ -130,7 +127,8 @@ export default function AttributePanel() {
         return (
         <div className="mt-4">
           <h3 className="text-sm font-mono text-cyber-text-dim mb-2">
-            {isTech ? "Resonance" : "Magic"} — starting {magicStarting}, max {magicPriorityMax} (raises above {magicStarting} cost special attribute points)
+            {isTech ? "Resonance" : "Magic"} — starting {magicStarting}, max {magicPriorityMax}
+            {isSR5 && ` (raises above ${magicStarting} cost special attribute points)`}
           </h3>
           <div className="flex items-center gap-3 bg-cyber-card border border-cyber-border rounded px-3 py-2">
             <span className="text-cyber-purple font-mono w-10 text-sm font-semibold">
@@ -156,9 +154,9 @@ export default function AttributePanel() {
             <span className="text-cyber-text-dim text-xs ml-1 font-mono">
               {magicStarting}-{magicPriorityMax}
             </span>
-            {draft.attributes.magic! > magicStarting && (
+            {isSR5 && curVal > magicStarting && (
               <span className={`text-xs font-mono ml-2 ${sr5SpecialSpent > sr5SpecialPool ? "text-cyber-red" : "text-cyber-yellow"}`}>
-                +{draft.attributes.magic! - magicStarting} SAP
+                +{curVal - magicStarting} SAP
               </span>
             )}
           </div>

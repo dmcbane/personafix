@@ -4,6 +4,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 import { useCharacterStore, type LedgerEvent } from "../store/characterStore";
 import { type RollResult, rollPool } from "./DiceRoller";
+import { useGameDataStore } from "../store/gameDataStore";
+import { skillPools } from "../store/helpers";
 import { fmtErr } from "../utils";
 import Header from "./SavedCharacterView/Header";
 import AttributesSection from "./SavedCharacterView/AttributesSection";
@@ -27,6 +29,7 @@ export default function SavedCharacterView({ onPlayMode }: Props) {
 }
 
 function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter }) {
+  const gameSkills = useGameDataStore((s) => s.skills);
   const reset = useCharacterStore((s) => s.reset);
   const applyEvent = useCharacterStore((s) => s.applyEvent);
   const initiate = useCharacterStore((s) => s.initiate);
@@ -219,11 +222,7 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
   const attrs = saved.computed_attributes;
   const tradition = base.magic_tradition;
 
-  const skillPools = base.skills.map((skill) => {
-    const attrValue = (attrs as unknown as Record<string, unknown>)[skill.linked_attribute.toLowerCase()] as number | undefined;
-    const pool = skill.rating + (attrValue ?? 0);
-    return { skill, pool };
-  }).filter((sp) => sp.pool > 0).sort((a, b) => a.skill.name.localeCompare(b.skill.name));
+  const pools = skillPools(saved, gameSkills);
   const hasSpells = tradition === "Magician" || tradition === "MysticAdept" || base.edition === "SR4";
   const hasPowers = tradition === "Adept" || tradition === "MysticAdept";
   const hasForms = tradition === "Technomancer";
@@ -285,7 +284,7 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
           rollResults={rollResults}
           diceScrollRef={diceScrollRef}
           handleRoll={handleRoll}
-          skillPools={skillPools}
+          skillPools={pools}
         />
 
         {/* Full Character Sheet (collapsible) */}

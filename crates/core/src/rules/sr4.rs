@@ -5,15 +5,13 @@ use crate::model::{
     character::{CharacterBase, CharacterDraft, ComputedCharacter},
     edition::Edition,
     improvements::Improvement,
+    qualities::QualityType,
     validation::{ValidationError, ValidationSeverity},
 };
 
 use crate::engine::{resolver, stacker};
 
-use super::{
-    sr4_bp::{self, MAX_NEGATIVE_QUALITY_BP, MAX_POSITIVE_QUALITY_BP, MAX_RESOURCE_BP},
-    traits::CharacterRules,
-};
+use super::{sr4_bp, traits::CharacterRules};
 
 /// SR4 rules implementation using the Build Point system.
 pub struct SR4Rules;
@@ -74,20 +72,34 @@ impl CharacterRules for SR4Rules {
         else {
             return vec![];
         };
-        let total = sr4_bp::bp_total(draft, &limits);
-        vec![
-            Budget::new("bp_total", "BP", total, build_of(draft).points),
-            Budget::part("metatype", "Metatype", limits.cost),
-            Budget::part(
-                "attributes",
-                "Attr",
-                sr4_bp::bp_cost_attributes(draft, &limits),
-            ),
-            Budget::part("skills", "Skills", sr4_bp::bp_cost_skills(draft)),
-            Budget::part("qualities", "Qual", sr4_bp::bp_cost_qualities(draft)),
-            Budget::part("contacts", "Contacts", sr4_bp::bp_cost_contacts(draft)),
-            Budget::part("resources", "Res", sr4_bp::bp_cost_resources(draft)),
-        ]
+        let build = build_of(draft);
+        let method = sr4_bp::method(draft);
+        let unit = if method.karma { "Karma" } else { "BP" };
+        let total = sr4_bp::total(draft, &limits);
+        let mut lines = vec![Budget::new("bp_total", unit, total, build.points)];
+        lines.extend(
+            sr4_bp::costs(draft, &limits)
+                .into_iter()
+                .map(|(key, label, cost)| Budget::part(key, label, cost)),
+        );
+        if !method.karma {
+            lines.push(
+                Budget::new(
+                    "knowledge_points",
+                    "Free knowledge",
+                    sr4_bp::knowledge_needed(draft),
+                    sr4_bp::knowledge_pool(draft),
+                )
+                .soft(),
+            );
+        }
+        lines.push(Budget::new(
+            "nuyen",
+            "¥",
+            draft.nuyen_spent,
+            i64::from(sr4_bp::cost_resources(draft)) * method.nuyen_per_point,
+        ));
+        lines
     }
 
     fn validate_creation(&self, draft: &CharacterDraft) -> Vec<ValidationError> {
@@ -108,65 +120,182 @@ impl CharacterRules for SR4Rules {
         // Check attribute bounds
         validate_attribute_bounds(&mut errors, &draft.attributes, &limits);
 
-        // Check skill rating caps
-        for skill in &draft.skills {
-            if skill.rating > self.max_skill_rating_at_creation() {
-                errors.push(ValidationError {
-                    severity: ValidationSeverity::Error,
-                    field: format!("skills.{}", skill.name),
-                    message: format!(
-                        "Skill {} rating {} exceeds creation maximum of {}",
-                        skill.name,
-                        skill.rating,
-                        self.max_skill_rating_at_creation()
+        let mut error = |field: &str, message: String| {
+            errors.push(ValidationError {
+                severity: ValidationSeverity::Error,
+                field: field.to_string(),
+                message,
+            });
+        };
+        let build = build_of(draft);
+        let method = sr4_bp::method(draft);
+        let unit = if method.karma { "karma" } else { "BP" };
+
+        // Attributes: at most half the points, and only one at its maximum.
+        let primary = sr4_bp::cost_primary(draft, &limits);
+        let (counted, half) = if method.karma {
+            let special = sr4_bp::cost_special(draft, &limits);
+            (primary + special, build.points / 2 + 2 * limits.cost)
+        } else {
+            (primary, build.points / 2)
+        };
+        if build.points > 0 && counted > half {
+            error(
+                "attributes",
+                format!("Attributes cost {counted} {unit}; at most {half} may be spent on them"),
+            );
+        }
+        let at_max: Vec<&str> = sr4_bp::primary(draft, &limits)
+            .into_iter()
+            .filter(|(_, value, (min, max))| value == max && max > min)
+            .map(|(code, ..)| code)
+            .collect();
+        if at_max.len() > 1 {
+            error(
+                "attributes.maximum",
+                format!(
+                    "Only one attribute may start at its maximum, not {}",
+                    at_max.join(", ")
+                ),
+            );
+        }
+
+        // One skill at 6, or two at 5; the rest at 4 or less. Aptitude lifts one to 7.
+        let aptitude = draft.qualities.iter().any(|q| q.name == "Aptitude");
+        let active: Vec<(&str, u8)> = draft
+            .skills
+            .iter()
+            .map(|s| (s.name.as_str(), s.rating))
+            .collect();
+        let knowledge: Vec<(&str, u8)> = draft
+            .knowledge_skills
+            .iter()
+            .map(|s| (s.name.as_str(), s.rating))
+            .collect();
+        for (field, label, skills) in [
+            ("skills", "active", active),
+            ("knowledge_skills", "knowledge", knowledge),
+        ] {
+            let max = if aptitude && field == "skills" { 7 } else { 6 };
+            for (name, rating) in &skills {
+                if *rating > max {
+                    error(
+                        &format!("{field}.{name}"),
+                        format!("Skill {name} rating {rating} exceeds creation maximum of {max}"),
+                    );
+                }
+            }
+            let sixes = skills.iter().filter(|(_, r)| *r >= 6).count();
+            let fives = skills.iter().filter(|(_, r)| *r == 5).count();
+            if sixes > 1 || fives > 2 || (sixes == 1 && fives > 0) {
+                error(
+                    field,
+                    format!(
+                        "Only one {label} skill may start at 6, or two at 5, with the rest at 4 or less"
                     ),
-                });
+                );
             }
         }
-
-        // BP budget
-        let build = build_of(draft);
-        let total_bp = sr4_bp::bp_total(draft, &limits);
-        if total_bp > build.points {
-            errors.push(ValidationError {
-                severity: ValidationSeverity::Error,
-                field: "bp_total".to_string(),
-                message: format!("Total BP ({total_bp}) exceeds maximum ({})", build.points),
-            });
+        for group in draft.skill_groups.iter().filter(|g| g.rating > 4) {
+            error(
+                &format!("skill_groups.{}", group.name),
+                format!("Skill group {} can't start above 4", group.name),
+            );
         }
 
-        // Positive quality limit
-        let pos_bp = sr4_bp::bp_positive_qualities(draft);
-        if pos_bp > MAX_POSITIVE_QUALITY_BP {
-            errors.push(ValidationError {
-                severity: ValidationSeverity::Error,
-                field: "qualities.positive".to_string(),
-                message: format!(
-                    "Positive quality BP ({pos_bp}) exceeds maximum ({MAX_POSITIVE_QUALITY_BP})"
+        let total = sr4_bp::total(draft, &limits);
+        // A budget of 0 counts points without limiting them.
+        if build.points > 0 && total > build.points {
+            error(
+                "bp_total",
+                format!("Total {unit} ({total}) exceeds maximum ({})", build.points),
+            );
+        }
+
+        let limit = build.quality_limit;
+        let positive = sr4_bp::quality_points(draft, QualityType::Positive, true);
+        if positive > limit {
+            error(
+                "qualities.positive",
+                format!("Positive quality {unit} ({positive}) exceeds maximum ({limit})"),
+            );
+        }
+        let enemies = sr4_bp::enemy_points(draft);
+        let negative = sr4_bp::quality_points(draft, QualityType::Negative, true) + enemies;
+        if negative > limit {
+            error(
+                "qualities.negative",
+                format!("Negative quality {unit} ({negative}) exceeds maximum ({limit})"),
+            );
+        }
+        if enemies > method.max_enemies {
+            error(
+                "contacts.enemies",
+                format!(
+                    "Enemies give {enemies} {unit}; at most {} is allowed",
+                    method.max_enemies
                 ),
-            });
+            );
         }
 
-        // Negative quality limit
-        let neg_bp = sr4_bp::bp_negative_qualities(draft);
-        if neg_bp > MAX_NEGATIVE_QUALITY_BP {
-            errors.push(ValidationError {
-                severity: ValidationSeverity::Error,
-                field: "qualities.negative".to_string(),
-                message: format!(
-                    "Negative quality BP ({neg_bp}) exceeds maximum ({MAX_NEGATIVE_QUALITY_BP})"
+        let points = sr4_bp::cost_resources(draft);
+        let max_points = sr4_bp::max_nuyen_points(draft);
+        if points > max_points {
+            error(
+                "resources",
+                format!("Resource {unit} ({points}) exceeds maximum ({max_points})"),
+            );
+        }
+        let bought = i64::from(points) * method.nuyen_per_point;
+        if draft.nuyen_spent > bought {
+            error(
+                "nuyen",
+                format!(
+                    "Gear costs {}¥ but only {bought}¥ was bought",
+                    draft.nuyen_spent
                 ),
-            });
+            );
         }
 
-        // Resource limit
-        let res_bp = sr4_bp::bp_cost_resources(draft);
-        if res_bp > MAX_RESOURCE_BP {
-            errors.push(ValidationError {
-                severity: ValidationSeverity::Error,
-                field: "resources".to_string(),
-                message: format!("Resource BP ({res_bp}) exceeds maximum ({MAX_RESOURCE_BP})"),
-            });
+        // Spells and complex forms are limited by skill and Logic.
+        let rating = |skill: &str, group: &str| {
+            let own = draft.skills.iter().find(|s| s.name == skill);
+            let group = draft.skill_groups.iter().find(|g| g.name == group);
+            own.map_or(0, |s| s.rating)
+                .max(group.map_or(0, |g| g.rating))
+        };
+        let casting =
+            rating("Spellcasting", "Sorcery").max(rating("Ritual Spellcasting", "Sorcery"));
+        let max_spells = 2 * usize::from(casting);
+        if draft.spells.len() > max_spells {
+            error(
+                "spells",
+                format!(
+                    "{} spells known; Spellcasting {casting} allows {max_spells}",
+                    draft.spells.len()
+                ),
+            );
+        }
+        let max_forms = 2 * usize::from(draft.attributes.logic);
+        if draft.complex_forms.len() > max_forms {
+            error(
+                "complex_forms",
+                format!(
+                    "{} complex forms known; Logic {} allows {max_forms}",
+                    draft.complex_forms.len(),
+                    draft.attributes.logic
+                ),
+            );
+        }
+        let resonance = draft.attributes.resonance.unwrap_or(0);
+        for form in draft.complex_forms.iter().filter(|f| f.rating > resonance) {
+            error(
+                &format!("complex_forms.{}", form.name),
+                format!(
+                    "Complex form {} rating {} exceeds Resonance {resonance}",
+                    form.name, form.rating
+                ),
+            );
         }
 
         // Magic + Resonance mutual exclusivity: a character cannot be both Awakened and
@@ -685,9 +814,81 @@ mod tests {
             group: None,
             rating: 7, // Max is 6
             specializations: vec![],
+            ..Default::default()
         });
         let errors = rules().validate_creation(&draft);
         assert!(errors.iter().any(|e| e.field == "skills.Pistols"));
+    }
+
+    fn messages(draft: &CharacterDraft) -> String {
+        let errors = rules().validate_creation(draft);
+        errors
+            .iter()
+            .map(|e| format!("{}: {}\n", e.field, e.message))
+            .collect()
+    }
+
+    #[test]
+    fn attributes_take_at_most_half_the_points_and_one_maximum() {
+        let mut draft = make_legal_human_draft();
+        draft.attributes.body = 6;
+        assert!(!messages(&draft).contains("attributes.maximum"));
+        draft.attributes.agility = 6;
+        draft.attributes.strength = 6;
+        draft.attributes.logic = 6;
+        let found = messages(&draft);
+        assert!(found.contains("attributes.maximum"), "{found}");
+        assert!(found.contains("at most 200"), "{found}");
+    }
+
+    #[test]
+    fn one_skill_at_six_or_two_at_five() {
+        let with = |ratings: &[u8]| {
+            let mut draft = make_legal_human_draft();
+            draft.skills = ratings
+                .iter()
+                .map(|r| make_skill(&format!("Skill {r}"), "AGI", *r))
+                .collect();
+            messages(&draft)
+        };
+        for legal in [&[6, 4, 4][..], &[5, 5, 4]] {
+            assert!(!with(legal).contains("active skill"), "{legal:?}");
+        }
+        for illegal in [&[6, 5][..], &[6, 6], &[5, 5, 5]] {
+            assert!(with(illegal).contains("active skill"), "{illegal:?}");
+        }
+    }
+
+    #[test]
+    fn karma_characters_have_their_own_limits() {
+        let mut draft = make_legal_human_draft();
+        draft.build = Some(BuildSettings::sr4_karma());
+        draft.qualities = vec![make_quality("Big", QualityType::Positive, 35)];
+        assert!(!messages(&draft).contains("qualities.positive"));
+        draft.qualities[0].cost = 36;
+        assert!(messages(&draft).contains("qualities.positive"));
+        draft.purchases.nuyen_points = Some(101);
+        assert!(messages(&draft).contains("exceeds maximum (100)"));
+    }
+
+    #[test]
+    fn spells_are_limited_by_spellcasting() {
+        let mut draft = make_legal_human_draft();
+        draft.spells = vec![crate::model::magic::Spell {
+            id: String::new(),
+            name: "Stunbolt".to_string(),
+            category: crate::model::magic::SpellCategory::Combat,
+            spell_type: crate::model::magic::SpellType::Mana,
+            range: String::new(),
+            damage: String::new(),
+            duration: String::new(),
+            drain: String::new(),
+            source: String::new(),
+            page: String::new(),
+        }];
+        assert!(messages(&draft).contains("spells:"));
+        draft.skills.push(make_skill("Spellcasting", "MAG", 1));
+        assert!(!messages(&draft).contains("spells:"));
     }
 
     #[test]
@@ -797,13 +998,14 @@ mod tests {
             metatype: Metatype::Human,
             racial_limits: None,
             build: None,
+            purchases: Default::default(),
             attributes: Attributes {
                 body: 5,
                 agility: 5,
                 reaction: 4,
                 strength: 4,
                 willpower: 3,
-                logic: 2,
+                logic: 1,
                 intuition: 4,
                 charisma: 2,
                 edge: 3,
@@ -841,6 +1043,7 @@ mod tests {
                     loyalty: 3,
                     archetype: "Fixer".to_string(),
                     notes: String::new(),
+                    ..Default::default()
                 },
                 Contact {
                     id: "c2".to_string(),
@@ -849,6 +1052,7 @@ mod tests {
                     loyalty: 2,
                     archetype: "Street Doc".to_string(),
                     notes: String::new(),
+                    ..Default::default()
                 },
             ],
             // Contacts: (3+3)+(2+2) = 10 BP
@@ -867,13 +1071,13 @@ mod tests {
 
         // Verify BP breakdown
         let limits = rules().racial_limits(&Metatype::Human).unwrap();
-        assert_eq!(sr4_bp::bp_cost_attributes(&draft, &limits), 220);
-        assert_eq!(sr4_bp::bp_cost_skills(&draft), 88);
-        assert_eq!(sr4_bp::bp_cost_qualities(&draft), 0);
-        assert_eq!(sr4_bp::bp_cost_contacts(&draft), 10);
-        assert_eq!(sr4_bp::bp_cost_resources(&draft), 40);
-        let total = sr4_bp::bp_total(&draft, &limits);
-        assert_eq!(total, 358); // Under 400, legal
+        assert_eq!(sr4_bp::cost_attributes(&draft, &limits), 210);
+        assert_eq!(sr4_bp::cost_skills(&draft), 88);
+        assert_eq!(sr4_bp::cost_qualities(&draft), 0);
+        assert_eq!(sr4_bp::cost_contacts(&draft), 10);
+        assert_eq!(sr4_bp::cost_resources(&draft), 40);
+        let total = sr4_bp::total(&draft, &limits);
+        assert_eq!(total, 348); // Under 400, legal
 
         // Validate — should have no errors
         let errors = rules().validate_creation(&draft);
@@ -895,6 +1099,7 @@ mod tests {
             metatype: draft.metatype.clone(),
             racial_limits: None,
             build: None,
+            purchases: Default::default(),
             attributes: draft.attributes.clone(),
             skills: draft.skills.clone(),
             skill_groups: draft.skill_groups.clone(),
@@ -941,6 +1146,7 @@ mod tests {
             metatype: Metatype::Human,
             racial_limits: None,
             build: None,
+            purchases: Default::default(),
             attributes: Attributes {
                 body: 3,
                 agility: 3,
@@ -988,6 +1194,7 @@ mod tests {
             metatype: Metatype::Human,
             racial_limits: None,
             build: None,
+            purchases: Default::default(),
             attributes: Attributes {
                 body: 4,
                 agility: 4,
@@ -1030,6 +1237,7 @@ mod tests {
             group: None,
             rating,
             specializations: vec![],
+            ..Default::default()
         }
     }
 
@@ -1043,6 +1251,7 @@ mod tests {
             page: "1".to_string(),
             improvements: vec![],
             incompatible_with: vec![],
+            ..Default::default()
         }
     }
 

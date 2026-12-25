@@ -69,6 +69,7 @@ pub async fn import_sr5(
         metatype,
         racial_limits,
         build,
+        purchases: Default::default(),
         attributes,
         skills,
         skill_groups: vec![],
@@ -317,6 +318,7 @@ fn map_skills(
                     .into_iter()
                     .map(|n| Specialization { name: n, bonus: 2 })
                     .collect(),
+                ..Default::default()
             }
         })
         .collect()
@@ -334,6 +336,7 @@ fn map_kno_skills(items: &[super::parse::Chum5KnoSkill]) -> Vec<KnowledgeSkill> 
                 k.category.clone()
             },
             rating: k.total_rating(),
+            ..Default::default()
         })
         .collect()
 }
@@ -366,6 +369,7 @@ fn map_qualities(
                 page: q.page.clone(),
                 improvements: vec![],
                 incompatible_with: vec![],
+                ..Default::default()
             }
         })
         .collect()
@@ -458,6 +462,7 @@ fn map_powers(items: &[super::parse::Chum5Power]) -> Vec<AdeptPower> {
                 levels: false,
                 source: p.source.clone(),
                 page: p.page.clone(),
+                rating: parse_int(&p.rating).clamp(0, 12) as u8,
             }
         })
         .collect()
@@ -477,6 +482,7 @@ fn map_complex_forms(items: &[super::parse::Chum5ComplexForm]) -> Vec<ComplexFor
             fading: f.fv.clone(),
             source: f.source.clone(),
             page: f.page.clone(),
+            ..Default::default()
         })
         .collect()
 }
@@ -494,6 +500,7 @@ fn map_contacts(items: &[super::parse::Chum5Contact]) -> Vec<Contact> {
             loyalty: parse_int(&c.loyalty).clamp(1, 6) as u8,
             archetype: c.role.clone(),
             notes: String::new(),
+            ..Default::default()
         })
         .collect()
 }

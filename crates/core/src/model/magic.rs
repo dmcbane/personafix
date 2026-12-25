@@ -53,9 +53,18 @@ pub struct AdeptPower {
     pub levels: bool,
     pub source: String,
     pub page: String,
+    /// Levels taken; 0 means 1 (powers from before levels were recorded).
+    #[serde(default)]
+    pub rating: u8,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+impl AdeptPower {
+    pub fn total_cost(&self) -> i32 {
+        self.cost * i32::from(self.rating.max(1))
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct ComplexForm {
     pub id: String,
@@ -65,6 +74,12 @@ pub struct ComplexForm {
     pub fading: String,
     pub source: String,
     pub page: String,
+    /// SR4 only; SR5 forms have no rating.
+    #[serde(default)]
+    pub rating: u8,
+    /// SR4 program category, e.g. "Hacking" or "Skillsofts".
+    #[serde(default)]
+    pub category: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]

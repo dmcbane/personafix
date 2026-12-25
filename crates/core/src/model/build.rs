@@ -40,6 +40,17 @@ pub struct BuildSettings {
 }
 
 impl BuildSettings {
+    /// Karma point-buy as Runner's Companion has it.
+    pub fn sr4_karma() -> Self {
+        BuildSettings {
+            name: "Karma".to_string(),
+            method: BuildMethod::Karma,
+            points: 750,
+            quality_limit: 70,
+            ..BuildSettings::standard(Edition::SR4)
+        }
+    }
+
     /// The rulebook's standard method, for characters that don't record one.
     pub fn standard(edition: Edition) -> Self {
         use PriorityLevel::{A, B, C, D, E};
@@ -73,6 +84,15 @@ impl BuildSettings {
             Edition::SR5 | Edition::SR6 => priority,
         }
     }
+}
+
+/// Choices made with creation points that no owned item records.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Purchases {
+    /// Points turned into nuyen. None: as many as the gear costs.
+    #[serde(default)]
+    pub nuyen_points: Option<i32>,
 }
 
 /// One line of a new character's accounts.

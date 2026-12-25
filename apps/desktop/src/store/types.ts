@@ -49,6 +49,14 @@ export interface Skill {
   group: string | null;
   rating: number;
   specializations: { name: string; bonus: number }[];
+  category: string;
+  exotic: boolean;
+}
+
+export interface SkillGroup {
+  name: string;
+  skills: string[];
+  rating: number;
 }
 
 export interface Quality {
@@ -158,9 +166,10 @@ export interface CharacterDraft {
   metatype: string;
   racial_limits: RacialLimits | null;
   build: BuildSettings | null;
+  purchases: { nuyen_points: number | null };
   attributes: Attributes;
   skills: Skill[];
-  skill_groups: unknown[];
+  skill_groups: SkillGroup[];
   knowledge_skills: KnowledgeSkill[];
   qualities: Quality[];
   augmentations: DraftAugmentation[];
@@ -188,6 +197,7 @@ export interface ComputedCharacter {
     racial_limits: RacialLimits | null;
     attributes: Attributes;
     skills: Skill[];
+    skill_groups: SkillGroup[];
     knowledge_skills: KnowledgeSkill[];
     qualities: Quality[];
     augmentations: DraftAugmentation[];
@@ -273,6 +283,9 @@ export interface KnowledgeSkill {
   name: string;
   category: string;
   rating: number;
+  specializations: { name: string; bonus: number }[];
+  /** Spoken from childhood: no rating and no cost. */
+  native: boolean;
 }
 
 export interface DraftVehicle {
@@ -310,6 +323,7 @@ export interface DraftAdeptPower {
   /** Power point cost in hundredths (25 = 0.25 PP) — matches Rust AdeptPower.cost: i32 */
   cost: number;
   levels: boolean;
+  rating: number;
   source: string;
   page: string;
 }
@@ -323,6 +337,9 @@ export interface DraftComplexForm {
   fading: string;
   source: string;
   page: string;
+  /** SR4 only; 0 in SR5. */
+  rating: number;
+  category: string;
 }
 
 export interface Contact {
@@ -332,6 +349,11 @@ export interface Contact {
   loyalty: number;
   archetype: string;
   notes: string;
+  /** SR4: extra points for a group of contacts. */
+  group_rating: number;
+  /** SR4: gives points back. */
+  enemy: boolean;
+  free: boolean;
 }
 
 export interface CharacterSummary {

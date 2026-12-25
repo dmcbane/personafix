@@ -791,6 +791,7 @@ mod tests {
             group: None,
             rating: 7,
             specializations: vec![],
+            ..Default::default()
         });
         let errors = rules().validate_creation(&draft);
         assert!(errors.iter().any(|e| e.field == "skills.Pistols"));
@@ -1074,6 +1075,7 @@ mod tests {
             loyalty: 4,
             archetype: "Fixer".to_string(),
             notes: String::new(),
+            ..Default::default()
         });
         let errors = rules().validate_creation(&draft);
         assert!(
@@ -1097,6 +1099,7 @@ mod tests {
             loyalty: 4,
             archetype: "Fixer".to_string(),
             notes: String::new(),
+            ..Default::default()
         });
         let errors = rules().validate_creation(&draft);
         assert!(
@@ -1150,6 +1153,7 @@ mod tests {
             metatype: Metatype::Human,
             racial_limits: None,
             build: None,
+            purchases: Default::default(),
             attributes: Attributes {
                 body: 4,      // +3
                 agility: 5,   // +4
@@ -1193,6 +1197,7 @@ mod tests {
                 loyalty: 3,
                 archetype: "Martial Arts Instructor".to_string(),
                 notes: String::new(),
+                ..Default::default()
             }],
             weapons: vec![],
             armor: vec![],
@@ -1241,6 +1246,7 @@ mod tests {
             metatype: draft.metatype.clone(),
             racial_limits: None,
             build: None,
+            purchases: Default::default(),
             attributes: draft.attributes.clone(),
             skills: draft.skills.clone(),
             skill_groups: vec![],
@@ -1284,6 +1290,7 @@ mod tests {
             metatype: Metatype::Human,
             racial_limits: None,
             build: None,
+            purchases: Default::default(),
             attributes: Attributes {
                 body: 3,      // +2
                 agility: 3,   // +2
@@ -1339,6 +1346,7 @@ mod tests {
             metatype: Metatype::Human,
             racial_limits: None,
             build: None,
+            purchases: Default::default(),
             attributes: Attributes {
                 body: 4,
                 agility: 4,
@@ -1381,6 +1389,7 @@ mod tests {
             group: None,
             rating,
             specializations: vec![],
+            ..Default::default()
         }
     }
 
@@ -1394,6 +1403,7 @@ mod tests {
             page: "1".to_string(),
             improvements: vec![],
             incompatible_with: vec![],
+            ..Default::default()
         }
     }
 

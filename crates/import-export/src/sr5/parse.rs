@@ -326,6 +326,8 @@ pub struct Chum5Power {
     #[serde(default)]
     pub pointsperlevel: String,
     #[serde(default)]
+    pub rating: String,
+    #[serde(default)]
     pub source: String,
     #[serde(default)]
     pub page: String,

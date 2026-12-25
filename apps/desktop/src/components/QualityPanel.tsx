@@ -69,15 +69,19 @@ export default function QualityPanel() {
 
   if (!draft) return null;
 
-  const costUnit = draft.edition === "SR4" ? "BP" : "karma";
-  const limit = draft.edition === "SR4" ? 35 : 25;
+  // SR4 karma characters pay two karma for each build point.
+  const sr4 = draft.edition === "SR4";
+  const isKarma = !sr4 || draft.build?.method === "Karma";
+  const costUnit = isKarma ? "karma" : "BP";
+  const factor = sr4 && isKarma ? 2 : 1;
+  const limit = draft.build?.quality_limit ?? (sr4 ? 35 : 25);
 
   const posCost = draft.qualities
     .filter((q) => q.quality_type === "Positive")
-    .reduce((sum, q) => sum + q.cost, 0);
+    .reduce((sum, q) => sum + Math.abs(q.cost) * factor, 0);
   const negCost = draft.qualities
     .filter((q) => q.quality_type === "Negative")
-    .reduce((sum, q) => sum + q.cost, 0);
+    .reduce((sum, q) => sum + Math.abs(q.cost) * factor, 0);
 
   const qualitySource: Omit<Quality, "id">[] = gameDataLoaded
     ? gameQualities.map((gq) => ({
@@ -128,7 +132,7 @@ export default function QualityPanel() {
         </span>
         <span>
           Negative:{" "}
-          <span className={negCost > limit ? "text-cyber-red" : "text-cyber-red"}>
+          <span className={negCost > limit ? "text-cyber-red" : "text-cyber-green"}>
             {negCost}
           </span>
           /{limit} {costUnit}
@@ -167,7 +171,7 @@ export default function QualityPanel() {
           <option value="">Select a quality…</option>
           {available.map((q) => (
             <option key={q.name} value={q.name} disabled={!!blocked[q.name]}>
-              {q.quality_type === "Positive" ? "+" : "-"} {q.name} ({q.cost} {costUnit})
+              {q.quality_type === "Positive" ? "+" : "-"} {q.name} ({q.cost * factor} {costUnit})
               {blocked[q.name] ? ` — ${blocked[q.name]}` : ""}
             </option>
           ))}
@@ -207,7 +211,7 @@ export default function QualityPanel() {
                 )}
               </span>
               <span className="text-cyber-text-dim font-mono text-xs">
-                {q.cost} {costUnit}
+                {q.cost * factor} {costUnit}
               </span>
               <button
                 onClick={() => { removeQuality(q.id); validate(); }}

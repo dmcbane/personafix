@@ -4,7 +4,7 @@ use ts_rs::TS;
 use super::{
     attributes::{Attributes, Metatype, RacialLimits},
     augmentations::Augmentation,
-    build::BuildSettings,
+    build::{BuildSettings, Purchases},
     contacts::Contact,
     edition::Edition,
     gear::{Armor, GearItem, Vehicle, Weapon},
@@ -29,6 +29,8 @@ pub struct CharacterDraft {
     /// How it was built. None: the edition's standard method.
     #[serde(default)]
     pub build: Option<BuildSettings>,
+    #[serde(default)]
+    pub purchases: Purchases,
     pub attributes: Attributes,
     pub skills: Vec<Skill>,
     pub skill_groups: Vec<SkillGroup>,
@@ -72,6 +74,8 @@ pub struct CharacterBase {
     /// How it was built. None: the edition's standard method.
     #[serde(default)]
     pub build: Option<BuildSettings>,
+    #[serde(default)]
+    pub purchases: Purchases,
     pub attributes: Attributes,
     pub skills: Vec<Skill>,
     pub skill_groups: Vec<SkillGroup>,

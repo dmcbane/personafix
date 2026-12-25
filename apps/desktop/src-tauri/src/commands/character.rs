@@ -129,6 +129,7 @@ pub async fn get_character_db(pool: &SqlitePool, id: &str) -> Result<ComputedCha
     struct CharacterBaseRow {
         racial_limits_json: Option<String>,
         build_json: Option<String>,
+        purchases_json: Option<String>,
         attributes_json: String,
         skills_json: String,
         skill_groups_json: String,
@@ -150,7 +151,7 @@ pub async fn get_character_db(pool: &SqlitePool, id: &str) -> Result<ComputedCha
     }
 
     let row: CharacterBaseRow = sqlx::query_as(
-        "SELECT racial_limits_json, build_json, attributes_json, skills_json, skill_groups_json, knowledge_skills_json, \
+        "SELECT racial_limits_json, build_json, purchases_json, attributes_json, skills_json, skill_groups_json, knowledge_skills_json, \
              qualities_json, augmentations_json, spells_json, adept_powers_json, \
              complex_forms_json, contacts_json, weapons_json, armor_json, gear_json, \
              vehicles_json, priority_selection_json, magic_tradition, tradition_name, notes \
@@ -172,6 +173,12 @@ pub async fn get_character_db(pool: &SqlitePool, id: &str) -> Result<ComputedCha
             .as_deref()
             .map(serde_json::from_str)
             .transpose()?,
+        purchases: row
+            .purchases_json
+            .as_deref()
+            .map(serde_json::from_str)
+            .transpose()?
+            .unwrap_or_default(),
         attributes: serde_json::from_str(&row.attributes_json)?,
         skills: serde_json::from_str(&row.skills_json)?,
         skill_groups: serde_json::from_str(&row.skill_groups_json)?,
@@ -235,6 +242,7 @@ pub async fn save_character_base_db(
         .map(serde_json::to_string)
         .transpose()?;
     let build_json = base.build.as_ref().map(serde_json::to_string).transpose()?;
+    let purchases_json = serde_json::to_string(&base.purchases)?;
     let attributes_json = serde_json::to_string(&base.attributes)?;
     let skills_json = serde_json::to_string(&base.skills)?;
     let skill_groups_json = serde_json::to_string(&base.skill_groups)?;
@@ -262,7 +270,7 @@ pub async fn save_character_base_db(
 
     sqlx::query(
         "UPDATE character_base SET \
-         metatype = ?, racial_limits_json = ?, build_json = ?, attributes_json = ?, skills_json = ?, skill_groups_json = ?, \
+         metatype = ?, racial_limits_json = ?, build_json = ?, purchases_json = ?, attributes_json = ?, skills_json = ?, skill_groups_json = ?, \
          knowledge_skills_json = ?, \
          qualities_json = ?, augmentations_json = ?, spells_json = ?, adept_powers_json = ?, \
          complex_forms_json = ?, contacts_json = ?, weapons_json = ?, armor_json = ?, \
@@ -273,6 +281,7 @@ pub async fn save_character_base_db(
     .bind(&metatype_str)
     .bind(&limits_json)
     .bind(&build_json)
+    .bind(&purchases_json)
     .bind(&attributes_json)
     .bind(&skills_json)
     .bind(&skill_groups_json)
@@ -527,6 +536,7 @@ mod tests {
             metatype: Metatype::Human,
             racial_limits: None,
             build: None,
+            purchases: Default::default(),
             attributes: Attributes {
                 body: 3,
                 agility: 3,
@@ -579,6 +589,7 @@ mod tests {
             metatype: Metatype::Human,
             racial_limits: None,
             build: None,
+            purchases: Default::default(),
             attributes: Attributes {
                 body: 8, // Over max of 6
                 agility: 1,
@@ -644,6 +655,7 @@ mod tests {
             metatype: Metatype::Human,
             racial_limits: None,
             build: None,
+            purchases: Default::default(),
             attributes: Attributes {
                 body: 4,
                 agility: 5,
@@ -665,6 +677,7 @@ mod tests {
                 group: None,
                 rating: 5,
                 specializations: vec![],
+                ..Default::default()
             }],
             skill_groups: vec![],
             qualities: vec![],
@@ -723,6 +736,7 @@ mod tests {
             metatype: Metatype::Human,
             racial_limits: None,
             build: None,
+            purchases: Default::default(),
             attributes: Attributes {
                 body: 5,
                 agility: 5,
@@ -745,6 +759,7 @@ mod tests {
                     group: None,
                     rating: 5,
                     specializations: vec![],
+                    ..Default::default()
                 },
                 Skill {
                     id: "dodge".to_string(),
@@ -753,6 +768,7 @@ mod tests {
                     group: None,
                     rating: 4,
                     specializations: vec![],
+                    ..Default::default()
                 },
             ],
             skill_groups: vec![],
@@ -766,6 +782,7 @@ mod tests {
                     page: "90".to_string(),
                     improvements: vec![],
                     incompatible_with: vec![],
+                    ..Default::default()
                 },
                 Quality {
                     id: "sinner".to_string(),
@@ -776,6 +793,7 @@ mod tests {
                     page: "91".to_string(),
                     improvements: vec![],
                     incompatible_with: vec![],
+                    ..Default::default()
                 },
             ],
             augmentations: vec![],
@@ -847,6 +865,7 @@ mod tests {
             metatype: Metatype::Human,
             racial_limits: None,
             build: Some(build.clone()),
+            purchases: Default::default(),
             attributes: Attributes {
                 body: 4,
                 agility: 5,
@@ -868,6 +887,7 @@ mod tests {
                 group: None,
                 rating: 6,
                 specializations: vec![],
+                ..Default::default()
             }],
             skill_groups: vec![],
             qualities: vec![],
@@ -935,6 +955,7 @@ mod tests {
             metatype: Metatype::Human,
             racial_limits: None,
             build: None,
+            purchases: Default::default(),
             attributes: Attributes {
                 body: 4,
                 agility: 5,
@@ -959,6 +980,7 @@ mod tests {
                     name: "Sniper Rifles".to_string(),
                     bonus: 2,
                 }],
+                ..Default::default()
             }],
             skill_groups: vec![],
             qualities: vec![],
@@ -1018,6 +1040,7 @@ mod tests {
             metatype: Metatype::Human,
             racial_limits: None,
             build: None,
+            purchases: Default::default(),
             attributes: Attributes {
                 body: 3,
                 agility: 3,

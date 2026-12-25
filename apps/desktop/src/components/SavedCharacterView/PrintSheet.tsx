@@ -76,10 +76,17 @@ export default function PrintSheet({
         ))}
       </>)}
 
+      {base.skill_groups.length > 0 && (<>
+        <h2>Skill Groups</h2>
+        {base.skill_groups.map((g) => (
+          <div key={g.name} className="item-row"><span>{g.name} ({g.skills.join(", ")})</span><span>{g.rating}</span></div>
+        ))}
+      </>)}
+
       {base.knowledge_skills && base.knowledge_skills.length > 0 && (<>
         <h2>Knowledge &amp; Language Skills</h2>
         {base.knowledge_skills.map((k) => (
-          <div key={k.name} className="item-row"><span>{k.name}</span><span>{k.rating} ({k.category})</span></div>
+          <div key={k.name} className="item-row"><span>{[k.name, ...k.specializations.map((s) => s.name)].join(", ")}</span><span>{k.native ? "Native" : k.rating} ({k.category})</span></div>
         ))}
       </>)}
 
@@ -100,7 +107,7 @@ export default function PrintSheet({
       {hasForms && base.complex_forms.length > 0 && (<>
         <h2>Complex Forms</h2>
         {base.complex_forms.map((f) => (
-          <div key={f.id} className="item-row"><span>{f.name}</span><span>{f.target} · {f.fading}</span></div>
+          <div key={f.id} className="item-row"><span>{f.name}</span><span>{f.rating > 0 ? `Rating ${f.rating}` : `${f.target} · ${f.fading}`}</span></div>
         ))}
       </>)}
 

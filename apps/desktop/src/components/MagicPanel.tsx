@@ -50,6 +50,37 @@ function ppFromCentessence(cost: number): number {
   return cost / 100;
 }
 
+function Rating(props: {
+  name: string;
+  value: number;
+  max: number;
+  onChange: (rating: number) => void;
+}) {
+  const button =
+    "w-6 h-6 rounded bg-cyber-surface border border-cyber-border hover:border-cyber-green-dim disabled:opacity-30 text-xs text-cyber-text";
+  return (
+    <span className="flex items-center gap-1.5 shrink-0">
+      <button
+        className={button}
+        aria-label={`Lower ${props.name}`}
+        disabled={props.value <= 1}
+        onClick={() => props.onChange(props.value - 1)}
+      >
+        -
+      </button>
+      <span className="font-mono w-4 text-center text-cyber-heading">{props.value}</span>
+      <button
+        className={button}
+        aria-label={`Raise ${props.name}`}
+        disabled={props.value >= props.max}
+        onClick={() => props.onChange(props.value + 1)}
+      >
+        +
+      </button>
+    </span>
+  );
+}
+
 export default function MagicPanel() {
   const draft = useCharacterStore((s) => s.draft);
   const addSpell = useCharacterStore((s) => s.addSpell);
@@ -58,6 +89,8 @@ export default function MagicPanel() {
   const removeAdeptPower = useCharacterStore((s) => s.removeAdeptPower);
   const addComplexForm = useCharacterStore((s) => s.addComplexForm);
   const removeComplexForm = useCharacterStore((s) => s.removeComplexForm);
+  const setPowerRating = useCharacterStore((s) => s.setPowerRating);
+  const setFormRating = useCharacterStore((s) => s.setFormRating);
   const setTraditionName = useCharacterStore((s) => s.setTraditionName);
   const gameSpells = useGameDataStore((s) => s.spells);
   const gameAdeptPowers = useGameDataStore((s) => s.adeptPowers);
@@ -75,18 +108,17 @@ export default function MagicPanel() {
   if (!draft) return null;
 
   const tradition = draft.magic_tradition;
-  const isMagic = draft.attributes.magic !== null && draft.attributes.magic > 0;
   const magicRating = draft.attributes.magic ?? 0;
   const existingIds = new Set(draft.spells.map((s) => s.id));
 
-  const showSpells = canCastSpells(tradition) || draft.edition === "SR4";
+  const showSpells = canCastSpells(tradition);
   const showAdeptPowers = canUseAdeptPowers(tradition);
   const showComplexForms = canUseComplexForms(tradition);
 
   // Power point pool = magic rating; each power costs centessences / 100
   const totalPowerPoints = magicRating;
   const spentPowerPoints = draft.adept_powers.reduce(
-    (acc, p) => acc + ppFromCentessence(p.cost),
+    (acc, p) => acc + ppFromCentessence(p.cost) * Math.max(1, p.rating),
     0
   );
   const remainingPP = totalPowerPoints - spentPowerPoints;
@@ -108,6 +140,7 @@ export default function MagicPanel() {
   });
 
   const resonanceRating = draft.attributes.resonance ?? 0;
+  const formCap = draft.edition === "SR4" ? draft.attributes.logic * 2 : resonanceRating;
   const equippedFormIds = new Set(draft.complex_forms.map((f) => f.id));
   const availableForms = gameComplexForms.filter((f) => {
     if (equippedFormIds.has(f.id)) return false;
@@ -126,6 +159,8 @@ export default function MagicPanel() {
       fading: gf.fading,
       source: gf.source,
       page: gf.page,
+      rating: draft.edition === "SR4" ? 1 : 0,
+      category: gf.category,
     };
     addComplexForm(form);
     setSelectedForm("");
@@ -159,6 +194,7 @@ export default function MagicPanel() {
       // Convert decimal string "0.25" → centessence integer 25 to match Rust i32
       cost: Math.round(parseFloat(gp.cost) * 100),
       levels: gp.levels,
+      rating: 1,
       source: gp.source,
       page: gp.page,
     };
@@ -213,9 +249,9 @@ export default function MagicPanel() {
       )}
 
       {/* Warning if not awakened (SR4 only) */}
-      {draft.edition === "SR4" && !isMagic && (
+      {draft.edition === "SR4" && !tradition && (
         <div className="text-cyber-yellow text-sm font-mono mb-4 bg-cyber-yellow-dim/20 border border-cyber-yellow/30 rounded px-3 py-2">
-          Magic attribute is 0 — set Magic &gt; 0 in Attributes to be Awakened
+          Take the Magician, Adept, Mystic Adept or Technomancer quality to use magic or resonance
         </div>
       )}
 
@@ -274,12 +310,17 @@ export default function MagicPanel() {
                 >
                   <div className="flex-1 min-w-0">
                     <span className="text-cyber-text font-medium">{p.name}</span>
-                    {p.levels && (
-                      <span className="text-cyber-text-dim font-mono text-xs ml-2">leveled</span>
-                    )}
                   </div>
+                  {p.levels && (
+                    <Rating
+                      name={p.name}
+                      value={Math.max(1, p.rating)}
+                      max={Math.max(1, magicRating)}
+                      onChange={(r) => setPowerRating(p.id, r)}
+                    />
+                  )}
                   <span className="font-mono text-xs text-cyber-blue shrink-0">
-                    {ppFromCentessence(p.cost).toFixed(2)} PP
+                    {(ppFromCentessence(p.cost) * Math.max(1, p.rating)).toFixed(2)} PP
                   </span>
                   <button
                     onClick={() => removeAdeptPower(p.id)}
@@ -299,10 +340,10 @@ export default function MagicPanel() {
         <div className="mb-6">
           <div className="flex items-center gap-4 mb-3">
             <p className="text-cyber-blue font-mono text-sm font-semibold">Complex Forms</p>
-            <span className={`text-xs font-mono ${draft.complex_forms.length > resonanceRating && resonanceRating > 0 ? "text-cyber-red" : "text-cyber-text-dim"}`}>
+            <span className={`text-xs font-mono ${draft.complex_forms.length > formCap && formCap > 0 ? "text-cyber-red" : "text-cyber-text-dim"}`}>
               {draft.complex_forms.length}
-              {resonanceRating > 0 && `/${resonanceRating} (Resonance)`}
-              {draft.complex_forms.length > resonanceRating && resonanceRating > 0 && (
+              {formCap > 0 && `/${formCap} (${draft.edition === "SR4" ? "Logic × 2" : "Resonance"})`}
+              {draft.complex_forms.length > formCap && formCap > 0 && (
                 <span className="text-cyber-red ml-1">over cap</span>
               )}
             </span>
@@ -325,7 +366,7 @@ export default function MagicPanel() {
               <option value="">Select a complex form…</option>
               {availableForms.map((f) => (
                 <option key={f.id} value={f.name}>
-                  {f.name} ({f.target}, {f.duration}, {f.fading})
+                  {f.name} ({f.category || [f.target, f.duration, f.fading].join(", ")})
                 </option>
               ))}
             </select>
@@ -351,12 +392,22 @@ export default function MagicPanel() {
                   <div className="flex-1 min-w-0">
                     <span className="text-cyber-text font-medium">{f.name}</span>
                     <span className="text-cyber-text-dim font-mono text-xs ml-2">
-                      {f.target} · {f.duration}
+                      {f.category || [f.target, f.duration].filter(Boolean).join(" · ")}
                     </span>
                   </div>
-                  <span className="font-mono text-xs text-cyber-blue shrink-0">
-                    {f.fading}
-                  </span>
+                  {f.rating > 0 ? (
+                    <Rating
+                      name={f.name}
+                      value={f.rating}
+                      max={Math.min(
+                        resonanceRating,
+                        gameComplexForms.find((g) => g.id === f.id)?.max_rating ?? resonanceRating,
+                      )}
+                      onChange={(r) => setFormRating(f.id, r)}
+                    />
+                  ) : (
+                    <span className="font-mono text-xs text-cyber-blue shrink-0">{f.fading}</span>
+                  )}
                   <button
                     onClick={() => removeComplexForm(f.id)}
                     className="text-cyber-red hover:text-cyber-red/80 transition-colors ml-1 shrink-0"
@@ -377,10 +428,9 @@ export default function MagicPanel() {
           <div className="flex gap-4 text-sm text-cyber-text-dim mb-4 font-mono">
             <span>
               Spells known:{" "}
-              <span className={isMagic && draft.spells.length > magicRating ? "text-cyber-red" : "text-cyber-blue"}>
+              <span className="text-cyber-blue">
                 {draft.spells.length}
               </span>
-              {isMagic && <span>/{magicRating} (Magic rating)</span>}
             </span>
           </div>
 

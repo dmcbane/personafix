@@ -40,6 +40,7 @@ mod tests {
             metatype: Metatype::Human,
             racial_limits: None,
             build: None,
+            purchases: Default::default(),
             attributes: Attributes::default(),
             skills: vec![],
             skill_groups: vec![],
@@ -83,6 +84,7 @@ mod tests {
                 value: 1,
             }],
             incompatible_with: vec![],
+            ..Default::default()
         });
         let imps = resolve_improvements(&base);
         assert_eq!(imps.len(), 1);

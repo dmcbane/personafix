@@ -223,9 +223,10 @@ fn build_xml(base: &CharacterBase, suid_by_name: &HashMap<String, String>) -> Im
     for p in &base.adept_powers {
         let cost = format!("{:.2}", p.cost as f64 / 100.0);
         xml.push_str(&format!(
-            "    <power><name>{}</name><pointsperlevel>{}</pointsperlevel></power>\n",
+            "    <power><name>{}</name><pointsperlevel>{}</pointsperlevel><rating>{}</rating></power>\n",
             escape_xml(&p.name),
-            cost
+            cost,
+            p.rating.max(1)
         ));
     }
     xml.push_str("  </powers>\n");

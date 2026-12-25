@@ -3,14 +3,15 @@ use ts_rs::TS;
 
 use super::improvements::Improvement;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub enum QualityType {
+    #[default]
     Positive,
     Negative,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct Quality {
     pub id: String,
@@ -23,4 +24,10 @@ pub struct Quality {
     pub improvements: Vec<Improvement>,
     /// Quality IDs that are incompatible with this one.
     pub incompatible_with: Vec<String>,
+    /// Came with something else, such as the metatype. Costs nothing.
+    #[serde(default)]
+    pub free: bool,
+    /// Paid for, but not counted against the limit on qualities.
+    #[serde(default)]
+    pub outside_limit: bool,
 }

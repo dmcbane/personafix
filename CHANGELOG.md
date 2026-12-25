@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.57.0] - 2026-12-25
+
+### Added
+- SR4 characters can be built with 750 karma as well as 400 build points.
+- SR4 creation costs and limits are complete for attributes, skills, groups, specializations,
+  knowledge skills, qualities, contacts, enemies, spells, complex forms and nuyen.
+- Import SR4 Chummer files (`.chum`). Whatever can't be brought over is listed in the notes.
+- Skill groups, native languages, knowledge specializations, enemies, and ratings for adept powers
+  and SR4 complex forms.
+- Taking Magician, Adept, Mystic Adept or Technomancer in SR4 gives Magic or Resonance.
+
+### Fixed
+- Dice pools on the sheet left out the attribute.
+- SR4 Magic and Resonance were charged for their first, free point, and reaching an attribute's
+  maximum didn't cost its extra 15 BP.
+- Broken text in a character file is reported instead of being replaced.
+
 ## [0.56.0] - 2026-12-25
 
 ### Added

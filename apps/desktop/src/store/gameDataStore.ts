@@ -6,6 +6,7 @@ export interface GameSkill {
   name: string;
   linked_attribute: string;
   skill_group: string | null;
+  category: string;
   source: string;
   page: string;
 }
@@ -89,6 +90,9 @@ export interface GameComplexForm {
   fading: string;
   source: string;
   page: string;
+  category: string;
+  /** SR4: highest rating, if it has its own limit. */
+  max_rating: number | null;
 }
 
 export interface GameVehicle {

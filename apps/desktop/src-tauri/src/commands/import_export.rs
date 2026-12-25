@@ -96,7 +96,7 @@ pub async fn import_chummer_character_db(
     campaign_id: &str,
     chum_path: &str,
 ) -> Result<String, AppError> {
-    use personafix_import_export::sr5;
+    use personafix_import_export::{sr4, sr5};
 
     let path = std::path::Path::new(chum_path);
     let ext = path
@@ -133,10 +133,23 @@ pub async fn import_chummer_character_db(
             save_character_base_db(campaign_pool, &base).await?;
         }
         "chum" => {
-            return Err(AppError {
-                kind: "unsupported".to_string(),
-                message: "SR4 .chum import is not yet supported".to_string(),
-            });
+            let import_error = |e: personafix_import_export::error::ImportError| AppError {
+                kind: "import".to_string(),
+                message: e.to_string(),
+            };
+            let chum = sr4::parse_file(path).map_err(import_error)?;
+            let base = sr4::import_sr4(&chum, campaign_id, &new_id).map_err(import_error)?;
+            create_character_db(
+                campaign_pool,
+                &new_id,
+                campaign_id,
+                &Edition::SR4,
+                &base.name,
+                &base.metatype,
+                base.racial_limits.as_ref(),
+            )
+            .await?;
+            save_character_base_db(campaign_pool, &base).await?;
         }
         _ => {
             return Err(AppError {
@@ -249,6 +262,7 @@ mod tests {
             group: None,
             rating: 6,
             specializations: vec![],
+            ..Default::default()
         });
         save_character_base_db(&pool, &computed.base).await.unwrap();
 
@@ -341,6 +355,31 @@ mod tests {
             base.skills.iter().any(|s| s.rating > 0),
             "should have at least one skill with rating > 0"
         );
+    }
+
+    #[tokio::test]
+    #[ignore = "needs vendor/"]
+    async fn sr4_characters_import_and_reopen_as_they_were() {
+        let pool = setup_test_db().await;
+        create_campaign_db(&pool, "c1", "Campaign", "SR4")
+            .await
+            .unwrap();
+        let game = setup_game_data_db().await;
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../vendor/ChummerGenSR4/bin/saves/examples/Technomancer.chum"
+        );
+        let id = import_chummer_character_db(&pool, &game, "c1", path)
+            .await
+            .unwrap();
+        let base = get_character_db(&pool, &id).await.unwrap().base;
+        assert_eq!(base.name, "Technomancer");
+        assert_eq!(base.attributes.resonance, Some(5));
+        assert_eq!(base.purchases.nuyen_points, Some(3));
+        assert_eq!(base.skill_groups.len(), 3);
+        let ratings: u32 = base.complex_forms.iter().map(|f| u32::from(f.rating)).sum();
+        assert_eq!(ratings, 35);
+        assert!(base.knowledge_skills.iter().any(|k| k.native));
     }
 
     #[tokio::test]

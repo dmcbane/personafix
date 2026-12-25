@@ -63,6 +63,12 @@ interface CharacterState {
   addSkill: (skill: Skill) => void;
   removeSkill: (skillId: string) => void;
   updateSkillRating: (skillId: string, rating: number) => void;
+  setPowerRating: (powerId: string, rating: number) => void;
+  setFormRating: (formId: string, rating: number) => void;
+  /** Rating 0 removes the group. */
+  setSkillGroup: (name: string, members: string[], rating: number) => void;
+  /** null: as many points as the gear needs. */
+  setNuyenPoints: (points: number | null) => void;
   addSpecialization: (skillId: string, specName: string) => void;
   removeSpecialization: (skillId: string, specName: string) => void;
   addQuality: (quality: Quality) => void;
@@ -109,6 +115,33 @@ function defaultTradition(
   return fits("Magician") ? "Magician" : "Adept";
 }
 
+const SR4_TALENTS: Record<string, MagicTradition> = {
+  Magician: "Magician",
+  Adept: "Adept",
+  "Mystic Adept": "MysticAdept",
+  Technomancer: "Technomancer",
+};
+
+/** What a quality changes by awakening an SR4 character; undefined if it doesn't. */
+function sr4Talent(draft: CharacterDraft, quality: string | undefined) {
+  const tradition = draft.edition === "SR4" && quality ? SR4_TALENTS[quality] : undefined;
+  if (!tradition) return undefined;
+  const tech = tradition === "Technomancer";
+  return {
+    magic_tradition: tradition,
+    attributes: { ...draft.attributes, magic: tech ? null : 1, resonance: tech ? 1 : null },
+  };
+}
+
+/** Without the talent there is nothing to cast with. */
+const NO_TALENT = (draft: CharacterDraft) => ({
+  magic_tradition: null,
+  attributes: { ...draft.attributes, magic: null, resonance: null },
+  spells: [],
+  adept_powers: [],
+  complex_forms: [],
+});
+
 export const useCharacterStore = create<CharacterState>((set, get) => ({
   draft: null,
   racialLimits: null,
@@ -128,6 +161,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
       metatype: limits.metatype,
       racial_limits: limits,
       build,
+      purchases: { nuyen_points: null },
       attributes: {
         body: limits.body[0],
         agility: limits.agility[0],
@@ -258,6 +292,26 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
     });
   },
 
+  setSkillGroup: (name, members, rating) => {
+    const { draft } = get();
+    if (!draft) return;
+    const others = draft.skill_groups.filter((g) => g.name !== name);
+    set({
+      draft: {
+        ...draft,
+        skill_groups: rating > 0 ? [...others, { name, skills: members, rating }] : others,
+        // A group covers its skills, so they aren't also bought one by one.
+        skills: rating > 0 ? draft.skills.filter((s) => !members.includes(s.name)) : draft.skills,
+      },
+    });
+  },
+
+  setNuyenPoints: (points) => {
+    const { draft } = get();
+    if (!draft) return;
+    set({ draft: { ...draft, purchases: { ...draft.purchases, nuyen_points: points } } });
+  },
+
   updateSkillRating: (skillId, rating) => {
     const { draft } = get();
     if (!draft) return;
@@ -307,7 +361,11 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
     const { draft } = get();
     if (!draft) return;
     set({
-      draft: { ...draft, qualities: [...draft.qualities, quality] },
+      draft: {
+        ...draft,
+        ...sr4Talent(draft, quality.name),
+        qualities: [...draft.qualities, quality],
+      },
     });
   },
 
@@ -317,6 +375,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
     set({
       draft: {
         ...draft,
+        ...(sr4Talent(draft, draft.qualities.find((q) => q.id === qualityId)?.name) && NO_TALENT(draft)),
         qualities: draft.qualities.filter((q) => q.id !== qualityId),
       },
     });
@@ -467,6 +526,20 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
     });
   },
 
+  setPowerRating: (powerId, rating) => {
+    const { draft } = get();
+    if (!draft) return;
+    const adept_powers = draft.adept_powers.map((p) => (p.id === powerId ? { ...p, rating } : p));
+    set({ draft: { ...draft, adept_powers } });
+  },
+
+  setFormRating: (formId, rating) => {
+    const { draft } = get();
+    if (!draft) return;
+    const complex_forms = draft.complex_forms.map((f) => (f.id === formId ? { ...f, rating } : f));
+    set({ draft: { ...draft, complex_forms } });
+  },
+
   addComplexForm: (form) => {
     const { draft } = get();
     if (!draft) return;
@@ -573,6 +646,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
       metatype: draft.metatype,
       racial_limits: draft.racial_limits,
       build: draft.build,
+      purchases: draft.purchases,
       attributes: draft.attributes,
       skills: draft.skills,
       skill_groups: draft.skill_groups,

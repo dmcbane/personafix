@@ -16,19 +16,27 @@ export default function ContactPanel() {
   const [archetype, setArchetype] = useState(ARCHETYPES[0]);
   const [connection, setConnection] = useState(2);
   const [loyalty, setLoyalty] = useState(2);
+  const [groupRating, setGroupRating] = useState(0);
+  const [enemy, setEnemy] = useState(false);
 
   if (!draft) return null;
 
   const isSR4 = draft.edition === "SR4";
-  const costUnit = isSR4 ? "BP" : "karma";
+  const isKarma = !isSR4 || draft.build?.method === "Karma";
+  const costUnit = isKarma ? "karma" : "BP";
+  /** SR4 karma characters pay twice as much per point. */
+  const pointCost = isSR4 && isKarma ? 2 : 1;
 
-  const totalContactPoints = draft.contacts.reduce(
-    (sum, c) => sum + c.connection + c.loyalty,
-    0,
-  );
+  const points = (c: Contact) => c.connection + c.loyalty + c.group_rating;
+  const total = (enemies: boolean) =>
+    draft.contacts
+      .filter((c) => c.enemy === enemies && !c.free)
+      .reduce((sum, c) => sum + points(c), 0);
+  const totalContactPoints = total(false);
 
-  // SR5: Charisma × 3 free contact points; overflow costs 1 karma per point
-  const sr5FreePool = isSR4 ? 0 : draft.attributes.charisma * 3;
+  // SR5: Charisma × 3 (or as the preset says) free contact points; overflow costs 1 karma per point
+  const multiplier = draft.build?.contact_multiplier ?? 3;
+  const sr5FreePool = isSR4 ? 0 : draft.attributes.charisma * multiplier;
   const sr5Overflow = isSR4 ? 0 : Math.max(0, totalContactPoints - sr5FreePool);
 
   const handleAdd = () => {
@@ -40,12 +48,17 @@ export default function ContactPanel() {
       loyalty,
       archetype,
       notes: "",
+      group_rating: isSR4 ? groupRating : 0,
+      enemy: isSR4 && enemy,
+      free: false,
     };
     addContact(contact);
     validate();
     setName("");
     setConnection(2);
     setLoyalty(2);
+    setGroupRating(0);
+    setEnemy(false);
   };
 
   return (
@@ -56,9 +69,16 @@ export default function ContactPanel() {
       <div className="text-sm text-cyber-text-dim font-mono mb-4">
         {isSR4 ? (
           <>
-            Contact BP:{" "}
-            <span className="text-cyber-blue">{totalContactPoints}</span>
-            <span className="text-cyber-text-dim"> (1 BP per connection + loyalty point)</span>
+            Contacts:{" "}
+            <span className="text-cyber-blue">{totalContactPoints * pointCost}</span> {costUnit}
+            {total(true) > 0 && (
+              <span className="text-cyber-green ml-2">
+                Enemies: −{total(true) * pointCost} {costUnit}
+              </span>
+            )}
+            <span className="text-cyber-text-dim">
+              {" "}({pointCost} per point of connection, loyalty and group rating)
+            </span>
           </>
         ) : (
           <>
@@ -66,7 +86,7 @@ export default function ContactPanel() {
             <span className={totalContactPoints > sr5FreePool ? "text-cyber-yellow" : "text-cyber-blue"}>
               {totalContactPoints}
             </span>
-            <span className="text-cyber-text-dim">/{sr5FreePool} free (CHA × 3)</span>
+            <span className="text-cyber-text-dim">/{sr5FreePool} free (CHA × {multiplier})</span>
             {sr5Overflow > 0 && (
               <span className="text-cyber-yellow ml-2">
                 +{sr5Overflow} karma overflow
@@ -87,7 +107,9 @@ export default function ContactPanel() {
               <div className="flex-1 min-w-0">
                 <span className="text-cyber-text font-medium">{c.name}</span>
                 <span className="text-cyber-text-dim font-mono text-xs ml-2">
-                  {c.archetype}
+                  {[c.archetype, c.enemy && "Enemy", c.group_rating > 0 && `Group ${c.group_rating}`]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </span>
               </div>
               <div className="flex items-center gap-2 font-mono text-xs shrink-0">
@@ -99,7 +121,8 @@ export default function ContactPanel() {
                   LOY {c.loyalty}
                 </span>
                 <span className="text-cyber-text-dim">
-                  ({c.connection + c.loyalty} {costUnit})
+                  ({c.enemy && "−"}
+                  {points(c) * pointCost} {costUnit})
                 </span>
               </div>
               <button
@@ -174,10 +197,30 @@ export default function ContactPanel() {
             </div>
           </div>
         </div>
+        {isSR4 && (
+          <div className="flex items-center gap-4 text-xs text-cyber-text-dim font-mono">
+            <label className="flex items-center gap-2">
+              Group rating
+              <input
+                type="number"
+                min={0}
+                max={20}
+                value={groupRating}
+                onChange={(e) => setGroupRating(Math.min(20, Math.max(0, Number(e.target.value))))}
+                className="w-16 bg-cyber-surface border border-cyber-border rounded px-2 py-1 text-center"
+              />
+            </label>
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={enemy} onChange={(e) => setEnemy(e.target.checked)} />
+              Enemy
+            </label>
+          </div>
+        )}
         <div className="flex items-center justify-between">
           <span className="text-xs text-cyber-text-dim font-mono">
             {isSR4
-              ? <>Cost: <span className="text-cyber-blue">{connection + loyalty} BP</span></>
+              ? <>Cost: <span className="text-cyber-blue">{enemy && "−"}
+                {(connection + loyalty + groupRating) * pointCost} {costUnit}</span></>
               : <>{connection + loyalty} contact points {sr5Overflow > 0 ? <span className="text-cyber-yellow">(may cost karma)</span> : null}</>
             }
           </span>

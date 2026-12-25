@@ -23,6 +23,8 @@ pub struct GameSkill {
     pub name: String,
     pub linked_attribute: String,
     pub skill_group: Option<String>,
+    /// e.g. "Technical Active". Empty if the database has no catalogue entry for it.
+    pub category: String,
     pub source: String,
     pub page: String,
 }
@@ -71,9 +73,20 @@ pub struct GameAugmentation {
 }
 
 pub async fn query_skills_db(pool: &SqlitePool, edition: &str) -> Result<Vec<GameSkill>, AppError> {
-    let rows: Vec<(String, String, String, Option<String>, String, String)> = sqlx::query_as(
-        "SELECT id, name, linked_attribute, skill_group, source, page \
-         FROM skills_data WHERE edition = ? ORDER BY name",
+    type Row = (
+        String,
+        String,
+        String,
+        Option<String>,
+        String,
+        String,
+        String,
+    );
+    let rows: Vec<Row> = sqlx::query_as(
+        "SELECT s.id, s.name, s.linked_attribute, s.skill_group, COALESCE(c.category, ''), \
+         s.source, s.page FROM skills_data s \
+         LEFT JOIN catalog c ON c.edition = s.edition AND c.kind = 'skills/skills' \
+         AND c.name = s.name WHERE s.edition = ? ORDER BY s.name",
     )
     .bind(edition)
     .fetch_all(pool)
@@ -82,11 +95,12 @@ pub async fn query_skills_db(pool: &SqlitePool, edition: &str) -> Result<Vec<Gam
     Ok(rows
         .into_iter()
         .map(
-            |(id, name, linked_attribute, skill_group, source, page)| GameSkill {
+            |(id, name, linked_attribute, skill_group, category, source, page)| GameSkill {
                 id,
                 name,
                 linked_attribute,
-                skill_group,
+                skill_group: skill_group.filter(|g| !g.is_empty()),
+                category,
                 source,
                 page,
             },
@@ -517,12 +531,52 @@ pub struct GameComplexForm {
     pub fading: String,
     pub source: String,
     pub page: String,
+    /// SR4: kind of program. Empty in SR5.
+    pub category: String,
+    /// SR4 forms are learned at a rating, up to this if it's set. SR5 forms have none.
+    pub max_rating: Option<u8>,
+}
+
+/// SR4 technomancers thread versions of ordinary programs.
+async fn query_program_forms(pool: &SqlitePool) -> Result<Vec<GameComplexForm>, AppError> {
+    let rows: Vec<(String, String, String, String, String, Option<String>)> = sqlx::query_as(
+        "SELECT id, name, category, source, page, json_extract(data_json, '$.maxrating') \
+         FROM catalog WHERE edition = 'SR4' AND kind = 'programs/programs' \
+         AND json_extract(data_json, '$.complexform') = 'yes' ORDER BY name",
+    )
+    .fetch_all(pool)
+    .await?;
+    rows.into_iter()
+        .map(|(id, name, category, source, page, max)| {
+            let max_rating = match max.as_deref() {
+                None | Some("") => None,
+                Some(max) => Some(max.parse().map_err(|_| AppError {
+                    kind: "game_data".to_string(),
+                    message: format!("{name}: maximum rating is '{max}'"),
+                })?),
+            };
+            Ok(GameComplexForm {
+                id,
+                name,
+                target: String::new(),
+                duration: String::new(),
+                fading: String::new(),
+                source,
+                page,
+                category,
+                max_rating,
+            })
+        })
+        .collect()
 }
 
 pub async fn query_complex_forms_db(
     pool: &SqlitePool,
     edition: &str,
 ) -> Result<Vec<GameComplexForm>, AppError> {
+    if edition == "SR4" {
+        return query_program_forms(pool).await;
+    }
     let rows: Vec<(String, String, String, String, String, String, String)> = sqlx::query_as(
         "SELECT id, name, target, duration, fading, source, page \
          FROM complex_forms WHERE edition = ? ORDER BY name",
@@ -541,6 +595,8 @@ pub async fn query_complex_forms_db(
                 fading,
                 source,
                 page,
+                category: String::new(),
+                max_rating: None,
             },
         )
         .collect())
@@ -661,13 +717,16 @@ mod tests {
         let pool = SqlitePool::connect(&format!("sqlite:{path}?mode=ro"))
             .await
             .unwrap();
-        for (edition, powers, forms, vehicles) in [("SR4", 89, 0, 482), ("SR5", 109, 38, 380)] {
+        for (edition, powers, forms, vehicles) in [("SR4", 89, 71, 482), ("SR5", 109, 38, 380)] {
             let p = query_adept_powers_db(&pool, edition).await.unwrap();
             let f = query_complex_forms_db(&pool, edition).await.unwrap();
             let v = query_vehicles_db(&pool, edition).await.unwrap();
             assert_eq!((p.len(), f.len(), v.len()), (powers, forms, vehicles));
             let boost = p.iter().find(|p| p.name == "Attribute Boost").unwrap();
             assert!(boost.levels);
+            let skills = query_skills_db(&pool, edition).await.unwrap();
+            assert!(skills.iter().all(|s| !s.category.is_empty()));
+            assert!(skills.iter().any(|s| s.skill_group.is_none()));
         }
     }
 

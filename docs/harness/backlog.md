@@ -312,13 +312,13 @@ Ground rules for every item and every agent brief:
 - id: PA-4  status: done   deps: [PA-2, PA-3]  desc: Requirement evaluator (`required` / `forbidden`). **0.55.0.** Undecided conditions are listed in `crates/data/tests/requirement_coverage.rs`.
 - id: PA-5  status: todo   deps: [PA-2, PA-3]  desc: Structured effects from `<bonus>`, resolved from every owned item, plus generated coverage report with ratchet. **Status (0.53.0):** engine, stacking, limits and limbs done; see `docs/parity/coverage.md` for tags still unsupported. Not connected to the app yet.
 - id: PA-6  status: done   deps: [PA-2]        desc: Data-driven metatypes and metavariants (importer currently drops metavariant silently). **0.54.0.** Granting racial qualities waits for PA-8.
-- id: PA-7  status: todo   deps: [PA-2]        desc: Build method field: BP, Karma, Priority, Sum-to-Ten, Life Modules. SR5 special points and starting Magic done in 0.55.1; Sum-to-Ten and priority arrays done in 0.56.0. Karma and Life Modules remain (`docs/parity/creation-*.md`).
+- id: PA-7  status: todo   deps: [PA-2]        desc: Build method field: BP, Karma, Priority, Sum-to-Ten, Life Modules. SR5 special points and starting Magic done in 0.55.1; Sum-to-Ten and priority arrays done in 0.56.0. SR4 build points and Karma complete in 0.57.0. SR5 Karma and Life Modules remain (`docs/parity/creation-*.md`).
 - id: PA-8  status: todo   deps: [PA-5]        desc: Nested owned items and generic acquire/modify/remove ledger events.
 - id: PA-9  status: done   deps: []            desc: Split `commands.rs`, `characterStore.ts`, `SavedCharacterView.tsx` by area. Left over: `commands/paths.rs` ignores errors in the recent-campaigns file and can overwrite an unreadable one.
 
 ## PB — Oracle
 - id: PB-1  status: todo   deps: [PA-5, PA-6]  desc: All `.chum5` samples: computed attributes equal Chummer `<totalvalue>`.
-- id: PB-2  status: todo   deps: [PA-5, PA-6]  desc: SR4 `.chum` import, checked the same way against the bundled NPC saves.
+- id: PB-2  status: done   deps: [PA-5, PA-6]  desc: SR4 `.chum` import, checked the same way against the bundled NPC saves. **0.57.0**: all 398 saves import; 14 of 16 archetypes total 400 BP, the other 2 predate the Uncouth cost. Items inside items, foci, spirits, martial arts, initiation and lifestyles are listed in the notes, not imported (PA-8 and later).
 
 ## PC — Feature areas (template slice first, then parallel agents)
 - id: PC-1  status: todo   deps: [PA-5, PA-8, PA-9]  desc: TEMPLATE — SR5 qualities end to end.

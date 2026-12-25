@@ -29,6 +29,19 @@ export default function CharacterSheetSection({
         <div className="mt-4 space-y-4">
 
           {/* Active Skills */}
+          {base.skill_groups.length > 0 && (
+            <SheetSection title="Skill Groups">
+              <div className="space-y-1">
+                {base.skill_groups.map((g) => (
+                  <div key={g.name} className="flex items-center gap-2 bg-cyber-surface border border-cyber-border rounded px-3 py-1.5 text-sm">
+                    <span className="text-cyber-text">{g.name}</span>
+                    <span className="flex-1 text-xs font-mono text-cyber-text-dim">{g.skills.join(", ")}</span>
+                    <span className="text-xs font-mono text-cyber-blue font-bold">{g.rating}</span>
+                  </div>
+                ))}
+              </div>
+            </SheetSection>
+          )}
           {base.skills.length > 0 && (
             <SheetSection title="Active Skills">
               <div className="space-y-1">
@@ -126,8 +139,8 @@ export default function CharacterSheetSection({
                 {base.complex_forms.map((f) => (
                   <div key={f.id} className="flex items-center gap-2 bg-cyber-surface border border-cyber-border rounded px-3 py-1.5 text-sm">
                     <span className="flex-1 text-cyber-text">{f.name}</span>
-                    <span className="text-cyber-text-dim font-mono text-xs shrink-0">{f.target} · {f.duration}</span>
-                    <span className="text-cyber-blue font-mono text-xs shrink-0">{f.fading}</span>
+                    <span className="text-cyber-text-dim font-mono text-xs shrink-0">{f.category || `${f.target} · ${f.duration}`}</span>
+                    <span className="text-cyber-blue font-mono text-xs shrink-0">{f.rating > 0 ? f.rating : f.fading}</span>
                   </div>
                 ))}
               </div>
@@ -159,9 +172,9 @@ export default function CharacterSheetSection({
               <div className="space-y-1">
                 {base.knowledge_skills.map((k) => (
                   <div key={k.name} className="flex items-center gap-2 bg-cyber-surface border border-cyber-border rounded px-3 py-1.5 text-sm">
-                    <span className="flex-1 text-cyber-text">{k.name}</span>
+                    <span className="flex-1 text-cyber-text">{[k.name, ...k.specializations.map((s) => s.name)].join(", ")}</span>
                     <span className="text-cyber-text-dim font-mono text-xs shrink-0">{k.category}</span>
-                    <span className="text-cyber-blue font-mono text-xs shrink-0">{k.rating}</span>
+                    <span className="text-cyber-blue font-mono text-xs shrink-0">{k.native ? "Native" : k.rating}</span>
                   </div>
                 ))}
               </div>

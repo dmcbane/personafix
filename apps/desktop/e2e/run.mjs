@@ -35,7 +35,7 @@ async function newCampaign(edition) {
 const steps = {
   async "SR4 character is built, saved and reopened"() {
     await newCampaign("SR4");
-    await page.text("89 powers, 0 complex forms, 482 vehicles for SR4");
+    await page.text("89 powers, 71 complex forms, 482 vehicles for SR4");
     await page.select("Ork");
     await page.click("Start Building");
     await page.text("BP: 20/400");
@@ -46,6 +46,33 @@ const steps = {
     await page.text("Street Samurai");
     await page.text("SR4 Ork");
     await shot("sr4-sheet");
+  },
+
+  async "SR4 karma character with a skill group and complex forms"() {
+    await newCampaign("SR4");
+    await page.select("Karma");
+    await page.click("Start Building");
+    await page.text("Karma: 0/750");
+    await page.click("Qualities");
+    await page.select("+ Technomancer");
+    await page.click("Add");
+    await page.text("Karma: 10/750");
+    await page.click("Skills");
+    await page.select("Cracking");
+    await page.click("Add group");
+    await page.text("Karma: 20/750");
+    await page.click("Raise Cracking");
+    await page.text("Karma: 30/750");
+    await page.click("Magic");
+    await page.select("Analyze");
+    await page.click("Add");
+    await page.text("Karma: 32/750");
+    await shot("sr4-karma");
+    await page.click("Save Character");
+    await shot("sr4-karma-sheet");
+    await page.click("// Dice Roller");
+    await page.text("Hacking");
+    await page.text("Electronic Warfare");
   },
 
   async "SR5 priorities trade places"() {
