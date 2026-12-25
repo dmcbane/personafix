@@ -1,6 +1,7 @@
 pub mod build;
 pub mod catalog;
 pub mod metatypes;
+pub mod shop;
 
 use personafix_core::model::{
     augmentations::Augmentation, edition::Edition, gear::*, magic::*, qualities::Quality,

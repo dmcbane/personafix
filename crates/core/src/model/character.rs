@@ -56,7 +56,21 @@ pub struct CharacterDraft {
     pub tradition_name: Option<String>,
     /// SR4: BP total. SR5: karma total.
     pub creation_points_spent: i32,
+    /// Nuyen spent on anything that isn't one of the items above.
     pub nuyen_spent: i64,
+}
+
+impl CharacterDraft {
+    /// What all the character's belongings cost.
+    pub fn gear_cost(&self) -> i64 {
+        let weapons = self.weapons.iter().map(|i| i.cost);
+        let armor = self.armor.iter().map(|i| i.cost);
+        let gear = self.gear.iter().map(|i| i.cost);
+        let vehicles = self.vehicles.iter().map(|i| i.cost);
+        let augmentations = self.augmentations.iter().map(|i| i.cost);
+        let items = weapons.chain(armor).chain(gear).chain(vehicles);
+        items.chain(augmentations).sum::<i64>() + self.nuyen_spent
+    }
 }
 
 /// The persisted base state of a finalized character.

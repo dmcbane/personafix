@@ -227,7 +227,7 @@ pub fn cost_resources(draft: &CharacterDraft) -> i32 {
     draft.purchases.nuyen_points.unwrap_or_else(|| {
         let per_point = method(draft).nuyen_per_point;
         // Any part of a point costs a whole one.
-        ((draft.nuyen_spent.max(0) + per_point - 1) / per_point) as i32
+        ((draft.gear_cost().max(0) + per_point - 1) / per_point) as i32
     })
 }
 

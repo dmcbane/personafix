@@ -41,6 +41,18 @@ const steps = {
     await page.text("BP: 20/400");
     await page.click("+", 0);
     await page.text("BP: 30/400");
+    await page.click("Augs");
+    await page.select("Wired Reflexes");
+    await page.text("Cost: 11,000¥");
+    await page.click("Add");
+    await page.text("BP: 33/400"); // 3 × 5,000¥
+    await page.text("Essence: 4.00");
+    await page.click("Gear");
+    await page.click("Vehicles");
+    await page.select("Suzuki Mirage");
+    await page.click("Add");
+    await page.text("¥: 17,500/20,000");
+    await shot("sr4-gear");
     await shot("sr4-builder");
     await page.click("Save Character");
     await page.text("Street Samurai");

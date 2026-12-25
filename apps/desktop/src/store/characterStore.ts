@@ -43,6 +43,8 @@ interface CharacterState {
   racialLimits: RacialLimits | null;
   validationErrors: ValidationError[];
   budget: Budget[];
+  /** Essence left in the draft, in hundredths, worked out by the rules engine. */
+  essence: number;
   // Saved character (after finalization or load)
   savedCharacter: ComputedCharacter | null;
   // Characters in the active campaign
@@ -147,6 +149,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
   racialLimits: null,
   validationErrors: [],
   budget: [],
+  essence: 600,
   savedCharacter: null,
   characters: [],
 
@@ -210,6 +213,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
       draft,
       racialLimits: limits,
       validationErrors: [],
+      essence: 600,
       savedCharacter: null,
     });
     console.log("[personafix] state set, builder should render");
@@ -405,7 +409,6 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
       draft: {
         ...draft,
         weapons: [...draft.weapons, weapon],
-        nuyen_spent: draft.nuyen_spent + weapon.cost,
       },
     });
   },
@@ -413,12 +416,10 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
   removeWeapon: (weaponId) => {
     const { draft } = get();
     if (!draft) return;
-    const removed = draft.weapons.find((w) => w.id === weaponId);
     set({
       draft: {
         ...draft,
         weapons: draft.weapons.filter((w) => w.id !== weaponId),
-        nuyen_spent: Math.max(0, draft.nuyen_spent - (removed?.cost ?? 0)),
       },
     });
   },
@@ -430,7 +431,6 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
       draft: {
         ...draft,
         armor: [...draft.armor, armor],
-        nuyen_spent: draft.nuyen_spent + armor.cost,
       },
     });
   },
@@ -438,12 +438,10 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
   removeArmor: (armorId) => {
     const { draft } = get();
     if (!draft) return;
-    const removed = draft.armor.find((a) => a.id === armorId);
     set({
       draft: {
         ...draft,
         armor: draft.armor.filter((a) => a.id !== armorId),
-        nuyen_spent: Math.max(0, draft.nuyen_spent - (removed?.cost ?? 0)),
       },
     });
   },
@@ -451,12 +449,10 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
   addVehicle: (vehicle) => {
     const { draft } = get();
     if (!draft) return;
-    if (draft.vehicles.some((v) => v.id === vehicle.id)) return;
     set({
       draft: {
         ...draft,
         vehicles: [...draft.vehicles, vehicle],
-        nuyen_spent: draft.nuyen_spent + Number(vehicle.cost),
       },
     });
   },
@@ -464,12 +460,10 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
   removeVehicle: (vehicleId) => {
     const { draft } = get();
     if (!draft) return;
-    const removed = draft.vehicles.find((v) => v.id === vehicleId);
     set({
       draft: {
         ...draft,
         vehicles: draft.vehicles.filter((v) => v.id !== vehicleId),
-        nuyen_spent: Math.max(0, draft.nuyen_spent - Number(removed?.cost ?? 0)),
       },
     });
   },
@@ -607,12 +601,16 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
     const { draft } = get();
     if (!draft) return;
     try {
-      const review = await invoke<{ errors: ValidationError[]; budget: Budget[] }>("review_draft", {
+      const review = await invoke<{
+        errors: ValidationError[];
+        budget: Budget[];
+        essence: number;
+      }>("review_draft", {
         draft,
       });
       // A newer draft has its own check on the way.
       if (get().draft !== draft) return;
-      set({ validationErrors: review.errors, budget: review.budget });
+      set({ validationErrors: review.errors, budget: review.budget, essence: review.essence });
     } catch (err) {
       if (get().draft !== draft) return;
       set({

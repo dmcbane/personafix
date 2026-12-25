@@ -19,6 +19,7 @@ pub fn configure<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builde
             commands::metatypes::list_metatypes,
             commands::character::review_draft,
             commands::metatypes::list_build_presets,
+            commands::shop::quote_item,
             commands::character::save_character_base,
             commands::game_data::load_game_data,
             commands::game_data::get_skills,

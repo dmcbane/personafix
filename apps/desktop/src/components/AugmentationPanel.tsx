@@ -6,6 +6,7 @@ import {
   type AugmentationType,
   GRADE_MULTIPLIER,
 } from "../store/characterStore";
+import { QuoteLine, useQuote } from "./Quote";
 import { useGameDataStore } from "../store/gameDataStore";
 
 const GRADES: AugmentationGrade[] = ["Standard", "Alpha", "Beta", "Delta", "Used"];
@@ -18,26 +19,11 @@ const GRADE_LABEL: Record<AugmentationGrade, string> = {
   Used: "Used",
 };
 
-function parseEssenceCost(raw: string, rating: number): number {
-  const fv = raw.match(/^FixedValues\(([^)]+)\)$/i);
-  if (fv) {
-    const vals = fv[1].split(",").map(Number);
-    return Math.max(0, Math.round((vals[0] ?? 0) * 100));
-  }
-  const expr = raw.replace(/Rating/gi, String(rating));
-  try {
-    // Local game data only — not user input
-    // eslint-disable-next-line no-new-func
-    const result = new Function(`return (${expr})`)() as number;
-    return Math.max(0, Math.round(result * 100));
-  } catch {
-    return 0;
-  }
-}
-
-function computeAugEssence(aug: DraftAugmentation): number {
-  const mult = GRADE_MULTIPLIER[aug.grade] ?? 100;
-  return Math.floor((aug.essence_cost * mult) / 100);
+/** Essence in hundredths once the grade is counted. */
+function gradedEssence(essence: number, grade: AugmentationGrade, edition: string): number {
+  // Second-hand ware is a little kinder in SR4.
+  const mult = grade === "Used" && edition === "SR4" ? 120 : (GRADE_MULTIPLIER[grade] ?? 100);
+  return Math.floor((essence * mult) / 100);
 }
 
 const FILTER_BTN = (active: boolean) =>
@@ -56,6 +42,7 @@ const GRADE_BTN = (active: boolean) =>
 
 export default function AugmentationPanel() {
   const draft = useCharacterStore((s) => s.draft);
+  const essenceRemaining = useCharacterStore((s) => s.essence);
   const addAugmentation = useCharacterStore((s) => s.addAugmentation);
   const removeAugmentation = useCharacterStore((s) => s.removeAugmentation);
   const gameAugs = useGameDataStore((s) => s.augmentations);
@@ -63,39 +50,31 @@ export default function AugmentationPanel() {
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState<AugmentationType | "All">("All");
   const [grade, setGrade] = useState<AugmentationGrade>("Standard");
-  const [rating, setRating] = useState(1);
   const [selected, setSelected] = useState("");
 
+  const chosen = gameAugs.find((a) => a.name === selected);
+  const kind = chosen?.augmentation_type === "Bioware" ? "bioware/biowares" : "cyberware/cyberwares";
+  const quoted = useQuote(draft?.edition ?? "", kind, selected, grade);
+
   if (!draft) return null;
-
-  const essenceUsed = draft.augmentations.reduce(
-    (sum, a) => sum + computeAugEssence(a),
-    0,
-  );
-  const essenceRemaining = 600 - essenceUsed;
-
-  const existingIds = new Set(
-    draft.augmentations.map((a) => `${a.name}_${a.grade}`),
-  );
 
   const available = gameAugs.filter((a) => {
     if (typeFilter !== "All" && a.augmentation_type !== typeFilter) return false;
     if (search && !a.name.toLowerCase().includes(search.toLowerCase())) return false;
-    return !existingIds.has(`${a.name}_${grade}`);
+    return true;
   });
 
   const handleAdd = () => {
     const ga = available.find((a) => a.name === selected);
-    if (!ga) return;
-    const essenceCost = parseEssenceCost(ga.essence_cost, rating);
+    if (!ga || !quoted.quote) return;
     const aug: DraftAugmentation = {
-      id: `${ga.id}_${grade}`,
-      name: ga.name,
+      id: crypto.randomUUID(),
+      name: quoted.quote.max_rating ? `${ga.name} ${quoted.rating}` : ga.name,
       augmentation_type: ga.augmentation_type as AugmentationType,
       grade,
-      essence_cost: essenceCost,
+      essence_cost: quoted.quote.essence,
       availability: ga.availability,
-      cost: parseFloat(ga.cost) || 0,
+      cost: quoted.cost,
       source: ga.source,
       page: ga.page,
       improvements: [],
@@ -104,10 +83,8 @@ export default function AugmentationPanel() {
     setSelected("");
   };
 
-  const mult = GRADE_MULTIPLIER[grade] ?? 100;
-  const selectedAug = available.find((a) => a.name === selected);
-  const previewEssence = selectedAug
-    ? Math.floor((parseEssenceCost(selectedAug.essence_cost, rating) * mult) / 100)
+  const previewEssence = quoted.quote
+    ? gradedEssence(quoted.quote.essence, grade, draft.edition)
     : null;
 
   return (
@@ -148,15 +125,6 @@ export default function AugmentationPanel() {
             {GRADE_LABEL[g]}
           </button>
         ))}
-        <span className="text-xs font-mono text-cyber-text-dim ml-2">Rating:</span>
-        <input
-          type="number"
-          min={1}
-          max={6}
-          value={rating}
-          onChange={(e) => setRating(Math.min(6, Math.max(1, Number(e.target.value))))}
-          className="w-12 bg-cyber-card border border-cyber-border rounded px-1 py-0.5 text-center text-sm"
-        />
         {previewEssence !== null && (
           <span className="text-xs font-mono text-cyber-blue ml-1">
             → {(previewEssence / 100).toFixed(2)}E
@@ -165,7 +133,7 @@ export default function AugmentationPanel() {
       </div>
 
       {/* Search + select + Add */}
-      <div className="flex gap-2 mb-6">
+      <div className="flex gap-2 mb-3">
         <input
           type="text"
           value={search}
@@ -179,24 +147,22 @@ export default function AugmentationPanel() {
           className="bg-cyber-card border border-cyber-border rounded px-3 py-1.5 text-sm flex-1 text-cyber-text"
         >
           <option value="">Select an augmentation…</option>
-          {available.map((a) => {
-            const ec = parseEssenceCost(a.essence_cost, rating);
-            const adj = Math.floor((ec * mult) / 100);
-            return (
-              <option key={a.id} value={a.name}>
-                {a.name} ({a.augmentation_type}, {(adj / 100).toFixed(2)}E)
-              </option>
-            );
-          })}
+          {available.map((a) => (
+            <option key={a.id} value={a.name}>
+              {a.name} ({a.augmentation_type})
+            </option>
+          ))}
         </select>
         <button
           onClick={handleAdd}
-          disabled={!selected}
+          disabled={!quoted.quote}
           className="px-4 py-1.5 bg-cyber-green-dim hover:bg-cyber-green/20 border border-cyber-green-dim hover:border-cyber-green rounded text-sm disabled:opacity-50 text-cyber-green font-mono transition-all"
         >
           Add
         </button>
       </div>
+
+      <QuoteLine quoted={quoted} />
 
       {/* Installed list */}
       {draft.augmentations.length === 0 ? (
@@ -215,9 +181,9 @@ export default function AugmentationPanel() {
                 </span>
               </div>
               <span className="font-mono text-xs text-cyber-text-dim shrink-0">
-                {GRADE_LABEL[a.grade]}{" "}
+                {a.cost.toLocaleString()}¥ · {GRADE_LABEL[a.grade]}{" "}
                 <span className="text-cyber-blue">
-                  -{(computeAugEssence(a) / 100).toFixed(2)}E
+                  -{(gradedEssence(a.essence_cost, a.grade, draft.edition) / 100).toFixed(2)}E
                 </span>
               </span>
               <button

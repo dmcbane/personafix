@@ -292,14 +292,14 @@ export interface DraftVehicle {
   id: string;
   name: string;
   handling: string;
-  speed: string;
-  acceleration: string;
-  body: string;
-  armor: string;
-  pilot: string;
-  sensor: string;
+  speed: number;
+  acceleration: number;
+  body: number;
+  armor: number;
+  pilot: number;
+  sensor: number;
   availability: string;
-  cost: string;
+  cost: number;
   source: string;
   page: string;
 }

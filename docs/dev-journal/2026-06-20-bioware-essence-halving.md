@@ -1,5 +1,7 @@
 # Bioware Essence Halving Audit
 
+> **Wrong for SR4** (corrected 2026-12-25): see `2026-12-25-sr4-essence-and-free-gear.md`.
+
 **Symptom:** `docs/sr5-parity-checklist.md` flagged "Bioware essence cost halving" as
 unimplemented, implying the rules engine might double-count bioware essence.
 

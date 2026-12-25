@@ -84,3 +84,74 @@ fn every_sample_imports_and_has_chummers_free_knowledge_points() {
         assert_eq!(sr4_bp::knowledge_pool(&draft), saved, "{name}");
     }
 }
+
+#[test]
+#[ignore = "needs vendor/"]
+fn skills_essence_and_magic_match_the_saves() {
+    let mut wrong = vec![];
+    let mut both_kinds = 0;
+    for (name, raw, base) in &load("") {
+        let saved = |list: &str, item: &str| match &raw[list][item] {
+            serde_json::Value::Array(all) => all.clone(),
+            serde_json::Value::Null => vec![],
+            one => vec![one.clone()],
+        };
+        for s in saved("skills", "skill") {
+            let rating: u8 = s["rating"].as_str().unwrap().parse().unwrap();
+            if rating == 0 || s["knowledge"] == "True" {
+                continue;
+            }
+            let own = base
+                .skills
+                .iter()
+                .any(|x| s["name"] == *x.name && x.rating == rating);
+            let group = base
+                .skill_groups
+                .iter()
+                .any(|g| g.rating == rating && g.skills.iter().any(|x| s["name"] == **x));
+            if !own && !group {
+                wrong.push(format!("{name}: {} {rating} is missing", s["name"]));
+            }
+        }
+
+        let computed = SR4Rules.apply_improvements(base, &[]).computed_attributes;
+        let kinds = |k| base.augmentations.iter().any(|a| a.augmentation_type == k);
+        use personafix_core::model::augmentations::AugmentationType;
+        both_kinds +=
+            i32::from(kinds(AugmentationType::Cyberware) && kinds(AugmentationType::Bioware));
+        let essence: f64 = raw["totaless"].as_str().unwrap().parse().unwrap();
+        if (f64::from(computed.essence) / 100.0 - essence).abs() > 0.011 {
+            wrong.push(format!(
+                "{name}: Essence {}, saved {essence}",
+                computed.essence
+            ));
+            continue;
+        }
+        for (code, ours) in [("MAG", computed.magic), ("RES", computed.resonance)] {
+            let attributes = saved("attributes", "attribute");
+            let a = attributes.iter().find(|a| a["name"] == code).unwrap();
+            let total: u8 = a["totalvalue"].as_str().unwrap().parse().unwrap();
+            if ours.is_some_and(|v| v != total) {
+                wrong.push(format!("{name}: {code} {ours:?}, saved {total}"));
+            }
+        }
+    }
+    assert_eq!(both_kinds, 59);
+    // Their qualities or cyberware packages change Essence or Magic, which isn't applied yet.
+    let known = [
+        "Rainwalker",
+        "The Iron Horse",
+        "Troll Samurai",
+        "Ork Street Samurai",
+        "Human Street Samurai",
+        "Teresa Castillo",
+        "Vampire Adepts",
+    ];
+    for name in known {
+        let found = wrong
+            .iter()
+            .position(|w| w.contains(&format!("/{name}.chum")));
+        wrong.remove(found.unwrap_or_else(|| panic!("{name} matches now; drop it from the list")));
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}

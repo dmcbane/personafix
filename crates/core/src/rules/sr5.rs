@@ -155,7 +155,7 @@ impl CharacterRules for SR5Rules {
             Budget::new(
                 "resources",
                 "¥",
-                draft.nuyen_spent,
+                draft.gear_cost(),
                 resources_of(&build, priority.resources),
             ),
         ]
@@ -378,13 +378,13 @@ impl CharacterRules for SR5Rules {
 
         // Resource limit
         let resource_limit = resources_of(&build, priority.resources);
-        if draft.nuyen_spent > resource_limit {
+        if draft.gear_cost() > resource_limit {
             errors.push(ValidationError {
                 severity: ValidationSeverity::Error,
                 field: "resources".to_string(),
                 message: format!(
                     "Nuyen spent ({}) exceeds priority allocation ({resource_limit})",
-                    draft.nuyen_spent
+                    draft.gear_cost()
                 ),
             });
         }
@@ -406,6 +406,9 @@ impl CharacterRules for SR5Rules {
         let essence = self.calculate_essence(&base.augmentations);
         let mut final_attributes = computed_attributes;
         final_attributes.essence = essence.0;
+        for special in [&mut final_attributes.magic, &mut final_attributes.resonance] {
+            *special = special.map(|v| v.saturating_sub(essence.special_loss()));
+        }
 
         let phys_cm = self.physical_condition_monitor(final_attributes.body);
         let stun_cm = self.stun_condition_monitor(final_attributes.willpower);

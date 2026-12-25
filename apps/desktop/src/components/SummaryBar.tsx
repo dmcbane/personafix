@@ -1,18 +1,13 @@
 import { Fragment } from "react";
-import { GRADE_MULTIPLIER, useCharacterStore } from "../store/characterStore";
+import { useCharacterStore } from "../store/characterStore";
 
 export default function SummaryBar() {
   const draft = useCharacterStore((s) => s.draft);
   const budget = useCharacterStore((s) => s.budget);
+  const essenceRemaining = useCharacterStore((s) => s.essence);
   const errors = useCharacterStore((s) => s.validationErrors);
 
   if (!draft) return null;
-
-  const augEssenceUsed = draft.augmentations.reduce((sum, a) => {
-    const mult = GRADE_MULTIPLIER[a.grade] ?? 100;
-    return sum + Math.floor((a.essence_cost * mult) / 100);
-  }, 0);
-  const essenceRemaining = 600 - augEssenceUsed;
 
   const realErrors = errors.filter((e) => e.severity === "Error");
   const warnings = errors.filter((e) => e.severity === "Warning");

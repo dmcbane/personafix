@@ -219,6 +219,8 @@ pub async fn get_character_db(pool: &SqlitePool, id: &str) -> Result<ComputedCha
 pub struct DraftReview {
     pub errors: Vec<ValidationError>,
     pub budget: Vec<Budget>,
+    /// Essence left, in hundredths.
+    pub essence: i32,
 }
 
 /// Check a character draft with its edition's rules, and total up what it has spent.
@@ -227,6 +229,7 @@ pub fn review_draft_with_rules(draft: &CharacterDraft) -> Result<DraftReview, Ap
     Ok(DraftReview {
         errors: rules.validate_creation(draft),
         budget: rules.budget(draft),
+        essence: rules.calculate_essence(&draft.augmentations).0,
     })
 }
 

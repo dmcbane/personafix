@@ -5,6 +5,7 @@ import {
   type DraftArmor,
   type DraftVehicle,
 } from "../store/characterStore";
+import { QuoteLine, useQuote } from "./Quote";
 import { useGameDataStore } from "../store/gameDataStore";
 
 type Section = "Weapons" | "Armor" | "Vehicles";
@@ -27,6 +28,7 @@ export default function GearPanel() {
   const draft = useCharacterStore((s) => s.draft);
   const addWeapon = useCharacterStore((s) => s.addWeapon);
   const removeWeapon = useCharacterStore((s) => s.removeWeapon);
+  const budget = useCharacterStore((s) => s.budget);
   const addArmor = useCharacterStore((s) => s.addArmor);
   const removeArmor = useCharacterStore((s) => s.removeArmor);
   const addVehicle = useCharacterStore((s) => s.addVehicle);
@@ -40,35 +42,35 @@ export default function GearPanel() {
   const [catFilter, setCatFilter] = useState("All");
   const [selected, setSelected] = useState("");
 
+  const kind = { Weapons: "weapons/weapons", Armor: "armor/armors", Vehicles: "vehicles/vehicles" }[section];
+  const quoted = useQuote(draft?.edition ?? "", kind, selected);
+
   if (!draft) return null;
 
-  const nuyenSpent = draft.nuyen_spent;
+  const nuyenSpent = budget.find((b) => b.label === "¥")?.spent ?? 0;
   const weaponCategories = Array.from(new Set(gameWeapons.map((w) => w.category))).sort();
-  const existingWeaponIds = new Set(draft.weapons.map((w) => w.id));
-  const existingArmorIds = new Set(draft.armor.map((a) => a.id));
-  const existingVehicleIds = new Set(draft.vehicles.map((v) => v.id));
 
   const availableWeapons = gameWeapons.filter((w) => {
     if (catFilter !== "All" && w.category !== catFilter) return false;
     if (search && !w.name.toLowerCase().includes(search.toLowerCase())) return false;
-    return !existingWeaponIds.has(w.id);
+    return true;
   });
 
   const availableArmor = gameArmor.filter((a) => {
     if (search && !a.name.toLowerCase().includes(search.toLowerCase())) return false;
-    return !existingArmorIds.has(a.id);
+    return true;
   });
 
   const availableVehicles = gameVehicles.filter((v) => {
     if (search && !v.name.toLowerCase().includes(search.toLowerCase())) return false;
-    return !existingVehicleIds.has(v.id);
+    return true;
   });
 
   const handleAddWeapon = () => {
     const gw = availableWeapons.find((w) => w.name === selected);
-    if (!gw) return;
+    if (!gw || !quoted.quote) return;
     const weapon: DraftWeapon = {
-      id: gw.id,
+      id: crypto.randomUUID(),
       name: gw.name,
       category: gw.category,
       damage: gw.damage,
@@ -77,7 +79,7 @@ export default function GearPanel() {
       recoil_comp: parseInt(gw.recoil_comp) || 0,
       ammo: gw.ammo,
       availability: gw.availability,
-      cost: parseFloat(gw.cost) || 0,
+      cost: quoted.cost,
       source: gw.source,
       page: gw.page,
     };
@@ -87,13 +89,13 @@ export default function GearPanel() {
 
   const handleAddArmor = () => {
     const ga = availableArmor.find((a) => a.name === selected);
-    if (!ga) return;
+    if (!ga || !quoted.quote) return;
     const armor: DraftArmor = {
-      id: ga.id,
+      id: crypto.randomUUID(),
       name: ga.name,
       armor_value: parseInt(ga.armor_value) || 0,
       availability: ga.availability,
-      cost: parseFloat(ga.cost) || 0,
+      cost: quoted.cost,
       source: ga.source,
       page: ga.page,
     };
@@ -103,19 +105,19 @@ export default function GearPanel() {
 
   const handleAddVehicle = () => {
     const gv = availableVehicles.find((v) => v.name === selected);
-    if (!gv) return;
+    if (!gv || !quoted.quote) return;
     const vehicle: DraftVehicle = {
-      id: gv.id,
+      id: crypto.randomUUID(),
       name: gv.name,
       handling: gv.handling,
-      speed: gv.speed,
-      acceleration: gv.acceleration,
-      body: gv.body,
-      armor: gv.armor,
-      pilot: gv.pilot,
-      sensor: gv.sensor,
+      speed: parseInt(gv.speed) || 0,
+      acceleration: parseInt(gv.acceleration) || 0,
+      body: parseInt(gv.body) || 0,
+      armor: parseInt(gv.armor) || 0,
+      pilot: parseInt(gv.pilot) || 0,
+      sensor: parseInt(gv.sensor) || 0,
       availability: gv.availability,
-      cost: gv.cost,
+      cost: quoted.cost,
       source: gv.source,
       page: gv.page,
     };
@@ -180,7 +182,7 @@ export default function GearPanel() {
       )}
 
       {/* Search + select + Add */}
-      <div className="flex gap-2 mb-6">
+      <div className="flex gap-2 mb-3">
         <input
           type="text"
           value={search}
@@ -214,12 +216,14 @@ export default function GearPanel() {
         </select>
         <button
           onClick={handleAdd}
-          disabled={!selected}
+          disabled={!quoted.quote}
           className="px-4 py-1.5 bg-cyber-green-dim hover:bg-cyber-green/20 border border-cyber-green-dim hover:border-cyber-green rounded text-sm disabled:opacity-50 text-cyber-green font-mono transition-all"
         >
           Add
         </button>
       </div>
+
+      <QuoteLine quoted={quoted} />
 
       {/* Equipped list */}
       {draft.weapons.length === 0 && draft.armor.length === 0 && draft.vehicles.length === 0 ? (
@@ -236,7 +240,7 @@ export default function GearPanel() {
                 <span className="text-cyber-text-dim font-mono text-xs ml-2">{w.category}</span>
               </div>
               <span className="font-mono text-xs text-cyber-text-dim shrink-0">
-                {w.damage} / {w.mode}
+                {w.damage} / {w.mode} · {w.cost.toLocaleString()}¥
               </span>
               <button
                 onClick={() => removeWeapon(w.id)}
@@ -256,7 +260,7 @@ export default function GearPanel() {
                 <span className="text-cyber-text-dim font-mono text-xs ml-2">Armor</span>
               </div>
               <span className="font-mono text-xs text-cyber-blue shrink-0">
-                {a.armor_value}
+                {a.armor_value} · {a.cost.toLocaleString()}¥
               </span>
               <button
                 onClick={() => removeArmor(a.id)}
@@ -276,7 +280,7 @@ export default function GearPanel() {
                 <span className="text-cyber-text-dim font-mono text-xs ml-2">Vehicle</span>
               </div>
               <span className="font-mono text-xs text-cyber-text-dim shrink-0">
-                Bod {v.body} / Pil {v.pilot}
+                Bod {v.body} / Pil {v.pilot} · {v.cost.toLocaleString()}¥
               </span>
               <button
                 onClick={() => removeVehicle(v.id)}

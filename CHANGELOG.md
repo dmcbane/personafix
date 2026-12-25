@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.57.1] - 2026-12-25
+
+### Fixed
+- Augmentations are paid for, and gear priced by rating or grade no longer costs 0¥. Ratings can be
+  chosen for gear, and the price where the rules leave it open.
+- Losing Essence lowers Magic and Resonance.
+- SR4: the smaller of the cyberware and bioware Essence totals counts half, and second-hand ware
+  costs 1.2 times the Essence.
+- Vehicles can be added to a new character without breaking its checks, and the same item can be
+  bought more than once.
+
 ## [0.57.0] - 2026-12-25
 
 ### Added

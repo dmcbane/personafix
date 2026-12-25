@@ -95,6 +95,13 @@ impl Importer {
                 AugmentationGrade::Standard
             }
         };
+        let markup = match grade {
+            AugmentationGrade::Standard => 1.0,
+            AugmentationGrade::Alpha => 2.0,
+            AugmentationGrade::Beta => 4.0,
+            AugmentationGrade::Delta => 10.0,
+            AugmentationGrade::Used => 0.5,
+        };
         Augmentation {
             id: text(item, "guid").to_string(),
             name: text(item, "name").to_string(),
@@ -106,7 +113,7 @@ impl Importer {
             grade,
             essence_cost: (self.amount(item, "ess") * 100.0).round() as i32,
             availability: text(item, "avail").to_string(),
-            cost: self.cost(item),
+            cost: (self.amount(item, "cost") * markup).round() as i64,
             source: text(item, "source").to_string(),
             page: text(item, "page").to_string(),
             improvements: vec![],
