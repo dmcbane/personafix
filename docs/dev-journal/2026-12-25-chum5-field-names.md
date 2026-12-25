@@ -15,7 +15,9 @@ Essence are often formulas using `Rating`.
 remaining karma and Essence and compares them with what Chummer saved.
 
 **Follow-up:** when adding a field, check it against `vendor/chummer5a/Chummer.Tests/TestFiles`, not
-against a hand-written snippet. Two samples differ for known reasons, listed in the oracle.
+against a hand-written snippet. When a sample differs, suspect the importer first: two differences
+that looked like the player's choices were a contact made free by an improvement naming its `guid`
+(`ContactMakeFree`) and the `prototypetranshuman` flag on each piece of bioware.
 
 ## SR5 Essence, worked out from the samples
 A quality's percentage is added to the grade's (Used 125 - Biocompatibility 10 = 115%), Adapsin then

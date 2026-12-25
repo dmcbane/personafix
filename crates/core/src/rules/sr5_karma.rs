@@ -56,6 +56,9 @@ pub struct Accounts {
     /// Qualities that count to the limit.
     pub positive_qualities: i32,
     pub negative_qualities: i32,
+    /// A changeling's mutations, which are balanced against each other.
+    pub metagenic_positive: i32,
+    pub metagenic_negative: i32,
     /// Nuyen from priority and karma together.
     pub nuyen: i64,
     /// Karma by what it was spent on: key, label and amount. Negative: gained.
@@ -304,11 +307,7 @@ impl Calculator<'_> {
     }
 
     fn qualities_and_magic(&self, out: &mut Accounts) {
-        let changeling = self
-            .draft
-            .qualities
-            .iter()
-            .any(|q| q.name.starts_with("Changeling"));
+        let changeling = metagenic_limit(&self.draft.qualities).is_some();
         let paid = |kind: QualityType| {
             let all = self.draft.qualities.iter();
             all.filter(move |q| q.quality_type == kind && !q.free && !(changeling && q.metagenic))
@@ -320,6 +319,14 @@ impl Calculator<'_> {
         out.positive_qualities =
             sum(&mut paid(QualityType::Positive).filter(|q| !q.outside_limit)) + groups;
         out.negative_qualities = sum(&mut paid(QualityType::Negative).filter(|q| !q.outside_limit));
+        if changeling {
+            let mutations = |kind: QualityType| {
+                let all = self.draft.qualities.iter();
+                all.filter(move |q| q.quality_type == kind && !q.free && q.metagenic)
+            };
+            out.metagenic_positive = sum(&mut mutations(QualityType::Positive));
+            out.metagenic_negative = sum(&mut mutations(QualityType::Negative));
+        }
         let positive = sum(&mut paid(QualityType::Positive)) + groups;
         let negative = sum(&mut paid(QualityType::Negative));
         out.karma
@@ -391,6 +398,13 @@ impl Calculator<'_> {
         out.nuyen = granted + i64::from(karma) * NUYEN_PER_KARMA;
         out.karma.push(("nuyen", "Nuyen", karma));
     }
+}
+
+/// Karma of mutations a changeling can have, each way: 30 for every class in the game data. None:
+/// not a changeling.
+pub fn metagenic_limit(qualities: &[Quality]) -> Option<i32> {
+    let changeling = |q: &Quality| q.name.starts_with("Changeling");
+    qualities.iter().any(changeling).then_some(30)
 }
 
 fn contact_points(contact: &Contact) -> i32 {

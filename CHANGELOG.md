@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.58.1] - 2026-12-25
+
+### Fixed
+- A changeling's mutations must balance and stay within 30 karma; before, any number was free.
+- SR5 characters can't be created with no Essence left.
+- Importing `.chum5` files: ammunition is priced per 10 rounds, contacts made free by a quality
+  cost nothing, free attribute levels are kept, and Prototype Transhuman covers the bioware the
+  player chose.
+
 ## [0.58.0] - 2026-12-25
 
 ### Added

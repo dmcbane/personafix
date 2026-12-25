@@ -37,6 +37,9 @@ pub struct Augmentation {
     /// Genetic work: it has no grade, and nothing changes its Essence cost.
     #[serde(default)]
     pub ungraded: bool,
+    /// SR5: whether Prototype Transhuman's free Essence covers it. None: if there is any left.
+    #[serde(default)]
+    pub prototype: Option<bool>,
 }
 
 /// Computed essence value. Stored as centessence to avoid floating point.

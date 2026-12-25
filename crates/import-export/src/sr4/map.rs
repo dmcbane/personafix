@@ -118,6 +118,7 @@ impl Importer {
             page: text(item, "page").to_string(),
             improvements: vec![],
             ungraded: false,
+            prototype: None,
         }
     }
 

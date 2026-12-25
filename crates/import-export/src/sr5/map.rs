@@ -40,7 +40,7 @@ pub async fn import_sr5(
         limits.priority = known.map(|l| l.priority).unwrap_or_default();
     }
     let build = map_build(chum, pool).await?;
-    let attributes = map_attributes(chum);
+    let attributes = map_attributes(chum)?;
     let magic_tradition = detect_tradition(chum);
 
     let skill_groups = map_skill_groups(chum, &game_skills)?;
@@ -52,7 +52,7 @@ pub async fn import_sr5(
     let spells = map_spells(&chum.spells.items);
     let adept_powers = map_powers(&chum.powers.items)?;
     let complex_forms = map_complex_forms(&chum.complexforms.items);
-    let contacts = map_contacts(&chum.contacts.items);
+    let contacts = map_contacts(chum);
     let weapons = map_weapons(&chum.weapons.items, &mut notes);
     let armor = map_armor(&chum.armors.items, &mut notes);
     let gear = map_gear(&chum.gears.items, &mut notes);
@@ -101,10 +101,13 @@ pub async fn import_sr5(
 
 // -- Attribute mapping --
 
-fn map_attributes(chum: &Chum5Character) -> Attributes {
+fn map_attributes(chum: &Chum5Character) -> ImportResult<Attributes> {
     let mut map: HashMap<&str, i32> = HashMap::new();
     for a in &chum.attributes.items {
-        map.insert(a.name.as_str(), a.total());
+        // Free levels aren't part of the saved attribute, and any above the maximum are lost.
+        let room = parse_int(&a.metatypemax) - parse_int(&a.metatypemin);
+        let free = chum.improved("Attributelevel", Some(&a.name))?;
+        map.insert(a.name.as_str(), a.total() + free.min(room.max(0)));
     }
     let get = |key: &str| map.get(key).copied().unwrap_or(1).clamp(1, 12) as u8;
     // Files list MAG/RES for everyone; they only count when the character is Awakened/Emerged.
@@ -123,7 +126,7 @@ fn map_attributes(chum: &Chum5Character) -> Attributes {
         .into_iter()
         .any(|f| parse_bool(f));
     let emerged = parse_bool(&chum.resenabled) || parse_bool(&chum.technomancer);
-    Attributes {
+    Ok(Attributes {
         body: get("BOD"),
         agility: get("AGI"),
         reaction: get("REA"),
@@ -136,7 +139,7 @@ fn map_attributes(chum: &Chum5Character) -> Attributes {
         essence: 600,
         magic: get_opt("MAG", awakened),
         resonance: get_opt("RES", emerged),
-    }
+    })
 }
 
 pub fn parse_metatype(s: &str) -> ImportResult<Metatype> {
@@ -647,6 +650,10 @@ fn map_augmentations(
             },
             grade,
             ungraded: a.grade == "None",
+            prototype: match a.prototypetranshuman.as_str() {
+                "" => None,
+                flag => Some(parse_bool(flag)),
+            },
             essence_cost: (essence * 100.0).round() as i32,
             availability: a.availability.clone(),
             cost: (cost * markup).round() as i64,
@@ -736,8 +743,14 @@ fn map_complex_forms(items: &[super::parse::Chum5ComplexForm]) -> Vec<ComplexFor
 
 // -- Contacts --
 
-fn map_contacts(items: &[super::parse::Chum5Contact]) -> Vec<Contact> {
-    items
+fn map_contacts(chum: &Chum5Character) -> Vec<Contact> {
+    // Some qualities make one contact free, and name it by its id.
+    let made_free = |guid: &str| {
+        let mut all = chum.improvements.items.iter();
+        !guid.is_empty() && all.any(|i| i.kind == "ContactMakeFree" && i.improvedname == guid)
+    };
+    chum.contacts
+        .items
         .iter()
         .filter(|c| !c.name.is_empty())
         .map(|c| Contact {
@@ -747,7 +760,7 @@ fn map_contacts(items: &[super::parse::Chum5Contact]) -> Vec<Contact> {
             loyalty: parse_int(&c.loyalty).clamp(1, 6) as u8,
             archetype: c.role.clone(),
             notes: String::new(),
-            free: parse_bool(&c.free),
+            free: parse_bool(&c.free) || made_free(&c.guid),
             family: parse_bool(&c.family),
             blackmail: parse_bool(&c.blackmail),
             group: parse_bool(&c.group),
@@ -812,7 +825,8 @@ fn map_gear(items: &[super::parse::Chum5Gear], notes: &mut Vec<String>) -> Vec<G
                 rating,
                 availability: g.availability.clone(),
                 cost: (amount(&g.cost, parse_int(&g.rating), &g.name, notes)
-                    * amount(&g.qty, 0, &g.name, notes).max(1.0)) as i64,
+                    * amount(&g.qty, 0, &g.name, notes).max(1.0)
+                    / amount(&g.costfor, 0, &g.name, notes).max(1.0)) as i64,
                 source: g.source.clone(),
                 page: g.page.clone(),
             }
@@ -909,7 +923,18 @@ mod tests {
              <attribute><name>BOD</name><metatypemin>5</metatypemin><base>2</base><karma>1</karma></attribute>\
              </attributes>",
         );
-        assert_eq!(map_attributes(&c).body, 8);
+        assert_eq!(map_attributes(&c).unwrap().body, 8);
+    }
+
+    #[test]
+    fn free_levels_are_added_up_to_the_maximum() {
+        let c = chum(
+            "<attributes><attribute><name>BOD</name><metatypemin>1</metatypemin>\
+             <metatypemax>6</metatypemax><base>2</base><karma>1</karma></attribute></attributes>\
+             <improvements><improvement><improvedname>BOD</improvedname><val>2</val>\
+             <improvementttype>Attributelevel</improvementttype></improvement></improvements>",
+        );
+        assert_eq!(map_attributes(&c).unwrap().body, 6);
     }
 
     #[test]
@@ -918,7 +943,7 @@ mod tests {
             "<attributes><attribute><name>BOD</name><metatypemin>1</metatypemin>\
              <value>3</value><base>3</base><karma>0</karma></attribute></attributes>",
         );
-        assert_eq!(map_attributes(&c).body, 3);
+        assert_eq!(map_attributes(&c).unwrap().body, 3);
     }
 
     #[test]
@@ -927,9 +952,9 @@ mod tests {
              <attribute><name>MAG</name><metatypemin>1</metatypemin><base>5</base></attribute>\
              <attribute><name>RES</name><metatypemin>1</metatypemin><base>0</base></attribute>\
              </attributes>";
-        let mundane = map_attributes(&chum(attrs));
+        let mundane = map_attributes(&chum(attrs)).unwrap();
         assert_eq!((mundane.magic, mundane.resonance), (None, None));
-        let mage = map_attributes(&chum(&format!("<magenabled>True</magenabled>{attrs}")));
+        let mage = map_attributes(&chum(&format!("<magenabled>True</magenabled>{attrs}"))).unwrap();
         assert_eq!((mage.magic, mage.resonance), (Some(6), None));
     }
 

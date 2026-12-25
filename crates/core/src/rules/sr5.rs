@@ -209,32 +209,30 @@ impl CharacterRules for SR5Rules {
         let biocompatible = |ware: &str| {
             has(&format!("Biocompatibility ({ware})")) || has(&format!("Biocompatability ({ware})"))
         };
-        let total = |kind: AugmentationType, name: &str| -> i32 {
-            let mut percent = 100;
-            if biocompatible(name) {
+        // Adapsin only helps the body accept cyberware.
+        let adapsin = augmentations.iter().any(|a| a.name == "Adapsin");
+        let cost = |a: &Augmentation, ware: &str| -> i32 {
+            if a.ungraded {
+                return a.essence_cost;
+            }
+            let mut percent = Self::grade_multiplier(a.grade);
+            if biocompatible(ware) {
                 percent -= 10;
             }
             if has("'Ware Intolerance") {
                 percent += 20;
             }
-            // Adapsin only helps the body accept cyberware.
-            let adapsin = augmentations.iter().any(|a| a.name == "Adapsin");
-            let scale = if adapsin && kind == AugmentationType::Cyberware {
+            let scale = if adapsin && ware == "Cyberware" {
                 90
             } else {
                 100
             };
+            // Each item is rounded to two decimals.
+            (a.essence_cost * percent * scale + 5_000).div_euclid(10_000)
+        };
+        let total = |kind: AugmentationType, name: &str| -> i32 {
             let of_kind = augmentations.iter().filter(|a| a.augmentation_type == kind);
-            of_kind
-                .map(|a| {
-                    if a.ungraded {
-                        return a.essence_cost;
-                    }
-                    let grade = Self::grade_multiplier(a.grade) + percent - 100;
-                    // Each item is rounded to two decimals.
-                    (a.essence_cost * grade * scale + 5_000).div_euclid(10_000)
-                })
-                .sum()
+            of_kind.map(|a| cost(a, name)).sum()
         };
         let mut cyberware = total(AugmentationType::Cyberware, "Cyberware");
         let mut bioware = total(AugmentationType::Bioware, "Bioware");
@@ -242,10 +240,14 @@ impl CharacterRules for SR5Rules {
             cyberware *= 2;
         }
         if has("Prototype Transhuman") {
-            // The first point of graded bioware is free.
-            let genetic = augmentations.iter().filter(|a| a.ungraded);
-            let genetic: i32 = genetic.map(|a| a.essence_cost).sum();
-            bioware = (bioware - genetic - 100).max(0) + genetic;
+            // The first point of graded bioware is free, or as much as is marked to be.
+            let covered = |a: &&Augmentation| {
+                a.augmentation_type == AugmentationType::Bioware
+                    && !a.ungraded
+                    && a.prototype != Some(false)
+            };
+            let covered = augmentations.iter().filter(covered);
+            bioware -= covered.map(|a| cost(a, "Bioware")).sum::<i32>().min(100);
         }
         Essence(Essence::MAX.0 - cyberware - bioware)
     }
@@ -491,6 +493,32 @@ impl CharacterRules for SR5Rules {
         }
 
         self.validate_magic(draft, &build, &mut error);
+
+        let essence = self.essence(&draft.augmentations, &draft.qualities);
+        if essence.0 <= 0 {
+            error(
+                "augmentations",
+                format!("Essence is {:.2}; it must stay above 0", essence.as_f64()),
+            );
+        }
+        if let Some(limit) = sr5_karma::metagenic_limit(&draft.qualities) {
+            let (positive, negative) = (accounts.metagenic_positive, accounts.metagenic_negative);
+            if positive.max(negative) > limit {
+                error(
+                    "qualities.metagenic",
+                    format!(
+                        "Metagenic qualities ({positive} and {negative}) go up to {limit} each"
+                    ),
+                );
+            }
+            // One point more is allowed, and paid for.
+            if !(0..=1).contains(&(positive - negative)) {
+                error(
+                    "qualities.metagenic",
+                    format!("Metagenic qualities must balance: {positive} against {negative}"),
+                );
+            }
+        }
 
         if accounts.contact_points > accounts.contact_pool {
             let overflow = accounts.contact_points - accounts.contact_pool;
@@ -1229,6 +1257,38 @@ mod tests {
     }
 
     #[test]
+    fn changelings_balance_their_mutations() {
+        let mutation = |name: &str, kind, cost| Quality {
+            metagenic: true,
+            ..make_quality(name, kind, cost)
+        };
+        let mut draft = make_legal_human_draft();
+        let fields = |draft: &CharacterDraft| {
+            let all = priority_fields(draft);
+            all.iter().filter(|f| *f == "qualities.metagenic").count()
+        };
+        draft.qualities = vec![
+            make_quality("Changeling (Class I SURGE)", QualityType::Positive, 10),
+            mutation("Third Arm", QualityType::Positive, 10),
+        ];
+        assert_eq!(fields(&draft), 1);
+        draft
+            .qualities
+            .push(mutation("Scales", QualityType::Negative, 9));
+        assert_eq!(fields(&draft), 0);
+        draft.qualities[1].cost = 31;
+        draft.qualities[2].cost = 31;
+        assert_eq!(fields(&draft), 1); // balanced, but over 30
+    }
+
+    #[test]
+    fn essence_must_stay_above_zero() {
+        let mut draft = make_legal_human_draft();
+        draft.augmentations = vec![make_aug("Everything", 600, AugmentationGrade::Standard)];
+        assert!(priority_fields(&draft).contains(&"augmentations".to_string()));
+    }
+
+    #[test]
     fn qualities_change_what_augmentations_cost() {
         let mut ware = make_aug("Arm", 100, AugmentationGrade::Used);
         let named = |name: &str| make_quality(name, QualityType::Positive, 5);
@@ -1242,6 +1302,9 @@ mod tests {
         assert_eq!(essence(&ware, "Sensitive System"), 250);
         ware.augmentation_type = AugmentationType::Bioware;
         assert_eq!(essence(&ware, "Prototype Transhuman"), 25);
+        ware.prototype = Some(false);
+        assert_eq!(essence(&ware, "Prototype Transhuman"), 125);
+        ware.prototype = None;
         ware.ungraded = true;
         assert_eq!(essence(&ware, "Prototype Transhuman"), 100);
     }
@@ -1694,6 +1757,7 @@ mod tests {
             page: "1".to_string(),
             improvements: vec![],
             ungraded: false,
+            prototype: None,
         }
     }
 

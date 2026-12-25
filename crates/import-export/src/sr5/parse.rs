@@ -402,6 +402,8 @@ pub struct Chum5Cyberware {
     pub category: String,
     #[serde(default)]
     pub grade: String,
+    #[serde(default)]
+    pub prototypetranshuman: String,
     /// Essence, as a number or a formula ("Rating * 0.2").
     #[serde(default)]
     pub ess: String,
@@ -517,6 +519,8 @@ pub struct Chum5Contact {
     #[serde(default)]
     pub name: String,
     #[serde(default)]
+    pub guid: String,
+    #[serde(default)]
     pub role: String,
     #[serde(default)]
     pub connection: String,
@@ -609,6 +613,9 @@ pub struct Chum5Gear {
     pub cost: String,
     #[serde(default)]
     pub qty: String,
+    /// How many the price is for, e.g. 10 rounds.
+    #[serde(default)]
+    pub costfor: String,
     #[serde(default)]
     pub bonded: String,
     #[serde(default)]

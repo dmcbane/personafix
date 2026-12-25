@@ -320,7 +320,9 @@ pub async fn check_qualities_db(
     .await?;
 
     let rules = rules_for_edition(&draft.edition)?;
-    let essence = rules.calculate_essence(&draft.augmentations).as_f64();
+    let essence = rules
+        .essence(&draft.augmentations, &draft.qualities)
+        .as_f64();
     let facts = Facts::from_draft(draft, essence);
 
     // Two books can print a quality under one name; it is blocked only if every version is.

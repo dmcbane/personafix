@@ -121,16 +121,5 @@ async fn priorities_give_what_chummer_saved() {
         assert_eq!(base.edition, Edition::SR5);
     }
     assert_eq!((checked, sum_to_ten, in_creation), (34, 31, 27));
-    // Not mistakes of ours, as far as the files show.
-    let known = [
-        // A group contact worth 7 points that the rules charge for and the saved balance didn't.
-        "Ushi Resub: -7 karma left, Chummer 0",
-        // The player left 0.4 of Prototype Transhuman's free bioware unused.
-        "Blindfire: Essence 110, Chummer 0.7",
-    ];
-    for one in known {
-        let found = wrong.iter().position(|w| w == one);
-        wrong.remove(found.unwrap_or_else(|| panic!("no longer differs: {one}")));
-    }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }

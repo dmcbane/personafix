@@ -1297,6 +1297,7 @@ mod tests {
             page: "1".to_string(),
             improvements: vec![],
             ungraded: false,
+            prototype: None,
         }
     }
 
