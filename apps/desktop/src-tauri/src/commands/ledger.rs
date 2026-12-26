@@ -6,7 +6,10 @@ use personafix_core::ledger::accounts::{self, Accounts};
 use personafix_core::ledger::events::LedgerEvent;
 use personafix_core::ledger::projection::project;
 use personafix_core::model::{
-    character::ComputedCharacter, condition::Condition, edition::Edition, qualities::GRANTED,
+    character::{CharacterBase, ComputedCharacter},
+    condition::Condition,
+    edition::Edition,
+    qualities::GRANTED,
 };
 use personafix_data::{
     grants::{self, New, brought_by},
@@ -82,14 +85,29 @@ pub async fn apply_with_grants(
     new: &[LedgerEvent],
 ) -> Result<Vec<String>, AppError> {
     let base = get_character_base_db(pool, character_id).await?;
-    let rules = rules_for_edition(&base.edition)?;
     let mut events = get_ledger_db(pool, character_id).await?;
     let known = events.len();
+    let notes = add_with_grants(game, &base, &mut events, new).await?;
+    let mut db = pool.begin().await?;
+    for event in &events[known..] {
+        append_event(&mut db, character_id, event).await?;
+    }
+    db.commit().await?;
+    Ok(notes)
+}
+
+/// The same without writing anything down.
+pub async fn add_with_grants(
+    game: &SqlitePool,
+    base: &CharacterBase,
+    events: &mut Vec<LedgerEvent>,
+    new: &[LedgerEvent],
+) -> Result<Vec<String>, AppError> {
+    let rules = rules_for_edition(&base.edition)?;
     let mut notes = vec![];
     if base.edition == Edition::SR6 {
-        let mut db = pool.begin().await?;
         for event in new {
-            append_event(&mut db, character_id, event).await?;
+            events.push(event.clone());
             let LedgerEvent::QualityAdded {
                 quality: Some(quality),
                 ..
@@ -98,16 +116,14 @@ pub async fn apply_with_grants(
                 continue;
             };
             for part in sr6_arts::brought(game, quality).await? {
-                let part = LedgerEvent::QualityAdded {
+                events.push(LedgerEvent::QualityAdded {
                     quality_id: part.id.clone(),
                     quality_name: part.label(),
                     karma_cost: 0,
                     quality: Some(Box::new(part)),
-                };
-                append_event(&mut db, character_id, &part).await?;
+                });
             }
         }
-        db.commit().await?;
         return Ok(notes);
     }
     for event in new {
@@ -120,7 +136,7 @@ pub async fn apply_with_grants(
             } => New::Quality(quality),
             _ => continue,
         };
-        let after = project(&base, &events, rules.as_ref());
+        let after = project(base, events, rules.as_ref());
         let essence = f64::from(after.computed_attributes.essence) / 100.0;
         let (brought, refused) = brought_by(game, &after.base.as_draft(), new, essence).await?;
         notes.extend(refused);
@@ -135,7 +151,7 @@ pub async fn apply_with_grants(
                 }),
         );
     }
-    let after = project(&base, &events, rules.as_ref());
+    let after = project(base, events, rules.as_ref());
     let mut contacts = after.base.contacts.clone();
     people::contacts::settle(&mut contacts, &after.base.qualities);
     let new = contacts.into_iter();
@@ -169,11 +185,6 @@ pub async fn apply_with_grants(
     let powers = gifts.powers.into_iter().map(Box::new);
     events.extend(powers.map(|power| LedgerEvent::PowerChanged { power }));
 
-    let mut db = pool.begin().await?;
-    for event in &events[known..] {
-        append_event(&mut db, character_id, event).await?;
-    }
-    db.commit().await?;
     Ok(notes)
 }
 

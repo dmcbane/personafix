@@ -9,12 +9,13 @@ import {
   type MetatypeOption,
   type BuildPreset,
 } from "./store/characterStore";
-import { useGameDataStore } from "./store/gameDataStore";
+import { dataChanged, useGameDataStore } from "./store/gameDataStore";
 import { useSettingsStore, FONT_SIZE_PX } from "./store/settingsStore";
 import BuilderShell from "./components/BuilderShell";
 import SavedCharacterView from "./components/SavedCharacterView";
 import PlayView from "./components/PlayView";
 import SettingsPanel from "./components/SettingsPanel";
+import DataEditor from "./components/editor/DataEditor";
 import NewCritter from "./components/NewCritter";
 import SheetView from "./components/sheets/SheetView";
 import PluginManager from "./components/plugins/PluginManager";
@@ -55,6 +56,7 @@ function App() {
   const { theme, font, fontSize } = useSettingsStore();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [playMode, setPlayMode] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [sheets, setSheets] = useState(false);
   const [plugins, setPlugins] = useState(false);
 
@@ -121,7 +123,7 @@ function App() {
     return () => {
       current = false;
     };
-  }, [activeEdition, gameDataLoaded, rulesKey]);
+  }, [activeEdition, gameDataLoaded, rulesKey, editing]);
 
   // Load recent campaigns and campaigns directory on mount.
   useEffect(() => {
@@ -164,6 +166,14 @@ function App() {
         {settingsOpen && <SettingsPanel onClose={() => setSettingsOpen(false)} />}
       </>
     );
+  }
+
+  if (editing) {
+    const back = () => {
+      dataChanged();
+      setEditing(false);
+    };
+    return <DataEditor edition={activeEdition} onBack={back} />;
   }
 
   if (sheets && campaign) {
@@ -335,6 +345,12 @@ function App() {
           title="Settings"
         >
           ⚙
+        </button>
+        <button
+          onClick={() => setEditing(true)}
+          className="fixed top-4 right-16 z-40 p-2 rounded bg-cyber-card border border-cyber-border text-cyber-text-dim hover:text-cyber-text hover:border-cyber-border-bright transition-colors text-sm"
+        >
+          Look up and edit data
         </button>
 
         <div className="w-full max-w-md space-y-6">

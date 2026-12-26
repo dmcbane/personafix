@@ -8,12 +8,13 @@ use personafix_core::model::{
     house_rules::{CustomRef, HouseRules},
 };
 use personafix_data::{
-    custom::{self, Folder, Report},
+    custom::{self, Folder, Own, Report},
     layer::{self, Book, Change},
 };
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
 use tauri::State;
+use tokio::sync::Mutex;
 
 use super::house_rules::{own_file, read_list, write_list};
 use super::parse_edition;
@@ -28,7 +29,18 @@ pub struct CustomData {
     pub data: CustomRef,
     pub description: String,
     pub report: Report,
+    /// The app made it, and can write in it.
+    #[serde(default)]
+    pub own: bool,
 }
+
+/// The app's own folders, next to the list.
+pub(super) fn own_folders(list: &Path) -> Own {
+    Own::new(list.with_file_name("custom_data"))
+}
+
+/// Held while the list or an own folder changes.
+pub(super) static CHANGING: Mutex<()> = Mutex::const_new(());
 
 pub(crate) const LIST: &str = "custom_data.json";
 
@@ -40,6 +52,7 @@ pub async fn add(
     path: &Path,
 ) -> Result<Vec<CustomData>, AppError> {
     let mut all: Vec<CustomData> = read_list(list)?;
+    let own = own_folders(list);
     for folder in custom::find(path)? {
         let new = CustomData {
             edition,
@@ -50,9 +63,16 @@ pub async fn add(
                 version: folder.version,
                 print: folder.print,
             },
+            own: own.contains(&folder.path),
             path: folder.path,
             description: folder.description,
         };
+        if !new.own && own.has(&new.data.id) {
+            return Err(AppError::validation(format!(
+                "{} is a copy of a folder that you keep in the app",
+                new.data.name
+            )));
+        }
         let is_it = |c: &&mut CustomData| c.edition == edition && c.data.id == new.data.id;
         match all.iter_mut().find(is_it) {
             Some(old) => *old = new,
@@ -96,7 +116,8 @@ pub fn chosen(list: &Path, edition: Edition, wanted: &[CustomRef]) -> Result<Cho
             ));
             continue;
         }
-        if found.data.print != want.print {
+        // Of an own folder the player knows.
+        if found.data.print != want.print && !found.own {
             out.notes.push(format!(
                 "The custom data \"{}\" isn't the same as when it was chosen.",
                 want.name
@@ -155,6 +176,7 @@ pub async fn add_custom_data(
 ) -> Result<Vec<CustomData>, AppError> {
     let edition = parse_edition(&edition)?;
     let pool = state.original_data().await.ok_or_else(no_data)?;
+    let _changing = CHANGING.lock().await;
     add(&own_file(LIST)?, &pool, edition, Path::new(path.trim())).await
 }
 
@@ -162,10 +184,14 @@ pub async fn add_custom_data(
 #[tauri::command]
 pub async fn remove_custom_data(edition: String, id: String) -> Result<(), AppError> {
     let edition = parse_edition(&edition)?;
-    let path = own_file(LIST)?;
-    let mut all: Vec<CustomData> = read_list(&path)?;
+    let _changing = CHANGING.lock().await;
+    forget(&own_file(LIST)?, edition, &id)
+}
+
+pub(super) fn forget(list: &Path, edition: Edition, id: &str) -> Result<(), AppError> {
+    let mut all: Vec<CustomData> = read_list(list)?;
     all.retain(|c| c.edition != edition || c.data.id != id);
-    write_list(&path, &all)
+    write_list(list, &all)
 }
 
 /// What the player should know about the custom data of these rules.

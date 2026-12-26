@@ -9,8 +9,8 @@ use crate::{
     xml::{Node, parse_xml},
 };
 
-const BIGGEST_FILE: u64 = 8 << 20;
-const BIGGEST_FOLDER: u64 = 32 << 20;
+pub(super) const BIGGEST_FILE: u64 = 8 << 20;
+pub(super) const BIGGEST_FOLDER: u64 = 32 << 20;
 /// Files and folders that are looked at.
 const MOST_FILES: usize = 1000;
 const DEEPEST: usize = 6;
@@ -18,7 +18,7 @@ const DEEPEST: usize = 6;
 const MOST_PARTS: usize = 500_000;
 /// Attributes of one element. Each is compared with those before it.
 const MOST_ATTRIBUTES: usize = 1_000;
-const LONGEST_NAME: usize = 100;
+pub(super) const LONGEST_NAME: usize = 100;
 /// Folders that are added together. Each is checked against all game data.
 const MOST_FOLDERS: usize = 200;
 
@@ -95,8 +95,8 @@ pub(super) struct File {
 pub struct Other {
     pub id: String,
     pub name: String,
-    least: Option<Vec<u32>>,
-    most: Option<Vec<u32>>,
+    pub(super) least: Option<Vec<u32>>,
+    pub(super) most: Option<Vec<u32>>,
 }
 
 impl Other {
@@ -152,7 +152,7 @@ fn field(node: &Node, tag: &str) -> String {
     text.unwrap_or_default()
 }
 
-fn decode(bytes: &[u8]) -> Result<String, String> {
+pub(super) fn decode(bytes: &[u8]) -> Result<String, String> {
     let wide = |rest: &[u8], from: fn([u8; 2]) -> u16| {
         let units: Vec<u16> = rest.as_chunks::<2>().0.iter().map(|b| from(*b)).collect();
         String::from_utf16(&units).map_err(|e| e.to_string())
@@ -167,7 +167,7 @@ fn decode(bytes: &[u8]) -> Result<String, String> {
 }
 
 /// What a file does by its name, and the data file it is about.
-fn purpose(name: &str) -> Option<(Does, String)> {
+pub(super) fn purpose(name: &str) -> Option<(Does, String)> {
     let (stem, _) = name.rsplit_once('.')?;
     let (first, about) = stem.rsplit_once('_')?;
     let does = [
@@ -223,7 +223,7 @@ fn is_moderate(xml: &str) -> Result<(), String> {
     }
 }
 
-fn read_limited(path: &Path, left: &mut u64) -> Result<Vec<u8>, String> {
+pub(super) fn read_limited(path: &Path, left: &mut u64) -> Result<Vec<u8>, String> {
     use std::io::Read;
     let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
     let mut bytes = vec![];
@@ -326,6 +326,10 @@ impl Folder {
         let id = field(node, "guid").to_lowercase();
         if !id.is_empty() {
             self.id = id;
+        }
+        let name = field(node, "name");
+        if !name.is_empty() {
+            self.name = name.chars().take(LONGEST_NAME).collect();
         }
         self.version = field(node, "version");
         let all = |list: &str, tag: &str| -> Vec<Node> {

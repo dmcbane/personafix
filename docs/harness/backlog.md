@@ -349,7 +349,7 @@ Ground rules for every item and every agent brief:
 - id: PC-16 status: done   deps: [PA-2]  desc: Read the SR6 books into the catalogue: PDF to `vendor/sr6-book/*.json`, and from there with `make migrate`. **0.71.0.** Left: equipment packs of the Companion, weaknesses of critters.
 
 ## PD — Platform (last)
-- id: PD-1  status: todo   deps: [PC-13] desc: Data editor.
+- id: PD-1  status: done   deps: [PC-13] desc: Data editor. **0.87.0.** Left: notes on qualities, spells and powers can not be seen or edited; bonuses by hand that bring qualities or powers; trying spells, lifestyles and critters on a character.
 - id: PD-2  status: todo   deps: [PC-14] desc: Translations.
 - id: PD-3  status: done   deps: [PC-14] desc: Plugin system. **0.86.0.** Left: proposals for gear, qualities, spells, damage and new skills; plugins during creation; `make test-plugins` in CI.
 - id: PD-4  status: todo   deps: [PC-14] desc: Online character hub. HUMAN CHECKPOINT: hosting, accounts, privacy. Must stay optional.

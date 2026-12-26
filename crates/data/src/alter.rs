@@ -1,6 +1,6 @@
 //! Changing something already owned: its rating, its grade, and what it is kept in.
 
-use personafix_core::engine::{availability, fit, market};
+use personafix_core::engine::{availability, by_hand::bonus_counts, fit, market};
 use personafix_core::model::{
     character::CharacterDraft,
     edition::Edition,
@@ -39,6 +39,8 @@ pub struct Alteration {
     pub comes_out: bool,
     /// It can be left somewhere.
     pub can_store: bool,
+    /// A bonus written on it does something for the character.
+    pub bonus_counts: bool,
     /// As it would become.
     pub rating: i32,
     pub grade: Option<Grade>,
@@ -211,6 +213,7 @@ pub async fn alter(
         },
         comes_out: movable && own_thing && holder.is_some(),
         can_store: movable && own_thing && holder.is_none() && item.file() != "lifestyles",
+        bonus_counts: bonus_counts(&draft.as_base(), id),
         rating,
         grade,
         cost: (cost - before).max(0.0),

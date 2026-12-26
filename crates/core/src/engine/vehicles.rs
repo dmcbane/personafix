@@ -386,6 +386,14 @@ fn sr4_sensor(vehicle: &OwnedItem) -> Option<i32> {
     (count > 0).then(|| (ratings.iter().sum::<i32>() + count - 1) / count)
 }
 
+/// Characters imported by older versions have it with their game data.
+fn own_name(vehicle: &OwnedItem) -> &str {
+    match vehicle.by_hand.name.as_str() {
+        "" => vehicle.field("vehiclename"),
+        own => own,
+    }
+}
+
 /// The names a mod's formulas use, with the vehicle's numbers as they are without that mod.
 pub fn variables(
     vehicle: &OwnedItem,
@@ -604,7 +612,7 @@ fn sheet(vehicle: &OwnedItem, c: &ComputedCharacter, facts: &Facts) -> VehicleSh
     problems.dedup();
     VehicleSheet {
         item_id: vehicle.id.clone(),
-        name: match vehicle.field("vehiclename") {
+        name: match own_name(vehicle) {
             "" => vehicle.name.clone(),
             own => format!("{own} ({})", vehicle.name),
         },
@@ -813,7 +821,7 @@ impl Rolls<'_> {
             // Software for one model names it, sometimes only in part.
             let (name, own) = (
                 self.vehicle.name.to_lowercase(),
-                self.vehicle.field("vehiclename").to_lowercase(),
+                own_name(self.vehicle).to_lowercase(),
             );
             // SR4 names a kind of vehicle instead, or "Self".
             let model = |choice: &str| {

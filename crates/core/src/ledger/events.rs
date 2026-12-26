@@ -7,7 +7,7 @@ use crate::model::{
     condition::Condition,
     contacts::Contact,
     house_rules::HouseRules,
-    items::{Grade, OwnedItem},
+    items::{ByHand, Grade, OwnedItem},
     magic::{AdeptPower, ComplexForm, GradeStep, Spell},
     people::{Entry, Standing, Week},
     qualities::Quality,
@@ -326,6 +326,8 @@ pub struct ItemChange {
     pub overclocked: Option<String>,
     /// Months a lifestyle is paid for.
     pub months: Option<u32>,
+    /// All of it, as it is now.
+    pub by_hand: Option<ByHand>,
     /// It is, or isn't, where an A.I. lives.
     pub home: Option<bool>,
 }
@@ -349,6 +351,7 @@ impl ItemChange {
         set(&mut item.stored, &self.stored);
         set(&mut item.array, &self.array);
         set(&mut item.overclocked, &self.overclocked);
+        set(&mut item.by_hand, &self.by_hand);
         if let (Some(months), Value::Object(data)) = (self.months, &mut item.data) {
             data.insert("months".to_string(), Value::String(months.to_string()));
         }

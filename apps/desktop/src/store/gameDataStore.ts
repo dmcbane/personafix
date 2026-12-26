@@ -89,6 +89,10 @@ interface GameDataState {
 
 /** Edition and rules that the lists are for. */
 let following = "";
+/** Custom data was edited: the lists have to be read again, though the rules are the same. */
+export const dataChanged = () => {
+  following = "";
+};
 const nameOf = (edition: string, house: HouseRules) => edition + keyOf(house);
 
 async function lists(edition: string) {

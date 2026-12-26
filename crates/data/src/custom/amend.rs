@@ -12,7 +12,7 @@ const OPERATION: &str = "amendoperation";
 const FILTER: &str = "xpathfilter";
 const ADD: &str = "addifnotfound";
 const PATTERN: &str = "regexpattern";
-pub(super) const IS_ID: &str = "isidnode";
+pub(crate) const IS_ID: &str = "isidnode";
 /// Instructions, which are no part of the entry.
 const INSTRUCTIONS: [&str; 5] = [OPERATION, FILTER, ADD, PATTERN, IS_ID];
 

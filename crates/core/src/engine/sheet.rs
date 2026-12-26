@@ -2,6 +2,8 @@
 //! the attributes and derived values. Rules are in `docs/parity/effects-sr4.md` and
 //! `effects-sr5.md`.
 
+use std::borrow::Cow;
+
 use serde_json::{Value, json};
 
 use super::armor::{self, Worn};
@@ -9,7 +11,7 @@ use super::changed;
 use super::critter::{self, POWER};
 use super::drugs;
 use super::effects::{
-    Context, Effect, EffectKind, Limits, attribute_total, compile, critter_attribute_total,
+    CUSTOM, Context, Effect, EffectKind, Limits, attribute_total, compile, critter_attribute_total,
     effective_limits, total,
 };
 use super::limbs::{self, LimbAttribute};
@@ -24,7 +26,7 @@ use crate::model::{
     attributes::{Attributes, RacialLimits},
     character::CharacterBase,
     edition::Edition,
-    items::OwnedItem,
+    items::{OwnedItem, find},
     magic::AdeptPower,
 };
 
@@ -46,6 +48,8 @@ struct Source<'a> {
     armor: bool,
     /// Category of the drug it comes from.
     drug: Option<&'a str>,
+    /// The player wrote it, so it adds to whatever the rest comes to.
+    by_hand: bool,
 }
 
 fn push<'a>(
@@ -67,6 +71,7 @@ fn push<'a>(
                 power: None,
                 armor: false,
                 drug: None,
+                by_hand: false,
             });
         }
     }
@@ -88,6 +93,7 @@ fn push_bonus<'a>(
         power: None,
         armor: false,
         drug: None,
+        by_hand: false,
     });
 }
 
@@ -96,13 +102,19 @@ fn from_item<'a>(item: &'a OwnedItem, wares: &[&OwnedItem], out: &mut Vec<Source
     if drugs::is_drug(item) {
         return from_drug(item, out);
     }
-    if !item.in_use() || matches!(item.file(), "weapons" | "vehicles" | "lifestyles") {
+    if !item.in_use() || matches!(item.file(), "vehicles" | "lifestyles") {
+        return;
+    }
+    let asleep = item.field("category").contains("Foci") && !item.bonded;
+    if !asleep {
+        by_hand(item, out);
+    }
+    if item.file() == "weapons" {
         return;
     }
     if matches!(item.kind.as_str(), SPIRIT | FETTER | SPRITE) {
         return;
     }
-    let asleep = item.field("category").contains("Foci") && !item.bonded;
     if !asleep {
         let (data, choice) = (&item.data, item.choice.as_str());
         let start = out.len();
@@ -119,10 +131,21 @@ fn from_item<'a>(item: &'a OwnedItem, wares: &[&OwnedItem], out: &mut Vec<Source
     }
 }
 
-/// Drugs do nothing until taken.
+/// What the player wrote down for this one thing.
+fn by_hand<'a>(item: &'a OwnedItem, out: &mut Vec<Source<'a>>) {
+    let bonus = &item.by_hand.bonus;
+    if bonus.is_object() {
+        push_bonus(out, item.called(), bonus, item.rating, &item.choice);
+        if let Some(source) = out.last_mut() {
+            source.by_hand = true;
+        }
+    }
+}
+
 /// More of one quality than the game data ever brings. Ratings can come from a character file.
 const MOST_COPIES: i64 = 50;
 
+/// Drugs do nothing until taken.
 fn from_drug<'a>(item: &'a OwnedItem, out: &mut Vec<Source<'a>>) {
     if !item.active {
         return;
@@ -136,6 +159,7 @@ fn from_drug<'a>(item: &'a OwnedItem, out: &mut Vec<Source<'a>>) {
         &item.choice,
         false,
     );
+    by_hand(item, out);
     // Qualities it gives for a while.
     for quality in item.data["brings"].as_array().into_iter().flatten() {
         for _ in 0..quality["rating"]
@@ -170,6 +194,7 @@ fn sources(base: &CharacterBase) -> Vec<Source<'_>> {
             power: None,
             armor: false,
             drug: None,
+            by_hand: false,
         });
     }
     let belongings = from_items(base);
@@ -237,6 +262,12 @@ fn from_items(base: &CharacterBase) -> Vec<Source<'_>> {
         push_bonus(&mut out, &item.name, pair.bonus, item.rating, &item.choice);
     }
     out
+}
+
+pub(super) fn counts_by_hand(base: &CharacterBase, id: &str) -> bool {
+    let bonus = find(&base.items, id).map(|i| &i.by_hand.bonus);
+    let all = from_items(base);
+    bonus.is_some_and(|bonus| all.iter().any(|s| std::ptr::eq(s.bonus, bonus)))
 }
 
 /// "Celerity: switched off by Muscle Toner"
@@ -537,8 +568,12 @@ pub fn compute(base: &CharacterBase, limits: Option<&RacialLimits>) -> Sheet {
             }
             let mut vars = vec![("Rating", rating.map_or(s.rating, f64::from))];
             vars.extend(values.iter().map(|(code, v)| (*code, f64::from(*v))));
+            let mut bonus = Cow::Borrowed(s.bonus);
+            if s.by_hand {
+                bonus.to_mut()["@unique"] = json!(CUSTOM);
+            }
             let mut compiled = compile(
-                s.bonus,
+                &bonus,
                 &Context {
                     edition,
                     vars: vars.as_slice(),

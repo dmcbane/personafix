@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { OwnedItem } from "../store/types";
 import { fmtErr } from "../utils";
 import ChoiceField, { type Pick as Choices } from "./ChoiceField";
+import ByHandForm from "./ByHandForm";
 import { useItemOwner } from "./itemOwner";
 
 interface Alteration {
@@ -12,6 +13,7 @@ interface Alteration {
   places: { id: string; name: string }[];
   comes_out: boolean;
   can_store: boolean;
+  bonus_counts: boolean;
   rating: number;
   grade: OwnedItem["grade"];
   cost: number;
@@ -59,7 +61,7 @@ export default function AlterItem({ item, onDone }: { item: OwnedItem; onDone: (
   return (
     <div className="border border-cyber-border rounded px-3 py-2 ml-5 space-y-2 text-xs text-cyber-text-dim">
       {error && <p className="text-cyber-red font-mono">{error}</p>}
-      {nothing && <p>Nothing about {item.name} can be changed.</p>}
+      {nothing && <p>The rules change nothing about {item.name}.</p>}
       {can && (can.rating_range || can.grades.length > 0) && (
         <div className="flex items-center gap-3 flex-wrap">
           {can.rating_range && (
@@ -166,6 +168,16 @@ export default function AlterItem({ item, onDone }: { item: OwnedItem; onDone: (
           </button>
         </div>
       )}
+      <ByHandForm
+        edition={draft.edition}
+        item={item}
+        useful={can?.bonus_counts ?? false}
+        busy={busy}
+        onSave={(by_hand) => {
+          update(item, { by_hand }, 0);
+          onDone();
+        }}
+      />
       {can?.notes.map((n) => (
         <p key={n} className="text-cyber-yellow">{n}</p>
       ))}

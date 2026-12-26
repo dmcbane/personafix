@@ -29,6 +29,7 @@ use super::{
     people::{self, Career},
 };
 use crate::error::{ImportError, ImportResult};
+use crate::made_up;
 use crate::sr5::map::LIFE_MODULE;
 
 pub async fn export_sr5(base: &CharacterBase, game_data_pool: &SqlitePool) -> ImportResult<String> {
@@ -368,7 +369,7 @@ fn build_xml(
             ] {
                 out += &magic::leaf(tag, text);
             }
-            out += &magic::element("notes", &kept::note(extras, &t.id))?;
+            out += &magic::element("notes", &kept::note_of(extras, t))?;
             magic::more(&mut out, &t.data)?;
             Ok(format!("<martialarttechnique>{out}</martialarttechnique>"))
         };
@@ -396,7 +397,7 @@ fn build_xml(
         ] {
             out += &magic::leaf(tag, text);
         }
-        out += &magic::element("notes", &kept::note(extras, &art.id))?;
+        out += &magic::element("notes", &kept::note_of(extras, art))?;
         magic::more(&mut out, &art.data)?;
         xml.push_str(&format!(
             "    <martialart>{out}<martialarttechniques>{techniques}</martialarttechniques></martialart>\n"
@@ -422,7 +423,10 @@ fn build_xml(
         xml.push_str(&format!("    {}\n", magic::element("quality", &entry)?));
     }
     xml.push_str("  </qualities>\n");
-    improvements.push_str(&belongings::custom(&base.items)?);
+    let mut notes = vec![];
+    for one in made_up::write(&base.items, Edition::SR5, &mut notes) {
+        improvements.push_str(&format!("    {}\n", magic::element("improvement", &one)?));
+    }
     let ties = |c| people::ties(c, &base.qualities);
     improvements.extend(base.contacts.iter().map(ties));
 
@@ -477,7 +481,7 @@ fn build_xml(
     xml.push_str(&format!(
         "  <improvements>\n{improvements}  </improvements>\n"
     ));
-    kept::finish(xml, base, extras)
+    kept::finish(xml, base, extras, notes)
 }
 
 /// Belongings from before items were kept with their game data, by the list they go in.
@@ -598,7 +602,7 @@ fn life_module(m: &LifeModule) -> Value {
     })
 }
 
-pub(super) fn flag(value: bool) -> &'static str {
+pub(crate) fn flag(value: bool) -> &'static str {
     if value { "True" } else { "False" }
 }
 

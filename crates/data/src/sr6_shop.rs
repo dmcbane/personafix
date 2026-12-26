@@ -3,6 +3,7 @@
 
 use personafix_core::engine::{
     availability as limits,
+    by_hand::bonus_counts,
     sr6_gear::{
         availability,
         data::{Picked, number, rules, rules_of},
@@ -612,6 +613,7 @@ pub async fn alter(
         },
         comes_out: loose && holder.is_some(),
         can_store: loose && holder.is_none() && item.file() != "lifestyles",
+        bonus_counts: bonus_counts(&draft.as_base(), id),
         rating,
         grade: new_grade,
         cost: added_cost(draft, &after)?.max(0.0),

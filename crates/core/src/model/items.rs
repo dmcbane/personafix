@@ -3,6 +3,7 @@
 //! An item carries its own copy of the catalogue entry, so a character file works without the game
 //! data and doesn't change when the data does.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
@@ -72,7 +73,34 @@ pub struct OwnedItem {
     /// What is fitted or carried in it.
     #[serde(default)]
     pub children: Vec<OwnedItem>,
+    #[serde(default, skip_serializing_if = "ByHand::is_empty")]
+    #[ts(optional, as = "Option<ByHand>")]
+    pub by_hand: ByHand,
 }
+
+/// What the player wrote about this one thing, whatever the game data says.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(default)]
+pub struct ByHand {
+    /// "": it has none of its own.
+    pub name: String,
+    pub notes: String,
+    /// Instead of the game data's, before its grade and parts are counted. None: as there.
+    pub price: Option<u32>,
+    /// What it does besides: a `bonus` as in the game data, or `effects` for SR6.
+    #[ts(type = "unknown")]
+    pub bonus: Value,
+}
+
+impl ByHand {
+    pub fn is_empty(&self) -> bool {
+        *self == ByHand::default()
+    }
+}
+
+/// The kind of bonuses that a player gives a character by hand, which aren't a thing at all.
+pub const MADE_UP: &str = "custom/bonuses";
 
 fn one() -> f64 {
     1.0
@@ -107,6 +135,7 @@ impl Default for OwnedItem {
             discounted: false,
             data: Value::Null,
             children: vec![],
+            by_hand: ByHand::default(),
         }
     }
 }
@@ -172,6 +201,30 @@ impl OwnedItem {
         }
     }
 
+    /// What the player calls it.
+    pub fn called(&self) -> &str {
+        match self.by_hand.name.as_str() {
+            "" => &self.name,
+            own => own,
+        }
+    }
+
+    /// With what the rules call it.
+    pub fn title(&self) -> String {
+        match self.by_hand.name.as_str() {
+            "" => self.name.clone(),
+            own => format!("{own} ({})", self.name),
+        }
+    }
+
+    /// The price as written, which can be a formula.
+    pub fn cost(&self) -> Cow<'_, str> {
+        match self.by_hand.price {
+            Some(price) => Cow::Owned(price.to_string()),
+            None => Cow::Borrowed(self.field("cost")),
+        }
+    }
+
     /// The data file it comes from: "gear", "cyberware"…
     pub fn file(&self) -> &str {
         self.kind.split('/').next().unwrap_or("")
@@ -191,7 +244,7 @@ impl OwnedItem {
 
     /// Name for lists: with its rating, choice and quantity.
     pub fn label(&self) -> String {
-        let mut out = self.name.clone();
+        let mut out = self.title();
         if self.rating > 0 {
             out.push_str(&format!(" {}", self.rating));
         }

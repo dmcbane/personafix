@@ -52,7 +52,7 @@ impl User<'_> {
         let (item, edition) = (&held.item, self.edition());
         let mut out = WeaponStats {
             id: item.id.clone(),
-            name: item.name.clone(),
+            name: item.title(),
             category: item.field("category").to_string(),
             holder: held
                 .holder

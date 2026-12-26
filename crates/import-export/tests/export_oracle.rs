@@ -9,7 +9,7 @@ use personafix_core::model::{
     character::CharacterBase,
     condition::Condition,
     details::Extras,
-    items::{Grade, OwnedItem},
+    items::{ByHand, Grade, MADE_UP, OwnedItem},
     life_modules::LifeModule,
     qualities::Quality,
 };
@@ -165,6 +165,132 @@ async fn made_up_bonuses_come_back() {
     let back = again(&export_sr5(&base, &common::pool().await).await.unwrap()).await;
     let bonus = |b: &CharacterBase| -> Value { b.items[0].data.clone() };
     assert_eq!(bonus(&back), bonus(&base));
+}
+
+#[tokio::test]
+#[ignore = "needs vendor/ and game_data.db"]
+async fn what_is_written_about_a_thing_goes_along() {
+    let (.., mut base) = common::sr5_saves().await.remove(0);
+    let bonus = json!({
+        "composure": "2",
+        "specificskill": {"name": "Sneaking", "bonus": "1"},
+        "movementreplace": {"category": "Ground"},
+    });
+    base.items = vec![OwnedItem {
+        id: "11111111-1111-1111-1111-111111111111".to_string(),
+        kind: "gear/gears".to_string(),
+        name: "Torch".to_string(),
+        by_hand: ByHand {
+            name: "Beacon".to_string(),
+            notes: "From an aunt".to_string(),
+            price: Some(12),
+            bonus,
+        },
+        data: json!({"name": "Torch", "cost": "9"}),
+        ..Default::default()
+    }];
+    let (nothing, extras) = (Condition::default(), Extras::default());
+    let pool = common::pool().await;
+    let made = export_played(&base, &nothing, &Career::default(), &extras, &pool).await;
+    let made = made.unwrap();
+    let told = made.notes.iter().filter(|n| n.contains("movementreplace"));
+    assert_eq!(told.count(), 1, "{:?}", made.notes);
+    let xml = made.xml;
+    let back = again(&xml).await;
+    let torch = &back.items[0];
+    let own = &torch.by_hand;
+    assert_eq!(
+        (own.name.as_str(), own.notes.as_str()),
+        ("Beacon", "From an aunt")
+    );
+    assert_eq!(
+        (torch.name.as_str(), torch.cost().as_ref()),
+        ("Torch", "12")
+    );
+    // Chummer has them for the character, not for the thing.
+    let made_up: Vec<_> = back.items[1..].iter().map(|i| &i.data["bonus"]).collect();
+    assert_eq!(made_up.len(), 2);
+    assert!(made_up.iter().any(|b| b["composure"] == "2"));
+    assert!(made_up.iter().any(|b| b["specificskill"]["bonus"] == "1"));
+}
+
+/// Every name, note and made up bonus of the saves.
+#[tokio::test]
+#[ignore = "needs vendor/ and game_data.db"]
+async fn what_players_wrote_is_read() {
+    fn all(node: &Value, kinds: &[(&str, &str)], out: &mut (usize, usize)) {
+        match node {
+            Value::Object(fields) => {
+                let list = |v: &Value| match v {
+                    Value::Array(all) => all.clone(),
+                    one => vec![one.clone()],
+                };
+                for (tag, value) in fields {
+                    if let Some((_, own)) = kinds.iter().find(|(k, _)| k == tag) {
+                        for one in list(value) {
+                            let text = |f: &str| one[f].as_str().unwrap_or("").trim().to_string();
+                            out.0 += usize::from(
+                                !own.is_empty()
+                                    && !text(own).is_empty()
+                                    && text(own) != text("name"),
+                            );
+                            out.1 += usize::from(!text("notes").is_empty());
+                        }
+                    }
+                    all(value, kinds, out);
+                }
+            }
+            Value::Array(list) => list.iter().for_each(|v| all(v, kinds, out)),
+            _ => {}
+        }
+    }
+    fn ours(items: &[OwnedItem], out: &mut (usize, usize)) {
+        for i in items {
+            out.0 += usize::from(!i.by_hand.name.is_empty());
+            out.1 += usize::from(!i.by_hand.notes.is_empty());
+            ours(&i.children, out);
+        }
+    }
+    let kinds = [
+        ("gear", "gearname"),
+        ("armor", "armorname"),
+        ("weapon", "weaponname"),
+        ("vehicle", "vehiclename"),
+        ("cyberware", ""),
+        ("accessory", ""),
+        ("armormod", ""),
+        ("mod", ""),
+        ("metamagic", ""),
+        ("martialart", ""),
+        ("martialartmaneuver", ""),
+        ("martialarttechnique", ""),
+        ("critterpower", ""),
+        ("weaponmount", ""),
+        ("drug", ""),
+    ];
+    let mut made_up = 0;
+    for (saves, wanted) in [
+        (common::sr4_saves("").await, 6),
+        (common::sr5_saves().await, 0),
+    ] {
+        let (mut file, mut own, mut count) = ((0, 0), (0, 0), 0);
+        for (name, raw, base) in &saves {
+            let (mut a, mut b) = ((0, 0), (0, 0));
+            all(raw, &kinds, &mut a);
+            ours(&base.items, &mut b);
+            if a != b {
+                println!("{name}: {a:?} in the file, {b:?} here");
+            }
+            (file.0, file.1) = (file.0 + a.0, file.1 + a.1);
+            (own.0, own.1) = (own.0 + b.0, own.1 + b.1);
+            count += base.items.iter().filter(|i| i.kind == MADE_UP).count();
+        }
+        println!("names and notes: {file:?} in the files, {own:?} here");
+        assert_eq!(file, own);
+        assert_eq!(count, wanted);
+        made_up += count;
+    }
+    assert_eq!(made_up, 6);
 }
 
 /// What is bought here has the data of the catalogue, not that of a file.

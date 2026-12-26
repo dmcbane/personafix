@@ -43,8 +43,9 @@ function Row({ item, depth, onFit }: { item: OwnedItem; depth: number; onFit: (i
         className="flex items-center gap-3 bg-cyber-card border border-cyber-border rounded px-3 py-1.5 text-sm"
       >
         <div className="flex-1 min-w-0">
-          <span className="text-cyber-text">{item.name}</span>
+          <span className="text-cyber-text">{item.by_hand?.name ? `${item.by_hand.name} (${item.name})` : item.name}</span>
           <span className="text-cyber-text-dim font-mono text-xs ml-2">{details(item)}</span>
+          {item.by_hand?.notes && <p className="text-xs text-cyber-text-dim">{item.by_hand.notes}</p>}
         </div>
         {toggles.map(([field, label]) => (
           <label key={field} className="flex items-center gap-1 text-xs text-cyber-text-dim">

@@ -106,6 +106,11 @@ impl<'a> Bonuses<'a> {
         self
     }
 
+    /// Whether what this item does counts for whoever has it.
+    pub fn uses(&self, id: &str) -> bool {
+        self.used.iter().any(|i| i.id == id)
+    }
+
     fn add(&mut self, item: &'a OwnedItem) {
         let of_weapon = item.file() == "weapons";
         if !item.in_use()

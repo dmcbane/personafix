@@ -6,7 +6,7 @@ use personafix_core::model::details::{
 };
 use serde_json::{Map, Value, json};
 
-use crate::items::{each, text};
+use crate::items::{LISTS, each, text};
 use crate::with_left_out;
 
 /// Fields that both editions name alike.
@@ -107,7 +107,21 @@ fn own_notes(node: &Value, out: &mut Map<String, Value>) {
             if !id.is_empty() && !notes.is_empty() {
                 out.insert(id.to_string(), json!(notes));
             }
-            fields.values().for_each(|one| own_notes(one, out));
+            let kept_with_it =
+                |tag: &str| tag != "lifestyle" && LISTS.iter().any(|(_, one, _)| *one == tag);
+            for (tag, inside) in fields {
+                let mut inner = Map::new();
+                own_notes(inside, &mut inner);
+                if kept_with_it(tag) {
+                    let own = match inside {
+                        Value::Array(all) => all.iter().collect(),
+                        one => vec![one],
+                    };
+                    own.iter()
+                        .for_each(|one| drop(inner.remove(text(one, "guid"))));
+                }
+                out.extend(inner);
+            }
         }
         _ => {}
     }

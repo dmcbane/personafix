@@ -3,6 +3,8 @@ pub mod character;
 pub mod critters;
 pub mod custom_data;
 pub mod details;
+pub mod editor;
+pub mod entries;
 pub mod game_data;
 pub mod house_rules;
 pub mod import_export;
@@ -11,6 +13,7 @@ pub mod ledger;
 pub mod life_modules;
 pub mod magic;
 pub mod metatypes;
+pub mod own_data;
 pub mod paths;
 pub mod people;
 pub mod plugin_data;
@@ -20,6 +23,7 @@ pub mod shop;
 pub mod sr6;
 #[cfg(test)]
 mod test_support;
+pub mod try_out;
 
 use sqlx::SqlitePool;
 use tauri::State;

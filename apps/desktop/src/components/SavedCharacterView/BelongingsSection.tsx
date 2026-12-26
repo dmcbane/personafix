@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import type { ComputedCharacter, LedgerEvent, OwnedItem } from "../../store/types";
 import ItemShop from "../ItemShop";
+import MadeUp from "../MadeUp";
 import Homes from "../people/Homes";
 import { ItemOwnerContext, type ItemOwner } from "../itemOwner";
 
@@ -108,6 +109,7 @@ export default function BelongingsSection({
           <ItemOwnerContext.Provider value={owner}>
             <ItemShop title="Shop" kinds={KINDS} />
             <Homes />
+            <MadeUp />
           </ItemOwnerContext.Provider>
         </div>
       )}

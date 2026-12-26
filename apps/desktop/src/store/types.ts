@@ -139,7 +139,7 @@ export type LedgerEvent =
       ItemChanged: {
         item_id: string;
         item_name: string;
-        change: Partial<Pick<OwnedItem, "rating" | "grade" | "quantity" | "choice" | "equipped" | "wireless" | "bonded" | "loaded" | "rounds" | "active" | "stored" | "array" | "overclocked">> & { months?: number; home?: boolean };
+        change: Partial<Pick<OwnedItem, "rating" | "grade" | "quantity" | "choice" | "equipped" | "wireless" | "bonded" | "loaded" | "rounds" | "active" | "stored" | "array" | "overclocked" | "by_hand">> & { months?: number; home?: boolean };
         nuyen: number;
         karma: number;
       };
@@ -1262,6 +1262,8 @@ export interface OwnedItem {
   discounted: boolean;
   data: Record<string, unknown>;
   children: OwnedItem[];
+  /** What the player wrote about this one thing. `bonus` is as in the game data. */
+  by_hand?: { name: string; notes: string; price: number | null; bonus: unknown };
 }
 
 /** What a character owns: older characters' lists and newer ones' items, together. */

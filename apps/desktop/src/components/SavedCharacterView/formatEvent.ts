@@ -88,6 +88,7 @@ function describeChange(change: object): string {
       if (key === "active") return v ? "in use" : "no longer in use";
       if (key === "stored") return v ? `left at ${v}` : "carried again";
       if (key === "months") return `paid for ${v} months ahead`;
+      if (key === "by_hand") return "what is written by hand";
       if (key === "array") return "attributes swapped";
       if (key === "overclocked") return v ? `${v} overclocked` : "not overclocked";
       if (typeof v === "boolean") return v ? key : `not ${key}`;

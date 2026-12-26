@@ -598,7 +598,7 @@ fn compare(have: &str, operation: &str, want: &str) -> bool {
 
 // -- Wording --
 
-fn describe(tag: &str, node: &Value) -> String {
+pub(super) fn describe(tag: &str, node: &Value) -> String {
     let wanted = text(node);
     match tag {
         "group" | "allof" => list(node, " and "),
@@ -646,7 +646,7 @@ fn each(v: Option<&Value>) -> Vec<&Value> {
 }
 
 /// Child elements, with repeated ones listed separately.
-fn children(node: &Value) -> impl Iterator<Item = (&str, &Value)> {
+pub(super) fn children(node: &Value) -> impl Iterator<Item = (&str, &Value)> {
     node.as_object()
         .into_iter()
         .flatten()
@@ -654,7 +654,7 @@ fn children(node: &Value) -> impl Iterator<Item = (&str, &Value)> {
         .flat_map(|(tag, v)| each(Some(v)).into_iter().map(move |n| (tag.as_str(), n)))
 }
 
-fn text(node: &Value) -> &str {
+pub(super) fn text(node: &Value) -> &str {
     node.as_str()
         .or_else(|| node.get("$text").and_then(Value::as_str))
         .unwrap_or_default()

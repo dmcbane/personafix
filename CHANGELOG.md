@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.87.0] - 2026-12-26
+
+### Added
+- "Game data": look through everything the app knows, with what it does in plain words and what the
+  app leaves to you.
+- Make and change entries of the game data in folders of your own, with checks while typing. Try one
+  on a character before it is saved. Send a folder to others as one file.
+- Things a character owns can have a name, notes, a price and a bonus of their own.
+- Bonuses by hand, for whatever your table agrees on.
+- Names, notes and made-up bonuses are read from Chummer files and written back.
+
 ## [0.86.0] - 2026-12-26
 
 ### Added

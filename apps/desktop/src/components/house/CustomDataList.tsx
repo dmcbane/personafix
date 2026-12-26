@@ -61,7 +61,8 @@ export default function CustomDataList({ edition, value, onChange }: {
         {edition === "SR6"
           ? "Folders with your own entries as JSON files."
           : "Folders with your own entries, as for Chummer or as JSON files."}
-        {" "}They are used in the order you tick them. Your files stay where they are.
+        {" "}They are used in the order you tick them. Your files stay where they are. You can also make
+        entries in the app: "Look up and edit data" on the start screen.
       </p>
       <div className="flex gap-2 my-2">
         <input className={`${field} flex-1`} placeholder="Path of a folder" value={path} onChange={(e) => setPath(e.target.value)} />
@@ -84,7 +85,7 @@ export default function CustomDataList({ edition, value, onChange }: {
           toggle={() => onChange(place(c.data.id) >= 0 ? value.filter((v) => v.id !== c.data.id) : [...value, c.data])}
           buttons={<>
             <button className={button} disabled={busy} title={c.path} onClick={() => add(c.path)}>Check again</button>
-            <button className={button} disabled={busy} onClick={() => remove(c.data)} aria-label={`Forget ${c.data.name}`}>Forget</button>
+            {!c.own && <button className={button} disabled={busy} onClick={() => remove(c.data)} aria-label={`Forget ${c.data.name}`}>Forget</button>}
           </>}
         >
           <Outcome data={c} />

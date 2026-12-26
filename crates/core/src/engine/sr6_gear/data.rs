@@ -6,7 +6,10 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::{engine::expr, model::items::OwnedItem};
+use crate::{
+    engine::expr,
+    model::items::{MADE_UP, OwnedItem},
+};
 
 /// More of one thing than this is a mistake in the character file.
 const MOST: f64 = 1_000_000.0;
@@ -255,14 +258,28 @@ pub struct Effect {
 
 /// The data has one effect, or a list of them.
 pub fn effects(item: &OwnedItem) -> Result<Vec<Effect>, String> {
-    let Some(effects) = item.data.get("effects") else {
-        return Ok(vec![]);
+    let read = |effects: &Value| -> Result<Vec<Effect>, String> {
+        let wrong = |e| format!("{}: its effects can't be read: {e}", item.name);
+        match effects {
+            Value::Null => Ok(vec![]),
+            Value::Array(_) => Vec::deserialize(effects).map_err(wrong),
+            one => Ok(vec![Effect::deserialize(one).map_err(wrong)?]),
+        }
     };
-    let wrong = |e| format!("{}: its effects can't be read: {e}", item.name);
-    let mut all: Vec<Effect> = match effects.is_array() {
-        true => Vec::deserialize(effects).map_err(wrong)?,
-        false => vec![Effect::deserialize(effects).map_err(wrong)?],
+    let mut all = read(&item.data["effects"])?;
+    let mut by_hand = read(&item.by_hand.bonus)?;
+    // What a player adds is on top of the rest, also of another with the same name.
+    let made_up = if item.kind == MADE_UP {
+        &mut all[..]
+    } else {
+        &mut []
     };
+    for e in made_up.iter_mut().chain(&mut by_hand) {
+        if e.group.is_empty() {
+            e.group = format!("by hand {}", item.id);
+        }
+    }
+    all.extend(by_hand);
     // No rating in the books is near this.
     let rating = item.rating.clamp(0, 100);
     for e in all.iter_mut().filter(|e| e.per_rating) {

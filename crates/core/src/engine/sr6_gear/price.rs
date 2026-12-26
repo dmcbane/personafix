@@ -4,7 +4,7 @@ use super::data::{number, quantity};
 use crate::engine::sr6_magic::tradition::is_magical;
 use crate::model::{
     attributes::Metatype,
-    items::{Grade, OwnedItem},
+    items::{Grade, MADE_UP, OwnedItem},
 };
 
 /// Who pays more, because most things are made for human sizes (p. 246-247).
@@ -79,9 +79,12 @@ fn within(item: &OwnedItem, buyer: Buyer, grade: Option<&Grade>) -> Result<f64, 
     let quantity = quantity(item)?;
     let own = match item.included {
         true => 0.0,
-        false if is_magical(&item.kind) => 0.0,
+        false if is_magical(&item.kind) || item.kind == MADE_UP => 0.0,
         false => {
-            let cost = number(item, "cost")?;
+            let cost = match item.by_hand.price {
+                Some(price) => Some(price.into()),
+                None => number(item, "cost")?,
+            };
             let cost = cost.ok_or_else(|| format!("{}: the data has no price", item.name))?;
             let each = cost / number(item, "costPer")?.unwrap_or(1.0).max(1.0);
             let grade = grade.map_or(1.0, |g| g.cost);

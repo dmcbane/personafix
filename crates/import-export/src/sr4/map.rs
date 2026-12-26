@@ -21,7 +21,7 @@ use sqlx::SqlitePool;
 
 use crate::error::{ImportError, ImportResult};
 use crate::items::{self, each, text};
-use crate::{critter, magic, people, resonance, with_left_out};
+use crate::{critter, made_up, magic, people, resonance, with_left_out};
 
 fn flag(node: &Value, field: &str) -> bool {
     text(node, field) == "True"
@@ -356,7 +356,7 @@ pub async fn import_sr4(
     }
 
     let mut items = items::read(root, grades, &mut im.left_out);
-    items.extend(items::custom(root, &mut im.left_out));
+    items.extend(made_up::read(root, &mut im.left_out));
     magic::number_grades(&mut items);
     items.extend(magic::mentors_of_qualities(root, pool, Edition::SR4, &mut im.left_out).await?);
     items.extend(magic::tradition(root, pool, Edition::SR4, &mut im.left_out).await?);

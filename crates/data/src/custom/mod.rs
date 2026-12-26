@@ -11,9 +11,11 @@ use sqlx::SqlitePool;
 
 mod amend;
 mod folder;
+mod own;
 mod path;
 
 pub use folder::{Folder, find, read};
+pub use own::{About, Bundle, Draft, Entry, Own};
 
 use crate::{
     DataError, DataResult, build,
@@ -24,6 +26,7 @@ use crate::{
     sr6_life, sr6_matrix, sr6_objects,
     xml::Node,
 };
+pub(crate) use amend::IS_ID;
 use amend::{Amending, is_true, stripped};
 use folder::{Content, Does, File};
 use path::{Work, short};
@@ -337,7 +340,7 @@ fn plain(node: &Node, does: Does) -> Value {
 }
 
 /// Takes the marks off again once the entry is found.
-fn unmarked(data: &mut Value) {
+pub(crate) fn unmarked(data: &mut Value) {
     let Value::Object(fields) = data else { return };
     for value in fields.values_mut() {
         let Value::Object(inner) = value else {
@@ -446,6 +449,17 @@ pub async fn changes(
 /// Whether a folder can be used on its own, and how that goes. Its entries are read the way the
 /// app reads them, so that one that makes no sense isn't found out in the middle of a game.
 pub async fn check(pool: &SqlitePool, edition: Edition, folder: &Folder) -> DataResult<Report> {
+    let (report, layer, _) = tried(pool, edition, folder).await?;
+    layer.pool.close().await;
+    Ok(report)
+}
+
+/// The same with the game data as the folder makes it, and what it changes.
+pub(crate) async fn tried(
+    pool: &SqlitePool,
+    edition: Edition,
+    folder: &Folder,
+) -> DataResult<(Report, Layer, Vec<Change>)> {
     let (changes, mut reports) = changes(pool, edition, std::slice::from_ref(folder)).await?;
     let mut report = reports.remove(0);
     report
@@ -480,8 +494,22 @@ pub async fn check(pool: &SqlitePool, edition: Edition, folder: &Folder) -> Data
             }
         }
     }
-    layer.pool.close().await;
-    Ok(report)
+    Ok((report, layer, changes))
+}
+
+/// The entry of the game data that one of a file is about.
+pub(crate) async fn meant(
+    pool: &SqlitePool,
+    edition: Edition,
+    kind: &str,
+    data: &Value,
+) -> DataResult<Option<CatalogItem>> {
+    let about = kind.split('/').next().unwrap_or_default();
+    let mut table = Table::load(pool, edition, about).await?;
+    let found = table.find(kind, data, &mut Work(WORK));
+    let at = found.map_err(DataError::Invalid)?;
+    let at = at.and_then(|i| table.rows[i].old);
+    Ok(at.map(|i| table.before.swap_remove(i)))
 }
 
 /// Everything that is read for a whole list at once.

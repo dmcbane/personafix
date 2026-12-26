@@ -630,7 +630,7 @@ pub(super) fn tree(
     }
     // Empty places for weapons have things called this in them.
     for item in items.iter().filter(|i| i.name != "None") {
-        let mut name = item.name.clone();
+        let mut name = item.title();
         if !item.choice.is_empty() {
             name += &format!(" ({})", item.choice);
         }

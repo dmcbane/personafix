@@ -22,7 +22,7 @@ pub fn total(item: &OwnedItem, modifiers: &Modifiers) -> Price {
         // Taken off a weapon.
         "weapons/accessories" => {
             let rated = [("Rating", f64::from(item.rating))];
-            let own = formula(item, item.field("cost"), &rated)? * discount(item);
+            let own = formula(item, &item.cost(), &rated)? * discount(item);
             let carried = sum(children(item, &GEAR).map(|g| gear(g, None, 0.0)))?;
             Ok(own + carried)
         }
@@ -131,7 +131,8 @@ fn ware_part(
     for g in children(item, &GEAR) {
         inside.gear += pack(g, None, 0.0)?;
     }
-    let text = item.field("cost");
+    let text = item.cost();
+    let text = &*text;
     let multiple = text.strip_prefix('*');
     let vars = [
         ("Rating", rated),
@@ -190,7 +191,8 @@ fn gear_rating(item: &OwnedItem, holder_rating: f64) -> Result<f64, String> {
 
 /// Price of one.
 fn unit(item: &OwnedItem, holder: Option<GearHolder>, holder_rating: f64) -> Price {
-    let text = item.field("cost");
+    let text = item.cost();
+    let text = &*text;
     let rated = gear_rating(item, holder_rating)?;
     // Parts are only looked at when the formula asks, as their prices may ask about this one.
     let parts = match text.contains("Children Cost") {
@@ -236,7 +238,7 @@ fn weapon(item: &OwnedItem) -> Price {
     let rated = rating(item, f64::MAX, &[])?;
     let own = match item.field("category") {
         "Gear" => 0.0,
-        _ => formula(item, item.field("cost"), &[("Rating", rated)])? * discount(item),
+        _ => formula(item, &item.cost(), &[("Rating", rated)])? * discount(item),
     };
     let accessories = || children(item, &["weapons/accessories"]);
     let mut dearer = 0.0;
@@ -259,7 +261,7 @@ fn weapon(item: &OwnedItem) -> Price {
     for a in accessories() {
         if !a.included {
             let vars = [("Rating", rating(a, f64::MAX, &[])?), ("Weapon Cost", own)];
-            let price = formula(a, a.field("cost"), &vars)?;
+            let price = formula(a, &a.cost(), &vars)?;
             total += price * discount(a) * factor * doubling(a);
         }
         total += sum(children(a, &GEAR).map(|g| gear(g, None, 0.0)))?;
@@ -272,7 +274,7 @@ fn weapon(item: &OwnedItem) -> Price {
 
 fn armor(item: &OwnedItem) -> Price {
     let rated = rating(item, f64::MAX, &[])?;
-    let own = formula(item, item.field("cost"), &[("Rating", rated)])? * discount(item);
+    let own = formula(item, &item.cost(), &[("Rating", rated)])? * discount(item);
     let carried = |i: &OwnedItem, rated| sum(children(i, &GEAR).map(|g| gear(g, None, rated)));
     let mut total = own + carried(item, rated)?;
     for m in children(item, &["armor/mods"]) {
@@ -283,7 +285,7 @@ fn armor(item: &OwnedItem) -> Price {
             ("Parent Cost", own),
             ("Armor Rating", rated),
         ];
-        total += formula(m, m.field("cost"), &vars)? * discount(m) + carried(m, own_rating)?;
+        total += formula(m, &m.cost(), &vars)? * discount(m) + carried(m, own_rating)?;
     }
     Ok(total)
 }
@@ -307,7 +309,7 @@ fn vehicle(item: &OwnedItem, modifiers: &Modifiers) -> Price {
     } else {
         1.0
     };
-    let own = formula(item, item.field("cost"), &[])? * discount(item) * dealer;
+    let own = formula(item, &item.cost(), &[])? * discount(item) * dealer;
     let body = stat(item, "body")?;
     let seats = match item.field("seats") {
         "" => 0.0,
@@ -346,7 +348,7 @@ fn vehicle(item: &OwnedItem, modifiers: &Modifiers) -> Price {
             ("Parent Cost", holder),
             ("Parent Slots", slots),
         ]);
-        let full = formula(m, m.field("cost"), &vars)?;
+        let full = formula(m, &m.cost(), &vars)?;
         if !m.included {
             price += full * discount(m);
         }
@@ -369,9 +371,9 @@ fn vehicle(item: &OwnedItem, modifiers: &Modifiers) -> Price {
         let parts = children(mount, &MOUNTS).chain([mount]);
         let slots = sum(parts.map(|p| stat(p, "slots")))?;
         if !(has(mount, "included") || mount.included || has(mount, "freecost")) {
-            price = formula(mount, mount.field("cost"), &stats)?;
+            price = formula(mount, &mount.cost(), &stats)?;
             for option in children(mount, &MOUNTS).filter(|o| !o.included) {
-                price += formula(option, option.field("cost"), &stats)?;
+                price += formula(option, &option.cost(), &stats)?;
             }
             price *= discount(mount);
         }
@@ -480,7 +482,7 @@ fn extra(quality: &OwnedItem, lifestyle: &str) -> Result<Extra, String> {
     }
     Ok(Extra {
         group,
-        cost: formula(quality, quality.field("cost"), &[])?,
+        cost: formula(quality, &quality.cost(), &[])?,
         multiplier: 1.0 + number(quality, "multiplier", 0.0)? / 100.0,
         base: 1.0 + number(quality, "basemultiplier", 0.0)? / 100.0,
     })
@@ -493,7 +495,7 @@ fn lifestyle(item: &OwnedItem, modifiers: &Modifiers) -> Price {
         extras.push(extra(q, base)?);
     }
     let of = |group: Group| extras.iter().filter(move |e| e.group == group);
-    let cost = formula(item, item.field("cost"), &[])?;
+    let cost = formula(item, &item.cost(), &[])?;
 
     let mut total = cost * extras.iter().map(|e| e.base).product::<f64>();
     let (mut levels, mut level_cost) = (0.0, 0.0);

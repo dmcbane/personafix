@@ -28,6 +28,7 @@ use super::{
 };
 use crate::error::{ImportError, ImportResult};
 use crate::items::{each, text};
+use crate::made_up;
 use crate::sr4::map::raised_minimums;
 
 const MANEUVER: &str = "martialarts/maneuvers";
@@ -558,7 +559,7 @@ fn write(
     let arts = items(ART).map(|art| {
         let learned = art.children.iter();
         let learned = learned.map(
-            |t| json!({"guid": uuid_of(&t.id), "name": t.name, "notes": kept::note(extras, &t.id)}),
+            |t| json!({"guid": uuid_of(&t.id), "name": t.name, "notes": kept::note_of(extras, t)}),
         );
         json!({
             "guid": uuid_of(&art.id), "name": art.name, "rating": art.rating.to_string(),
@@ -570,7 +571,7 @@ fn write(
     let maneuvers = items(MANEUVER).map(|m| {
         json!({
             "guid": uuid_of(&m.id), "name": m.name, "source": m.field("source"),
-            "page": m.field("page"), "notes": kept::note(extras, &m.id),
+            "page": m.field("page"), "notes": kept::note_of(extras, m),
         })
     });
     xml += &list(
@@ -584,14 +585,17 @@ fn write(
         extras,
     };
     xml += &belongings::xml(&base.items, &things, &sr5::old_belongings(base))?;
-    let custom = belongings::custom(&base.items)? + &kept::power_ties(base, &improvements)?;
+    let ties = kept::power_ties(base, &improvements)?;
+    let mut notes = vec![];
+    let made_up = made_up::write(&base.items, Edition::SR4, &mut notes);
     let improvements = improvements
         .into_iter()
+        .chain(&made_up)
         .map(|i| element("improvement", &complete("improvement", i.clone())?));
     let improvements = list("improvements", improvements)?;
     let end = "  </improvements>\n";
-    xml += &improvements.replace(end, &format!("{custom}{end}"));
-    kept::finish(xml, base, extras)
+    xml += &improvements.replace(end, &format!("{ties}{end}"));
+    kept::finish(xml, base, extras, notes)
 }
 
 fn invalid(e: serde_json::Error) -> ImportError {

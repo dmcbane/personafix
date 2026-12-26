@@ -135,8 +135,10 @@ impl Soft {
     }
 }
 
-/// What a drone can do by itself with these autosofts.
+/// What a drone can do by itself with these autosofts. They are for the model, whatever the
+/// player calls it.
 fn tests(
+    item: &OwnedItem,
     vehicle: &Sr6Vehicle,
     (pilot, sensor): (i32, i32),
     softs: &[Soft],
@@ -169,12 +171,15 @@ fn tests(
             };
         let names: Vec<String> = match facts.specific.as_str() {
             "weapon" => {
-                let fits = vehicle.weapons.iter().map(|w| &w.name);
-                fits.filter(|w| is_for(&soft.choice, w))
-                    .map(|w| shoot(w))
-                    .collect()
+                let fits = vehicle.weapons.iter();
+                fits.filter(|w| {
+                    let model = find(&item.children, &w.id).map_or(&w.name, |i| &i.name);
+                    is_for(&soft.choice, model)
+                })
+                .map(|w| shoot(&w.name))
+                .collect()
             }
-            "drone" if !is_for(&soft.choice, &vehicle.name) => vec![],
+            "drone" if !is_for(&soft.choice, &item.name) => vec![],
             _ => vec![facts.test.clone()],
         };
         for name in names {
@@ -315,7 +320,7 @@ pub fn fill(
                     "{name}: {running} programs run, and it has room for {slots}"
                 ));
             }
-            let tests = tests(vehicle, (pilot, sensor), &softs, notes);
+            let tests = tests(item, vehicle, (pilot, sensor), &softs, notes);
             vehicle.drivers[at].tests = tests;
         }
         let mut interface = false;
@@ -505,6 +510,18 @@ mod tests {
         assert_eq!(dice(&own), better);
         let notes = own.unapplied.join("; ");
         assert!(notes.contains("4 programs run") && notes.contains("say which drone"));
+
+        // Whatever the player calls them.
+        fn rename(items: &mut [OwnedItem]) {
+            for item in items {
+                item.by_hand.name = "Betty".to_string();
+                rename(&mut item.children);
+            }
+        }
+        let mut renamed = things(all.clone(), vec![]);
+        rename(&mut renamed);
+        let dice_only: Vec<_> = dice(&shown(renamed, &[])).iter().map(|d| d.1).collect();
+        assert_eq!(dice_only, better.map(|d| d.1));
 
         let shared = shown(things(vec![], all.clone()), &["Bumblebee"]);
         assert_eq!(dice(&shared)[2], ("Shoot Teapot", 11));

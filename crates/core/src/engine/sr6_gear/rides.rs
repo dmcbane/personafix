@@ -173,7 +173,7 @@ fn vehicle(item: &OwnedItem, user: &User) -> Result<Sr6Vehicle, String> {
     parts.reverse();
     Ok(Sr6Vehicle {
         id: item.id.clone(),
-        name: item.name.clone(),
+        name: item.title(),
         category: category.to_string(),
         stats: stats
             .into_iter()

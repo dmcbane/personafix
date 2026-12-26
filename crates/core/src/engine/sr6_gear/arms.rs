@@ -479,7 +479,7 @@ pub fn weapon(
     let used_up = rules.thrown || (text(item, "category").starts_with("Throwing") && magazine == 0);
     Ok(Some(Sr6Weapon {
         id: item.id.clone(),
-        name: item.name.clone(),
+        name: item.title(),
         holder: holder.to_string(),
         skill,
         specialization,

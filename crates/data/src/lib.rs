@@ -8,6 +8,7 @@ pub mod critter;
 pub mod critters;
 pub mod custom;
 pub mod drugs;
+pub mod editor;
 pub mod grants;
 pub mod homes;
 pub mod layer;

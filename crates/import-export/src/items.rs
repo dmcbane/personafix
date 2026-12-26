@@ -5,11 +5,10 @@ use std::collections::HashMap;
 
 use personafix_core::engine::{
     ai,
-    effects::CUSTOM,
     resonance::{ECHO, PARAGON},
 };
 use personafix_core::model::edition::Edition;
-use personafix_core::model::items::{Grade, Grades, OwnedItem};
+use personafix_core::model::items::{ByHand, Grade, Grades, OwnedItem};
 use personafix_core::model::qualities::Quality;
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
@@ -83,6 +82,14 @@ pub(crate) fn each<'a>(root: &'a Value, list: &str, item: &str) -> Vec<&'a Value
 }
 
 /// Everything listed in `node`: the character itself, or an item with things in it.
+/// Fields for what the player calls a thing.
+pub(crate) const OWN_NAMES: [(&str, &str); 4] = [
+    ("gear/gears", "gearname"),
+    ("armor/armors", "armorname"),
+    ("weapons/weapons", "weaponname"),
+    ("vehicles/vehicles", "vehiclename"),
+];
+
 /// What can't be read is added to `notes`.
 pub fn read(node: &Value, grades: &Grades, notes: &mut Vec<String>) -> Vec<OwnedItem> {
     let mut out = vec![];
@@ -101,42 +108,6 @@ pub fn read(node: &Value, grades: &Grades, notes: &mut Vec<String>) -> Vec<Owned
                 out.push(item);
             }
         }
-    }
-    out
-}
-
-/// Bonuses the player made up, as items of their own.
-pub fn custom(root: &Value, notes: &mut Vec<String>) -> Vec<OwnedItem> {
-    let mut out = vec![];
-    for i in each(root, "improvements", "improvement") {
-        // Levels of an attribute are part of its value already.
-        let kind = text(i, "improvementttype");
-        if text(i, "custom") != "True" || kind == "Attributelevel" {
-            continue;
-        }
-        let name = match text(i, "customname") {
-            "" => "Custom bonus",
-            name => name,
-        };
-        if kind != "Attribute" {
-            notes.push(format!("{name}: a custom bonus to {kind}"));
-            continue;
-        }
-        let bonus = json!({"@unique": CUSTOM, "specificattribute": {
-            "name": text(i, "improvedname"),
-            "val": text(i, "aug"),
-            "min": text(i, "min"),
-            "max": text(i, "max"),
-            "aug": text(i, "augmax"),
-        }});
-        out.push(OwnedItem {
-            id: uuid::Uuid::new_v4().to_string(),
-            kind: "custom/bonuses".to_string(),
-            name: name.to_string(),
-            equipped: text(i, "enabled") == "True",
-            data: json!({ "name": name, "bonus": bonus }),
-            ..Default::default()
-        });
     }
     out
 }
@@ -280,6 +251,9 @@ fn item(node: &Value, kind: &str, grades: &Grades, notes: &mut Vec<String>) -> O
         for (list, ..) in LISTS {
             fields.remove(list);
         }
+        for (_, own_name) in OWN_NAMES {
+            fields.remove(own_name);
+        }
         // The player's own text belongs to the character, not to the catalogue entry.
         if kind == "lifestyles/lifestyles" {
             fields.remove("qualities");
@@ -292,7 +266,23 @@ fn item(node: &Value, kind: &str, grades: &Grades, notes: &mut Vec<String>) -> O
             fields.remove("notes");
         }
     }
+    let own = |field: &str| text(node, field).to_string();
+    let called = OWN_NAMES.iter().find(|(of, _)| *of == kind);
+    let called = called.map_or(String::new(), |(_, field)| own(field));
+    let by_hand = ByHand {
+        name: if called == name {
+            String::new()
+        } else {
+            called
+        },
+        notes: match kind {
+            "lifestyles/lifestyles" => String::new(),
+            _ => own("notes"),
+        },
+        ..Default::default()
+    };
     OwnedItem {
+        by_hand,
         id: match text(node, "guid") {
             "" => uuid::Uuid::new_v4().to_string(),
             id => id.to_string(),

@@ -31,7 +31,7 @@ pub fn total(item: &OwnedItem, modifiers: &Modifiers) -> Price {
         "weapons/weapons" => weapon(item),
         // Taken off a weapon.
         "weapons/accessories" => {
-            let own = formula(item, item.field("cost"), &[("Rating", rating(item))])?;
+            let own = formula(item, &item.cost(), &[("Rating", rating(item))])?;
             Ok(discount(item, own) + carried(item)?)
         }
         "armor/armors" => armor(item),
@@ -69,7 +69,7 @@ fn carried(item: &OwnedItem) -> Price {
 
 /// Price after the grade.
 fn graded(item: &OwnedItem) -> Price {
-    let raw = formula(item, item.field("cost"), &[("Rating", rating(item))])?;
+    let raw = formula(item, &item.cost(), &[("Rating", rating(item))])?;
     Ok(even(raw * item.grade.as_ref().map_or(1.0, |g| g.cost)))
 }
 
@@ -79,7 +79,7 @@ fn ware(item: &OwnedItem, modifiers: &Modifiers) -> Price {
     // Only what is directly in it is charged for; that includes nothing further inside.
     for part in children(item, &WARE) {
         if part.field("capacity") != "[*]" {
-            let price = match part.field("cost").strip_prefix('*') {
+            let price = match part.cost().strip_prefix('*') {
                 Some(factor) => {
                     let factor = formula(part, factor, &[("Rating", rating(part))])?;
                     even(own * (factor - 1.0))
@@ -122,7 +122,8 @@ struct Holder {
 }
 
 fn gear(item: &OwnedItem, holder: Option<Holder>) -> Price {
-    let text = match item.field("cost") {
+    let price = item.cost();
+    let text = match &*price {
         "" if item.rating <= 3 => item.field("cost3"),
         "" if item.rating <= 6 => item.field("cost6"),
         "" => item.field("cost10"),
@@ -145,7 +146,7 @@ fn gear(item: &OwnedItem, holder: Option<Holder>) -> Price {
 }
 
 fn weapon(item: &OwnedItem) -> Price {
-    let cost = formula(item, item.field("cost"), &[])?;
+    let cost = formula(item, &item.cost(), &[])?;
     let vintage = children(item, &["weapons/mods"]).try_fold(1.0, |found, m| {
         let accessories = number(m, "accessorycostmultiplier", 1.0)?;
         let mods = number(m, "modcostmultiplier", 1.0)?;
@@ -158,7 +159,7 @@ fn weapon(item: &OwnedItem) -> Price {
     let mut mods = 0.0;
     let mut of_total = vec![];
     for m in children(item, &["weapons/mods"]).filter(|m| !m.included) {
-        match m.field("cost") {
+        match &*m.cost() {
             text if text.starts_with("Total Cost") => of_total.push(m),
             text => {
                 let vars = [("Rating", rating(m)), ("Weapon Cost", cost)];
@@ -169,14 +170,11 @@ fn weapon(item: &OwnedItem) -> Price {
     let with_mods = cost + mods;
     let mut total = discount(item, cost) + mods;
     for m in of_total {
-        total += discount(
-            m,
-            formula(m, m.field("cost"), &[("Total Cost", with_mods)])?,
-        );
+        total += discount(m, formula(m, &m.cost(), &[("Total Cost", with_mods)])?);
     }
     for a in children(item, &["weapons/accessories"]).filter(|a| !a.included) {
         let vars = [("Rating", rating(a)), ("Weapon Cost", cost)];
-        total += discount(a, formula(a, a.field("cost"), &vars)? * vintage) + carried(a)?;
+        total += discount(a, formula(a, &a.cost(), &vars)? * vintage) + carried(a)?;
     }
     // The gear or augmentation it is part of was already charged for.
     let category = item.field("category");
@@ -187,16 +185,16 @@ fn weapon(item: &OwnedItem) -> Price {
 }
 
 fn armor(item: &OwnedItem) -> Price {
-    let cost = formula(item, item.field("cost"), &[])?;
+    let cost = formula(item, &item.cost(), &[])?;
     let mods = children(item, &["armor/mods"]).map(|m| {
         let vars = [("Rating", rating(m)), ("Armor Cost", cost)];
-        Ok(discount(m, up(formula(m, m.field("cost"), &vars)?)))
+        Ok(discount(m, up(formula(m, &m.cost(), &vars)?)))
     });
     Ok(discount(item, cost) + sum(mods)? + carried(item)?)
 }
 
 fn vehicle(item: &OwnedItem, modifiers: &Modifiers) -> Price {
-    let cost = formula(item, item.field("cost"), &[])?;
+    let cost = formula(item, &item.cost(), &[])?;
     let body = match number(item, "body", 0.0)? {
         0.0 => 2.0,
         body => body,
@@ -219,8 +217,8 @@ fn vehicle(item: &OwnedItem, modifiers: &Modifiers) -> Price {
                 ("Accel", walking),
                 ("Accel Running", running),
             ];
-            let text = m.field("cost").replace("Accel(Running)", "Accel Running");
-            total += discount(m, even(formula(m, &text, &vars)?));
+            let text = &m.cost().replace("Accel(Running)", "Accel Running");
+            total += discount(m, even(formula(m, text, &vars)?));
         }
         total += sum(children(m, &WEAPONS).map(weapon))?;
         total += sum(children(m, &WARE).map(|w| ware(w, modifiers)))?;
@@ -235,7 +233,7 @@ fn lifestyle(item: &OwnedItem, modifiers: &Modifiers) -> Price {
         .filter(|c| standard || !c.basic)
         .map(|c| c.percent)
         .sum();
-    let monthly = formula(item, item.field("cost"), &[])?
+    let monthly = formula(item, &item.cost(), &[])?
         * (1.0 + percent / 100.0)
         * (1.0 + 0.1 * number(item, "roommates", 0.0)?)
         * (number(item, "percentage", 100.0)? / 100.0);

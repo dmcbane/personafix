@@ -3,6 +3,7 @@ pub mod details;
 pub mod error;
 pub mod export;
 pub mod items;
+mod made_up;
 mod magic;
 pub mod people;
 mod resonance;

@@ -150,7 +150,7 @@ fn mentor(item: &OwnedItem, extras: &Extras) -> ImportResult<String> {
     for (tag, choice) in ["choice1", "choice2"].iter().zip(picked) {
         out += &element(tag, &choice.data["bonus"])?;
     }
-    out += &note(extras, &item.id);
+    out += &note_of(extras, item);
     Ok(format!("<mentorspirit>{out}</mentorspirit>"))
 }
 
@@ -166,7 +166,7 @@ fn spirit(item: &OwnedItem, extras: &Extras) -> String {
         SPRITE => "Sprite",
         _ => "Spirit",
     };
-    out += &note(extras, &item.id);
+    out += &note_of(extras, item);
     format!("<spirit>{out}<type>{kind}</type></spirit>")
 }
 
@@ -193,7 +193,7 @@ fn learned(tag: &str, item: &OwnedItem, extras: &Extras) -> ImportResult<String>
         out += &leaf(field, item.field(field));
     }
     out += &element("bonus", &item.data["bonus"])?;
-    out += &note(extras, &item.id);
+    out += &note_of(extras, item);
     Ok(format!("<{tag}>{out}</{tag}>"))
 }
 
@@ -324,7 +324,7 @@ pub(super) fn shared(base: &CharacterBase, extras: &Extras, sr4: bool) -> Import
             let xml = critter::xml(p, sr4)?;
             Ok(xml.replace(
                 "</critterpower>",
-                &format!("{}</critterpower>", note(extras, &p.id)),
+                &format!("{}</critterpower>", note_of(extras, p)),
             ))
         }),
     )?;
@@ -335,6 +335,10 @@ pub(super) fn shared(base: &CharacterBase, extras: &Extras, sr4: bool) -> Import
 /// The player's own notes on it.
 fn note(extras: &Extras, id: &str) -> String {
     leaf("notes", kept::note(extras, id).as_str().unwrap_or(""))
+}
+
+fn note_of(extras: &Extras, item: &OwnedItem) -> String {
+    leaf("notes", kept::note_of(extras, item).as_str().unwrap_or(""))
 }
 
 #[cfg(test)]

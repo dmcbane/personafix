@@ -30,6 +30,8 @@ export interface CustomData {
     /** Why it can't be used at all. */
     refused: string | null;
   };
+  /** The app made it, and can write in it. */
+  own: boolean;
 }
 
 /** The same text for the same rules, whatever order their parts are in. */

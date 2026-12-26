@@ -20,7 +20,7 @@ use super::people;
 use crate::details::FIELDS;
 use crate::error::ImportResult;
 use crate::items::{each, text};
-use crate::own_notes;
+use crate::{made_up, own_notes};
 
 /// A Chummer file, and what the player should know about it.
 #[derive(Debug, Default)]
@@ -65,7 +65,7 @@ pub(super) fn improvements<'a>(extras: &'a Extras, written: &str) -> Vec<&'a Val
     let mut all = all.unwrap_or_default();
     all.retain(|i| {
         let (kind, source) = (text(i, "improvementttype"), text(i, "sourcename"));
-        if text(i, "custom") == "True" && matches!(kind, "Attribute" | "Attributelevel") {
+        if text(i, "custom") == "True" && made_up::is_read(kind) {
             return false;
         }
         let rewritten = REWRITTEN.contains(&kind)
@@ -176,8 +176,8 @@ pub(super) fn finish(
     mut xml: String,
     base: &CharacterBase,
     extras: &Extras,
+    mut notes: Vec<String>,
 ) -> ImportResult<Exported> {
-    let mut notes = vec![];
     let mut details = extras.details.clone();
     for (field, of) in FIELDS {
         xml += &format!("  {}\n", leaf(field, of(&mut details)));
@@ -222,4 +222,12 @@ pub(super) fn finish(
 /// The player's own notes on a thing, which the importer keeps apart.
 pub(super) fn note(extras: &Extras, id: &str) -> Value {
     kept(extras, "notes").map_or(json!(""), |n| json!(text(n, id)))
+}
+
+/// The same for an item, which has them itself. Characters imported by older versions don't.
+pub(super) fn note_of(extras: &Extras, item: &OwnedItem) -> Value {
+    match item.by_hand.notes.as_str() {
+        "" => note(extras, &item.id),
+        own => json!(own),
+    }
 }

@@ -20,7 +20,7 @@ use personafix_core::model::{
 
 use super::parse::{Chum5Character, Chum5Spec, number, parse_bool, parse_int};
 use crate::error::{ImportError, ImportResult};
-use crate::{critter, items, magic, people, resonance, with_left_out};
+use crate::{critter, items, made_up, magic, people, resonance, with_left_out};
 use personafix_core::model::{items::OwnedItem, life_modules::LifeModule};
 use personafix_data::{martial_arts, skills::fill_categories};
 
@@ -82,7 +82,7 @@ pub async fn import_sr5(
     }
     let grades = personafix_data::shop::grades(pool, Edition::SR5).await?;
     let mut items = items::read(&chum.raw, &grades, &mut notes);
-    items.extend(items::custom(&chum.raw, &mut notes));
+    items.extend(made_up::read(&chum.raw, &mut notes));
     notes.extend(martial_arts::complete(pool, Edition::SR5, &mut items).await?);
     personafix_data::drugs::complete_all(pool, Edition::SR5, &mut items, &mut notes).await?;
     // Files list what software gives beside what was learned, without a rating.

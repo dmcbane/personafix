@@ -3,12 +3,14 @@
 use std::collections::BTreeMap;
 
 use personafix_core::engine::{
-    effects::CUSTOM,
     magic::{SPIRIT, TRADITION},
     resonance::{ECHO, PARAGON, SPRITE, STREAM},
 };
 use personafix_core::model::{
-    condition::Condition, details::Extras, edition::Edition, items::OwnedItem,
+    condition::Condition,
+    details::Extras,
+    edition::Edition,
+    items::{MADE_UP, OwnedItem},
 };
 use serde_json::{Map, Value, json};
 
@@ -17,7 +19,7 @@ use super::people::uuid_of;
 use super::sr5::flag;
 use super::{kept, sr4_things};
 use crate::error::{ImportError, ImportResult};
-use crate::items::{LISTS, loaded};
+use crate::items::{LISTS, OWN_NAMES, loaded};
 
 /// Lists of the character itself. The other kinds of item are written elsewhere.
 const LISTED: [&str; 6] = [
@@ -42,15 +44,7 @@ const ELSEWHERE: [&str; 9] = [
     "drugs",
 ];
 /// Kinds those writers put in no list, or under another name.
-const NOT_LISTED: [&str; 7] = [
-    TRADITION,
-    SPIRIT,
-    STREAM,
-    PARAGON,
-    SPRITE,
-    ECHO,
-    "custom/bonuses",
-];
+const NOT_LISTED: [&str; 7] = [TRADITION, SPIRIT, STREAM, PARAGON, SPRITE, ECHO, MADE_UP];
 
 /// What the entries need to know beside the items.
 pub(super) struct Things<'a> {
@@ -129,8 +123,15 @@ fn entry(item: &OwnedItem, things: &Things) -> ImportResult<Value> {
         };
         set("improvementsource", kind);
     }
-    if item.kind != "lifestyles/lifestyles" {
-        out.insert("notes".to_string(), kept::note(things.extras, &item.id));
+    let called = OWN_NAMES.iter().find(|(kind, _)| *kind == item.kind);
+    if let Some((_, field)) = called.filter(|_| !item.by_hand.name.is_empty()) {
+        set(field, &item.by_hand.name);
+    }
+    if let Some(price) = item.by_hand.price {
+        set("cost", &price.to_string());
+    }
+    if item.kind != "lifestyles/lifestyles" || !item.by_hand.notes.is_empty() {
+        out.insert("notes".to_string(), kept::note_of(things.extras, item));
     }
     let mut set = |field: &str, value: &str| {
         out.insert(field.to_string(), json!(value));
@@ -238,24 +239,6 @@ fn each(entries: &Value) -> impl Iterator<Item = (&str, &Value)> {
         let all = all.as_array().into_iter().flatten();
         all.map(move |one| (name.as_str(), one))
     })
-}
-
-/// Bonuses the player made up.
-pub(super) fn custom(items: &[OwnedItem]) -> ImportResult<String> {
-    let made_up = |i: &&OwnedItem| i.data["bonus"]["@unique"] == CUSTOM;
-    let one = |i: &OwnedItem| {
-        let bonus = &i.data["bonus"]["specificattribute"];
-        element(
-            "improvement",
-            &json!({
-                "improvedname": bonus["name"], "aug": bonus["val"], "min": bonus["min"],
-                "max": bonus["max"], "augmax": bonus["aug"], "val": "0", "rating": "1",
-                "improvementttype": "Attribute", "improvementsource": "Custom",
-                "custom": "True", "customname": i.name, "enabled": flag(i.equipped),
-            }),
-        )
-    };
-    items.iter().filter(made_up).map(one).collect()
 }
 
 #[cfg(test)]
