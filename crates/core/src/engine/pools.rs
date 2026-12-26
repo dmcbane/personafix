@@ -302,6 +302,7 @@ pub(super) fn attribute(c: &ComputedCharacter, code: &str) -> i32 {
         "EDG" => a.edge,
         "MAG" => a.magic.unwrap_or(0),
         "RES" => a.resonance.unwrap_or(0),
+        "DEP" => a.depth.unwrap_or(0),
         _ => 0,
     })
 }

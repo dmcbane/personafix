@@ -3,13 +3,15 @@
 use personafix_core::engine::movement::Rates;
 use personafix_core::model::{
     attributes::{Metatype, PriorityGrant, RacialLimits},
+    character::CharacterBase,
+    critter::Critter,
     edition::Edition,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::SqlitePool;
 
-use crate::{DataError, DataResult, catalog};
+use crate::{DataError, DataResult, catalog, critters};
 
 /// A metatype or metavariant that can be chosen for a new character.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -107,40 +109,71 @@ fn bonus_of(data: &Value) -> Option<Value> {
 pub(crate) async fn source(
     pool: &SqlitePool,
     edition: Edition,
-    metatype: &str,
-    metavariant: Option<&str>,
+    race: Race<'_>,
 ) -> DataResult<Option<String>> {
-    let found = find(pool, edition, metatype, metavariant).await?;
+    let found = find(pool, edition, race).await?;
     Ok(found.map(|data| field(&data, "source").unwrap_or_default().to_string()))
 }
 
 /// A metatype's entry, or its metavariant's. None: it isn't in the game data.
-async fn find(
-    pool: &SqlitePool,
-    edition: Edition,
-    metatype: &str,
-    metavariant: Option<&str>,
-) -> DataResult<Option<Value>> {
-    let found = with_variant(pool, edition, metatype, metavariant).await?;
-    Ok(match (found, metavariant) {
+async fn find(pool: &SqlitePool, edition: Edition, race: Race<'_>) -> DataResult<Option<Value>> {
+    let found = with_variant(pool, edition, race).await?;
+    Ok(match (found, race.metavariant) {
         (Some((_, own)), Some(_)) => own,
         (found, _) => found.map(|(data, _)| data),
     })
 }
 
+/// Which entry a character was made from.
+#[derive(Debug, Clone, Copy)]
+pub struct Race<'a> {
+    pub metatype: &'a str,
+    pub metavariant: Option<&'a str>,
+    pub critter: Option<&'a Critter>,
+}
+
+impl<'a> Race<'a> {
+    pub fn of(base: &'a CharacterBase) -> Self {
+        let plain = Race {
+            metatype: base.metatype.name(),
+            metavariant: None,
+            critter: None,
+        };
+        base.racial_limits.as_ref().map_or(plain, Race::from)
+    }
+}
+
+impl<'a> From<&'a RacialLimits> for Race<'a> {
+    fn from(limits: &'a RacialLimits) -> Self {
+        Race {
+            metatype: limits.metatype.name(),
+            metavariant: limits.metavariant.as_deref(),
+            critter: limits.critter.as_ref(),
+        }
+    }
+}
+
 /// The entries of a metatype and its metavariant.
-async fn with_variant(
+pub(crate) async fn with_variant(
     pool: &SqlitePool,
     edition: Edition,
-    metatype: &str,
-    metavariant: Option<&str>,
+    race: Race<'_>,
 ) -> DataResult<Option<(Value, Option<Value>)>> {
+    let Race {
+        metatype,
+        metavariant,
+        critter,
+    } = race;
+    // Some critters are called the same as each other, or as a metatype for players.
     let row: Option<(String,)> = sqlx::query_as(
         "SELECT data_json FROM catalog WHERE edition = ? AND name = ? \
-         AND kind IN ('metatypes/metatypes', 'critters/metatypes') ORDER BY kind DESC",
+         AND (kind = 'critters/metatypes' OR (kind = 'metatypes/metatypes' AND NOT ?)) \
+         ORDER BY kind DESC, id != ?, rowid",
     )
     .bind(edition.to_string())
     .bind(metatype)
+    .bind(critter.is_some())
+    .bind(critter.map_or("", |c| c.catalog_id.as_str()))
     .fetch_optional(pool)
     .await?;
     let Some((json,)) = row else { return Ok(None) };
@@ -155,13 +188,18 @@ async fn with_variant(
 }
 
 /// How fast a metatype moves, once for each form it has. Empty: the rules don't say, as for A.I.s.
-pub async fn rates(
-    pool: &SqlitePool,
-    edition: Edition,
-    metatype: &str,
-    metavariant: Option<&str>,
-) -> DataResult<Vec<Rates>> {
-    let found = with_variant(pool, edition, metatype, metavariant).await?;
+pub async fn rates(pool: &SqlitePool, edition: Edition, race: Race<'_>) -> DataResult<Vec<Rates>> {
+    let metatype = race.metatype;
+    let vessel = match race.critter.map(|c| c.vessel.as_str()) {
+        None | Some("") => None,
+        Some(name) => Some(critters::vessel(pool, edition, name).await?),
+    };
+    // Most vessels don't say, and SR5's materials say only that they don't move by themselves.
+    let own = vessel.filter(|v| v.get("movement").is_some());
+    let found = match own {
+        Some(vessel) => Some((vessel, None)),
+        None => with_variant(pool, edition, race).await?,
+    };
     let Some((data, variant)) = found else {
         return Err(DataError::Invalid(format!(
             "How fast it moves: {metatype} isn't in the game data"
@@ -186,7 +224,9 @@ pub fn sr4_rates(movement: &str) -> Result<Vec<Rates>, String> {
     let mut out = Rates::default();
     for part in movement.split(',').map(str::trim) {
         let (way, numbers) = match part.split_once(' ') {
+            // A wheel of a creature rolls on the ground.
             None => (0, part),
+            Some(("Roll", numbers)) => (0, numbers),
             Some(("Swim", numbers)) => (1, numbers),
             Some(("Fly", numbers)) => (2, numbers),
             Some(_) => return Err(part.to_string()),
@@ -234,10 +274,9 @@ fn sr5_rates(speeds: [Option<&Value>; 3]) -> Result<Vec<Rates>, String> {
 pub async fn bonus(
     pool: &SqlitePool,
     edition: Edition,
-    metatype: &str,
-    metavariant: Option<&str>,
+    race: Race<'_>,
 ) -> DataResult<Option<Value>> {
-    let entry = find(pool, edition, metatype, metavariant).await?;
+    let entry = find(pool, edition, race).await?;
     Ok(entry.as_ref().and_then(bonus_of))
 }
 
@@ -245,10 +284,9 @@ pub async fn bonus(
 pub async fn qualities(
     pool: &SqlitePool,
     edition: Edition,
-    metatype: &str,
-    metavariant: Option<&str>,
+    race: Race<'_>,
 ) -> DataResult<Vec<(String, String)>> {
-    let entry = find(pool, edition, metatype, metavariant).await?;
+    let entry = find(pool, edition, race).await?;
     let all = entry.as_ref().map(racial).unwrap_or_default();
     let named = all.into_iter().filter_map(|q| {
         let name = q.as_str().or_else(|| field(q, "$text"))?;
@@ -264,20 +302,22 @@ pub async fn qualities(
 pub(crate) async fn powers(
     pool: &SqlitePool,
     edition: Edition,
-    metatype: &str,
-    metavariant: Option<&str>,
+    race: Race<'_>,
 ) -> DataResult<Vec<Value>> {
-    let Some((data, own)) = with_variant(pool, edition, metatype, metavariant).await? else {
+    let Some((data, own)) = with_variant(pool, edition, race).await? else {
         return Ok(vec![]);
     };
-    let both = [Some(data), own].into_iter().flatten();
-    let powers = |d: Value| {
-        many(d.pointer("/powers/power"))
-            .into_iter()
-            .cloned()
-            .collect()
+    // SR5's critters repeat them in each variant.
+    let data = match (&own, race.critter, edition) {
+        (Some(_), Some(_), Edition::SR5) => None,
+        _ => Some(data),
     };
-    Ok(both.flat_map(|d| -> Vec<Value> { powers(d) }).collect())
+    let both = [data, own].into_iter().flatten();
+    let powers = |d: Value| -> Vec<Value> {
+        let all = many(d.pointer("/powers/power")).into_iter();
+        all.cloned().collect()
+    };
+    Ok(both.flat_map(powers).collect())
 }
 
 fn racial(data: &Value) -> Vec<&Value> {
@@ -334,6 +374,11 @@ fn option(
             cost: cost
                 .parse()
                 .map_err(|_| DataError::Invalid(format!("{label}: {cost_key} is '{cost}'")))?,
+            critter: None,
+            depth: match get("depmax") {
+                None | Some("0") => None,
+                Some(_) => Some(range("dep")?),
+            },
         },
         source: get("source").unwrap_or_default().to_string(),
         page: get("page").unwrap_or_default().to_string(),
@@ -345,11 +390,11 @@ fn option(
     })
 }
 
-fn field<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
+pub(crate) fn field<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
     v.get(key).and_then(Value::as_str)
 }
 
-fn many(v: Option<&Value>) -> Vec<&Value> {
+pub(crate) fn many(v: Option<&Value>) -> Vec<&Value> {
     match v {
         Some(Value::Array(items)) => items.iter().collect(),
         Some(one) => vec![one],
@@ -371,7 +416,8 @@ mod tests {
         assert_eq!((sr4.walk, sr4.run), ([3.0, 0.0, 18.0], [6.0, 0.0, 80.0]));
         assert_eq!(sr4_rates("8/20, Swim 4").unwrap()[0].walk[1], 4.0);
         assert!(sr4_rates("Special").unwrap().is_empty());
-        assert_eq!(sr4_rates("Roll 3/20").unwrap_err(), "Roll 3/20");
+        assert_eq!(sr4_rates("Roll 3/20").unwrap()[0].run[0], 20.0);
+        assert_eq!(sr4_rates("Dig 3/20").unwrap_err(), "Dig 3/20");
 
         let wolf = json!({ "$text": "1/1/0", "@alt": "2/1/0" });
         let both = sr5_rates([Some(&wolf); 3]).unwrap();

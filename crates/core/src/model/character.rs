@@ -1,9 +1,9 @@
 use std::collections::HashMap;
 
 use crate::engine::{
-    arms::Arms, books::OtherBook, critter::CritterPowers, drugs::DrugSheet, learning::Learning,
-    magic::Magic, matrix::Matrix, movement::Movement, people::People, pools::Pools,
-    resonance::Resonance, sr6::Sr6Sheet, vehicles::VehicleSheet,
+    ai::Ai, arms::Arms, books::OtherBook, critter::CritterPowers, drugs::DrugSheet,
+    learning::Learning, magic::Magic, matrix::Matrix, movement::Movement, people::People,
+    pools::Pools, resonance::Resonance, sr6::Sr6Sheet, vehicles::VehicleSheet,
 };
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -26,6 +26,7 @@ use super::{
     build::{BuildSettings, Purchases},
     condition::Condition,
     contacts::Contact,
+    critter::Owner,
     edition::Edition,
     gear::{Armor, GearItem, Vehicle, Weapon},
     improvements::Improvement,
@@ -100,7 +101,7 @@ pub struct GearAccount {
 impl CharacterDraft {
     /// The character as it would be saved.
     pub fn as_base(&self) -> CharacterBase {
-        CharacterBase {
+        let mut base = CharacterBase {
             id: String::new(),
             campaign_id: String::new(),
             name: self.name.clone(),
@@ -129,7 +130,9 @@ impl CharacterDraft {
             tradition_name: self.tradition_name.clone(),
             notes: String::new(),
             essence_hole: 0,
-        }
+        };
+        crate::engine::changed::mutate(&mut base);
+        base
     }
 
     pub fn gear_account(&self) -> GearAccount {
@@ -321,6 +324,9 @@ pub struct ComputedCharacter {
     /// Commlinks and decks, and what they're used for. Filled in after `pools`.
     #[serde(default)]
     pub matrix: Matrix,
+    /// Only for characters that are programs. Filled in with `matrix`.
+    #[serde(default)]
+    pub ai: Option<Ai>,
     /// Drugs it has or took. Filled in with `matrix`.
     #[serde(default)]
     pub drugs: Vec<DrugSheet>,
@@ -385,5 +391,8 @@ pub struct CharacterSummary {
     pub metatype: Metatype,
     #[serde(default)]
     pub metavariant: Option<String>,
+    /// A critter's owner, by id.
+    #[serde(default)]
+    pub owner: Option<Owner>,
     pub total_karma: i32,
 }

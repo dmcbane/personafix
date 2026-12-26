@@ -137,6 +137,37 @@ fn the_full_sheet_shows_things_inside_others_and_no_empty_columns() {
 }
 
 #[test]
+fn an_ai_has_its_own_section_and_monitors() {
+    let mut shown = Shown::new(Edition::SR5);
+    let monitors = |shown: &Shown| {
+        let made = shown.sheet(&kind(Kind::Monitors));
+        let blocks = made.sections.into_iter().flat_map(|s| s.blocks);
+        let all = blocks.filter_map(|b| match b {
+            Block::Monitor(monitor) => Some(monitor.label),
+            _ => None,
+        });
+        all.collect::<Vec<_>>()
+    };
+    assert_eq!(monitors(&shown)[..2], ["Physical", "Stun"]);
+    assert!(!ids(&shown.sheet(&Options::default())).contains(&"ai"));
+    shown.character.computed_attributes.depth = Some(4);
+    shown.character.ai = Some(engine::ai::Ai {
+        programs: vec![engine::ai::KnownProgram {
+            name: "Think".to_string(),
+            advanced: true,
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+    assert_eq!(monitors(&shown)[..2], ["Core", "Matrix"]);
+    let made = shown.sheet(&Options::default());
+    assert_eq!(table(&made, "ai").rows[0].cells, ["Think", "Advanced"]);
+    shown.character.ai = None;
+    shown.character.stun_condition_monitor = 0;
+    assert_eq!(monitors(&shown)[..2], ["Condition Monitor", "Edge"]);
+}
+
+#[test]
 fn the_sheet_names_the_house_rules() {
     let mut shown = Shown::new(Edition::SR5);
     assert!(!ids(&shown.sheet(&Options::default())).contains(&"house_rules"));

@@ -166,6 +166,8 @@ pub enum EffectKind {
     LimbSynergy,
     /// A choice the player made, such as the subject of an allergy.
     Choice,
+    /// SR5: a program an A.I. has without learning it.
+    AiProgram,
     /// Added to the karma for a new level of any active or knowledge skill, or of a category's.
     /// `min` and `max` are the levels it is for.
     ActiveKarma,
@@ -512,6 +514,7 @@ pub fn support(tag: &str, edition: Edition) -> Support {
         _ if super::pools::immunity_for(tag).is_some() && edition != Edition::SR4 => {
             Support::Applied
         }
+        "selectinherentaiprogram" if edition != Edition::SR4 => Support::Applied,
         "enableattribute" | "addattribute" | "enabletab" | "selecttext" | "selectweapon"
         | "selectside" | "selectcyberware" | "selectrestricted" => Support::Recorded,
         _ => Support::Unsupported,
@@ -695,6 +698,13 @@ impl<V: Variables + ?Sized> Compiler<'_, V> {
                 let mut e = Effect::new(K::ExtraLimbs, text(node, "limbslot"), number);
                 e.group = self.precedence(node);
                 self.out.effects.push(e);
+            }
+            "selectinherentaiprogram" => {
+                if let Some(choice) = self.choice(tag) {
+                    self.out
+                        .effects
+                        .push(Effect::new(K::AiProgram, choice, 0.0));
+                }
             }
             "selecttext" | "selectweapon" | "selectside" | "selectcyberware"
             | "selectrestricted" => {
@@ -1083,6 +1093,20 @@ pub fn attribute_total(
     limits: Limits,
     edition: Edition,
 ) -> i32 {
+    // Edge, Magic and Resonance can reach 0; the rest never fall below 1.
+    let none = effective_limits(effects, code, limits).max <= 0.0;
+    let floor = i32::from(!none && !matches!(code, "EDG" | "MAG" | "RES" | "DEP"));
+    critter_attribute_total(effects, code, points, limits, edition).max(floor)
+}
+
+/// The same for a critter, which can have none of any attribute.
+pub fn critter_attribute_total(
+    effects: &[Effect],
+    code: &str,
+    points: f64,
+    limits: Limits,
+    edition: Edition,
+) -> i32 {
     let mine = |kind| {
         effects
             .iter()
@@ -1104,13 +1128,7 @@ pub fn attribute_total(
         _ => (limits.min + points + bonus(true)).min(limits.max),
     };
     let value = (natural + bonus(false)).round();
-    // Edge, Magic and Resonance can reach 0; the rest never fall below 1.
-    let floor = if limits.max <= 0.0 || matches!(code, "EDG" | "MAG" | "RES" | "DEP") {
-        0.0
-    } else {
-        1.0
-    };
-    value.min(limits.aug).max(floor) as i32
+    value.min(limits.aug).max(0.0) as i32
 }
 
 #[cfg(test)]

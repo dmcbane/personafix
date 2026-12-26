@@ -68,7 +68,7 @@ brought). Changing them later is an event; what was paid stays paid.
 | `dontdoublequalityrefunds` | 5 | Buying off drawbacks | The price can be changed when a quality is removed | not relevant |
 | `karmacontact` | 4 5 | Contacts, in creation and in play | Contact, for each point | applied |
 | `karmamaneuver`, `karmatechnique`, `freemartialartspecialization` | 4 5 | Martial arts | Martial art; Martial arts technique; Martial arts maneuver | applied, but not the free specialization |
-| `karmanewaiprogram`, `karmanewaiadvancedprogram` | 5 | Programs of an A.I. | - | not done: A.I.s are the area `critters` |
+| `karmanewaiprogram`, `karmanewaiadvancedprogram` | 5 | Programs of an A.I. | Program of an A.I.; Advanced program of an A.I. | applied |
 | `karmajoingroup`, `karmaleavegroup` | 4 5 | Joining and leaving a magical group | - | not done: groups aren't tracked; karma can be spent by hand |
 | `specialkarmacostbasedonshownvalue`, `specialattributekarmalimit` | 4 5 | Magic priced by what Essence leaves of it | - | not done |
 | `nuyenperbpwftm`, `nuyenperbpwftp` | 5 | Working for the Man, and for the People | - | not done: both are entered by hand as karma and nuyen |
@@ -89,7 +89,7 @@ brought). Changing them later is an event; what was paid stays paid.
 | `allowskillregrouping` | 4 5 | Skills can become a group again | As the rulebooks: never in SR4, always in SR5 | not done |
 | `capskillrating`, `enforceskillmaximummodifiedrating`, `skilldefaultingincludesmodifiers` | 4 | Limits on bonuses to skills, and bonuses to untrained tests | - | not done |
 | `spiritforcebasedontotalmag` | 4 5 | Spirits by Magic with bonuses | - | not relevant: the Force of a spirit is typed in |
-| `freespiritpowerpointsmag` | 4 5 | Power points of free spirits | - | not done: free spirits are the area `critters` |
+| `freespiritpowerpointsmag` | 4 5 | Power points of free spirits | Free spirits have a power point for each Magic, not Edge | applied in 4; 5 has no free spirits to choose |
 | `boundspiritexpression`, `registeredspriteexpression`, `compiledspriteexpression` | 5 | How many spirits and sprites can serve | - | not done: their number isn't limited |
 | `allowhigherstackedfoci` | 4 5 | Stacked foci beyond the limit | - | not done: the limit isn't checked |
 | `extendanydetectionspell`, `allowlimitedspellsforbarehandedadept` | 4 5 | Which spells can be extended or limited | - | not done |

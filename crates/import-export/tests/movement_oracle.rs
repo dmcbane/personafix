@@ -5,15 +5,11 @@ mod common;
 
 use personafix_core::engine::movement::Rates;
 use personafix_core::model::{character::CharacterBase, edition::Edition};
-use personafix_data::metatypes::{rates, sr4_rates};
+use personafix_data::metatypes::{Race, rates, sr4_rates};
 use sqlx::SqlitePool;
 
 async fn ours(pool: &SqlitePool, base: &CharacterBase, edition: Edition) -> Vec<Rates> {
-    let kin = base.racial_limits.as_ref();
-    let kin = kin.and_then(|l| l.metavariant.clone());
-    rates(pool, edition, base.metatype.name(), kin.as_deref())
-        .await
-        .unwrap()
+    rates(pool, edition, Race::of(base)).await.unwrap()
 }
 
 /// Files from before the game data had swimming speeds leave them out.

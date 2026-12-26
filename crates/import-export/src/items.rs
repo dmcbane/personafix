@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 
 use personafix_core::engine::{
+    ai,
     effects::CUSTOM,
     resonance::{ECHO, PARAGON},
 };
@@ -16,7 +17,7 @@ use sqlx::SqlitePool;
 use crate::error::{ImportError, ImportResult};
 
 /// List element, item element and catalogue kind.
-pub(crate) const LISTS: [(&str, &str, &str); 27] = [
+pub(crate) const LISTS: [(&str, &str, &str); 28] = [
     ("cyberwares", "cyberware", "cyberware/cyberwares"),
     ("children", "cyberware", "cyberware/cyberwares"),
     ("children", "gear", "gear/gears"),
@@ -64,6 +65,7 @@ pub(crate) const LISTS: [(&str, &str, &str); 27] = [
     ("arts", "art", "metamagic/arts"),
     ("enhancements", "enhancement", "powers/enhancements"),
     ("critterpowers", "critterpower", "critterpowers/powers"),
+    ("aiprograms", "aiprogram", ai::PROGRAM),
     ("mentorspirits", "mentorspirit", "mentors/mentors"),
 ];
 
@@ -86,6 +88,10 @@ pub fn read(node: &Value, grades: &Grades, notes: &mut Vec<String>) -> Vec<Owned
     let mut out = vec![];
     for (list, element, kind) in LISTS {
         for entry in each(node, list, element) {
+            // The quality it came with has it as its choice.
+            if kind == ai::PROGRAM && text(entry, "candelete").eq_ignore_ascii_case("false") {
+                continue;
+            }
             if !text(entry, "name").is_empty() || list == "lifestyles" {
                 let mut item = item(entry, kind, grades, notes);
                 if list == "freegrids" {

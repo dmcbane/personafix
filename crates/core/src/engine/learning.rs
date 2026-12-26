@@ -8,10 +8,11 @@ use ts_rs::TS;
 use super::effects::{Effect, EffectKind, Limits, effective_limits, skills::counts, stack};
 use super::knowledge::{CATEGORIES, native_languages};
 use super::pools::SkillFacts;
-use super::{critter, magic, people, resonance, sheet, spell_limits};
+use super::{ai, changed, critter, magic, people, resonance, sheet, spell_limits};
 use crate::ledger::events::LedgerEvent;
 use crate::model::{
     character::{CharacterBase, CharacterDraft, ComputedCharacter},
+    critter::Critter,
     edition::Edition,
     magic::MagicTradition,
     rule_table::{Rule, Rules},
@@ -405,12 +406,25 @@ impl Learner<'_> {
     }
 
     /// Highest rating in play. Aptitude raises it, and Incompetent lowers it to nothing.
-    fn most(&self, name: &str) -> i32 {
-        self.usual_most() + lifted(&self.c.effects, name)
+    fn most(&self, name: &str, now: u8) -> i32 {
+        // A critter can be better than that at what it is made for.
+        let own = self.critter().map_or(0, |_| now.into());
+        self.usual_most().max(own) + lifted(&self.c.effects, name)
+    }
+
+    fn critter(&self) -> Option<&Critter> {
+        let limits = self.c.base.racial_limits.as_ref();
+        limits.and_then(|l| l.critter.as_ref())
+    }
+
+    fn most_edge(&self, (min, max): (u8, u8)) -> (u8, u8) {
+        (min, ai::most_edge(&self.c.base).unwrap_or(max))
     }
 
     fn usual_most(&self) -> i32 {
-        self.c.base.rules().get(Rule::SkillInPlay)
+        let critter = self.critter().map_or(0, |c| c.most_skill);
+        let most = self.c.base.rules().get(Rule::SkillInPlay);
+        most.max(critter.into())
     }
 
     fn at_most(&self, rating: u8, most: i32) -> String {
@@ -433,17 +447,33 @@ impl Learner<'_> {
             ("logic", "LOG", a.logic, limits.map(|l| l.logic)),
             ("intuition", "INT", a.intuition, limits.map(|l| l.intuition)),
             ("charisma", "CHA", a.charisma, limits.map(|l| l.charisma)),
-            ("edge", "EDG", a.edge, limits.map(|l| l.edge)),
+            (
+                "edge",
+                "EDG",
+                a.edge,
+                limits.map(|l| self.most_edge(l.edge)),
+            ),
         ]
         .into_iter()
+        .chain(
+            a.depth
+                .map(|now| ("depth", "DEP", now, limits.and_then(|l| l.depth))),
+        )
         .chain(a.magic.map(|now| {
             // Each grade of initiation raises the most.
-            let most = 6 + self.c.initiation_grade;
-            ("magic", "MAG", now, Some((1, most)))
+            let usual = if changed::is_zombie(&self.c.base) {
+                1
+            } else {
+                6
+            };
+            let own = self.critter().and_then(|c| c.magic).unwrap_or((1, usual));
+            let most = own.1.saturating_add(self.c.initiation_grade);
+            ("magic", "MAG", now, Some((own.0, most)))
         }))
         .chain(a.resonance.map(|now| {
-            let most = 6 + self.c.submersion_grade;
-            ("resonance", "RES", now, Some((1, most)))
+            let own = self.critter().and_then(|c| c.resonance).unwrap_or((1, 6));
+            let most = own.1.saturating_add(self.c.submersion_grade);
+            ("resonance", "RES", now, Some((own.0, most)))
         }))
         .map(|(name, code, value, limits)| {
             // Some bonuses change the natural value, which is what the next level is priced by.
@@ -508,9 +538,9 @@ impl Learner<'_> {
             category: category.to_string(),
             attribute: super::knowledge::attribute(category).to_string(),
             from,
-            most: self.most(name),
+            most: self.most(name, from),
             karma: self.cost(Trait::Knowledge(category), from),
-            blocked: self.at_most(from, self.most(name)),
+            blocked: self.at_most(from, self.most(name, from)),
             suggestions: self.suggestions(name, fact),
             ..Default::default()
         }
@@ -530,7 +560,7 @@ impl Learner<'_> {
         ) {
             "Needs the talent for it".to_string()
         } else {
-            self.at_most(from, self.most(&fact.name))
+            self.at_most(from, self.most(&fact.name, from))
         };
         let own = self.c.base.skills.iter().find(|s| s.name == fact.name);
         let has = own.map_or(&[][..], |s| &s.specializations);
@@ -541,7 +571,7 @@ impl Learner<'_> {
             attribute: fact.attribute.clone(),
             exotic: fact.exotic,
             from,
-            most: self.most(&fact.name),
+            most: self.most(&fact.name, from),
             karma: self.cost(Trait::Active(&fact.category), from),
             specialization: match fact.exotic || !blocked.is_empty() && shut {
                 true => None,
@@ -809,6 +839,10 @@ pub fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<(), String> {
             afford(price)
         }
         LedgerEvent::ExpertiseLearned { .. } => Err("Only SR6 has expertises".to_string()),
+        LedgerEvent::CyberzombieMade { .. } => match changed::zombie_problem(&c.base) {
+            Some(problem) => Err(problem),
+            None => Ok(()),
+        },
         _ => match magic::check_event(c, event)?
             .or(resonance::check(c, event)?)
             .or(martial_arts::check(c, event)?)

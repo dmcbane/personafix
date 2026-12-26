@@ -26,6 +26,7 @@ use crate::{
     catalog::is_offered,
     metatypes::MetatypeOption,
     sr6_arts::{self, Named},
+    sr6_critters,
     sr6_levels::at_level,
     sr6_life::life_path,
     sr6_methods::point_buy,
@@ -321,6 +322,8 @@ fn options(
                     Some(_) => Some(json!({"magic": range(item, "mag")?})),
                     None => None,
                 },
+                critter: None,
+                depth: None,
             },
             source: text(item, "source").to_string(),
             page: text(item, "page").to_string(),
@@ -578,6 +581,44 @@ pub async fn qualities(pool: &SqlitePool) -> DataResult<QualityList> {
 
 // -- What comes with a metatype --
 
+/// "Iron, Mild" as what it is about and which kind of the quality it is.
+fn with_kind(entry: &Value, detail: &str) -> (String, String) {
+    let states = entry.pointer("/play/states").and_then(Value::as_array);
+    let knows = |kind: &str| states.is_some_and(|all| all.iter().any(|s| s["option"] == kind));
+    match detail.rsplit_once(", ") {
+        // One printing has another word for it.
+        Some((about, "Medium")) if knows("Moderate") => (about.into(), "Moderate".into()),
+        Some((about, kind)) if knows(kind) => (about.into(), kind.into()),
+        _ => (detail.to_string(), String::new()),
+    }
+}
+
+/// "10/20/+4", or as another metatype.
+fn is_pace(detail: &str) -> bool {
+    detail.starts_with(|c: char| c.is_ascii_digit()) || detail.starts_with("as ")
+}
+
+/// "Kick: DV 3S, 10/—/—/—/—" as a weapon.
+fn natural_weapon(item: &Value, printed: &str) -> Option<Value> {
+    let (name, rest) = printed.split_once(": DV ")?;
+    let (damage, ratings) = rest.split_once(", ")?;
+    let kind = damage.chars().last().filter(|c| matches!(c, 'P' | 'S'))?;
+    let value: i32 = damage.trim_end_matches(kind).parse().ok()?;
+    let ratings = ratings.split('/').map(|r| match r {
+        "—" => Some(Value::Null),
+        r => Some(r.parse::<i32>().ok()?.into()),
+    });
+    let ratings = ratings.collect::<Option<Vec<Value>>>()?;
+    (ratings.len() == 5).then(|| {
+        json!({
+            "name": name, "category": "Close Combat", "damageValue": value,
+            "damageType": kind.to_string(), "attackRatings": ratings,
+            "source": text(item, "source"), "page": text(item, "page"),
+            "rules": {"skill": "Close Combat", "specialization": "Unarmed Combat"},
+        })
+    })
+}
+
 /// Gives the draft the qualities of its metatype instead of those it had from one. Returns notes
 /// for the player.
 pub async fn settle(pool: &SqlitePool, draft: &mut CharacterDraft) -> DataResult<Vec<String>> {
@@ -591,10 +632,15 @@ pub async fn settle(pool: &SqlitePool, draft: &mut CharacterDraft) -> DataResult
     let items = load(pool, METATYPES).await?;
     // A variation's label has its price added.
     let plain = name.split(" (").next().unwrap_or(name);
-    let item = items
-        .iter()
-        .find(|i| i["name"] == name)
-        .or_else(|| items.iter().find(|i| i["name"] == plain));
+    let critter = match limits.and_then(|l| l.critter.as_ref()) {
+        Some(critter) => sr6_critters::entry(pool, critter).await?,
+        None => None,
+    };
+    let named = |name: &str| items.iter().find(|i| i["name"] == name);
+    let item = critter
+        .as_ref()
+        .or_else(|| named(name))
+        .or_else(|| named(plain));
     let Some(item) = item else {
         draft.qualities = own;
         return Ok(vec![format!("{name}: the game data doesn't have it")]);
@@ -618,20 +664,29 @@ pub async fn settle(pool: &SqlitePool, draft: &mut CharacterDraft) -> DataResult
             all.iter().find(|e| e["id"] == *id).cloned()
         };
         let entry = find(&qualities, "qualityId");
-        // Powers aren't applied yet, whether their entry says so or not.
-        let power = || {
-            let mut power = find(&powers, "powerId")?;
-            power["effectInProse"] = json!(true);
-            Some(power)
-        };
-        let entry = entry.or_else(power);
-        let entry = entry.unwrap_or_else(|| {
+        // A pace isn't the power to change someone's.
+        let detail = text(racial, "detail");
+        let pace = text(racial, "name") == "Movement" && is_pace(detail);
+        let entry = entry.or_else(|| find(&powers, "powerId")).filter(|_| !pace);
+        let mut entry = entry.unwrap_or_else(|| {
             // The book names it, but describes it nowhere the app knows of.
             json!({
                 "name": text(racial, "name"), "effectInProse": true,
                 "source": text(item, "source"), "page": text(item, "page"),
             })
         });
+        for field in ["play", "tests", "weapon", "rules"] {
+            if let Some(own) = racial.get(field) {
+                entry[field] = own.clone();
+            }
+        }
+        if pace {
+            entry["play"] = json!({"lines": [{"at": ["Movement"], "text": detail}]});
+        }
+        if racial["name"] == "Natural Weapon" && detail.contains(": DV") {
+            let weapon = natural_weapon(item, detail);
+            entry["weapon"] = weapon.ok_or_else(|| wrong(racial, "detail"))?;
+        }
         let level = match racial.get("level") {
             Some(_) => number(racial, "level")?,
             // Without a number, one that has levels is meant at its first.
@@ -643,10 +698,15 @@ pub async fn settle(pool: &SqlitePool, draft: &mut CharacterDraft) -> DataResult
             true => "",
             false => text(racial, "detail"),
         };
+        let (choice, option) = match text(racial, "option") {
+            "" => with_kind(&entry, detail),
+            option => (detail.to_string(), option.to_string()),
+        };
         draft.qualities.push(Quality {
             id: format!("{start}{i}"),
             level,
-            choice: detail.to_string(),
+            choice,
+            option,
             free: true,
             ..quality(&entry)
         });
@@ -929,6 +989,37 @@ mod tests {
         let notes = settle(&game, &mut draft).await.unwrap();
         assert_eq!(notes.len(), 1);
         assert_eq!(labels(&draft), expected);
+    }
+
+    #[test]
+    fn which_kind_of_a_quality_it_is_comes_after_what_it_is_about() {
+        let entry = json!({"play": {"states": [{"option": "Loud"}, {"option": "Moderate"}]}});
+        let read = |detail| with_kind(&entry, detail);
+        let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
+        assert_eq!(read("Tin, Loud"), pair("Tin", "Loud"));
+        assert_eq!(read("Tin, Medium"), pair("Tin", "Moderate"));
+        assert_eq!(read("Tin, Zinc"), pair("Tin, Zinc", ""));
+        assert_eq!(read("Tin"), pair("Tin", ""));
+    }
+
+    #[test]
+    fn a_natural_weapon_is_read() {
+        let read = |printed| natural_weapon(&json!({}), printed);
+        let nose = read("Nose: DV 12S, 17/—/—/—/—").unwrap();
+        assert_eq!(
+            (&nose["damageValue"], &nose["damageType"]),
+            (&json!(12), &json!("S"))
+        );
+        assert_eq!(nose["attackRatings"], json!([17, null, null, null, null]));
+        for odd in [
+            "Nose",
+            "Nose: DV 12, 17/—",
+            "Nose: DV XS, 1/2/3/4/5",
+            "Nose: DV 1S, 1/2",
+        ] {
+            assert_eq!(read(odd), None);
+        }
+        assert!(is_pace("1/2/+3") && is_pace("as Mole") && !is_pace("Self"));
     }
 
     /// The limits are printed for the variation with the most levels.

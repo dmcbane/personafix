@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use ts_rs::TS;
 
-use super::{edition::Edition, priority::PriorityLevel};
+use super::{critter::Critter, edition::Edition, priority::PriorityLevel};
 
 /// The core physical and mental attributes shared across SR4 and SR5.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
@@ -25,6 +25,9 @@ pub struct Attributes {
     pub magic: Option<u8>,
     /// Resonance rating. None if not a technomancer.
     pub resonance: Option<u8>,
+    /// SR5: only A.I.s have it.
+    #[serde(default)]
+    pub depth: Option<u8>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
@@ -108,6 +111,12 @@ pub struct RacialLimits {
     #[serde(default)]
     #[ts(type = "Record<string, unknown> | null")]
     pub bonus: Option<Value>,
+    /// It is a critter, not one of the metatypes for players.
+    #[serde(default)]
+    pub critter: Option<Critter>,
+    /// SR5: only A.I.s have Depth.
+    #[serde(default)]
+    pub depth: Option<(u8, u8)>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]

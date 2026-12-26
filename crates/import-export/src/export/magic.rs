@@ -1,6 +1,7 @@
 //! What makes a character Awakened, for a Chummer5a file.
 
 use personafix_core::engine::{
+    ai,
     critter::POWER,
     magic::{FETTER, MENTOR, SPIRIT, TRADITION},
     resonance::{ECHO, PARAGON, SPRITE, STREAM},
@@ -279,6 +280,7 @@ pub(super) fn xml(base: &CharacterBase, extras: &Extras) -> ImportResult<String>
     ] {
         out += &list(tag, of(kind).map(|i| learned(one, i, extras)))?;
     }
+    out += &list("aiprograms", of(ai::PROGRAM).map(critter::program_xml))?;
     out += &list("powers", base.adept_powers.iter().map(|p| power(p, extras)))?;
     Ok(out)
 }

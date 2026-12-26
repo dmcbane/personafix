@@ -12,6 +12,8 @@ export interface Attributes {
   essence: number;
   magic: number | null;
   resonance: number | null;
+  /** SR5 A.I.s only. */
+  depth: number | null;
 }
 
 export interface RacialLimits {
@@ -34,6 +36,32 @@ export interface RacialLimits {
   priority: { level: PriorityLevel; special_points: number; karma: number }[];
   /** SR6: `magic` is the range that every member of a species has. */
   bonus?: { magic?: [number, number] } | null;
+  /** It is a critter, spirit or sprite. */
+  critter?: Critter | null;
+  /** SR5 A.I.s only. */
+  depth?: [number, number] | null;
+}
+
+export interface Ai {
+  homes: { item_id: string; name: string; chosen: boolean }[];
+  /** SR4 only. */
+  attributes: { name: string; value: number }[];
+  /** SR5 only. `item_id` is "" if a quality gave it. */
+  programs: { item_id: string; name: string; advanced: boolean }[];
+}
+
+export interface CritterOwner {
+  character_id: string;
+  /** The owner's spirit or sprite that this is; "" for a pet. */
+  item_id: string;
+}
+
+export interface Critter {
+  /** 0: it has none. */
+  force: number;
+  magic: [number, number] | null;
+  resonance: [number, number] | null;
+  owner: CritterOwner | null;
 }
 
 /** A metatype or metavariant offered for a new character. */
@@ -111,7 +139,7 @@ export type LedgerEvent =
       ItemChanged: {
         item_id: string;
         item_name: string;
-        change: Partial<Pick<OwnedItem, "rating" | "grade" | "quantity" | "choice" | "equipped" | "wireless" | "bonded" | "loaded" | "rounds" | "active" | "stored" | "array" | "overclocked">> & { months?: number };
+        change: Partial<Pick<OwnedItem, "rating" | "grade" | "quantity" | "choice" | "equipped" | "wireless" | "bonded" | "loaded" | "rounds" | "active" | "stored" | "array" | "overclocked">> & { months?: number; home?: boolean };
         nuyen: number;
         karma: number;
       };
@@ -190,7 +218,8 @@ export type LedgerEvent =
   | { QualityRemoved: { quality_id: string; quality_name: string; karma_cost: number } }
   | { PathStepped: { step: Sr6StepTaken } }
   | { EssenceDrained: { now: number; reason: string } }
-  | { EssenceLost: { amount: number; reason: string } };
+  | { EssenceLost: { amount: number; reason: string } }
+  | { CyberzombieMade: { items: OwnedItem[] } };
 
 export interface ValidationError {
   severity: "Error" | "Warning";
@@ -1554,6 +1583,8 @@ export interface ComputedCharacter {
   learning: Learning;
   people: People;
   matrix: Matrix;
+  /** Only for characters that are programs. */
+  ai: Ai | null;
   drugs: DrugSheet[];
   movement: Movement[];
   critter: CritterPowers;
@@ -1564,6 +1595,7 @@ export interface ComputedCharacter {
   sr6: Sr6Sheet | null;
   base: {
     id: string;
+    campaign_id: string;
     name: string;
     edition: Edition;
     metatype: string;
@@ -1850,6 +1882,7 @@ export interface CharacterSummary {
   edition: Edition;
   metatype: string;
   metavariant: string | null;
+  owner: CritterOwner | null;
   total_karma: number;
 }
 

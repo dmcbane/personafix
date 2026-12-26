@@ -32,6 +32,13 @@ export function useTrait(edition: string, kind: string, name: string, source = "
   return { trait, choice, setChoice, error, ready };
 }
 
+/** The choice for a quality that came with something. */
+export function GrantedChoice({ edition, name, choice, onChange }: { edition: string; name: string; choice: string; onChange: (choice: string) => void }) {
+  const { trait, error } = useTrait(edition, "qualities/qualities", name);
+  if (error) return <span className="text-cyber-red text-xs font-mono">{error}</span>;
+  return trait?.pick ? <ChoiceField pick={trait.pick} value={choice} onChange={onChange} /> : null;
+}
+
 export function TraitChoice({ picked }: { picked: ReturnType<typeof useTrait> }) {
   const { trait, choice, setChoice, error } = picked;
   if (error) return <p className="text-cyber-red text-xs font-mono mb-3">{error}</p>;

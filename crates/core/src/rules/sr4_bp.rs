@@ -458,6 +458,8 @@ mod tests {
             cost: 0,
             priority: vec![],
             bonus: None,
+            critter: None,
+            depth: None,
         }
     }
 
@@ -482,6 +484,7 @@ mod tests {
                 essence: 600,
                 magic: None,
                 resonance: None,
+                depth: None,
             },
             skills: vec![],
             skill_groups: vec![],

@@ -18,6 +18,8 @@ pub struct Chum5Character {
     pub metavariant: String,
     #[serde(default)]
     pub metatypecategory: String,
+    #[serde(default)]
+    pub iscritter: String,
     /// The metatype's karma cost.
     #[serde(default)]
     pub metatypebp: String,
@@ -52,6 +54,8 @@ pub struct Chum5Character {
     pub magenabled: String,
     #[serde(default)]
     pub resenabled: String,
+    #[serde(default)]
+    pub depenabled: String,
     #[serde(default)]
     pub adept: String,
     #[serde(default)]

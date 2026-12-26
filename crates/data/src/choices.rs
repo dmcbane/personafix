@@ -1,7 +1,7 @@
 //! What the player can pick for something that asks, such as the skill of a reflex recorder.
 
 use personafix_core::{
-    engine::{pools::SkillFacts, resonance},
+    engine::{ai::PROGRAM, pools::SkillFacts, resonance},
     model::{edition::Edition, magic::SpellCategory},
 };
 use std::collections::BTreeSet;
@@ -237,6 +237,21 @@ pub async fn options(
         return Ok(Some(Pick {
             contact: true,
             open: asked("selecttext").is_some(),
+            ..Default::default()
+        }));
+    }
+    if asked("selectinherentaiprogram").is_some() {
+        let mut options = vec![];
+        for (listing, data) in shop::catalogue(pool, edition, PROGRAM).await? {
+            if matches!(
+                data["category"].as_str(),
+                Some("Common Programs" | "Hacking Programs")
+            ) {
+                options.push(listing.name);
+            }
+        }
+        return Ok(Some(Pick {
+            options,
             ..Default::default()
         }));
     }

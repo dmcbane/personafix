@@ -18,7 +18,8 @@ use personafix_core::model::{
 };
 
 use personafix_core::rules::{
-    martial_arts::ART, sr5::SR5Rules, sr5_karma::special_start, traits::CharacterRules,
+    martial_arts::ART, sr5::SR5Rules, sr5_karma::special_start, sr5_priority::starting_depth,
+    traits::CharacterRules,
 };
 
 use super::{
@@ -159,10 +160,28 @@ fn build_xml(
     );
     let special = |code: &str, name: &str, value: Option<u8>| {
         let min = start.filter(|_| value.is_some()).unwrap_or(0);
-        attribute(code, name, value.unwrap_or(0), (min, min.max(6)))
+        let range = limits.critter.as_ref().and_then(|c| match code {
+            "MAG" => c.magic,
+            _ => c.resonance,
+        });
+        attribute(
+            code,
+            name,
+            value.unwrap_or(0),
+            range.unwrap_or((min, min.max(6))),
+        )
     };
     let magic_xml = special("MAG", "magic", attrs.magic);
     let resonance_xml = special("RES", "resonance", attrs.resonance);
+
+    let (least, most) = limits.depth.unwrap_or((0, 0));
+    let given = base
+        .priority_selection
+        .as_ref()
+        .filter(|_| attrs.depth.is_some());
+    let least = given.map_or(least, |p| starting_depth(p.magic_or_resonance));
+    let depth = attrs.depth.unwrap_or(0);
+    let depth_xml = attribute("DEP", "depth", depth, (least, most));
 
     let p = &base.purchases;
     let number = |value: Option<i32>| value.map(|v| v.to_string()).unwrap_or_default();
@@ -175,6 +194,12 @@ fn build_xml(
     .map(|(tag, value)| format!("  <{tag}>{value}</{tag}>\n"))
     .concat();
 
+    let is_critter = flag(limits.critter.is_some());
+    let essence = attrs.essence / 100;
+    let essence = match limits.critter {
+        Some(_) => format!("<metatypemin>0</metatypemin><metatypemax>{essence}</metatypemax>"),
+        None => String::new(),
+    };
     let mut xml = format!(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <character>
@@ -183,6 +208,7 @@ fn build_xml(
   <metavariant>{}</metavariant>
   <metatypecategory>{}</metatypecategory>
   <metatypebp>{}</metatypebp>
+  <iscritter>{is_critter}</iscritter>
   <buildmethod>{}</buildmethod>
   <sumtoten>{}</sumtoten>
   <buildkarma>{}</buildkarma>
@@ -199,11 +225,12 @@ fn build_xml(
   <magician>{}</magician>
   <technomancer>{}</technomancer>
   <resenabled>{}</resenabled>
+  <depenabled>{}</depenabled>
   <physicalcmfilled>{}</physicalcmfilled>
   <stuncmfilled>{}</stuncmfilled>
   <attributes>
-{}    <attribute><name>ESS</name><base>6</base><karma>0</karma></attribute>
-{}{}  </attributes>
+{}    <attribute><name>ESS</name>{essence}<base>6</base><karma>0</karma></attribute>
+{}{}{}  </attributes>
 {}"#,
         escape_xml(&base.name),
         escape_xml(base.metatype.name()),
@@ -226,11 +253,13 @@ fn build_xml(
         magician,
         technomancer,
         flag(attrs.resonance.is_some()),
+        flag(attrs.depth.is_some()),
         condition.physical,
         condition.stun,
         attribute_xml,
         magic_xml,
         resonance_xml,
+        depth_xml,
         purchases,
     );
 

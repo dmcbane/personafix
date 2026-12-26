@@ -150,7 +150,7 @@ export default function PriorityPanel() {
       </div>
 
       {/* Awakened tradition selector — shown when magic priority is not E */}
-      {selection.magic_or_resonance !== "E" && (
+      {selection.magic_or_resonance !== "E" && !draft.racial_limits?.depth && (
         <div className="mt-6">
           <h3 className="text-base font-semibold text-cyber-heading font-mono mb-2">
             // Awakened Tradition

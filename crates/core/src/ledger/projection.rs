@@ -5,7 +5,7 @@
 //! sheet is always a projection of the creation base + all career events.
 
 use crate::engine::{
-    magic, people, resonance,
+    changed, magic, people, resonance,
     sr6_arts::{infected, paths},
     sr6_magic,
 };
@@ -352,6 +352,12 @@ pub fn project(
                 }
             }
 
+            LedgerEvent::CyberzombieMade { items } => {
+                if let Err(problem) = changed::become_zombie(&mut working, items) {
+                    problems.push(problem);
+                }
+            }
+
             LedgerEvent::EssenceLost { amount, .. } => {
                 working.essence_hole = working.essence_hole.saturating_add((*amount).max(0));
             }
@@ -565,6 +571,7 @@ fn apply_attribute_change(base: &mut CharacterBase, attribute: &str, new_value: 
         "edge" | "edg" => base.attributes.edge = new_value,
         "magic" | "mag" => base.attributes.magic = Some(new_value),
         "resonance" | "res" => base.attributes.resonance = Some(new_value),
+        "depth" | "dep" => base.attributes.depth = Some(new_value),
         _ => return false,
     }
     true
@@ -627,6 +634,7 @@ mod tests {
                 essence: 600,
                 magic: None,
                 resonance: None,
+                depth: None,
             },
             skills: vec![
                 Skill {

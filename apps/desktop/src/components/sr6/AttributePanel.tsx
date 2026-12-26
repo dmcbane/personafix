@@ -57,6 +57,23 @@ export default function AttributePanel() {
     );
   };
 
+  if (draft.racial_limits?.critter) {
+    return (
+      <div>
+        <Title>Attributes</Title>
+        <div className="space-y-1">
+          {learning?.attributes.filter((a) => rating(draft, a.name) > 0).map(({ name, attribute }) => (
+            <div key={name} className={row}>
+              <span className="w-24 capitalize text-cyber-text">{name}</span>
+              <span className="font-mono font-bold text-cyber-blue">{rating(draft, name)}</span>
+              <span className="ml-auto text-xs font-mono text-cyber-text-dim">{attribute}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div>
       <Title>Attributes</Title>

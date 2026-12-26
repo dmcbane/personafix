@@ -108,6 +108,8 @@ For other metatypes, use their own `adjustmentPoints`: a letter with `null` isn'
 In `racialQualities`, `text` is the printed item, `level` and `detail` its number or choice,
 `qualityId` the entry in `qualities/qualities`, `powerId` the one in `critterpowers/powers`.
 `unresolved` means that no entry has that name. A quality called `Movement` holds movement rates.
+An entry can have its own `play`, `tests`, `weapon`, `rules` and `option` (which kind of the quality),
+which count instead of those of the quality or power. `comesWith` of a critter is the same list.
 
 Related kinds:
 
@@ -319,6 +321,7 @@ number after a slash), `isDrone`, `similarModels`. `vehicles/mods` have prices o
 | `mentors/mentors` | `similarArchetypes`, `adeptPowers`: `{name, levels or count}` given free |
 | `traditions/spirits` | Attributes as formulas of `F`; `walkM`, `sprintM`, `sprintPerHitM`, `actions`, `conditionMonitor`, `initiative`, `astralInitiative`, `defenseRating`, `skillList`, `powerList`, `optionalPowerList`, `weaknessList`, `attacks` |
 | `critterpowers/powers` | `type`, `action`, `range`, `duration`; also holds the sprite powers |
+| `critters/metatypes` | Animals and the like, all from corrections: `attributes` by code (numbers, or formulas with `F`, the number rolled with the dice in `ask`), `initiativeDice`, `majorActions`, `monitors` (2: both; else only that of Body), `movement`, `skills`, `comesWith`, `attacks`, `optional` (powers to choose) |
 | `metamagic/metamagics` | `adeptsOnly` |
 | `complexforms/complexforms` | `fadeValue`, `duration` |
 | `streams/spirits` | Sprites, as formulas of the level `L`: `attack`, `sleaze`, `dataProcessing`, `firewall`, `res`, `initiative`, `skillList`, `powerList` |

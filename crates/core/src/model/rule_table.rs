@@ -106,6 +106,8 @@ rules! {
         ArtKarma "Martial art" Number Is(10), Is(7), 0..100;
         TechniqueKarma "Martial arts technique" Number No, Is(5), 0..100;
         ManeuverKarma "Martial arts maneuver" Number Is(4), No, 0..100;
+        ProgramKarma "Program of an A.I." Number No, Is(5), 0..100;
+        AdvancedProgramKarma "Advanced program of an A.I." Number No, Is(8), 0..100;
         NuyenPerKarma "Nuyen for a point of karma" Nuyen Is(2_500), Is(2_000), 1..1_000_000;
     }
     "Bonding a focus, for each Force" {
@@ -178,6 +180,7 @@ rules! {
         SkillInPlay "Highest skill" Number Is(6), Is(12), 1..99;
         RestrictedPrice "Price of restricted items" Percent Is(100), Is(100), 0..10_000;
         ForbiddenPrice "Price of forbidden items" Percent Is(100), Is(100), 0..10_000;
+        SpiritPointsByMagic "Free spirits have a power point for each Magic, not Edge" Switch Is(0), No, 0..1;
         EnforceCapacity "Parts have to fit in what they are put in" Switch Is(1), Is(1), 0..1;
     }
     "Body and augmentations" {

@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 
-use super::{critter, expr, magic, resonance};
+use super::{ai, critter, expr, magic, resonance};
 use crate::model::{
     augmentations::AugmentationType, character::CharacterDraft, magic::MagicTradition,
     qualities::Quality,
@@ -192,12 +192,20 @@ impl Facts {
                 ("art", learned("metamagic/arts")),
                 ("echo", learned(resonance::ECHO)),
                 ("critterpower", learned(critter::POWER)),
+                (
+                    "program",
+                    ai::known(draft)
+                        .iter()
+                        .map(String::as_str)
+                        .map(Owned::named)
+                        .collect(),
+                ),
             ]
             .into(),
             numbers: [
                 ("magenabled", f64::from(u8::from(a.magic.is_some()))),
                 ("resenabled", f64::from(u8::from(a.resonance.is_some()))),
-                ("depenabled", 0.0),
+                ("depenabled", f64::from(u8::from(a.depth.is_some()))),
                 ("ess", essence),
                 ("careerkarma", 0.0),
                 ("initiategrade", grade as f64),

@@ -1,3 +1,4 @@
+import { DepthRow } from "./Ai";
 import KarmaStepper from "./KarmaStepper";
 import {
   useCharacterStore,
@@ -42,14 +43,16 @@ export default function AttributePanel() {
   const line = (key: string) => budget.find((b) => b.key === key);
   const sr5AttrSpent = line("attributes")?.spent ?? 0;
   const sr5AttrAlloc = line("attributes")?.available ?? 0;
-  const magicStarting = isSR5 && draft.priority_selection
+  const critter = draft.racial_limits?.critter;
+  const special = critter?.resonance ?? critter?.magic;
+  const magicStarting = critter ? special?.[0] ?? 0 : isSR5 && draft.priority_selection
     ? sr5StartingMagic(draft.priority_selection.magic_or_resonance, draft.magic_tradition)
     : !isSR5 && draft.magic_tradition
       ? 1
       : 0;
   // Hard cap for magic/resonance is 6 for all SR5 metatypes.
   // Raising above starting costs special attribute points (tracked in SummaryBar).
-  const magicPriorityMax = magicStarting > 0 ? 6 : 0;
+  const magicPriorityMax = critter ? special?.[1] ?? 0 : magicStarting > 0 ? 6 : 0;
   const sr5SpecialPool = line("special")?.available ?? 0;
   const sr5SpecialSpent = line("special")?.spent ?? 0;
 
@@ -58,7 +61,7 @@ export default function AttributePanel() {
       <h2 className="text-xl font-semibold mb-4 text-cyber-heading">
         // Attributes
       </h2>
-      {!isSR5 && (
+      {!isSR5 && !critter && (
         <p className="text-sm text-cyber-text-dim mb-4 font-mono">
           {pointBuy || draft.build?.method === "Karma" ? "Karma" : "BP"} spent:{" "}
           <span className="text-cyber-green">{line("attributes")?.spent ?? 0}</span>
@@ -128,9 +131,11 @@ export default function AttributePanel() {
         })}
       </div>
 
+      <DepthRow draft={draft} />
+
       {/* Magic / Resonance row */}
       {magicPriorityMax > 0 && (() => {
-        const isTech = draft.magic_tradition === "Technomancer";
+        const isTech = critter ? !!critter.resonance : draft.magic_tradition === "Technomancer";
         const attrLabel = isTech ? "RES" : "MAG";
         const curVal = isTech
           ? (draft.attributes.resonance ?? magicStarting)
@@ -141,7 +146,7 @@ export default function AttributePanel() {
         return (
         <div className="mt-4">
           <h3 className="text-sm font-mono text-cyber-text-dim mb-2">
-            {isTech ? "Resonance" : "Magic"} — starting {magicStarting}, max {magicPriorityMax}
+            {isTech ? "Resonance" : "Magic"} — {critter ? "from" : "starting"} {magicStarting}, max {magicPriorityMax}
             {isSR5 && ` (raises above ${magicStarting} cost special attribute points)`}
           </h3>
           <div className="flex items-center gap-3 bg-cyber-card border border-cyber-border rounded px-3 py-2">
@@ -192,7 +197,7 @@ export default function AttributePanel() {
         </div>
         );
       })()}
-      {isSR5 && magicPriorityMax === 0 && (
+      {isSR5 && magicPriorityMax === 0 && !limits.depth && (
         <p className="mt-3 text-xs text-cyber-text-dim font-mono">
           Mundane priority — no magic or resonance attribute
         </p>

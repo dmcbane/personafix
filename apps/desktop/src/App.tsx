@@ -15,6 +15,7 @@ import BuilderShell from "./components/BuilderShell";
 import SavedCharacterView from "./components/SavedCharacterView";
 import PlayView from "./components/PlayView";
 import SettingsPanel from "./components/SettingsPanel";
+import NewCritter from "./components/NewCritter";
 import SheetView from "./components/sheets/SheetView";
 import HouseRulesPicker from "./components/house/HouseRulesPicker";
 import { BOOK_RULES, keyOf } from "./store/houseRules";
@@ -451,6 +452,7 @@ function App() {
                           </span>
                           <span className="text-cyber-text-dim text-xs font-mono">
                             {c.edition} {metatypeLabel(c.metatype, c.metavariant)}
+                            {c.owner && ` · belongs to ${characters.find((o) => o.id === c.owner?.character_id)?.name ?? "someone not here"}`}
                           </span>
                         </div>
                         <button
@@ -607,6 +609,8 @@ function App() {
                   Start Building
                 </button>
               </div>
+
+              {gameDataLoaded && <NewCritter edition={campaign.edition} house={house} characters={characters} />}
             </div>
           )}
 

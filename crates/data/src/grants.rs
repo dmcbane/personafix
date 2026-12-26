@@ -180,13 +180,20 @@ pub async fn settle(
     draft: &mut CharacterDraft,
     essence: f64,
 ) -> DataResult<Vec<String>> {
-    draft.qualities.retain(|q| !q.id.starts_with(GRANTED));
+    let granted = |q: &Quality| q.id.starts_with(GRANTED);
+    let before: Vec<Quality> = draft
+        .qualities
+        .iter()
+        .filter(|q| granted(q))
+        .cloned()
+        .collect();
+    draft.qualities.retain(|q| !granted(q));
     let edition = draft.edition;
     let mut waiting = vec![];
     if let Some(limits) = &draft.racial_limits {
         let race = limits.metatype.to_string();
-        let kin = limits.metavariant.as_deref();
-        for (quality, choice) in metatypes::qualities(pool, edition, &race, kin).await? {
+        let all = metatypes::qualities(pool, edition, limits.into()).await?;
+        for (quality, choice) in all {
             waiting.push(Grant {
                 from: race.clone(),
                 source: "metatype".to_string(),
@@ -204,7 +211,19 @@ pub async fn settle(
     }
     from_items(&draft.items, &mut waiting);
 
-    let (given, mut notes) = give(pool, draft, waiting, essence, false).await?;
+    let (mut given, mut notes) = give(pool, draft, waiting, essence, false).await?;
+    // What it is for is up to the player, unless whatever brings it says so.
+    for q in &mut given {
+        let asks = q
+            .data
+            .as_ref()
+            .is_some_and(|d| shop::needs_choice(d, edition));
+        if let (true, true, Some(data)) = (asks, q.choice.is_empty(), &mut q.data) {
+            data["asks"] = true.into();
+            let old = before.iter().find(|b| b.id == q.id && b.name == q.name);
+            q.choice = old.map_or(String::new(), |b| b.choice.clone());
+        }
+    }
     // Whoever paid for one that can be had only once gets that back.
     draft.qualities.retain(|q| {
         let once = q.data.as_ref().map_or(1, |d| most(d).unwrap_or(0)) == 1;

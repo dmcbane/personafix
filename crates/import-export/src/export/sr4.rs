@@ -1,6 +1,6 @@
 //! Characters as files for the Chummer of the 4th edition (`.chum`).
 
-use personafix_core::engine::{magic::TRADITION, pools::SkillFacts, resonance::STREAM};
+use personafix_core::engine::{changed, magic::TRADITION, pools::SkillFacts, resonance::STREAM};
 use personafix_core::model::{
     build::{BuildMethod, BuildSettings},
     character::CharacterBase,
@@ -341,15 +341,26 @@ fn attribute_lines(
         before("INI", "value").unwrap_or(range.0),
         initiative,
     );
-    for (code, value, loss) in [
-        ("MAG", a.magic, left.magic_loss),
-        ("RES", a.resonance, left.resonance_loss),
+    let critter = limits.critter.as_ref();
+    // A cyberzombie's Magic doesn't fall with Essence.
+    let zombie = changed::is_zombie(base);
+    let magic_loss = if zombie { 0 } else { left.magic_loss };
+    for (code, value, loss, own) in [
+        ("MAG", a.magic, magic_loss, critter.and_then(|c| c.magic)),
+        (
+            "RES",
+            a.resonance,
+            left.resonance_loss,
+            critter.and_then(|c| c.resonance),
+        ),
     ] {
+        let usual = if zombie { (1, 1) } else { (1, 6) };
+        let own = own.map(|(min, max)| (min.into(), max.into()));
         // Files list both for everyone.
-        let range = (
-            before(code, "metatypemin").unwrap_or(1),
-            before(code, "metatypemax").unwrap_or(6),
-        );
+        let range = own.unwrap_or((
+            before(code, "metatypemin").unwrap_or(usual.0),
+            before(code, "metatypemax").unwrap_or(usual.1),
+        ));
         let value = value.map(|v| i32::from(v.saturating_sub(loss)));
         let value = value.unwrap_or_else(|| before(code, "value").unwrap_or(range.0));
         line(code, range, value, value);
@@ -441,6 +452,10 @@ fn write(
         (
             "metatypecategory",
             limits.map(|l| l.category.clone()).unwrap_or_default(),
+        ),
+        (
+            "iscritter",
+            flag(limits.is_some_and(|l| l.critter.is_some())).to_string(),
         ),
         ("maxavail", build.max_availability.to_string()),
         (

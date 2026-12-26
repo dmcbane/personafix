@@ -1,6 +1,7 @@
 //! Character sheets as plain documents: sections made of numbers, tables and texts, which others
 //! turn into pages. Nothing here knows how they look.
 
+mod ai;
 mod classic;
 mod common;
 mod sr6;
@@ -248,6 +249,7 @@ impl Kind {
                 "knowledge",
                 "qualities",
                 "critter",
+                "ai",
                 "power_tests",
                 "martial",
                 "weapons",
@@ -268,6 +270,7 @@ impl Kind {
                 "skills",
                 "qualities",
                 "critter",
+                "ai",
                 "power_tests",
                 "weapons",
                 "armor",
@@ -278,7 +281,7 @@ impl Kind {
             ],
             Kind::Dossier => &["portrait", "dossier"],
             Kind::Vehicles => &["vehicles"],
-            Kind::Matrix => &["matrix", "forms", "sprites"],
+            Kind::Matrix => &["matrix", "ai", "forms", "sprites"],
             Kind::Monitors => &["monitors"],
             Kind::Magic => &[
                 "tradition",
@@ -338,6 +341,7 @@ fn sections(s: &Subject, options: &Options) -> Vec<Section> {
         common::knowledge(s),
         common::qualities(s),
         common::critter_powers(s),
+        ai::section_of(s),
         common::martial_arts(s),
     ];
     match sr6 {

@@ -47,6 +47,7 @@ fn legal_human_draft() -> CharacterDraft {
             essence: 600,
             magic: None,
             resonance: None,
+            depth: None,
         },
         skills: vec![],
         skill_groups: vec![],

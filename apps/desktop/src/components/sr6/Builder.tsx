@@ -27,8 +27,10 @@ function MagicTab() {
 /** What a tab of the builder shows for an SR6 character. */
 export default function Builder({ tab }: { tab: string }) {
   const life = useCharacterStore((s) => !!lifePath(s.draft?.build ?? null));
+  const critter = useCharacterStore((s) => !!s.draft?.racial_limits?.critter);
   switch (tab) {
     case "priority":
+      if (critter) return <p className="text-sm text-cyber-text-dim">A critter is made as the book has it, without priorities.</p>;
       return life ? <LifePanel /> : <PriorityPanel />;
     case "attributes":
       return <AttributePanel />;

@@ -9,7 +9,7 @@ use super::{
     Block, Monitor, Options, Row, Section, SkillOrder, Stat, Subject, Table, dice, joined, named,
     number, place, signed, stat, text, wide,
 };
-use crate::engine::{critter, drugs, magic, pools::Situational, resonance};
+use crate::engine::{ai, critter, drugs, magic, pools::Situational, resonance};
 use crate::model::{
     character::{CharacterBase, ComputedCharacter},
     contacts::Contact,
@@ -171,6 +171,7 @@ pub(super) fn attributes(s: &Subject) -> Section {
         now.resonance,
         own.resonance,
     ));
+    all.extend(special(stat("depth", "Depth", ""), now.depth, own.depth));
     let limbs = s.character.sr6.iter().flat_map(|s| &s.limbs);
     let limbs: Vec<Row> = limbs
         .map(|l| Row {
@@ -293,13 +294,18 @@ pub(super) fn monitors(s: &Subject) -> Section {
         line,
         ..Monitor::new(label, boxes.into(), filled)
     };
+    let (first, second) = match (&c.ai, c.stun_condition_monitor) {
+        (Some(_), _) => (t("Core"), t("Matrix")),
+        (_, 0) => (t("Condition Monitor"), String::new()),
+        _ => (t("Physical"), t("Stun")),
+    };
     let mut all = vec![own(
-        t("Physical"),
+        first,
         c.physical_condition_monitor,
         c.condition.physical,
     )];
     if c.stun_condition_monitor > 0 {
-        all.push(own(t("Stun"), c.stun_condition_monitor, c.condition.stun));
+        all.push(own(second, c.stun_condition_monitor, c.condition.stun));
     }
     if let Some(sr6) = &c.sr6
         && sr6.play.overflow > 0
@@ -1072,6 +1078,7 @@ fn shown(s: &Subject, item: &OwnedItem) -> bool {
         ART,
         MANEUVER,
         critter::POWER,
+        ai::PROGRAM,
         drugs::DRUG,
         magic::SPIRIT,
         resonance::SPRITE,

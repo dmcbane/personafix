@@ -6,6 +6,7 @@
 use crate::model::{
     attributes::{Metatype, PriorityGrant},
     build::{BuildMethod, BuildSettings},
+    character::CharacterDraft,
     magic::MagicTradition,
     priority::{PriorityLevel, PrioritySelection},
 };
@@ -96,6 +97,38 @@ pub fn free_skills(level: PriorityLevel, tradition: MagicTradition) -> (usize, u
         (Adept, B) => (1, 4),
         (Adept, C) => (1, 2),
         _ => (0, 0),
+    }
+}
+
+/// Depth of an A.I. before points and karma, which it gets instead of Magic.
+pub fn starting_depth(level: PriorityLevel) -> u8 {
+    use PriorityLevel::*;
+    match level {
+        A => 6,
+        B => 4,
+        C => 3,
+        D => 2,
+        E => 1,
+    }
+}
+
+/// Matrix skills an A.I. gets for free: how many, and their rating.
+pub fn free_ai_skills(level: PriorityLevel) -> (usize, u8) {
+    use PriorityLevel::*;
+    match level {
+        A => (2, 5),
+        B => (2, 4),
+        C => (1, 2),
+        D | E => (0, 0),
+    }
+}
+
+/// Free skills of whatever the character is.
+pub fn free_skills_of(level: PriorityLevel, draft: &CharacterDraft) -> (usize, u8) {
+    match (draft.magic_tradition, draft.attributes.depth) {
+        (Some(tradition), _) => free_skills(level, tradition),
+        (None, Some(_)) => free_ai_skills(level),
+        (None, None) => (0, 0),
     }
 }
 

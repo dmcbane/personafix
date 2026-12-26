@@ -67,7 +67,7 @@ const SWITCHES: [(&str, Rule, bool); 13] = [
 ];
 
 /// What things cost in karma.
-const KARMA: [(&str, Rule); 39] = [
+const KARMA: [(&str, Rule); 41] = [
     ("karmaattribute", Rule::AttributeKarma),
     ("karmanewactiveskill", Rule::NewSkillKarma),
     ("karmaimproveactiveskill", Rule::SkillKarma),
@@ -86,6 +86,8 @@ const KARMA: [(&str, Rule); 39] = [
     ("karmamysadpp", Rule::PowerPointKarma),
     ("karmaspirit", Rule::SpiritKarma),
     ("karmaspiritfettering", Rule::FetteringKarma),
+    ("karmanewaiprogram", Rule::ProgramKarma),
+    ("karmanewaiadvancedprogram", Rule::AdvancedProgramKarma),
     ("karmaquality", Rule::QualityKarma),
     ("karmacontact", Rule::ContactKarma),
     ("karmacarryover", Rule::KarmaKept),

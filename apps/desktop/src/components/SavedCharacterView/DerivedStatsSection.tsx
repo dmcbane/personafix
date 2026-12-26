@@ -4,6 +4,7 @@ import { armorText } from "./items";
 import MovementLines from "../MovementLines";
 import StatBox from "./StatBox";
 import LivingPersona from "../resonance/LivingPersona";
+import { oneMonitor } from "../../store/helpers";
 import { sr6Stats } from "../sr6/Sheet";
 
 export default function DerivedStatsSection({
@@ -19,12 +20,13 @@ export default function DerivedStatsSection({
     <div className="bg-cyber-card border border-cyber-border rounded-lg p-4 mb-4">
       <h2 className="text-lg font-semibold mb-3 text-cyber-heading font-mono">// Derived Stats</h2>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-        <StatBox label="Physical CM" value={saved.physical_condition_monitor} />
-        <StatBox label="Stun CM" value={saved.stun_condition_monitor} />
+        <StatBox label={saved.ai ? "Core CM" : oneMonitor(saved) ? "Condition Monitor" : "Physical CM"} value={saved.physical_condition_monitor} />
+        {!oneMonitor(saved) && <StatBox label={saved.ai ? "Matrix CM" : "Stun CM"} value={saved.stun_condition_monitor} />}
         <StatBox label="Initiative" value={initiativeText(saved)} />
         <StatBox label="Essence" value={(attrs.essence / 100).toFixed(2)} accent="blue" />
         {attrs.magic !== null && <StatBox label="Magic" value={attrs.magic} accent="purple" />}
         {attrs.resonance !== null && <StatBox label="Resonance" value={attrs.resonance} accent="blue" />}
+        {attrs.depth != null && <StatBox label="Depth" value={attrs.depth} accent="purple" />}
         {saved.initiation_grade > 0 && <StatBox label="Init. Grade" value={saved.initiation_grade} accent="purple" />}
         {saved.submersion_grade > 0 && <StatBox label="Subm. Grade" value={saved.submersion_grade} accent="blue" />}
         {belongings.armor.length > 0 && (

@@ -1,7 +1,7 @@
 //! Buying things from the catalogue.
 
 use personafix_core::engine::{
-    availability,
+    ai, availability,
     critter::POWER,
     drugs::DRUG,
     effects::{Context, compile},
@@ -229,6 +229,9 @@ pub async fn offer(
     }
     if kind == POWER {
         critter::price(pool, draft, &mut data).await?;
+    }
+    if kind == ai::PROGRAM && draft.edition == Edition::SR5 {
+        data["karma"] = Value::from(ai::karma(text(&data, "category"), draft.rules()).to_string());
     }
     let mut allowed = vec![];
     let grade = match &order.grade {

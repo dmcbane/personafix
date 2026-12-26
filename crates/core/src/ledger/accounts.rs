@@ -93,6 +93,7 @@ pub fn change(event: &LedgerEvent) -> Change {
         | E::ConditionChanged { .. }
         | E::EssenceDrained { .. }
         | E::EssenceLost { .. }
+        | E::CyberzombieMade { .. }
         | E::StreetCredBurned { .. }
         | E::WeekSaved { .. }
         | E::WeekRemoved { .. }
@@ -167,6 +168,7 @@ pub fn reason(event: &LedgerEvent) -> String {
         E::QualityAdded { quality_name, .. } => quality_name.clone(),
         E::QualityRemoved { quality_name, .. } => format!("Lost {quality_name}"),
         E::PathStepped { step } => step.name.clone(),
+        E::CyberzombieMade { .. } => "Became a cyberzombie".to_string(),
         E::EssenceDrained { reason, .. } | E::EssenceLost { reason, .. } => or(reason, "Essence"),
         E::ItemAcquired { item, .. } => format!("Got {}", item.name),
         E::ItemChanged {
@@ -211,6 +213,7 @@ fn stands_alone(event: &LedgerEvent) -> bool {
         | E::PathStepped { .. }
         | E::EssenceDrained { .. }
         | E::EssenceLost { .. }
+        | E::CyberzombieMade { .. }
         | E::StreetCredBurned { .. }
         | E::WeekSaved { .. }
         | E::WeekRemoved { .. } => true,

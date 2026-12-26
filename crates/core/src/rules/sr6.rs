@@ -16,7 +16,7 @@ use crate::model::{
     validation::ValidationError,
 };
 
-use super::{sr6_creation, traits::CharacterRules};
+use super::{critters, sr6_creation, traits::CharacterRules};
 
 /// Highest rank of a skill in play (p. 92).
 pub const MOST_IN_PLAY: u8 = 9;
@@ -37,11 +37,14 @@ impl CharacterRules for SR6Rules {
     }
 
     fn budget(&self, draft: &CharacterDraft) -> Vec<Budget> {
+        if critters::is_one(draft) {
+            return vec![];
+        }
         sr6_creation::budget(draft)
     }
 
     fn validate_creation(&self, draft: &CharacterDraft) -> Vec<ValidationError> {
-        sr6_creation::validate(draft)
+        critters::problems(draft).unwrap_or_else(|| sr6_creation::validate(draft))
     }
 
     /// Nothing gives an SR6 character improvements yet, so any are reported.
@@ -69,12 +72,24 @@ impl CharacterRules for SR6Rules {
         // p. 76: nothing takes it below 2.
         let stun = i32::from(self.stun_condition_monitor(attributes.willpower));
         let stun = stun.saturating_add(bonuses.stun_boxes()).clamp(2, 255);
-        let dice = i32::from(self.initiative_dice()) + bonuses.initiative_dice();
+        let limits = base.racial_limits.as_ref();
+        let critter = limits.and_then(|l| l.critter.as_ref()?.sr6.as_ref());
+        // p. 147 and 215: spirits and most animals have one monitor.
+        let (boxes, stun) = match critter.map_or("", |c| &c.monitor) {
+            "Body" => (boxes, 0),
+            "Willpower" => (stun, 0),
+            _ => (boxes, stun),
+        };
+        let own = critter.map_or(self.initiative_dice(), |c| c.initiative_dice);
+        let dice = i32::from(own) + bonuses.initiative_dice();
         let dice = dice.clamp(1, MOST_DICE) as u8;
         let mut unapplied = sr6::unapplied(base);
         unapplied.extend(improvements.iter().map(|i| format!("{i:?}: not applied")));
         let armor = armor::rating(&bonuses, &mut unapplied);
-        let sheet = sr6::sheet(&attributes, &traits, &bonuses, armor, dice);
+        let mut sheet = sr6::sheet(&attributes, &traits, &bonuses, armor, dice);
+        if let Some(critter) = critter {
+            sheet.major_actions = critter.major_actions.into();
+        }
         ComputedCharacter {
             people: Default::default(),
             physical_condition_monitor: boxes.clamp(0, 255) as u8,
@@ -102,6 +117,7 @@ impl CharacterRules for SR6Rules {
             arms: Default::default(),
             vehicles: Default::default(),
             matrix: Default::default(),
+            ai: None,
             drugs: Default::default(),
             learning: Default::default(),
             computed_attributes: attributes,

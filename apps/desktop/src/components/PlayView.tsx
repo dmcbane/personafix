@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { metatypeLabel, saveCondition, useCharacterStore } from "../store/characterStore";
-import { woundModifier } from "../store/helpers";
+import { oneMonitor, woundModifier } from "../store/helpers";
 import Casting from "./magic/Casting";
 import type { Condition, LedgerEvent, WeaponStats } from "../store/types";
 import DrugList from "./DrugList";
+import { HomeNode } from "./Ai";
 import MatrixCard from "./MatrixCard";
 import { PowerLines } from "./CritterPowers";
 import MovementLines from "./MovementLines";
@@ -69,7 +70,7 @@ export default function PlayView({ onBack }: Props) {
   // Another initiative counts in VR: a living persona's, or that of the device in use.
   const device = saved.matrix.initiative.filter((i) => i.mode !== "AR").map((i) => ({ ...i, name: i.mode }));
   const vr = saved.sr6?.matrix.modes.filter((m) => m.name !== "AR").map((m) => ({ name: m.name, score: m.initiative, dice: m.dice }));
-  const matrix = vr ?? (saved.matrix.devices.some((d) => d.active) ? device : saved.resonance.persona?.initiatives ?? []);
+  const matrix = saved.ai ? [] : vr ?? (saved.matrix.devices.some((d) => d.active) ? device : saved.resonance.persona?.initiatives ?? []);
   const away = saved.sr6?.magic?.astral?.projection;
   const astral = away ? [{ name: ASTRAL, score: away.initiative, dice: away.initiative_dice }] : [];
   const places = [...matrix, ...astral];
@@ -144,7 +145,7 @@ export default function PlayView({ onBack }: Props) {
           {/* Physical CM */}
           <div className="bg-cyber-card border border-cyber-border rounded-lg p-4">
             <div className="flex items-center justify-between mb-3">
-              <h2 className="text-sm font-semibold text-cyber-heading font-mono">// Physical</h2>
+              <h2 className="text-sm font-semibold text-cyber-heading font-mono">// {saved.ai ? "Core" : "Physical"}</h2>
               <span className="text-xs font-mono text-cyber-text-dim">
                 {physFilled}/{physBoxes}
               </span>
@@ -165,27 +166,29 @@ export default function PlayView({ onBack }: Props) {
           </div>
 
           {/* Stun CM */}
-          <div className="bg-cyber-card border border-cyber-border rounded-lg p-4">
-            <div className="flex items-center justify-between mb-3">
-              <h2 className="text-sm font-semibold text-cyber-heading font-mono">// Stun</h2>
-              <span className="text-xs font-mono text-cyber-text-dim">
-                {stunFilled}/{stunBoxes}
-              </span>
+          {!oneMonitor(saved) && (
+            <div className="bg-cyber-card border border-cyber-border rounded-lg p-4">
+              <div className="flex items-center justify-between mb-3">
+                <h2 className="text-sm font-semibold text-cyber-heading font-mono">// {saved.ai ? "Matrix" : "Stun"}</h2>
+                <span className="text-xs font-mono text-cyber-text-dim">
+                  {stunFilled}/{stunBoxes}
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1 mb-2">
+                {Array.from({ length: stunBoxes }).map((_, i) => (
+                  <button key={i} aria-label={`Stun damage box ${i + 1}`} onClick={() => toggleStun(i)}>
+                    <ConditionBox filled={i < stunFilled} />
+                  </button>
+                ))}
+              </div>
+              <button
+                onClick={() => change({ stun: 0 })}
+                className="text-xs font-mono text-cyber-text-dim hover:text-cyber-text transition-colors"
+              >
+                Clear
+              </button>
             </div>
-            <div className="flex flex-wrap gap-1 mb-2">
-              {Array.from({ length: stunBoxes }).map((_, i) => (
-                <button key={i} aria-label={`Stun damage box ${i + 1}`} onClick={() => toggleStun(i)}>
-                  <ConditionBox filled={i < stunFilled} />
-                </button>
-              ))}
-            </div>
-            <button
-              onClick={() => change({ stun: 0 })}
-              className="text-xs font-mono text-cyber-text-dim hover:text-cyber-text transition-colors"
-            >
-              Clear
-            </button>
-          </div>
+          )}
 
           {sr6 && <Reminders saved={saved} change={change} at={["Damage", "Healing"]} />}
           {play && physFilled >= physBoxes && (
@@ -369,6 +372,11 @@ export default function PlayView({ onBack }: Props) {
         <WeaponList arms={saved.arms} wounds={woundMod} busy={loading} onRoll={(dice, label) => rollDice(label, dice)} onLoad={load} />
       </div>
       </>}
+      {saved.ai && (
+        <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4">
+          <HomeNode saved={saved} busy={loading} apply={(events) => void apply(events)} />
+        </div>
+      )}
       {saved.matrix.devices.length > 0 && (
         <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4">
           <h2 className="text-sm font-semibold text-cyber-heading font-mono mb-3">// Matrix</h2>
@@ -440,6 +448,7 @@ export default function PlayView({ onBack }: Props) {
               ["CHA", attrs.charisma],
               ["EDG", attrs.edge],
               ...(attrs.magic != null ? [["MAG", attrs.magic] as [string, number]] : []),
+              ...(attrs.depth != null ? [["DEP", attrs.depth] as [string, number]] : []),
               ...(attrs.resonance != null ? [["RES", attrs.resonance] as [string, number]] : []),
             ] as [string, number][]
           ).map(([label, val]) => (

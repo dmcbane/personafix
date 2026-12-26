@@ -18,7 +18,7 @@ use crate::model::{
 
 use super::{martial_arts, sr5::SR5Rules, sr5_priority, traits::CharacterRules};
 use crate::engine::{
-    critter,
+    ai, critter,
     effects::{Effect, EffectKind, total},
     learning::{self, Trait, exact_cost, round_up},
     magic,
@@ -217,6 +217,14 @@ impl Calculator<'_> {
                 karma += cost;
             }
         }
+        if let (Some(value), Some((min, max))) = (a.depth, l.depth) {
+            let priority = self.draft.priority_selection.as_ref();
+            let given = priority.filter(|_| !self.point_buy);
+            let start = given.map_or(min, |p| sr5_priority::starting_depth(p.magic_or_resonance));
+            let (levels, cost) = self.attribute("depth", value, (start, max.max(start)), 0);
+            out.special_points += levels.points;
+            karma += cost;
+        }
         out.karma.push(("attributes", "Attributes", karma));
     }
 
@@ -242,6 +250,7 @@ impl Calculator<'_> {
             "charisma" => "CHA",
             "edge" => "EDG",
             "magic" => "MAG",
+            "depth" => "DEP",
             _ => "RES",
         };
         let cost = self.karma(Trait::Attribute(code), base, base + levels.karma);
@@ -465,6 +474,7 @@ impl Calculator<'_> {
                 "Critter powers",
                 critter::karma_spent(&now.base),
             ),
+            ("ai_programs", "A.I. programs", ai::karma_spent(&now.base)),
             // Keeping a sprite costs less than keeping a spirit.
             ("sprites", "Sprites", service * tasks + kept),
             (

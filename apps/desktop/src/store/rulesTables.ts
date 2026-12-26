@@ -79,6 +79,9 @@ const SR5_STARTING_MAGIC: Partial<Record<MagicTradition, Partial<Record<Priority
 };
 
 /** 0 when mundane, or when the tradition isn't available at that level. */
+/** Depth of an A.I. at each priority for magic. */
+export const STARTING_DEPTH: Record<PriorityLevel, number> = { A: 6, B: 4, C: 3, D: 2, E: 1 };
+
 export function sr5StartingMagic(
   level: PriorityLevel | undefined,
   tradition: MagicTradition | null,

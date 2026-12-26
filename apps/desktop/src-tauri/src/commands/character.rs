@@ -5,7 +5,7 @@ use sqlx::{FromRow, SqliteConnection, SqlitePool};
 use tauri::State;
 
 use personafix_core::engine::{
-    arms,
+    ai, arms,
     books::{self, OtherBook},
     critter::{self, CritterPowers},
     drugs, knowledge,
@@ -35,7 +35,11 @@ use personafix_core::rules::{
     career::{StartingBalance, starting_balance},
     sr6_life_path::LifeResult,
 };
-use personafix_data::{DataError, grants, layer, metatypes, skills};
+use personafix_data::{
+    DataError, grants, layer,
+    metatypes::{self, Race},
+    skills,
+};
 
 use super::details;
 use super::house_rules::game_of;
@@ -62,12 +66,15 @@ pub async fn list_characters_db(
     // Unreadable rows are errors: guessing an edition or metatype would misreport the character.
     rows.into_iter()
         .map(|(id, name, edition, metatype, limits)| {
+            let limits = read_limits(limits)?;
+            let critter = limits.as_ref().and_then(|l| l.critter.as_ref());
             Ok(CharacterSummary {
                 id,
                 name,
                 edition: parse_edition(&edition)?,
                 metatype: Metatype::from(metatype.as_str()),
-                metavariant: read_limits(limits)?.and_then(|l| l.metavariant),
+                owner: critter.and_then(|c| c.owner.clone()),
+                metavariant: limits.and_then(|l| l.metavariant),
                 total_karma: 0,
             })
         })
@@ -102,6 +109,7 @@ async fn create_character(
         essence: 600,
         magic: None,
         resonance: None,
+        depth: None,
     };
 
     let edition_str = edition.to_string();
@@ -133,6 +141,7 @@ async fn create_character(
         edition: *edition,
         metatype: metatype.clone(),
         metavariant: limits.metavariant,
+        owner: None,
         total_karma: 0,
     })
 }
@@ -317,11 +326,10 @@ pub async fn with_pools(
     computed.matrix = matrix::of(&computed, &facts);
     computed.drugs = drugs::of(&computed);
     computed.critter = critter::of(&computed);
+    ai::settle(&mut computed);
     if let Some(pool) = game {
-        let kin = computed.base.racial_limits.as_ref();
-        let kin = kin.and_then(|l| l.metavariant.as_deref());
         let base = &computed.base;
-        match metatypes::rates(pool, base.edition, base.metatype.name(), kin).await {
+        match metatypes::rates(pool, base.edition, Race::of(base)).await {
             Ok(rates) => computed.movement = movement::of(&computed, &rates),
             Err(DataError::Invalid(problem)) => computed.unapplied.push(problem),
             Err(e) => return Err(e.into()),
@@ -394,8 +402,8 @@ pub fn review_draft_with_rules(draft: &CharacterDraft) -> Result<DraftReview, Ap
         Edition::SR5 => draft.priority_selection.as_ref(),
         Edition::SR4 | Edition::SR6 => None,
     };
-    let free_skill_rating = priority.zip(draft.magic_tradition).map_or(0, |(p, t)| {
-        personafix_core::rules::sr5_priority::free_skills(p.magic_or_resonance, t).1
+    let free_skill_rating = priority.map_or(0, |p| {
+        personafix_core::rules::sr5_priority::free_skills_of(p.magic_or_resonance, draft).1
     });
     Ok(DraftReview {
         errors: rules.validate_creation(draft),
@@ -697,6 +705,7 @@ mod tests {
     use super::*;
     use crate::commands::campaign::create_campaign_db;
     use crate::commands::test_support::{dryad, setup_test_db};
+    use personafix_core::model::critter::{Critter, Owner};
 
     #[tokio::test]
     async fn test_create_and_list_characters() {
@@ -761,6 +770,43 @@ mod tests {
         assert_eq!(computed.computed_attributes.body, 4); // Ork minimum
         assert_eq!(computed.computed_attributes.strength, 3); // Ork minimum
         assert_eq!(computed.computed_attributes.charisma, 1); // Ork CHA min
+    }
+
+    #[tokio::test]
+    async fn a_critter_is_saved_with_its_owner() {
+        let pool = setup_test_db().await;
+        create_campaign_db(&pool, "c1", "Campaign", "SR4")
+            .await
+            .unwrap();
+        let mut limits = get_racial_limits_for(&Edition::SR4, &Metatype::Human).unwrap();
+        limits.body = (9, 14);
+        let owner = Owner {
+            character_id: "mage".to_string(),
+            item_id: "bound".to_string(),
+        };
+        limits.critter = Some(Critter {
+            force: 5,
+            owner: Some(owner.clone()),
+            ..Default::default()
+        });
+        let beast = Metatype::from("Beast");
+        create_character_db(
+            &pool,
+            "ch1",
+            "c1",
+            &Edition::SR4,
+            "Rex",
+            &beast,
+            Some(&limits),
+        )
+        .await
+        .unwrap();
+        let listed = list_characters_db(&pool, "c1").await.unwrap();
+        // Whoever owned it may be gone.
+        assert_eq!(listed[0].owner, Some(owner));
+        let again = get_character_db(&pool, "ch1").await.unwrap();
+        assert_eq!(again.computed_attributes.body, 9);
+        assert_eq!(again.base.racial_limits.unwrap().critter.unwrap().force, 5);
     }
 
     #[tokio::test]
@@ -845,6 +891,7 @@ mod tests {
                 essence: 600,
                 magic: None,
                 resonance: None,
+                depth: None,
             },
             skills: vec![],
             skill_groups: vec![],
@@ -899,6 +946,7 @@ mod tests {
                 essence: 600,
                 magic: None,
                 resonance: None,
+                depth: None,
             },
             skills: vec![],
             skill_groups: vec![],
@@ -966,6 +1014,7 @@ mod tests {
                 essence: 600,
                 magic: None,
                 resonance: None,
+                depth: None,
             },
             skills: vec![Skill {
                 id: "pistols".to_string(),
@@ -1049,6 +1098,7 @@ mod tests {
                 essence: 600,
                 magic: None,
                 resonance: None,
+                depth: None,
             },
             skills: vec![
                 Skill {
@@ -1180,6 +1230,7 @@ mod tests {
                 essence: 600,
                 magic: Some(6),
                 resonance: None,
+                depth: None,
             },
             skills: vec![Skill {
                 id: "unarmed".to_string(),
@@ -1272,6 +1323,7 @@ mod tests {
                 essence: 600,
                 magic: None,
                 resonance: None,
+                depth: None,
             },
             skills: vec![Skill {
                 id: "longarms".to_string(),
@@ -1360,6 +1412,7 @@ mod tests {
                 essence: 600,
                 magic: Some(5),
                 resonance: None,
+                depth: None,
             },
             skills: vec![],
             skill_groups: vec![],

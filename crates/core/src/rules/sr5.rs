@@ -24,7 +24,7 @@ use crate::engine::{
 };
 
 use super::{
-    life_modules,
+    critters, life_modules,
     sr5_karma::{self, Accounts, is_point_buy, special_after_loss, special_start},
     sr5_priority,
     traits::CharacterRules,
@@ -41,9 +41,7 @@ impl SR5Rules {
         level: PriorityLevel,
         error: &mut dyn FnMut(&str, String),
     ) {
-        let (count, rating) = draft
-            .magic_tradition
-            .map_or((0, 0), |t| sr5_priority::free_skills(level, t));
+        let (count, rating) = sr5_priority::free_skills_of(level, draft);
         let free = draft.skills.iter().filter(|s| s.free > 0);
         if free.clone().count() > count {
             error(
@@ -82,7 +80,8 @@ impl SR5Rules {
         let level = priority.map(|p| p.magic_or_resonance);
         let rating = draft.attributes.magic.or(draft.attributes.resonance);
         let Some(tradition) = draft.magic_tradition else {
-            if level.is_some_and(|l| l != PriorityLevel::E) {
+            // A.I.s get Depth for it.
+            if draft.attributes.depth.is_none() && level.is_some_and(|l| l != PriorityLevel::E) {
                 error(
                     "magic_tradition",
                     "Awakened tradition must be chosen (Magician, Adept, Mystic Adept, or Technomancer)"
@@ -199,6 +198,9 @@ impl CharacterRules for SR5Rules {
     }
 
     fn budget(&self, draft: &CharacterDraft) -> Vec<Budget> {
+        if critters::is_one(draft) {
+            return vec![];
+        }
         let limits = draft
             .racial_limits
             .clone()
@@ -240,7 +242,9 @@ impl CharacterRules for SR5Rules {
                     "attributes",
                     "Attr",
                     accounts.attribute_points,
-                    sr5_priority::attribute_points(priority.attributes),
+                    // A.I.s have only half the attributes.
+                    sr5_priority::attribute_points(priority.attributes)
+                        / if limits.depth.is_some() { 2 } else { 1 },
                 ),
                 Budget::new(
                     "special",
@@ -256,14 +260,11 @@ impl CharacterRules for SR5Rules {
                 ),
                 Budget::new("skill_groups", "Groups", accounts.group_points, groups),
             ]);
-            if let Some(tradition) = draft.magic_tradition {
-                let level = priority.magic_or_resonance;
-                let (count, _) = sr5_priority::free_skills(level, tradition);
-                if count > 0 {
-                    let used = draft.skills.iter().filter(|s| s.free > 0).count();
-                    let line = Budget::new("free_skills", "Free skills", used as i64, count as i64);
-                    lines.push(line);
-                }
+            let (count, _) = sr5_priority::free_skills_of(priority.magic_or_resonance, draft);
+            if count > 0 {
+                let used = draft.skills.iter().filter(|s| s.free > 0).count();
+                let line = Budget::new("free_skills", "Free skills", used as i64, count as i64);
+                lines.push(line);
             }
         } else {
             return vec![];
@@ -305,6 +306,9 @@ impl CharacterRules for SR5Rules {
     }
 
     fn validate_creation(&self, draft: &CharacterDraft) -> Vec<ValidationError> {
+        if let Some(problems) = critters::problems(draft) {
+            return problems;
+        }
         let mut errors = Vec::new();
         let Some(limits) = draft
             .racial_limits
@@ -494,7 +498,10 @@ impl CharacterRules for SR5Rules {
             (a.intuition, limits.intuition),
             (a.charisma, limits.charisma),
         ];
-        let at_maximum = at_maximum.iter().filter(|(v, (_, max))| v >= max).count();
+        let at_maximum = at_maximum
+            .iter()
+            .filter(|(v, (_, max))| *max > 0 && v >= max);
+        let at_maximum = at_maximum.count();
         let most = rules.get(Rule::AttributesAtMaximum);
         if at_maximum as i32 > most {
             let most = match most {
@@ -508,6 +515,13 @@ impl CharacterRules for SR5Rules {
         }
 
         self.validate_magic(draft, &build, &mut error);
+        if limits.depth.is_some() {
+            let given = priority.filter(|_| !point_buy);
+            let start = given.map_or(1, |p| sr5_priority::starting_depth(p.magic_or_resonance));
+            if draft.attributes.depth.is_none_or(|depth| depth < start) {
+                error("attributes.depth", format!("Depth starts at {start}"));
+            }
+        }
         let now = self.apply_improvements(&draft.as_base(), &[]);
         let problems = magic::problems(&now).into_iter();
         for (field, message) in problems.chain(resonance::problems(&now, true)) {
@@ -668,6 +682,7 @@ impl CharacterRules for SR5Rules {
             arms: Default::default(),
             vehicles: Default::default(),
             matrix: Default::default(),
+            ai: None,
             drugs: Default::default(),
             critter: Default::default(),
             other_books: books::others(base),
@@ -721,6 +736,8 @@ impl CharacterRules for SR5Rules {
                 cost: 0,
                 priority: sr5_priority::core_metatype_grants(metatype),
                 bonus: None,
+                critter: None,
+                depth: None,
             },
             Metatype::Elf => RacialLimits {
                 metatype: metatype.clone(),
@@ -739,6 +756,8 @@ impl CharacterRules for SR5Rules {
                 cost: 40,
                 priority: sr5_priority::core_metatype_grants(metatype),
                 bonus: None,
+                critter: None,
+                depth: None,
             },
             Metatype::Dwarf => RacialLimits {
                 metatype: metatype.clone(),
@@ -757,6 +776,8 @@ impl CharacterRules for SR5Rules {
                 cost: 50,
                 priority: sr5_priority::core_metatype_grants(metatype),
                 bonus: None,
+                critter: None,
+                depth: None,
             },
             Metatype::Ork => RacialLimits {
                 metatype: metatype.clone(),
@@ -775,6 +796,8 @@ impl CharacterRules for SR5Rules {
                 cost: 50,
                 priority: sr5_priority::core_metatype_grants(metatype),
                 bonus: None,
+                critter: None,
+                depth: None,
             },
             Metatype::Troll => RacialLimits {
                 metatype: metatype.clone(),
@@ -793,6 +816,8 @@ impl CharacterRules for SR5Rules {
                 cost: 90,
                 priority: sr5_priority::core_metatype_grants(metatype),
                 bonus: None,
+                critter: None,
+                depth: None,
             },
             Metatype::Other(_) => return None,
         };
@@ -820,6 +845,8 @@ fn validate_attribute_bounds(
     attrs: &Attributes,
     limits: &RacialLimits,
 ) {
+    // An A.I. has no more Edge than Depth.
+    let edge = (limits.edge.0, attrs.depth.unwrap_or(limits.edge.1));
     let checks = [
         ("body", attrs.body, limits.body),
         ("agility", attrs.agility, limits.agility),
@@ -829,10 +856,11 @@ fn validate_attribute_bounds(
         ("logic", attrs.logic, limits.logic),
         ("intuition", attrs.intuition, limits.intuition),
         ("charisma", attrs.charisma, limits.charisma),
-        ("edge", attrs.edge, limits.edge),
+        ("edge", attrs.edge, edge),
     ];
+    let depth = (attrs.depth.zip(limits.depth)).map(|(value, range)| ("depth", value, range));
 
-    for (name, value, (min, max)) in checks {
+    for (name, value, (min, max)) in checks.into_iter().chain(depth) {
         if value < min {
             errors.push(ValidationError {
                 severity: ValidationSeverity::Error,
@@ -1284,6 +1312,7 @@ mod tests {
             essence: 600,
             magic: Some(3),
             resonance: None,
+            depth: None,
         };
         draft.magic_tradition = Some(MagicTradition::MysticAdept);
         assert_eq!(
@@ -1419,6 +1448,58 @@ mod tests {
         draft.attributes.magic = Some(magic);
         draft.attributes.edge = 2;
         draft
+    }
+
+    #[test]
+    fn an_ai_gets_depth_for_its_magic_priority() {
+        let mut draft = make_legal_human_draft();
+        let mut limits = rules().racial_limits(&Metatype::Human).unwrap();
+        for range in [
+            &mut limits.body,
+            &mut limits.agility,
+            &mut limits.reaction,
+            &mut limits.strength,
+        ] {
+            *range = (0, 0);
+        }
+        limits.depth = Some((1, 6));
+        draft.racial_limits = Some(limits);
+        let a = &mut draft.attributes;
+        (a.body, a.agility, a.reaction, a.strength) = (0, 0, 0, 0);
+        (a.willpower, a.logic, a.intuition, a.charisma) = (3, 3, 3, 3);
+        (a.edge, a.magic, a.depth) = (2, None, Some(4));
+        let selection = draft.priority_selection.as_mut().unwrap();
+        let level = selection.attributes;
+        let old = std::mem::replace(&mut selection.magic_or_resonance, PriorityLevel::B);
+        if selection.metatype == PriorityLevel::B {
+            selection.metatype = old;
+        } else if selection.skills == PriorityLevel::B {
+            selection.skills = old;
+        } else {
+            selection.resources = old;
+        }
+        draft.magic_tradition = None;
+        let line = |draft: &CharacterDraft, key: &str| {
+            let lines = rules().budget(draft);
+            let line = lines.into_iter().find(|b| b.key == key).unwrap();
+            (line.spent, line.available)
+        };
+        let half = i64::from(sr5_priority::attribute_points(level) / 2);
+        assert_eq!(line(&draft, "attributes"), (8, Some(half)));
+        assert_eq!(line(&draft, "free_skills"), (0, Some(2)));
+        let fields = priority_fields(&draft);
+        let mine = |f: &&String| f.contains("depth") || f.contains("magic");
+        assert_eq!(fields.iter().filter(mine).count(), 0, "{fields:?}");
+
+        // Priority B gives 4, and two more are special points.
+        let before = line(&draft, "special").0;
+        draft.attributes.depth = Some(6);
+        assert_eq!(line(&draft, "special").0, before + 2);
+        draft.attributes.depth = Some(3);
+        assert!(priority_fields(&draft).contains(&"attributes.depth".to_string()));
+        // No more Edge than Depth.
+        (draft.attributes.depth, draft.attributes.edge) = (Some(4), 5);
+        assert!(priority_fields(&draft).contains(&"attributes.edge".to_string()));
     }
 
     #[test]
@@ -1567,6 +1648,7 @@ mod tests {
                 essence: 600,
                 magic: Some(6),
                 resonance: None,
+                depth: None,
             },
             skills: vec![
                 make_skill("Unarmed Combat", "AGI", 6), // 6
@@ -1707,6 +1789,7 @@ mod tests {
                 essence: 600,
                 magic: None,
                 resonance: None,
+                depth: None,
             },
             skills: vec![
                 make_skill("Pistols", "AGI", 4),
@@ -1763,6 +1846,7 @@ mod tests {
                 essence: 600,
                 magic: None,
                 resonance: None,
+                depth: None,
             },
             skills: vec![],
             skill_groups: vec![],

@@ -11,8 +11,16 @@ interface PowerOffer {
   category: string;
   karma: number;
   points: number | null;
+  /** What this one is for; "": the player says. */
+  choice: string;
+  /** Critters of this kind usually have some of these. */
+  optional: boolean;
   blocked: string[];
 }
+
+/** Several can be the same power for different things. */
+const keyOf = (o: PowerOffer) => (o.optional ? `${o.id}:${o.choice}` : o.id);
+const nameOf = (o: PowerOffer) => (o.choice ? `${o.name} (${o.choice})` : o.name);
 
 export const powerLabel = ({ name, rating, choice }: CritterPower) =>
   [name, rating > 0 ? rating : "", choice && `(${choice})`].filter(Boolean).join(" ");
@@ -50,7 +58,7 @@ export default function CritterPowersBlock({
   const [choice, setChoice] = useState("");
   const offers = useAnswer<PowerOffer[]>("list_critter_powers", critter.open ? { draft: character } : null);
   const all = offers.answer ?? [];
-  const power = all.find((o) => o.id === chosen);
+  const power = all.find((o) => keyOf(o) === chosen);
   const order = power && { kind: POWER, name: power.name, id: power.id, rating, career };
   const offer = useAnswer<{ item: OwnedItem; pick: Pick | null; rating_range: [number, number] | null }>(
     "offer_item",
@@ -59,7 +67,7 @@ export default function CritterPowersBlock({
   if (!critter.open && critter.powers.length === 0) return null;
 
   const { answer } = offer;
-  const cost = (o: PowerOffer) => (o.points === null ? `${o.karma} karma` : `${o.points} power points`);
+  const cost = (o: PowerOffer) => (o.points === null ? `${o.karma} karma` : `${o.points} power point${o.points === 1 ? "" : "s"}`);
   const why = power?.blocked.join("; ") ?? "";
   const take = () => {
     if (!answer || !power) return;
@@ -73,9 +81,9 @@ export default function CritterPowersBlock({
         <>
           <Finder
             what="critter powers"
-            options={all.map((o) => ({ value: o.id, name: o.name, details: o.blocked.length > 0 ? o.blocked.join("; ") : `${o.category}, ${cost(o)}` }))}
+            options={all.map((o) => ({ value: keyOf(o), name: nameOf(o), details: o.blocked.length > 0 ? o.blocked.join("; ") : `${o.optional ? "optional" : o.category}, ${cost(o)}` }))}
             value={chosen}
-            onChange={(id) => { setChosen(id); setChoice(""); setRating(1); }}
+            onChange={(key) => { setChosen(key); setChoice(all.find((o) => keyOf(o) === key)?.choice ?? ""); setRating(1); }}
           >
             {answer?.rating_range && (
               <input
@@ -88,11 +96,11 @@ export default function CritterPowersBlock({
                 className={`${FIELD} w-16`}
               />
             )}
-            <Button label="Take power" onClick={take} disabled={busy || !answer || !!why || undecided(answer.pick, choice) || !canPay(karma, power?.karma ?? 0)}>
+            <Button label="Take power" onClick={take} disabled={busy || !answer || !!why || (!power?.choice && undecided(answer.pick, choice)) || !canPay(karma, power?.karma ?? 0)}>
               Take{power ? ` (${cost(power)})` : ""}
             </Button>
           </Finder>
-          {answer?.pick && (
+          {answer?.pick && !power?.choice && (
             <div className="mb-3 text-xs font-mono text-cyber-text-dim">
               <ChoiceField pick={answer.pick} value={choice} onChange={setChoice} />
             </div>

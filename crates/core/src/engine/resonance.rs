@@ -320,11 +320,16 @@ fn persona(c: &ComputedCharacter) -> Persona {
             })
             .into();
         attributes.push(of("Biofeedback filter", a("CHA")));
+        let critter = c.base.racial_limits.as_ref();
+        let critter = critter.and_then(|l| l.critter.as_ref());
+        // A sprite has the one its entry says.
+        let own = critter.and_then(|critter| critter.initiative);
+        let score = 2 * a("INT") + 1 + bonus("Response");
         return Persona {
             attributes,
             initiatives: vec![PersonaInitiative {
                 name: "Hot sim".to_string(),
-                score: 2 * a("INT") + 1 + bonus("Response"),
+                score: own.map_or(score, i32::from),
                 dice: 3 + more_dice,
             }],
             monitor,

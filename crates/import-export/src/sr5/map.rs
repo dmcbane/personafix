@@ -20,7 +20,7 @@ use personafix_core::model::{
 
 use super::parse::{Chum5Character, Chum5Spec, number, parse_bool, parse_int};
 use crate::error::{ImportError, ImportResult};
-use crate::{items, magic, people, resonance, with_left_out};
+use crate::{critter, items, magic, people, resonance, with_left_out};
 use personafix_core::model::{items::OwnedItem, life_modules::LifeModule};
 use personafix_data::{martial_arts, skills::fill_categories};
 
@@ -35,6 +35,7 @@ pub async fn import_sr5(
 
     let metatype = parse_metatype(&chum.metatype)?;
     let mut racial_limits = map_racial_limits(chum, &metatype)?;
+    let mut notes = vec![];
     if let Some(limits) = &mut racial_limits {
         // The file has the limits but not what other priorities would have given.
         let known = personafix_data::metatypes::list(pool, Edition::SR5).await?;
@@ -42,15 +43,36 @@ pub async fn import_sr5(
             .into_iter()
             .map(|o| o.limits)
             .find(|l| l.metatype == limits.metatype && l.metavariant == limits.metavariant);
-        (limits.priority, limits.bonus) = known.map(|l| (l.priority, l.bonus)).unwrap_or_default();
+        (limits.priority, limits.bonus, limits.depth) = known
+            .map(|l| (l.priority, l.bonus, l.depth))
+            .unwrap_or_default();
+        if parse_bool(&chum.iscritter) {
+            let of = |code: &str| {
+                let all = &chum.attributes.items;
+                let a = all.iter().find(|a| a.name == code)?;
+                let number = |text: &str| text.parse::<u8>().ok();
+                let range = (number(&a.metatypemin)?, number(&a.metatypemax)?);
+                (range.1 > 0).then_some((range.0, range))
+            };
+            limits.depth = of("DEP")
+                .filter(|_| parse_bool(&chum.depenabled))
+                .map(|(_, range)| range);
+            let magic = of("MAG").filter(|_| parse_bool(&chum.magenabled));
+            let resonance = of("RES").filter(|_| parse_bool(&chum.resenabled));
+            notes.extend(critter::settle_limits(pool, limits, magic, resonance, 0).await?);
+        }
     }
     let build = map_build(chum, pool).await?;
-    let attributes = map_attributes(chum)?;
+    let mut attributes = map_attributes(chum)?;
+    if racial_limits.as_ref().is_some_and(|l| l.critter.is_some()) {
+        let essence = chum.attributes.items.iter().find(|a| a.name == "ESS");
+        let most = essence.and_then(|a| a.metatypemax.parse::<i32>().ok());
+        attributes.essence = 100 * most.unwrap_or(6).clamp(0, 255);
+    }
     let magic_tradition = detect_tradition(chum);
 
     let mut skill_groups = map_skill_groups(chum, &game_skills)?;
     fill_categories(pool, Edition::SR5, &mut skill_groups).await?;
-    let mut notes = vec![];
     let skills = map_skills(chum, &game_skills, &skill_groups, &mut notes)?;
     let mut knowledge_skills = map_kno_skills(&chum.newskills.knoskills.items);
     let mut qualities = map_qualities(chum, &game_qualities);
@@ -189,6 +211,7 @@ fn map_attributes(chum: &Chum5Character) -> ImportResult<Attributes> {
         essence: 600,
         magic: get_opt("MAG", awakened),
         resonance: get_opt("RES", emerged),
+        depth: get_opt("DEP", parse_bool(&chum.depenabled)),
     })
 }
 
@@ -248,6 +271,8 @@ pub fn map_racial_limits(
         cost,
         priority: vec![],
         bonus: None,
+        critter: None,
+        depth: None,
     }))
 }
 
@@ -527,7 +552,7 @@ fn has_software(items: &[OwnedItem], name: &str) -> bool {
 
 // -- Purchases --
 
-pub(crate) const ATTRIBUTES: [(&str, &str); 11] = [
+pub(crate) const ATTRIBUTES: [(&str, &str); 12] = [
     ("BOD", "body"),
     ("AGI", "agility"),
     ("REA", "reaction"),
@@ -539,6 +564,7 @@ pub(crate) const ATTRIBUTES: [(&str, &str); 11] = [
     ("EDG", "edge"),
     ("MAG", "magic"),
     ("RES", "resonance"),
+    ("DEP", "depth"),
 ];
 
 fn map_purchases(

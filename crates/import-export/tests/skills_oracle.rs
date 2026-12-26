@@ -59,8 +59,8 @@ async fn sr4_highest_ratings_match_the_saves() {
         }
     }
     let known = [
-        // A dragon, whose limits are the ratings its kind comes with.
-        ("Rainwalker", 16),
+        // A dragon with these at 10, below the 12 its kind had when it was made.
+        ("Rainwalker", 3),
         // Aptitude or Incompetent was taken, as their improvements show, but the skill was saved
         // with the limit from before.
         ("Christy Daee.chum Artisan", 1),

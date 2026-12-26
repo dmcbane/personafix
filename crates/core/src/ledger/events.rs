@@ -208,6 +208,10 @@ pub enum LedgerEvent {
         amount: i32,
         reason: String,
     },
+    /// SR4: the character became a cyberzombie, with the powers and lifestyle that belong to it.
+    CyberzombieMade {
+        items: Vec<OwnedItem>,
+    },
     /// An item bought, found or made, with what is in it.
     /// An item, instead of the one with its id if there is one.
     ItemAcquired {
@@ -322,6 +326,8 @@ pub struct ItemChange {
     pub overclocked: Option<String>,
     /// Months a lifestyle is paid for.
     pub months: Option<u32>,
+    /// It is, or isn't, where an A.I. lives.
+    pub home: Option<bool>,
 }
 
 impl ItemChange {
@@ -345,6 +351,10 @@ impl ItemChange {
         set(&mut item.overclocked, &self.overclocked);
         if let (Some(months), Value::Object(data)) = (self.months, &mut item.data) {
             data.insert("months".to_string(), Value::String(months.to_string()));
+        }
+        if let (Some(home), Value::Object(data)) = (self.home, &mut item.data) {
+            let home = if home { "True" } else { "False" };
+            data.insert("homenode".to_string(), Value::String(home.to_string()));
         }
         if let Some(grade) = &self.grade {
             regrade(item, grade);

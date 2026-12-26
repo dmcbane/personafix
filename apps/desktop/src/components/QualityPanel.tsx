@@ -1,5 +1,7 @@
 import { qualityLabel } from "../store/helpers";
+import { AiPrograms, inherent } from "./Ai";
 import CritterPowersBlock from "./CritterPowers";
+import { GrantedChoice } from "./useTrait";
 import Unapplied from "./Unapplied";
 import QualityPicker from "./QualityPicker";
 import { useCharacterStore } from "../store/characterStore";
@@ -10,6 +12,7 @@ export default function QualityPanel() {
   const draft = useCharacterStore((s) => s.draft);
   const unapplied = useCharacterStore((s) => s.unapplied);
   const addQuality = useCharacterStore((s) => s.addQuality);
+  const chooseForQuality = useCharacterStore((s) => s.chooseForQuality);
   const removeQuality = useCharacterStore((s) => s.removeQuality);
   const uncounted = useCharacterStore((s) => s.uncounted);
   const rules = useCharacterStore((s) => s.rules);
@@ -95,6 +98,9 @@ export default function QualityPanel() {
               <span className="flex-1">
                 {qualityLabel(q)}
               </span>
+              {q.data?.asks === true && (
+                <GrantedChoice edition={draft.edition} name={q.name} choice={q.choice ?? ""} onChange={(choice) => { chooseForQuality(q.id, choice); validate(); }} />
+              )}
               <span className="text-cyber-text-dim font-mono text-xs">
                 {free(q) && !q.metagenic ? "free" : `${q.cost * factor} ${costUnit}`}
               </span>
@@ -108,6 +114,11 @@ export default function QualityPanel() {
               </button>
             </div>
           ))}
+        </div>
+      )}
+      {draft.racial_limits?.depth && (
+        <div className="mt-6">
+          <AiPrograms character={draft} known={inherent(draft.qualities)} karma={null} busy={false} add={(item) => addItem(item, null)} remove={(i) => removeItem(i.id)} />
         </div>
       )}
       {critter && (

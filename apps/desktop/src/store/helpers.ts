@@ -77,3 +77,6 @@ export function powersNow({ base, magic }: ComputedCharacter) {
 /** Where a quality that costs nothing comes from. */
 export const cameWith = (q: Quality) =>
   q.id.startsWith("granted:metatype:") ? "from the metatype" : "comes with something else";
+
+/** Spirits and animals can have a single condition monitor, and so have SR4's A.I.s. */
+export const oneMonitor = (saved: ComputedCharacter) => saved.stun_condition_monitor === 0;

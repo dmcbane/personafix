@@ -1,4 +1,5 @@
 pub mod career;
+pub mod critters;
 pub mod life_modules;
 pub mod martial_arts;
 pub mod sr4;

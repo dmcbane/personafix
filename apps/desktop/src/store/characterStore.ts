@@ -40,6 +40,7 @@ import type {
 } from "./rulesTables";
 import {
   sr5StartingMagic,
+  STARTING_DEPTH,
 } from "./rulesTables";
 
 import { startSr6, withResult } from "./sr6Draft";
@@ -100,9 +101,12 @@ interface CharacterState {
     build: BuildSettings,
     name: string,
   ) => Promise<void>;
+  /** Opens a draft made elsewhere, such as a critter. */
+  openDraft: (draft: CharacterDraft) => void;
   setAttribute: (attr: AttributeName, value: number) => void;
   setMagic: (value: number | null) => void;
   setResonance: (value: number | null) => void;
+  setDepth: (value: number) => void;
   setMagicTradition: (tradition: MagicTradition | null) => void;
   addSkill: (skill: Skill) => void;
   removeSkill: (skillId: string) => void;
@@ -125,6 +129,8 @@ interface CharacterState {
   removeSpecialization: (skillId: string, specName: string) => void;
   addQuality: (quality: Quality) => void;
   removeQuality: (qualityId: string) => void;
+  /** What a quality that came with something is for. */
+  chooseForQuality: (qualityId: string, choice: string) => void;
   /** Add an item, or fit it into the one with this id. */
   addItem: (item: OwnedItem, holderId: string | null) => void;
   moveItem: (id: string, holderId: string | null) => void;
@@ -300,7 +306,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
 
     const levels = build.priority_array;
     const priorities = edition === "SR5" && !isPointMethod(build.method);
-    const tradition = priorities ? defaultTradition(levels[2], "Magician") : null;
+    const tradition = priorities && !limits.depth ? defaultTradition(levels[2], "Magician") : null;
     const draft: CharacterDraft = {
       name,
       edition,
@@ -321,6 +327,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
         essence: 600,
         magic: sr5StartingMagic(levels[2], tradition) || null,
         resonance: null,
+        depth: limits.depth ? (priorities ? STARTING_DEPTH[levels[2]] : limits.depth[0]) : null,
       },
       skills: [],
       skill_groups: [],
@@ -365,6 +372,16 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
     console.log("[personafix] state set, builder should render");
   },
 
+  openDraft: (draft) =>
+    set({
+      draft,
+      racialLimits: draft.racial_limits,
+      validationErrors: [],
+      learning: null,
+      essence: draft.attributes.essence,
+      savedCharacter: null,
+    }),
+
   setAttribute: (attr, value) => {
     const { draft, racialLimits } = get();
     if (!draft) return;
@@ -402,6 +419,12 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
         attributes: { ...draft.attributes, resonance: value },
       },
     });
+  },
+
+  setDepth: (value) => {
+    const { draft } = get();
+    if (!draft) return;
+    set({ draft: { ...draft, attributes: { ...draft.attributes, depth: value } } });
   },
 
   setMagicTradition: (tradition) => {
@@ -624,6 +647,13 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
     if (talent(draft, quality.name)) get().refreshLifeModules();
   },
 
+  chooseForQuality: (qualityId, choice) => {
+    const { draft } = get();
+    if (!draft) return;
+    const qualities = draft.qualities.map((q) => (q.id === qualityId ? { ...q, choice } : q));
+    set({ draft: { ...draft, qualities } });
+  },
+
   removeQuality: (qualityId) => {
     const { draft } = get();
     if (!draft) return;
@@ -780,7 +810,9 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
     // Auto-sync magic attribute and tradition when magic_or_resonance priority changes
     let newAttrs = draft.attributes;
     let newTradition = draft.magic_tradition;
-    if (category === "magic_or_resonance") {
+    if (category === "magic_or_resonance" && draft.racial_limits?.depth) {
+      newAttrs = { ...draft.attributes, depth: STARTING_DEPTH[level] };
+    } else if (category === "magic_or_resonance") {
       newTradition = defaultTradition(level, newTradition);
       const startingMagic = sr5StartingMagic(level, newTradition) || null;
       const isTech = newTradition === "Technomancer";

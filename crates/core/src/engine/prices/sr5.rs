@@ -41,6 +41,7 @@ pub fn total(item: &OwnedItem, modifiers: &Modifiers) -> Price {
             "echoes/",
             "paragons/",
             "custom/",
+            "programs/",
         ]
         .iter()
         .any(|k| kind.starts_with(k)) =>

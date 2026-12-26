@@ -20,13 +20,13 @@ Unsupported tags: `improvesensor` (1)
 | | count |
 |---|---|
 | Items with bonuses | 2021 |
-| Items whose every bonus is understood | 2020 |
+| Items whose every bonus is understood | 2021 |
 | Bonus tags in the data | 5302 |
-| Applied to a computed value | 3437 |
+| Applied to a computed value | 3438 |
 | Stored, not used yet | 1864 |
-| Unsupported | 1 |
+| Unsupported | 0 |
 
-Unsupported tags: `selectinherentaiprogram` (1)
+Unsupported tags: 
 
 ## SR6
 

@@ -6,7 +6,7 @@ use personafix_core::ledger::accounts::{self, Accounts};
 use personafix_core::ledger::events::LedgerEvent;
 use personafix_core::ledger::projection::project;
 use personafix_core::model::{
-    character::ComputedCharacter, condition::Condition, edition::Edition,
+    character::ComputedCharacter, condition::Condition, edition::Edition, qualities::GRANTED,
 };
 use personafix_data::{
     grants::{self, New, brought_by},
@@ -148,7 +148,13 @@ pub async fn apply_with_grants(
     }));
     let gifts = magic::missing(game, &after.base.as_draft()).await?;
     notes.extend(gifts.notes);
-    let items = gifts.items.into_iter().map(Box::new);
+    // A critter got the powers of its kind when it was made. One it lost since stays lost.
+    let limits = after.base.racial_limits.as_ref();
+    let critter = limits.is_some_and(|l| l.critter.is_some());
+    let of_kind = format!("{GRANTED}metatype:");
+    let items = gifts.items.into_iter();
+    let items = items.filter(|i| !(critter && i.id.starts_with(&of_kind)));
+    let items = items.map(Box::new);
     events.extend(items.map(|item| LedgerEvent::ItemAcquired {
         item,
         parent_id: None,

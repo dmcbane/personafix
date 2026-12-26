@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use sqlx::SqlitePool;
 
 use crate::{
-    DataError, DataResult, metatypes,
+    DataError, DataResult, critters, metatypes,
     shop::{self, text},
 };
 
@@ -91,8 +91,10 @@ pub async fn brought(pool: &SqlitePool, character: &CharacterDraft) -> DataResul
         Edition::SR6 => return Ok(out),
     }
     if let Some(limits) = &character.racial_limits {
-        let kin = limits.metavariant.as_deref();
-        let powers = metatypes::powers(pool, edition, limits.metatype.name(), kin).await?;
+        let powers = match &limits.critter {
+            Some(critter) => critters::powers(pool, limits, critter).await?,
+            None => metatypes::powers(pool, edition, limits.into()).await?,
+        };
         for (n, node) in powers.iter().enumerate() {
             out.push(wanted(node, format!("{GRANTED}metatype:power{n}")));
         }
@@ -180,8 +182,12 @@ pub struct PowerOffer {
     pub name: String,
     pub category: String,
     pub karma: i32,
-    /// For SR4 free spirits.
+    /// For those that pay with power points.
     pub points: Option<f64>,
+    /// What this one is for, if the critter can only have it for that.
+    pub choice: String,
+    /// One of the optional powers of its kind.
+    pub optional: bool,
     /// Why it can't be taken. Empty: it can.
     pub blocked: Vec<String>,
 }
@@ -196,13 +202,14 @@ pub async fn offers(pool: &SqlitePool, draft: &CharacterDraft) -> DataResult<Vec
     let categories = critter::categories(&effects);
     let prices = points(pool, draft).await?;
     let facts = Facts::from_draft(draft, draft.essence().essence.as_f64());
+    let kind = kind_of_critter(draft);
+    let left = critter_points(draft);
+    let optional = optional_of(pool, draft, left).await?;
     let mut out = vec![];
     for (listing, data) in shop::catalogue(pool, edition, POWER).await? {
         let fits = categories.is_empty() || categories.contains(&listing.category);
-        // Echoes and what emergent characters have are learned elsewhere.
-        let elsewhere = matches!(listing.category.as_str(), "Echoes" | "Emergent");
         let price = prices.iter().find(|(name, _)| *name == listing.name);
-        if !fits || elsewhere || (!prices.is_empty() && price.is_none()) {
+        if !fits || !kind.can_have(&listing.category) || (!prices.is_empty() && price.is_none()) {
             continue;
         }
         let mut blocked = check(&data, "critterpower", &facts).blocked;
@@ -214,16 +221,111 @@ pub async fn offers(pool: &SqlitePool, draft: &CharacterDraft) -> DataResult<Vec
                 blocked.push(format!("Needs {strain}"));
             }
         }
-        out.push(PowerOffer {
+        let points = match price {
+            Some((_, cost)) => Some(*cost),
+            None => own_price(draft, left, &data, false),
+        };
+        let offer = PowerOffer {
             karma: critter::karma(&data, edition),
-            points: price.map(|(_, cost)| *cost),
+            points,
+            choice: String::new(),
+            optional: false,
             id: listing.id,
             name: listing.name,
             category: listing.category,
             blocked,
+        };
+        let mine = optional.iter().filter(|o| o.name == offer.name);
+        let mine = mine.map(|o| PowerOffer {
+            karma: 0,
+            points: own_price(draft, left, &data, true),
+            choice: o.choice.clone(),
+            optional: true,
+            ..offer.clone()
         });
+        let mine: Vec<_> = mine.collect();
+        match mine.is_empty() {
+            true => out.push(offer),
+            false => out.extend(mine),
+        }
     }
+    // What its kind usually has comes first.
+    out.sort_by_key(|o| !o.optional);
     Ok(out)
+}
+
+/// The optional powers of a critter's kind that it has room for.
+async fn optional_of(
+    pool: &SqlitePool,
+    draft: &CharacterDraft,
+    left: Option<f64>,
+) -> DataResult<Vec<Wanted>> {
+    let Some(limits) = &draft.racial_limits else {
+        return Ok(vec![]);
+    };
+    let Some(critter) = &limits.critter else {
+        return Ok(vec![]);
+    };
+    // SR5 lets it have only so many; more are bought like any other power.
+    if draft.edition == Edition::SR5 && left.is_none_or(|left| left < 1.0) {
+        return Ok(vec![]);
+    }
+    let all = critters::optional(pool, limits, critter).await?;
+    Ok(all.iter().map(|n| wanted(n, String::new())).collect())
+}
+
+/// Power points a critter has left. None: it isn't one, or has none.
+fn critter_points(draft: &CharacterDraft) -> Option<f64> {
+    draft.racial_limits.as_ref()?.critter.as_ref()?;
+    critter::points_left(draft)
+}
+
+/// Power points a critter pays. None: it has none to pay with.
+fn own_price(
+    draft: &CharacterDraft,
+    left: Option<f64>,
+    data: &Value,
+    optional: bool,
+) -> Option<f64> {
+    let limits = draft.racial_limits.as_ref()?;
+    left?;
+    let sprite = limits.category == critter::FREE_SPRITE;
+    match draft.edition {
+        Edition::SR5 if !optional && !sprite => None,
+        _ if text(data, "category") == "Weakness" => Some(0.0),
+        _ => Some(1.0),
+    }
+}
+
+/// Which powers are for whom.
+struct Kind {
+    critter: bool,
+    category: String,
+    name: String,
+}
+
+fn kind_of_critter(draft: &CharacterDraft) -> Kind {
+    let limits = draft.racial_limits.as_ref();
+    Kind {
+        critter: limits.is_some_and(|l| l.critter.is_some()),
+        category: limits.map_or(String::new(), |l| l.category.clone()),
+        name: draft.metatype.name().to_string(),
+    }
+}
+
+impl Kind {
+    fn can_have(&self, category: &str) -> bool {
+        let digital = ["Technocritters", "Protosapients", "A.I.s"];
+        let sprite = self.category.ends_with("Sprites") || self.category == critter::FREE_SPRITE;
+        match category {
+            // Others learn these elsewhere.
+            "Echoes" => self.critter && self.category == critter::FREE_SPRITE,
+            "Emergent" => self.critter && (sprite || digital.contains(&self.category.as_str())),
+            "Free Spirit" => !self.critter || self.name == "Free Spirit",
+            "Shapeshifter" => !self.critter || self.category == "Shapeshifter",
+            _ => true,
+        }
+    }
 }
 
 /// What each power costs a free spirit. Empty: it isn't one.
@@ -233,7 +335,8 @@ async fn points(pool: &SqlitePool, draft: &CharacterDraft) -> DataResult<Vec<(St
         Edition::SR5 | Edition::SR6 => return Ok(vec![]),
     }
     let metatype = draft.metatype.name();
-    if metatype != "Free Spirit" {
+    // Among the critters it pays one point for each.
+    if metatype != "Free Spirit" || kind_of_critter(draft).critter {
         return Ok(vec![]);
     }
     let data = shop::entry(pool, draft.edition, "metatypes/metatypes", metatype).await?;
@@ -248,7 +351,7 @@ async fn points(pool: &SqlitePool, draft: &CharacterDraft) -> DataResult<Vec<(St
     .collect()
 }
 
-/// Puts with a power what it costs a free spirit.
+/// Puts with a power what it costs whoever pays with power points.
 pub(crate) async fn price(
     pool: &SqlitePool,
     draft: &CharacterDraft,
@@ -258,6 +361,14 @@ pub(crate) async fn price(
     let mine = prices.iter().find(|(name, _)| name == text(data, "name"));
     if let Some((_, cost)) = mine {
         data["points"] = Value::from(cost.to_string());
+        return Ok(());
+    }
+    let left = critter_points(draft);
+    let optional = optional_of(pool, draft, left).await?;
+    let optional = optional.iter().any(|o| o.name == text(data, "name"));
+    if let Some(points) = own_price(draft, left, data, optional) {
+        data["points"] = Value::from(points.to_string());
+        data["karma"] = Value::from("0");
     }
     Ok(())
 }

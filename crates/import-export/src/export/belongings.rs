@@ -30,13 +30,14 @@ const LISTED: [&str; 6] = [
 ];
 
 /// Lists the other writers of this folder fill.
-const ELSEWHERE: [&str; 8] = [
+const ELSEWHERE: [&str; 9] = [
     "martialarts",
     "martialartmaneuvers",
     "metamagics",
     "arts",
     "enhancements",
     "critterpowers",
+    "aiprograms",
     "mentorspirits",
     "drugs",
 ];

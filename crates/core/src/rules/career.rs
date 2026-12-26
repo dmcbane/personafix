@@ -4,14 +4,14 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::{
-    sr4_bp,
+    critters, sr4_bp,
     sr6_creation::{KARMA_KEPT, NUYEN_KEPT},
     traits::CharacterRules,
 };
 use crate::model::{character::CharacterDraft, edition::Edition, rule_table::Rule};
 
 /// Nuyen to start with is `kept` plus (the roll plus `bonus`) times `multiplier`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct StartingBalance {
     pub karma: i64,
@@ -25,6 +25,9 @@ pub struct StartingBalance {
 }
 
 pub fn starting_balance(draft: &CharacterDraft, rules: &dyn CharacterRules) -> StartingBalance {
+    if critters::is_one(draft) {
+        return StartingBalance::default();
+    }
     let budget = rules.budget(draft);
     let left = |key: &str| {
         let line = budget.iter().find(|l| l.key == key);

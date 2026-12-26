@@ -11,14 +11,14 @@ use crate::model::{
 };
 
 use crate::engine::{
-    availability, books, critter,
+    availability, books, changed, critter,
     effects::EffectKind,
     fit,
     learning::{self, Trait},
     magic, resolver, resonance, sheet, stacker,
 };
 
-use super::{martial_arts, sr4_bp, traits::CharacterRules};
+use super::{critters, martial_arts, sr4_bp, traits::CharacterRules};
 
 /// SR4 rules implementation using the Build Point system.
 pub struct SR4Rules;
@@ -46,6 +46,9 @@ impl CharacterRules for SR4Rules {
     }
 
     fn budget(&self, draft: &CharacterDraft) -> Vec<Budget> {
+        if critters::is_one(draft) {
+            return vec![];
+        }
         let Some(limits) = draft
             .racial_limits
             .clone()
@@ -82,6 +85,9 @@ impl CharacterRules for SR4Rules {
     }
 
     fn validate_creation(&self, draft: &CharacterDraft) -> Vec<ValidationError> {
+        if let Some(problems) = critters::problems(draft) {
+            return problems;
+        }
         let mut errors = Vec::new();
         let Some(limits) = draft
             .racial_limits
@@ -360,8 +366,10 @@ impl CharacterRules for SR4Rules {
         let grades = &base.purchases;
         let less =
             |v, grades: usize, loss| rules.after_loss(v, grades, loss, || v.saturating_sub(loss));
-        attributes.magic =
-            (attributes.magic).map(|v| less(v, grades.initiations.len(), left.magic_loss));
+        if !changed::is_zombie(base) {
+            attributes.magic =
+                (attributes.magic).map(|v| less(v, grades.initiations.len(), left.magic_loss));
+        }
         attributes.resonance =
             (attributes.resonance).map(|v| less(v, grades.submersions.len(), left.resonance_loss));
 
@@ -408,6 +416,7 @@ impl CharacterRules for SR4Rules {
             arms: Default::default(),
             vehicles: Default::default(),
             matrix: Default::default(),
+            ai: None,
             drugs: Default::default(),
             critter: Default::default(),
             other_books: books::others(base),
@@ -461,6 +470,8 @@ impl CharacterRules for SR4Rules {
                 cost: 0,
                 priority: vec![],
                 bonus: None,
+                critter: None,
+                depth: None,
             },
             Metatype::Elf => RacialLimits {
                 metatype: metatype.clone(),
@@ -479,6 +490,8 @@ impl CharacterRules for SR4Rules {
                 cost: 30,
                 priority: vec![],
                 bonus: None,
+                critter: None,
+                depth: None,
             },
             Metatype::Dwarf => RacialLimits {
                 metatype: metatype.clone(),
@@ -497,6 +510,8 @@ impl CharacterRules for SR4Rules {
                 cost: 25,
                 priority: vec![],
                 bonus: None,
+                critter: None,
+                depth: None,
             },
             Metatype::Ork => RacialLimits {
                 metatype: metatype.clone(),
@@ -515,6 +530,8 @@ impl CharacterRules for SR4Rules {
                 cost: 20,
                 priority: vec![],
                 bonus: None,
+                critter: None,
+                depth: None,
             },
             Metatype::Troll => RacialLimits {
                 metatype: metatype.clone(),
@@ -533,6 +550,8 @@ impl CharacterRules for SR4Rules {
                 cost: 40,
                 priority: vec![],
                 bonus: None,
+                critter: None,
+                depth: None,
             },
             Metatype::Other(_) => return None,
         };
@@ -977,6 +996,7 @@ mod tests {
                 essence: 600,
                 magic: None,
                 resonance: None,
+                depth: None,
             },
             skills: vec![
                 make_skill("Automatics", "AGI", 5),         // 20 BP
@@ -1128,6 +1148,7 @@ mod tests {
                 essence: 600,
                 magic: None,
                 resonance: None,
+                depth: None,
             },
             skills: vec![
                 make_skill("Pistols", "AGI", 4),
@@ -1177,6 +1198,7 @@ mod tests {
                 essence: 600,
                 magic: None,
                 resonance: None,
+                depth: None,
             },
             skills: vec![],
             skill_groups: vec![],

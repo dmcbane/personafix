@@ -5,6 +5,7 @@ pub mod build;
 pub mod character;
 pub mod condition;
 pub mod contacts;
+pub mod critter;
 pub mod details;
 pub mod edition;
 pub mod gear;

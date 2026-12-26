@@ -21,7 +21,7 @@ use sqlx::SqlitePool;
 
 use crate::error::{ImportError, ImportResult};
 use crate::items::{self, each, text};
-use crate::{magic, people, resonance, with_left_out};
+use crate::{critter, magic, people, resonance, with_left_out};
 
 fn flag(node: &Value, field: &str) -> bool {
     text(node, field) == "True"
@@ -178,10 +178,25 @@ pub async fn import_sr4(
         cost: number(root, "metatypebp")?,
         priority: vec![],
         bonus: None,
+        critter: None,
+        depth: None,
     };
-    let variant = racial_limits.metavariant.as_deref();
-    racial_limits.bonus =
-        metatypes::bonus(pool, Edition::SR4, text(root, "metatype"), variant).await?;
+    racial_limits.bonus = metatypes::bonus(pool, Edition::SR4, (&racial_limits).into()).await?;
+
+    let mut most_skill = 0;
+    for s in each(root, "skills", "skill") {
+        most_skill = rating(s, "rating")?.max(most_skill);
+    }
+    if flag(root, "iscritter") {
+        let special = |enabled: &str, code: &str| match flag(root, enabled) {
+            true => Ok(Some((attributes.value(code)?, attributes.range(code)?))),
+            false => ImportResult::Ok(None),
+        };
+        let (magic, resonance) = (special("magenabled", "MAG")?, special("resenabled", "RES")?);
+        let left_out =
+            critter::settle_limits(pool, &mut racial_limits, magic, resonance, most_skill);
+        im.left_out.extend(left_out.await?);
+    }
 
     let special = |enabled: &str, code: &str| -> ImportResult<Option<u8>> {
         if !flag(root, enabled) {
@@ -209,6 +224,7 @@ pub async fn import_sr4(
         essence: 100 * number(attributes.node("ESS")?, "metatypemax")?,
         magic: special("magenabled", "MAG")?,
         resonance: special("resenabled", "RES")?,
+        depth: None,
     };
 
     let mut skills = Vec::new();

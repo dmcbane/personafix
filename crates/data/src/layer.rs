@@ -12,7 +12,7 @@ use tempfile::TempDir;
 use crate::{
     DataResult,
     catalog::{CatalogItem, UNSELECTED, everything, listed, read},
-    metatypes,
+    metatypes::{self, Race},
 };
 
 /// One difference from the original catalogue.
@@ -219,7 +219,7 @@ pub async fn others(pool: &SqlitePool, base: &CharacterBase) -> DataResult<Vec<O
     let metatype = base.metatype.name();
     let variant = base.racial_limits.as_ref();
     let variant = variant.and_then(|l| l.metavariant.as_deref());
-    let source = metatypes::source(pool, edition, metatype, variant).await?;
+    let source = metatypes::source(pool, edition, Race::of(base)).await?;
     let mut out = vec![OtherBook {
         name: variant.unwrap_or(metatype).to_string(),
         source: source.unwrap_or_default(),

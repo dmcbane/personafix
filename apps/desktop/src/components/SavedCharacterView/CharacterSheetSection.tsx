@@ -4,6 +4,7 @@ import { martialArts, powersNow, qualityLabel, situationalText, softwareKnowledg
 import { CastingNumbers, spellDetails } from "../magic/Spells";
 import { PowerLines } from "../CritterPowers";
 import DrugList from "../DrugList";
+import { HomeNode } from "../Ai";
 import MatrixCard from "../MatrixCard";
 import { FormNumbers } from "../resonance/Forms";
 import { formDetails, formLabel, learnedLines } from "../resonance/text";
@@ -312,6 +313,13 @@ export default function CharacterSheetSection({
                   <VehicleCard key={v.item_id} vehicle={v} parts={partsOf(belongings, v.item_id)} busy={applying} onLoad={onLoad} />
                 ))}
               </div>
+            </SheetSection>
+          )}
+
+          {saved.ai && (
+            <SheetSection title="A.I.">
+              <HomeNode saved={saved} busy={applying} apply={apply} />
+              {saved.ai.programs.length > 0 && <p className="mt-2 text-xs font-mono text-cyber-text">Knows {saved.ai.programs.map((p) => p.name).join(", ")}</p>}
             </SheetSection>
           )}
 

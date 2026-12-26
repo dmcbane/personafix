@@ -57,6 +57,8 @@ fn dice(test: &Test, attributes: &Attributes) -> Result<i32, String> {
     for code in &test.dice {
         sum += match code.as_str() {
             ESSENCE => attributes.essence.max(0) / 100,
+            // Who isn't Awakened can still have a power that uses Magic.
+            "MAG" => attributes.magic.unwrap_or(0).into(),
             code => attribute(attributes, code)
                 .map(i32::from)
                 .ok_or_else(|| format!("{}: '{code}' isn't an attribute", test.name))?,
@@ -141,6 +143,12 @@ mod checks {
             (&["CHA".to_string()][..], 2)
         );
         assert_eq!((all[2].attributes.len(), all[2].times), (0, 1));
+    }
+
+    #[test]
+    fn without_magic_a_power_has_no_dice_for_it() {
+        let (all, notes) = with(json!([{"name": "Hum", "dice": ["MAG", "CHA"]}]));
+        assert_eq!((all[0].dice, notes.len()), (4, 0));
     }
 
     #[test]

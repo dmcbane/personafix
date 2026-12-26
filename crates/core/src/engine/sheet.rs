@@ -5,13 +5,16 @@
 use serde_json::{Value, json};
 
 use super::armor::{self, Worn};
+use super::changed;
 use super::critter::{self, POWER};
 use super::drugs;
 use super::effects::{
-    Context, Effect, EffectKind, Limits, attribute_total, compile, effective_limits, total,
+    Context, Effect, EffectKind, Limits, attribute_total, compile, critter_attribute_total,
+    effective_limits, total,
 };
 use super::limbs::{self, LimbAttribute};
 use super::magic::{self, FETTER, SPIRIT};
+use super::natural_weapons;
 use super::pairs;
 use super::people;
 use super::qualities;
@@ -27,7 +30,7 @@ use crate::model::{
 
 /// Attributes an effect can change here. Essence, and the Magic and Resonance it burns, are worked
 /// out by the edition's rules.
-const CODES: [&str; 9] = [
+pub(super) const CODES: [&str; 9] = [
     "BOD", "AGI", "REA", "STR", "CHA", "INT", "LOG", "WIL", "EDG",
 ];
 
@@ -306,6 +309,7 @@ pub(super) fn weapons_given(base: &CharacterBase) -> (Vec<Value>, Vec<String>) {
         let name = |w: Value| w.get("name").unwrap_or(&w).as_str().map(str::to_string);
         named.extend(more.filter_map(name));
     }
+    own.extend(natural_weapons::of(base));
     (own, named)
 }
 
@@ -384,7 +388,7 @@ pub(super) fn limb_strength_and_agility(
     Some((value("STR", "Strength"), value("AGI", "Agility")))
 }
 
-pub(super) fn natural(a: &Attributes) -> [(&'static str, u8); 11] {
+pub(super) fn natural(a: &Attributes) -> [(&'static str, u8); 12] {
     [
         ("BOD", a.body),
         ("AGI", a.agility),
@@ -397,6 +401,7 @@ pub(super) fn natural(a: &Attributes) -> [(&'static str, u8); 11] {
         ("EDG", a.edge),
         ("MAG", a.magic.unwrap_or(0)),
         ("RES", a.resonance.unwrap_or(0)),
+        ("DEP", a.depth.unwrap_or(0)),
     ]
 }
 
@@ -450,7 +455,10 @@ fn totals(
         }
         let range = metatype_limits(limits, code, value, edition);
         let points = f64::from(value) - range.min;
-        let mut total = attribute_total(effects, code, points, range, edition);
+        let mut total = match limits.and_then(|l| l.critter.as_ref()) {
+            Some(_) => critter_attribute_total(effects, code, points, range, edition),
+            None => attribute_total(effects, code, points, range, edition),
+        };
         let limb_attribute = match code {
             "AGI" => Some("Agility"),
             "STR" => Some("Strength"),
@@ -574,6 +582,7 @@ pub fn compute(base: &CharacterBase, limits: Option<&RacialLimits>) -> Sheet {
         }
         drugs::strengthen(&mut effects, &from_drugs);
         effects.extend(super::effects::skills::by_name(&base.qualities));
+        effects.extend(changed::effects(base));
         let rules = base.rules();
         let full = limbs_where(base, "Agility", &effects, |slot| match slot {
             "skull" => rules.on(Rule::SkullForSeekers),
@@ -611,6 +620,7 @@ pub fn compute(base: &CharacterBase, limits: Option<&RacialLimits>) -> Sheet {
     unapplied.extend(switched_off(base));
     unapplied.extend(armor::problems(base));
     unapplied.extend(drugs::problems(base));
+    unapplied.extend(natural_weapons::problems(base));
     unapplied.extend(people::problems(base));
     unapplied.dedup();
 

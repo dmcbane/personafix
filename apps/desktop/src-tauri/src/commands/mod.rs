@@ -1,5 +1,6 @@
 pub mod campaign;
 pub mod character;
+pub mod critters;
 pub mod custom_data;
 pub mod details;
 pub mod game_data;

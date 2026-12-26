@@ -89,7 +89,7 @@ mod every_rule {
     use std::collections::BTreeMap;
 
     use personafix_core::engine::{
-        arms, learning, magic, matrix, movement,
+        arms, critter, learning, magic, matrix, movement,
         movement::Rates,
         people,
         pools::{self, SkillFacts},
@@ -200,6 +200,8 @@ mod every_rule {
                 .map(|n| item("martialarts/techniques", &format!("Kick {n}"), 0, json!({}), vec![]))
                 .collect()),
             item("martialarts/martialarts", "Biting", 2, json!({}), vec![]),
+            item("programs/programs", "Search", 0, json!({"category": "Common Programs"}), vec![]),
+            item("programs/programs", "Think", 0, json!({"category": "Advanced Programs"}), vec![]),
             item("martialarts/maneuvers", "Run", 0, json!({}), vec![]),
         ]);
         if matrix {
@@ -324,6 +326,8 @@ mod every_rule {
         rich.build.as_mut().unwrap().points = 100_000;
         let groups = learning::at_creation(&now, &facts, true).groups;
         now.base.build = None;
+        let mut spirit = d.clone();
+        spirit.metatype = serde_json::from_value(json!("Free Spirit")).unwrap();
         json!([
             rules.budget(d),
             rules.validate_creation(d),
@@ -332,6 +336,7 @@ mod every_rule {
             d.item_costs().get("gear/gears:Bomb"),
             d.item_costs().get("cyberware/cyberwares:Torso"),
             groups,
+            critter::points_left(&spirit),
             now
         ])
     }

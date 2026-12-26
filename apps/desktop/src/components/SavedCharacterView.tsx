@@ -22,6 +22,8 @@ import { Submersion as Sr6Submersion } from "./sr6/Resonance";
 import { Qualities as Sr6Qualities } from "./sr6/Sheet";
 import HouseRulesSection from "./house/HouseRulesSection";
 import PeopleSection from "./SavedCharacterView/PeopleSection";
+import Changed from "./Changed";
+import Companions from "./Companions";
 import SheetView from "./sheets/SheetView";
 
 interface Props {
@@ -239,6 +241,9 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
           handleNuyenReceived={handleNuyenReceived}
           handleNuyenSpent={handleNuyenSpent}
         />
+
+        <Companions saved={saved} />
+        <Changed saved={saved} />
 
         {/* Dice Roller */}
         <DiceRollerSection

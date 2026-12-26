@@ -14,15 +14,19 @@ use super::{
 };
 use crate::ledger::events::LedgerEvent;
 use crate::model::{
+    attributes::Attributes,
     character::{CharacterBase, CharacterDraft, ComputedCharacter},
     edition::Edition,
     items::OwnedItem,
     qualities::GRANTED,
+    rule_table::Rule,
 };
 
 /// Catalogue kind.
 pub const POWER: &str = "critterpowers/powers";
 const FREE_SPIRIT: &str = "Free Spirit";
+/// Category of a sprite that went free.
+pub const FREE_SPRITE: &str = "Free Sprite";
 
 /// A power as it is now.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
@@ -52,7 +56,7 @@ pub struct CritterPowers {
     pub open: bool,
     /// Only of these categories. Empty: of any.
     pub categories: Vec<String>,
-    /// Power points used and in all, for SR4 free spirits.
+    /// Power points used and in all. SR5's optional powers are a point each.
     pub points: Option<(f64, i32)>,
 }
 
@@ -91,7 +95,7 @@ pub fn of(c: &ComputedCharacter) -> CritterPowers {
         powers: own.chain(lent).collect(),
         open: is_open(&sheet.effects),
         categories: categories(&sheet.effects),
-        points: points(base, &sheet.effects, i32::from(a.edge)),
+        points: points(base, &sheet.effects, a),
     }
 }
 
@@ -185,17 +189,52 @@ fn worked_out(choice: &str, edition: Edition, vars: &[(&str, f64)]) -> String {
     try_it().unwrap_or_else(|| choice.to_string())
 }
 
-/// Power points a free spirit has used, and has in all. None: it isn't one.
-fn points(base: &CharacterBase, effects: &[Effect], edge: i32) -> Option<(f64, i32)> {
-    if base.edition != Edition::SR4 || base.metatype.name() != FREE_SPIRIT {
-        return None;
-    }
+/// Power points used, and in all. None: it has none.
+fn points(base: &CharacterBase, effects: &[Effect], a: &Attributes) -> Option<(f64, i32)> {
     let used = owned(base).map(cost_in_points).sum();
-    let more = total(effects, EffectKind::CritterPowerPoints, base.edition) as i32;
-    Some((used, edge + more))
+    Some((used, all_points(base, effects, a)?))
 }
 
-/// What it costs a free spirit. The price is put with it when it is learned.
+/// SR4: free spirits, and spirits for their optional powers. SR5: optional powers count as a
+/// point each. Both: free sprites.
+fn all_points(base: &CharacterBase, effects: &[Effect], a: &Attributes) -> Option<i32> {
+    let sr4 = match base.edition {
+        Edition::SR4 => true,
+        Edition::SR5 => false,
+        Edition::SR6 => return None,
+    };
+    let limits = base.racial_limits.as_ref();
+    let critter = limits.and_then(|l| l.critter.as_ref());
+    let category = limits.map_or("", |l| l.category.as_str());
+    let magic = i32::from(a.magic.unwrap_or(0));
+    let name = base.metatype.name();
+    if (sr4 && name == FREE_SPIRIT) || (critter.is_some() && category == FREE_SPRITE) {
+        let more = total(effects, EffectKind::CritterPowerPoints, base.edition) as i32;
+        let by_magic = name == FREE_SPIRIT && base.rules().on(Rule::SpiritPointsByMagic);
+        return Some(if by_magic { magic } else { i32::from(a.edge) } + more);
+    }
+    let critter = critter?;
+    if !sr4 {
+        let vars = sheet::natural(a).map(|(code, v)| (code, f64::from(v)));
+        let count = expr::evaluate(&critter.optional_powers, vars.as_slice());
+        return count.ok().map(|n| n as i32).filter(|n| *n > 0);
+    }
+    match name {
+        "Ally Spirit" => Some(magic),
+        _ if category.ends_with("Spirits") => Some(magic / 3),
+        _ => None,
+    }
+}
+
+/// Points still to spend. None: it has none.
+pub fn points_left(draft: &CharacterDraft) -> Option<f64> {
+    let base = draft.as_base();
+    let sheet = sheet::compute(&base, draft.racial_limits.as_ref());
+    let (used, all) = points(&base, &sheet.effects, &sheet.attributes)?;
+    Some(f64::from(all) - used)
+}
+
+/// What it costs in power points. The price is put with it when it is learned.
 fn cost_in_points(power: &OwnedItem) -> f64 {
     power.field("points").parse().unwrap_or(0.0)
 }
@@ -220,7 +259,7 @@ pub fn karma_spent(base: &CharacterBase) -> i32 {
 pub fn creation_problems(draft: &CharacterDraft) -> Vec<String> {
     let base = draft.as_base();
     let effects = sheet::compute(&base, draft.racial_limits.as_ref()).effects;
-    match points(&base, &effects, i32::from(draft.attributes.edge)) {
+    match points(&base, &effects, &draft.attributes) {
         Some((used, all)) if used > f64::from(all) => vec![format!(
             "The powers take {used} power points, and there are {all}"
         )],

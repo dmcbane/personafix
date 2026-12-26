@@ -1,7 +1,9 @@
+pub mod ai;
 pub mod armor;
 pub mod arms;
 pub mod availability;
 pub mod books;
+pub mod changed;
 pub mod critter;
 pub mod drugs;
 pub mod effects;
@@ -15,6 +17,7 @@ pub mod magic;
 pub mod market;
 pub mod matrix;
 pub mod movement;
+mod natural_weapons;
 pub mod pairs;
 pub mod people;
 pub mod pools;

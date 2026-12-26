@@ -36,10 +36,7 @@ async fn compare(all: Vec<Save>) -> (usize, Vec<Difference>) {
             .filter(|q| text(q, "qualitysource").starts_with("Metatype"))
             .map(|q| (text(q, "name"), text(q, "extra")))
             .collect();
-        let race = base.metatype.to_string();
-        let limits = base.racial_limits.as_ref();
-        let kin = limits.and_then(|l| l.metavariant.as_deref());
-        let ours = metatypes::qualities(&pool, base.edition, &race, kin);
+        let ours = metatypes::qualities(&pool, base.edition, metatypes::Race::of(&base));
         let mut ours = ours.await.unwrap();
         saved.retain(|q| ours.contains(q) || !TALENTS.contains(&q.0.as_str()));
         saved.sort();

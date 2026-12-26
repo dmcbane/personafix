@@ -103,7 +103,7 @@ pub(crate) async fn missing(
     Ok(out)
 }
 
-async fn make(
+pub(crate) async fn make(
     pool: &SqlitePool,
     character: &CharacterDraft,
     id: &str,

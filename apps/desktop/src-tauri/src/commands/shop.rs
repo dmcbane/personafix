@@ -1,4 +1,5 @@
 use personafix_core::model::{character::CharacterDraft, edition::Edition};
+use personafix_data::ai::{self, ProgramOffer};
 use personafix_data::alter::{self, Alteration};
 use personafix_data::critter::{self, PowerOffer};
 use personafix_data::drugs::{self, Lab};
@@ -99,6 +100,16 @@ pub async fn list_critter_powers(
 ) -> Result<Vec<PowerOffer>, AppError> {
     let pool = get_game_pool(&state).await?;
     critter::offers(&pool, &draft).await.map_err(AppError::from)
+}
+
+/// Programs an A.I. can learn, with their price.
+#[tauri::command]
+pub async fn list_ai_programs(
+    draft: CharacterDraft,
+    state: State<'_, AppState>,
+) -> Result<Vec<ProgramOffer>, AppError> {
+    let pool = get_game_pool(&state).await?;
+    ai::programs(&pool, &draft).await.map_err(AppError::from)
 }
 
 /// What drugs can be made of.

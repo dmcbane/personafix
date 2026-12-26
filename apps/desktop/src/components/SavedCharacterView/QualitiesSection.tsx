@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import type { ComputedCharacter, LedgerEvent, Quality } from "../../store/types";
 import { qualityLabel } from "../../store/helpers";
+import { AiPrograms } from "../Ai";
 import CritterPowersBlock from "../CritterPowers";
 import QualityPicker from "../QualityPicker";
 import Unapplied from "../Unapplied";
@@ -120,6 +121,18 @@ export default function QualitiesSection({
               </li>
             ))}
           </ul>
+          {saved.ai && saved.base.edition === "SR5" && (
+            <div className="mt-4">
+              <AiPrograms
+                character={character}
+                known={saved.ai.programs.filter((p) => !p.item_id).map((p) => p.name)}
+                karma={karma}
+                busy={applying}
+                add={(item, cost) => void apply({ ItemAcquired: { item, parent_id: null, nuyen: 0, karma: cost } })}
+                remove={(i) => void apply({ ItemRemoved: { item_id: i.id, item_name: i.name, nuyen: 0, reason: "Forgotten" } })}
+              />
+            </div>
+          )}
           <div className="mt-4">
             <CritterPowersBlock
               character={character}

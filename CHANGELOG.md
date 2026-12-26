@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.85.0] - 2026-12-26
+
+### Added
+- Critters, spirits and sprites as characters, in SR4 and SR5 from the whole list, in SR6 those the
+  books describe. They come with their powers, skills, weapons and movement, and can belong to
+  another character.
+- A.I.s with Depth, programs, a home node and their own monitors.
+- SR4: cyberzombies, mutated animals, and spirits in things. Spirits can possess another character.
+- SR6: racial powers of metasapients give dice, armor, weapons or reminders.
+- Chummer files of critters are read by the rules for critters.
+
 ## [0.84.1] - 2026-12-26
 
 ### Security
