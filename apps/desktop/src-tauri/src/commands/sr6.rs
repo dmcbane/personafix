@@ -144,11 +144,13 @@ mod tests {
     use crate::commands::character::{
         add_character_db, get_character_db, review_draft_db, with_pools,
     };
+    use crate::commands::import_export::{export_character_json_db, import_character_json_db};
     use crate::commands::ledger::{apply_with_grants, check_events_db};
     use crate::commands::test_support::setup_test_db;
     use personafix_core::ledger::events::LedgerEvent;
     use personafix_core::model::{
         character::{CharacterDraft, ComputedCharacter},
+        condition::Condition,
         items::OwnedItem,
     };
     use serde_json::json;
@@ -303,6 +305,45 @@ mod tests {
         assert_eq!(after.nuyen, before.nuyen);
         let defense = |c: ComputedCharacter| c.sr6.unwrap().defense_rating;
         assert_eq!(defense(after), defense(before) + 3);
+    }
+
+    /// SR6 characters move between computers as JSON, as Chummer has no files for them.
+    #[tokio::test]
+    async fn a_json_file_holds_the_whole_character() {
+        let pool = setup_test_db().await;
+        for id in ["c1", "c2"] {
+            create_campaign_db(&pool, id, "Campaign", "SR6")
+                .await
+                .unwrap();
+        }
+        let mut base = draft().as_base();
+        (base.id, base.campaign_id) = ("ch1".to_string(), "c1".to_string());
+        let hurt: Condition = serde_json::from_value(json!({
+            "physical": 2, "edge_spent": 1, "sr6_matrix": {"overwatch": 5},
+        }))
+        .unwrap();
+        let events = [
+            LedgerEvent::KarmaReceived {
+                amount: 9,
+                reason: String::new(),
+                run_id: None,
+            },
+            LedgerEvent::ConditionChanged { now: hurt },
+        ];
+        add_character_db(&pool, &base, &events).await.unwrap();
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("a.json");
+        let path = path.to_str().unwrap();
+        export_character_json_db(&pool, "ch1", path).await.unwrap();
+        let id = import_character_json_db(&pool, "c2", path).await.unwrap();
+
+        let before = get_character_db(&pool, "ch1").await.unwrap();
+        let mut after = get_character_db(&pool, &id).await.unwrap();
+        assert_eq!(after.base.campaign_id, "c2");
+        assert_eq!(after.condition.sr6_matrix.overwatch, 5);
+        (after.base.id, after.base.campaign_id) = ("ch1".to_string(), "c1".to_string());
+        let json = |c| serde_json::to_value(c).unwrap();
+        assert_eq!(json(after), json(before));
     }
 
     #[tokio::test]

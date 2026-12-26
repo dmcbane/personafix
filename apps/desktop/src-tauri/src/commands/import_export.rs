@@ -7,7 +7,7 @@ use personafix_core::model::{character::CharacterBase, condition::Condition, edi
 
 use super::character::{add_character_db, get_character_base_db, get_character_db};
 use super::ledger::get_ledger_db;
-use super::{except_sr6, get_game_pool, get_pool, parse_edition};
+use super::{get_game_pool, get_pool, parse_edition};
 use crate::error::AppError;
 use crate::state::AppState;
 
@@ -104,6 +104,11 @@ fn forget_additions(base: &mut CharacterBase, history: &[LedgerEvent]) {
 
 // -- Chummer character import / export --
 
+/// Every Chummer marks its files as SR4 or SR5, even the fork with a profile for 6th edition, whose
+/// characters follow SR5's rules.
+const NO_SR6_FILES: &str = "Chummer has no files for SR6 characters. To bring one \
+    from another campaign or computer, save it there as JSON and import that";
+
 pub async fn import_chummer_character_db(
     campaign_pool: &SqlitePool,
     game_data_pool: &SqlitePool,
@@ -117,7 +122,9 @@ pub async fn import_chummer_character_db(
         .fetch_optional(campaign_pool)
         .await?;
     if let Some((edition,)) = edition {
-        except_sr6(parse_edition(&edition)?, "Chummer files")?;
+        if parse_edition(&edition)? == Edition::SR6 {
+            return Err(AppError::validation(NO_SR6_FILES));
+        }
     }
 
     let path = std::path::Path::new(chum_path);
@@ -318,7 +325,7 @@ mod tests {
         let game = setup_game_data_db().await;
         let refused = import_chummer_character_db(&pool, &game, "c1", "x.chum5").await;
         let message = refused.unwrap_err().message;
-        assert!(message.contains("not available for SR6 yet"), "{message}");
+        assert!(message.contains("as JSON"), "{message}");
     }
 
     #[tokio::test]
