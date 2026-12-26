@@ -133,6 +133,28 @@ pub struct Sr6Spell {
     pub shift: bool,
     /// Drain for each net hit used beyond the first.
     pub drain_per_hit: i32,
+    /// When lifeless things resist it with their Object Resistance (p. 129).
+    pub on_objects: OnObjects,
+}
+
+/// `objectResistance` in the data of a spell.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "lowercase")]
+pub enum OnObjects {
+    #[default]
+    Never,
+    /// If it is cast on one.
+    Sometimes,
+    Always,
+}
+
+fn on_objects(spell: &Spell) -> Result<OnObjects, String> {
+    let known = spell.data.as_ref().and_then(|d| d.get("objectResistance"));
+    known.map_or(Ok(OnObjects::Never), |k| {
+        let problem = |e| format!("{}: objectResistance: {e}", spell.name);
+        OnObjects::deserialize(k).map_err(problem)
+    })
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
@@ -241,6 +263,7 @@ impl Caster<'_> {
             radius: if covers { RADIUS } else { 0 },
             shift: magical.shift_area,
             drain_per_hit: magical.drain_per_hit,
+            on_objects: on_objects(spell)?,
             keywords: keywords.join(", "),
         })
     }
@@ -409,10 +432,17 @@ pub(crate) mod tests {
 
         let quiet = json!({"category": "Illusion", "drainValue": 2, "range": "LOS",
             "magic": {"canCoverArea": true, "shiftArea": true, "drainPerHit": 1,
-                "attackRatings": [-2, null]}});
+                "attackRatings": [-2, null]}, "objectResistance": "always"});
+        let mut odd = quiet.clone();
+        odd["objectResistance"] = json!("on Mondays");
+        assert!(caster.spell(&spell("Odd", odd)).is_err());
         let quiet = caster.spell(&spell("Quiet", quiet)).unwrap();
         assert!(quiet.area && quiet.shift && !quiet.amp_up);
         assert_eq!(quiet.pool, Some(13));
+        assert_eq!(
+            (boom.on_objects, quiet.on_objects),
+            (OnObjects::Never, OnObjects::Always)
+        );
         assert_eq!((quiet.radius, quiet.drain_per_hit), (0, 1));
         assert_eq!(quiet.attack_rating, None);
         assert_eq!(quiet.attack_ratings, [Some(3), None]);

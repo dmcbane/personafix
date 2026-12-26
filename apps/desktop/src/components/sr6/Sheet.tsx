@@ -5,13 +5,15 @@ import type { ComputedCharacter, Condition, LedgerEvent, Quality } from "../../s
 import StatBox from "../SavedCharacterView/StatBox";
 import type { RollResult } from "../DiceRoller";
 import Unapplied from "../Unapplied";
-import ArtsCard from "./ArtsCard";
+import Powers from "./Powers";
 import MagicPlay from "./MagicPlay";
 import { sustainPenalty } from "./magicText";
+import Dumpshock from "./Dumpshock";
 import Matrix from "./Matrix";
 import PathSteps from "./PathSteps";
 import QualityPicker from "./QualityPicker";
-import { Remember, Reminders, stateDice, Tests } from "./Traits";
+import { Remember, Reminders, Tests } from "./Traits";
+import { stateDice } from "./states";
 import { RemoveButton, row } from "./ui";
 import { byLimb, LimbSkills, useLimb } from "./Limbs";
 import Vehicles from "./Vehicles";
@@ -71,10 +73,10 @@ export function PlayCard({
     </div>
     <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4">
       <h2 className="text-sm font-semibold text-cyber-heading font-mono mb-3">// Matrix</h2>
-      <Matrix saved={saved} wounds={hindered + state("LOG")} busy={busy} apply={apply} onRoll={onRoll} change={change} />
+      <Matrix saved={saved} wounds={hindered + state("LOG")} busy={busy} apply={apply} onRoll={onRoll} change={change} dumpshock={<Dumpshock saved={saved} change={change} roll={onRoll} />} />
       <Reminders saved={saved} change={change} at={["Matrix"]} />
     </div>
-    <ArtsCard saved={saved} busy={busy} apply={apply} />
+    <Powers saved={saved} wounds={hindered} busy={busy} apply={apply} change={change} roll={onRoll} />
     {magic && <MagicPlay saved={saved} magic={magic} wounds={wounds + state("MAG")} busy={busy} apply={apply} change={change} roll={onRoll} />}
     <Remember saved={saved} change={change} places={elsewhere} />
     </>

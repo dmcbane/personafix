@@ -73,6 +73,16 @@ pub struct Sr6State {
     pub most: u32,
     pub no_edge: bool,
     pub text: String,
+    pub shifts: Vec<Sr6Shift>,
+}
+
+/// What each step of a state adds to an attribute while it lasts.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Sr6Shift {
+    /// Its code, then the tests that count it.
+    pub names: Vec<String>,
+    pub by: i32,
 }
 
 /// How damage takes dice.
@@ -208,7 +218,16 @@ pub fn of(bonuses: &Bonuses, pools: &Pools, body: i32, notes: &mut Vec<String>) 
                     continue;
                 }
             };
+            let shifts = s.attributes.iter().map(|(code, by)| shift(code, *by));
+            let shifts = match shifts.collect::<Option<Vec<_>>>() {
+                Some(shifts) => shifts,
+                None => {
+                    notes.push(format!("{}: a state changes no known attribute", item.name));
+                    continue;
+                }
+            };
             out.states.push(Sr6State {
+                shifts,
                 id: format!("{}:{i}", item.id),
                 source: item.name.clone(),
                 label: s.label,
@@ -223,6 +242,60 @@ pub fn of(bonuses: &Bonuses, pools: &Pools, body: i32, notes: &mut Vec<String>) 
         }
     }
     out
+}
+
+fn shift(code: &str, by: i32) -> Option<Sr6Shift> {
+    let mut known = ATTRIBUTES.iter().chain(&SPECIAL);
+    known.find(|a| a.1 == code)?;
+    let mut names = vec![code.to_string()];
+    names.extend(tests_with(code).map(str::to_string));
+    Some(Sr6Shift { names, by })
+}
+
+/// Attributes that Essence is put into (p. 224): one state for each.
+pub fn boosts() -> Vec<Sr6State> {
+    /// The most points in one attribute.
+    const MOST: u32 = 4;
+    let codes = ATTRIBUTES.iter().take(8).map(|a| (a.1, a.2));
+    let all = codes.chain([("MAG", "Magic")]);
+    let state = |(code, label): (&str, &str)| {
+        Some(Sr6State {
+            id: format!("boost:{code}"),
+            source: "p. 224".to_string(),
+            label: format!("{label} from Essence"),
+            most: MOST,
+            shifts: vec![shift(code, 1)?],
+            ..Default::default()
+        })
+    };
+    all.filter_map(state).collect()
+}
+
+/// States that anyone can get into and that have to do with Edge.
+pub fn common(willpower: i32) -> Vec<Sr6State> {
+    let state = |id: &str, page: u32, label: &str, text: String| Sr6State {
+        id: id.to_string(),
+        source: format!("p. {page}"),
+        label: label.to_string(),
+        most: 1,
+        no_edge: true,
+        text,
+        ..Default::default()
+    };
+    // p. 176
+    let minutes = (10 - willpower).max(0);
+    let shock = state(
+        "dumpshock",
+        176,
+        "Dumpshock",
+        format!("for {minutes} minutes"),
+    );
+    let dazed = state("dazed", 52, "Dazed", "Initiative Score -4".to_string());
+    let spam = Sr6State {
+        only: vec!["Matrix".to_string()],
+        ..state("spam", 108, "In high spam", String::new())
+    };
+    vec![shock, dazed, spam]
 }
 
 #[cfg(test)]
@@ -342,12 +415,46 @@ mod tests {
         q.option = "Common, Bad".to_string();
         let c = show(vec![q], vec![]);
         let states = &play(&c).states;
-        assert_eq!(states.len(), 1);
+        assert_eq!(
+            states
+                .iter()
+                .filter(|s| !s.source.starts_with("p. "))
+                .count(),
+            1
+        );
         assert_eq!(
             (states[0].id.as_str(), states[0].dice, states[0].most),
             ("hay:0", -3, 4)
         );
         assert_eq!(states[0].only, ["AGI"]);
+    }
+
+    #[test]
+    fn a_state_can_change_attributes() {
+        let hungry = |code: &str| {
+            let mut state = json!({"label": "hungry", "dice": -1, "step": -1, "most": 9});
+            state["attributes"] = json!({code: -1});
+            one(0, "", json!({"play": {"states": [state]}}))
+        };
+        let c = hungry("BOD");
+        let shift = &play(&c).states[0].shifts[0];
+        assert_eq!((shift.by, shift.names[0].as_str()), (-1, "BOD"));
+        assert!(shift.names.iter().any(|n| n == "Resist damage"));
+        let before = c.unapplied.len();
+        assert_eq!(hungry("ZEN").unapplied.len(), before + 1);
+        let boosts = super::boosts();
+        assert_eq!((boosts.len(), boosts[8].id.as_str()), (9, "boost:MAG"));
+    }
+
+    #[test]
+    fn dumpshock_lasts_longer_with_less_willpower() {
+        let shock = |willpower| super::common(willpower).remove(0);
+        assert_eq!(shock(3).text, "for 7 minutes");
+        assert_eq!(shock(12).text, "for 0 minutes");
+        assert!(shock(3).no_edge && shock(3).only.is_empty());
+        let c = show(vec![], vec![]);
+        let willpower = c.computed_attributes.willpower.into();
+        assert!(play(&c).states.contains(&shock(willpower)));
     }
 
     #[test]

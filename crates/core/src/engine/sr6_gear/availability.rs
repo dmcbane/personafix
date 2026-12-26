@@ -95,6 +95,36 @@ pub fn problems(items: &[OwnedItem], limit: i64) -> Vec<String> {
     out
 }
 
+/// What is illegal, for characters who can only have what isn't. Some categories are allowed all the
+/// same (Companion p. 15).
+pub fn illegal(items: &[OwnedItem], allowed: &[String]) -> Vec<String> {
+    fn gather(
+        item: &OwnedItem,
+        holder: Option<&OwnedItem>,
+        allowed: &[String],
+        out: &mut Vec<String>,
+    ) {
+        let category = text(item, "category");
+        // What can't be read is among the problems with availability.
+        let letter = total(item, holder).map(|a| a.legality);
+        let exempt = item.included || allowed.iter().any(|a| a == category);
+        if letter == Ok(Legality::Forbidden) && !exempt {
+            let name = item.label();
+            out.push(format!(
+                "{name} is illegal, which this level of play rules out"
+            ));
+        }
+        for part in &item.children {
+            gather(part, Some(item), allowed, out);
+        }
+    }
+    let mut out = vec![];
+    for item in items {
+        gather(item, None, allowed, &mut out);
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -157,5 +187,21 @@ mod tests {
         assert!(problems[0].contains("availability 9"));
         box_.children[0].included = true;
         assert!(super::problems(&[box_], 6).is_empty());
+    }
+
+    #[test]
+    fn some_levels_of_play_have_nothing_illegal() {
+        let saw = item(0, json!({"category": "Saws", "legality": "illegal"}));
+        let mut drill = item(0, json!({"category": "Drills", "legality": "licence"}));
+        drill.children = vec![item(0, json!({"category": "Bits", "legality": "illegal"}))];
+        let all = [saw, drill];
+        assert_eq!(illegal(&all, &[]).len(), 2);
+        assert_eq!(illegal(&all, &["Saws".to_string()]).len(), 1);
+        // Or only from some rating on.
+        let ranges = json!({"byRating": [
+            {"minRating": 1, "maxRating": 3, "legality": "licence"},
+            {"minRating": 4, "maxRating": 6, "legality": "illegal"}]});
+        let found = [2, 5].map(|rating| illegal(&[item(rating, ranges.clone())], &[]).len());
+        assert_eq!(found, [0, 1]);
     }
 }

@@ -62,3 +62,5 @@ async fn get_game_pool(state: &State<'_, AppState>) -> Result<SqlitePool, AppErr
         message: "Game data not loaded. Run the migration tool first.".to_string(),
     })
 }
+#[cfg(test)]
+mod sr6_walk;

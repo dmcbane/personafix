@@ -264,7 +264,22 @@ fn price(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<(i32, i32)
         LedgerEvent::PathStepped { step } => sr6_arts::paths::price(&c.base, step)?,
         LedgerEvent::EssenceDrained { now, .. } => {
             sr6_arts::infected::drain(&mut c.base.clone(), *now)?;
+            let most = sr6_arts::infected::most_now(&c.base).unwrap_or(0);
+            if *now > most {
+                let most = f64::from(most) / 100.0;
+                return Err(format!("There can't be more than {most} Essence"));
+            }
             return Ok(None);
+        }
+        LedgerEvent::EssenceLost { amount, .. } => {
+            let left = c.base.essence().essence.0;
+            return match (1..=left.max(0)).contains(amount) {
+                true => Ok(None),
+                false => Err(format!(
+                    "There are only {:.2} points of Essence left",
+                    f64::from(left) / 100.0
+                )),
+            };
         }
         LedgerEvent::QualityAdded { quality: None, .. } => {
             return Err("Choose the quality from the game data".to_string());
@@ -482,6 +497,23 @@ mod tests {
         assert_eq!(c.total_karma_spent, 15);
         let dig = &c.learning.skills[0];
         assert_eq!((dig.specialization, dig.expertise), (None, None));
+    }
+
+    #[test]
+    fn essence_can_be_lost_for_good() {
+        let mut base = miner(1);
+        base.attributes.magic = Some(4);
+        base.magic_tradition = Some(MagicTradition::Magician);
+        let lose = |amount| LedgerEvent::EssenceLost {
+            amount,
+            reason: String::new(),
+        };
+        let c = play(&base, &[lose(100), lose(50)]).unwrap();
+        assert_eq!(c.base.essence().essence.0, 450);
+        assert_eq!(c.computed_attributes.magic, Some(2));
+        for amount in [0, -100, 601] {
+            assert!(play(&base, &[lose(amount)]).is_err());
+        }
     }
 
     #[test]

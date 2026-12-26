@@ -10,13 +10,14 @@ use sqlx::SqlitePool;
 use crate::{DataError, DataResult, sr6::prices, sr6_shop};
 
 /// Never changed by what is picked, so the newest counts.
-const NEWEST: [&str; 7] = [
+const NEWEST: [&str; 8] = [
     "rules",
     "effects",
     "play",
     "bonuses",
     "weapon",
     "arts",
+    "tests",
     "infectedMaximums",
 ];
 /// Can come from what was picked, so only a missing one is filled in.
@@ -164,7 +165,7 @@ pub async fn refresh_spells(pool: &SqlitePool, spells: &mut [Spell]) -> DataResu
     for data in spells.iter_mut().filter_map(|s| s.data.as_mut()) {
         let id = data["id"].as_str().unwrap_or_default().to_string();
         if let Some(now) = entry(pool, "spells/spells", &id).await? {
-            changed |= fill(data, &now, &["magic"]);
+            changed |= fill(data, &now, &["magic", "objectResistance"]);
         }
     }
     Ok(changed)

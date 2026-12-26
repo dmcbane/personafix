@@ -4,9 +4,12 @@ import type { RollResult } from "../DiceRoller";
 import { newItem, PREPARATION, SPIRIT } from "../magic/owner";
 import { Button, Check, Count, FIELD, Line, Problem, Stepper, Text, useAnswer, useNames } from "../magic/parts";
 import { lacking, spendReagents } from "./drams";
+import { hurt } from "./damage";
 import { gainEdge, noMoreEdge } from "./edgeRules";
+import BreakDown from "./BreakDown";
 import Enchant from "./Enchant";
 import { canSustain, powerDetails, ritualDetails, spellDetails, sustainPenalty } from "./magicText";
+import ObjectPicker from "./ObjectPicker";
 import Reagents from "./Reagents";
 import { Reminders } from "./Traits";
 
@@ -94,6 +97,7 @@ export default function MagicPlay(props: Props) {
       {magic.spirits.length > 0 && <Spirits {...own} />}
       {magic.rolls.some((r) => r.name === "Make a preparation") && <Prepare {...own} />}
       {magic.rolls.some((r) => r.name === "Make a focus") && <Enchant {...own} />}
+      <BreakDown {...own} />
       {magic.reagents.length > 0 && <Reagents magic={magic} busy={busy} apply={apply} />}
       {drainOfPower.length > 0 && (
         <Part title="Adept powers">
@@ -159,12 +163,11 @@ function Ritual({ ritual: r, magic, busy, apply, act, roll, resist }: Own & { ri
 
 /** A dram for each point of Force earns 1 Edge for calling or banishing a spirit (p. 147). */
 function Drams({ saved, magic, force, busy, change, apply, what }: Own & { force: number; what: string }) {
-  const edge = saved.computed_attributes.edge;
   const spend = () => {
-    change(gainEdge(edge, saved.condition));
+    change(gainEdge(saved));
     apply(spendReagents(magic, force));
   };
-  const none = lacking(magic, force) || noMoreEdge(edge, saved.condition);
+  const none = lacking(magic, force) || noMoreEdge(saved);
   return (
     <Button label={`Reagents for ${what}`} disabled={busy || none !== ""} onClick={spend}>{force} {force === 1 ? "dram" : "drams"} for 1 Edge</Button>
   );
@@ -180,10 +183,7 @@ function Resist({ saved, magic, wounds, change, roll, drain, done }: Props & { d
   const physical = chosen ?? (left !== null && left > magic.magic);
   const take = () => {
     if (left === null) return;
-    const { condition } = saved;
-    const stun = physical ? 0 : Math.min(left, Math.max(0, saved.stun_condition_monitor - condition.stun));
-    // What a full Stun monitor can't hold becomes Physical (p. 38).
-    change({ stun: condition.stun + stun, physical: condition.physical + left - stun });
+    change(hurt(saved, left, physical));
     done();
   };
   const dice = drain.dice + wounds + (centered ? magic.grade_drain : 0);
@@ -238,25 +238,37 @@ function SpellSelect({ label, magic, value, onChange }: { label: string; magic: 
 }
 
 function Cast(props: Own) {
-  const { magic, act, resist, sustained, change } = props;
+  const { magic, act, roll, resist, sustained, change } = props;
   const { spell, amp, area, drain, fields, choose } = useAdjusted(props);
   const [focus, setFocus] = useState("");
+  /** Dice of a lifeless target, and the hits left after those. */
+  const [object, setObject] = useState(0);
+  const [net, setNet] = useState<number | null>(null);
+  const resists = spell && spell.on_objects !== "never" ? object : 0;
+  const pick = (id: string) => {
+    choose(id);
+    setNet(null);
+  };
   const radius = spell ? spell.radius + 2 * area : 0;
   const lasts = spell && ["S", "L"].includes(spell.duration);
   const foci = spell && lasts ? canSustain(magic, spell.category, drain) : [];
   const by = foci.some((f) => f.id === focus) ? focus : "";
   const cast = () => {
     if (!spell || spell.pool === null) return;
-    act(spell.pool, spell.name);
+    const mine = act(spell.pool, spell.name).hits;
+    setNet(resists > 0 ? mine - roll(resists, `Object Resistance against ${spell.name}`).hits : null);
     resist(spell.name, drain);
   };
   return (
     <Part title="Cast a spell">
       <div className="flex flex-wrap items-center gap-3">
-        <SpellSelect label="Spell to cast" magic={magic} value={spell?.id ?? ""} onChange={choose} />
+        <SpellSelect label="Spell to cast" magic={magic} value={spell?.id ?? ""} onChange={pick} />
         {fields}
+        {spell && spell.on_objects !== "never" && (
+          <ObjectPicker label="Target of the spell" value={object} orAlive={spell.on_objects === "sometimes"} onChange={(n) => { setObject(n); setNet(null); }} />
+        )}
         {spell && (
-          <Button label="Cast" onClick={cast} disabled={spell.pool === null}>Cast ({spell.pool ?? 0} dice, drain {drain})</Button>
+          <Button label="Cast" onClick={cast} disabled={spell.pool === null || (spell.on_objects === "always" && object === 0)}>Cast ({spell.pool ?? 0} dice, drain {drain})</Button>
         )}
         {lasts && foci.length > 0 && (
           <select aria-label="Who sustains it" value={by} onChange={(e) => setFocus(e.target.value)} className={FIELD}>
@@ -281,6 +293,7 @@ function Cast(props: Own) {
           {spell.shift && " · the area can be moved with a Minor Action"}
         </p>
       )}
+      {net !== null && <p className="mt-2 text-sm text-cyber-green" role="status">{net > 0 ? `${net} net hits` : "The object resists it"}</p>}
     </Part>
   );
 }

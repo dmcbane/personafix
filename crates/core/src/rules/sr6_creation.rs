@@ -8,7 +8,7 @@ use crate::engine::sr6::{
     ATTRIBUTES, EXPERT, LANGUAGE, SPECIAL, Traits, adjustable, attribute, skill_blocked,
 };
 use crate::engine::sr6_arts::{infected, requirements};
-use crate::engine::sr6_gear::{essence, fit};
+use crate::engine::sr6_gear::{self, essence, fit};
 use crate::engine::sr6_magic;
 use crate::engine::sr6_matrix::{
     emerged::{ECHO, SPRITE},
@@ -594,6 +594,11 @@ impl Creation<'_> {
         for problem in availability::problems(self.draft) {
             out.error("availability", problem);
         }
+        if let Some(level) = self.build.sr6_level.as_ref().filter(|l| l.legal_only) {
+            for problem in sr6_gear::availability::illegal(items, &level.illegal_allowed) {
+                out.error("availability", problem);
+            }
+        }
         for problem in fit::problems(items) {
             out.error("items", problem);
         }
@@ -730,6 +735,7 @@ pub(crate) mod tests {
     use crate::engine::sr6_magic::tradition::tests::belief;
     use crate::model::{
         attributes::{Metatype, PriorityGrant},
+        build::Sr6Level,
         items::OwnedItem,
         magic::MagicTradition,
         priority::{PriorityLevel, PrioritySelection},
@@ -842,6 +848,52 @@ pub(crate) mod tests {
         assert_eq!(line(&blank(), "skills"), (0, 11));
         assert_eq!(line(&blank(), "karma"), (0, 50));
         assert_eq!(line(&blank(), "resources"), (0, 3_000));
+    }
+
+    #[test]
+    fn a_level_of_play_can_stand_for_lower_rows() {
+        let mut draft = blank();
+        let level = |level: Sr6Level, draft: &mut CharacterDraft| {
+            draft.build.as_mut().unwrap().sr6_level = Some(level);
+        };
+        let lower = Sr6Level {
+            rows_lower: 1,
+            ..Default::default()
+        };
+        level(lower.clone(), &mut draft);
+        assert_eq!(line(&draft, "attributes"), (0, 13));
+        assert_eq!(line(&draft, "skills"), (0, 6));
+        // The metatype isn't in the row below B.
+        assert!(errors(&draft)[0].contains("isn't available"));
+        let chosen = draft.priority_selection.as_mut().unwrap();
+        (chosen.metatype, chosen.skills) = (C, B);
+        assert_eq!(line(&draft, "adjustment"), (0, 3));
+        // D gives what E says, so it is for the mundane.
+        let chosen = draft.priority_selection.as_mut().unwrap();
+        (chosen.magic_or_resonance, chosen.resources) = (D, E);
+        assert_eq!(errors(&draft), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_level_of_play_can_rule_out_letters_and_gear() {
+        let mut draft = blank();
+        draft.build.as_mut().unwrap().sr6_level = Some(Sr6Level {
+            highest: Some(B),
+            mundane_at: Some(C),
+            legal_only: true,
+            ..Default::default()
+        });
+        assert!(errors(&draft)[0].contains("highest priority"));
+        let chosen = draft.priority_selection.as_mut().unwrap();
+        (chosen.magic_or_resonance, chosen.skills) = (C, E);
+        assert_eq!(errors(&draft).len(), 1);
+        draft.items = vec![OwnedItem {
+            name: "Bomb".to_string(),
+            data: json!({"cost": 1, "legality": "illegal"}),
+            quantity: 1.0,
+            ..Default::default()
+        }];
+        assert!(errors(&draft).iter().any(|e| e.contains("Bomb is illegal")));
     }
 
     #[test]

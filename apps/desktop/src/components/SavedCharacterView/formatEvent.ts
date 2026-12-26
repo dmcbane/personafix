@@ -68,6 +68,7 @@ export function formatEvent(evt: LedgerEvent): { label: string; detail: string; 
     const parts = [choice, ...gained.map((q) => q.name), karma > 0 && `${karma}k`, karma < 0 && `+${-karma} karma`, nuyen > 0 && `¥${nuyen.toLocaleString()}`];
     return { label: `${data.path}: ${name}`, detail: parts.filter(Boolean).join(", "), color: "text-cyber-purple" };
   }
+  if ("EssenceLost" in evt) return { label: `Essence lost: ${(evt.EssenceLost.amount / 100).toFixed(2)}`, detail: evt.EssenceLost.reason, color: "text-cyber-purple" };
   if ("EssenceDrained" in evt) return { label: `Essence: ${(evt.EssenceDrained.now / 100).toFixed(2)}`, detail: evt.EssenceDrained.reason, color: "text-cyber-purple" };
   return { label: "Event", detail: JSON.stringify(evt), color: "text-cyber-text-dim" };
 }

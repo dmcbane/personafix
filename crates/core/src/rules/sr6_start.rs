@@ -105,8 +105,9 @@ fn by_priority(draft: &CharacterDraft, build: &BuildSettings, table: &Sr6Priorit
             ..Default::default()
         };
     };
-    let grant = grant(draft, chosen);
-    let level = chosen.magic_or_resonance;
+    let rows = rows(build, chosen);
+    let grant = grant(draft, &rows);
+    let level = rows.magic_or_resonance;
     let talent = first_talent(draft).and_then(|t| table.talent(level, t));
     let talent = talent.map(i32::from);
     let start = talent.unwrap_or(0);
@@ -124,11 +125,11 @@ fn by_priority(draft: &CharacterDraft, build: &BuildSettings, table: &Sr6Priorit
     let learned = LEARNED_PER_POINT * left.max(0);
     let points = |points: Option<&i32>| Sr6Pool::free(points.copied().unwrap_or(0));
     Start {
-        attributes: points(table.attribute_points.get(&chosen.attributes)),
+        attributes: points(table.attribute_points.get(&rows.attributes)),
         adjustment: Sr6Pool::free(grant.map_or(0, |g| g.special_points)),
-        skills: points(table.skill_points.get(&chosen.skills)),
+        skills: points(table.skill_points.get(&rows.skills)),
         character_points: None,
-        nuyen: build.resources.get(&chosen.resources).copied().unwrap_or(0),
+        nuyen: build.resources.get(&rows.resources).copied().unwrap_or(0),
         metatype_karma: grant.map_or(0, |g| g.karma),
         talent,
         // They can't be bought before play, not even with karma (p. 68).
@@ -139,6 +140,18 @@ fn by_priority(draft: &CharacterDraft, build: &BuildSettings, table: &Sr6Priorit
         most_for_powers: if mystic { start } else { 0 },
         problems: priority_problems(draft, build, table, chosen),
         life: None,
+    }
+}
+
+/// The rows of the table that the letters stand for.
+fn rows(build: &BuildSettings, chosen: &PrioritySelection) -> PrioritySelection {
+    let row = |letter| build.sr6_level.as_ref().map_or(letter, |l| l.row(letter));
+    PrioritySelection {
+        metatype: row(chosen.metatype),
+        attributes: row(chosen.attributes),
+        magic_or_resonance: row(chosen.magic_or_resonance),
+        skills: row(chosen.skills),
+        resources: row(chosen.resources),
     }
 }
 
@@ -155,7 +168,15 @@ fn priority_problems(
 ) -> Vec<(&'static str, String)> {
     let wrong = validate_priority_selection(chosen, build).into_iter();
     let mut out: Vec<(&str, String)> = wrong.map(|p| ("priority", p)).collect();
-    if grant(draft, chosen).is_none() {
+    let rules = build.sr6_level.clone().unwrap_or_default();
+    if let Some(highest) = rules.highest
+        && chosen.levels().iter().any(|l| *l < highest)
+    {
+        let problem = format!("The highest priority at this level of play is {highest:?}");
+        out.push(("priority", problem));
+    }
+    let rows = rows(build, chosen);
+    if grant(draft, &rows).is_none() {
         let limits = draft.racial_limits.as_ref();
         let name = limits.and_then(|l| l.metavariant.as_deref());
         let name = name.unwrap_or(draft.metatype.name());
@@ -166,12 +187,14 @@ fn priority_problems(
         ));
     }
     let level = chosen.magic_or_resonance;
-    let mundane = table.talents.get(&level).is_none_or(|t| t.is_empty());
+    let row = rows.magic_or_resonance;
+    let mundane =
+        table.talents.get(&row).is_none_or(|t| t.is_empty()) || rules.mundane_at == Some(level);
     let problem = match first_talent(draft) {
         None if !mundane => {
             format!("Magic or Resonance priority {level:?} isn't for the mundane: choose a talent")
         }
-        Some(t) if table.talent(level, t).is_none() => {
+        Some(t) if table.talent(row, t).is_none() => {
             format!("This talent isn't available at Magic or Resonance priority {level:?}")
         }
         _ => return out,

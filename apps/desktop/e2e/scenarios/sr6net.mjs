@@ -139,8 +139,11 @@ export default ({ page, shot, newCampaign }) => ({
     });
     await decide(page);
     await disabled(page, "Craft the focus");
-    await page.click("Raise Object Resistance (p. 129)");
+    await pick(page, "What the focus is made of", 0);
     await page.click("Raise Force of the formula");
+    await disabled(page, "Craft the focus");
+    await page.evaluate(() =>
+      [...document.querySelectorAll("label")].find((l) => l.innerText.startsWith("I have it from")).querySelector("input").click());
     await page.click("Craft the focus");
     await page.text("Drain of making ");
     await page.until("fewer drams", () => {

@@ -21,7 +21,9 @@ use personafix_data::{
     sr6_arts::{StepOffer, steps},
     sr6_edge::{self, EdgeUse},
     sr6_life, sr6_matrix as sr6_matrix_data,
+    sr6_objects::{self, ObjectKind},
     sr6_refresh::{refresh, refresh_spells},
+    sr6_shop,
 };
 
 use super::{
@@ -177,6 +179,20 @@ pub async fn list_sr6_resonance(
 ) -> Result<sr6_matrix_data::ResonanceList, AppError> {
     let pool = get_game_pool(&state).await?;
     Ok(sr6_matrix_data::resonance(&pool).await?)
+}
+
+/// Kinds of lifeless things, and how they resist magic.
+#[tauri::command]
+pub async fn list_sr6_objects(state: State<'_, AppState>) -> Result<Vec<ObjectKind>, AppError> {
+    let pool = get_game_pool(&state).await?;
+    Ok(sr6_objects::kinds(&pool).await?)
+}
+
+/// The name of the formula that can be bought for any focus.
+#[tauri::command]
+pub async fn sr6_focus_formula(state: State<'_, AppState>) -> Result<Option<String>, AppError> {
+    let pool = get_game_pool(&state).await?;
+    Ok(sr6_shop::focus_formula(&pool).await?)
 }
 
 /// What Edge can be spent on.
@@ -466,6 +482,40 @@ mod tests {
         assert_eq!(c.base.contacts, base.contacts);
         assert_eq!(c.base.build, base.build);
         assert_eq!(c.base.attributes.body, 6);
+
+        // It learns in play, and moves to another campaign with its life.
+        let raise = [
+            LedgerEvent::KarmaReceived {
+                amount: 30,
+                reason: String::new(),
+                run_id: None,
+            },
+            LedgerEvent::SkillImproved {
+                skill_name: "Dig".to_string(),
+                subject: String::new(),
+                from: 4,
+                to: 5,
+                karma_cost: 25,
+                linked_attribute: None,
+            },
+        ];
+        check_events_db(&pool, Some(&game), "ch1", &raise)
+            .await
+            .unwrap();
+        apply_with_grants(&pool, &game, "ch1", &raise)
+            .await
+            .unwrap();
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("a.json");
+        let path = path.to_str().unwrap();
+        export_character_json_db(&pool, "ch1", path).await.unwrap();
+        create_campaign_db(&pool, "c2", "Campaign", "SR6")
+            .await
+            .unwrap();
+        let id = import_character_json_db(&pool, "c2", path).await.unwrap();
+        let copy = get_character_db(&pool, &id).await.unwrap();
+        assert_eq!(copy.base.purchases, base.purchases);
+        assert_eq!(copy.base.skills[0].rating, 5);
     }
 
     #[tokio::test]

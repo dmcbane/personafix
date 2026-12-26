@@ -351,6 +351,10 @@ pub fn project(
                 }
             }
 
+            LedgerEvent::EssenceLost { amount, .. } => {
+                working.essence_hole = working.essence_hole.saturating_add((*amount).max(0));
+            }
+
             LedgerEvent::ItemAcquired {
                 item,
                 parent_id,
@@ -525,7 +529,13 @@ pub fn project(
     computed
 }
 
+/// For the Infected who drain it, the most there can be: what they have comes and goes.
 fn essence_left(base: &CharacterBase) -> i32 {
+    if base.edition == Edition::SR6
+        && let Some(most) = infected::most_now(base)
+    {
+        return most;
+    }
     base.essence().essence.0
 }
 

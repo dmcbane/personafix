@@ -188,7 +188,8 @@ export type LedgerEvent =
     }
   | { QualityRemoved: { quality_id: string; quality_name: string; karma_cost: number } }
   | { PathStepped: { step: Sr6StepTaken } }
-  | { EssenceDrained: { now: number; reason: string } };
+  | { EssenceDrained: { now: number; reason: string } }
+  | { EssenceLost: { amount: number; reason: string } };
 
 export interface ValidationError {
   severity: "Error" | "Warning";
@@ -363,6 +364,20 @@ export interface BuildSettings {
   sr6?: Sr6Priorities | null;
   /** SR6: how else than with priorities the character is made. */
   sr6_method?: Sr6Method | null;
+  /** SR6: another level of play. */
+  sr6_level?: Sr6Level | null;
+}
+
+export interface Sr6Level {
+  /** The highest letter there is. null: A. */
+  highest: PriorityLevel | null;
+  /** The letter that the mundane can have too, as there is no E. */
+  mundane_at: PriorityLevel | null;
+  /** A letter gives what this many rows below it say. */
+  rows_lower: number;
+  /** Nothing illegal, except from these categories. */
+  legal_only: boolean;
+  illegal_allowed: string[];
 }
 
 export interface Sr6Talent {
@@ -540,10 +555,37 @@ export interface Sr6Arts {
   /** What to remember about qualities in play. */
   notes: { name: string; place: string; lines: string[] }[];
   infected: Sr6Infected | null;
+  tests: Sr6PowerTest[];
   warnings: string[];
 }
 
+/** What takes a roll, or is only a number. */
+export interface Sr6PowerTest {
+  source: string;
+  name: string;
+  dice: number;
+  /** Codes of the attributes in its dice, each counted this many times. */
+  attributes: string[];
+  times: number;
+  /** What is rolled against it, or "". */
+  against: string;
+  text: string;
+  /** Damage only takes dice from an action; "heals" gives back its hits and Body. */
+  kind: "action" | "steady" | "heals" | "value";
+}
+
+/** An augmentation from before the infection. */
+export interface AtRisk {
+  id: string;
+  name: string;
+  rating: number;
+  harm: "worse" | "lost" | "test" | "rejected";
+}
+
 export interface Sr6Infected {
+  at_risk: AtRisk[];
+  /** Dice for whether the body keeps an implant. */
+  acceptance: number;
   id: string;
   name: string;
   strain: string;
@@ -627,6 +669,8 @@ export interface Sr6State {
   most: number;
   no_edge: boolean;
   text: string;
+  /** What each step adds to an attribute. The names are its code and the tests that count it. */
+  shifts: { names: string[]; by: number }[];
 }
 
 /** How damage takes dice. */
@@ -879,6 +923,18 @@ export interface Sr6Spell {
   radius: number;
   shift: boolean;
   drain_per_hit: number;
+  /** When lifeless things resist it (p. 129). */
+  on_objects: "never" | "sometimes" | "always";
+}
+
+/** A kind of lifeless things, and the dice it has against magic. */
+export interface Sr6ObjectKind {
+  name: string;
+  page: string;
+  rating: number;
+  /** It can be more, as the gamemaster says. */
+  orMore: boolean;
+  suchAs: string;
 }
 
 export interface Sr6Ritual {

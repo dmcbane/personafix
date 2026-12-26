@@ -12,6 +12,7 @@ import { initiativeLine } from "./resonance/text";
 import Edge from "./sr6/Edge";
 import { PlayCard } from "./sr6/Sheet";
 import { EdgeBlocked, Reminders, States } from "./sr6/Traits";
+import { boxesFrom, shiftOf } from "./sr6/states";
 import VehicleCard from "./VehicleCard";
 import { rollPool, DieIcon, type RollResult } from "./DiceRoller";
 import WeaponList from "./WeaponList";
@@ -46,8 +47,8 @@ export default function PlayView({ onBack }: Props) {
   if (!saved) return null;
 
   const attrs = saved.computed_attributes;
-  const physBoxes = saved.physical_condition_monitor;
-  const stunBoxes = saved.stun_condition_monitor;
+  const physBoxes = saved.physical_condition_monitor + boxesFrom(saved, "BOD", attrs.body);
+  const stunBoxes = saved.stun_condition_monitor + boxesFrom(saved, "WIL", attrs.willpower);
   const edgeMax = attrs.edge;
 
   const { condition } = saved;
@@ -76,7 +77,8 @@ export default function PlayView({ onBack }: Props) {
   const where = sr6 ? condition.sr6_matrix.mode : chosen;
   const setWhere = (mode: string) => (sr6 ? change({ sr6_matrix: { ...condition.sr6_matrix, mode } }) : setChosen(mode));
   const here = places.find((i) => i.name === where) ?? { name: "", score: saved.initiative, dice: saved.initiative_dice };
-  const initiative = Math.max(0, here.score + (sr6 ? 0 : woundMod));
+  const bodily = here.name === "" ? shiftOf(saved, "REA") + shiftOf(saved, "INT") : 0;
+  const initiative = Math.max(0, here.score + (sr6 ? bodily : woundMod));
   const play = saved.sr6?.play;
   const glitches = { twos: !!play?.twos_glitch, critical: !!play?.glitches_critical };
   const edgeRemaining = edgeMax - edgeSpent;

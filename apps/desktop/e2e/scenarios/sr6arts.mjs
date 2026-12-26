@@ -88,12 +88,11 @@ export default ({ page, shot, newCampaign }) => ({
     await page.click("Open");
     await page.text("// Derived Stats");
     await page.click("⚔ Play");
-    await page.text("// Qualities in Play");
+    await page.text("// Powers");
     await page.text("Essence: 1.00");
     await page.click("Drain a point");
     await page.text("Essence: 2.00");
-    await page.evaluate(() => document.querySelector("details").setAttribute("open", ""));
-    await scrollTo(page, "// Qualities in Play");
+    await scrollTo(page, "// Powers");
     await shot("sr6arts-play");
     await page.click("← Sheet");
 
@@ -128,5 +127,97 @@ export default ({ page, shot, newCampaign }) => ({
     await page.text("Essence: 2.00");
     await scrollTo(page, "// Career Timeline");
     await shot("sr6arts-timeline");
+  },
+
+  async "SR6 qualities: an infection in play, and what it does to augmentations"() {
+    await newCampaign("SR6");
+    await page.fill("Character name", "Late");
+    await page.click("Start Building");
+    await page.text("Each letter is used once");
+    await page.click("Resources A");
+    await page.click("Augs");
+    for (const kind of ["Cyberware", "Bioware"]) {
+      await page.until(`the list of ${kind}`, (k) => {
+        [...document.querySelectorAll("button")].filter((b) => b.innerText === k).at(-1)?.click();
+        return document.querySelector(`select[aria-label="${k}"]`)?.options.length > 1;
+      }, kind);
+      await pick(page, kind, 0);
+      await page.until("an offer", () => /Cost:\s*[\d,]+¥/.test(document.body.innerText));
+      if (kind === "Bioware") {
+        const costs = () => document.body.innerText.match(/Cost:\s*([\d,]+)¥/)?.[1];
+        const once = await page.evaluate(costs);
+        await page.evaluate(() => {
+          const field = [...document.querySelectorAll("label")].find((l) => l.innerText.startsWith("Rating")).querySelector("input");
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(field, "2");
+          field.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        await page.until("the price of rating 2", (c) => document.body.innerText.match(/Cost:\s*([\d,]+)¥/)?.[1] !== c, once);
+      }
+      const essence = () => document.body.innerText.match(/Essence: ([\d.]+)/)?.[1];
+      const before = await page.evaluate(essence);
+      await page.click("Add");
+      await page.until("less Essence", (b) => document.body.innerText.match(/Essence: ([\d.]+)/)?.[1] !== b, before);
+    }
+    await page.click("Gear");
+    await spend(page);
+    await page.click("Save Character");
+    await page.text("// Derived Stats");
+    for (let i = 1; i <= 15; i++) {
+      await page.click("Apply");
+      await page.text(`Karma Earned ${5 + 5 * i}`);
+    }
+    await page.click("// Change Qualities");
+    await qualities(page);
+    const { infection } = await entries(page);
+    await choose(page, infection);
+    for (const point of ["physical point 1", "physical point 2", "mental point 1", "mental point 2"]) {
+      await pick(page, point, 0);
+    }
+    await pick(page, "Free power", 0);
+    await page.click("Add quality");
+    await page.click("⚔ Play");
+    await page.text("Augmentations and the virus");
+    await scrollTo(page, "Augmentations and the virus");
+    await shot("sr6arts-virus");
+    // The first may be kept or not; the other gets worse, whatever the dice say.
+    await page.text("Loses a point of rating");
+    await page.until("both to be settled", () => {
+      const open = document.querySelector('button[aria-label^="Virus: "]:not([disabled])');
+      open?.click();
+      return !document.querySelector('button[aria-label^="Virus: "]');
+    });
+    await page.click("Boost it");
+    await page.text("Essence: 0.00");
+    await page.text("Dies in ");
+    // Body and Willpower against the craving: a boosted Body counts, and so does what weakens it.
+    const dice = (n) =>
+      page.until(`${n} dice`, (wanted) =>
+        [...document.querySelectorAll('button[aria-label^="Use "]')].some((b) => b.innerText === `${wanted} dice`), n);
+    const boxes = () => page.evaluate(() => document.querySelectorAll('button[aria-label^="Physical damage box"]').length);
+    const state = (part) => page.until(`a state with ${part}`, (p) => {
+      const row = [...document.querySelectorAll("label")].find((l) => l.parentElement.innerText.includes(p) && l.querySelector('input[type="checkbox"]'));
+      row?.querySelector("input").click();
+      return !!row;
+    }, part);
+    await dice(7);
+    await page.click("End of the boosts");
+    await page.until("no boost", () => !document.querySelector('button[aria-label="End of the boosts"]'));
+    await dice(6);
+    const healthy = await boxes();
+    await state("no Edge for BOD");
+    await dice(2);
+    await page.text("No Edge for BOD");
+    await scrollTo(page, "// Now");
+    await shot("sr6arts-allergy");
+    await state("no Edge for BOD");
+    await dice(6);
+    // Two days of hunger: 4 dice and 2 points of Body.
+    await state("BOD -1");
+    await dice(3);
+    await page.evaluate(() => [...document.querySelectorAll('button[aria-label^="Raise "]')].find((b) => b.closest("div.flex").innerText.includes("BOD -1")).click());
+    await dice(0);
+    await page.until("a box less", (n) => document.querySelectorAll('button[aria-label^="Physical damage box"]').length === n - 1, healthy);
+    await scrollTo(page, "// Now");
+    await shot("sr6arts-hunger");
   },
 });

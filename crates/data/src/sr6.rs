@@ -25,6 +25,7 @@ use crate::{
     build::BuildPreset,
     metatypes::MetatypeOption,
     sr6_arts::{self, Named},
+    sr6_levels::at_level,
     sr6_life::life_path,
     sr6_methods::point_buy,
 };
@@ -145,6 +146,10 @@ pub async fn presets(pool: &SqlitePool) -> DataResult<Vec<BuildPreset>> {
     let mut all = vec![settings];
     for item in &load(pool, "creation/methods").await? {
         all.extend(method(item, &all[0])?);
+    }
+    let usual = all.clone();
+    for item in &load(pool, "creation/levels").await? {
+        all.extend(at_level(item, &usual)?);
     }
     let preset = |settings| BuildPreset {
         settings,

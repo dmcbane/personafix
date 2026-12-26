@@ -61,6 +61,34 @@ pub struct BuildSettings {
     /// SR6: how else it was made. None: with priorities.
     #[serde(default)]
     pub sr6_method: Option<Sr6Method>,
+    /// SR6: what playing at another level changes. None: a usual shadowrunner.
+    #[serde(default)]
+    pub sr6_level: Option<Sr6Level>,
+}
+
+/// Rules of a level of play that no other field holds. Core p. 63, Companion p. 14-15.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(default)]
+pub struct Sr6Level {
+    /// The highest letter there is. None: A.
+    pub highest: Option<PriorityLevel>,
+    /// The letter that someone without magic can have too, as there is no E.
+    pub mundane_at: Option<PriorityLevel>,
+    /// A letter gives what this many rows below it say.
+    pub rows_lower: u8,
+    /// Nothing illegal can be bought, except from these categories.
+    pub legal_only: bool,
+    pub illegal_allowed: Vec<String>,
+}
+
+impl Sr6Level {
+    /// The row of the table that a letter stands for.
+    pub fn row(&self, letter: PriorityLevel) -> PriorityLevel {
+        let all = PriorityLevel::ALL;
+        let at = all.iter().position(|l| *l == letter).unwrap_or(0);
+        all[(at + usize::from(self.rows_lower)).min(all.len() - 1)]
+    }
 }
 
 fn default_max_availability() -> i32 {
@@ -111,6 +139,7 @@ impl BuildSettings {
             limb_count: default_limb_count(),
             sr6: None,
             sr6_method: None,
+            sr6_level: None,
         };
         match edition {
             Edition::SR4 => BuildSettings {

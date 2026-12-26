@@ -5,6 +5,7 @@ pub mod data;
 pub mod infected;
 pub mod paths;
 pub mod requirements;
+pub mod tests;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -12,6 +13,7 @@ use ts_rs::TS;
 
 use self::data::{entry, rules};
 use self::infected::InfectedSheet;
+use self::tests::Sr6PowerTest;
 use crate::engine::sr6_gear::arms::{self, Sr6Weapon, User};
 use crate::ledger::{events::LedgerEvent, projection::project};
 use crate::model::{
@@ -39,6 +41,7 @@ pub struct ArtsNote {
 pub struct Sr6Arts {
     pub notes: Vec<ArtsNote>,
     pub infected: Option<InfectedSheet>,
+    pub tests: Vec<Sr6PowerTest>,
     /// What the rules leave to the players, and what they don't allow.
     pub warnings: Vec<String>,
 }
@@ -118,9 +121,17 @@ pub fn is_covered(q: &Quality) -> bool {
         .is_ok_and(|r| !r.notes.is_empty() || r.effects.is_some() || !r.option_effects.is_empty())
 }
 
-pub fn sheet(base: &CharacterBase) -> Sr6Arts {
+pub fn sheet(c: &mut ComputedCharacter) -> Sr6Arts {
+    let mut problems = vec![];
+    let tests = tests::of(c, &mut problems);
+    c.unapplied.extend(problems);
+    let base = &c.base;
     let mut notes = vec![];
     for q in &base.qualities {
+        // The newer data says it where it matters in play.
+        if q.data.as_ref().is_some_and(|d| d.get("play").is_some()) {
+            continue;
+        }
         let lines = rules(q).unwrap_or_default().notes;
         if !lines.is_empty() {
             notes.push(ArtsNote {
@@ -134,6 +145,7 @@ pub fn sheet(base: &CharacterBase) -> Sr6Arts {
     Sr6Arts {
         notes,
         infected: infected::sheet(base),
+        tests,
         warnings: found.warnings.into_iter().chain(found.errors).collect(),
     }
 }
@@ -202,7 +214,7 @@ pub fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<(), String> {
 }
 
 #[cfg(test)]
-mod tests {
+mod checks {
     use super::*;
     use crate::engine::sheet::tests::base;
     use crate::model::edition::Edition;
@@ -262,6 +274,14 @@ mod tests {
         crate::engine::sr6::arm(&mut sheet);
         let notes = &sheet.sr6.as_ref().unwrap().arts.notes;
         assert_eq!((notes.len(), notes[0].place.as_str()), (1, "XX p. 7"));
+        // Unless it says more about play.
+        let mut newer = c.clone();
+        newer.qualities[0].data.as_mut().unwrap()["play"] = json!({"lines": []});
+        assert!(
+            super::sheet(&mut project(&newer, &[], &SR6Rules))
+                .notes
+                .is_empty()
+        );
         let missing: Vec<_> = sheet
             .unapplied
             .iter()

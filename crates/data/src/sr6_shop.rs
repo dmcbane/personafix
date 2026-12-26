@@ -47,8 +47,8 @@ fn invalid(message: impl Into<String>) -> DataError {
 
 /// Printed headings, and what only comes with something else or goes in it.
 fn sold(data: &Value) -> bool {
-    let price = data.get("cost").or(data.get("costOfFocusMultiplier"));
-    price.is_some() && data.get("partOf").is_none() && data["isGroup"] != true
+    let price = ["cost", "costOfFocusMultiplier", "byRating"].map(|f| data.get(f));
+    price.iter().any(Option::is_some) && data.get("partOf").is_none() && data["isGroup"] != true
 }
 
 /// Everything of one kind that can be bought by itself, or learned.
@@ -240,6 +240,17 @@ async fn each_power(
     Ok(out)
 }
 
+/// The name of the formula that can be had for any focus. None: the data has none.
+pub async fn focus_formula(pool: &SqlitePool) -> DataResult<Option<String>> {
+    let row: Option<(String,)> = sqlx::query_as(
+        "SELECT name FROM catalog WHERE edition = 'SR6' AND kind = 'gear/gears'
+         AND json_extract(data_json, '$.costOfFocusMultiplier') IS NOT NULL ORDER BY rowid",
+    )
+    .fetch_optional(pool)
+    .await?;
+    Ok(row.map(|(name,)| name))
+}
+
 /// What the picked entry changes: a type of ammunition, the focus that a formula is for, or a
 /// program.
 fn merge(item: &mut OwnedItem, picked: &Value) -> DataResult<()> {
@@ -393,6 +404,8 @@ pub async fn offer(
                 POWERS => item.data["given"] = json!([data]),
                 _ => merge(&mut item, data)?,
             }
+        } else if item.data["costOfFocusMultiplier"].is_number() {
+            item.data["cost"] = json!(0);
         }
         pick = Some(options);
     }
@@ -706,6 +719,19 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
+    async fn a_price_can_depend_on_the_rating() {
+        let bang = json!({"name": "Bang", "rating": "9", "minrating": "1", "byRating": [
+            {"minRating": 1, "maxRating": 4, "cost": "Rating * 3", "availability": 1},
+            {"minRating": 5, "maxRating": 9, "cost": "Rating * 7", "availability": 2},
+        ]});
+        let pool = shop(&[("gear/gears", bang)]).await;
+        assert_eq!(list(&pool, "gear/gears").await.unwrap().len(), 1);
+        let bang = order("gear/gears", "Bang", 6);
+        let offer = ask(&pool, &runner(), &bang, None).await.unwrap();
+        assert_eq!((offer.cost, offer.availability.as_str()), (42.0, "2"));
+    }
+
+    #[tokio::test]
     async fn a_program_brings_what_it_does() {
         let pool = shop(&[
             (
@@ -890,10 +916,16 @@ pub(crate) mod tests {
         ])
         .await;
         let mut recipe = order("gear/gears", "Recipe", 4);
-        assert!(ask(&pool, &runner(), &recipe, None).await.is_err());
+        // The list to choose from comes first.
+        let open = ask(&pool, &runner(), &recipe, None).await.unwrap();
+        assert_eq!((open.cost, open.pick.unwrap().options.len()), (0.0, 1));
         recipe.choice = "Rabbit foot".to_string();
         let offer = ask(&pool, &runner(), &recipe, None).await.unwrap();
         assert_eq!((offer.cost, offer.availability.as_str()), (140.0, "4"));
+        assert_eq!(
+            focus_formula(&pool).await.unwrap(),
+            Some("Recipe".to_string())
+        );
     }
 
     #[tokio::test]

@@ -13,10 +13,11 @@ use super::{
     requirements::{Findings, awakened},
 };
 use crate::engine::sr6::{ATTRIBUTES, attribute, range};
+use crate::engine::sr6_gear::essence;
 use crate::engine::sr6_magic::grades;
 use crate::model::{
-    attributes::RacialLimits, character::CharacterBase, magic::MagicTradition, qualities::Quality,
-    skills::KnowledgeSkill,
+    attributes::RacialLimits, character::CharacterBase, items::OwnedItem, magic::MagicTradition,
+    qualities::Quality, skills::KnowledgeSkill,
 };
 
 /// Points for the physical attributes, and as many for the mental ones.
@@ -75,6 +76,35 @@ pub struct InfectedPicks {
     pub essence: Option<i32>,
 }
 
+/// An augmentation that was there when the virus came, and what the virus does to it (p. 105).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct AtRisk {
+    pub id: String,
+    pub name: String,
+    pub rating: i32,
+    pub harm: Harm,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(rename_all = "lowercase")]
+pub enum Harm {
+    /// It drops by a point of its rating.
+    Worse,
+    Lost,
+    /// A test decides whether the body keeps it.
+    #[default]
+    Test,
+    /// The body doesn't keep it.
+    Rejected,
+}
+
+/// The grade that the virus leaves alone.
+const SAFE: &str = "Deltaware";
+/// Where the quality keeps the ids of what was there. Only while events are replayed.
+const CARRIED: &str = "carried";
+
 /// How the sheet shows it.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -88,6 +118,10 @@ pub struct InfectedSheet {
     pub months: i32,
     /// Ids of the powers it can still buy.
     pub optional: Vec<String>,
+    /// Those that are still there, if the infection came in play.
+    pub at_risk: Vec<AtRisk>,
+    /// Dice for whether the body keeps an augmentation: Body and whole points of Essence.
+    pub acceptance: i32,
 }
 
 pub struct Infected<'a> {
@@ -236,6 +270,57 @@ pub fn lives_on_essence(base: &CharacterBase) -> bool {
     of(&base.qualities).is_some_and(|i| i.infection.drains())
 }
 
+/// What there is and the most there can be, for those who drain it. What augmentations and the like
+/// take only lowers the most (p. 106).
+pub fn store(base: &CharacterBase, lost: i32) -> Option<(i32, i32)> {
+    let infected = of(&base.qualities)?;
+    let most = (infected.most_essence()? - lost).max(0);
+    Some((infected.essence().min(most), most))
+}
+
+/// Augmentations with everything that was fitted later.
+fn ware(items: &[OwnedItem]) -> Vec<&OwnedItem> {
+    let mut out = vec![];
+    for item in items {
+        if item.is_ware() && !item.included {
+            out.push(item);
+        }
+        out.extend(ware(&item.children));
+    }
+    out
+}
+
+/// Whether it was there before the virus.
+pub fn was_carried(base: &CharacterBase, id: &str) -> bool {
+    let all = base.qualities.iter().filter_map(|q| q.data.as_ref());
+    let mut carried = all.filter_map(|d| d[CARRIED].as_array()).flatten();
+    carried.any(|c| c == id)
+}
+
+fn at_risk(base: &CharacterBase) -> Vec<AtRisk> {
+    let mends = base.qualities.iter().filter_map(|q| rules(q).ok());
+    let mends = mends.into_iter().any(|r| !r.only_grade.is_empty());
+    let all = ware(&base.items).into_iter();
+    let harmed = all.filter(|i| was_carried(base, &i.id)).filter_map(|i| {
+        let safe = i.grade.as_ref().is_some_and(|g| g.name == SAFE);
+        let harm = match i.file() {
+            // A body that mends itself keeps nothing else (core p. 227).
+            _ if mends && !safe => Harm::Rejected,
+            "bioware" if i.rating > 1 => Harm::Worse,
+            "bioware" => Harm::Lost,
+            _ if safe => return None,
+            _ => Harm::Test,
+        };
+        Some(AtRisk {
+            id: i.id.clone(),
+            name: i.label(),
+            rating: i.rating,
+            harm,
+        })
+    });
+    harmed.collect()
+}
+
 /// How much of Magic can't be used while there is this little Essence (p. 106).
 pub fn magic_out_of_reach(base: &CharacterBase, essence: i32) -> u8 {
     if !lives_on_essence(base) {
@@ -279,6 +364,11 @@ pub fn begin(base: &mut CharacterBase, q: &Quality) {
     let now = i32::from(magic.unwrap_or(0)) + infected.change_magic(magic);
     base.attributes.magic = Some(now.clamp(0, 255) as u8);
     base.magic_tradition = infected.talent(base.magic_tradition);
+    let carried: Vec<String> = ware(&base.items).iter().map(|i| i.id.clone()).collect();
+    let own = base.qualities.iter_mut().find(|own| own.id == q.id);
+    if let Some(Value::Object(data)) = own.and_then(|own| own.data.as_mut()) {
+        data.insert(CARRIED.to_string(), carried.into());
+    }
     let ends = &infected.infection.ends;
     base.qualities
         .retain(|q| !ends.iter().any(|e| e == entry(q)));
@@ -424,6 +514,11 @@ pub(super) fn check(base: &CharacterBase, creation: bool, out: &mut Findings) {
     }
 }
 
+/// The most Essence there can be now. None: it isn't drained.
+pub fn most_now(base: &CharacterBase) -> Option<i32> {
+    store(base, essence::lost(base)).map(|(_, most)| most)
+}
+
 pub fn sheet(base: &CharacterBase) -> Option<InfectedSheet> {
     let infected = of(&base.qualities)?;
     let most = infected.most_essence();
@@ -435,11 +530,15 @@ pub fn sheet(base: &CharacterBase) -> Option<InfectedSheet> {
         own.is_some_and(|q| is(q, "perLevel"))
     };
     optional.retain(|id| !has(id) || again(id));
+    let essence = base.essence().essence.0.max(0);
+    let left = essence / 100;
     Some(InfectedSheet {
+        at_risk: at_risk(base),
+        acceptance: i32::from(base.attributes.body) + left,
         id: infected.quality.id.clone(),
         name: infected.quality.name.clone(),
         strain: infected.infection.strain.clone(),
-        essence: most.map(|m| (infected.essence(), m)),
+        essence: most.map(|_| (essence, most_now(base).unwrap_or(0))),
         months: infected.infection.months,
         optional,
     })
@@ -673,6 +772,98 @@ mod tests {
             left[0].data["effects"],
             json!({"defenseRating": 2, "group": "rot"})
         );
+    }
+
+    fn part(id: &str, file: &str, grade: &str, rating: i32) -> OwnedItem {
+        OwnedItem {
+            id: id.to_string(),
+            kind: format!("{file}/{file}s"),
+            name: id.to_string(),
+            rating,
+            grade: Some(Grade {
+                name: grade.to_string(),
+                essence: 1.0,
+                ..Default::default()
+            }),
+            quantity: 1.0,
+            data: json!({"ess": 2.5}),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn augmentations_only_lower_the_most_essence_there_can_be() {
+        let mut draft = blank();
+        draft.items = vec![part("drill", "cyberware", "Coarse", 0)];
+        let q = rot("I", json!({"mostEssence": 2, "months": 1}));
+        let c = infected(draft.as_base(), q, 9);
+        assert_eq!(c.base.essence().essence.0, 100);
+        assert_eq!(sheet(&c.base).unwrap().essence, Some((100, 950)));
+        let drained = |now| LedgerEvent::EssenceDrained {
+            now,
+            reason: String::new(),
+        };
+        assert!(sr6_learning::check(&c, &drained(1_000)).is_err());
+        let gone = LedgerEvent::ItemRemoved {
+            item_id: "drill".to_string(),
+            item_name: String::new(),
+            nuyen: 0,
+            reason: String::new(),
+        };
+        let mut events = vec![drained(900), gone];
+        let after = project(&c.base, &events, &SR6Rules);
+        // What the drill took stays lost.
+        assert_eq!(sheet(&after.base).unwrap().essence, Some((900, 950)));
+        events.push(LedgerEvent::EssenceLost {
+            amount: 100,
+            reason: String::new(),
+        });
+        let after = project(&c.base, &events, &SR6Rules);
+        assert_eq!(sheet(&after.base).unwrap().essence, Some((850, 850)));
+    }
+
+    #[test]
+    fn the_virus_harms_what_was_implanted_before() {
+        let mut draft = blank();
+        draft.metatype = Metatype::from("Mole");
+        draft.items = vec![
+            part("gland", "bioware", "Coarse", 2),
+            part("nerve", "bioware", SAFE, 1),
+            part("drill", "cyberware", "Coarse", 1),
+            part("lamp", "cyberware", SAFE, 1),
+        ];
+        for item in &mut draft.items {
+            item.data = json!({"ess": 0.1});
+        }
+        let harms = |q: Quality| {
+            let clean = project(&draft.as_base(), &[], &SR6Rules);
+            let event = LedgerEvent::QualityAdded {
+                quality_id: q.id.clone(),
+                quality_name: String::new(),
+                karma_cost: 9,
+                quality: Some(Box::new(q.clone())),
+            };
+            assert_eq!(sr6_learning::check(&clean, &event), Ok(()));
+            let mut base = infected(draft.as_base(), q, 9).base;
+            base.items.push(part("later", "bioware", SAFE, 1));
+            let all = sheet(&base).unwrap().at_risk.into_iter();
+            all.map(|r| (r.id, r.harm)).collect::<Vec<_>>()
+        };
+        let own = |id: &str, harm| (id.to_string(), harm);
+        let mut q = rot("II", json!({}));
+        let bio = own("nerve", Harm::Lost);
+        let all = [
+            own("gland", Harm::Worse),
+            bio.clone(),
+            own("drill", Harm::Test),
+        ];
+        assert_eq!(harms(q.clone()), all);
+        q.data.as_mut().unwrap()["arts"]["onlyGrade"] = json!(SAFE);
+        let (gland, drill) = (own("gland", Harm::Rejected), own("drill", Harm::Rejected));
+        assert_eq!(harms(q), [gland, bio, drill]);
+        // Those who start out infected were never without it.
+        let base = mole(rot("II", json!({}))).as_base();
+        assert!(sheet(&base).unwrap().at_risk.is_empty());
     }
 
     #[test]

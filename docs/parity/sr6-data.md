@@ -380,4 +380,20 @@ has `magic.reagents`.
   first), `mayAcquireQuality` (kinds of quality), `alignments`, `linesInProse` (grants that only
   the text describes).
 
+`creation/levels`, written by hand in `corrections/sr6rest-effects.json`, holds other levels of play.
+An entry's `level` changes the ways above that it has a number for, and each becomes one more way to
+choose from: `priorities` (the five letters), `sum` with `highest`, `characterPoints`, `modules`,
+`karma` or `rowsLower` (with the usual letters), `anyAvailability`, `legalOnly` with
+`illegalAllowed` (categories). Its rules are in `crates/data/src/sr6_levels.rs`. Without an E among
+the letters, the lowest one is also for the mundane; the book doesn't say.
+
+A quality's `tests` are rolls it gives, shown as powers in play: `name`, `dice` (codes of attributes,
+or `ESS`), `plus`, `times`, `against`, `text` and `kind` (`steady`: damage takes no dice, `heals`:
+gives back its hits and Body, `value`: only a number). A state in `play.states` can have
+`attributes`: what each step adds, by code. An entry with `play` no longer shows `arts.notes`.
+
+`magic/objects` holds the kinds of lifeless things that resist magic: `object` with `rating`,
+`orMore` and `suchAs`. A spell's `objectResistance` is `always`, or `sometimes` if it can be cast on
+the living too.
+
 The Companion's ready-made equipment packs are lists in running text and aren't extracted.

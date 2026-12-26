@@ -1,4 +1,5 @@
 import type { ComputedCharacter, Condition, LedgerEvent, Sr6Device, Sr6MatrixState, Sr6Program } from "../../store/types";
+import type { ReactNode } from "react";
 import Emerged from "./Emerged";
 import MatrixActions from "./MatrixActions";
 import { field } from "./ui";
@@ -10,6 +11,8 @@ export interface Props {
   busy: boolean;
   apply: (events: LedgerEvent[]) => void;
   onRoll: (pool: number, label: string) => void;
+  /** What follows from being thrown out of VR, in play. */
+  dumpshock?: ReactNode;
   /** Marks damage and the like. Without it they are only shown. */
   change?: (part: Partial<Condition>) => void;
 }
@@ -209,6 +212,7 @@ export default function Matrix(props: Props) {
           )}
         </div>
       )}
+      {props.dumpshock}
       {used.filter((d) => noise > d.device_rating).map((d) => (
         <p key={d.id} className="text-xs text-cyber-yellow">Too much noise: {d.name} has no connection.</p>
       ))}

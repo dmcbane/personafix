@@ -1,5 +1,7 @@
 //! An entry's `play`: what it does in play that is up to the situation.
 
+use std::collections::BTreeMap;
+
 use serde::Deserialize;
 
 use crate::engine::expr;
@@ -54,6 +56,8 @@ pub struct State {
     pub step: i32,
     /// How many steps there are.
     pub most: u32,
+    /// What each step adds to attributes, by code.
+    pub attributes: BTreeMap<String, i32>,
     pub no_edge: bool,
     pub text: String,
     pub levels: Vec<i32>,

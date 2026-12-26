@@ -13,7 +13,9 @@ use serde_json::{Value, json};
 use sqlx::SqlitePool;
 
 /// Kinds of things, and how many of each still aren't applied, or only partly.
-const LEFT: [(&str, usize); 9] = [
+const LEFT: [(&str, usize); 16] = [
+    ("armor/armors", 0),
+    ("armor/mods", 0),
     ("bioware/biowares", 0),
     ("cyberware/cyberwares", 0),
     ("drugs/drugs", 0),
@@ -22,6 +24,11 @@ const LEFT: [(&str, usize); 9] = [
     ("metamagic/metamagics", 0),
     ("powers/powers", 0),
     ("qualities/qualities", 0),
+    ("echoes/echoes", 0),
+    ("metatypes/changelings", 0),
+    ("metatypes/infectedpowers", 0),
+    ("vehicles/vehicles", 0),
+    ("vehicles/mods", 0),
     ("weapons", 0),
 ];
 
@@ -58,6 +65,9 @@ fn notes(draft: &CharacterDraft, skills: &[SkillFacts]) -> Vec<String> {
     c.pools = sr6::pools(&c, skills);
     sr6::arm(&mut c);
     sr6_matrix::connect(&mut c, skills, &Default::default());
+    // Lines that say nothing about where in play they matter.
+    let arts = c.sr6.map(|s| s.arts.notes).unwrap_or_default();
+    c.unapplied.extend(arts.into_iter().flat_map(|n| n.lines));
     c.unapplied
 }
 
@@ -94,15 +104,15 @@ async fn what_is_not_applied_only_gets_less() {
     let mut seen = 0;
     for (kind, _) in LEFT {
         let kinds = match kind {
-            "weapons" => vec!["weapons/accessories", "weapons/ammunition"],
+            "weapons" => vec![
+                "weapons/weapons",
+                "weapons/accessories",
+                "weapons/ammunition",
+            ],
             kind => vec![kind],
         };
         for part in kinds {
             for data in entries(&pool, part).await {
-                // Those belong to rules that the app has no place for yet.
-                if data["infected"] == true || data.get("qualityPath").is_some() {
-                    continue;
-                }
                 seen += 1;
                 let of = |field: &str| data[field].as_str().unwrap_or_default().to_string();
                 let picked = choice(&data, &skills);
@@ -138,7 +148,9 @@ async fn what_is_not_applied_only_gets_less() {
                         }];
                         notes(&draft, &skills)
                     }
-                    "qualities/qualities" => {
+                    "qualities/qualities"
+                    | "metatypes/changelings"
+                    | "metatypes/infectedpowers" => {
                         // Each level and kind of it can say something else.
                         let mut kinds: Vec<(u8, String)> = match data["perLevel"] == true {
                             true => (1..=6).map(|level| (level, String::new())).collect(),

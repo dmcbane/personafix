@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.82.0] - 2026-12-25
+
+### Added
+- SR6: levels of play for every way to make a character: street, low-level, prime and elite.
+- SR6: Object Resistance is picked from a list. The formula of a focus is bought, or marked as
+  owned, before the focus can be made.
+- SR6: dumpshock, being dazed and high spam keep Edge from being gained or spent.
+- SR6: the Infected have allergies and hunger as states, dice for their powers, boosts from Essence,
+  and what the virus does to augmentations that were there before.
+- SR6: about 75 items and spells say what they do, most of them as reminders in play.
+
+### Changed
+- SR6: "Qualities in Play" is now "Powers", and its notes are reminders where they matter.
+
+### Fixed
+- SR6: explosives were missing from the shop, and focus formulas couldn't be bought.
+
 ## [0.81.0] - 2026-12-25
 
 ### Added

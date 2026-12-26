@@ -202,6 +202,11 @@ pub enum LedgerEvent {
         now: i32,
         reason: String,
     },
+    /// SR6: so many hundredths of Essence are gone for good.
+    EssenceLost {
+        amount: i32,
+        reason: String,
+    },
     /// An item bought, found or made, with what is in it.
     /// An item, instead of the one with its id if there is one.
     ItemAcquired {

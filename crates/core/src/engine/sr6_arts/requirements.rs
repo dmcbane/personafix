@@ -118,7 +118,9 @@ impl Who<'_> {
                 error(format!("it doesn't go with {}", item.name));
             }
             let grade = item.grade.as_ref().map_or("", |g| g.name.as_str());
-            if !r.only_grade.is_empty() && grade != r.only_grade {
+            // What was there before the virus is rejected once it is in play.
+            let known = infected::was_carried(base, &item.id);
+            if !r.only_grade.is_empty() && grade != r.only_grade && !known {
                 error(format!(
                     "the body only accepts {}, not {}",
                     r.only_grade, item.name

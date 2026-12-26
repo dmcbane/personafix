@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { ComputedCharacter, Condition, LedgerEvent, Sr6EdgeUse } from "../../store/types";
 import { fmtErr } from "../../utils";
-import { edgeNow, gainEdge, MOST_A_ROUND, noMoreEdge, withEdge } from "./edgeRules";
+import { edgeForbidden, edgeNow, gainEdge, MOST_A_ROUND, noMoreEdge, withEdge } from "./edgeRules";
 import { button, Stepper } from "./ui";
 
 const small = "text-xs font-mono text-cyber-text-dim";
@@ -25,7 +25,8 @@ export default function Edge(props: Props) {
   const { condition } = saved;
   const attribute = saved.computed_attributes.edge;
   const edge = edgeNow(attribute, condition);
-  const full = noMoreEdge(attribute, condition);
+  const full = noMoreEdge(saved);
+  const forbidden = edgeForbidden(saved);
   const round = condition.edge_round ?? 0;
   const square = "w-8 h-8 border border-cyber-border rounded text-cyber-text hover:border-cyber-green disabled:opacity-30";
   const link = "text-xs font-mono text-cyber-text-dim hover:text-cyber-text disabled:opacity-40";
@@ -33,9 +34,9 @@ export default function Edge(props: Props) {
     <div className="bg-cyber-card border border-cyber-border rounded-lg p-4 space-y-3">
       <h2 className="text-sm font-semibold text-cyber-heading font-mono">// Edge</h2>
       <div className="flex items-center gap-4">
-        <button aria-label="Spend Edge" disabled={edge <= 0} onClick={() => change(withEdge(attribute, edge - 1))} className={square}>−</button>
+        <button aria-label="Spend Edge" disabled={edge <= 0 || forbidden !== ""} title={forbidden} onClick={() => change(withEdge(attribute, edge - 1))} className={square}>−</button>
         <span className="text-2xl font-bold font-mono text-cyber-green" data-edge>{edge}</span>
-        <button aria-label="Gain Edge" disabled={full !== ""} title={full} onClick={() => change(gainEdge(attribute, condition))} className={square}>+</button>
+        <button aria-label="Gain Edge" disabled={full !== ""} title={full} onClick={() => change(gainEdge(saved))} className={square}>+</button>
         <span className={small}>of {attribute}</span>
       </div>
       <p className={small}>Gained this round: {round} of {MOST_A_ROUND}</p>
@@ -53,13 +54,20 @@ export default function Edge(props: Props) {
       <button aria-expanded={open} onClick={() => setOpen(!open)} className="text-xs font-mono text-cyber-heading hover:text-cyber-green">
         {open ? "▲" : "▼"} What to spend it on
       </button>
-      {open && <Uses {...props} attribute={attribute} edge={edge} />}
+      {open && <Uses {...props} attribute={attribute} edge={edge} forbidden={forbidden} />}
       {props.children}
     </div>
   );
 }
 
-function Uses(props: Props & { attribute: number; edge: number }) {
+interface Now {
+  attribute: number;
+  edge: number;
+  /** Why none can be spent, or "". */
+  forbidden: string;
+}
+
+function Uses(props: Props & Now) {
   const [uses, setUses] = useState<Sr6EdgeUse[] | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -85,7 +93,7 @@ function Uses(props: Props & { attribute: number; edge: number }) {
   );
 }
 
-function Use({ use: u, saved, busy, attribute, edge, change, apply, addInitiative }: Props & { use: Sr6EdgeUse; attribute: number; edge: number }) {
+function Use({ use: u, saved, busy, attribute, edge, forbidden, change, apply, addInitiative }: Props & Now & { use: Sr6EdgeUse }) {
   const [times, setTimes] = useState(1);
   const [sure, setSure] = useState(false);
   const { condition } = saved;
@@ -116,7 +124,7 @@ function Use({ use: u, saved, busy, attribute, edge, change, apply, addInitiativ
           <Stepper name={u.name} unit="times" value={times} least={1} canRaise={u.cost * (times + 1) <= edge} onChange={(by) => setTimes(times + by)} />
         )}
         {!u.burn ? (
-          <button disabled={cost > edge || useless} onClick={spend} aria-label={`Spend ${cost} Edge: ${u.name}`} className={button}>{cost} Edge</button>
+          <button disabled={cost > edge || useless || forbidden !== ""} title={forbidden} onClick={spend} aria-label={`Spend ${cost} Edge: ${u.name}`} className={button}>{cost} Edge</button>
         ) : sure ? (
           <>
             <button disabled={busy} onClick={burn} aria-label={`Really burn Edge: ${u.name}`} className={button}>Lose a point for good</button>

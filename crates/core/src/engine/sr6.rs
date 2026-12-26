@@ -396,13 +396,18 @@ pub fn arm(c: &mut ComputedCharacter) {
         items: &items,
     };
     let body = c.computed_attributes.body.into();
-    let play = play::of(&bonuses, &c.pools, body, &mut c.unapplied);
+    let mut play = play::of(&bonuses, &c.pools, body, &mut c.unapplied);
+    play.states
+        .extend(play::common(c.computed_attributes.willpower.into()));
+    if infected::lives_on_essence(&c.base) {
+        play.states.extend(play::boosts());
+    }
     c.drugs = drugs::of(&c.base.items);
     let mut weapons = arms::of(&user, &mut c.unapplied);
     weapons.extend(sr6_arts::weapons(&c.base, &user, &mut c.unapplied));
     let vehicles = rides::of(&user, &mut c.unapplied);
     let magic = sr6_magic::of(c);
-    let arts = sr6_arts::sheet(&c.base);
+    let arts = sr6_arts::sheet(c);
     if let Some(sheet) = &mut c.sr6 {
         (sheet.weapons, sheet.vehicles) = (weapons, vehicles);
         sheet.play = play;

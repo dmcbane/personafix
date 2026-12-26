@@ -1,29 +1,13 @@
 import { useState } from "react";
-import type { ComputedCharacter, Condition, Pool, SkillPool, Sr6Reminder, Sr6State } from "../../store/types";
+import type { ComputedCharacter, Condition, Pool, SkillPool, Sr6Reminder } from "../../store/types";
 import { Button, Check, Stepper } from "../magic/parts";
-import { gainEdge, noMoreEdge } from "./edgeRules";
+import { edgeForbidden, gainEdge, noMoreEdge } from "./edgeRules";
+import { diceNow, inStates, stateDice } from "./states";
 
 type Change = (part: Partial<Condition>) => void;
 
-function gain({ computed_attributes: { edge }, condition }: ComputedCharacter, more: number, change: Change) {
-  change(gainEdge(edge, condition, more));
-}
-
-/** States that are on. */
-const inStates = ({ sr6, condition }: ComputedCharacter) =>
-  (sr6?.play.states ?? []).filter((s) => (condition.states?.[s.id] ?? 0) > 0);
-
-const diceNow = (s: Sr6State, step: number) => s.dice + s.step * (step - 1);
-
-/** Dice from the states that are on, for a test with these names: its own, and codes of attributes. */
-export function stateDice(saved: ComputedCharacter, names: string[]): number {
-  const fits = (s: Sr6State) =>
-    (s.only.length === 0 || s.only.some((o) => names.includes(o))) && !s.except.some((e) => names.includes(e));
-  return inStates(saved).filter(fits).reduce((sum, s) => sum + diceNow(s, saved.condition.states![s.id]), 0);
-}
-
 function ReminderLine({ of: r, saved, change }: { of: Sr6Reminder; saved: ComputedCharacter; change: Change }) {
-  const full = noMoreEdge(saved.computed_attributes.edge, saved.condition);
+  const full = noMoreEdge(saved);
   return (
     <p className="text-xs text-cyber-text-dim flex flex-wrap items-baseline gap-x-2">
       {r.edge > 0 && (
@@ -31,7 +15,7 @@ function ReminderLine({ of: r, saved, change }: { of: Sr6Reminder; saved: Comput
           aria-label={`Gain ${r.edge} Edge from ${r.source}`}
           disabled={full !== ""}
           title={full}
-          onClick={() => gain(saved, r.edge, change)}
+          onClick={() => change(gainEdge(saved, r.edge))}
           className="font-mono text-cyber-green hover:underline disabled:opacity-40"
         >
           +{r.edge} Edge
@@ -52,9 +36,10 @@ export function Reminders({ saved, change, at }: { saved: ComputedCharacter; cha
 
 /** Switches for states such as being ill. They stay on until switched off. */
 export function States({ saved, change }: { saved: ComputedCharacter; change: Change }) {
-  const states = saved.sr6?.play.states ?? [];
-  if (states.length === 0) return null;
   const now = saved.condition.states ?? {};
+  // Attributes are boosted where the Essence for it is.
+  const states = (saved.sr6?.play.states ?? []).filter((s) => !s.id.startsWith("boost:") || now[s.id] > 0);
+  if (states.length === 0) return null;
   const set = (id: string, step: number) => change({ states: { ...now, [id]: step } });
   return (
     <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4">
@@ -63,9 +48,12 @@ export function States({ saved, change }: { saved: ComputedCharacter; change: Ch
         {states.map((s) => {
           const step = now[s.id] ?? 0;
           const dice = diceNow(s, Math.max(1, step));
-          const tests = s.only.length ? `on tests with ${s.only.filter((o) => /^[A-Z]{3}$/.test(o)).join(", ")}` : "on every test";
+          const codes = s.only.filter((o) => /^[A-Z]{3}$/.test(o));
+          const tests = s.only.length ? `on tests with ${codes.join(", ")}` : "on every test";
+          const noEdge = s.only.length ? `no Edge for ${(codes.length ? codes : s.only).join(", ")}` : "no Edge";
           const except = s.except.length ? `, except ${s.except.join(", ")}` : "";
-          const does = [dice !== 0 && `${dice > 0 ? "+" : ""}${dice} ${tests}${except}`, s.no_edge && "no Edge", s.text];
+          const attributes = s.shifts.map((x) => `${x.names[0]} ${x.by > 0 ? "+" : ""}${x.by * Math.max(1, step)}`);
+          const does = [attributes.join(", "), dice !== 0 && `${dice > 0 ? "+" : ""}${dice} ${tests}${except}`, s.no_edge && noEdge, s.text];
           return (
             <div key={s.id} className="flex flex-wrap items-center gap-3">
               <Check checked={step > 0} onChange={(on) => set(s.id, on ? 1 : 0)}>
@@ -87,9 +75,18 @@ export function States({ saved, change }: { saved: ComputedCharacter; change: Ch
 
 /** Why Edge can't be used now. */
 export function EdgeBlocked({ saved }: { saved: ComputedCharacter }) {
-  return inStates(saved).filter((s) => s.no_edge).map((s) => (
-    <p key={s.id} className="mt-2 text-xs text-cyber-red">No Edge: {s.label}</p>
-  ));
+  const all = edgeForbidden(saved);
+  const some = inStates(saved).filter((s) => s.no_edge && !all.includes(s.label));
+  return (
+    <>
+      {all && <p className="mt-2 text-xs text-cyber-red">{all}</p>}
+      {some.map((s) => (
+        <p key={s.id} className="mt-2 text-xs text-cyber-yellow">
+          No Edge for {s.only.length > 0 ? s.only.join(", ") : `anything but ${s.except.join(", ")}`}: {s.label}
+        </p>
+      ))}
+    </>
+  );
 }
 
 interface TestsProps {

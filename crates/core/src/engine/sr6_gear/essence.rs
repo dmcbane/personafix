@@ -18,15 +18,28 @@ pub fn problems(items: &[OwnedItem]) -> Vec<String> {
     ware.filter_map(|i| cost(i).err()).collect()
 }
 
-/// What can't be read takes none, and is among the [`problems`].
-pub fn of(base: &CharacterBase) -> Left {
+/// What augmentations and the like have taken. What can't be read takes none, and is among the
+/// [`problems`].
+pub fn lost(base: &CharacterBase) -> i32 {
     let ware = base.items.iter().filter(|i| i.is_ware());
     let used: i32 = ware.map(|i| cost(i).unwrap_or(0)).sum();
     let old: i32 = base.augmentations.iter().map(|a| a.essence_cost).sum();
     let full = infected::full_essence(base).unwrap_or(base.attributes.essence);
     let traits = Traits::of(&base.qualities);
     let gone = traits.essence_loss(full, used.saturating_add(old));
-    let left = full - gone - base.essence_hole;
+    gone + base.essence_hole
+}
+
+pub fn of(base: &CharacterBase) -> Left {
+    let gone = lost(base);
+    let (full, left) = match infected::store(base, gone) {
+        // Magic follows what is there now.
+        Some((now, _)) => (now, now),
+        None => {
+            let full = infected::full_essence(base).unwrap_or(base.attributes.essence);
+            (full, full - gone)
+        }
+    };
     // A point for each whole number that it goes below (p. 38).
     let lost = ((full - left).max(0) + 99) / 100;
     let lost = lost.min(255) as u8;

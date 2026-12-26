@@ -4,7 +4,7 @@ import {
   type PriorityCategory,
   useCharacterStore,
 } from "../../store/characterStore";
-import { pointBuy, talents, withPriority } from "../../store/sr6Draft";
+import { lettersOf, mundaneToo, pointBuy, rowOf, talents, withPriority } from "../../store/sr6Draft";
 import type { CharacterDraft, PriorityLevel } from "../../store/types";
 import PointBuyPanel from "./PointBuyPanel";
 import TalentPicker from "./TalentPicker";
@@ -14,7 +14,9 @@ import { box, change, Title } from "./ui";
 const VALUES: Record<PriorityLevel, number> = { A: 4, B: 3, C: 2, D: 1, E: 0 };
 
 /** What a level gives; null if it can't be chosen. */
-function gives(draft: CharacterDraft, category: PriorityCategory, level: PriorityLevel): string | null {
+function gives(draft: CharacterDraft, category: PriorityCategory, letter: PriorityLevel): string | null {
+  if (!lettersOf(draft.build).includes(letter)) return null;
+  const level = rowOf(draft.build, letter);
   const table = draft.build?.sr6;
   switch (category) {
     case "metatype": {
@@ -42,14 +44,18 @@ export default function PriorityPanel() {
   if (!draft?.priority_selection) return null;
   const chosen = draft.priority_selection;
   const target = draft.build?.method === "SumToTen" ? draft.build.sum_to_ten : null;
+  const letters = draft.build?.priority_array ?? PRIORITY_LEVELS;
+  const once = new Set(letters).size === letters.length;
+  const lower = draft.build?.sr6_level?.rows_lower ?? 0;
   const total = PRIORITY_CATEGORIES.reduce((sum, { key }) => sum + VALUES[chosen[key]], 0);
   return (
     <div>
       <Title>Priorities</Title>
       <p className="text-sm text-cyber-text-dim mb-4">
         {target === null
-          ? "Each letter is used once. Choosing one that is taken swaps the two."
+          ? `${once ? "Each letter is used once" : `The letters to use are ${letters.join(", ")}`}. Choosing one that is taken swaps the two.`
           : `Any letters whose values add up to ${target}: A is 4, B 3, C 2, D 1 and E 0. Now they add up to ${total}.`}
+        {lower > 0 && " At this level of play, each gives what the row below it says in the book."}
       </p>
       <table className="w-full text-sm">
         <thead>
@@ -83,7 +89,7 @@ export default function PriorityPanel() {
           ))}
         </tbody>
       </table>
-      {talents(draft).length > 0 && <TalentPicker />}
+      {talents(draft).length > 0 && <TalentPicker mundane={mundaneToo(draft)} />}
     </div>
   );
 }

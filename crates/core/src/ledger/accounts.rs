@@ -92,6 +92,7 @@ pub fn change(event: &LedgerEvent) -> Change {
         | E::ItemMoved { .. }
         | E::ConditionChanged { .. }
         | E::EssenceDrained { .. }
+        | E::EssenceLost { .. }
         | E::StreetCredBurned { .. }
         | E::WeekSaved { .. }
         | E::WeekRemoved { .. }
@@ -165,7 +166,7 @@ pub fn reason(event: &LedgerEvent) -> String {
         E::QualityAdded { quality_name, .. } => quality_name.clone(),
         E::QualityRemoved { quality_name, .. } => format!("Lost {quality_name}"),
         E::PathStepped { step } => step.name.clone(),
-        E::EssenceDrained { reason, .. } => or(reason, "Essence"),
+        E::EssenceDrained { reason, .. } | E::EssenceLost { reason, .. } => or(reason, "Essence"),
         E::ItemAcquired { item, .. } => format!("Got {}", item.name),
         E::ItemChanged {
             item_name, change, ..
@@ -206,6 +207,7 @@ fn stands_alone(event: &LedgerEvent) -> bool {
         | E::ReputationChanged { .. }
         | E::PathStepped { .. }
         | E::EssenceDrained { .. }
+        | E::EssenceLost { .. }
         | E::StreetCredBurned { .. }
         | E::WeekSaved { .. }
         | E::WeekRemoved { .. } => true,

@@ -27,10 +27,25 @@ export function lifePath(build: BuildSettings | null): Sr6LifePath | null {
   return method && "LifePath" in method ? method.LifePath : null;
 }
 
+const LETTERS: PriorityLevel[] = ["A", "B", "C", "D", "E"];
+
+/** The row of the priority table that a letter stands for. */
+export const rowOf = (build: BuildSettings | null, letter: PriorityLevel): PriorityLevel =>
+  LETTERS[Math.min(LETTERS.length - 1, LETTERS.indexOf(letter) + (build?.sr6_level?.rows_lower ?? 0))];
+
+/** The letters that this way to make a character has. */
+export const lettersOf = (build: BuildSettings | null): PriorityLevel[] =>
+  LETTERS.filter((l) => (build?.method === "SumToTen" ? l >= (build.sr6_level?.highest ?? "A") : build?.priority_array.includes(l)));
+
 /** What the character can be, besides mundane. */
 export function talents({ build, priority_selection }: CharacterDraft): Sr6Talent[] {
-  return pointBuy(build)?.talents ?? lifePath(build)?.talents ?? build?.sr6?.talents[priority_selection?.magic_or_resonance ?? "E"] ?? [];
+  const row = rowOf(build, priority_selection?.magic_or_resonance ?? "E");
+  return pointBuy(build)?.talents ?? lifePath(build)?.talents ?? build?.sr6?.talents[row] ?? [];
 }
+
+/** Whether someone with a priority for talents can still be mundane. */
+export const mundaneToo = ({ build, priority_selection }: CharacterDraft) =>
+  !priority_selection || build?.sr6_level?.mundane_at === priority_selection.magic_or_resonance;
 
 const NOTHING: Sr6Purchases = { nuyen: 0, learned: 0 };
 export const bought = (draft: CharacterDraft) => draft.purchases.sr6 ?? NOTHING;
@@ -75,8 +90,8 @@ export const withTalent = (draft: CharacterDraft, wanted: MagicTradition | null)
 function talented(draft: CharacterDraft, wanted: MagicTradition | null): CharacterDraft {
   const offered = talents(draft);
   const chosen = offered.find((t) => t.tradition === wanted);
-  // Only a priority decides whether someone can be mundane.
-  const talent = chosen ?? (draft.priority_selection ? offered[0] : undefined);
+  // With priorities, the letter decides whether someone can be mundane.
+  const talent = chosen ?? (mundaneToo(draft) ? undefined : offered[0]);
   const emerged = talent?.tradition === "Technomancer";
   const refund = (bought: Record<string, number> = {}) => ({ ...bought, magic: 0, resonance: 0 });
   return {
@@ -122,9 +137,11 @@ export function startSr6(draft: CharacterDraft, limits: RacialLimits, build: Bui
     Object.assign(draft, withTalent(draft, null));
     return;
   }
-  const allowed = limits.priority.map((g) => g.level);
-  const metatype = allowed.find((l) => l !== "E") ?? "E";
-  const left = build.priority_array.filter((l) => l !== metatype);
+  const rows = limits.priority.map((g) => g.level);
+  const allowed = build.priority_array.filter((l) => rows.includes(rowOf(build, l)));
+  const metatype = allowed.find((l) => l !== "E") ?? allowed[0] ?? build.priority_array[0];
+  const left = [...build.priority_array];
+  left.splice(left.indexOf(metatype), 1);
   const magic = left.pop() ?? "E";
   draft.priority_selection = {
     metatype,
