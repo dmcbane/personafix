@@ -127,8 +127,15 @@ async fn contacts_and_careers_survive_an_export() {
             events: &events,
             written: &[],
         };
-        let xml = export_played(&base, &Default::default(), &career, &pool).await;
-        let chum = sr5::parse_str(&xml.unwrap()).unwrap();
+        let xml = export_played(
+            &base,
+            &Default::default(),
+            &career,
+            &Default::default(),
+            &pool,
+        )
+        .await;
+        let chum = sr5::parse_str(&xml.unwrap().xml).unwrap();
         let back = sr5::map::import_sr5(&chum, &pool, "c", "id").await.unwrap();
         assert_eq!(back.contacts, base.contacts, "{name}");
         let again = people::career(&chum.raw).unwrap();
@@ -173,7 +180,7 @@ async fn entries_come_to_the_karma_and_nuyen_of_the_file() {
             for e in &saved {
                 let line = accounts.lines.iter().find(|l| {
                     let amount = l.karma as f64 + l.nuyen as f64;
-                    l.date == text(e, "date")
+                    l.date == people::iso(text(e, "date"))
                         && l.reason == text(e, "reason")
                         && amount == number(e, "amount")
                 });
@@ -341,8 +348,15 @@ async fn lifestyles_survive_an_export() {
             events: &[],
             written: &[],
         };
-        let xml = export_played(&base, &Default::default(), &career, &pool).await;
-        let chum = sr5::parse_str(&xml.unwrap()).unwrap();
+        let xml = export_played(
+            &base,
+            &Default::default(),
+            &career,
+            &Default::default(),
+            &pool,
+        )
+        .await;
+        let chum = sr5::parse_str(&xml.unwrap().xml).unwrap();
         let back = sr5::map::import_sr5(&chum, &pool, "c", "id").await.unwrap();
         let homes_of = |base: &CharacterBase| -> Vec<OwnedItem> {
             let all = base.items.iter().filter(|i| i.file() == "lifestyles");

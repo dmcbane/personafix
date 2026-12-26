@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { drawn } from "./sheets.mjs";
 
 export default ({ page, shot, newCampaign }) => ({
   async "a table chooses its books"() {
@@ -30,6 +31,13 @@ export default ({ page, shot, newCampaign }) => ({
     await page.text("Highest active skill: 8 (usually 6)");
     await scrollTo(page, "// House rules");
     await shot("houserules-sheet");
+    await page.click("⎙ Sheets");
+    await drawn(page);
+    await page.until("the rules on paper", () =>
+      [...document.querySelectorAll("aside label")].some((l) => l.innerText.trim() === "House Rules"));
+    await shot("houserules-paper");
+    await page.click("← Back");
+    await page.text("// House rules");
     await page.click("Change rules…");
     await page.click("All books");
     await rule(page, "Attribute, times the new rating", "");

@@ -7,7 +7,9 @@ use personafix_core::model::{
     build::{BuildMethod, BuildSettings},
     character::CharacterBase,
     condition::Condition,
+    details::Extras,
     edition::Edition,
+    items::OwnedItem,
     life_modules::LifeModule,
     magic::MagicTradition,
     priority::{PriorityLevel, PrioritySelection},
@@ -20,34 +22,32 @@ use personafix_core::rules::{
 };
 
 use super::{
-    belongings, magic,
+    belongings::{self, Things},
+    kept::{self, Exported},
+    magic,
     people::{self, Career},
 };
 use crate::error::{ImportError, ImportResult};
 use crate::sr5::map::LIFE_MODULE;
 
 pub async fn export_sr5(base: &CharacterBase, game_data_pool: &SqlitePool) -> ImportResult<String> {
-    export_hurt(base, &Condition::default(), game_data_pool).await
+    let nothing = Condition::default();
+    let career = Career::default();
+    let extras = Extras::default();
+    let made = export_played(base, &nothing, &career, &extras, game_data_pool).await?;
+    Ok(made.xml)
 }
 
-/// With the damage the character has.
-pub async fn export_hurt(
-    base: &CharacterBase,
-    condition: &Condition,
-    game_data_pool: &SqlitePool,
-) -> ImportResult<String> {
-    export_played(base, condition, &Career::default(), game_data_pool).await
-}
-
-/// With its accounts, reputation and calendar as well.
+/// With its damage, accounts, reputation, calendar, details and pictures as well.
 pub async fn export_played(
     base: &CharacterBase,
     condition: &Condition,
     career: &Career<'_>,
+    extras: &Extras,
     game_data_pool: &SqlitePool,
-) -> ImportResult<String> {
+) -> ImportResult<Exported> {
     let suid_by_name = load_skill_suids(game_data_pool, "SR5").await?;
-    build_xml(base, condition, career, &suid_by_name)
+    build_xml(base, condition, career, extras, &suid_by_name)
 }
 
 async fn load_skill_suids(
@@ -79,16 +79,16 @@ fn magic_flags(
 ) -> (&'static str, &'static str, &'static str, &'static str) {
     // (magenabled, adept, magician, technomancer)
     match tradition {
-        Some(MagicTradition::Adept) => ("true", "true", "false", "false"),
-        Some(MagicTradition::Magician) => ("true", "false", "true", "false"),
-        Some(MagicTradition::MysticAdept) => ("true", "true", "true", "false"),
+        Some(MagicTradition::Adept) => ("True", "True", "False", "False"),
+        Some(MagicTradition::Magician) => ("True", "False", "True", "False"),
+        Some(MagicTradition::MysticAdept) => ("True", "True", "True", "False"),
         Some(
             MagicTradition::AspectedSorcery
             | MagicTradition::AspectedConjuring
             | MagicTradition::AspectedEnchanting,
-        ) => ("true", "false", "true", "false"),
-        Some(MagicTradition::Technomancer) => ("false", "false", "false", "true"),
-        None => ("false", "false", "false", "false"),
+        ) => ("True", "False", "True", "False"),
+        Some(MagicTradition::Technomancer) => ("False", "False", "False", "True"),
+        None => ("False", "False", "False", "False"),
     }
 }
 
@@ -96,8 +96,9 @@ fn build_xml(
     base: &CharacterBase,
     condition: &Condition,
     career: &Career,
+    extras: &Extras,
     suid_by_name: &HashMap<String, String>,
-) -> ImportResult<String> {
+) -> ImportResult<Exported> {
     let limits = base
         .racial_limits
         .clone()
@@ -109,7 +110,7 @@ fn build_xml(
     let (magenabled, adept, magician, technomancer) = magic_flags(base.magic_tradition);
     // Explorers and the like have Magic without a talent of these.
     let magenabled = if attrs.magic.is_some() {
-        "true"
+        "True"
     } else {
         magenabled
     };
@@ -233,6 +234,15 @@ fn build_xml(
         purchases,
     );
 
+    // The skills picked with the talent have the same tag as the priority of the skills.
+    let picked = kept::raw(extras, "priorityskills").map(|p| match p {
+        Value::Array(all) => all.iter().collect(),
+        one => vec![one],
+    });
+    for one in picked.into_iter().flatten().filter(|p| p.is_object()) {
+        xml.push_str(&format!("  {}\n", magic::element("priorityskills", one)?));
+    }
+
     // Skills. Free levels are improvements in Chummer, not part of the skill.
     let mut improvements = String::new();
     let mut improve = |kind: &str, name: &str, value: u8| {
@@ -308,30 +318,59 @@ fn build_xml(
             specs_xml(&k.specializations),
         ));
     }
-    xml.push_str("    </knoskills>\n  </newskills>\n");
+    xml.push_str("    </knoskills>\n");
+    for field in ["skillptsmax", "skillgrpsmax"] {
+        let own = kept::raw(extras, "newskills").map_or("", |n| crate::items::text(n, field));
+        if !own.is_empty() {
+            xml.push_str(&magic::leaf(field, own));
+        }
+    }
+    xml.push_str("  </newskills>\n");
 
     xml.push_str("  <martialarts>\n");
     for art in base.items.iter().filter(|i| i.kind == ART) {
-        let techniques = art.children.iter().map(|t| {
-            format!(
-                "<martialarttechnique><sourceid>{}</sourceid><name>{}</name></martialarttechnique>",
-                escape_xml(&t.catalog_id),
-                escape_xml(&t.name)
-            )
-        });
-        let cost = match art.field("cost") {
-            "" => "7",
-            cost => cost,
+        let technique = |t: &OwnedItem| {
+            let mut out = magic::leaf("guid", &people::uuid_of(&t.id));
+            out += &magic::leaf("sourceid", &t.catalog_id);
+            for (tag, text) in [
+                ("name", &*t.name),
+                ("source", t.field("source")),
+                ("page", t.field("page")),
+            ] {
+                out += &magic::leaf(tag, text);
+            }
+            out += &magic::element("notes", &kept::note(extras, &t.id))?;
+            magic::more(&mut out, &t.data)?;
+            Ok(format!("<martialarttechnique>{out}</martialarttechnique>"))
         };
+        let techniques: String = art
+            .children
+            .iter()
+            .map(technique)
+            .collect::<ImportResult<_>>()?;
+        let mut out = String::new();
+        for (tag, text) in [
+            ("guid", people::uuid_of(&art.id).as_str()),
+            ("name", &art.name),
+            ("sourceid", &art.catalog_id),
+            ("rating", &art.rating.to_string()),
+            (
+                "cost",
+                match art.field("cost") {
+                    "" => "7",
+                    cost => cost,
+                },
+            ),
+            ("isquality", flag(art.field("isquality") == "True")),
+            ("source", art.field("source")),
+            ("page", art.field("page")),
+        ] {
+            out += &magic::leaf(tag, text);
+        }
+        out += &magic::element("notes", &kept::note(extras, &art.id))?;
+        magic::more(&mut out, &art.data)?;
         xml.push_str(&format!(
-            "    <martialart><name>{}</name><sourceid>{}</sourceid><rating>{}</rating><cost>{}</cost><isquality>{}</isquality>\
-             <martialarttechniques>{}</martialarttechniques></martialart>\n",
-            escape_xml(&art.name),
-            escape_xml(&art.catalog_id),
-            art.rating,
-            escape_xml(cost),
-            flag(art.field("isquality") == "True"),
-            techniques.collect::<String>()
+            "    <martialart>{out}<martialarttechniques>{techniques}</martialarttechniques></martialart>\n"
         ));
     }
     // Other things karma went on. Chummer works these out from items we don't keep in full.
@@ -345,52 +384,75 @@ fn build_xml(
         ));
     }
     xml.push_str("  </martialarts>\n");
-    xml.push_str(&magic::xml(base)?);
+    xml.push_str(&magic::xml(base, extras)?);
 
     // Qualities
     xml.push_str("  <qualities>\n");
     let modules = base.purchases.life_modules.iter().map(life_module);
-    for entry in modules.chain(base.qualities.iter().map(quality)) {
+    for entry in modules.chain(base.qualities.iter().map(|q| quality(q, extras))) {
         xml.push_str(&format!("    {}\n", magic::element("quality", &entry)?));
     }
     xml.push_str("  </qualities>\n");
     improvements.push_str(&belongings::custom(&base.items)?);
     let ties = |c| people::ties(c, &base.qualities);
     improvements.extend(base.contacts.iter().map(ties));
-    xml.push_str(&format!(
-        "  <improvements>\n{improvements}  </improvements>\n"
-    ));
 
     // Complex forms
     xml.push_str("  <complexforms>\n");
     for f in &base.complex_forms {
-        xml.push_str(&format!(
-            "    <complexform><guid>{}</guid><name>{}</name><useskill>{}</useskill><target>{}</target><duration>{}</duration><fv>{}</fv><extra>{}</extra><source>{}</source><page>{}</page><grade>{}</grade></complexform>\n",
-            escape_xml(&f.id), escape_xml(&f.name), escape_xml(f.field("useskill")), escape_xml(&f.target),
-            escape_xml(&f.duration), escape_xml(&f.fading), escape_xml(&f.choice), escape_xml(&f.source),
-            escape_xml(&f.page), i32::from(f.free)
-        ));
+        let mut out = String::new();
+        for (tag, text) in [
+            ("guid", people::uuid_of(&f.id).as_str()),
+            ("name", &f.name),
+            ("useskill", f.field("useskill")),
+            ("target", &f.target),
+            ("duration", &f.duration),
+            ("fv", &f.fading),
+            ("extra", &f.choice),
+            ("source", &f.source),
+            ("page", &f.page),
+            ("grade", if f.free { "1" } else { "0" }),
+        ] {
+            out += &magic::leaf(tag, text);
+        }
+        out += &magic::element("notes", &kept::note(extras, &f.id))?;
+        if let Some(data) = &f.data {
+            magic::more(&mut out, data)?;
+        }
+        xml.push_str(&format!("    <complexform>{out}</complexform>\n"));
     }
     xml.push_str("  </complexforms>\n");
 
     // Contacts
     xml.push_str("  <contacts>\n");
     for c in &base.contacts {
-        xml.push_str(&people::contact(c));
+        let pictures = kept::mugshots(extras, &c.id);
+        xml.push_str(&people::contact(c, &pictures));
     }
     xml.push_str("  </contacts>\n");
-    xml.push_str(&people::career(career));
+    xml.push_str(&people::career(career, extras));
 
     let old = old_belongings(base);
-    xml.push_str(&belongings::xml(&base.items, condition, &old)?);
+    let things = Things {
+        edition: Edition::SR5,
+        damage: condition,
+        extras,
+    };
+    xml.push_str(&belongings::xml(&base.items, &things, &old)?);
     xml.push_str(&super::drugs::xml(&base.items)?);
-
-    xml.push_str("</character>\n");
-    Ok(xml)
+    let kept = kept::improvements(extras, &xml);
+    improvements.push_str(&kept::power_ties(base, &kept)?);
+    for one in kept {
+        improvements.push_str(&format!("    {}\n", magic::element("improvement", one)?));
+    }
+    xml.push_str(&format!(
+        "  <improvements>\n{improvements}  </improvements>\n"
+    ));
+    kept::finish(xml, base, extras)
 }
 
 /// Belongings from before items were kept with their game data, by the list they go in.
-fn old_belongings(base: &CharacterBase) -> BTreeMap<&'static str, String> {
+pub(super) fn old_belongings(base: &CharacterBase) -> BTreeMap<&'static str, String> {
     let mut out: BTreeMap<&str, String> = BTreeMap::new();
     let mut add = |list, entry: String| out.entry(list).or_default().push_str(&entry);
     for a in &base.augmentations {
@@ -464,16 +526,23 @@ fn old_belongings(base: &CharacterBase) -> BTreeMap<&'static str, String> {
     out
 }
 
-fn quality(q: &Quality) -> Value {
+pub(super) fn quality(q: &Quality, extras: &Extras) -> Value {
     let mut out = match &q.data {
         Some(Value::Object(data)) => data.clone(),
         _ => Map::new(),
     };
     // Entries of the catalogue have it by another name.
-    if let Some(id) = out.remove("id") {
+    if !out.contains_key("guid")
+        && let Some(id) = out.remove("id")
+    {
         out.entry("sourceid").or_insert(id);
     }
-    let source = if q.free { "Metatype" } else { "Selected" };
+    // Imported ones say more exactly where they are from.
+    let from = out.get("qualitysource").and_then(Value::as_str);
+    let from = from.filter(|f| crate::sr5::map::is_free(f) == q.free || *f == "Improvement");
+    let plain = if q.free { "Metatype" } else { "Selected" };
+    let source = from.unwrap_or(plain).to_string();
+    out.insert("notes".to_string(), kept::note(extras, &people::guid(q)));
     let mut set = |field: &str, value: String| out.insert(field.to_string(), json!(value));
     set("name", q.name.clone());
     set("guid", people::guid(q));
@@ -484,7 +553,7 @@ fn quality(q: &Quality) -> Value {
     set("metagenic", flag(q.metagenic).to_string());
     set("metagenetic", flag(q.metagenic).to_string());
     set("qualitytype", format!("{:?}", q.quality_type));
-    set("qualitysource", source.to_string());
+    set("qualitysource", source);
     set("source", q.source.clone());
     set("page", q.page.clone());
     Value::Object(out)
@@ -517,6 +586,9 @@ fn specs_xml(specs: &[Specialization]) -> String {
 }
 
 pub(super) fn escape_xml(s: &str) -> String {
+    // XML has no way to write other control characters.
+    let allowed = |c: &char| !c.is_control() || matches!(c, '\t' | '\n' | '\r');
+    let s: String = s.chars().filter(allowed).collect();
     s.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")

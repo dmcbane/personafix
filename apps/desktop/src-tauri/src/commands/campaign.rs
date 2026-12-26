@@ -151,8 +151,54 @@ pub async fn open_campaign(path: String, state: State<'_, AppState>) -> Result<C
 mod tests {
     use super::*;
     use crate::commands::character::list_characters_db;
+    use crate::commands::details::load_extras_db;
     use crate::commands::test_support::setup_test_db;
     use personafix_core::model::edition::Edition;
+
+    /// 0.82 knew neither house rules nor pictures, and 0.83 had the later one of the two.
+    #[tokio::test]
+    async fn campaigns_from_before_there_were_pictures_open() {
+        for (version, known) in [("0.82.0", &[][..]), ("0.83.0", &[13][..])] {
+            let folder = tempfile::tempdir().unwrap();
+            let file = folder.path().join("old.srx");
+            let url = format!("sqlite:{}?mode=rwc", file.display());
+            let pool = SqlitePool::connect(&url).await.unwrap();
+            let then = sqlx::migrate::Migrator {
+                migrations: personafix_data::MIGRATOR
+                    .iter()
+                    .filter(|m| m.version <= 11 || known.contains(&m.version))
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .into(),
+                ..sqlx::migrate::Migrator::DEFAULT
+            };
+            then.run(&pool).await.unwrap();
+            for sql in [
+                "INSERT INTO campaigns (id, name, edition) VALUES ('c1', 'Old', 'SR5')",
+                "INSERT INTO characters (id, campaign_id, edition, name) VALUES ('a', 'c1', 'SR5', 'Cerri')",
+                "INSERT INTO character_base (character_id, metatype, attributes_json) VALUES ('a', 'Elf', '{}')",
+            ] {
+                sqlx::query(sql).execute(&pool).await.unwrap();
+            }
+            pool.close().await;
+
+            // Twice, as the second time nothing is left to do.
+            for _ in 0..2 {
+                let pool = SqlitePool::connect(&url).await.unwrap();
+                let campaign = open_campaign_db(&pool).await;
+                assert_eq!(campaign.unwrap().name, "Old", "{version}");
+                assert_eq!(list_characters_db(&pool, "c1").await.unwrap().len(), 1);
+                let extras = load_extras_db(&pool, "a").await.unwrap();
+                assert!(extras.portraits.is_empty());
+                let house = sqlx::query("SELECT house_json FROM campaigns");
+                house.fetch_one(&pool).await.unwrap();
+                let ran = sqlx::query("SELECT version FROM _sqlx_migrations");
+                let ran = ran.fetch_all(&pool).await.unwrap().len();
+                assert_eq!(ran, personafix_data::MIGRATOR.iter().count());
+                pool.close().await;
+            }
+        }
+    }
 
     /// A campaign written by 0.50 (schema 6) must open with its characters and ledger intact.
     #[tokio::test]

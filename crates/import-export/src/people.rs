@@ -48,11 +48,7 @@ impl<'a> Forced<'a> {
     }
 }
 
-pub(crate) fn contacts(
-    root: &Value,
-    qualities: &[Quality],
-    notes: &mut Vec<String>,
-) -> ImportResult<Vec<Contact>> {
+pub(crate) fn contacts(root: &Value, qualities: &[Quality]) -> ImportResult<Vec<Contact>> {
     let forced = Forced(each(root, "improvements", "improvement"));
     let mut out = vec![];
     for c in each(root, "contacts", "contact") {
@@ -73,9 +69,6 @@ pub(crate) fn contacts(
             magic: small(c, "magicalresources", who)?,
             matrix: small(c, "matrixresources", who)?,
         };
-        if !each(c, "mugshots", "mugshot").is_empty() {
-            notes.push(format!("the picture of {who}"));
-        }
         let loyalty = forced.find("ContactForcedLoyalty", guid);
         let fixed_loyalty = match loyalty {
             Some(i) => small(i, "val", who)?,
@@ -126,6 +119,28 @@ pub(crate) fn contacts(
     Ok(out)
 }
 
+/// Old files have "4/12/2012 9:52:22 AM", which can't be sorted. Other dates stay as they are.
+pub fn iso(date: &str) -> String {
+    let parts: Vec<&str> = date.split(['/', ' ', ':']).collect();
+    let [month, day, year, hour, minute, second, half @ ("AM" | "PM")] = parts[..] else {
+        return date.to_string();
+    };
+    let numbers = [month, day, year, hour, minute, second].map(str::parse::<u32>);
+    let [
+        Ok(month @ 1..=12),
+        Ok(day),
+        Ok(year),
+        Ok(hour),
+        Ok(minute),
+        Ok(second),
+    ] = numbers
+    else {
+        return date.to_string();
+    };
+    let hour = hour % 12 + if half == "PM" { 12 } else { 0 };
+    format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}")
+}
+
 /// What a character already in play has gone through, so that it has the karma and nuyen that the
 /// file says. One still being created has neither.
 pub fn career(root: &Value) -> ImportResult<Vec<LedgerEvent>> {
@@ -141,7 +156,7 @@ pub fn career(root: &Value) -> ImportResult<Vec<LedgerEvent>> {
                 reason
             };
             let mut entry = Entry {
-                date: text(e, "date").to_string(),
+                date: iso(text(e, "date")),
                 reason: reason.to_string(),
                 refund: text(e, "refund") == "True",
                 earned: text(e, "forcecareervisible") == "True",
@@ -218,3 +233,18 @@ pub(crate) const STANDINGS: [(&str, Standing); 5] = [
     ("baseastralreputation", Standing::Astral),
     ("basewildreputation", Standing::Wild),
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn old_dates_can_be_sorted() {
+        assert_eq!(iso("4/12/2012 9:52:22 AM"), "2012-04-12T09:52:22");
+        assert_eq!(iso("4/2/2012 12:05:00 PM"), "2012-04-02T12:05:00");
+        assert_eq!(iso("4/2/2012 12:05:00 AM"), "2012-04-02T00:05:00");
+        for same in ["2079-01-05T10:00:00", "", "14/2/2012 1:02:03 AM"] {
+            assert_eq!(iso(same), same);
+        }
+    }
+}

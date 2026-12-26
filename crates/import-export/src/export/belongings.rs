@@ -7,11 +7,15 @@ use personafix_core::engine::{
     magic::{SPIRIT, TRADITION},
     resonance::{ECHO, PARAGON, SPRITE, STREAM},
 };
-use personafix_core::model::{condition::Condition, items::OwnedItem};
+use personafix_core::model::{
+    condition::Condition, details::Extras, edition::Edition, items::OwnedItem,
+};
 use serde_json::{Map, Value, json};
 
 use super::magic::element;
+use super::people::uuid_of;
 use super::sr5::flag;
+use super::{kept, sr4_things};
 use crate::error::{ImportError, ImportResult};
 use crate::items::{LISTS, loaded};
 
@@ -26,8 +30,9 @@ const LISTED: [&str; 6] = [
 ];
 
 /// Lists the other writers of this folder fill.
-const ELSEWHERE: [&str; 7] = [
+const ELSEWHERE: [&str; 8] = [
     "martialarts",
+    "martialartmaneuvers",
     "metamagics",
     "arts",
     "enhancements",
@@ -45,6 +50,13 @@ const NOT_LISTED: [&str; 7] = [
     ECHO,
     "custom/bonuses",
 ];
+
+/// What the entries need to know beside the items.
+pub(super) struct Things<'a> {
+    pub edition: Edition,
+    pub damage: &'a Condition,
+    pub extras: &'a Extras,
+}
 
 /// Where a thing goes: the list and the element. `inside` is the kind of what it is fitted in.
 fn place(kind: &str, inside: Option<&str>) -> Option<(&'static str, &'static str)> {
@@ -65,7 +77,8 @@ fn place(kind: &str, inside: Option<&str>) -> Option<(&'static str, &'static str
 }
 
 /// An item's entry: its game data, with what the character did with it.
-fn entry(item: &OwnedItem, damage: &Condition) -> ImportResult<Value> {
+fn entry(item: &OwnedItem, things: &Things) -> ImportResult<Value> {
+    let sr4 = things.edition == Edition::SR4;
     let mut out = match &item.data {
         Value::Object(data) => data.clone(),
         _ => Map::new(),
@@ -74,12 +87,10 @@ fn entry(item: &OwnedItem, damage: &Condition) -> ImportResult<Value> {
         out.remove(list);
     }
     // Entries of the catalogue have it by another name.
-    let id = out.remove("id");
-    let id = id
-        .as_ref()
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .to_string();
+    let of_a_file = out.contains_key("guid");
+    let id = if of_a_file { None } else { out.remove("id") };
+    let id = id.and_then(|id| Some(id.as_str()?.to_string()));
+    let id = id.unwrap_or_default();
     let mut set = |field: &str, value: &str| {
         out.insert(field.to_string(), json!(value));
     };
@@ -88,7 +99,7 @@ fn entry(item: &OwnedItem, damage: &Condition) -> ImportResult<Value> {
         known => known,
     };
     set("sourceid", source);
-    set("guid", &item.id);
+    set("guid", &uuid_of(&item.id));
     set("name", &item.name);
     set("rating", &item.rating.to_string());
     set("qty", &item.quantity.to_string());
@@ -117,9 +128,15 @@ fn entry(item: &OwnedItem, damage: &Condition) -> ImportResult<Value> {
         };
         set("improvementsource", kind);
     }
+    if item.kind != "lifestyles/lifestyles" {
+        out.insert("notes".to_string(), kept::note(things.extras, &item.id));
+    }
+    let mut set = |field: &str, value: &str| {
+        out.insert(field.to_string(), json!(value));
+    };
     let hurt = [
-        ("physicalcmfilled", &damage.vehicles),
-        ("matrixcmfilled", &damage.matrix),
+        ("physicalcmfilled", &things.damage.vehicles),
+        ("matrixcmfilled", &things.damage.matrix),
     ];
     for (field, boxes) in hurt {
         if let Some(boxes) = boxes.get(&item.id) {
@@ -130,16 +147,22 @@ fn entry(item: &OwnedItem, damage: &Condition) -> ImportResult<Value> {
     if loaded(&item.data) != item.loaded {
         out.remove("clips");
         out.remove("ammoloaded");
-        if !item.loaded.is_empty() {
+        let id = uuid_of(&item.loaded);
+        if sr4 && !item.loaded.is_empty() {
+            out.insert("ammoloaded".to_string(), json!(id));
+        } else if !item.loaded.is_empty() {
             out.insert("activeammoslot".to_string(), json!("1"));
-            let clips = json!({"clip": {"id": item.loaded, "count": "0"}});
+            let clips = json!({"clip": {"id": id, "count": "0"}});
             out.insert("clips".to_string(), clips);
         }
     }
     if !item.included {
         out.remove("parentid");
     }
-    let inside = lists(&item.children, Some(item), damage)?;
+    if sr4 {
+        sr4_things::settle(item, &mut out);
+    }
+    let inside = lists(&item.children, Some(item), things)?;
     out.extend(
         inside
             .into_iter()
@@ -151,10 +174,13 @@ fn entry(item: &OwnedItem, damage: &Condition) -> ImportResult<Value> {
 fn lists(
     items: &[OwnedItem],
     inside: Option<&OwnedItem>,
-    damage: &Condition,
+    things: &Things,
 ) -> ImportResult<BTreeMap<&'static str, Value>> {
     let mut out: BTreeMap<&str, BTreeMap<&str, Vec<Value>>> = BTreeMap::new();
     for item in items {
+        if things.edition == Edition::SR4 && item.kind == "lifestyles/qualities" {
+            continue; // Named in the lifestyle itself.
+        }
         let Some((list, one)) = place(&item.kind, inside.map(|i| i.kind.as_str())) else {
             if inside.is_none() && NOT_LISTED.contains(&item.kind.as_str()) {
                 continue;
@@ -169,7 +195,7 @@ fn lists(
             continue;
         }
         let list = out.entry(list).or_default();
-        list.entry(one).or_default().push(entry(item, damage)?);
+        list.entry(one).or_default().push(entry(item, things)?);
     }
     let out = out.into_iter();
     Ok(out.map(|(list, all)| (list, json!(all))).collect())
@@ -178,15 +204,22 @@ fn lists(
 /// `more` is what goes at the end of each list, from characters of older versions.
 pub(super) fn xml(
     items: &[OwnedItem],
-    damage: &Condition,
+    things: &Things,
     more: &BTreeMap<&str, String>,
 ) -> ImportResult<String> {
-    let mut all = lists(items, None, damage)?;
+    let mut all = lists(items, None, things)?;
+    let sr4 = things.edition == Edition::SR4;
     let mut out = String::new();
     for list in LISTED {
         let entries = all.remove(list).unwrap_or_else(|| json!({}));
         let entries: ImportResult<String> = each(&entries)
-            .map(|(name, one)| Ok(format!("    {}\n", element(name, one)?)))
+            .map(|(name, one)| {
+                let one = match sr4 {
+                    true => &sr4_things::complete(name, one.clone())?,
+                    false => one,
+                };
+                Ok(format!("    {}\n", element(name, one)?))
+            })
             .collect();
         let more = more.get(list).map_or("", String::as_str);
         out += &format!("  <{list}>\n{}{more}  </{list}>\n", entries?);
@@ -237,10 +270,15 @@ mod tests {
             data: json!({"clips": clips, "activeammoslot": "1"}),
             ..Default::default()
         };
-        let written = |gun: &OwnedItem| entry(gun, &Condition::default()).unwrap();
+        let things = Things {
+            edition: Edition::SR5,
+            damage: &Condition::default(),
+            extras: &Extras::default(),
+        };
+        let written = |gun: &OwnedItem| entry(gun, &things).unwrap();
         assert_eq!(written(&gun)["clips"], clips);
-        gun.loaded = "gel".to_string();
-        assert_eq!(loaded(&written(&gun)), "gel");
+        gun.loaded = "4c33f53e-2357-4c55-a283-4a53a069e032".to_string();
+        assert_eq!(loaded(&written(&gun)), gun.loaded);
         gun.loaded.clear();
         assert_eq!(loaded(&written(&gun)), "");
     }

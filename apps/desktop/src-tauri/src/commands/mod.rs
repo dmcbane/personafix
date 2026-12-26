@@ -1,6 +1,7 @@
 pub mod campaign;
 pub mod character;
 pub mod custom_data;
+pub mod details;
 pub mod game_data;
 pub mod house_rules;
 pub mod import_export;
@@ -11,6 +12,7 @@ pub mod magic;
 pub mod metatypes;
 pub mod paths;
 pub mod people;
+pub mod sheets;
 pub mod shop;
 pub mod sr6;
 #[cfg(test)]

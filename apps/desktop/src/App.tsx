@@ -15,6 +15,7 @@ import BuilderShell from "./components/BuilderShell";
 import SavedCharacterView from "./components/SavedCharacterView";
 import PlayView from "./components/PlayView";
 import SettingsPanel from "./components/SettingsPanel";
+import SheetView from "./components/sheets/SheetView";
 import HouseRulesPicker from "./components/house/HouseRulesPicker";
 import { BOOK_RULES, keyOf } from "./store/houseRules";
 import type { HouseRules } from "./store/types";
@@ -52,6 +53,7 @@ function App() {
   const { theme, font, fontSize } = useSettingsStore();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [playMode, setPlayMode] = useState(false);
+  const [sheets, setSheets] = useState(false);
 
   const [campaign, setCampaign] = useState<Campaign | null>(null);
   const [recents, setRecents] = useState<RecentCampaign[]>([]);
@@ -159,6 +161,10 @@ function App() {
         {settingsOpen && <SettingsPanel onClose={() => setSettingsOpen(false)} />}
       </>
     );
+  }
+
+  if (sheets && campaign) {
+    return <SheetView people={characters} first={characters.slice(0, 10).map((c) => c.id)} onBack={() => setSheets(false)} />;
   }
 
   const handleOpenCampaign = async () => {
@@ -470,6 +476,14 @@ function App() {
                   >
                     Import Chummer…
                   </button>
+                  {characters.length > 0 && (
+                    <button
+                      onClick={() => setSheets(true)}
+                      className="flex-1 px-3 py-1.5 border border-cyber-border text-cyber-text-dim hover:border-cyber-border-bright hover:text-cyber-text rounded text-xs font-mono transition-colors"
+                    >
+                      Sheets…
+                    </button>
+                  )}
                 </div>
               </div>
 

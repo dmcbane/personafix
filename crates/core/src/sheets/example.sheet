@@ -1,0 +1,22 @@
+name: Example
+editions: SR4 SR5 SR6
+
+# {name}
+
+@section portrait
+@section attributes
+@section monitors
+
+## Skills
+| Skill | Attribute | Dice> |
+@each skills
+| {skill} | {attribute} | {dice} |
+@end
+
+@if weapons
+## Weapons at hand
+@section weapons: weapon, dice, damage, ammo
+@end
+
+@section contacts: name, connection, loyalty
+@section notes

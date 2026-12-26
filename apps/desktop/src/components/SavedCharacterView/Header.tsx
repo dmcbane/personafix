@@ -4,6 +4,7 @@ export default function Header({
   base,
   tradition,
   onPlayMode,
+  onSheets,
   reset,
   handleExportJson,
   handleExportChummer,
@@ -11,6 +12,7 @@ export default function Header({
   base: ComputedCharacter["base"];
   tradition: ComputedCharacter["base"]["magic_tradition"];
   onPlayMode: (() => void) | undefined;
+  onSheets: () => void;
   reset: () => void;
   handleExportJson: () => Promise<void>;
   handleExportChummer: () => Promise<void>;
@@ -41,19 +43,19 @@ export default function Header({
         >
           ↓ JSON
         </button>
-        {base.edition === "SR5" && <button
+        {base.edition !== "SR6" && <button
           onClick={handleExportChummer}
-          title="Export to Chummer5a"
+          title="Export to Chummer"
           className="px-3 py-2 bg-cyber-card border border-cyber-border hover:border-cyber-border-bright text-cyber-text-dim hover:text-cyber-text rounded text-sm transition-colors font-mono"
         >
           ↓ Chummer
         </button>}
         <button
-          onClick={() => window.print()}
-          title="Print character sheet"
+          onClick={onSheets}
+          title="Print the character or save it as PDF, HTML or text"
           className="px-3 py-2 bg-cyber-card border border-cyber-border hover:border-cyber-blue text-cyber-blue rounded text-sm transition-colors font-mono"
         >
-          ⎙ Print
+          ⎙ Sheets
         </button>
         <button
           onClick={reset}

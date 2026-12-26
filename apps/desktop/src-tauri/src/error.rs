@@ -41,6 +41,15 @@ impl From<serde_json::Error> for AppError {
     }
 }
 
+impl From<std::io::Error> for AppError {
+    fn from(err: std::io::Error) -> Self {
+        AppError {
+            kind: "io".to_string(),
+            message: err.to_string(),
+        }
+    }
+}
+
 impl AppError {
     pub fn not_found(entity: &str, id: &str) -> Self {
         AppError {

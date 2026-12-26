@@ -1,5 +1,6 @@
 mod commands;
 mod error;
+mod pages;
 mod state;
 
 use state::AppState;
@@ -81,6 +82,16 @@ pub fn configure<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builde
             commands::paths::get_campaigns_dir,
             commands::paths::get_recent_campaigns,
             commands::paths::record_recent_campaign,
+            commands::details::get_details,
+            commands::details::save_details,
+            commands::details::add_portrait,
+            commands::details::remove_portrait,
+            commands::details::make_main_portrait,
+            commands::sheets::preview_sheet,
+            commands::sheets::save_sheet,
+            commands::sheets::print_sheet,
+            commands::sheets::list_own_sheets,
+            commands::sheets::write_example_sheet,
             commands::import_export::export_character_json,
             commands::import_export::import_character_json,
             commands::import_export::import_chummer_character,

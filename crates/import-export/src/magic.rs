@@ -214,7 +214,14 @@ pub(crate) async fn tradition(
     });
     let mut item = new_item(TRADITION, name, data);
     item.choice = text(node, "extra").to_string();
+    item.id = own_id(node).unwrap_or(item.id);
     Ok(Some(item))
+}
+
+/// The id a file gives it, unless it is the empty one.
+fn own_id(node: &Value) -> Option<String> {
+    let id = uuid::Uuid::parse_str(text(node, "guid")).ok();
+    id.filter(|id| !id.is_nil()).map(|id| id.to_string())
 }
 
 /// Spirits and sprites that owe something.
@@ -233,6 +240,7 @@ pub(crate) fn spirits(root: &Value, notes: &mut Vec<String>) -> Vec<OwnedItem> {
             })
         };
         let mut spirit = new_item(kind, name, json!({ "name": name }));
+        spirit.id = own_id(s).unwrap_or(spirit.id);
         spirit.rating = number("force");
         spirit.quantity = number("services").into();
         spirit.choice = text(s, "crittername").to_string();

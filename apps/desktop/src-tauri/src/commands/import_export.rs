@@ -5,9 +5,8 @@ use tauri::State;
 use personafix_core::ledger::events::LedgerEvent;
 use personafix_core::model::{character::CharacterBase, condition::Condition, edition::Edition};
 
-use super::character::{
-    add_character_db, add_played_character, get_character_base_db, get_character_db,
-};
+use super::character::{add_played_character, get_character_base_db, get_character_db};
+use super::details::{SavedExtras, load_extras_db};
 use super::ledger::{get_ledger_db, written_db};
 use super::{get_pool, original_data, parse_edition};
 use crate::error::AppError;
@@ -32,6 +31,8 @@ pub async fn export_character_json_db(
         character: &'a CharacterBase,
         ledger: &'a [LedgerEvent],
         written: &'a [String],
+        #[serde(flatten)]
+        extras: SavedExtras,
     }
 
     let export = CharacterExport {
@@ -39,6 +40,7 @@ pub async fn export_character_json_db(
         character: &base,
         ledger: &events,
         written: &written_db(pool, character_id).await?,
+        extras: load_extras_db(pool, character_id).await?.into(),
     };
     let json = serde_json::to_string_pretty(&export)?;
     std::fs::write(out_path, json).map_err(|e| AppError {
@@ -61,6 +63,8 @@ pub async fn import_character_json_db(
         /// When each was written down. Older files don't say.
         #[serde(default)]
         written: Vec<String>,
+        #[serde(flatten)]
+        extras: SavedExtras,
     }
 
     let json = std::fs::read_to_string(file_path).map_err(|e| AppError {
@@ -86,7 +90,8 @@ pub async fn import_character_json_db(
     let new_id = uuid::Uuid::new_v4().to_string();
     base.id = new_id.clone();
     base.campaign_id = campaign_id.to_string();
-    add_played_character(pool, &base, &import.ledger, &import.written).await?;
+    let extras = import.extras.read()?;
+    add_played_character(pool, &base, &import.ledger, &import.written, &extras).await?;
 
     Ok(new_id)
 }
@@ -122,7 +127,7 @@ pub async fn import_chummer_character_db(
     campaign_id: &str,
     chum_path: &str,
 ) -> Result<String, AppError> {
-    use personafix_import_export::{sr4, sr5};
+    use personafix_import_export::{details, sr4, sr5};
 
     let edition: Option<(String,)> = sqlx::query_as("SELECT edition FROM campaigns WHERE id = ?")
         .bind(campaign_id)
@@ -149,13 +154,15 @@ pub async fn import_chummer_character_db(
                 kind: "import".to_string(),
                 message: e.to_string(),
             })?;
-            let base = sr5::map::import_sr5(&chum, game_data_pool, campaign_id, &new_id)
+            let mut base = sr5::map::import_sr5(&chum, game_data_pool, campaign_id, &new_id)
                 .await
                 .map_err(|e| AppError {
                     kind: "import".to_string(),
                     message: e.to_string(),
                 })?;
-            add_character_db(campaign_pool, &base, &carried_over(&chum.raw)?).await?;
+            let extras = details::read(&chum.raw, &mut base.notes);
+            let history = carried_over(&chum.raw)?;
+            add_played_character(campaign_pool, &base, &history, &[], &extras).await?;
         }
         "chum" => {
             let import_error = |e: personafix_import_export::error::ImportError| AppError {
@@ -163,10 +170,12 @@ pub async fn import_chummer_character_db(
                 message: e.to_string(),
             };
             let chum = sr4::parse_file(path).map_err(import_error)?;
-            let base = sr4::import_sr4(&chum, game_data_pool, campaign_id, &new_id)
+            let mut base = sr4::import_sr4(&chum, game_data_pool, campaign_id, &new_id)
                 .await
                 .map_err(import_error)?;
-            add_character_db(campaign_pool, &base, &carried_over(&chum)?).await?;
+            let extras = details::read(&chum, &mut base.notes);
+            let history = carried_over(&chum)?;
+            add_played_character(campaign_pool, &base, &history, &[], &extras).await?;
         }
         _ => {
             return Err(AppError {
@@ -208,37 +217,42 @@ fn carried_over(file: &serde_json::Value) -> Result<Vec<LedgerEvent>, AppError> 
     Ok(career.into_iter().chain(hurt).collect())
 }
 
+/// Returns what the player should know about the file.
 pub async fn export_chummer_character_db(
     campaign_pool: &SqlitePool,
     game_data_pool: &SqlitePool,
     character_id: &str,
     out_path: &str,
-) -> Result<(), AppError> {
-    use personafix_import_export::export::{people::Career, sr5::export_played};
+) -> Result<Vec<String>, AppError> {
+    use personafix_import_export::export::{people::Career, sr4::export_sr4, sr5::export_played};
 
     let computed = get_character_db(campaign_pool, character_id).await?;
-    if computed.base.edition != Edition::SR5 {
-        return Err(AppError {
-            kind: "export".to_string(),
-            message: "Only SR5 characters can be saved as Chummer files".to_string(),
-        });
-    }
     let events = get_ledger_db(campaign_pool, character_id).await?;
     let career = Career {
         events: &events,
         written: &written_db(campaign_pool, character_id).await?,
     };
-    let xml = export_played(&computed.base, &computed.condition, &career, game_data_pool)
-        .await
-        .map_err(|e| AppError {
-            kind: "export".to_string(),
-            message: e.to_string(),
-        })?;
-    std::fs::write(out_path, xml).map_err(|e| AppError {
+    let extras = load_extras_db(campaign_pool, character_id).await?;
+    let (base, condition) = (&computed.base, &computed.condition);
+    let made = match base.edition {
+        Edition::SR4 => export_sr4(base, condition, &career, &extras, game_data_pool).await,
+        Edition::SR5 => export_played(base, condition, &career, &extras, game_data_pool).await,
+        Edition::SR6 => {
+            return Err(AppError {
+                kind: "export".to_string(),
+                message: "Chummer has no files for SR6. Save the character as JSON".to_string(),
+            });
+        }
+    };
+    let made = made.map_err(|e| AppError {
+        kind: "export".to_string(),
+        message: e.to_string(),
+    })?;
+    std::fs::write(out_path, made.xml).map_err(|e| AppError {
         kind: "io".to_string(),
         message: e.to_string(),
     })?;
-    Ok(())
+    Ok(made.notes)
 }
 
 #[tauri::command]
@@ -277,7 +291,7 @@ pub async fn export_chummer_character(
     character_id: String,
     out_path: String,
     state: State<'_, AppState>,
-) -> Result<(), AppError> {
+) -> Result<Vec<String>, AppError> {
     let pool = get_pool(&state).await?;
     let game_pool = original_data(&state).await?;
     export_chummer_character_db(&pool, &game_pool, &character_id, &out_path).await
@@ -289,9 +303,10 @@ mod tests {
     use crate::commands::campaign::create_campaign_db;
     use crate::commands::character::list_characters_db;
     use crate::commands::character::{create_character_db, save_character_base_db};
+    use crate::commands::details::save_extras;
     use crate::commands::ledger::apply_event_db;
     use crate::commands::test_support::{dryad, setup_game_data_db, setup_test_db};
-    use personafix_core::model::attributes::Metatype;
+    use personafix_core::model::{attributes::Metatype, details::Extras};
 
     #[tokio::test]
     async fn an_sr6_campaign_takes_no_chummer_files() {
@@ -305,22 +320,44 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn only_sr5_characters_become_chummer_files() {
+    async fn sr4_characters_become_chummer_files_and_sr6_ones_do_not() {
         let pool = setup_test_db().await;
-        create_campaign_db(&pool, "c1", "Campaign", "SR4")
-            .await
-            .unwrap();
-        let (sr4, human) = (Edition::SR4, Metatype::Human);
-        create_character_db(&pool, "ch1", "c1", &sr4, "Razor", &human, None)
-            .await
-            .unwrap();
         let game = setup_game_data_db().await;
         let folder = tempfile::tempdir().unwrap();
-        let path = folder.path().join("razor.chum5");
-        let refused =
-            export_chummer_character_db(&pool, &game, "ch1", path.to_str().unwrap()).await;
-        assert!(refused.unwrap_err().message.contains("Only SR5"));
+        let path = folder.path().join("razor.chum");
+        let file = path.to_str().unwrap();
+        let limits = dryad();
+        for (id, edition, limits) in [
+            ("a", Edition::SR4, None),
+            ("b", Edition::SR6, Some(&limits)),
+        ] {
+            let name = format!("{edition:?}");
+            let made = create_campaign_db(&pool, id, "Campaign", &name).await;
+            made.unwrap();
+            let human = Metatype::Human;
+            let made = create_character_db(&pool, id, id, &edition, "Razor", &human, limits).await;
+            made.unwrap();
+        }
+        let refused = export_chummer_character_db(&pool, &game, "b", file).await;
+        assert!(refused.unwrap_err().message.contains("as JSON"));
         assert!(!path.exists());
+
+        let mut extras = Extras::default();
+        extras.details.background = "Born <somewhere>".to_string();
+        let mut db = pool.acquire().await.unwrap();
+        save_extras(&mut db, "a", &extras).await.unwrap();
+        drop(db);
+        let notes = export_chummer_character_db(&pool, &game, "a", file).await;
+        assert_eq!(notes.unwrap(), Vec::<String>::new());
+        let id = import_chummer_character_db(&pool, &game, "a", file).await;
+        let id = id.unwrap();
+        let back = get_character_db(&pool, &id).await.unwrap();
+        assert_eq!(
+            (back.base.name.as_str(), back.base.edition),
+            ("Razor", Edition::SR4)
+        );
+        let back = load_extras_db(&pool, &id).await.unwrap();
+        assert_eq!(back.details, extras.details);
     }
 
     #[tokio::test]

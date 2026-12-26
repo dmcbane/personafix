@@ -4,11 +4,6 @@ export function partsOf(belongings: Belongings, itemId: string): string[] {
   return belongings.parts.find((p) => p.item_id === itemId)?.names ?? [];
 }
 
-export function partsText(belongings: Belongings, itemId: string): string {
-  const parts = partsOf(belongings, itemId);
-  return parts.length > 0 ? ` (with ${parts.join(", ")})` : "";
-}
-
 /** "8/6" is ballistic and impact armor, in SR4. */
 export function armorText(saved: ComputedCharacter): string {
   const { effective_armor, impact_armor } = saved;

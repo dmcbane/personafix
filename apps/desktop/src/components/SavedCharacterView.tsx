@@ -14,6 +14,7 @@ import BelongingsSection from "./SavedCharacterView/BelongingsSection";
 import QualitiesSection from "./SavedCharacterView/QualitiesSection";
 import MagicSection from "./SavedCharacterView/MagicSection";
 import CharacterSheetSection from "./SavedCharacterView/CharacterSheetSection";
+import DetailsSection from "./SavedCharacterView/DetailsSection";
 import NotesSection from "./SavedCharacterView/NotesSection";
 import TimelineSection from "./SavedCharacterView/TimelineSection";
 import ImprovementsSection from "./SavedCharacterView/ImprovementsSection";
@@ -21,7 +22,7 @@ import { Submersion as Sr6Submersion } from "./sr6/Resonance";
 import { Qualities as Sr6Qualities } from "./sr6/Sheet";
 import HouseRulesSection from "./house/HouseRulesSection";
 import PeopleSection from "./SavedCharacterView/PeopleSection";
-import PrintSheet from "./SavedCharacterView/PrintSheet";
+import SheetView from "./sheets/SheetView";
 
 interface Props {
   onPlayMode?: () => void;
@@ -62,6 +63,9 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
   const [notesText, setNotesText] = useState<string | null>(null);
   const [notesSaving, setNotesSaving] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
+  const [exportNotes, setExportNotes] = useState<string[]>([]);
+
+  const [showPages, setShowPages] = useState(false);
 
   const characterId = saved.base.id;
   const base = saved.base;
@@ -102,15 +106,27 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
 
   const handleExportChummer = async () => {
     setExportError(null);
+    setExportNotes([]);
+    const extension = base.edition === "SR4" ? "chum" : "chum5";
     try {
       const outPath = await save({
         title: "Export to Chummer",
-        filters: [{ name: "Chummer5 File", extensions: ["chum5"] }],
-        defaultPath: `${base.name.replace(/\s+/g, "_")}.chum5`,
+        filters: [{ name: "Chummer File", extensions: [extension] }],
+        defaultPath: `${base.name.replace(/\s+/g, "_")}.${extension}`,
       });
       if (!outPath) return;
       await saveCondition();
-      await invoke("export_chummer_character", { characterId: base.id, outPath });
+      setExportNotes(await invoke<string[]>("export_chummer_character", { characterId: base.id, outPath }));
+    } catch (err) {
+      setExportError(fmtErr(err));
+    }
+  };
+
+  const handleSheets = async () => {
+    setExportError(null);
+    try {
+      await saveCondition();
+      setShowPages(true);
     } catch (err) {
       setExportError(fmtErr(err));
     }
@@ -156,6 +172,10 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
   const hasPowers = tradition === "Adept" || tradition === "MysticAdept";
   const hasForms = tradition === "Technomancer";
 
+  if (showPages) {
+    return <SheetView people={[base]} first={[base.id]} onBack={() => setShowPages(false)} />;
+  }
+
   return (
     <div className="min-h-screen p-8">
       <div className="max-w-2xl mx-auto">
@@ -164,6 +184,7 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
           base={base}
           tradition={tradition}
           onPlayMode={onPlayMode}
+          onSheets={handleSheets}
           reset={reset}
           handleExportJson={handleExportJson}
           handleExportChummer={handleExportChummer}
@@ -173,6 +194,14 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
           <div className="bg-cyber-red-dim/30 border border-cyber-red/50 rounded p-3 text-cyber-red text-sm mb-4">
             {exportError}
           </div>
+        )}
+
+        {exportNotes.length > 0 && (
+          <ul className="border border-cyber-yellow/40 rounded p-3 text-cyber-yellow text-sm mb-4 space-y-1">
+            {exportNotes.map((note) => (
+              <li key={note}>{note}</li>
+            ))}
+          </ul>
         )}
 
         {saved.validation_errors.length > 0 && (
@@ -262,6 +291,8 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
           }
         />
 
+        <DetailsSection base={base} />
+
         {/* Character Notes */}
         <NotesSection
           base={base}
@@ -294,17 +325,6 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
           apply={applyWithReload}
         />
       </div>
-
-      {/* Print-only sheet — hidden on screen, shown via @media print */}
-      <PrintSheet
-        base={base}
-        saved={saved}
-        attrs={attrs}
-        tradition={tradition}
-        hasSpells={hasSpells}
-        hasPowers={hasPowers}
-        hasForms={hasForms}
-      />
     </div>
   );
 }

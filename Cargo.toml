@@ -3,7 +3,7 @@ members = ["crates/core", "crates/data", "crates/migrate", "crates/import-export
 resolver = "3"
 
 [workspace.package]
-version = "0.83.0"
+version = "0.84.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/hdmcbane/personafix"
@@ -24,6 +24,9 @@ tokio = { version = "1", features = ["full"] }
 # XML parsing (migration + Chummer import/export)
 quick-xml = { version = "0.39", features = ["serialize", "overlapped-lists"] }
 encoding_rs = "0.8"
+
+# Pictures in files
+base64 = "0.22"
 
 # Custom data (search and replace in entries)
 regex = "1"

@@ -24,6 +24,7 @@ use personafix_core::model::{
     build::{Budget, BuildMethod},
     character::{CharacterBase, CharacterDraft, CharacterSummary, ComputedCharacter},
     contacts::Contact,
+    details::Extras,
     edition::Edition,
     items::OwnedItem,
     magic::{AdeptPower, Spell},
@@ -36,6 +37,7 @@ use personafix_core::rules::{
 };
 use personafix_data::{DataError, grants, layer, metatypes, skills};
 
+use super::details;
 use super::house_rules::game_of;
 use super::ledger::{append_event_at, get_ledger_db};
 use super::metatypes::get_racial_limits_for;
@@ -563,7 +565,7 @@ pub async fn add_character_db(
     base: &CharacterBase,
     history: &[LedgerEvent],
 ) -> Result<(), AppError> {
-    add_played_character(pool, base, history, &[]).await
+    add_played_character(pool, base, history, &[], &Extras::default()).await
 }
 
 /// `written` has when each event was written down, as far as that is known.
@@ -572,6 +574,7 @@ pub async fn add_played_character(
     base: &CharacterBase,
     history: &[LedgerEvent],
     written: &[String],
+    extras: &Extras,
 ) -> Result<(), AppError> {
     let mut db = pool.begin().await?;
     create_character(
@@ -588,6 +591,7 @@ pub async fn add_played_character(
     for (i, event) in history.iter().enumerate() {
         append_event_at(&mut db, &base.id, event, written.get(i)).await?;
     }
+    details::save_extras(&mut db, &base.id, extras).await?;
     db.commit().await?;
     Ok(())
 }

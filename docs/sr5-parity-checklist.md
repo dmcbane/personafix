@@ -87,7 +87,7 @@ Status legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` parked
 
 - [x] All equipment visible in saved character sheet — *P9-1 done*
 - [x] Dice roller with skill pool shortcuts — *P10-1 done*
-- [x] Print/export character sheet — *P10-4 done; window.print() + @media print hidden div*
+- [x] Print/export character sheet — *P10-4; since then a view of its own with preview, PDF, HTML and text, see `docs/own-sheets.md`*
 
 ---
 

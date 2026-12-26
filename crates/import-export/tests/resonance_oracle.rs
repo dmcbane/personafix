@@ -185,8 +185,10 @@ async fn everything_of_a_technomancer_is_read() {
             counts[5] += 1;
         }
 
+        // What an import adds below the player's own notes.
+        let own = text(raw, "notes");
+        let notes = base.notes.strip_prefix(own).unwrap().to_lowercase();
         for word in ["sprite", "submersion", "stream", "complex form"] {
-            let notes = base.notes.to_lowercase();
             assert!(!notes.contains(word), "{name}: {notes}");
         }
         let old = base.purchases.other.iter().any(|o| o.kind == "Spirit");

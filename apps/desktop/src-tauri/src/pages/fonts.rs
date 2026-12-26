@@ -1,0 +1,107 @@
+//! The fonts of the sheets: one that comes with the app, and for letters it doesn't have, those
+//! of the computer.
+
+use std::path::PathBuf;
+use std::sync::{Arc, LazyLock, OnceLock};
+
+use typst::foundations::Bytes;
+use typst::text::{Font, FontBook, FontInfo};
+use typst::utils::LazyHash;
+
+pub const FAMILY: &str = "Noto Sans";
+
+static OWN: LazyLock<Vec<Font>> = LazyLock::new(|| {
+    let files: [&'static [u8]; 3] = [
+        include_bytes!("../../fonts/NotoSans-Regular.ttf"),
+        include_bytes!("../../fonts/NotoSans-Bold.ttf"),
+        include_bytes!("../../fonts/NotoSans-Italic.ttf"),
+    ];
+    let fonts = files.into_iter().flat_map(|f| Font::iter(Bytes::new(f)));
+    fonts.collect()
+});
+
+pub struct Fonts {
+    pub book: LazyHash<FontBook>,
+    faces: Vec<Face>,
+}
+
+enum Face {
+    Own(Font),
+    /// Read when it is needed.
+    File {
+        path: PathBuf,
+        index: u32,
+        font: OnceLock<Option<Font>>,
+    },
+}
+
+impl Fonts {
+    fn own() -> Self {
+        Fonts {
+            book: LazyHash::new(FontBook::from_fonts(OWN.iter())),
+            faces: OWN.iter().cloned().map(Face::Own).collect(),
+        }
+    }
+
+    fn with_those_of_the_computer() -> Self {
+        let mut fonts = Fonts::own();
+        let mut book = FontBook::from_fonts(OWN.iter());
+        let mut found = fontdb::Database::new();
+        found.load_system_fonts();
+        for face in found.faces() {
+            let path = match &face.source {
+                fontdb::Source::File(path) | fontdb::Source::SharedFile(path, _) => path.clone(),
+                fontdb::Source::Binary(_) => continue,
+            };
+            let info = found.with_face_data(face.id, FontInfo::new);
+            if let Some(info) = info.flatten() {
+                book.push(info);
+                fonts.faces.push(Face::File {
+                    path,
+                    index: face.index,
+                    font: OnceLock::new(),
+                });
+            }
+        }
+        fonts.book = LazyHash::new(book);
+        fonts
+    }
+
+    /// Those that `text` needs. Looking through the computer's takes a moment.
+    pub fn of(text: &str) -> Arc<Fonts> {
+        static OURS: LazyLock<Arc<Fonts>> = LazyLock::new(|| Arc::new(Fonts::own()));
+        static ALL: LazyLock<Arc<Fonts>> =
+            LazyLock::new(|| Arc::new(Fonts::with_those_of_the_computer()));
+        let known = |c: char| c.is_control() || has(&OWN[0], c);
+        match text.chars().all(known) {
+            true => OURS.clone(),
+            false => ALL.clone(),
+        }
+    }
+
+    pub fn get(&self, index: usize) -> Option<Font> {
+        match self.faces.get(index)? {
+            Face::Own(font) => Some(font.clone()),
+            Face::File { path, index, font } => {
+                let read = || Font::new(Bytes::new(std::fs::read(path).ok()?), *index);
+                font.get_or_init(read).clone()
+            }
+        }
+    }
+
+    /// Letters that no font here has.
+    pub fn missing(&self, text: &str) -> Vec<char> {
+        let mut odd: Vec<char> = text.chars().filter(|c| !c.is_control()).collect();
+        odd.sort_unstable();
+        odd.dedup();
+        odd.retain(|c| {
+            let mut all = (0..self.faces.len()).filter_map(|i| self.book.info(i));
+            !all.any(|info| info.coverage.contains(u32::from(*c)))
+        });
+        odd
+    }
+}
+
+fn has(font: &Font, c: char) -> bool {
+    font.info().coverage.contains(u32::from(c))
+}

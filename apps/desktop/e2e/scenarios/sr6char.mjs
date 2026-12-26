@@ -1,5 +1,7 @@
 // Runs on the reader's own game data, so entries are picked by position and none is named here.
 
+import { drawn } from "./sheets.mjs";
+
 /** Chooses the nth option that can be chosen of the select with this label; returns its text. */
 export const pick = (page, label, nth) =>
   page.until(`choice ${nth} of "${label}"`, (l, n) => {
@@ -160,6 +162,11 @@ export default ({ page, shot, newCampaign }) => ({
     await shot("sr6char-sheet-skills");
     await page.click("// Career Timeline");
     await page.text("Expertise: Testing");
+
+    await page.click("⎙ Sheets");
+    await drawn(page);
+    await shot("sr6char-paper");
+    await page.click("← Back");
 
     await page.click("⚔ Play");
     await page.text("Major / Minor Actions");

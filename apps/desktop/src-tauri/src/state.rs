@@ -18,6 +18,7 @@ struct Kept {
     /// The content of the custom data in it.
     prints: Vec<String>,
     layer: Layer,
+    in_view: bool,
 }
 
 /// The game data file, and copies of it for tables with rules of their own.
@@ -72,6 +73,32 @@ impl AppState {
         house: &HouseRules,
     ) -> Result<Option<SqlitePool>, AppError> {
         let mut data = self.game_data.lock().await;
+        let pool = Self::find(&mut data, edition, house).await?;
+        if pool.is_some() {
+            // The one just found is the last one.
+            let last = data.layers.len().saturating_sub(1);
+            for (i, kept) in data.layers.iter_mut().enumerate() {
+                kept.in_view = i == last && house.changes_data();
+            }
+            *self.game_data_pool.write().await = pool.clone();
+        }
+        Ok(pool)
+    }
+
+    /// The game data as these rules leave it, for something that isn't the table in view.
+    pub async fn data_for(
+        &self,
+        edition: Edition,
+        house: &HouseRules,
+    ) -> Result<Option<SqlitePool>, AppError> {
+        Self::find(&mut *self.game_data.lock().await, edition, house).await
+    }
+
+    async fn find(
+        data: &mut GameData,
+        edition: Edition,
+        house: &HouseRules,
+    ) -> Result<Option<SqlitePool>, AppError> {
         let Some(original) = data.original.clone() else {
             return Ok(None);
         };
@@ -90,13 +117,15 @@ impl AppState {
                         house: house.clone(),
                         edition,
                         prints,
+                        in_view: false,
                     }
                 }
             };
             let pool = layer.layer.pool.clone();
             data.layers.push(layer);
             if data.layers.len() > KEPT {
-                let old = data.layers.remove(0).layer;
+                let oldest = data.layers.iter().position(|k| !k.in_view).unwrap_or(0);
+                let old = data.layers.remove(oldest).layer;
                 // Windows can't delete a file that is open.
                 tokio::spawn(async move { old.pool.close().await });
             }
@@ -104,7 +133,6 @@ impl AppState {
         } else {
             original
         };
-        *self.game_data_pool.write().await = Some(pool.clone());
         Ok(Some(pool))
     }
 }
@@ -139,6 +167,12 @@ mod tests {
         }
         assert!(count().await > core);
         state.follow(Edition::SR5, &with(&[])).await.unwrap();
+        assert_eq!(count().await, core);
+        // Other tables' data can be asked for without changing the lists or closing them.
+        for books in [&["RF"], &["CF"], &["R5"], &["SG"]] {
+            let other = state.data_for(Edition::SR5, &with(books)).await.unwrap();
+            assert!(!other.unwrap().is_closed());
+        }
         assert_eq!(count().await, core);
         let none = HouseRules::default();
         state.follow(Edition::SR5, &none).await.unwrap();

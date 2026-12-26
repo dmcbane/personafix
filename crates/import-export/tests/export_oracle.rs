@@ -8,6 +8,7 @@ use personafix_core::model::items::find_mut;
 use personafix_core::model::{
     character::CharacterBase,
     condition::Condition,
+    details::Extras,
     items::{Grade, OwnedItem},
     life_modules::LifeModule,
     qualities::Quality,
@@ -15,7 +16,10 @@ use personafix_core::model::{
 use personafix_core::rules::{sr5::SR5Rules, traits::CharacterRules};
 use personafix_data::shop::{Order, offer};
 use personafix_import_export::{
-    export::sr5::{export_hurt, export_sr5},
+    export::{
+        people::Career,
+        sr5::{export_played, export_sr5},
+    },
     sr5,
 };
 use serde_json::{Value, json};
@@ -123,9 +127,9 @@ async fn damage_and_life_modules_are_exported() {
         vehicles: BTreeMap::from([(car.clone(), 4)]),
         ..Default::default()
     };
-    let xml = export_hurt(&base, &hurt, &common::pool().await)
-        .await
-        .unwrap();
+    let (pool, extras) = (common::pool().await, Extras::default());
+    let made = export_played(&base, &hurt, &Career::default(), &extras, &pool).await;
+    let xml = made.unwrap().xml;
     assert!(xml.contains("<physicalcmfilled>3</physicalcmfilled>"));
     assert!(xml.contains("<stuncmfilled>2</stuncmfilled>"));
     let back = again(&xml).await;

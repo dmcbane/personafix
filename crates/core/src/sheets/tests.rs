@@ -1,0 +1,275 @@
+//! Real characters are looked at in the desktop crate's tests.
+
+use serde_json::json;
+
+use super::*;
+use crate::engine::{
+    self, sheet::tests::base, sr6::Sr6Sheet, sr6_arts::tests::Sr6PowerTest,
+    sr6_traits::play::Sr6State,
+};
+use crate::model::build::BuildSettings;
+use crate::model::details::{Media, Portrait};
+use crate::model::edition::Edition;
+use crate::model::house_rules::{CustomRef, HouseRules};
+use crate::model::items::OwnedItem;
+use crate::model::rule_table::Rule;
+use crate::rules::{sr5::SR5Rules, sr6::SR6Rules, traits::CharacterRules};
+
+pub(super) struct Shown {
+    pub character: ComputedCharacter,
+    extras: Extras,
+    accounts: Accounts,
+}
+
+impl Shown {
+    pub fn new(edition: Edition) -> Self {
+        let mut c = base(edition);
+        c.name = "Testa".to_string();
+        c.notes = "Owes the baker".to_string();
+        let thing = |name: &str, rating, children| OwnedItem {
+            id: name.to_string(),
+            kind: "gear/gears".to_string(),
+            name: name.to_string(),
+            rating,
+            data: json!({"source": "ZZ", "page": "7"}),
+            children,
+            ..Default::default()
+        };
+        c.items = vec![thing("Big box", 0, vec![thing("Small box", 3, vec![])])];
+        c.contacts = serde_json::from_value(json!([
+            {"id": "c", "name": "Baker", "connection": 2, "loyalty": 5, "archetype": "Shop",
+             "notes": "Opens early"},
+        ]))
+        .unwrap();
+        let skill = |name: &str, rating| {
+            json!({"id": name, "name": name, "linked_attribute": "AGI", "rating": rating,
+                   "specializations": []})
+        };
+        let skills = json!([skill("Baking", 2), skill("Juggling", 6)]);
+        c.skills = serde_json::from_value(skills).unwrap();
+        let mut character = match edition {
+            Edition::SR6 => SR6Rules.apply_improvements(&c, &[]),
+            _ => SR5Rules.apply_improvements(&c, &[]),
+        };
+        character.pools = match edition {
+            Edition::SR6 => engine::sr6::pools(&character, &[]),
+            _ => engine::pools::of(&character, &[]),
+        };
+        let portrait = Portrait {
+            id: "p".to_string(),
+            contact_id: String::new(),
+            media: Media::Png,
+            data: vec![],
+        };
+        let mut extras = Extras {
+            portraits: vec![portrait],
+            ..Default::default()
+        };
+        extras.details.background = "Raised by bakers".to_string();
+        Shown {
+            character,
+            extras,
+            accounts: Accounts::default(),
+        }
+    }
+
+    fn sheet(&self, options: &Options) -> Document {
+        document(&self.subject(), options)
+    }
+
+    pub fn subject(&self) -> Subject<'_> {
+        Subject {
+            character: &self.character,
+            extras: &self.extras,
+            accounts: &self.accounts,
+        }
+    }
+}
+
+fn kind(kind: Kind) -> Options {
+    Options {
+        kind,
+        ..Default::default()
+    }
+}
+
+fn ids(document: &Document) -> Vec<&str> {
+    document.sections.iter().map(|s| s.id.as_str()).collect()
+}
+
+fn table<'a>(document: &'a Document, id: &str) -> &'a Table {
+    let section = document.sections.iter().find(|s| s.id == id).unwrap();
+    let mut tables = section.blocks.iter().filter_map(|b| match b {
+        Block::Table(table) => Some(table),
+        _ => None,
+    });
+    tables.next_back().unwrap()
+}
+
+#[test]
+fn the_full_sheet_shows_things_inside_others_and_no_empty_columns() {
+    for edition in [Edition::SR5, Edition::SR6] {
+        let shown = Shown::new(edition);
+        let made = shown.sheet(&Options::default());
+        assert_eq!(made.title, "Testa");
+        for id in [
+            "attributes",
+            "monitors",
+            "skills",
+            "contacts",
+            "background",
+            "notes",
+        ] {
+            assert!(ids(&made).contains(&id), "{edition:?} {id}");
+        }
+        assert!(!ids(&made).contains(&"spells"));
+        let gear = table(&made, "gear");
+        let columns: Vec<_> = gear.columns.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(columns, ["name", "rating", "place"]);
+        let rows: Vec<_> = gear
+            .rows
+            .iter()
+            .map(|r| (r.depth, r.cells.join("/")))
+            .collect();
+        let wanted = [(0, "Big box//ZZ 7"), (1, "Small box/3/ZZ 7")];
+        assert_eq!(rows, wanted.map(|(depth, text)| (depth, text.to_string())));
+    }
+}
+
+#[test]
+fn the_sheet_names_the_house_rules() {
+    let mut shown = Shown::new(Edition::SR5);
+    assert!(!ids(&shown.sheet(&Options::default())).contains(&"house_rules"));
+    let mut build = BuildSettings::standard(Edition::SR5);
+    build.house = HouseRules {
+        name: "Our table".to_string(),
+        books: Some(vec!["AA".to_string(), "BB".to_string()]),
+        // The second one is what the rulebook says anyway.
+        rules: [(Rule::AttributeKarma, 4), (Rule::SkillKarma, 2)].into(),
+        data: vec![CustomRef {
+            name: "Homemade".to_string(),
+            version: "1.2".to_string(),
+            ..Default::default()
+        }],
+    };
+    shown.character.base.build = Some(build);
+    let made = shown.sheet(&Options::default());
+    let rows = &table(&made, "house_rules").rows;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].cells[1..], ["4", "5"]);
+    let written = text::render(&[made]);
+    for part in ["Our table", "AA, BB", "Homemade (1.2)"] {
+        assert!(written.contains(part), "{part}: {written}");
+    }
+}
+
+#[test]
+fn sr6_powers_are_shown_and_states_that_anyone_can_have_only_when_in_one() {
+    let mut shown = Shown::new(Edition::SR6);
+    let state = |id: &str, source: &str| Sr6State {
+        id: id.to_string(),
+        source: source.to_string(),
+        label: format!("is {id}"),
+        ..Default::default()
+    };
+    let mut sr6 = Sr6Sheet::default();
+    sr6.arts.tests = vec![Sr6PowerTest {
+        name: "Breathe glitter".to_string(),
+        dice: 9,
+        against: "Body".to_string(),
+        ..Default::default()
+    }];
+    sr6.play.states = vec![
+        state("wet", "p. 1"),
+        state("cold", "p. 1"),
+        state("odd", "Oddity"),
+    ];
+    shown.character.sr6 = Some(sr6);
+    shown
+        .character
+        .condition
+        .states
+        .insert("cold".to_string(), 1);
+    let made = shown.sheet(&Options::default());
+    assert_eq!(
+        table(&made, "power_tests").rows[0].cells,
+        ["Breathe glitter", "9", "Body"]
+    );
+    let states = &table(&made, "reminders").rows;
+    let states: Vec<_> = states.iter().map(|r| r.cells[1].as_str()).collect();
+    assert_eq!(states, ["is cold", "is odd"]);
+}
+
+#[test]
+fn kinds_choices_and_order_change_what_is_shown() {
+    let shown = Shown::new(Edition::SR5);
+    let monitors = shown.sheet(&kind(Kind::Monitors));
+    assert_eq!(ids(&monitors), ["monitors"]);
+    let offered = choices(&shown.subject(), Kind::Contacts);
+    assert_eq!(offered, [("contacts".to_string(), "Contacts".to_string())]);
+
+    let mut options = kind(Kind::Full);
+    options.without = vec!["gear".to_string()];
+    options.skills = SkillOrder::Rating;
+    let made = shown.sheet(&options);
+    assert!(!ids(&made).contains(&"gear"));
+    assert_eq!(table(&made, "skills").rows[0].cells[0], "Juggling");
+}
+
+#[test]
+fn a_dossier_has_no_numbers() {
+    let shown = Shown::new(Edition::SR5);
+    let made = shown.sheet(&kind(Kind::Dossier));
+    assert_eq!(ids(&made), ["portrait", "dossier"]);
+    let text = text::render(&[made]).replace("SR5", "");
+    assert!(text.contains("Raised by bakers"));
+    assert!(!text.contains(|c: char| c.is_ascii_digit()), "{text}");
+}
+
+#[test]
+fn broken_monitors_stay_small() {
+    let monitor = Monitor::new(String::new(), i64::MAX, u32::MAX);
+    assert_eq!((monitor.boxes, monitor.filled), (MOST_BOXES, MOST_BOXES));
+    assert_eq!(Monitor::new(String::new(), -3, 2).filled, 0);
+}
+
+#[test]
+fn text_has_its_columns_under_each_other() {
+    let row = |cells: [&str; 2], depth| Row {
+        cells: cells.map(str::to_string).to_vec(),
+        details: vec!["more".to_string()],
+        depth,
+    };
+    let rows = vec![row(["Pan", "2"], 0), row(["Handle", "10"], 1)];
+    let columns = vec![wide("name", "Name"), number("rating", "Rating")];
+    let mut monitor = Monitor::new("Stun".to_string(), 4, 1);
+    monitor.line = 3;
+    let made = Document {
+        title: "Testa".to_string(),
+        subtitle: "Human".to_string(),
+        sections: vec![Section {
+            id: "gear".to_string(),
+            title: "Gear".to_string(),
+            blocks: vec![
+                Table::block("", columns, rows).unwrap(),
+                Block::Monitor(monitor),
+            ],
+        }],
+    };
+    let wanted = "\
+Testa
+Human
+=====
+
+GEAR
+Name      Rating
+--------  ------
+Pan            2
+    more
+  Handle      10
+      more
+
+Stun: [x][ ][ ] [ ]
+";
+    assert_eq!(text::render(&[made]), wanted);
+}

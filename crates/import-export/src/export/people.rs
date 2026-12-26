@@ -3,12 +3,13 @@
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 use personafix_core::ledger::{
-    accounts::{self, Accounts},
+    accounts::{self, AccountLine, Accounts},
     events::LedgerEvent,
 };
-use personafix_core::model::contacts::Contact;
-use personafix_core::model::{people::Standing, qualities::Quality};
+use personafix_core::model::{contacts::Contact, details::Extras};
+use personafix_core::model::{magic::AdeptPower, people::Standing, qualities::Quality};
 
+use super::kept;
 use super::sr5::escape_xml;
 use crate::people::STANDINGS;
 
@@ -27,7 +28,8 @@ fn element(tag: &str, value: &str) -> String {
     format!("<{tag}>{}</{tag}>", escape_xml(value))
 }
 
-pub(super) fn contact(c: &Contact) -> String {
+/// `more` is what follows its fields.
+pub(super) fn contact(c: &Contact, more: &str) -> String {
     let kind = match (c.enemy, c.pet) {
         (true, _) => "Enemy",
         (_, true) => "Pet",
@@ -60,18 +62,34 @@ pub(super) fn contact(c: &Contact) -> String {
     ]
     .map(|(tag, value)| element(tag, value))
     .concat();
-    format!("    <contact>{fields}</contact>\n")
+    format!("    <contact>{fields}{more}</contact>\n")
 }
 
 /// The id of a quality in the file: its own if it came from one, and always the same.
 pub(super) fn guid(q: &Quality) -> String {
     let own = q.data.as_ref().and_then(|d| d["guid"].as_str());
-    if let Some(own) = own.filter(|g| !g.is_empty()) {
-        return own.to_string();
+    match own.filter(|g| !g.is_empty()) {
+        Some(own) => own.to_string(),
+        None => uuid_of(&q.id),
+    }
+}
+
+/// The id of a power: what gave it is part of ours.
+pub(super) fn power_id(p: &AdeptPower) -> String {
+    match p.field("guid") {
+        "" => uuid_of(&p.id),
+        own => own.to_string(),
+    }
+}
+
+/// The id as Chummer needs it. Ones that aren't UUIDs always give the same one.
+pub(crate) fn uuid_of(id: &str) -> String {
+    if uuid::Uuid::parse_str(id).is_ok() {
+        return id.to_string();
     }
     let half = |part: u8| {
         let mut hasher = DefaultHasher::new();
-        (part, &q.id).hash(&mut hasher);
+        (part, id).hash(&mut hasher);
         hasher.finish()
     };
     uuid::Uuid::from_u64_pair(half(0), half(1)).to_string()
@@ -110,7 +128,7 @@ fn moment(date: &str) -> String {
     }
 }
 
-pub(super) fn career(career: &Career) -> String {
+pub(super) fn career(career: &Career, extras: &Extras) -> String {
     let events = career.events;
     let Accounts { lines, .. } = accounts::of(events, career.written);
     let (karma, nuyen) = lines
@@ -140,7 +158,7 @@ pub(super) fn career(career: &Career) -> String {
         }
     }
     // A character with accounts is in play; Chummer asks for creation points otherwise.
-    let played = !lines.is_empty() || burned > 0;
+    let played = !lines.is_empty() || burned > 0 || kept::field(extras, "created") == "True";
     let mut out = format!(
         "  <created>{}</created>\n  <karma>{karma}</karma>\n  <nuyen>{nuyen}</nuyen>\n  \
          <totalkarma>{}</totalkarma>\n  <burntstreetcred>{burned}</burntstreetcred>\n",
@@ -151,25 +169,41 @@ pub(super) fn career(career: &Career) -> String {
         out.push_str(&format!("  <{tag}>{total}</{tag}>\n"));
     }
     out.push_str("  <expenses>\n");
+    let mut expense = |kind: &str, amount: i64, l: &AccountLine| {
+        let fields = [
+            ("guid", uuid::Uuid::new_v4().to_string()),
+            ("date", moment(&l.date)),
+            ("amount", amount.to_string()),
+            ("reason", l.reason.clone()),
+            ("type", kind.to_string()),
+            ("refund", flag(l.refund).to_string()),
+            ("forcecareervisible", flag(l.earned).to_string()),
+        ];
+        let fields = fields.map(|(tag, value)| element(tag, &value)).concat();
+        out.push_str(&format!("    <expense>{fields}</expense>\n"));
+    };
     for l in &lines {
-        let mut expense = |kind: &str, amount: i64| {
-            if amount == 0 {
-                return;
-            }
-            let fields = [
-                ("guid", uuid::Uuid::new_v4().to_string()),
-                ("date", moment(&l.date)),
-                ("amount", amount.to_string()),
-                ("reason", l.reason.clone()),
-                ("type", kind.to_string()),
-                ("refund", flag(l.refund).to_string()),
-                ("forcecareervisible", flag(l.earned).to_string()),
-            ];
-            let fields = fields.map(|(tag, value)| element(tag, &value)).concat();
-            out.push_str(&format!("    <expense>{fields}</expense>\n"));
-        };
-        expense("Karma", l.karma.into());
-        expense("Nuyen", l.nuyen);
+        if l.karma != 0 {
+            expense("Karma", l.karma.into(), l);
+        }
+        if l.nuyen != 0 {
+            expense("Nuyen", l.nuyen, l);
+        }
+    }
+    // The accounts leave out what was for free. Files of Chummer have it.
+    for (_, event) in accounts::effective(events) {
+        if let LedgerEvent::EntryRecorded { entry } = event
+            && (entry.karma, entry.nuyen) == (0, 0)
+        {
+            let line = AccountLine {
+                date: entry.date.clone(),
+                reason: entry.reason.clone(),
+                refund: entry.refund,
+                earned: entry.earned,
+                ..Default::default()
+            };
+            expense("Nuyen", 0, &line);
+        }
     }
     out.push_str("  </expenses>\n  <calendar>\n");
     for ((year, week), notes) in weeks {

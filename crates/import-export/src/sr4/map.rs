@@ -21,7 +21,7 @@ use sqlx::SqlitePool;
 
 use crate::error::{ImportError, ImportResult};
 use crate::items::{self, each, text};
-use crate::{magic, people, resonance};
+use crate::{magic, people, resonance, with_left_out};
 
 fn flag(node: &Value, field: &str) -> bool {
     text(node, field) == "True"
@@ -126,6 +126,19 @@ impl AttributeSet<'_> {
     }
 }
 
+/// How much bonuses add to the minimum of each attribute, by its code.
+pub(crate) fn raised_minimums<'a>(
+    improvements: &[&'a Value],
+) -> ImportResult<HashMap<&'a str, i32>> {
+    let mut raised: HashMap<&str, i32> = HashMap::new();
+    for i in improvements {
+        if text(i, "improvementttype") == "Attribute" && !text(i, "min").is_empty() {
+            *raised.entry(text(i, "improvedname")).or_default() += number(i, "min")?;
+        }
+    }
+    Ok(raised)
+}
+
 pub async fn import_sr4(
     root: &Value,
     pool: &SqlitePool,
@@ -177,12 +190,7 @@ pub async fn import_sr4(
         Ok(Some(attributes.value(code)?))
     };
     // What raises a minimum (being a vampire, say) is in the saved value. We add it ourselves.
-    let mut raised: HashMap<&str, i32> = HashMap::new();
-    for i in each(root, "improvements", "improvement") {
-        if text(i, "improvementttype") == "Attribute" && !text(i, "min").is_empty() {
-            *raised.entry(text(i, "improvedname")).or_default() += number(i, "min")?;
-        }
-    }
+    let raised = raised_minimums(&each(root, "improvements", "improvement"))?;
     let bought = |code: &str| -> ImportResult<u8> {
         let value = i32::from(attributes.value(code)?) - raised.get(code).copied().unwrap_or(0);
         u8::try_from(value).map_err(|_| ImportError::Invalid(format!("{code} is {value}")))
@@ -297,7 +305,7 @@ pub async fn import_sr4(
 
     items::number_copies(&mut qualities);
 
-    let contacts = people::contacts(root, &qualities, &mut im.left_out)?;
+    let contacts = people::contacts(root, &qualities)?;
 
     let mut spells = Vec::new();
     for s in each(root, "spells", "spell") {
@@ -372,14 +380,7 @@ pub async fn import_sr4(
             ));
         }
     }
-    let mut notes = text(root, "notes").to_string();
-    if !im.left_out.is_empty() {
-        if !notes.is_empty() {
-            notes.push_str("\n\n");
-        }
-        notes.push_str("Not imported from Chummer:\n- ");
-        notes.push_str(&im.left_out.join("\n- "));
-    }
+    let notes = with_left_out(text(root, "notes"), &im.left_out);
 
     let magic_tradition = match (
         flag(root, "magician"),

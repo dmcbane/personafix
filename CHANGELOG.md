@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.84.0] - 2026-12-26
+
+### Added
+- Character sheets for SR4, SR5 and SR6: full and short sheets, a summary for the game master,
+  dossier, vehicles, commlinks, condition monitors and more, for one or several characters. With
+  preview, paper size and choice of sections; saved as PDF, HTML or text.
+- Your own sheets, in a simple text format (`docs/own-sheets.md`).
+- Portraits of characters and contacts, and details such as age, looks and background.
+- SR4 characters are saved as `.chum` files for Chummer. What the formats lose is in
+  `docs/chummer-files.md`.
+
+### Changed
+- "Print" opens the sheet as a PDF in the computer's own viewer.
+
+### Fixed
+- `.chum5` files keep more of a character, such as notes, details and portraits.
+
 ## [0.83.0] - 2026-12-26
 
 ### Added

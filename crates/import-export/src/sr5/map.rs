@@ -20,7 +20,7 @@ use personafix_core::model::{
 
 use super::parse::{Chum5Character, Chum5Spec, number, parse_bool, parse_int};
 use crate::error::{ImportError, ImportResult};
-use crate::{items, magic, people, resonance};
+use crate::{items, magic, people, resonance, with_left_out};
 use personafix_core::model::{items::OwnedItem, life_modules::LifeModule};
 use personafix_data::{martial_arts, skills::fill_categories};
 
@@ -101,14 +101,10 @@ pub async fn import_sr5(
         items::fill_bonus(&mut p.data, "powers/powers", &p.name, Edition::SR5, pool).await?;
     }
     let complex_forms = resonance::forms(&chum.raw, pool, Edition::SR5, &mut notes).await?;
-    let contacts = people::contacts(&chum.raw, &qualities, &mut notes)?;
+    let contacts = people::contacts(&chum.raw, &qualities)?;
     let mut purchases = map_purchases(chum, magic_tradition)?;
     purchases.life_modules = life_modules(chum);
-    let notes = if notes.is_empty() {
-        String::new()
-    } else {
-        format!("Not imported from Chummer:\n- {}", notes.join("\n- "))
-    };
+    let notes = with_left_out(items::text(&chum.raw, "notes"), &notes);
     let priority_selection = map_priority(chum);
     let tradition_name = items.iter().find(|i| i.kind == TRADITION);
     let tradition_name = tradition_name.map(|t| t.name.clone());
@@ -116,11 +112,15 @@ pub async fn import_sr5(
     Ok(CharacterBase {
         id: character_id.to_string(),
         campaign_id: campaign_id.to_string(),
-        name: if chum.name.is_empty() {
-            "Imported Character".to_string()
-        } else {
-            chum.name.clone()
-        },
+        name: [
+            &chum.name,
+            items::text(&chum.raw, "alias"),
+            "Imported Character",
+        ]
+        .into_iter()
+        .find(|n| !n.is_empty())
+        .unwrap_or_default()
+        .to_string(),
         edition: Edition::SR5,
         metatype,
         racial_limits,
@@ -676,7 +676,7 @@ fn map_qualities(chum: &Chum5Character, game_qualities: &HashMap<String, i32>) -
                 page: q.page.clone(),
                 improvements: vec![],
                 incompatible_with: vec![],
-                free: source.starts_with("Metatype") || source == "Heritage",
+                free: is_free(source),
                 outside_limit: q.contributetolimit == "False",
                 metagenic: parse_bool(&q.metagenetic),
                 spell_points: parse_bool(&q.canbuywithspellpoints),
@@ -689,6 +689,11 @@ fn map_qualities(chum: &Chum5Character, game_qualities: &HashMap<String, i32>) -
         .collect();
     items::number_copies(&mut qualities);
     qualities
+}
+
+/// Whether a quality comes with the metatype, by where Chummer says it is from.
+pub(crate) fn is_free(source: &str) -> bool {
+    source.starts_with("Metatype") || source == "Heritage"
 }
 
 // -- Adept Powers --
