@@ -120,7 +120,10 @@ pub async fn list(pool: &SqlitePool, facts: &Facts) -> DataResult<Vec<Stage>> {
     }
     stages.sort_by_key(|(order, _)| *order);
     let mut stages: Vec<Stage> = stages.into_iter().map(|(_, stage)| stage).collect();
-    let blocked = |data: &Value| check(data, "lifemodule", facts).blocked;
+    let blocked = |data: &Value| {
+        let found = check(data, "lifemodule", facts).blocked;
+        found.into_iter().map(String::from).collect::<Vec<_>>()
+    };
     let modules = rows(pool, KIND).await?.into_iter();
     for module in modules.filter(catalog::is_offered) {
         let (name, stage) = (text(&module, "name"), text(&module, "stage"));

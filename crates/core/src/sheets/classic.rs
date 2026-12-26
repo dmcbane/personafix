@@ -1,11 +1,7 @@
 //! Weapons, magic, Matrix and vehicles in SR4 and SR5.
 
-use super::common::{grouped, initiative, own_note, section, things, tree};
-use super::words::t;
-use super::{
-    Block, Row, Section, Stat, Subject, Table, dice, joined, named, number, place, signed, stat,
-    wide,
-};
+use super::common::{initiative, own_note, things, tree};
+use super::{Block, Row, Section, Stat, Subject, Table, dice, joined, place, signed};
 use crate::engine::{
     arms::WeaponStats,
     magic::{FETTER, MENTOR, SPIRIT, TRADITION},
@@ -13,6 +9,7 @@ use crate::engine::{
     vehicles::{VehiclePool, VehicleSheet},
 };
 use crate::model::{
+    edition::Edition,
     items::OwnedItem,
     magic::{CHOICE, SpellType},
 };
@@ -30,6 +27,21 @@ pub(super) const LEARNED: [&str; 9] = [
     "powers/enhancements",
 ];
 
+/// "Brute Force (1 Mark)" in SR5, "Hacking + Exploit" in SR4.
+fn rolled(s: &Subject, name: &str) -> String {
+    let kinds = ["actions/actions", "skills/skills", "programs/programs"];
+    let parts = name.split(" + ").map(|part| s.name(&kinds, part));
+    parts.collect::<Vec<_>>().join(" + ")
+}
+
+/// "Short", or "Medium (-1)" with what it does to the dice.
+fn band(s: &Subject, name: &str) -> String {
+    match name.split_once(' ') {
+        Some((name, dice)) => format!("{} {dice}", s.t(name)),
+        None => s.t(name),
+    }
+}
+
 fn weapon(s: &Subject, w: &WeaponStats) -> Row {
     let c = s.character;
     let recoil = w.recoil.as_ref().map(|r| match r.deployed {
@@ -39,20 +51,30 @@ fn weapon(s: &Subject, w: &WeaponStats) -> Row {
     let loaded = w.loadable.iter().find(|a| a.id == w.loaded);
     let ranges = w.ranges.iter().map(|r| {
         let named = c.arms.range_bands.iter().zip(&r.bands);
-        let bands = named.map(|(name, band)| format!("{name} {band}"));
-        joined([r.name.clone(), bands.collect::<Vec<_>>().join(", ")])
+        let bands = named.map(|(name, range)| format!("{} {range}", band(s, name)));
+        joined([
+            s.name(&["weapons/categories", "ranges/ranges"], &r.name),
+            bands.collect::<Vec<_>>().join(", "),
+        ])
     });
     let mut details = vec![
-        named("with", w.parts.join(", ")),
-        joined([w.skill.clone(), w.specialization.clone(), w.holder.clone()]),
-        named("loaded with", loaded.map_or("", |a| &a.label)),
+        s.named("with", s.names("", &w.parts)),
+        joined([
+            s.skill(&w.skill),
+            s.name(&["skills/specs"], &w.specialization),
+            s.name(&[""], &w.holder),
+        ]),
+        s.named(
+            "loaded with",
+            loaded.map_or(String::new(), |a| s.name(&["gear/gears"], &a.label)),
+        ),
     ];
     details.extend(ranges);
     details.extend(w.problems.iter().cloned());
     details.push(own_note(s, &w.id));
     Row {
         cells: vec![
-            w.name.clone(),
+            s.name(&["weapons/weapons", ""], &w.name),
             dice(w.pool),
             w.damage.clone(),
             w.ap.clone(),
@@ -74,16 +96,16 @@ fn weapon(s: &Subject, w: &WeaponStats) -> Row {
 
 fn weapon_table<'a>(s: &Subject, all: impl Iterator<Item = &'a WeaponStats>) -> Option<Block> {
     let columns = vec![
-        wide("weapon", "Weapon"),
-        number("dice", "Dice"),
-        number("damage", "Damage"),
-        number("ap", "AP"),
-        number("accuracy", "Accuracy"),
-        number("reach", "Reach"),
-        number("mode", "Mode"),
-        number("recoil", "Recoil"),
-        number("ammo", "Ammo"),
-        number("conceal", "Conceal"),
+        s.wide("weapon", "Weapon"),
+        s.number("dice", "Dice"),
+        s.number("damage", "Damage"),
+        s.number("ap", "AP"),
+        s.number("accuracy", "Accuracy"),
+        s.number("reach", "Reach"),
+        s.number("mode", "Mode"),
+        s.number("recoil", "Recoil"),
+        s.number("ammo", "Ammo"),
+        s.number("conceal", "Conceal"),
     ];
     Table::block("", columns, all.map(|w| weapon(s, w)).collect())
 }
@@ -96,9 +118,18 @@ pub(super) fn weapons(s: &Subject) -> Section {
     let rest = |i: &OwnedItem| i.file() == "weapons" && (!listed(i) || deep(i));
     let blocks = [
         weapon_table(s, c.arms.weapons.iter()),
-        things(s, &t("In full"), rest, &|_| String::new()),
+        things(s, &s.t("In full"), rest, &|_| String::new()),
     ];
-    section("weapons", "Weapons", blocks.into_iter().flatten())
+    s.section("weapons", "Weapons", blocks.into_iter().flatten())
+}
+
+/// Where programs are in the game data.
+const PROGRAMS: [&str; 2] = ["gear/gears", "programs/programs"];
+
+/// "Willpower + Logic"
+fn attributes(s: &Subject, all: &[String]) -> String {
+    let all = all.iter().map(|a| s.t(a));
+    all.collect::<Vec<_>>().join(" + ")
 }
 
 fn plural_dice(all: &[i32]) -> String {
@@ -106,11 +137,8 @@ fn plural_dice(all: &[i32]) -> String {
     all.join(", ")
 }
 
-fn learned_name(i: &OwnedItem) -> String {
-    match i.choice.as_str() {
-        "" => i.name.clone(),
-        choice => format!("{} ({choice})", i.name),
-    }
+fn learned_name(s: &Subject, i: &OwnedItem) -> String {
+    s.chosen(&i.kind, &i.name, &i.choice)
 }
 
 fn tradition(s: &Subject) -> Section {
@@ -118,39 +146,46 @@ fn tradition(s: &Subject) -> Section {
     let base = &c.base;
     let mut all = vec![];
     if let Some(name) = &base.tradition_name {
-        all.push(stat("tradition", "Tradition", name));
+        all.push(s.stat(
+            "tradition",
+            "Tradition",
+            s.name(&["traditions/traditions"], name),
+        ));
     }
     let own = |kind: &'static str| base.items.iter().filter(move |i| i.kind == kind);
     if base.tradition_name.is_none() {
-        all.extend(own(TRADITION).map(|i| stat("tradition", "Tradition", learned_name(i))));
+        all.extend(own(TRADITION).map(|i| s.stat("tradition", "Tradition", learned_name(s, i))));
     }
-    all.extend(own(STREAM).map(|i| stat("stream", "Stream", learned_name(i))));
+    all.extend(own(STREAM).map(|i| s.stat("stream", "Stream", learned_name(s, i))));
     if !c.magic.drain_attributes.is_empty() {
-        let drain = c.magic.drain_attributes.join(" + ");
-        all.push(stat("drain", "Resists drain with", drain));
+        let drain = attributes(s, &c.magic.drain_attributes);
+        all.push(s.stat("drain", "Resists drain with", drain));
     }
     if !c.resonance.fading_attributes.is_empty() {
-        let fading = c.resonance.fading_attributes.join(" + ");
-        all.push(stat("fading", "Resists fading with", fading));
+        let fading = attributes(s, &c.resonance.fading_attributes);
+        all.push(s.stat("fading", "Resists fading with", fading));
     }
     if let Some(p) = &c.magic.power_points {
-        let points = |n: i32| format!("{:.2}", f64::from(n) / 100.0);
+        let points = |n: i32| s.hundredths(n);
         let used = format!("{} / {}", points(p.used), points(p.available));
-        all.push(stat("power_points", "Power points used", used));
+        all.push(s.stat("power_points", "Power points used", used));
     }
     let spirits = c.magic.spirits.iter();
     let spirits: Vec<String> = spirits
-        .map(|s| format!("{}: {}", s.category, s.name))
+        .map(|x| {
+            let name = s.name(&["critters/metatypes", "traditions/spirits"], &x.name);
+            format!("{}: {name}", s.name(&["spells/categories"], &x.category))
+        })
         .collect();
     let patrons = own(MENTOR).chain(own(PARAGON)).map(|m| {
-        let gifts = m.children.iter().map(learned_name);
+        let gifts = m.children.iter().map(|i| learned_name(s, i));
         Row {
             cells: vec![
-                learned_name(m),
+                learned_name(s, m),
                 if m.kind == MENTOR {
-                    t("mentor spirit")
+                    s.t("mentor spirit")
                 } else {
-                    t("paragon")
+                    s.t("paragon")
                 },
                 place(m.field("source"), m.field("page")),
             ],
@@ -164,16 +199,16 @@ fn tradition(s: &Subject) -> Section {
         }
     });
     let columns = vec![
-        wide("name", "Name"),
-        wide("kind", "Kind"),
-        number("place", "Rules"),
+        s.wide("name", "Name"),
+        s.wide("kind", "Kind"),
+        s.number("place", "Rules"),
     ];
     let blocks = [
         (!all.is_empty()).then_some(Block::Stats { stats: all }),
-        super::text(&t("Spirits of the tradition"), &spirits.join("\n")),
+        super::text(&s.t("Spirits of the tradition"), &spirits.join("\n")),
         Table::block("", columns, patrons.collect()),
     ];
-    section("tradition", "Tradition", blocks.into_iter().flatten())
+    s.section("tradition", "Tradition", blocks.into_iter().flatten())
 }
 
 fn spells(s: &Subject) -> Section {
@@ -181,24 +216,24 @@ fn spells(s: &Subject) -> Section {
     let rows = c.base.spells.iter().map(|spell| {
         let casting = c.magic.spells.iter().find(|m| m.id == spell.id);
         let marks = joined([
-            spell.descriptors.clone(),
+            s.terms(&spell.descriptors),
             if spell.limited {
-                t("limited")
+                s.t("limited")
             } else {
                 String::new()
             },
             if spell.extended {
-                t("extended")
+                s.t("extended")
             } else {
                 String::new()
             },
             if spell.alchemical {
-                t("alchemical")
+                s.t("alchemical")
             } else {
                 String::new()
             },
             if spell.barehanded {
-                t("barehanded")
+                s.t("barehanded")
             } else {
                 String::new()
             },
@@ -206,19 +241,16 @@ fn spells(s: &Subject) -> Section {
         let by_force = casting.map_or(String::new(), |m| plural_dice(&m.drain_by_force));
         let more = casting.map_or(0, |m| m.damage_bonus);
         let kind = match spell.spell_type {
-            SpellType::Mana => t("mana"),
-            SpellType::Physical => t("physical"),
+            SpellType::Mana => s.t("mana"),
+            SpellType::Physical => s.t("physical"),
         };
         Row {
             cells: vec![
-                match spell.choice.as_str() {
-                    "" => spell.name.clone(),
-                    choice => format!("{} ({choice})", spell.name),
-                },
-                spell.category.name().to_string(),
+                s.chosen("spells/spells", &spell.name, &spell.choice),
+                s.name(&["spells/categories"], spell.category.name()),
                 kind,
-                spell.range.clone(),
-                spell.duration.clone(),
+                s.terms(&spell.range),
+                s.terms(&spell.duration),
                 spell.damage.trim_start_matches('0').to_string(),
                 casting.map_or(String::new(), |m| dice(m.pool)),
                 casting.map_or(&spell.drain, |m| &m.drain).clone(),
@@ -226,8 +258,8 @@ fn spells(s: &Subject) -> Section {
             ],
             details: vec![
                 marks,
-                named("Drain by Force:", by_force),
-                named(
+                s.named("Drain by Force:", by_force),
+                s.named(
                     "more damage",
                     if more == 0 {
                         String::new()
@@ -241,18 +273,18 @@ fn spells(s: &Subject) -> Section {
         }
     });
     let columns = vec![
-        wide("spell", "Spell"),
-        wide("category", "Category"),
-        number("type", "Type"),
-        number("range", "Range"),
-        number("duration", "Lasts"),
-        number("damage", "Damage"),
-        number("dice", "Dice"),
-        number("drain", "Drain"),
-        number("place", "Rules"),
+        s.wide("spell", "Spell"),
+        s.wide("category", "Category"),
+        s.number("type", "Type"),
+        s.number("range", "Range"),
+        s.number("duration", "Lasts"),
+        s.number("damage", "Damage"),
+        s.number("dice", "Dice"),
+        s.number("drain", "Drain"),
+        s.number("place", "Rules"),
     ];
     let table = Table::block("", columns, rows.collect());
-    section("spells", "Spells and Rituals", table)
+    s.section("spells", "Spells and Rituals", table)
 }
 
 fn powers(s: &Subject) -> Section {
@@ -262,10 +294,7 @@ fn powers(s: &Subject) -> Section {
         let level = now.map_or(i32::from(p.rating), |m| m.level);
         let cost = now.map_or(p.cost, |m| m.cost);
         let free = now.map_or(0, |m| m.free);
-        let name = match p.choice.as_str() {
-            "" => p.name.clone(),
-            choice => format!("{} ({choice})", p.name),
-        };
+        let name = s.chosen("powers/powers", &p.name, &p.choice);
         Row {
             cells: vec![
                 name,
@@ -274,13 +303,13 @@ fn powers(s: &Subject) -> Section {
                 } else {
                     String::new()
                 },
-                format!("{:.2}", f64::from(cost) / 100.0),
+                s.hundredths(cost),
                 place(&p.source, &p.page),
             ],
             details: vec![
                 joined([
-                    p.field("action").to_string(),
-                    named(
+                    s.terms(p.field("action")),
+                    s.named(
                         "free levels",
                         if free > 0 {
                             free.to_string()
@@ -289,12 +318,12 @@ fn powers(s: &Subject) -> Section {
                         },
                     ),
                     if p.way {
-                        t("cheaper by the way")
+                        s.t("cheaper by the way")
                     } else {
                         String::new()
                     },
                     if p.geas {
-                        t("with a geas")
+                        s.t("with a geas")
                     } else {
                         String::new()
                     },
@@ -311,12 +340,12 @@ fn powers(s: &Subject) -> Section {
         }
     });
     let columns = vec![
-        wide("power", "Power"),
-        number("level", "Level"),
-        number("points", "Points"),
-        number("place", "Rules"),
+        s.wide("power", "Power"),
+        s.number("level", "Level"),
+        s.number("points", "Points"),
+        s.number("place", "Rules"),
     ];
-    section(
+    s.section(
         "powers",
         "Adept Powers",
         Table::block("", columns, rows.collect()),
@@ -330,14 +359,18 @@ fn bound(s: &Subject, id: &str, title: &str, kind: &str) -> Section {
         let fettered = i.children.iter().any(|c| c.kind == FETTER);
         Row {
             cells: vec![
-                i.name.clone(),
+                s.name(&[&i.kind, "critters/metatypes"], &i.name),
                 i.choice.clone(),
                 i.rating.to_string(),
                 i.quantity.to_string(),
                 joined([
-                    if i.bonded { t("bound") } else { String::new() },
+                    if i.bonded {
+                        s.t("bound")
+                    } else {
+                        String::new()
+                    },
                     if fettered {
-                        t("fettered")
+                        s.t("fettered")
                     } else {
                         String::new()
                     },
@@ -348,13 +381,13 @@ fn bound(s: &Subject, id: &str, title: &str, kind: &str) -> Section {
         }
     });
     let columns = vec![
-        wide("name", "Kind"),
-        wide("called", "Called"),
-        number("force", "Force or level"),
-        number("services", "Services"),
-        wide("facts", "About it"),
+        s.wide("name", "Kind"),
+        s.wide("called", "Called"),
+        s.number("force", "Force or level"),
+        s.number("services", "Services"),
+        s.wide("facts", "About it"),
     ];
-    let mut out = section(id, "", Table::block("", columns, rows.collect()));
+    let mut out = s.section(id, "", Table::block("", columns, rows.collect()));
     out.title = title.to_string();
     out
 }
@@ -362,24 +395,24 @@ fn bound(s: &Subject, id: &str, title: &str, kind: &str) -> Section {
 fn foci(s: &Subject) -> Section {
     let rows = s.character.magic.foci.iter().map(|f| Row {
         cells: vec![
-            f.name.clone(),
+            s.name(&["gear/gears"], &f.name),
             f.force.to_string(),
             if f.bonded {
-                t("bonded")
+                s.t("bonded")
             } else {
-                t("not bonded")
+                s.t("not bonded")
             },
             f.karma.to_string(),
         ],
         ..Default::default()
     });
     let columns = vec![
-        wide("focus", "Focus"),
-        number("force", "Force"),
-        wide("facts", "About it"),
-        number("karma", "Karma to bond"),
+        s.wide("focus", "Focus"),
+        s.number("force", "Force"),
+        s.wide("facts", "About it"),
+        s.number("karma", "Karma to bond"),
     ];
-    section("foci", "Foci", Table::block("", columns, rows.collect()))
+    s.section("foci", "Foci", Table::block("", columns, rows.collect()))
 }
 
 /// What was learned at the grades of initiation or submersion.
@@ -397,14 +430,14 @@ pub(super) fn grades(s: &Subject) -> Section {
         .filter(|i| kinds.contains(&i.kind.as_str()));
     let rows = learned.map(|i| {
         let kind = match i.kind.as_str() {
-            ECHO => t("echo"),
-            "metamagic/arts" => t("art"),
-            "powers/enhancements" => t("enhancement"),
-            _ => t("metamagic"),
+            ECHO => s.t("echo"),
+            "metamagic/arts" => s.t("art"),
+            "powers/enhancements" => s.t("enhancement"),
+            _ => s.t("metamagic"),
         };
         Row {
             cells: vec![
-                learned_name(i),
+                learned_name(s, i),
                 kind,
                 if i.rating > 0 {
                     i.rating.to_string()
@@ -418,13 +451,13 @@ pub(super) fn grades(s: &Subject) -> Section {
         }
     });
     let columns = vec![
-        wide("name", "Name"),
-        wide("kind", "Kind"),
-        number("grade", "Grade"),
-        number("place", "Rules"),
+        s.wide("name", "Name"),
+        s.wide("kind", "Kind"),
+        s.number("grade", "Grade"),
+        s.number("place", "Rules"),
     ];
     let table = Table::block("", columns, rows.collect());
-    section("initiation", "Initiation and Submersion", table)
+    s.section("initiation", "Initiation and Submersion", table)
 }
 
 pub(super) fn magic(s: &Subject) -> Vec<Section> {
@@ -432,7 +465,7 @@ pub(super) fn magic(s: &Subject) -> Vec<Section> {
         tradition(s),
         spells(s),
         powers(s),
-        bound(s, "spirits", &t("Spirits"), SPIRIT),
+        bound(s, "spirits", &s.t("Spirits"), SPIRIT),
         foci(s),
         grades(s),
     ]
@@ -453,42 +486,46 @@ fn forms(s: &Subject) -> Section {
             .filter_map(|o| o["name"].as_str());
         Row {
             cells: vec![
-                match f.choice.as_str() {
-                    "" => f.name.clone(),
-                    choice => format!("{} ({choice})", f.name),
-                },
-                f.category.clone(),
+                s.chosen(
+                    match c.base.edition {
+                        Edition::SR4 => "programs/programs",
+                        _ => "complexforms/complexforms",
+                    },
+                    &f.name,
+                    &f.choice,
+                ),
+                s.name(&["programs/categories"], &f.category),
                 if f.rating > 0 {
                     f.rating.to_string()
                 } else {
                     String::new()
                 },
-                f.target.clone(),
-                f.duration.clone(),
+                s.terms(&f.target),
+                s.terms(&f.duration),
                 now.map_or(String::new(), |d| dice(d.pool)),
                 now.map_or(&f.fading, |d| &d.fading).clone(),
                 place(&f.source, &f.page),
             ],
             details: vec![
-                named("rolls", now.map_or("", |d| &d.skill)),
+                s.named("rolls", now.map_or(String::new(), |d| s.skill(&d.skill))),
                 options.collect::<Vec<_>>().join(", "),
-                named("Fading by level:", by_level),
+                s.named("Fading by level:", by_level),
                 own_note(s, &f.id),
             ],
             depth: 0,
         }
     });
     let columns = vec![
-        wide("form", "Form"),
-        wide("category", "Category"),
-        number("rating", "Rating"),
-        number("target", "Target"),
-        number("duration", "Lasts"),
-        number("dice", "Dice"),
-        number("fading", "Fading"),
-        number("place", "Rules"),
+        s.wide("form", "Form"),
+        s.wide("category", "Category"),
+        s.number("rating", "Rating"),
+        s.number("target", "Target"),
+        s.number("duration", "Lasts"),
+        s.number("dice", "Dice"),
+        s.number("fading", "Fading"),
+        s.number("place", "Rules"),
     ];
-    section(
+    s.section(
         "forms",
         "Complex Forms",
         Table::block("", columns, rows.collect()),
@@ -501,22 +538,22 @@ fn persona(s: &Subject) -> Section {
     let own = c.resonance.persona.iter().flat_map(|p| {
         let values = p.attributes.iter().map(|a| Stat {
             id: a.name.to_lowercase().replace(' ', "_"),
-            label: a.name.clone(),
+            label: s.t(&a.name),
             value: a.value.to_string(),
             note: String::new(),
         });
         let starts = p.initiatives.iter().map(move |i| Stat {
             id: format!("initiative_{}", i.name.to_lowercase().replace(' ', "_")),
-            label: format!("{}, {}", t("Initiative"), i.name),
+            label: format!("{}, {}", s.t("Initiative"), s.t(&i.name)),
             value: initiative(edition, i.score, i.dice),
             note: String::new(),
         });
-        let monitor = stat("monitor", "Boxes", p.monitor);
+        let monitor = s.stat("monitor", "Boxes", p.monitor);
         values.chain(starts).chain([monitor]).collect::<Vec<_>>()
     });
     let own: Vec<Stat> = own.collect();
     let own = (!own.is_empty()).then_some(Block::Stats { stats: own });
-    section("persona", "Living Persona", own)
+    s.section("persona", "Living Persona", own)
 }
 
 fn devices(s: &Subject) -> Section {
@@ -524,15 +561,19 @@ fn devices(s: &Subject) -> Section {
     let edition = c.base.edition;
     let rows = c.matrix.devices.iter().map(|d| {
         let attributes = d.attributes.iter();
-        let attributes = attributes.map(|a| format!("{} {}", a.name, a.value));
+        let attributes = attributes.map(|a| format!("{} {}", s.t(&a.name), a.value));
         let programs = d.programs.iter().map(|p| match p.running {
-            true => p.name.clone(),
-            false => format!("{} ({})", p.name, t("not running")),
+            true => s.name(&PROGRAMS, &p.name),
+            false => format!("{} ({})", s.name(&PROGRAMS, &p.name), s.t("not running")),
         });
         Row {
             cells: vec![
-                d.name.clone(),
-                if d.active { t("in use") } else { String::new() },
+                s.name(&["", "gear/gears", "cyberware/cyberwares"], &d.name),
+                if d.active {
+                    s.t("in use")
+                } else {
+                    String::new()
+                },
                 if d.device_rating > 0 {
                     d.device_rating.to_string()
                 } else {
@@ -542,37 +583,37 @@ fn devices(s: &Subject) -> Section {
             ],
             details: vec![
                 attributes.collect::<Vec<_>>().join(", "),
-                named("overclocked", d.overclocked.as_deref().unwrap_or("")),
-                named("Programs:", programs.collect::<Vec<_>>().join(", ")),
+                s.named("overclocked", d.overclocked.as_deref().unwrap_or("")),
+                s.named("Programs:", programs.collect::<Vec<_>>().join(", ")),
             ],
             depth: 0,
         }
     });
     let columns = vec![
-        wide("device", "Device"),
-        wide("facts", "About it"),
-        number("rating", "Device rating"),
-        number("boxes", "Boxes"),
+        s.wide("device", "Device"),
+        s.wide("facts", "About it"),
+        s.number("rating", "Device rating"),
+        s.number("boxes", "Boxes"),
     ];
     let starts = c.matrix.initiative.iter().map(|i| Stat {
         id: format!("initiative_{}", i.mode.to_lowercase().replace(' ', "_")),
-        label: format!("{}, {}", t("Initiative"), i.mode),
+        label: format!("{}, {}", s.t("Initiative"), s.t(&i.mode)),
         value: initiative(edition, i.score, i.dice),
         note: String::new(),
     });
     let starts: Vec<Stat> = starts.collect();
     let pools = c.matrix.pools.iter().map(|p| Row {
         cells: vec![
-            p.name.clone(),
+            rolled(s, &p.name),
             p.dice.to_string(),
-            joined([p.limit_name.clone(), super::common::or_empty(p.limit)]),
+            joined([s.t(&p.limit_name), super::common::or_empty(p.limit)]),
         ],
         ..Default::default()
     });
     let actions = vec![
-        wide("action", "Action"),
-        number("dice", "Dice"),
-        number("limit", "Limit"),
+        s.wide("action", "Action"),
+        s.number("dice", "Dice"),
+        s.number("limit", "Limit"),
     ];
     let blocks = [
         Table::block("", columns, rows.collect()),
@@ -580,33 +621,33 @@ fn devices(s: &Subject) -> Section {
         Table::block("", actions, pools.collect()),
         super::text("", &c.matrix.problems.join("\n")),
     ];
-    section("matrix", "Matrix", blocks.into_iter().flatten())
+    s.section("matrix", "Matrix", blocks.into_iter().flatten())
 }
 
 pub(super) fn matrix(s: &Subject) -> Vec<Section> {
     vec![
         persona(s),
         forms(s),
-        bound(s, "sprites", &t("Sprites"), SPRITE),
+        bound(s, "sprites", &s.t("Sprites"), SPRITE),
         devices(s),
     ]
 }
 
-fn pools(all: &[VehiclePool]) -> Option<Block> {
+fn pools(s: &Subject, all: &[VehiclePool]) -> Option<Block> {
     let rows = all.iter().map(|p| Row {
         cells: vec![
-            p.name.clone(),
+            s.language.said(&p.name),
             dice(p.dice),
-            p.limit.clone(),
-            p.made_of.clone(),
+            s.language.said(&p.limit),
+            s.language.said(&p.made_of),
         ],
         ..Default::default()
     });
     let columns = vec![
-        wide("test", "Test"),
-        number("dice", "Dice"),
-        number("limit", "Limit"),
-        wide("made_of", "Made of"),
+        s.wide("test", "Test"),
+        s.number("dice", "Dice"),
+        s.number("limit", "Limit"),
+        s.wide("made_of", "Made of"),
     ];
     Table::block("", columns, rows.collect())
 }
@@ -618,43 +659,46 @@ fn vehicle(s: &Subject, v: &VehicleSheet) -> Block {
     };
     let st = &v.stats;
     let mut all = vec![
-        stat(
+        s.stat(
             "handling",
             "Handling",
             pair(st.handling, st.offroad_handling),
         ),
-        stat("speed", "Speed", pair(st.speed, st.offroad_speed)),
-        stat(
+        s.stat("speed", "Speed", pair(st.speed, st.offroad_speed)),
+        s.stat(
             "acceleration",
             "Acceleration",
             pair(st.accel, st.offroad_accel),
         ),
-        stat("body", "Body", st.body),
-        stat("armor", "Armor", st.armor),
-        stat("pilot", "Pilot", st.pilot),
-        stat("sensor", "Sensor", st.sensor),
+        Stat {
+            label: s.t_in("vehicle", "Body"),
+            ..s.stat("body", "", st.body)
+        },
+        s.stat("armor", "Armor", st.armor),
+        s.stat("pilot", "Pilot", st.pilot),
+        s.stat("sensor", "Sensor", st.sensor),
     ];
     match &v.matrix {
         Some(m) => all.extend([
-            stat("response", "Response", m.response),
-            stat("system", "System", m.system),
-            stat("firewall", "Firewall", m.firewall),
-            stat("signal", "Signal", m.signal),
+            s.stat("response", "Response", m.response),
+            s.stat("system", "System", m.system),
+            s.stat("firewall", "Firewall", m.firewall),
+            s.stat("signal", "Signal", m.signal),
         ]),
-        None => all.push(stat("seats", "Seats", st.seats)),
+        None => all.push(s.stat("seats", "Seats", st.seats)),
     }
-    all.push(stat("device_rating", "Device rating", st.device_rating));
-    all.push(stat("boxes", "Boxes", v.condition_monitor));
-    let slots = v.slots.iter().filter(|s| s.total > 0 || s.used > 0);
-    let slots = slots.map(|s| format!("{} {} / {}", s.name, s.used, s.total));
-    let slots = slots.map(|s| s.trim().to_string()).collect::<Vec<_>>();
+    all.push(s.stat("device_rating", "Device rating", st.device_rating));
+    all.push(s.stat("boxes", "Boxes", v.condition_monitor));
+    let slots = v.slots.iter().filter(|x| x.total > 0 || x.used > 0);
+    let slots = slots.map(|x| format!("{} {} / {}", s.of_vehicle(&x.name), x.used, x.total));
+    let slots = slots.map(|x| x.trim().to_string()).collect::<Vec<_>>();
     let mut blocks = vec![Block::Stats { stats: all }];
-    blocks.extend(super::text("", &named("Slots used:", slots.join(", "))));
-    blocks.extend(pools(&v.pools));
+    blocks.extend(super::text("", &s.named("Slots used:", slots.join(", "))));
+    blocks.extend(pools(s, &v.pools));
     blocks.extend(weapon_table(s, v.weapons.iter().map(|w| &w.numbers)));
     for w in v.weapons.iter().filter(|w| !w.pools.is_empty()) {
-        if let Some(Block::Table(mut table)) = pools(&w.pools) {
-            table.title = w.name.clone();
+        if let Some(Block::Table(mut table)) = pools(s, &w.pools) {
+            table.title = s.name(&["weapons/weapons"], &w.name);
             blocks.push(Block::Table(table));
         }
     }
@@ -664,7 +708,10 @@ fn vehicle(s: &Subject, v: &VehicleSheet) -> Block {
         blocks.extend(parts(s, own));
     }
     Block::Group {
-        title: joined([v.name.clone(), v.category.clone()]),
+        title: joined([
+            s.name(&["vehicles/vehicles"], &v.name),
+            s.name(&["vehicles/categories"], &v.category),
+        ]),
         blocks,
     }
 }
@@ -675,13 +722,13 @@ pub(super) fn parts(s: &Subject, own: &OwnedItem) -> Vec<Block> {
     let inside: Vec<&OwnedItem> = own.children.iter().collect();
     tree(s, &inside, 0, &|_| String::new(), &mut rows);
     let columns = vec![
-        wide("name", "Fitted in it"),
-        number("rating", "Rating"),
-        number("quantity", "Number"),
-        wide("facts", "About it"),
-        number("place", "Rules"),
+        s.wide("name", "Fitted in it"),
+        s.number("rating", "Rating"),
+        s.number("quantity", "Number"),
+        s.wide("facts", "About it"),
+        s.number("place", "Rules"),
     ];
-    let cost = own.field("cost").parse::<i64>().ok().map(grouped);
+    let cost = own.field("cost").parse::<i64>().ok().map(|c| s.grouped(c));
     let about = joined([
         place(own.field("source"), own.field("page")),
         cost.map_or(String::new(), |c| format!("{c} ¥")),
@@ -697,5 +744,5 @@ pub(super) fn vehicles(s: &Subject) -> Section {
     let rest = |i: &OwnedItem| i.file() == "vehicles" && !listed(i);
     let blocks = c.vehicles.iter().map(|v| vehicle(s, v));
     let rest = things(s, "", rest, &|_| String::new());
-    section("vehicles", "Vehicles and Drones", blocks.chain(rest))
+    s.section("vehicles", "Vehicles and Drones", blocks.chain(rest))
 }

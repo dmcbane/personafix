@@ -1,5 +1,7 @@
 //! Room in vehicles: modification slots and weapon mounts.
 
+use crate::model::said::{Said, name, word};
+use crate::say;
 use serde_json::Value;
 
 use crate::engine::vehicles::{MOUNT, VEHICLE, slots};
@@ -62,7 +64,7 @@ impl Takes {
     }
 }
 
-fn weapons(holder: &OwnedItem, out: &mut Vec<String>) {
+fn weapons(holder: &OwnedItem, out: &mut Vec<Said>) {
     let Some(takes) = takes(holder) else { return };
     let mounted = holder
         .children
@@ -70,10 +72,10 @@ fn weapons(holder: &OwnedItem, out: &mut Vec<String>) {
         .filter(|c| c.kind == "weapons/weapons");
     let mounted: Vec<_> = mounted.collect();
     if mounted.len() > 1 {
-        out.push(format!(
-            "{} holds one weapon, not {}",
-            holder.name,
-            mounted.len()
+        out.push(say!(
+            "{name} holds one weapon, not {number}",
+            name = name(&holder.kind, &holder.name),
+            number = mounted.len()
         ));
     }
     // What it was sold with is right by definition.
@@ -81,11 +83,15 @@ fn weapons(holder: &OwnedItem, out: &mut Vec<String>) {
         .iter()
         .filter(|w| !w.included && !takes.allows(&w.data))
     {
-        out.push(format!("{} doesn't fit in {}", w.name, holder.name));
+        out.push(say!(
+            "{weapon} doesn't fit in {holder}",
+            weapon = name(&w.kind, &w.name),
+            holder = name(&holder.kind, &holder.name)
+        ));
     }
 }
 
-pub fn problems(item: &OwnedItem, edition: Edition) -> Vec<String> {
+pub fn problems(item: &OwnedItem, edition: Edition) -> Vec<Said> {
     let mut out = vec![];
     if item.kind != VEHICLE {
         weapons(item, &mut out);
@@ -95,20 +101,29 @@ pub fn problems(item: &OwnedItem, edition: Edition) -> Vec<String> {
         weapons(m, &mut out);
     }
     match slots(item, edition) {
-        Err(problem) => out.push(format!(
-            "can't work out the slots of {}: {problem}",
-            item.name
+        Err(problem) => out.push(say!(
+            "can't work out the slots of {name}: {problem}",
+            name = name(&item.kind, &item.name),
+            problem
         )),
         Ok(all) => out.extend(all.iter().filter(|s| s.used > s.total).map(|s| {
-            let kind = if s.name.is_empty() {
-                String::new()
-            } else {
-                format!("{} ", s.name)
-            };
-            format!(
-                "{} has {} {kind}slots, but its mods take {}",
-                item.name, s.total, s.used
-            )
+            let (name, used) = (name(&item.kind, &item.name), s.used.to_string());
+            let total = s.total.to_string();
+            match s.name.as_str() {
+                "" => say!(
+                    "{name} has {total} slots, but its mods take {used}",
+                    name,
+                    total,
+                    used
+                ),
+                kind => say!(
+                    "{name} has {total} {kind} slots, but its mods take {used}",
+                    name,
+                    total,
+                    kind = word(kind),
+                    used
+                ),
+            }
         })),
     }
     out

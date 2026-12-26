@@ -10,6 +10,63 @@ use typst::utils::LazyHash;
 
 pub const FAMILY: &str = "Noto Sans";
 
+/// Fonts for languages with more letters than ours has, the best first. They differ even where the
+/// letters are the same.
+const OTHERS: [(&str, &[&str]); 2] = [
+    (
+        "ja",
+        &[
+            "Noto Sans CJK JP",
+            "Noto Sans JP",
+            "Source Han Sans",
+            "Source Han Sans JP",
+            "Hiragino Sans",
+            "Hiragino Kaku Gothic ProN",
+            "Yu Gothic",
+            "Meiryo",
+            "MS Gothic",
+            "IPAexGothic",
+            "IPAGothic",
+        ],
+    ),
+    (
+        "zh-CN",
+        &[
+            "Noto Sans CJK SC",
+            "Noto Sans SC",
+            "Source Han Sans SC",
+            "PingFang SC",
+            "Microsoft YaHei",
+            "WenQuanYi Micro Hei",
+            "WenQuanYi Zen Hei",
+            "SimHei",
+            "SimSun",
+        ],
+    ),
+];
+
+fn others(language: &str) -> &'static [&'static str] {
+    let found = OTHERS.iter().find(|(code, _)| *code == language);
+    found.map_or(&[], |(_, fonts)| fonts)
+}
+
+/// Ours first, then those for the language.
+pub fn families(language: &str) -> Vec<&'static str> {
+    [&[FAMILY], others(language)].concat()
+}
+
+/// The font to install, if most of the language's own letters can't be shown. Single letters that
+/// are missing are only told.
+pub fn needed(language: &str, text: &str, missing: &[char]) -> Option<&'static str> {
+    let first = others(language).first()?;
+    let of_theirs = |c: &char| *c >= '\u{2e80}';
+    let mut used: Vec<char> = text.chars().filter(of_theirs).collect();
+    used.sort_unstable();
+    used.dedup();
+    let missing = missing.iter().filter(|c| of_theirs(c)).count();
+    (missing * 2 > used.len()).then_some(*first)
+}
+
 static OWN: LazyLock<Vec<Font>> = LazyLock::new(|| {
     let files: [&'static [u8]; 3] = [
         include_bytes!("../../fonts/NotoSans-Regular.ttf"),
@@ -36,7 +93,7 @@ enum Face {
 }
 
 impl Fonts {
-    fn own() -> Self {
+    pub(super) fn own() -> Self {
         Fonts {
             book: LazyHash::new(FontBook::from_fonts(OWN.iter())),
             faces: OWN.iter().cloned().map(Face::Own).collect(),

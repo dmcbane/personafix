@@ -6,6 +6,7 @@ use personafix_core::ledger::{
     accounts::{self, AccountLine, Accounts},
     events::LedgerEvent,
 };
+use personafix_core::model::said::Said;
 use personafix_core::model::{contacts::Contact, details::Extras};
 use personafix_core::model::{magic::AdeptPower, people::Standing, qualities::Quality};
 
@@ -174,7 +175,7 @@ pub(super) fn career(career: &Career, extras: &Extras) -> String {
             ("guid", uuid::Uuid::new_v4().to_string()),
             ("date", moment(&l.date)),
             ("amount", amount.to_string()),
-            ("reason", l.reason.clone()),
+            ("reason", l.reason.to_string()),
             ("type", kind.to_string()),
             ("refund", flag(l.refund).to_string()),
             ("forcecareervisible", flag(l.earned).to_string()),
@@ -197,7 +198,7 @@ pub(super) fn career(career: &Career, extras: &Extras) -> String {
         {
             let line = AccountLine {
                 date: entry.date.clone(),
-                reason: entry.reason.clone(),
+                reason: Said::untranslated(&entry.reason),
                 refund: entry.refund,
                 earned: entry.earned,
                 ..Default::default()

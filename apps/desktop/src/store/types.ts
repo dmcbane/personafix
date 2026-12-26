@@ -1,3 +1,5 @@
+import type { Said } from "../lang/words";
+
 // Types matching the Rust model types
 export interface Attributes {
   body: number;
@@ -225,7 +227,10 @@ export type LedgerEvent =
 export interface ValidationError {
   severity: "Error" | "Warning";
   field: string;
+  /** In English. */
   message: string;
+  /** With its parts, to be translated: `said(e.said ?? e.message)`. */
+  said?: Said;
 }
 
 export type PriorityLevel = "A" | "B" | "C" | "D" | "E";
@@ -765,7 +770,7 @@ export interface Sr6State {
   step: number;
   most: number;
   no_edge: boolean;
-  text: string;
+  text: Said;
   /** What each step adds to an attribute. The names are its code and the tests that count it. */
   shifts: { names: string[]; by: number }[];
 }
@@ -1384,11 +1389,11 @@ export interface Arms {
 
 /** `dice` is null if it can't be tried. */
 export interface VehiclePool {
-  name: string;
+  name: Said;
   dice: number | null;
   /** What limits the hits, in SR5. */
-  limit: string;
-  made_of: string;
+  limit: Said;
+  made_of: Said;
 }
 
 /** A vehicle or drone with its mods counted. */
@@ -1609,7 +1614,7 @@ export interface ComputedCharacter {
   belongings: Belongings;
   validation_errors: ValidationError[];
   /** Bonuses in the game data that aren't applied yet. */
-  unapplied: string[];
+  unapplied: Said[];
   other_books?: OtherBook[];
   pools: Pools;
   magic: Magic;
@@ -1916,14 +1921,14 @@ export interface Accounts {
   lines: {
     position: number;
     date: string;
-    reason: string;
+    reason: Said;
     karma: number;
     nuyen: number;
     refund: boolean;
     karma_left: number;
     nuyen_left: number;
   }[];
-  last: { position: number; what: string; blocked: string } | null;
+  last: { position: number; what: Said; blocked: Said } | null;
 }
 
 export interface CharacterSummary {

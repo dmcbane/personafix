@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { finds, sorted, t } from "../../lang";
 import { fmtErr } from "../../utils";
 
 export const FIELD = "bg-cyber-card border border-cyber-border rounded px-2 py-1 text-sm text-cyber-text";
@@ -50,7 +51,7 @@ export function Remove({ name, onClick, disabled }: { name: string; onClick: () 
     <button
       onClick={onClick}
       disabled={disabled}
-      aria-label={`Remove ${name}`}
+      aria-label={t("Remove {name}", { name })}
       className="text-cyber-red hover:text-cyber-red/80 transition-colors"
     >
       X
@@ -78,11 +79,11 @@ export function Stepper(props: { name: string; value: number; min: number; max: 
     "w-6 h-6 rounded bg-cyber-surface border border-cyber-border hover:border-cyber-green-dim disabled:opacity-30 text-xs text-cyber-text";
   return (
     <span className="flex items-center gap-1.5 shrink-0">
-      <button className={button} aria-label={`Lower ${name}`} disabled={disabled || value <= min} onClick={() => onChange(value - 1)}>
+      <button className={button} aria-label={t("Lower {name}", { name })} disabled={disabled || value <= min} onClick={() => onChange(value - 1)}>
         -
       </button>
       <span className="font-mono w-4 text-center text-cyber-heading">{value}</span>
-      <button className={button} aria-label={`Raise ${name}`} disabled={disabled || value >= max} onClick={() => onChange(value + 1)}>
+      <button className={button} aria-label={t("Raise {name}", { name })} disabled={disabled || value >= max} onClick={() => onChange(value + 1)}>
         +
       </button>
     </span>
@@ -104,14 +105,18 @@ export interface Option {
   /** What tells it from others of that name. */
   value?: string;
   name: string;
+  /** Its name in the player's language, from `name(…)`. */
+  shown?: string;
   details: string;
 }
 
-/** A search field and a list to choose from. */
+const shownName = (o: Option) => o.shown ?? o.name;
+
+/** A search field and a list to choose from. `what`: in the player's language. */
 export function Finder(props: { what: string; options: Option[]; value: string; onChange: (name: string) => void; children?: ReactNode }) {
   const { what, options, value, onChange } = props;
   const [search, setSearch] = useState("");
-  const shown = options.filter((o) => o.name.toLowerCase().includes(search.toLowerCase()));
+  const shown = sorted(options.filter((o) => finds(search, o.name, shownName(o))), shownName);
   return (
     <div className="flex gap-2 mb-3 flex-wrap">
       <input
@@ -121,14 +126,14 @@ export function Finder(props: { what: string; options: Option[]; value: string; 
           setSearch(e.target.value);
           onChange("");
         }}
-        placeholder={`Search ${what}…`}
+        placeholder={t("Search {what}…", { what })}
         className={`${FIELD} w-40`}
       />
       <select aria-label={what} value={value} onChange={(e) => onChange(e.target.value)} className={`${FIELD} flex-1 min-w-48`}>
-        <option value="">Choose from {shown.length}…</option>
+        <option value="">{t("Choose from {n}…", { n: shown.length })}</option>
         {shown.map((o) => (
           <option key={o.value ?? o.name} value={o.value ?? o.name}>
-            {o.details ? `${o.name} (${o.details})` : o.name}
+            {o.details ? `${shownName(o)} (${o.details})` : shownName(o)}
           </option>
         ))}
       </select>
@@ -169,4 +174,4 @@ export function useNames(edition: string, kind: string) {
 
 /** Whether something can be paid for; a draft's karma is checked elsewhere. */
 export const canPay = (karma: number | null, cost: number) => karma === null || cost <= karma;
-export const forKarma = (karma: number | null, cost: number) => (karma === null || cost === 0 ? "" : ` (${cost} karma)`);
+export const forKarma = (karma: number | null, cost: number) => (karma === null || cost === 0 ? "" : ` (${t("{cost} karma", { cost })})`);

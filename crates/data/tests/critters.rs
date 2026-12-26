@@ -3,6 +3,7 @@
 use personafix_core::engine::{ai, critter, resonance};
 use personafix_core::model::items::OwnedItem;
 use personafix_core::model::qualities::Quality;
+use personafix_core::model::said::Said;
 use personafix_core::model::{edition::Edition, validation::ValidationSeverity};
 use personafix_core::rules::{sr4::SR4Rules, sr5::SR5Rules, traits::CharacterRules};
 use personafix_data::critters::{self, CritterOption, CritterOrder};
@@ -73,9 +74,8 @@ async fn every_critter_can_be_made() {
                     wrong.extend(errors.map(|e| format!("{label}: {}", e.message)));
                     let now = rules(edition).apply_improvements(&draft.as_base(), &[]);
                     // The player says what a power is for, where the entry doesn't.
-                    let open = |n: &&String| {
-                        !n.ends_with("selecttext: nothing was chosen")
-                            && !KNOWN.contains(&n.as_str())
+                    let open = |n: &&Said| {
+                        !n.ends_with("selecttext: nothing was chosen") && !KNOWN.contains(&&***n)
                     };
                     let open = now.unapplied.iter().filter(open);
                     wrong.extend(open.map(|n| format!("{label}: {n}")));

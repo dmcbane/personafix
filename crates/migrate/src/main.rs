@@ -1,6 +1,7 @@
 mod book;
 mod db;
 mod error;
+mod names;
 mod xml;
 
 use std::path::PathBuf;
@@ -103,6 +104,20 @@ async fn main() -> MigrateResult<()> {
         }
         println!("  {edition} catalogue: {} items", loaded.items.len());
         db::seed_catalog(&cli.output, edition, &loaded.items).await?;
+        for (file, language) in names::files(path)? {
+            let read = names::read_file(&file, &loaded.items)?;
+            println!(
+                "  {edition} names in {language}: {} differ from English, {} are the same, {} aren't there; \
+                 {} for entries renamed since, {} not clear",
+                read.named, read.same, read.missing, read.renamed, read.unclear
+            );
+            if !read.strangers.is_empty() {
+                let kinds = read.strangers.iter().map(|(kind, n)| format!("{kind} {n}"));
+                let kinds: Vec<_> = kinds.collect();
+                println!("    for nothing in the data: {}", kinds.join(", "));
+            }
+            db::seed_names(&cli.output, edition, language, &read.names).await?;
+        }
     }
     seed_sr6(&cli).await?;
     println!("Done.");

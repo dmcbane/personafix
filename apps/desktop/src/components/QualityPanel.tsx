@@ -1,4 +1,4 @@
-import { qualityLabel } from "../store/helpers";
+import { qualityShown } from "../store/helpers";
 import { AiPrograms, inherent } from "./Ai";
 import CritterPowersBlock from "./CritterPowers";
 import { GrantedChoice } from "./useTrait";
@@ -7,6 +7,7 @@ import QualityPicker from "./QualityPicker";
 import { useCharacterStore } from "../store/characterStore";
 import type { Quality } from "../store/types";
 import { useGameDataStore } from "../store/gameDataStore";
+import { rich, t } from "../lang";
 
 export default function QualityPanel() {
   const draft = useCharacterStore((s) => s.draft);
@@ -28,7 +29,7 @@ export default function QualityPanel() {
   // SR4 karma characters pay two karma for each build point.
   const sr4 = draft.edition === "SR4";
   const isKarma = !sr4 || draft.build?.method === "Karma";
-  const costUnit = isKarma ? "karma" : "BP";
+  const costUnit = isKarma ? t("karma") : t("BP");
   const factor = sr4 && isKarma ? (rules.quality_karma ?? 2) : 1;
   const limit = rules.quality_limit ?? draft.build?.quality_limit ?? (sr4 ? 35 : 25);
   const perArt = isKarma ? (rules.art_karma ?? 10) : (rules.art_points ?? 5);
@@ -49,29 +50,29 @@ export default function QualityPanel() {
   return (
     <div>
       <h2 className="text-xl font-semibold mb-4 text-cyber-heading">
-        // Qualities
+        // {t("Qualities")}
       </h2>
 
       {/* Stats */}
       <div className="flex gap-4 text-sm text-cyber-text-dim mb-4 font-mono">
         <span>
-          Positive:{" "}
-          <span className={over(posCost, "unlimited_positive") ? "text-cyber-red" : "text-cyber-green"}>
-            {posCost}
-          </span>
-          /{limit} {costUnit}
-          {artCost > 0 && ` (${artCost} of it martial arts)`}
+          {rich("Positive: {cost}/{limit} {unit}", {
+            cost: <span className={over(posCost, "unlimited_positive") ? "text-cyber-red" : "text-cyber-green"}>{posCost}</span>,
+            limit,
+            unit: costUnit,
+          })}
+          {artCost > 0 && <> {t("({cost} of it martial arts)", { cost: artCost })}</>}
         </span>
         <span>
-          Negative:{" "}
-          <span className={over(negCost, "unlimited_negative") && !rules.nothing_beyond_limit ? "text-cyber-red" : "text-cyber-green"}>
-            {negCost}
-          </span>
-          /{limit} {costUnit}
+          {rich("Negative: {cost}/{limit} {unit}", {
+            cost: <span className={over(negCost, "unlimited_negative") && !rules.nothing_beyond_limit ? "text-cyber-red" : "text-cyber-green"}>{negCost}</span>,
+            limit,
+            unit: costUnit,
+          })}
         </span>
         {gameDataLoaded && (
           <span className="text-cyber-green-dim">
-            ({gameQualities.length} from game data)
+            {t("({n} from game data)", { n: gameQualities.length })}
           </span>
         )}
       </div>
@@ -84,7 +85,7 @@ export default function QualityPanel() {
 
       {/* Selected qualities */}
       {draft.qualities.length === 0 ? (
-        <p className="text-cyber-text-dim text-sm font-mono">No qualities selected.</p>
+        <p className="text-cyber-text-dim text-sm font-mono">{t("No qualities selected.")}</p>
       ) : (
         <div className="space-y-1">
           {draft.qualities.map((q) => (
@@ -96,17 +97,17 @@ export default function QualityPanel() {
                 {q.quality_type === "Positive" ? "+" : "-"}
               </span>
               <span className="flex-1">
-                {qualityLabel(q)}
+                {qualityShown(q)}
               </span>
               {q.data?.asks === true && (
                 <GrantedChoice edition={draft.edition} name={q.name} choice={q.choice ?? ""} onChange={(choice) => { chooseForQuality(q.id, choice); validate(); }} />
               )}
               <span className="text-cyber-text-dim font-mono text-xs">
-                {free(q) && !q.metagenic ? "free" : `${q.cost * factor} ${costUnit}`}
+                {free(q) && !q.metagenic ? t("free") : `${q.cost * factor} ${costUnit}`}
               </span>
               <button
                 disabled={q.free || q.id.startsWith("granted:")}
-                title={q.free || q.id.startsWith("granted:") ? "Comes with something else, such as the metatype" : undefined}
+                title={q.free || q.id.startsWith("granted:") ? t("Comes with something else, such as the metatype") : undefined}
                 onClick={() => { removeQuality(q.id); validate(); }}
                 className="disabled:opacity-30 text-cyber-red hover:text-cyber-red/80 ml-2 transition-colors"
               >

@@ -1,5 +1,7 @@
 //! How hard things are to get, and what a new character may start with.
 
+use crate::model::said::{Said, name};
+use crate::say;
 use serde_json::Value;
 
 use super::{
@@ -166,7 +168,7 @@ pub fn extra(draft: &CharacterDraft, career: bool) -> i64 {
 
 /// Something the character has, with its availability.
 struct Entry {
-    label: String,
+    label: Said,
     availability: i64,
     amount: f64,
 }
@@ -177,7 +179,7 @@ fn gather(
     vehicle: Option<&OwnedItem>,
     edition: Edition,
     out: &mut Vec<Entry>,
-    unknown: &mut Vec<String>,
+    unknown: &mut Vec<Said>,
 ) {
     for item in items {
         let within = match item.kind.as_str() {
@@ -188,14 +190,18 @@ fn gather(
             match total(item, holder, vehicle, edition) {
                 Ok(a) if a.is_modifier => {}
                 Ok(a) => out.push(Entry {
-                    label: item.label(),
+                    label: item.said(),
                     availability: a.value,
                     amount: match edition {
                         Edition::SR4 => 1.0,
                         _ => item.quantity.ceil().max(1.0),
                     },
                 }),
-                Err(e) => unknown.push(format!("{}: availability {e}", item.label())),
+                Err(e) => unknown.push(say!(
+                    "{thing}: availability {problem}",
+                    thing = item.said(),
+                    problem = e.to_string()
+                )),
             }
         }
         gather(&item.children, Some(item), within, edition, out, unknown);
@@ -229,23 +235,28 @@ const LATER: [(&str, Rule); 5] = [
     ("Gammaware", Rule::GammaAtCreation),
 ];
 
-fn later_grades(items: &[OwnedItem], rules: Rules, out: &mut Vec<String>) {
+fn later_grades(items: &[OwnedItem], rules: Rules, out: &mut Vec<Said>) {
     for item in items {
         let grade = item.grade.as_ref().map_or("", |g| g.name.as_str());
         let mut later = LATER.iter();
         if later.any(|(name, rule)| grade.contains(name) && !rules.on(*rule)) {
-            out.push(format!("{}: a new character can't have {grade}", item.name));
+            out.push(say!(
+                "{name}: a new character can't have {grade}",
+                name = name(&item.kind, &item.name),
+                grade = name("cyberware/grades", grade)
+            ));
         }
         later_grades(&item.children, rules, out);
     }
 }
 
 /// What a new character has that it couldn't get, once qualities are counted.
-pub fn problems(draft: &CharacterDraft) -> Vec<String> {
+pub fn problems(draft: &CharacterDraft) -> Vec<Said> {
     let edition = draft.edition;
     let limit = limit(draft);
     if edition == Edition::SR6 {
-        return sr6_gear::availability::problems(&draft.items, limit);
+        let found = sr6_gear::availability::problems(&draft.items, limit);
+        return found.into_iter().map(Said::untranslated).collect();
     }
     let (mut entries, mut out) = (vec![], vec![]);
     gather(&draft.items, None, None, edition, &mut entries, &mut out);
@@ -270,9 +281,11 @@ pub fn problems(draft: &CharacterDraft) -> Vec<String> {
             }
         }
         if entry.amount > 0.0 {
-            out.push(format!(
-                "{} has availability {}; a new character can have up to {limit}",
-                entry.label, entry.availability
+            out.push(say!(
+                "{thing} has availability {availability}; a new character can have up to {limit}",
+                thing = &entry.label,
+                availability = entry.availability.to_string(),
+                limit
             ));
         }
     }

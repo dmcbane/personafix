@@ -4,14 +4,14 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
-use super::words::t;
 use super::{
-    Block, Monitor, Options, Row, Section, SkillOrder, Stat, Subject, Table, dice, joined, named,
-    number, place, signed, stat, text, wide,
+    Block, Monitor, Options, Row, Section, SkillOrder, Stat, Subject, Table, dice, joined, place,
+    signed, text,
 };
 use crate::engine::{ai, critter, drugs, magic, pools::Situational, resonance};
+use crate::model::said::{Said, k};
 use crate::model::{
-    character::{CharacterBase, ComputedCharacter},
+    character::ComputedCharacter,
     contacts::Contact,
     edition::Edition,
     items::OwnedItem,
@@ -22,63 +22,89 @@ use crate::model::{
 };
 use crate::rules::martial_arts::{ART, MANEUVER};
 
-pub(super) fn section(id: &str, title: &str, blocks: impl IntoIterator<Item = Block>) -> Section {
-    Section {
-        id: id.to_string(),
-        title: t(title),
-        blocks: blocks.into_iter().collect(),
-    }
+/// The short names of attributes, for the list of texts.
+#[allow(dead_code)]
+const CODES: [&str; 12] = [
+    k("BOD"),
+    k("AGI"),
+    k("REA"),
+    k("STR"),
+    k("CHA"),
+    k("INT"),
+    k("LOG"),
+    k("WIL"),
+    k("EDG"),
+    k("MAG"),
+    k("RES"),
+    k("DEP"),
+];
+
+/// The limits there are. The engine has their names without the word.
+const LIMITS: [&str; 4] = [
+    k("Physical limit"),
+    k("Mental limit"),
+    k("Social limit"),
+    k("Astral limit"),
+];
+
+fn limit_name(s: &Subject, name: &str) -> String {
+    let known = LIMITS
+        .iter()
+        .find(|l| l.strip_suffix(" limit") == Some(name));
+    known.map_or_else(|| format!("{name} limit"), |l| s.t(l))
 }
 
 fn stats(all: impl IntoIterator<Item = Stat>) -> Option<Block> {
-    let all = all.into_iter().filter(|s| !s.value.is_empty());
+    let all = all.into_iter().filter(|x| !x.value.is_empty());
     let stats: Vec<Stat> = all.collect();
     (!stats.is_empty()).then_some(Block::Stats { stats })
 }
 
-pub(super) fn metatype(base: &CharacterBase) -> String {
+pub(super) fn metatype(s: &Subject) -> String {
+    let base = &s.character.base;
+    let metatype = s.name(
+        &["metatypes/metatypes", "critters/metatypes"],
+        base.metatype.name(),
+    );
     let limits = base.racial_limits.as_ref();
     match limits.and_then(|l| l.metavariant.as_ref()) {
-        Some(variant) if !variant.is_empty() => format!("{} ({variant})", base.metatype.name()),
-        _ => base.metatype.name().to_string(),
-    }
-}
-
-pub(super) fn tradition_name(tradition: MagicTradition) -> String {
-    match tradition {
-        MagicTradition::Magician => t("Magician"),
-        MagicTradition::Adept => t("Adept"),
-        MagicTradition::MysticAdept => t("Mystic Adept"),
-        MagicTradition::Technomancer => t("Technomancer"),
-        MagicTradition::AspectedSorcery => t("Aspected Magician: Sorcery"),
-        MagicTradition::AspectedConjuring => t("Aspected Magician: Conjuring"),
-        MagicTradition::AspectedEnchanting => t("Aspected Magician: Enchanting"),
-    }
-}
-
-/// "12,500"
-pub(super) fn grouped(n: i64) -> String {
-    let digits = n.unsigned_abs().to_string();
-    let mut out = String::new();
-    for (i, digit) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push(',');
+        Some(variant) if !variant.is_empty() => {
+            let kinds = ["metatypes/metavariants", "critters/metavariants"];
+            format!("{metatype} ({})", s.name(&kinds, variant))
         }
-        out.push(digit);
+        _ => metatype,
     }
-    if n < 0 { format!("-{out}") } else { out }
+}
+
+pub(super) fn tradition_name(s: &Subject, tradition: MagicTradition) -> String {
+    match tradition {
+        MagicTradition::Magician => s.t("Magician"),
+        MagicTradition::Adept => s.t("Adept"),
+        MagicTradition::MysticAdept => s.t("Mystic Adept"),
+        MagicTradition::Technomancer => s.t("Technomancer"),
+        MagicTradition::AspectedSorcery => s.t("Aspected Magician: Sorcery"),
+        MagicTradition::AspectedConjuring => s.t("Aspected Magician: Conjuring"),
+        MagicTradition::AspectedEnchanting => s.t("Aspected Magician: Enchanting"),
+    }
 }
 
 /// "+2 climbing (Gloves)"
-pub(super) fn situational(all: &[Situational]) -> String {
-    let one = |s: &Situational| format!("{} {} ({})", signed(s.value), s.when, s.source);
+pub(super) fn situational(s: &Subject, all: &[Situational]) -> String {
+    let one = |x: &Situational| {
+        // What it counts for is one of the words that the rules have yet to give in parts.
+        let source = s.name(&["", "qualities/qualities"], &x.source);
+        format!("{} {} ({source})", signed(x.value), x.when)
+    };
     all.iter().map(one).collect::<Vec<_>>().join("; ")
 }
 
-pub(super) fn specializations(all: &[Specialization]) -> String {
-    let one = |s: &Specialization| match s.bonus {
-        0 => s.name.clone(),
-        bonus => format!("{} +{bonus}", s.name),
+pub(super) fn specializations(s: &Subject, all: &[Specialization]) -> String {
+    let one = |x: &Specialization| {
+        let name = s.name(&["skills/specs"], &x.name);
+        match x.bonus {
+            0 => name,
+            bonus => format!("{name} +{bonus}"),
+        }
     };
     all.iter().map(one).collect::<Vec<_>>().join(", ")
 }
@@ -97,7 +123,7 @@ pub(super) fn portrait(s: &Subject) -> Section {
         portrait,
         caption: String::new(),
     });
-    section("portrait", "Portrait", picture)
+    s.section("portrait", "Portrait", picture)
 }
 
 pub(super) fn identity(s: &Subject) -> Section {
@@ -106,27 +132,36 @@ pub(super) fn identity(s: &Subject) -> Section {
     let limits = base.racial_limits.as_ref();
     let karma = s.character.total_karma_earned - s.character.total_karma_spent;
     let own = [
-        stat("alias", "Alias", &d.alias),
-        stat("player", "Player", &d.player),
-        stat("metatype", "Metatype", metatype(base)),
-        stat("category", "Kind", limits.map_or("", |l| &l.category)),
-        stat("sex", "Sex", &d.sex),
-        stat("age", "Age", &d.age),
-        stat("height", "Height", &d.height),
-        stat("weight", "Weight", &d.weight),
-        stat("eyes", "Eyes", &d.eyes),
-        stat("hair", "Hair", &d.hair),
-        stat("skin", "Skin", &d.skin),
-        stat("group", "Group", &d.group_name),
-        stat("karma", "Karma", karma),
-        stat("nuyen", "Nuyen", grouped(s.character.nuyen)),
-        stat(
+        s.stat("alias", "Alias", &d.alias),
+        s.stat("player", "Player", &d.player),
+        s.stat("metatype", "Metatype", metatype(s)),
+        s.stat(
+            "category",
+            "Kind",
+            limits.map_or(String::new(), |l| {
+                s.name(
+                    &["metatypes/categories", "critters/categories"],
+                    &l.category,
+                )
+            }),
+        ),
+        s.stat("sex", "Sex", &d.sex),
+        s.stat("age", "Age", &d.age),
+        s.stat("height", "Height", &d.height),
+        s.stat("weight", "Weight", &d.weight),
+        s.stat("eyes", "Eyes", &d.eyes),
+        s.stat("hair", "Hair", &d.hair),
+        s.stat("skin", "Skin", &d.skin),
+        s.stat("group", "Group", &d.group_name),
+        s.stat("karma", "Karma", karma),
+        s.stat("nuyen", "Nuyen", s.grouped(s.character.nuyen)),
+        s.stat(
             "career_karma",
             "Career karma",
             s.character.people.career_karma,
         ),
     ];
-    section("identity", "Personal Data", stats(own))
+    s.section("identity", "Personal Data", stats(own))
 }
 
 pub(super) fn attributes(s: &Subject) -> Section {
@@ -137,46 +172,58 @@ pub(super) fn attributes(s: &Subject) -> Section {
     let one = |mut stat: Stat, now: u8, own: u8| {
         stat.value = now.to_string();
         if now != own {
-            stat.note = named("natural", own);
+            stat.note = s.named("natural", own);
         }
         stat
     };
     let mut all = vec![
-        one(stat("body", "Body", ""), now.body, own.body),
-        one(stat("agility", "Agility", ""), now.agility, own.agility),
-        one(stat("reaction", "Reaction", ""), now.reaction, own.reaction),
-        one(stat("strength", "Strength", ""), now.strength, own.strength),
+        one(s.stat("body", "Body", ""), now.body, own.body),
+        one(s.stat("agility", "Agility", ""), now.agility, own.agility),
         one(
-            stat("willpower", "Willpower", ""),
+            s.stat("reaction", "Reaction", ""),
+            now.reaction,
+            own.reaction,
+        ),
+        one(
+            s.stat("strength", "Strength", ""),
+            now.strength,
+            own.strength,
+        ),
+        one(
+            s.stat("willpower", "Willpower", ""),
             now.willpower,
             own.willpower,
         ),
-        one(stat("logic", "Logic", ""), now.logic, own.logic),
+        one(s.stat("logic", "Logic", ""), now.logic, own.logic),
         one(
-            stat("intuition", "Intuition", ""),
+            s.stat("intuition", "Intuition", ""),
             now.intuition,
             own.intuition,
         ),
-        one(stat("charisma", "Charisma", ""), now.charisma, own.charisma),
-        one(stat("edge", "Edge", ""), now.edge, own.edge),
+        one(
+            s.stat("charisma", "Charisma", ""),
+            now.charisma,
+            own.charisma,
+        ),
+        one(s.stat("edge", "Edge", ""), now.edge, own.edge),
     ];
-    let essence = format!("{:.2}", f64::from(now.essence) / 100.0);
-    all.push(stat("essence", "Essence", essence));
+    let essence = s.hundredths(now.essence);
+    all.push(s.stat("essence", "Essence", essence));
     let special = |stat: Stat, now: Option<u8>, own: Option<u8>| {
         now.map(|now| one(stat, now, own.unwrap_or(now)))
     };
-    all.extend(special(stat("magic", "Magic", ""), now.magic, own.magic));
+    all.extend(special(s.stat("magic", "Magic", ""), now.magic, own.magic));
     all.extend(special(
-        stat("resonance", "Resonance", ""),
+        s.stat("resonance", "Resonance", ""),
         now.resonance,
         own.resonance,
     ));
-    all.extend(special(stat("depth", "Depth", ""), now.depth, own.depth));
-    let limbs = s.character.sr6.iter().flat_map(|s| &s.limbs);
+    all.extend(special(s.stat("depth", "Depth", ""), now.depth, own.depth));
+    let limbs = s.character.sr6.iter().flat_map(|sr6| &sr6.limbs);
     let limbs: Vec<Row> = limbs
         .map(|l| Row {
             cells: vec![
-                l.name.clone(),
+                s.name(&[""], &l.name),
                 l.agility.to_string(),
                 l.strength.to_string(),
             ],
@@ -184,12 +231,12 @@ pub(super) fn attributes(s: &Subject) -> Section {
         })
         .collect();
     let columns = vec![
-        wide("limb", "Limb"),
-        number("agility", "Agility"),
-        number("strength", "Strength"),
+        s.wide("limb", "Limb"),
+        s.number("agility", "Agility"),
+        s.number("strength", "Strength"),
     ];
     let limbs = Table::block("", columns, limbs);
-    section(
+    s.section(
         "attributes",
         "Attributes",
         stats(all).into_iter().chain(limbs),
@@ -209,16 +256,16 @@ pub(super) fn values(s: &Subject) -> Section {
     let edition = c.base.edition;
     let start = initiative(edition, c.initiative, c.initiative_dice.into());
     let mut all = vec![match edition {
-        Edition::SR4 => stat("initiative", "Initiative / passes", start),
-        _ => stat("initiative", "Initiative", start),
+        Edition::SR4 => s.stat("initiative", "Initiative / passes", start),
+        _ => s.stat("initiative", "Initiative", start),
     }];
     all.push(match c.impact_armor {
-        Some(impact) => stat(
+        Some(impact) => s.stat(
             "armor",
             "Armor, ballistic / impact",
             format!("{} / {impact}", c.effective_armor),
         ),
-        None => stat("armor", "Armor", c.effective_armor),
+        None => s.stat("armor", "Armor", c.effective_armor),
     });
     if let Some(sr6) = &c.sr6 {
         // Armor only counts for the Defense Rating.
@@ -226,61 +273,67 @@ pub(super) fn values(s: &Subject) -> Section {
         let actions = format!("{} / {}", sr6.major_actions, sr6.minor_actions);
         let lift = format!("{} / {} kg", sr6.lift_kg, sr6.lift_overhead_kg);
         all.extend([
-            stat("defense_rating", "Defense Rating", sr6.defense_rating),
-            stat(
+            s.stat("defense_rating", "Defense Rating", sr6.defense_rating),
+            s.stat(
                 "unarmed",
                 "Unarmed Attack Rating",
                 sr6.unarmed_attack_rating,
             ),
-            stat("actions", "Major / Minor Actions", actions),
-            stat("lift", "Lift / overhead", lift),
+            s.stat("actions", "Major / Minor Actions", actions),
+            s.stat("lift", "Lift / overhead", lift),
         ]);
     }
     for special in &c.arms.special_armor {
         all.push(Stat {
             id: format!("armor_{}", special.against.to_lowercase().replace(' ', "_")),
-            label: format!("{} {}", t("Armor against"), special.against),
+            label: format!("{} {}", s.t("Armor against"), s.t(&special.against)),
             value: special.rating.to_string(),
             note: String::new(),
         });
     }
     if c.initiation_grade > 0 {
-        all.push(stat("initiation", "Initiate grade", c.initiation_grade));
+        all.push(s.stat("initiation", "Initiate grade", c.initiation_grade));
     }
     if c.submersion_grade > 0 {
-        all.push(stat("submersion", "Submersion grade", c.submersion_grade));
+        all.push(s.stat("submersion", "Submersion grade", c.submersion_grade));
     }
     let limit = |l: &crate::engine::pools::Pool| Stat {
         id: format!("limit_{}", l.name.to_lowercase().replace(' ', "_")),
-        label: format!("{} {}", l.name, t("limit")),
+        label: limit_name(s, &l.name),
         value: l.value.to_string(),
         note: String::new(),
     };
     all.extend(c.pools.limits.iter().map(limit));
     let test = |p: &crate::engine::pools::Pool| Row {
         cells: vec![
-            p.name.clone(),
+            s.t(&p.name),
             if p.immune {
-                t("immune")
+                s.t("immune")
             } else {
                 p.value.to_string()
             },
         ],
-        details: vec![situational(&p.situational)],
+        details: vec![situational(s, &p.situational)],
         depth: 0,
     };
-    let columns = vec![wide("test", "Test"), number("dice", "Dice")];
+    let columns = vec![s.wide("test", "Test"), s.number("dice", "Dice")];
     let tests = c.pools.tests.iter().map(test).collect();
     let limits = c.pools.limits.iter().filter(|l| !l.situational.is_empty());
     let limits: Vec<String> = limits
-        .map(|l| format!("{} {}: {}", l.name, t("limit"), situational(&l.situational)))
+        .map(|l| {
+            format!(
+                "{}: {}",
+                limit_name(s, &l.name),
+                situational(s, &l.situational)
+            )
+        })
         .collect();
     let blocks = [
         stats(all),
         text("", &limits.join("\n")),
         Table::block("", columns, tests),
     ];
-    section(
+    s.section(
         "values",
         "Initiative, Limits and Tests",
         blocks.into_iter().flatten(),
@@ -295,9 +348,9 @@ pub(super) fn monitors(s: &Subject) -> Section {
         ..Monitor::new(label, boxes.into(), filled)
     };
     let (first, second) = match (&c.ai, c.stun_condition_monitor) {
-        (Some(_), _) => (t("Core"), t("Matrix")),
-        (_, 0) => (t("Condition Monitor"), String::new()),
-        _ => (t("Physical"), t("Stun")),
+        (Some(_), _) => (s.t("Core"), s.t("Matrix")),
+        (_, 0) => (s.t("Condition Monitor"), String::new()),
+        _ => (s.t("Physical"), s.t("Stun")),
     };
     let mut all = vec![own(
         first,
@@ -310,26 +363,31 @@ pub(super) fn monitors(s: &Subject) -> Section {
     if let Some(sr6) = &c.sr6
         && sr6.play.overflow > 0
     {
-        all.push(Monitor::new(t("Overflow"), sr6.play.overflow.into(), 0));
+        all.push(Monitor::new(s.t("Overflow"), sr6.play.overflow.into(), 0));
     }
     let edge = c.computed_attributes.edge;
-    all.push(own(t("Edge"), edge, c.condition.edge_spent));
+    all.push(own(s.t("Edge"), edge, c.condition.edge_spent));
     let filled = |map: &BTreeMap<String, u32>, id: &str| map.get(id).copied().unwrap_or(0);
-    let matrix = |name: &str| format!("{name}, {}", t("Matrix"));
+    let thing = |name: &str| s.name(&["", "vehicles/vehicles", "gear/gears"], name);
+    let matrix = |name: &str| format!("{name}, {}", s.t("Matrix"));
     for d in &c.matrix.devices {
         let filled = filled(&c.condition.matrix, &d.item_id);
-        all.push(Monitor::new(matrix(&d.name), d.boxes.into(), filled));
+        all.push(Monitor::new(
+            matrix(&thing(&d.name)),
+            d.boxes.into(),
+            filled,
+        ));
     }
     for v in &c.vehicles {
         let damage = filled(&c.condition.vehicles, &v.item_id);
         all.push(Monitor::new(
-            v.name.clone(),
+            thing(&v.name),
             v.condition_monitor.into(),
             damage,
         ));
         if let Some(boxes) = v.matrix_monitor {
             let damage = filled(&c.condition.matrix, &v.item_id);
-            all.push(Monitor::new(matrix(&v.name), boxes.into(), damage));
+            all.push(Monitor::new(matrix(&thing(&v.name)), boxes.into(), damage));
         }
     }
     if let Some(sr6) = &c.sr6 {
@@ -350,7 +408,7 @@ pub(super) fn monitors(s: &Subject) -> Section {
         }
     }
     all.retain(|m| m.boxes > 0);
-    section(
+    s.section(
         "monitors",
         "Condition Monitors",
         all.into_iter().map(Block::Monitor),
@@ -360,9 +418,9 @@ pub(super) fn monitors(s: &Subject) -> Section {
 pub(super) fn movement(s: &Subject) -> Section {
     let rows = s.character.movement.iter().map(|m| {
         let way = match m.way.as_str() {
-            "Ground" => t("On foot"),
-            "Swim" => t("Swimming"),
-            "Fly" => t("Flying"),
+            "Ground" => s.t("On foot"),
+            "Swim" => s.t("Swimming"),
+            "Fly" => s.t("Flying"),
             other => other.to_string(),
         };
         let metres = |n: f64| {
@@ -385,55 +443,61 @@ pub(super) fn movement(s: &Subject) -> Section {
         }
     });
     let columns = vec![
-        wide("way", "Way"),
-        number("walk", "Walking"),
-        number("run", "Running"),
-        number("sprint", "Each hit sprinting"),
+        s.wide("way", "Way"),
+        s.number("walk", "Walking"),
+        s.number("run", "Running"),
+        s.number("sprint", "Each hit sprinting"),
     ];
     let table = Table::block("", columns, rows.collect());
-    section("movement", "Movement in a Combat Turn", table)
+    s.section("movement", "Movement in a Combat Turn", table)
 }
 
 pub(super) fn skills(s: &Subject, options: &Options) -> Section {
     let c = s.character;
-    let learned = |name: &str| c.base.skills.iter().find(|s| s.name == name);
+    let learned = |name: &str| c.base.skills.iter().find(|x| x.name == name);
     let mut all: Vec<_> = c.pools.skills.iter().filter(|p| !p.knowledge).collect();
     all.retain(|p| p.rating > 0 || options.untrained || learned(&p.name).is_some());
     let category = |name: &str| learned(name).map_or("", |s| &s.category);
+    type Skill = crate::engine::pools::SkillPool;
+    let by_name = |a: &Skill, b: &Skill| s.language.order(&s.skill(&a.name), &s.skill(&b.name));
     match options.skills {
-        SkillOrder::Name => all.sort_by(|a, b| a.name.cmp(&b.name)),
+        SkillOrder::Name => all.sort_by(|a, b| by_name(a, b)),
         SkillOrder::Rating => {
-            all.sort_by(|a, b| (b.rating, &a.name).cmp(&(a.rating, &b.name)));
+            all.sort_by(|a, b| b.rating.cmp(&a.rating).then_with(|| by_name(a, b)));
         }
         SkillOrder::Category => {
-            all.sort_by(|a, b| (category(&a.name), &a.name).cmp(&(category(&b.name), &b.name)));
+            let shown = |p: &Skill| s.name(&["skills/categories"], category(&p.name));
+            all.sort_by(|a, b| {
+                let first = s.language.order(&shown(a), &shown(b));
+                first.then_with(|| by_name(a, b))
+            });
         }
     }
     let rows = all.into_iter().map(|p| Row {
         cells: vec![
-            p.name.clone(),
-            p.attribute.clone(),
+            s.skill(&p.name),
+            s.t(&p.attribute),
             p.rating.to_string(),
             dice(p.pool),
             match options.skills {
-                SkillOrder::Category => category(&p.name).to_string(),
+                SkillOrder::Category => s.name(&["skills/categories"], category(&p.name)),
                 _ => String::new(),
             },
         ],
         details: vec![
-            specializations(&p.specializations),
-            situational(&p.situational),
+            specializations(s, &p.specializations),
+            situational(s, &p.situational),
         ],
         depth: 0,
     });
     let columns = vec![
-        wide("skill", "Skill"),
-        number("attribute", "Attribute"),
-        number("rating", "Rating"),
-        number("dice", "Dice"),
-        wide("category", "Category"),
+        s.wide("skill", "Skill"),
+        s.number("attribute", "Attribute"),
+        s.number("rating", "Rating"),
+        s.number("dice", "Dice"),
+        s.wide("category", "Category"),
     ];
-    section(
+    s.section(
         "skills",
         "Skills",
         Table::block("", columns, rows.collect()),
@@ -448,13 +512,16 @@ pub(super) fn skill_groups(s: &Subject) -> Section {
         .iter()
         .filter(|g| g.rating > 0);
     let rows = groups.map(|g| Row {
-        cells: vec![g.name.clone(), g.rating.to_string()],
-        details: vec![g.skills.join(", ")],
+        cells: vec![
+            s.name(&["skills/skillgroups"], &g.name),
+            g.rating.to_string(),
+        ],
+        details: vec![s.names("skills/skills", &g.skills)],
         depth: 0,
     });
-    let columns = vec![wide("group", "Group"), number("rating", "Rating")];
+    let columns = vec![s.wide("group", "Group"), s.number("rating", "Rating")];
     let table = Table::block("", columns, rows.collect());
-    section("groups", "Skill Groups", table)
+    s.section("groups", "Skill Groups", table)
 }
 
 pub(super) fn knowledge(s: &Subject) -> Section {
@@ -465,28 +532,28 @@ pub(super) fn knowledge(s: &Subject) -> Section {
     };
     let own = c.base.knowledge_skills.iter().map(|k| {
         let rating = match (k.native, c.base.edition) {
-            (true, _) => t("native"),
+            (true, _) => s.t("native"),
             // Knowledge has no ratings there, and languages have named levels.
             (_, Edition::SR6) if k.category != "Language" => String::new(),
             (_, Edition::SR6) => match k.rating {
-                0 | 1 => t("basic"),
-                2 => t("specialist"),
-                _ => t("expert"),
+                0 | 1 => s.t("basic"),
+                2 => s.t("specialist"),
+                _ => s.t("expert"),
             },
             _ => k.rating.to_string(),
         };
         let pool = pool(&k.name).filter(|_| !k.native);
         Row {
             cells: vec![
-                k.name.clone(),
-                k.category.clone(),
+                s.skill(&k.name),
+                s.name(&["skills/categories"], &k.category),
                 rating,
                 pool.and_then(|p| p.pool)
                     .map_or(String::new(), |p| p.to_string()),
             ],
             details: vec![
-                specializations(&k.specializations),
-                pool.map_or(String::new(), |p| situational(&p.situational)),
+                specializations(s, &k.specializations),
+                pool.map_or(String::new(), |p| situational(s, &p.situational)),
             ],
             depth: 0,
         }
@@ -496,31 +563,31 @@ pub(super) fn knowledge(s: &Subject) -> Section {
     let software = software.filter(|p| p.knowledge && p.rating > 0 && !known(&p.name));
     let software = software.map(|p| Row {
         cells: vec![
-            p.name.clone(),
-            t("software"),
+            s.skill(&p.name),
+            s.t("software"),
             p.rating.to_string(),
             dice(p.pool),
         ],
         ..Default::default()
     });
     let columns = vec![
-        wide("skill", "Skill"),
-        wide("category", "Category"),
-        number("rating", "Rating"),
-        number("dice", "Dice"),
+        s.wide("skill", "Skill"),
+        s.wide("category", "Category"),
+        s.number("rating", "Rating"),
+        s.number("dice", "Dice"),
     ];
     let table = Table::block("", columns, own.chain(software).collect());
-    section("knowledge", "Knowledge and Languages", table)
+    s.section("knowledge", "Knowledge and Languages", table)
 }
 
 /// A quality with what was picked for it. SR4 imports have that in the name already.
-fn quality_name(q: &crate::model::qualities::Quality) -> String {
-    let mut out = q.name.clone();
+fn quality_name(s: &Subject, q: &crate::model::qualities::Quality) -> String {
+    let mut out = s.name(&["qualities/qualities"], &q.name);
     if q.level > 0 {
         out += &format!(" {}", q.level);
     }
     if !q.choice.is_empty() && !q.name.ends_with(&format!("({})", q.choice)) {
-        out += &format!(" ({})", q.choice);
+        out += &format!(" ({})", s.name(&[""], &q.choice));
     }
     out
 }
@@ -533,9 +600,9 @@ pub(super) fn qualities(s: &Subject) -> Section {
         let guid = q.data.as_ref().and_then(|d| d["guid"].as_str());
         Row {
             cells: vec![
-                quality_name(q),
+                quality_name(s, q),
                 match q.free {
-                    true => t("free"),
+                    true => s.t("free"),
                     false => q.cost.to_string(),
                 },
                 place(&q.source, &q.page),
@@ -545,12 +612,16 @@ pub(super) fn qualities(s: &Subject) -> Section {
         }
     });
     let cost = match base.edition {
-        Edition::SR4 => number("cost", "Points"),
-        _ => number("cost", "Karma"),
+        Edition::SR4 => s.number("cost", "Points"),
+        _ => s.number("cost", "Karma"),
     };
-    let columns = vec![wide("quality", "Quality"), cost, number("place", "Rules")];
+    let columns = vec![
+        s.wide("quality", "Quality"),
+        cost,
+        s.number("place", "Rules"),
+    ];
     let table = Table::block("", columns, rows.collect());
-    section("qualities", "Qualities", table)
+    s.section("qualities", "Qualities", table)
 }
 
 pub(super) fn critter_powers(s: &Subject) -> Section {
@@ -560,38 +631,34 @@ pub(super) fn critter_powers(s: &Subject) -> Section {
         } else {
             String::new()
         };
-        let choice = match p.choice.as_str() {
-            "" => String::new(),
-            choice => format!("({choice})"),
-        };
-        let name = [p.name.clone(), choice].join(" ").trim().to_string();
+        let name = s.chosen("critterpowers/powers", &p.name, &p.choice);
         Row {
             cells: vec![name, rating, place(&p.source, &p.page)],
-            details: vec![p.details.clone(), own_note(s, &p.item_id)],
+            details: vec![s.terms(&p.details), own_note(s, &p.item_id)],
             depth: 0,
         }
     });
     let columns = vec![
-        wide("power", "Power"),
-        number("rating", "Rating"),
-        number("place", "Rules"),
+        s.wide("power", "Power"),
+        s.number("rating", "Rating"),
+        s.number("place", "Rules"),
     ];
     let table = Table::block("", columns, rows.collect());
-    section("critter", "Powers of Critters", table)
+    s.section("critter", "Powers of Critters", table)
 }
 
 pub(super) fn martial_arts(s: &Subject) -> Section {
     let items = &s.character.base.items;
     let mine = items.iter().filter(|i| i.kind == ART || i.kind == MANEUVER);
     let rows = mine.map(|i| {
-        let learned = i.children.iter().map(|c| c.name.clone());
+        let learned = i.children.iter().map(|c| s.name(&[&c.kind], &c.name));
         Row {
             cells: vec![
-                i.name.clone(),
+                s.name(&[&i.kind], &i.name),
                 if i.kind == ART {
-                    t("style")
+                    s.t("style")
                 } else {
-                    t("maneuver")
+                    s.t("maneuver")
                 },
                 if i.rating > 0 {
                     i.rating.to_string()
@@ -605,13 +672,13 @@ pub(super) fn martial_arts(s: &Subject) -> Section {
         }
     });
     let columns = vec![
-        wide("art", "Name"),
-        wide("kind", "Kind"),
-        number("rating", "Rating"),
-        number("place", "Rules"),
+        s.wide("art", "Name"),
+        s.wide("kind", "Kind"),
+        s.number("rating", "Rating"),
+        s.number("place", "Rules"),
     ];
     let table = Table::block("", columns, rows.collect());
-    section("martial", "Martial Arts", table)
+    s.section("martial", "Martial Arts", table)
 }
 
 /// Items inside items deeper than this come from a broken file.
@@ -630,37 +697,43 @@ pub(super) fn tree(
     }
     // Empty places for weapons have things called this in them.
     for item in items.iter().filter(|i| i.name != "None") {
-        let mut name = item.title();
+        let mut name = match item.by_hand.name.as_str() {
+            "" => s.name(&[&item.kind], &item.name),
+            _ => item.title(),
+        };
         if !item.choice.is_empty() {
-            name += &format!(" ({})", item.choice);
+            name += &format!(" ({})", s.name(&[""], &item.choice));
         }
         let loaded = |rounds: i32| match rounds {
             0 => String::new(),
-            n => format!("{n} {}", t("rounds")),
+            n => format!("{n} {}", s.t("rounds")),
         };
         let facts = joined([
             more(item),
-            item.grade
-                .as_ref()
-                .map_or(String::new(), |g| g.name.clone()),
+            item.grade.as_ref().map_or(String::new(), |g| {
+                s.name(
+                    &["cyberware/grades", "bioware/grades", "drugs/grades"],
+                    &g.name,
+                )
+            }),
             if item.equipped || item.included {
                 String::new()
             } else {
-                t("not in use")
+                s.t("not in use")
             },
             if item.bonded {
-                t("bonded")
+                s.t("bonded")
             } else {
                 String::new()
             },
             if item.active {
-                t("active")
+                s.t("active")
             } else {
                 String::new()
             },
             loaded(item.rounds),
-            named("at", &item.stored),
-            named("overclocked", &item.overclocked),
+            s.named("at", &item.stored),
+            s.named("overclocked", &item.overclocked),
         ]);
         out.push(Row {
             cells: vec![
@@ -697,25 +770,25 @@ pub(super) fn things(
     let mut rows = vec![];
     tree(s, &items, 0, more, &mut rows);
     let columns = vec![
-        wide("name", "Name"),
-        number("rating", "Rating"),
-        number("quantity", "Number"),
-        wide("facts", "About it"),
-        number("place", "Rules"),
+        s.wide("name", "Name"),
+        s.number("rating", "Rating"),
+        s.number("quantity", "Number"),
+        s.wide("facts", "About it"),
+        s.number("place", "Rules"),
     ];
     Table::block(title, columns, rows)
 }
 
 /// Rows for belongings from before things had parts: a name, a number and its place in the rules.
-fn plain(title: &str, rows: Vec<(String, String, String)>) -> Option<Block> {
+fn plain(s: &Subject, title: &str, rows: Vec<(String, String, String)>) -> Option<Block> {
     let rows = rows.into_iter().map(|(name, facts, place)| Row {
         cells: vec![name, facts, place],
         ..Default::default()
     });
     let columns = vec![
-        wide("name", "Name"),
-        wide("facts", "About it"),
-        number("place", "Rules"),
+        s.wide("name", "Name"),
+        s.wide("facts", "About it"),
+        s.number("place", "Rules"),
     ];
     Table::block(title, columns, rows.collect())
 }
@@ -726,20 +799,24 @@ pub(super) fn armor(s: &Subject) -> Section {
         let mut worn = c.belongings.armor.iter();
         let value = worn.find(|a| a.id == item.id).map(|a| a.armor_value);
         match (item.field("b"), item.field("i")) {
-            ("", _) => value.map_or(String::new(), |v| named("armor", v)),
-            (b, i) => format!("{} {b}/{i}", t("armor")),
+            ("", _) => value.map_or(String::new(), |v| s.named("armor", v)),
+            (b, i) => format!("{} {b}/{i}", s.t("armor")),
         }
     };
     let old = c.base.armor.iter();
     let old = old.map(|a| {
-        let armor = named("armor", a.armor_value);
-        (a.name.clone(), armor, place(&a.source, &a.page))
+        let armor = s.named("armor", a.armor_value);
+        (
+            s.name(&["armor/armors"], &a.name),
+            armor,
+            place(&a.source, &a.page),
+        )
     });
     let blocks = [
         things(s, "", |i| i.file() == "armor", &value),
-        plain("", old.collect()),
+        plain(s, "", old.collect()),
     ];
-    section("armor", "Armor", blocks.into_iter().flatten())
+    s.section("armor", "Armor", blocks.into_iter().flatten())
 }
 
 pub(super) fn augmentations(s: &Subject) -> Section {
@@ -749,26 +826,27 @@ pub(super) fn augmentations(s: &Subject) -> Section {
         let own = all.find(|a| a.id == item.id);
         own.map_or(String::new(), |a| {
             let percent = f64::from(a.grade_percent.unwrap_or(100));
-            named(
+            s.named(
                 "Essence",
-                format!("{:.2}", f64::from(a.essence_cost) * percent / 10_000.0),
+                s.language
+                    .number(f64::from(a.essence_cost) * percent / 10_000.0, 2),
             )
         })
     };
     let old = c.base.augmentations.iter();
     let old = old.map(|a| {
-        let essence = format!("{:.2}", f64::from(a.essence_cost) / 100.0);
+        let essence = s.hundredths(a.essence_cost);
         (
-            a.name.clone(),
-            named("Essence", essence),
+            s.name(&["cyberware/cyberwares", "bioware/biowares"], &a.name),
+            s.named("Essence", essence),
             place(&a.source, &a.page),
         )
     });
     let blocks = [
         things(s, "", OwnedItem::is_ware, &essence),
-        plain("", old.collect()),
+        plain(s, "", old.collect()),
     ];
-    section(
+    s.section(
         "augmentations",
         "Augmentations",
         blocks.into_iter().flatten(),
@@ -778,30 +856,34 @@ pub(super) fn augmentations(s: &Subject) -> Section {
 pub(super) fn gear(s: &Subject) -> Section {
     let old = s.character.base.gear.iter();
     let old = old.map(|g| {
-        let rating = g.rating.map_or(String::new(), |r| named("rating", r));
-        (g.name.clone(), rating, place(&g.source, &g.page))
+        let rating = g.rating.map_or(String::new(), |r| s.named("rating", r));
+        (
+            s.name(&["gear/gears"], &g.name),
+            rating,
+            place(&g.source, &g.page),
+        )
     });
     let blocks = [
         things(s, "", |i| i.file() == "gear", &|_| String::new()),
-        plain("", old.collect()),
+        plain(s, "", old.collect()),
     ];
-    section("gear", "Gear", blocks.into_iter().flatten())
+    s.section("gear", "Gear", blocks.into_iter().flatten())
 }
 
 pub(super) fn drugs(s: &Subject) -> Section {
     let rows = s.character.drugs.iter().map(|d| Row {
         cells: vec![
-            d.name.clone(),
+            s.name(&["", "gear/gears"], &d.name),
             d.quantity.to_string(),
-            if d.taken { t("taken") } else { String::new() },
+            if d.taken { s.t("taken") } else { String::new() },
         ],
         details: vec![d.facts.join("; "), own_note(s, &d.item_id)],
         depth: 0,
     });
     let columns = vec![
-        wide("name", "Name"),
-        number("quantity", "Number"),
-        wide("facts", "About it"),
+        s.wide("name", "Name"),
+        s.number("quantity", "Number"),
+        s.wide("facts", "About it"),
     ];
     let listed = |i: &OwnedItem| s.character.drugs.iter().any(|d| d.item_id == i.id);
     let parts = |i: &OwnedItem| i.kind == drugs::DRUG && (!listed(i) || !i.children.is_empty());
@@ -809,53 +891,69 @@ pub(super) fn drugs(s: &Subject) -> Section {
         Table::block("", columns, rows.collect()),
         things(s, "", parts, &|_| String::new()),
     ];
-    section("drugs", "Drugs", blocks.into_iter().flatten())
+    s.section("drugs", "Drugs", blocks.into_iter().flatten())
 }
 
 pub(super) fn lifestyles(s: &Subject) -> Section {
     let level = |i: &OwnedItem| match i.field("baselifestyle") {
         base if base == i.name => String::new(),
-        base => base.to_string(),
+        base => s.name(&["lifestyles/lifestyles"], base),
     };
     let table = things(s, "", |i| i.file() == "lifestyles", &level);
-    section("lifestyles", "Lifestyles", table)
+    s.section("lifestyles", "Lifestyles", table)
 }
 
 /// What there is to say about a contact without any number.
-fn about(c: &Contact) -> Vec<String> {
+fn about(s: &Subject, c: &Contact) -> Vec<String> {
     let told = |label: String, value: &str| match value.trim() {
         "" => String::new(),
         value => format!("{label}: {value}"),
     };
     let short = joined([
-        if c.enemy { t("enemy") } else { String::new() },
-        if c.group { t("group") } else { String::new() },
-        if c.family { t("family") } else { String::new() },
-        if c.blackmail {
-            t("blackmailed")
+        if c.enemy { s.t("enemy") } else { String::new() },
+        if c.group { s.t("group") } else { String::new() },
+        if c.family {
+            s.t("family")
         } else {
             String::new()
         },
-        if c.pet { t("pet") } else { String::new() },
-        c.metatype.clone(),
-        c.gender.clone(),
-        c.age.clone(),
+        if c.blackmail {
+            s.t("blackmailed")
+        } else {
+            String::new()
+        },
+        if c.pet { s.t("pet") } else { String::new() },
+        s.name(&["metatypes/metatypes", ""], &c.metatype),
+        s.name(&["contacts/genders", "contacts/sexes"], &c.gender),
+        s.name(&["contacts/ages"], &c.age),
         c.location.clone(),
         c.group_name.clone(),
     ]);
     vec![
         short,
-        told(t("How they know each other"), &c.relation),
-        told(t("Paid with"), &c.payment),
-        told(t("Hobby or vice"), &c.hobby),
-        told(t("Personal life"), &c.personal_life),
+        told(s.t("How they know each other"), &c.relation),
+        told(
+            s.t("Paid with"),
+            &s.name(&["contacts/preferredpayments"], &c.payment),
+        ),
+        told(
+            s.t("Hobby or vice"),
+            &s.name(&["contacts/hobbiesvices"], &c.hobby),
+        ),
+        told(
+            s.t("Personal life"),
+            &s.name(&["contacts/personallives"], &c.personal_life),
+        ),
         c.notes.clone(),
     ]
 }
 
-fn contact_name(c: &Contact) -> String {
-    let known = [&c.name, &c.archetype].into_iter().find(|n| !n.is_empty());
-    known.cloned().unwrap_or_else(|| t("Unnamed contact"))
+fn contact_name(s: &Subject, c: &Contact) -> String {
+    match (c.name.as_str(), c.archetype.as_str()) {
+        ("", "") => s.t("Unnamed contact"),
+        ("", archetype) => s.name(&["contacts/contacts"], archetype),
+        (name, _) => name.to_string(),
+    }
 }
 
 fn pictures(s: &Subject) -> Vec<Block> {
@@ -865,7 +963,7 @@ fn pictures(s: &Subject) -> Vec<Block> {
         let of = contacts.iter().find(|c| c.id == p.contact_id)?;
         Some(Block::Picture {
             portrait,
-            caption: contact_name(of),
+            caption: contact_name(s, of),
         })
     };
     all.filter_map(picture).collect()
@@ -875,15 +973,15 @@ pub(super) fn contacts(s: &Subject) -> Section {
     let rows = s.character.base.contacts.iter().map(|c| {
         let reach = &c.reach;
         let reach = joined([
-            named("members", some(reach.members)),
-            named("area", some(reach.area)),
-            named("resources", some(reach.resources)),
-            named("magic", some(reach.magic)),
-            named("Matrix", some(reach.matrix)),
+            s.named("members", some(reach.members)),
+            s.named("area", some(reach.area)),
+            s.named("resources", some(reach.resources)),
+            s.named("magic", some(reach.magic)),
+            s.named("Matrix", some(reach.matrix)),
         ]);
-        let mut details = about(c);
+        let mut details = about(s, c);
         details.push(reach);
-        details.push(named(
+        details.push(s.named(
             "favors",
             if c.favors == 0 {
                 String::new()
@@ -893,11 +991,11 @@ pub(super) fn contacts(s: &Subject) -> Section {
         ));
         Row {
             cells: vec![
-                contact_name(c),
+                contact_name(s, c),
                 if c.name.is_empty() {
                     String::new()
                 } else {
-                    c.archetype.clone()
+                    s.name(&["contacts/contacts"], &c.archetype)
                 },
                 c.connection.to_string(),
                 c.loyalty.to_string(),
@@ -907,14 +1005,14 @@ pub(super) fn contacts(s: &Subject) -> Section {
         }
     });
     let columns = vec![
-        wide("name", "Name"),
-        wide("archetype", "What they do"),
-        number("connection", "Connection"),
-        number("loyalty", "Loyalty"),
+        s.wide("name", "Name"),
+        s.wide("archetype", "What they do"),
+        s.number("connection", "Connection"),
+        s.number("loyalty", "Loyalty"),
     ];
     let table = Table::block("", columns, rows.collect());
     let blocks = table.into_iter().chain(pictures(s));
-    section("contacts", "Contacts", blocks)
+    s.section("contacts", "Contacts", blocks)
 }
 
 fn some(n: u8) -> String {
@@ -926,16 +1024,22 @@ pub(super) fn reputation(s: &Subject) -> Section {
     let rows = rows.filter(|r| r.total != 0 || !r.parts.is_empty());
     let rows = rows.map(|r| {
         let what = match r.what {
-            Standing::StreetCred => t("Street cred"),
-            Standing::Notoriety => t("Notoriety"),
-            Standing::PublicAwareness => t("Public awareness"),
-            Standing::Astral => t("Astral reputation"),
-            Standing::Wild => t("Wild reputation"),
-            Standing::Reputation => t("Reputation"),
-            Standing::Heat => t("Heat"),
+            Standing::StreetCred => s.t("Street cred"),
+            Standing::Notoriety => s.t("Notoriety"),
+            Standing::PublicAwareness => s.t("Public awareness"),
+            Standing::Astral => s.t("Astral reputation"),
+            Standing::Wild => s.t("Wild reputation"),
+            Standing::Reputation => s.t("Reputation"),
+            Standing::Heat => s.t("Heat"),
         };
         let parts = r.parts.iter();
-        let parts = parts.map(|p| format!("{} {}", p.label, signed(p.value)));
+        let parts = parts.map(|p| {
+            format!(
+                "{} {}",
+                s.either(&["qualities/qualities", ""], &p.label),
+                signed(p.value)
+            )
+        });
         Row {
             cells: vec![what, r.faction.clone(), r.total.to_string()],
             details: vec![parts.collect::<Vec<_>>().join(", ")],
@@ -943,46 +1047,46 @@ pub(super) fn reputation(s: &Subject) -> Section {
         }
     });
     let columns = vec![
-        wide("what", "What"),
-        wide("faction", "With"),
-        number("total", "Total"),
+        s.wide("what", "What"),
+        s.wide("faction", "With"),
+        s.number("total", "Total"),
     ];
     let table = Table::block("", columns, rows.collect());
-    section("reputation", "Reputation", table)
+    s.section("reputation", "Reputation", table)
 }
 
 pub(super) fn background(s: &Subject) -> Section {
     let d = &s.extras.details;
     let blocks = [
-        text(&t("Concept"), &d.concept),
-        text(&t("Description"), &d.description),
-        text(&t("Background"), &d.background),
-        text(&t("About the group"), &d.group_notes),
+        text(&s.t("Concept"), &d.concept),
+        text(&s.t("Description"), &d.description),
+        text(&s.t("Background"), &d.background),
+        text(&s.t("About the group"), &d.group_notes),
     ];
-    section("background", "Background", blocks.into_iter().flatten())
+    s.section("background", "Background", blocks.into_iter().flatten())
 }
 
 pub(super) fn notes(s: &Subject) -> Section {
     let blocks = [
         text("", &s.character.base.notes),
-        text(&t("From play"), &s.extras.details.game_notes),
+        text(&s.t("From play"), &s.extras.details.game_notes),
     ];
-    section("notes", "Notes", blocks.into_iter().flatten())
+    s.section("notes", "Notes", blocks.into_iter().flatten())
 }
 
 /// What the table plays in another way than the rulebook.
 pub(super) fn house_rules(s: &Subject) -> Section {
     let base = &s.character.base;
     let Some(build) = &base.build else {
-        return section("house_rules", "House Rules", []);
+        return s.section("house_rules", "House Rules", []);
     };
     let house = &build.house;
     let shown = |fact: &RuleFact, value: i32| match fact.kind {
         RuleKind::Number => value.to_string(),
         RuleKind::Percent => format!("{value} %"),
-        RuleKind::Nuyen => format!("{} ¥", grouped(value.into())),
-        RuleKind::Switch if value == 0 => t("no"),
-        RuleKind::Switch => t("yes"),
+        RuleKind::Nuyen => format!("{} ¥", s.grouped(value.into())),
+        RuleKind::Switch if value == 0 => s.t("no"),
+        RuleKind::Switch => s.t("yes"),
     };
     let facts = rule_table::list(base.edition).into_iter();
     let rows = facts.filter_map(|fact| {
@@ -991,7 +1095,7 @@ pub(super) fn house_rules(s: &Subject) -> Section {
         let usual = fact.usual.map(|u| shown(&fact, u));
         Some(Row {
             cells: vec![
-                fact.label.clone(),
+                s.t(&fact.label),
                 shown(&fact, value),
                 usual.unwrap_or_default(),
             ],
@@ -999,9 +1103,9 @@ pub(super) fn house_rules(s: &Subject) -> Section {
         })
     });
     let columns = vec![
-        wide("name", "Rule"),
-        number("value", "Here"),
-        number("usual", "Usually"),
+        s.wide("name", "Rule"),
+        s.number("value", "Here"),
+        s.number("usual", "Usually"),
     ];
     let rows = Table::block("", columns, rows.collect());
     let books = house.books.as_ref().map(|b| b.join(", "));
@@ -1013,10 +1117,10 @@ pub(super) fn house_rules(s: &Subject) -> Section {
     let blocks = [
         text("", &house.name),
         rows,
-        text(&t("Only these books"), &books.unwrap_or_default()),
-        text(&t("Custom data"), &data),
+        text(&s.t("Only these books"), &books.unwrap_or_default()),
+        text(&s.t("Custom data"), &data),
     ];
-    section("house_rules", "House Rules", blocks.into_iter().flatten())
+    s.section("house_rules", "House Rules", blocks.into_iter().flatten())
 }
 
 pub(super) fn calendar(s: &Subject) -> Section {
@@ -1025,41 +1129,41 @@ pub(super) fn calendar(s: &Subject) -> Section {
         ..Default::default()
     });
     let columns = vec![
-        number("year", "Year"),
-        number("week", "Week"),
-        wide("notes", "What happened"),
+        s.number("year", "Year"),
+        s.number("week", "Week"),
+        s.wide("notes", "What happened"),
     ];
     let table = Table::block("", columns, rows.collect());
-    section("calendar", "Calendar", table)
+    s.section("calendar", "Calendar", table)
 }
 
 pub(super) fn accounts(s: &Subject) -> Section {
     let change = |n: i64| match n {
         0 => String::new(),
-        n if n > 0 => format!("+{}", grouped(n)),
-        n => grouped(n),
+        n if n > 0 => format!("+{}", s.grouped(n)),
+        n => s.grouped(n),
     };
     let rows = s.accounts.lines.iter().map(|l| Row {
         cells: vec![
             l.date.get(..10).unwrap_or(&l.date).to_string(),
-            l.reason.clone(),
+            s.language.said(&l.reason),
             change(l.karma.into()),
             change(l.nuyen),
             l.karma_left.to_string(),
-            grouped(l.nuyen_left),
+            s.grouped(l.nuyen_left),
         ],
         ..Default::default()
     });
     let columns = vec![
-        number("date", "Date"),
-        wide("reason", "What for"),
-        number("karma", "Karma"),
-        number("nuyen", "Nuyen"),
-        number("karma_left", "Karma left"),
-        number("nuyen_left", "Nuyen left"),
+        s.number("date", "Date"),
+        s.wide("reason", "What for"),
+        s.number("karma", "Karma"),
+        s.number("nuyen", "Nuyen"),
+        s.number("karma_left", "Karma left"),
+        s.number("nuyen_left", "Nuyen left"),
     ];
     let table = Table::block("", columns, rows.collect());
-    section("accounts", "Karma and Nuyen", table)
+    s.section("accounts", "Karma and Nuyen", table)
 }
 
 /// Kinds that the other sections show in full.
@@ -1092,21 +1196,33 @@ fn shown(s: &Subject, item: &OwnedItem) -> bool {
 
 /// Whatever has no place of its own.
 pub(super) fn other_things(s: &Subject) -> Section {
-    let table = things(s, "", |i| !shown(s, i), &custom);
+    let table = things(s, "", |i| !shown(s, i), &|i| custom(s, i));
     let vehicles = s.character.base.vehicles.iter();
-    let vehicles = vehicles.map(|v| (v.name.clone(), String::new(), place(&v.source, &v.page)));
+    let vehicles = vehicles.map(|v| {
+        (
+            s.name(&["vehicles/vehicles"], &v.name),
+            String::new(),
+            place(&v.source, &v.page),
+        )
+    });
     let weapons = s.character.base.weapons.iter();
-    let weapons = weapons.map(|w| (w.name.clone(), w.damage.clone(), place(&w.source, &w.page)));
-    let old = plain("", vehicles.chain(weapons).collect());
-    section("other", "Other Things", table.into_iter().chain(old))
+    let weapons = weapons.map(|w| {
+        (
+            s.name(&["weapons/weapons"], &w.name),
+            w.damage.clone(),
+            place(&w.source, &w.page),
+        )
+    });
+    let old = plain(s, "", vehicles.chain(weapons).collect());
+    s.section("other", "Other Things", table.into_iter().chain(old))
 }
 
 /// A bonus that the player made up says what it does.
-fn custom(item: &OwnedItem) -> String {
+fn custom(s: &Subject, item: &OwnedItem) -> String {
     let bonus = &item.data["bonus"]["specificattribute"];
     let value = |field: &str| bonus[field].as_str().unwrap_or("").to_string();
     match bonus {
-        Value::Object(_) => format!("{} {}", value("name"), value("val"))
+        Value::Object(_) => format!("{} {}", s.t(&value("name")), value("val"))
             .trim()
             .to_string(),
         _ => String::new(),
@@ -1130,7 +1246,8 @@ pub(super) fn reminders(s: &Subject) -> Section {
             } else {
                 signed(r.edge)
             };
-            add(&r.source, joined([r.text.clone(), named("Edge", edge)]));
+            let from = s.name(&[""], &r.source);
+            add(&from, joined([r.text.clone(), s.named("Edge", edge)]));
         }
         // Those from a page of the rules are open to anyone.
         let now = |id: &str| c.condition.states.get(id).is_some_and(|n| *n > 0);
@@ -1138,21 +1255,31 @@ pub(super) fn reminders(s: &Subject) -> Section {
         for state in states.filter(|s| !s.source.starts_with("p. ") || now(&s.id)) {
             add(
                 &state.source,
-                joined([state.label.clone(), state.text.clone()]),
+                joined([s.t(&state.label), s.language.said(&state.text)]),
             );
         }
         for note in &sr6.arts.notes {
             add(&note.name, note.lines.join("; "));
         }
     }
-    let columns = vec![wide("source", "From"), wide("text", "What to keep in mind")];
+    let columns = vec![
+        s.wide("source", "From"),
+        s.wide("text", "What to keep in mind"),
+    ];
     let table = Table::block("", columns, rows);
     // "Thing: tag: problem" is for those who look after the game data.
     let tag = |part: &&str| part.is_empty() || part.contains(|c: char| !c.is_ascii_lowercase());
-    let plain = |line: &String| line.split(": ").filter(tag).collect::<Vec<_>>().join(": ");
+    let plain = |line: &Said| {
+        s.language
+            .said(line)
+            .split(": ")
+            .filter(tag)
+            .collect::<Vec<_>>()
+            .join(": ")
+    };
     let unapplied: Vec<String> = c.unapplied.iter().map(plain).collect();
-    let unapplied = text(&t("Not counted in the numbers"), &unapplied.join("\n"));
-    section(
+    let unapplied = text(&s.t("Not counted in the numbers"), &unapplied.join("\n"));
+    s.section(
         "reminders",
         "To Keep in Mind",
         table.into_iter().chain(unapplied),
@@ -1164,15 +1291,15 @@ pub(super) fn dossier(s: &Subject) -> Section {
     let base = &s.character.base;
     let mut who = identity(s).blocks;
     if let Some(Block::Stats { stats }) = who.first_mut() {
-        stats.retain(|s| !["karma", "nuyen", "career_karma"].contains(&s.id.as_str()));
+        stats.retain(|x| !["karma", "nuyen", "career_karma"].contains(&x.id.as_str()));
     }
     let list = |all: Vec<String>| all.join("\n");
     let contacts = base.contacts.iter().map(|c| {
-        let mut said = vec![contact_name(c)];
+        let mut said = vec![contact_name(s, c)];
         if !c.name.is_empty() {
-            said.push(c.archetype.clone());
+            said.push(s.name(&["contacts/contacts"], &c.archetype));
         }
-        said.extend(about(c));
+        said.extend(about(s, c));
         joined(said)
     });
     let homes = base.items.iter().filter(|i| i.file() == "lifestyles");
@@ -1181,22 +1308,22 @@ pub(super) fn dossier(s: &Subject) -> Section {
         .iter()
         .filter(|k| k.category == "Language");
     let more = [
-        text(&t("Concept"), &s.extras.details.concept),
-        text(&t("Description"), &s.extras.details.description),
-        text(&t("Background"), &s.extras.details.background),
+        text(&s.t("Concept"), &s.extras.details.concept),
+        text(&s.t("Description"), &s.extras.details.description),
+        text(&s.t("Background"), &s.extras.details.background),
         text(
-            &t("Languages"),
-            &list(languages.map(|k| k.name.clone()).collect()),
+            &s.t("Languages"),
+            &list(languages.map(|k| s.skill(&k.name)).collect()),
         ),
-        text(&t("Contacts"), &list(contacts.collect())),
+        text(&s.t("Contacts"), &list(contacts.collect())),
         text(
-            &t("Lifestyles"),
-            &list(homes.map(|h| h.name.clone()).collect()),
+            &s.t("Lifestyles"),
+            &list(homes.map(|h| s.name(&[&h.kind], &h.name)).collect()),
         ),
-        text(&t("About the group"), &s.extras.details.group_notes),
-        text(&t("Notes"), &base.notes),
+        text(&s.t("About the group"), &s.extras.details.group_notes),
+        text(&s.t("Notes"), &base.notes),
     ];
-    section(
+    s.section(
         "dossier",
         "Dossier",
         who.into_iter().chain(more.into_iter().flatten()),

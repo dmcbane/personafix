@@ -1,5 +1,7 @@
 //! Qualities that other things make free or switch off.
 
+use crate::model::said::Said;
+use crate::say;
 use serde::Serialize;
 use serde_json::Value;
 use ts_rs::TS;
@@ -94,7 +96,7 @@ pub fn uncounted(draft: &CharacterDraft) -> Uncounted {
 }
 
 /// SR5: what is wrong with the special modifications of the character's weapons.
-pub fn special_modifications(base: &CharacterBase) -> Option<String> {
+pub fn special_modifications(base: &CharacterBase) -> Option<Said> {
     match base.edition {
         Edition::SR5 => {}
         Edition::SR4 | Edition::SR6 => return None,
@@ -114,7 +116,7 @@ pub fn special_modifications(base: &CharacterBase) -> Option<String> {
     let effects = sheet::effects_of(base, &|tag, _| tag == "specialmodificationlimit");
     let allowed = total(&effects, EffectKind::SpecialModifications, base.edition) as i32;
     (needed > allowed).then(|| {
-        format!("Special modifications count for {needed}, and the character's qualities allow {allowed}")
+        say!("Special modifications count for {needed}, and the character's qualities allow {allowed}", needed, allowed)
     })
 }
 

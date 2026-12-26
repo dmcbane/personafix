@@ -19,6 +19,7 @@ pub mod magic;
 pub mod martial_arts;
 pub mod matrix;
 pub mod metatypes;
+pub mod names;
 pub mod packs;
 pub mod people;
 mod presents;

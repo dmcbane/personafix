@@ -6,6 +6,7 @@ use personafix_core::engine::{
     people::contacts,
     requirements::{Facts, check},
 };
+use personafix_core::model::said::{Joint, list};
 use personafix_core::model::{
     character::CharacterDraft,
     edition::Edition,
@@ -313,7 +314,7 @@ async fn give(
             if !blocked.is_empty() {
                 notes.push(format!(
                     "{from} doesn't bring {name}: {}",
-                    blocked.join("; ")
+                    list(blocked, Joint::Semicolon)
                 ));
                 continue;
             }

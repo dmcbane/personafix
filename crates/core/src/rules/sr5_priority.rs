@@ -3,6 +3,7 @@
 //! A priority level (A-E) is assigned to each category (Metatype, Attributes, Magic/Resonance,
 //! Skills, Resources). Which levels are allowed depends on the build settings.
 
+use crate::model::said::Said;
 use crate::model::{
     attributes::{Metatype, PriorityGrant},
     build::{BuildMethod, BuildSettings},
@@ -10,6 +11,7 @@ use crate::model::{
     magic::MagicTradition,
     priority::{PriorityLevel, PrioritySelection},
 };
+use crate::say;
 
 /// Attribute points granted by each priority level.
 pub fn attribute_points(level: PriorityLevel) -> i32 {
@@ -136,13 +138,14 @@ pub fn free_skills_of(level: PriorityLevel, draft: &CharacterDraft) -> (usize, u
 pub fn validate_priority_selection(
     selection: &PrioritySelection,
     build: &BuildSettings,
-) -> Vec<String> {
+) -> Vec<Said> {
     if build.method == BuildMethod::SumToTen {
         let sum: i32 = selection.levels().iter().map(|l| l.value()).sum();
         if sum != build.sum_to_ten {
-            return vec![format!(
-                "Priorities add up to {sum}, not {}",
-                build.sum_to_ten
+            return vec![say!(
+                "Priorities add up to {sum}, not {wanted}",
+                sum,
+                wanted = &build.sum_to_ten
             )];
         }
         return vec![];
@@ -153,11 +156,17 @@ pub fn validate_priority_selection(
         let used = count(&selection.levels(), level);
         let allowed = count(&build.priority_array, level);
         if used > allowed {
-            errors.push(format!(
-                "Priority level {level:?} is used {used} times; allowed: {allowed}"
+            errors.push(say!(
+                "Priority level {level} is used {used} times; allowed: {allowed}",
+                level = format!("{level:?}"),
+                used,
+                allowed
             ));
         } else if used < allowed {
-            errors.push(format!("Priority level {level:?} is not assigned"));
+            errors.push(say!(
+                "Priority level {level} is not assigned",
+                level = format!("{level:?}")
+            ));
         }
     }
     errors
@@ -251,7 +260,15 @@ mod tests {
         };
         assert!(validate_priority_selection(&select("DCEDC"), &build).is_empty());
         let errors = validate_priority_selection(&select("ABCDE"), &build);
-        assert!(errors.contains(&"Priority level A is used 1 times; allowed: 0".to_string()));
-        assert!(errors.contains(&"Priority level C is not assigned".to_string()));
+        assert!(
+            errors
+                .iter()
+                .any(|e| e == "Priority level A is used 1 times; allowed: 0")
+        );
+        assert!(
+            errors
+                .iter()
+                .any(|e| e == "Priority level C is not assigned")
+        );
     }
 }

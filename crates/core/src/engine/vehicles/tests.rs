@@ -372,10 +372,7 @@ fn drones_act_with_their_pilot_and_software() {
     let all = sheets(&owner(Edition::SR5, vec![v]));
     let v = &all[0];
     let defense = pool(&v.pools, "Defense, by itself");
-    assert_eq!(
-        (defense.dice, defense.limit.as_str()),
-        (Some(6), "Handling 4")
-    );
+    assert_eq!((defense.dice, &*defense.limit), (Some(6), "Handling 4"));
     assert_eq!(
         pool(&v.pools, "Sneak, by itself").dice,
         Some(2),
@@ -389,7 +386,7 @@ fn drones_act_with_their_pilot_and_software() {
         ("11P", "Standard (Drone)")
     );
     let shot = pool(&gun.pools, "By itself");
-    assert_eq!((shot.dice, shot.limit.as_str()), (Some(7), "Accuracy 5"));
+    assert_eq!((shot.dice, &*shot.limit), (Some(7), "Accuracy 5"));
 }
 
 #[test]
@@ -470,15 +467,12 @@ fn driving_uses_the_skill_and_handling() {
     let mut c = owner(Edition::SR5, vec![car()]);
     c.pools.skills = vec![skill.clone()];
     let drive = sheets(&c)[0].pools[0].clone();
-    assert_eq!(
-        (drive.dice, drive.limit.as_str()),
-        (Some(9), "Handling 4/3")
-    );
+    assert_eq!((drive.dice, &*drive.limit), (Some(9), "Handling 4/3"));
     let mut c = owner(Edition::SR4, vec![sr4_car()]);
     c.pools.skills = vec![skill];
     let drive = sheets(&c)[0].pools[0].clone();
     assert_eq!(
-        (drive.dice, drive.limit.as_str()),
+        (drive.dice, &*drive.limit),
         (Some(10), ""),
         "handling adds dice"
     );
@@ -545,7 +539,7 @@ fn a_control_rig_helps_when_jumped_in() {
         let pools = sheets(&c).remove(0).pools;
         let jumped = pool(&pools, "Pilot Ground Craft, jumped in");
         assert_eq!(
-            (jumped.dice, jumped.limit.as_str()),
+            (jumped.dice, &*jumped.limit),
             (Some(dice), limit),
             "{edition}"
         );

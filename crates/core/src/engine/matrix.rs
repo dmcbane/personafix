@@ -10,6 +10,7 @@ use super::{
     effects::{Effect, EffectKind, total},
     expr, pools,
 };
+use crate::model::said::k;
 use crate::model::{
     character::ComputedCharacter,
     edition::Edition,
@@ -349,13 +350,13 @@ fn initiative(c: &ComputedCharacter, device: &Device) -> Vec<MatrixInitiative> {
     };
     if edition == Edition::SR4 {
         let score = intuition + attribute(device, "Response");
-        return vec![line("VR", score, 1 + dice + extra)];
+        return vec![line(k("VR"), score, 1 + dice + extra)];
     }
     let score = intuition + attribute(device, "Data Processing");
     vec![
-        line("AR", c.initiative, c.initiative_dice.into()),
-        line("Cold sim", score, c.base.rules().cold_sim(dice + extra)),
-        line("Hot sim", score, c.base.rules().hot_sim(dice + extra)),
+        line(k("AR"), c.initiative, c.initiative_dice.into()),
+        line(k("Cold sim"), score, c.base.rules().cold_sim(dice + extra)),
+        line(k("Hot sim"), score, c.base.rules().hot_sim(dice + extra)),
     ]
 }
 

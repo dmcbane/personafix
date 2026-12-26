@@ -674,7 +674,7 @@ fn written(
 ) -> (Document, Vec<String>) {
     let sections = sections(s, options);
     let base = &s.character.base;
-    let about = super::about(base);
+    let about = super::about(s);
     let general = [
         ("name", base.name.clone()),
         ("about", about.clone()),
@@ -865,6 +865,7 @@ mod tests {
     /// Weapons at hand and those that aren't are two tables with other columns.
     #[test]
     fn each_goes_through_the_tables_that_have_its_fields() {
+        let shown = Shown::new(Edition::SR5);
         let mut section = Section {
             id: "weapons".to_string(),
             ..Default::default()
@@ -875,8 +876,8 @@ mod tests {
                 ..Default::default()
             }];
             let columns = vec![
-                super::super::wide(id, "Name"),
-                super::super::wide("dice", "Dice"),
+                shown.subject().wide(id, "Name"),
+                shown.subject().wide("dice", "Dice"),
             ];
             Table::block("", columns, rows).unwrap()
         };

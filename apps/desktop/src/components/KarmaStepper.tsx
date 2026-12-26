@@ -1,4 +1,5 @@
-/** Levels bought with karma on top of points. Not shown in karma builds, where all levels are. */
+
+import { t } from "../lang";/** Levels bought with karma on top of points. Not shown in karma builds, where all levels are. */
 export default function KarmaStepper({
   name,
   value,
@@ -15,16 +16,16 @@ export default function KarmaStepper({
   return (
     <span className="flex items-center gap-1 text-xs font-mono text-cyber-purple ml-auto">
       <button
-        aria-label={`Take back karma from ${name}`}
+        aria-label={t("Take back karma from {name}", { name })}
         disabled={value <= 0}
         onClick={() => onChange(-1)}
         className={button}
       >
         -
       </button>
-      {value} karma
+      {t("{n} karma", { n: value })}
       <button
-        aria-label={`Raise ${name} with karma`}
+        aria-label={t("Raise {name} with karma", { name })}
         disabled={!canRaise}
         onClick={() => onChange(1)}
         className={button}

@@ -161,5 +161,9 @@ async fn a_way_brings_its_mentor_free_and_muscle_toner_stops_celerity() {
     let mut id = || "t".to_string();
     let offer = shop::offer(&pool, &d, &order, None, &mut id).await;
     d.items = vec![offer.unwrap().item];
-    assert!(run(&d).contains(&"Celerity: switched off by Muscle Toner".to_string()));
+    assert!(
+        run(&d)
+            .iter()
+            .any(|u| *u == "Celerity: switched off by Muscle Toner")
+    );
 }

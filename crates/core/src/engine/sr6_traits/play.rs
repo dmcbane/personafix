@@ -10,6 +10,8 @@ use crate::engine::{
     sr6_gear::bonuses::Bonuses,
 };
 use crate::model::items::OwnedItem;
+use crate::model::said::{Said, k};
+use crate::say;
 
 /// Where a line can be shown besides skills, attributes and tests.
 pub const PLACES: [&str; 15] = [
@@ -72,7 +74,7 @@ pub struct Sr6State {
     pub step: i32,
     pub most: u32,
     pub no_edge: bool,
-    pub text: String,
+    pub text: Said,
     pub shifts: Vec<Sr6Shift>,
 }
 
@@ -237,7 +239,8 @@ pub fn of(bonuses: &Bonuses, pools: &Pools, body: i32, notes: &mut Vec<String>) 
                 step: s.step,
                 most: s.most,
                 no_edge: s.no_edge,
-                text: s.text,
+                // From the game data, which has no translations.
+                text: Said::untranslated(s.text),
             });
         }
     }
@@ -273,7 +276,7 @@ pub fn boosts() -> Vec<Sr6State> {
 
 /// States that anyone can get into and that have to do with Edge.
 pub fn common(willpower: i32) -> Vec<Sr6State> {
-    let state = |id: &str, page: u32, label: &str, text: String| Sr6State {
+    let state = |id: &str, page: u32, label: &str, text: Said| Sr6State {
         id: id.to_string(),
         source: format!("p. {page}"),
         label: label.to_string(),
@@ -287,13 +290,13 @@ pub fn common(willpower: i32) -> Vec<Sr6State> {
     let shock = state(
         "dumpshock",
         176,
-        "Dumpshock",
-        format!("for {minutes} minutes"),
+        k("Dumpshock"),
+        say!("for {minutes} minutes", minutes),
     );
-    let dazed = state("dazed", 52, "Dazed", "Initiative Score -4".to_string());
+    let dazed = state("dazed", 52, k("Dazed"), say!("Initiative Score -4"));
     let spam = Sr6State {
         only: vec!["Matrix".to_string()],
-        ..state("spam", 108, "In high spam", String::new())
+        ..state("spam", 108, k("In high spam"), Said::default())
     };
     vec![shock, dazed, spam]
 }

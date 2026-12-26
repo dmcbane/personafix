@@ -16,6 +16,7 @@ use self::infected::InfectedSheet;
 use self::tests::Sr6PowerTest;
 use crate::engine::sr6_gear::arms::{self, Sr6Weapon, User};
 use crate::ledger::{events::LedgerEvent, projection::project};
+use crate::model::said::Said;
 use crate::model::{
     character::{CharacterBase, ComputedCharacter},
     items::OwnedItem,
@@ -124,7 +125,8 @@ pub fn is_covered(q: &Quality) -> bool {
 pub fn sheet(c: &mut ComputedCharacter) -> Sr6Arts {
     let mut problems = vec![];
     let tests = tests::of(c, &mut problems);
-    c.unapplied.extend(problems);
+    c.unapplied
+        .extend(problems.into_iter().map(Said::untranslated));
     let base = &c.base;
     let mut notes = vec![];
     for q in &base.qualities {

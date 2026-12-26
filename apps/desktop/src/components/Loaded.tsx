@@ -1,4 +1,5 @@
 import type { WeaponStats } from "../store/types";
+import { t } from "../lang";
 
 /** Picks what a weapon is loaded with. "" takes it out. */
 export default function Loaded({
@@ -13,15 +14,15 @@ export default function Loaded({
   if (!w.id || w.loadable.length === 0) return null;
   return (
     <label className="flex items-center gap-2 mt-1 text-xs font-mono text-cyber-text-dim">
-      Loaded with
+      {t("Loaded with")}
       <select
-        aria-label={`Ammunition in ${w.name}`}
+        aria-label={t("Ammunition in {name}", { name: w.name })}
         value={w.loaded}
         disabled={busy}
         onChange={(e) => onLoad(w, e.target.value)}
         className="bg-cyber-card border border-cyber-border rounded px-2 py-0.5 text-cyber-text"
       >
-        <option value="">Plain rounds</option>
+        <option value="">{t("Plain rounds")}</option>
         {w.loadable.map((a) => (
           <option key={a.id} value={a.id}>{a.label}</option>
         ))}

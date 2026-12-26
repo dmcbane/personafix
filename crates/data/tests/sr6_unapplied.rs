@@ -67,8 +67,8 @@ fn notes(draft: &CharacterDraft, skills: &[SkillFacts]) -> Vec<String> {
     sr6_matrix::connect(&mut c, skills, &Default::default());
     // Lines that say nothing about where in play they matter.
     let arts = c.sr6.map(|s| s.arts.notes).unwrap_or_default();
-    c.unapplied.extend(arts.into_iter().flat_map(|n| n.lines));
-    c.unapplied
+    let own = c.unapplied.into_iter().map(String::from);
+    own.chain(arts.into_iter().flat_map(|n| n.lines)).collect()
 }
 
 fn blank() -> CharacterDraft {

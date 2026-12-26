@@ -2,6 +2,8 @@
 //! Rules are in section 2 of `docs/parity/creation-sr4.md` and `creation-sr5.md`, and section 3 of
 //! `effects-sr4.md` and `effects-sr5.md`.
 
+use crate::model::said::{IntoArg, Said, decimal, name};
+use crate::say;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use ts_rs::TS;
@@ -351,7 +353,7 @@ fn magic_bonus(c: &ComputedCharacter) -> i32 {
 
 /// Spirits that are stronger than the character could call: Force up to Magic when it is made, and
 /// twice that in play.
-pub fn too_strong(c: &ComputedCharacter, new: bool) -> Vec<(&'static str, String)> {
+pub fn too_strong(c: &ComputedCharacter, new: bool) -> Vec<(&'static str, Said)> {
     if c.computed_attributes.magic.is_none() {
         return vec![];
     }
@@ -363,7 +365,14 @@ pub fn too_strong(c: &ComputedCharacter, new: bool) -> Vec<(&'static str, String
     };
     let most = if new { magic } else { 2 * magic };
     let strong = all_of(&c.base, SPIRIT).filter(|s| s.rating > most);
-    let message = |s: &OwnedItem| format!("{} has Force {}; Magic allows {most}", s.name, s.rating);
+    let message = |s: &OwnedItem| {
+        say!(
+            "{name} has Force {rating}; Magic allows {most}",
+            name = name(&s.kind, &s.name),
+            rating = &s.rating,
+            most
+        )
+    };
     strong.map(|s| ("spirits", message(s))).collect()
 }
 
@@ -994,66 +1003,93 @@ pub(super) fn check_event(
 }
 
 /// What the character has that the rules on magic don't allow.
-pub fn problems(c: &ComputedCharacter) -> Vec<(&'static str, String)> {
+pub fn problems(c: &ComputedCharacter) -> Vec<(&'static str, Said)> {
     let mut out = vec![];
     let base = &c.base;
     if is_adept(base.magic_tradition) {
         if base.rules().on(Rule::SecondMagic) && adept_points(c) > second_magic_most(base) {
             let most = second_magic_most(base);
-            let problem = format!("Magic for powers can't be above {most}");
+            let problem = say!("Magic for powers can't be above {most}", most);
             out.push(("adept_powers", problem));
         }
         let points = power_points(c, &powers(c));
         if points.used > points.available {
             let text = |n: i32| match n % 100 {
-                0 => (n / 100).to_string(),
-                _ => format!("{:.2}", f64::from(n) / 100.0),
+                0 => (n / 100).into_arg(),
+                _ => decimal(f64::from(n) / 100.0, 2),
             };
             let (used, there) = (f64::from(points.used) / 100.0, text(points.available));
-            let message = format!("Powers cost {used:.2} power points; there are {there}");
+            let message = say!(
+                "Powers cost {used} power points; there are {there}",
+                used = decimal(used, 2),
+                there
+            );
             out.push(("adept_powers", message));
         }
     }
     for power in &base.adept_powers {
         let most = highest(power, attribute(c, "MAG")).min(ability_limit(base, power));
         if power.levels && power.bought() > most {
-            let message = format!("{} can't be above level {most}", power.name);
+            let message = say!(
+                "{name} can't be above level {most}",
+                name = name("powers/powers", &power.name),
+                most
+            );
             out.push(("adept_powers", message));
         }
         if power.way && !can_discount(c, power) {
-            let message = format!("No Way of the character makes {} cheaper", power.name);
+            let message = say!(
+                "No Way of the character makes {name} cheaper",
+                name = name("powers/powers", &power.name)
+            );
             out.push(("adept_powers", message));
         }
     }
     let magic = attribute(c, "MAG");
     let grade = base.purchases.initiations.len() as i32;
     if c.computed_attributes.magic.is_some() && grade > magic {
-        let message = format!("Grade {grade} of initiation needs Magic of at least {grade}");
+        let message = say!(
+            "Grade {grade} of initiation needs Magic of at least {grade}",
+            grade
+        );
         out.push(("initiations", message));
     }
     let bonded = foci(c).into_iter().filter(|f| f.bonded).count() as i32;
     let force = bonded_force(c);
     if bonded > magic {
-        let message = format!("{bonded} foci are bonded; Magic allows {magic}");
+        let message = say!(
+            "{bonded} foci are bonded; Magic allows {magic}",
+            bonded,
+            magic
+        );
         out.push(("foci", message));
     }
     if force > 5 * magic {
-        let message = format!(
-            "Bonded foci have Force {force} together; Magic allows {}",
-            5 * magic
+        let message = say!(
+            "Bonded foci have Force {force} together; Magic allows {magic}",
+            force,
+            magic = 5 * magic
         );
         out.push(("foci", message));
     }
     let all = foci(c).into_iter().filter(|f| !f.stacked.is_empty());
     for stack in all.filter(|f| f.force > MOST_STACKED && !base.rules().on(Rule::HigherStacks)) {
         let force = stack.force;
-        let message =
-            format!("Stacked foci have Force {force} together; {MOST_STACKED} is the most");
+        let message = say!(
+            "Stacked foci have Force {force} together; {most} is the most",
+            force,
+            most = MOST_STACKED
+        );
         out.push(("foci", message));
     }
     let extended = base.spells.iter().filter(|s| s.extended);
     if base.edition == Edition::SR4 && !base.rules().on(Rule::ExtendAnyDetection) {
-        let barred = extended.map(|s| format!("{} can't be cast on an extended area", s.name));
+        let barred = extended.map(|s| {
+            say!(
+                "{name} can't be cast on an extended area",
+                name = name("spells/spells", &s.name)
+            )
+        });
         out.extend(barred.map(|message| ("spells", message)));
     }
     // One that owes nothing more is free to go.
@@ -1061,7 +1097,7 @@ pub fn problems(c: &ComputedCharacter) -> Vec<(&'static str, String)> {
     let bound = bound.count() as i32;
     let most = attribute(c, "CHA") * base.rules().get(Rule::BoundSpirits);
     if bound > most {
-        let message = format!("{bound} spirits are bound; {most} is the most");
+        let message = say!("{bound} spirits are bound; {most} is the most", bound, most);
         out.push(("spirits", message));
     }
     out.extend(spell_limits::problems(c));
@@ -1070,11 +1106,14 @@ pub fn problems(c: &ComputedCharacter) -> Vec<(&'static str, String)> {
     match (follows, all_of(base, MENTOR).next()) {
         // Without its game data the quality is from before mentors could be chosen.
         (Some(quality), None) if quality.data.is_some() => {
-            out.push(("mentor", "Which mentor spirit isn't chosen".to_string()));
+            out.push(("mentor", say!("Which mentor spirit isn't chosen")));
         }
         (None, Some(mentor)) => out.push((
             "mentor",
-            format!("{} needs the quality Mentor Spirit", mentor.name),
+            say!(
+                "{name} needs the quality Mentor Spirit",
+                name = name(&mentor.kind, &mentor.name)
+            ),
         )),
         _ => {}
     }

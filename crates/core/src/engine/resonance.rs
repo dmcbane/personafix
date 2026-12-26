@@ -2,6 +2,8 @@
 //! Rules are in section 2 of `docs/parity/creation-sr4.md` and `creation-sr5.md`, and section 3 of
 //! `effects-sr4.md` and `effects-sr5.md`.
 
+use crate::model::said::{Said, k, name};
+use crate::say;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use ts_rs::TS;
@@ -138,15 +140,15 @@ pub fn of(c: &ComputedCharacter) -> Resonance {
 /// The name a part of the persona is shown with.
 pub(super) fn persona_part(tag: &str) -> Option<&'static str> {
     Some(match tag {
-        "response" => "Response",
-        "signal" => "Signal",
-        "firewall" => "Firewall",
-        "system" => "System",
-        "biofeedback" => "Biofeedback filter",
-        "devicerating" => "Device Rating",
-        "attack" => "Attack",
-        "sleaze" => "Sleaze",
-        "dataprocessing" => "Data Processing",
+        "response" => k("Response"),
+        "signal" => k("Signal"),
+        "firewall" => k("Firewall"),
+        "system" => k("System"),
+        "biofeedback" => k("Biofeedback filter"),
+        "devicerating" => k("Device Rating"),
+        "attack" => k("Attack"),
+        "sleaze" => k("Sleaze"),
+        "dataprocessing" => k("Data Processing"),
         _ => return None,
     })
 }
@@ -348,7 +350,7 @@ fn persona(c: &ComputedCharacter) -> Persona {
         return Persona {
             attributes,
             initiatives: vec![PersonaInitiative {
-                name: "Hot sim".to_string(),
+                name: k("Hot sim").to_string(),
                 score: own.map_or(score, i32::from),
                 dice: 3 + more_dice,
             }],
@@ -365,8 +367,8 @@ fn persona(c: &ComputedCharacter) -> Persona {
     let score = a("INT") + attributes[2].value + sum(EffectKind::MatrixInitiative);
     let rules = c.base.rules();
     let initiatives = [
-        ("Cold sim", rules.cold_sim(more_dice)),
-        ("Hot sim", rules.hot_sim(more_dice)),
+        (k("Cold sim"), rules.cold_sim(more_dice)),
+        (k("Hot sim"), rules.hot_sim(more_dice)),
     ];
     let initiatives = initiatives.map(|(name, dice)| PersonaInitiative {
         name: name.to_string(),
@@ -510,7 +512,7 @@ pub(super) fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option
 
 /// What the character has that the rules on Resonance don't allow. Some are for new characters
 /// only.
-pub fn problems(c: &ComputedCharacter, new: bool) -> Vec<(&'static str, String)> {
+pub fn problems(c: &ComputedCharacter, new: bool) -> Vec<(&'static str, Said)> {
     let mut out = vec![];
     let base = &c.base;
     let sr4 = base.edition == Edition::SR4;
@@ -519,24 +521,41 @@ pub fn problems(c: &ComputedCharacter, new: bool) -> Vec<(&'static str, String)>
     let limit = form_limit(c);
     if known > limit {
         let by = match sr4 {
-            true => format!("Logic {}", base.attributes.logic),
-            false => format!("Resonance {resonance}"),
+            true => say!("Logic {logic}", logic = &base.attributes.logic),
+            false => say!("Resonance {resonance}", resonance),
         };
-        let message = format!("{known} complex forms known; {by} allows {limit}");
+        let message = say!(
+            "{known} complex forms known; {by} allows {limit}",
+            known,
+            by,
+            limit
+        );
         out.push(("complex_forms", message));
     }
     for form in base.complex_forms.iter().filter(|_| sr4) {
         let (rating, most) = (i32::from(form.rating), highest(c, form));
         if rating > most {
-            let name = &form.name;
+            let name = name("programs/programs", &form.name);
             let message = match most < resonance {
-                true => format!("Complex form {name} can't be above rating {most}"),
-                false => format!("Complex form {name} rating {rating} exceeds Resonance {most}"),
+                true => say!(
+                    "Complex form {name} can't be above rating {most}",
+                    name,
+                    most
+                ),
+                false => say!(
+                    "Complex form {name} rating {rating} exceeds Resonance {most}",
+                    name,
+                    rating,
+                    most
+                ),
             };
             out.push(("complex_forms", message));
         }
         if form.category == "Autosoft" && !base.rules().on(Rule::AutosoftForms) {
-            let message = format!("Technomancers can't learn autosofts such as {}", form.name);
+            let message = say!(
+                "Technomancers can't learn autosofts such as {name}",
+                name = name("programs/programs", &form.name)
+            );
             out.push(("complex_forms", message));
         }
         let options = sr4_forms::problems(form).into_iter();
@@ -544,7 +563,10 @@ pub fn problems(c: &ComputedCharacter, new: bool) -> Vec<(&'static str, String)>
     }
     let grade = base.purchases.submersions.len() as i32;
     if c.computed_attributes.resonance.is_some() && grade > resonance {
-        let message = format!("Grade {grade} of submersion needs Resonance of at least {grade}");
+        let message = say!(
+            "Grade {grade} of submersion needs Resonance of at least {grade}",
+            grade
+        );
         out.push(("submersions", message));
     }
     let highest_level = if new { resonance } else { 2 * resonance };
@@ -552,8 +574,13 @@ pub fn problems(c: &ComputedCharacter, new: bool) -> Vec<(&'static str, String)>
     for sprite in all_of(base, SPRITE) {
         fettered += i32::from(sprite.children.iter().any(|x| x.kind == FETTER));
         if sprite.rating > highest_level {
-            let (name, level) = (&sprite.name, sprite.rating);
-            let message = format!("{name} has level {level}; Resonance allows {highest_level}");
+            let (name, level) = (name(&sprite.kind, &sprite.name), sprite.rating);
+            let message = say!(
+                "{name} has level {level}; Resonance allows {highest_level}",
+                name,
+                level,
+                highest_level
+            );
             out.push(("sprites", message));
         }
     }
@@ -567,36 +594,47 @@ pub fn problems(c: &ComputedCharacter, new: bool) -> Vec<(&'static str, String)>
     };
     let most = attribute(c, counts) * base.rules().get(Rule::RegisteredSprites);
     if registered > most {
-        let message = format!("{registered} sprites are registered; {most} is the most");
+        let message = say!(
+            "{registered} sprites are registered; {most} is the most",
+            registered,
+            most
+        );
         out.push(("sprites", message));
     }
     if fettered > 0 && !can_fetter(c) {
         out.push((
             "sprites",
-            "Only a technoshaman can have a fettered sprite".to_string(),
+            say!("Only a technoshaman can have a fettered sprite"),
         ));
     }
     if fettered > 1 {
-        out.push(("sprites", "Only one sprite can be fettered".to_string()));
+        out.push(("sprites", say!("Only one sprite can be fettered")));
     }
     let grade = base.purchases.submersions.len() as i32;
     if base.attributes.resonance.is_some() && grade > resonance {
-        let message = format!("Submersion grade {grade} is above Resonance {resonance}");
+        let message = say!(
+            "Submersion grade {grade} is above Resonance {resonance}",
+            grade,
+            resonance
+        );
         out.push(("submersion", message));
     }
     if base.magic_tradition == Some(MagicTradition::Technomancer) && base.attributes.magic.is_some()
     {
-        out.push(("resonance", "A technomancer can't have Magic".to_string()));
+        out.push(("resonance", say!("A technomancer can't have Magic")));
     }
     let follows = base.qualities.iter().find(|q| q.name == "Paragon");
     match (follows, all_of(base, PARAGON).next()) {
         // Without its game data the quality is from before paragons could be chosen.
         (Some(quality), None) if quality.data.is_some() => {
-            out.push(("paragon", "Which paragon isn't chosen".to_string()));
+            out.push(("paragon", say!("Which paragon isn't chosen")));
         }
         (None, Some(paragon)) => out.push((
             "paragon",
-            format!("{} needs the quality Paragon", paragon.name),
+            say!(
+                "{name} needs the quality Paragon",
+                name = name(&paragon.kind, &paragon.name)
+            ),
         )),
         _ => {}
     }

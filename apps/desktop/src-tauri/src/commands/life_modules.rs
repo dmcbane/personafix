@@ -42,6 +42,7 @@ pub fn with_life_modules(
     };
     draft.purchases.life_modules = modules;
     let lost = life_modules::apply(&mut draft, &limits);
+    let lost = lost.into_iter().map(String::from).collect();
     Ok(WithModules { draft, lost })
 }
 

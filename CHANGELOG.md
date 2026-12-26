@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.89.0] - 2026-12-26
+
+### Added
+- The app can be in other languages, chosen in the settings. German has the home screen, the
+  qualities, most messages and the character sheets so far; the rest still shows in English.
+- Names of game things in German, French, Japanese, Brazilian Portuguese and Chinese, as far as the
+  Chummer files on your computer have them. Run `make migrate` again to get them.
+- What is stored and exported stays English, so characters can be shared between languages.
+- `docs/translations.md` says how to add texts and languages, with tools that find what is missing.
+
+### Fixed
+- Lists such as the metatypes could be those of the house rules chosen before.
+
 ## [0.88.0] - 2026-12-26
 
 ### Added

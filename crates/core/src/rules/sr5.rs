@@ -1,4 +1,5 @@
 use crate::model::rule_table::Rule;
+use crate::model::said::{Said, decimal, k, name, word};
 use crate::model::{
     attributes::{Attributes, Metatype, PriorityGrant, RacialLimits},
     belongings::Belongings,
@@ -10,6 +11,7 @@ use crate::model::{
     priority::PriorityLevel,
     validation::{ValidationError, ValidationSeverity},
 };
+use crate::say;
 
 use crate::engine::{
     availability, books, critter,
@@ -39,25 +41,28 @@ impl SR5Rules {
         &self,
         draft: &CharacterDraft,
         level: PriorityLevel,
-        error: &mut dyn FnMut(&str, String),
+        error: &mut dyn FnMut(&str, Said),
     ) {
         let (count, rating) = sr5_priority::free_skills_of(level, draft);
         let free = draft.skills.iter().filter(|s| s.free > 0);
         if free.clone().count() > count {
             error(
                 "skills",
-                format!(
-                    "The magic priority gives {count} free skills, not {}",
-                    free.clone().count()
+                say!(
+                    "The magic priority gives {count} free skills, not {chosen}",
+                    count,
+                    chosen = free.clone().count()
                 ),
             );
         }
         for skill in free.filter(|s| s.free > rating || s.free > s.rating) {
             error(
                 &format!("skills.{}", skill.name),
-                format!(
-                    "{} is free up to rating {rating}, not {}",
-                    skill.name, skill.free
+                say!(
+                    "{name} is free up to rating {rating}, not {free}",
+                    name = name("skills/skills", &skill.name),
+                    rating,
+                    free = &skill.free
                 ),
             );
         }
@@ -67,7 +72,7 @@ impl SR5Rules {
         &self,
         draft: &CharacterDraft,
         build: &BuildSettings,
-        error: &mut dyn FnMut(&str, String),
+        error: &mut dyn FnMut(&str, Said),
     ) {
         // Each grade of initiation or submersion makes room for one more.
         let grades = match draft.magic_tradition {
@@ -84,13 +89,14 @@ impl SR5Rules {
             if draft.attributes.depth.is_none() && level.is_some_and(|l| l != PriorityLevel::E) {
                 error(
                     "magic_tradition",
-                    "Awakened tradition must be chosen (Magician, Adept, Mystic Adept, or Technomancer)"
-                        .to_string(),
+                    say!(
+                        "Awakened tradition must be chosen (Magician, Adept, Mystic Adept, or Technomancer)"
+                    ),
                 );
                 if rating.is_none() {
                     error(
                         "attributes.magic",
-                        "Magic or resonance attribute is required".to_string(),
+                        say!("Magic or resonance attribute is required"),
                     );
                 }
             }
@@ -103,22 +109,37 @@ impl SR5Rules {
         let Some(starting) = special_start(Some(tradition), priority, recorded, build) else {
             error(
                 "magic_tradition",
-                format!("{tradition:?} is not available at priority {level:?}"),
+                say!(
+                    "{tradition} is not available at priority {level}",
+                    tradition = word(format!("{tradition:?}")),
+                    level = format!("{level:?}")
+                ),
             );
             return;
         };
         match rating {
             None => error(
                 "attributes.magic",
-                format!("Magic or resonance attribute is required (starting {starting})"),
+                say!(
+                    "Magic or resonance attribute is required (starting {starting})",
+                    starting
+                ),
             ),
             Some(v) if v > maximum => error(
                 "attributes.magic",
-                format!("Magic/resonance rating {v} exceeds maximum {maximum}"),
+                say!(
+                    "Magic/resonance rating {value} exceeds maximum {maximum}",
+                    value = v,
+                    maximum
+                ),
             ),
             Some(v) if v < starting => error(
                 "attributes.magic",
-                format!("Magic/resonance rating {v} is below its free starting {starting}"),
+                say!(
+                    "Magic/resonance rating {value} is below its free starting {starting}",
+                    value = v,
+                    starting
+                ),
             ),
             Some(_) => {}
         }
@@ -215,7 +236,7 @@ impl CharacterRules for SR5Rules {
         } = creation(draft, &limits);
         let mut lines = vec![Budget::new(
             "karma",
-            "Karma",
+            k("Karma"),
             accounts.karma_spent(),
             build.points,
         )];
@@ -224,14 +245,14 @@ impl CharacterRules for SR5Rules {
         if is_point_buy(&build) {
             if build.method == BuildMethod::LifeModules {
                 let spent = accounts.karma_on("life_modules");
-                lines.push(Budget::part("life_modules", "Modules", spent));
+                lines.push(Budget::part("life_modules", k("Modules"), spent));
             }
             for (key, label) in [
-                ("attributes", "Attr"),
-                ("skills", "Skills"),
-                ("skill_groups", "Groups"),
-                ("spells", "Spells"),
-                ("complex_forms", "Forms"),
+                ("attributes", k("Attr")),
+                ("skills", k("Skills")),
+                ("skill_groups", k("Groups")),
+                ("spells", k("Spells")),
+                ("complex_forms", k("Forms")),
             ] {
                 lines.push(Budget::part(key, label, accounts.karma_on(key)));
             }
@@ -240,7 +261,7 @@ impl CharacterRules for SR5Rules {
             lines.extend([
                 Budget::new(
                     "attributes",
-                    "Attr",
+                    k("Attr"),
                     accounts.attribute_points,
                     // A.I.s have only half the attributes.
                     sr5_priority::attribute_points(priority.attributes)
@@ -248,22 +269,22 @@ impl CharacterRules for SR5Rules {
                 ),
                 Budget::new(
                     "special",
-                    "Special",
+                    k("Special"),
                     accounts.special_points,
                     grant.map_or(0, |g| g.special_points),
                 ),
                 Budget::new(
                     "skills",
-                    "Skills",
+                    k("Skills"),
                     accounts.skill_points + extra_knowledge,
                     skills,
                 ),
-                Budget::new("skill_groups", "Groups", accounts.group_points, groups),
+                Budget::new("skill_groups", k("Groups"), accounts.group_points, groups),
             ]);
             let (count, _) = sr5_priority::free_skills_of(priority.magic_or_resonance, draft);
             if count > 0 {
                 let used = draft.skills.iter().filter(|s| s.free > 0).count();
-                let line = Budget::new("free_skills", "Free skills", used as i64, count as i64);
+                let line = Budget::new("free_skills", k("Free skills"), used as i64, count as i64);
                 lines.push(line);
             }
         } else {
@@ -271,7 +292,7 @@ impl CharacterRules for SR5Rules {
         }
         let knowledge = Budget::new(
             "knowledge",
-            "Knowledge",
+            k("Knowledge"),
             accounts.knowledge_points,
             accounts.knowledge_pool,
         );
@@ -283,19 +304,19 @@ impl CharacterRules for SR5Rules {
             },
             Budget::new(
                 "qualities.positive",
-                "Qual +",
+                k("Qual +"),
                 accounts.positive_qualities,
                 draft.rules().get(Rule::QualityLimit),
             ),
             Budget::new(
                 "qualities.negative",
-                "Qual −",
+                k("Qual −"),
                 accounts.negative_qualities,
                 draft.rules().get(Rule::QualityLimit),
             ),
             Budget::new(
                 "contacts",
-                "Contacts",
+                k("Contacts"),
                 accounts.contact_points,
                 accounts.contact_pool,
             )
@@ -318,7 +339,10 @@ impl CharacterRules for SR5Rules {
             errors.push(ValidationError {
                 severity: ValidationSeverity::Error,
                 field: "metatype".to_string(),
-                message: format!("No attribute limits known for {}", draft.metatype),
+                message: say!(
+                    "No attribute limits known for {metatype}",
+                    metatype = name("metatypes/metatypes", draft.metatype.name())
+                ),
             });
             return errors;
         };
@@ -333,7 +357,7 @@ impl CharacterRules for SR5Rules {
             errors.push(ValidationError {
                 severity: ValidationSeverity::Error,
                 field: "priority_selection".to_string(),
-                message: "Priority selection is required for SR5 character creation".to_string(),
+                message: say!("Priority selection is required for SR5 character creation"),
             });
             return errors;
         }
@@ -344,7 +368,13 @@ impl CharacterRules for SR5Rules {
             // They were applied when chosen; this only finds what didn't fit.
             let lost = life_modules::apply(&mut draft.clone(), &limits);
             let notes = draft.purchases.life_modules.iter().flat_map(|m| {
-                let note = |n: &String| format!("{}: {n}", m.name);
+                let note = |n: &String| {
+                    say!(
+                        "{name}: {note}",
+                        name = name("lifemodules/modules", &m.name),
+                        note = n
+                    )
+                };
                 m.notes.iter().map(note)
             });
             errors.extend(
@@ -358,7 +388,7 @@ impl CharacterRules for SR5Rules {
             );
         }
 
-        let mut error = |field: &str, message: String| {
+        let mut error = |field: &str, message: Said| {
             errors.push(ValidationError {
                 severity: ValidationSeverity::Error,
                 field: field.to_string(),
@@ -370,13 +400,16 @@ impl CharacterRules for SR5Rules {
                 error("priority_selection", message);
             }
             if grant.is_none() {
-                let name = limits.metavariant.as_deref();
+                let race = match limits.metavariant.as_deref() {
+                    Some(variant) => name("metatypes/metavariants", variant),
+                    None => name("metatypes/metatypes", draft.metatype.name()),
+                };
                 error(
                     "priority_selection",
-                    format!(
-                        "{} is not available at metatype priority {:?}",
-                        name.unwrap_or(draft.metatype.name()),
-                        priority.metatype
+                    say!(
+                        "{name} is not available at metatype priority {level}",
+                        name = race,
+                        level = format!("{:?}", priority.metatype)
                     ),
                 );
             }
@@ -386,9 +419,10 @@ impl CharacterRules for SR5Rules {
         if spent > build.points {
             error(
                 "karma",
-                format!(
-                    "Karma spent ({spent}) exceeds the {} available",
-                    build.points
+                say!(
+                    "Karma spent ({spent}) exceeds the {points} available",
+                    spent,
+                    points = &build.points
                 ),
             );
         }
@@ -397,7 +431,7 @@ impl CharacterRules for SR5Rules {
         let most = rules.get(Rule::MostForNuyen);
         let max_nuyen_karma = most.saturating_add(gear.nuyen_maximum).max(0);
         for problem in gear.problems {
-            error("nuyen", format!("No price for {problem}"));
+            error("nuyen", say!("No price for {problem}", problem));
         }
         for problem in fit::problems(&draft.items, draft.rules()) {
             error("items", problem);
@@ -409,7 +443,11 @@ impl CharacterRules for SR5Rules {
         if karma > max_nuyen_karma {
             error(
                 "resources",
-                format!("At most {max_nuyen_karma} karma can be turned into nuyen, not {karma}"),
+                say!(
+                    "At most {most} karma can be turned into nuyen, not {karma}",
+                    most = max_nuyen_karma,
+                    karma
+                ),
             );
         }
 
@@ -420,22 +458,27 @@ impl CharacterRules for SR5Rules {
             let (field, what) = match line.key.as_str() {
                 "qualities.positive" if rules.on(Rule::UnlimitedPositive) => continue,
                 "qualities.negative" if unlimited_negative => continue,
-                "attributes" => ("attributes", "Attribute points"),
+                "attributes" => ("attributes", k("Attribute points")),
                 "special" if grant.is_some() => {
-                    ("special_attribute_pool", "Special attribute points")
+                    ("special_attribute_pool", k("Special attribute points"))
                 }
-                "skills" => ("skills", "Skill points"),
-                "skill_groups" => ("skill_groups", "Skill group points"),
-                "knowledge" => ("skills.knowledge", "Knowledge points"),
-                "qualities.positive" => ("qualities.positive", "Karma for positive qualities"),
-                "qualities.negative" => ("qualities.negative", "Karma from negative qualities"),
-                "resources" => ("resources", "Nuyen"),
+                "skills" => ("skills", k("Skill points")),
+                "skill_groups" => ("skill_groups", k("Skill group points")),
+                "knowledge" => ("skills.knowledge", k("Knowledge points")),
+                "qualities.positive" => ("qualities.positive", k("Karma for positive qualities")),
+                "qualities.negative" => ("qualities.negative", k("Karma from negative qualities")),
+                "resources" => ("resources", k("Nuyen")),
                 // Reported above.
                 _ => continue,
             };
             error(
                 field,
-                format!("{what} spent ({}) exceed {available}", line.spent),
+                say!(
+                    "{what} spent ({spent}) exceed {available}",
+                    what = word(what),
+                    spent = &line.spent,
+                    available
+                ),
             );
         }
 
@@ -453,16 +496,21 @@ impl CharacterRules for SR5Rules {
             if skill.rating > max {
                 error(
                     &field,
-                    format!(
-                        "Skill {} rating {} exceeds creation maximum of {max}",
-                        skill.name, skill.rating
+                    say!(
+                        "Skill {name} rating {rating} exceeds creation maximum of {max}",
+                        name = name("skills/skills", &skill.name),
+                        rating = &skill.rating,
+                        max
                     ),
                 );
             }
             if skill.specializations.iter().filter(|s| !s.free).count() > 1 {
                 error(
                     &field,
-                    format!("{} can have one specialization at creation", skill.name),
+                    say!(
+                        "{name} can have one specialization at creation",
+                        name = name("skills/skills", &skill.name)
+                    ),
                 );
             }
         }
@@ -473,7 +521,12 @@ impl CharacterRules for SR5Rules {
             if skill.rating > max {
                 error(
                     "skills.knowledge",
-                    format!("{} {} can't start above {max}", skill.name, skill.rating),
+                    say!(
+                        "{name} {rating} can't start above {max}",
+                        name = name("skills/skills", &skill.name),
+                        rating = &skill.rating,
+                        max
+                    ),
                 );
             }
         }
@@ -482,7 +535,11 @@ impl CharacterRules for SR5Rules {
             if i32::from(group.rating) > most {
                 error(
                     "skill_groups",
-                    format!("Skill group {} can't start above {most}", group.name),
+                    say!(
+                        "Skill group {name} can't start above {most}",
+                        name = name("skills/skillgroups", &group.name),
+                        most
+                    ),
                 );
             }
         }
@@ -505,12 +562,16 @@ impl CharacterRules for SR5Rules {
         let most = rules.get(Rule::AttributesAtMaximum);
         if at_maximum as i32 > most {
             let most = match most {
-                1 => "Only one attribute".to_string(),
-                most => format!("At most {most} attributes"),
+                1 => say!("Only one attribute"),
+                most => say!("At most {most} attributes", most),
             };
             error(
                 "attributes",
-                format!("{most} can be at the maximum, not {at_maximum}"),
+                say!(
+                    "{most} can be at the maximum, not {at_maximum}",
+                    most,
+                    at_maximum
+                ),
             );
         }
 
@@ -519,7 +580,7 @@ impl CharacterRules for SR5Rules {
             let given = priority.filter(|_| !point_buy);
             let start = given.map_or(1, |p| sr5_priority::starting_depth(p.magic_or_resonance));
             if draft.attributes.depth.is_none_or(|depth| depth < start) {
-                error("attributes.depth", format!("Depth starts at {start}"));
+                error("attributes.depth", say!("Depth starts at {start}", start));
             }
         }
         let now = self.apply_improvements(&draft.as_base(), &[]);
@@ -534,7 +595,7 @@ impl CharacterRules for SR5Rules {
         if grades.count() > 0 && !rules.on(Rule::InitiationAtCreation) {
             error(
                 "initiation",
-                "Initiation and submersion wait until play".to_string(),
+                say!("Initiation and submersion wait until play"),
             );
         }
 
@@ -542,7 +603,10 @@ impl CharacterRules for SR5Rules {
         if essence.0 <= 0 {
             error(
                 "augmentations",
-                format!("Essence is {:.2}; it must stay above 0", essence.as_f64()),
+                say!(
+                    "Essence is {essence}; it must stay above 0",
+                    essence = decimal(essence.as_f64(), 2)
+                ),
             );
         }
         if let Some(problem) = qualities::special_modifications(&now.base) {
@@ -553,8 +617,11 @@ impl CharacterRules for SR5Rules {
             if positive.max(negative) > limit {
                 error(
                     "qualities.metagenic",
-                    format!(
-                        "Metagenic qualities ({positive} and {negative}) go up to {limit} each"
+                    say!(
+                        "Metagenic qualities ({positive} and {negative}) go up to {limit} each",
+                        positive,
+                        negative,
+                        limit
                     ),
                 );
             }
@@ -562,7 +629,11 @@ impl CharacterRules for SR5Rules {
             if !(0..=1).contains(&(positive - negative)) {
                 error(
                     "qualities.metagenic",
-                    format!("Metagenic qualities must balance: {positive} against {negative}"),
+                    say!(
+                        "Metagenic qualities must balance: {positive} against {negative}",
+                        positive,
+                        negative
+                    ),
                 );
             }
         }
@@ -572,12 +643,7 @@ impl CharacterRules for SR5Rules {
             errors.push(ValidationError {
                 severity: ValidationSeverity::Warning,
                 field: "contacts".to_string(),
-                message: format!(
-                    "Contact points ({}) exceed free pool ({}); {overflow} point(s) cost {} karma each",
-                    accounts.contact_points,
-                    accounts.contact_pool,
-                    draft.rules().get(Rule::ContactKarma)
-                ),
+                message: say!("Contact points ({contact_points}) exceed free pool ({contact_pool}); {overflow} point(s) cost {karma} karma each", contact_points = &accounts.contact_points, contact_pool = &accounts.contact_pool, overflow, karma = draft.rules().get(Rule::ContactKarma)),
             });
         }
         let friends = draft
@@ -589,11 +655,11 @@ impl CharacterRules for SR5Rules {
             errors.push(ValidationError {
                 severity: ValidationSeverity::Error,
                 field: "contacts".to_string(),
-                message: format!(
-                    "{} costs {} points; a contact can cost {}",
-                    contact.name,
-                    contacts::points(contact, &effects),
-                    contacts::MOST_POINTS
+                message: say!(
+                    "{name} costs {points} points; a contact can cost {most}",
+                    name = &contact.name,
+                    points = contacts::points(contact, &effects),
+                    most = contacts::MOST_POINTS
                 ),
             });
         }
@@ -875,14 +941,24 @@ fn validate_attribute_bounds(
             errors.push(ValidationError {
                 severity: ValidationSeverity::Error,
                 field: format!("attributes.{name}"),
-                message: format!("{name} ({value}) is below racial minimum ({min})"),
+                message: say!(
+                    "{name} ({value}) is below racial minimum ({min})",
+                    name = word(name),
+                    value,
+                    min
+                ),
             });
         }
         if value > max {
             errors.push(ValidationError {
                 severity: ValidationSeverity::Error,
                 field: format!("attributes.{name}"),
-                message: format!("{name} ({value}) exceeds racial maximum ({max})"),
+                message: say!(
+                    "{name} ({value}) exceeds racial maximum ({max})",
+                    name = word(name),
+                    value,
+                    max
+                ),
             });
         }
     }

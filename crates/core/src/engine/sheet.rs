@@ -23,6 +23,7 @@ use super::people;
 use super::qualities;
 use super::resonance::{ECHO, SPRITE};
 use crate::model::rule_table::Rule;
+use crate::model::said::{Said, name};
 use crate::model::{
     attributes::{Attributes, RacialLimits},
     character::CharacterBase,
@@ -30,6 +31,7 @@ use crate::model::{
     items::{OwnedItem, find},
     magic::AdeptPower,
 };
+use crate::say;
 
 /// Attributes an effect can change here. Essence, and the Magic and Resonance it burns, are worked
 /// out by the edition's rules.
@@ -556,7 +558,7 @@ pub struct Sheet {
     pub effects: Vec<Effect>,
     pub worn: Worn,
     /// What the game data says that isn't applied, worded for display.
-    pub unapplied: Vec<String>,
+    pub unapplied: Vec<Said>,
 }
 
 impl Sheet {
@@ -593,9 +595,16 @@ pub fn compute(base: &CharacterBase, limits: Option<&RacialLimits>) -> Sheet {
                 },
             );
             let missing = compiled.choices_needed.iter();
-            let missing = missing.map(|tag| format!("{tag}: nothing was chosen"));
-            let problems = compiled.problems.into_iter().chain(missing);
-            unapplied.extend(problems.map(|p| format!("{}: {p}", s.label)));
+            let missing = missing.map(|tag| say!("{tag}: nothing was chosen", tag));
+            let problems = compiled.problems.into_iter().map(Said::untranslated);
+            let problems = problems.chain(missing).map(|problem| {
+                say!(
+                    "{name}: {problem}",
+                    name = name("", s.label.as_str()),
+                    problem
+                )
+            });
+            unapplied.extend(problems);
             if s.armor {
                 let elsewhere = EffectKind::SpecialArmor;
                 compiled.effects.retain(|e| e.kind != elsewhere);
@@ -618,7 +627,11 @@ pub fn compute(base: &CharacterBase, limits: Option<&RacialLimits>) -> Sheet {
                 );
                 let essence = edition == Edition::SR4 && e.name == "ESS";
                 if attribute && !essence && !CODES.iter().any(|c| c.eq_ignore_ascii_case(&e.name)) {
-                    unapplied.push(format!("{}: changes to {} aren't applied", s.label, e.name));
+                    unapplied.push(say!(
+                        "{name}: changes to {attribute} aren't applied",
+                        name = name("", s.label.as_str()),
+                        attribute = e.name.as_str()
+                    ));
                 }
             }
             if let Some(category) = s.drug {
@@ -663,14 +676,19 @@ pub fn compute(base: &CharacterBase, limits: Option<&RacialLimits>) -> Sheet {
         values = next;
     }
     if !settled {
-        unapplied.push("bonuses that depend on each other don't settle on a value".to_string());
+        unapplied.push(say!(
+            "bonuses that depend on each other don't settle on a value"
+        ));
     }
-    unapplied.extend(switched_off(base));
-    unapplied.extend(armor::problems(base));
-    unapplied.extend(load::problems(base));
-    unapplied.extend(drugs::problems(base));
-    unapplied.extend(natural_weapons::problems(base));
-    unapplied.extend(people::problems(base));
+    let more = [
+        switched_off(base),
+        armor::problems(base),
+        load::problems(base),
+        drugs::problems(base),
+        natural_weapons::problems(base),
+        people::problems(base),
+    ];
+    unapplied.extend(more.into_iter().flatten().map(Said::untranslated));
     unapplied.dedup();
 
     let get = |code: &str| {

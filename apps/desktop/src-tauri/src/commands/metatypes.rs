@@ -39,6 +39,7 @@ pub async fn list_metatypes_db(
 ) -> Result<Vec<MetatypeOption>, AppError> {
     if let Some(pool) = game_data {
         return metatypes::list(pool, edition).await.map_err(|e| AppError {
+            said: None,
             kind: "game_data".to_string(),
             message: format!("Can't read metatypes; rebuild the game data file: {e}"),
         });
@@ -85,6 +86,7 @@ pub async fn list_build_presets_db(
         }]);
     };
     let presets = build::presets(pool, edition).await.map_err(|e| AppError {
+        said: None,
         kind: "game_data".to_string(),
         message: format!("Can't read build methods; rebuild the game data file: {e}"),
     })?;

@@ -1,3 +1,4 @@
+import { said } from "../../lang";
 import { useEffect, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { Accounts, ComputedCharacter, Contact, Entry, LedgerEvent, Score, Standing, Week } from "../../store/types";
@@ -306,7 +307,7 @@ function AccountList({ saved, applying, apply }: Props) {
             {[...(accounts?.lines ?? [])].reverse().map((l) => (
               <tr key={l.position} className="border-t border-cyber-border text-cyber-text">
                 <td className="pr-2 whitespace-nowrap">{l.date.slice(0, 10)}</td>
-                <td className="pr-2">{l.reason}{l.refund && " (not earned)"}</td>
+                <td className="pr-2">{said(l.reason)}{l.refund && " (not earned)"}</td>
                 <td className="text-right">{l.karma ? signed(l.karma) : ""}</td>
                 <td className="text-right text-cyber-text-dim">{l.karma ? l.karma_left : ""}</td>
                 <td className="text-right">{l.nuyen ? signed(l.nuyen) : ""}</td>
@@ -319,12 +320,12 @@ function AccountList({ saved, applying, apply }: Props) {
       {last && (
         <div className="my-3 flex gap-3 items-center flex-wrap">
           <Button
-            disabled={applying || last.blocked !== ""}
-            onClick={() => apply({ Undone: { position: last.position, what: last.what } })}
+            disabled={applying || last.blocked.english !== ""}
+            onClick={() => apply({ Undone: { position: last.position, what: last.what.english } })}
           >
-            Take back: {last.what}
+            Take back: {said(last.what)}
           </Button>
-          {last.blocked && <Text>{last.blocked}</Text>}
+          {last.blocked.english && <Text>{said(last.blocked)}</Text>}
         </div>
       )}
       <div className="flex gap-2 flex-wrap items-center mt-3">

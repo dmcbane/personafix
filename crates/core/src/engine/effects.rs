@@ -14,6 +14,7 @@ use serde_json::Value;
 use ts_rs::TS;
 
 use super::expr::{self, Variables};
+use crate::model::said::k;
 use crate::model::{edition::Edition, rule_table::Rules};
 
 mod critter;
@@ -423,9 +424,9 @@ fn scalar_kind(tag: &str, edition: Edition) -> Option<(EffectKind, Support)> {
 /// The kind of damage a tag gives armor against.
 fn special_armor(tag: &str) -> Option<&'static str> {
     Some(match tag {
-        "firearmor" => "Fire",
-        "coldarmor" => "Cold",
-        "electricityarmor" => "Electricity",
+        "firearmor" => k("Fire"),
+        "coldarmor" => k("Cold"),
+        "electricityarmor" => k("Electricity"),
         _ => return None,
     })
 }

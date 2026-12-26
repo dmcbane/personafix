@@ -8,20 +8,21 @@ pub mod plain;
 mod sr6;
 pub mod template;
 pub mod text;
-pub mod words;
 
 use serde::{Deserialize, Serialize};
 
+use crate::language::Language;
 use crate::ledger::accounts::Accounts;
-use crate::model::character::{CharacterBase, ComputedCharacter};
+use crate::model::character::ComputedCharacter;
 use crate::model::details::Extras;
-use words::t;
+use crate::model::said::k;
 
 /// Everything a sheet can tell about a character.
 pub struct Subject<'a> {
     pub character: &'a ComputedCharacter,
     pub extras: &'a Extras,
     pub accounts: &'a Accounts,
+    pub language: &'a Language,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
@@ -152,28 +153,176 @@ impl Table {
     }
 }
 
-/// A column of text, by its id and English name.
-fn wide(id: &str, label: &str) -> Column {
-    Column {
-        id: id.to_string(),
-        label: t(label),
-        number: false,
-    }
-}
+/// Words the game data describes things with. Others stay as they are.
+const TERMS: [&str; 45] = [
+    k("Active"),
+    k("Always"),
+    k("Area"),
+    k("Auto"),
+    k("Complex"),
+    k("Complex action"),
+    k("Damaging"),
+    k("Device"),
+    k("Direct"),
+    k("Directional"),
+    k("Elemental"),
+    k("Environmental"),
+    k("Essence"),
+    k("Extended Area"),
+    k("File"),
+    k("Free"),
+    k("Free action"),
+    k("Host"),
+    k("Indirect"),
+    k("Instant"),
+    k("LOS"),
+    k("LOS (A)"),
+    k("Line of sight"),
+    k("Line of sight (A)"),
+    k("Mana"),
+    k("Mental"),
+    k("Multi-Sense"),
+    k("Negative"),
+    k("Obvious"),
+    k("Passive"),
+    k("Permanent"),
+    k("Persona"),
+    k("Physical"),
+    k("Psychic"),
+    k("Realistic"),
+    k("Self"),
+    k("Simple"),
+    k("Simple action"),
+    k("Single-Sense"),
+    k("Special"),
+    k("Sprite"),
+    k("Sustained"),
+    k("Touch"),
+    k("Contractual"),
+    k("Anchored"),
+];
 
-fn number(id: &str, label: &str) -> Column {
-    Column {
-        number: true,
-        ..wide(id, label)
+impl Subject<'_> {
+    /// Some of [`TERMS`], such as "Direct, Area".
+    fn terms(&self, all: &str) -> String {
+        let one = |term: &str| match term {
+            "LOS(A)" => self.t("LOS (A)"),
+            term if TERMS.contains(&term) => self.t(term),
+            term => term.to_string(),
+        };
+        if self.language.is_english() {
+            return all.to_string();
+        }
+        all.split(", ").map(one).collect::<Vec<_>>().join(", ")
     }
-}
 
-fn stat(id: &str, label: &str, value: impl ToString) -> Stat {
-    Stat {
-        id: id.to_string(),
-        label: t(label),
-        value: value.to_string(),
-        note: String::new(),
+    /// One of our own words in the player's language. All texts go through here or one of those
+    /// below; ids are made of the English ones.
+    fn t(&self, english: &str) -> String {
+        self.language.t(english)
+    }
+
+    /// For words with two meanings.
+    fn t_in(&self, context: &str, english: &str) -> String {
+        self.language.t_in(context, english)
+    }
+
+    /// A part or number of a vehicle, which shares some words with people.
+    fn of_vehicle(&self, english: &str) -> String {
+        match english {
+            "Body" => self.t_in("vehicle", "Body"),
+            english => self.t(english),
+        }
+    }
+
+    /// One of our own words, or else the name of something, where it can be either.
+    fn either(&self, kinds: &[&str], english: &str) -> String {
+        match self.language.has(english) {
+            true => self.t(english),
+            false => self.name(kinds, english),
+        }
+    }
+
+    /// The name of something in the game data, by what kinds it can be of. "": not known.
+    fn name(&self, kinds: &[&str], english: &str) -> String {
+        match english {
+            "" => String::new(),
+            _ => self.language.name(kinds, english),
+        }
+    }
+
+    /// The same for each of them, as one line.
+    fn names<'a>(&self, kind: &str, all: impl IntoIterator<Item = &'a String>) -> String {
+        let all = all.into_iter().map(|n| self.name(&[kind], n));
+        all.collect::<Vec<_>>().join(", ")
+    }
+
+    fn skill(&self, english: &str) -> String {
+        self.name(&["skills/skills", "skills/knowledgeskills"], english)
+    }
+
+    /// With what was picked for it.
+    fn chosen(&self, kind: &str, name: &str, choice: &str) -> String {
+        match choice {
+            "" => self.name(&[kind], name),
+            // What was picked can be of any kind, or the player's own words.
+            choice => format!(
+                "{} ({})",
+                self.name(&[kind], name),
+                self.name(&[""], choice)
+            ),
+        }
+    }
+
+    /// A column of text, by its id and English name.
+    fn wide(&self, id: &str, label: &str) -> Column {
+        Column {
+            id: id.to_string(),
+            label: self.t(label),
+            number: false,
+        }
+    }
+
+    fn number(&self, id: &str, label: &str) -> Column {
+        Column {
+            number: true,
+            ..self.wide(id, label)
+        }
+    }
+
+    fn stat(&self, id: &str, label: &str, value: impl ToString) -> Stat {
+        Stat {
+            id: id.to_string(),
+            label: self.t(label),
+            value: value.to_string(),
+            note: String::new(),
+        }
+    }
+
+    fn section(&self, id: &str, title: &str, blocks: impl IntoIterator<Item = Block>) -> Section {
+        Section {
+            id: id.to_string(),
+            title: self.t(title),
+            blocks: blocks.into_iter().collect(),
+        }
+    }
+
+    /// "Reach 2"; "" without a value.
+    fn named(&self, label: &str, value: impl ToString) -> String {
+        match value.to_string().as_str() {
+            "" => String::new(),
+            value => format!("{} {value}", self.t(label)),
+        }
+    }
+
+    /// "12,500"
+    fn grouped(&self, n: i64) -> String {
+        self.language.grouped(n)
+    }
+
+    /// "0.50" for 50.
+    fn hundredths(&self, n: i32) -> String {
+        self.language.number(f64::from(n) / 100.0, 2)
     }
 }
 
@@ -189,14 +338,6 @@ fn text(title: &str, text: &str) -> Option<Block> {
 fn joined(parts: impl IntoIterator<Item = String>) -> String {
     let parts = parts.into_iter().filter(|p| !p.is_empty());
     parts.collect::<Vec<_>>().join(" · ")
-}
-
-/// "Reach 2"; "" without a value.
-fn named(label: &str, value: impl ToString) -> String {
-    match value.to_string().as_str() {
-        "" => String::new(),
-        value => format!("{} {value}", t(label)),
-    }
 }
 
 /// Dice for a test; "–" if it can't be made.
@@ -349,9 +490,9 @@ fn sections(s: &Subject, options: &Options) -> Vec<Section> {
         Some(sr6) => {
             out.extend([sr6::weapons(s, sr6), common::armor(s)]);
             out.extend([common::augmentations(s), common::gear(s)]);
-            out.push(sr6::power_tests(sr6));
+            out.push(sr6::power_tests(s, sr6));
             out.extend(sr6::magic(s, sr6));
-            out.extend(sr6::matrix(sr6));
+            out.extend(sr6::matrix(s, sr6));
             out.push(sr6::vehicles(s, sr6));
         }
         None => {
@@ -391,11 +532,12 @@ pub fn choices(s: &Subject, kind: Kind) -> Vec<(String, String)> {
 }
 
 /// "SR5 · Elf · Adept"
-fn about(base: &CharacterBase) -> String {
-    let magic = base.magic_tradition.map(common::tradition_name);
+fn about(s: &Subject) -> String {
+    let base = &s.character.base;
+    let magic = base.magic_tradition.map(|t| common::tradition_name(s, t));
     joined([
         base.edition.to_string(),
-        common::metatype(base),
+        common::metatype(s),
         magic.unwrap_or_default(),
     ])
 }
@@ -416,7 +558,7 @@ pub fn document(s: &Subject, options: &Options) -> Document {
     }
     Document {
         title: base.name.clone(),
-        subtitle: about(base),
+        subtitle: about(s),
         sections: all,
     }
 }

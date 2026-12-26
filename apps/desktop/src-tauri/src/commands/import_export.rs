@@ -47,6 +47,7 @@ pub async fn export_character_json_db(
     };
     let json = serde_json::to_string_pretty(&export)?;
     std::fs::write(out_path, json).map_err(|e| AppError {
+        said: None,
         kind: "io".to_string(),
         message: e.to_string(),
     })?;
@@ -73,10 +74,12 @@ pub async fn import_character_json_db(
     }
 
     let json = std::fs::read_to_string(file_path).map_err(|e| AppError {
+        said: None,
         kind: "io".to_string(),
         message: e.to_string(),
     })?;
     let import: CharacterImport = serde_json::from_str(&json).map_err(|e| AppError {
+        said: None,
         kind: "json_parse".to_string(),
         message: e.to_string(),
     })?;
@@ -87,6 +90,7 @@ pub async fn import_character_json_db(
         2 => {}
         other => {
             return Err(AppError {
+                said: None,
                 kind: "unsupported".to_string(),
                 message: format!("This file has version {other}; this app reads 1 and 2"),
             });
@@ -161,12 +165,14 @@ pub async fn import_chummer_character_db(
     match ext.as_str() {
         "chum5" => {
             let chum = sr5::parse_file(path).map_err(|e| AppError {
+                said: None,
                 kind: "import".to_string(),
                 message: e.to_string(),
             })?;
             let mut base = sr5::map::import_sr5(&chum, game_data_pool, campaign_id, &new_id)
                 .await
                 .map_err(|e| AppError {
+                    said: None,
                     kind: "import".to_string(),
                     message: e.to_string(),
                 })?;
@@ -176,6 +182,7 @@ pub async fn import_chummer_character_db(
         }
         "chum" => {
             let import_error = |e: personafix_import_export::error::ImportError| AppError {
+                said: None,
                 kind: "import".to_string(),
                 message: e.to_string(),
             };
@@ -189,6 +196,7 @@ pub async fn import_chummer_character_db(
         }
         _ => {
             return Err(AppError {
+                said: None,
                 kind: "unsupported".to_string(),
                 message: format!("Unsupported file type: .{ext}"),
             });
@@ -209,6 +217,7 @@ fn carried_over(file: &serde_json::Value) -> Result<Vec<LedgerEvent>, AppError> 
     let boxes = |field: &str| match text(field) {
         "" => Ok(0),
         value => value.parse::<u32>().map_err(|_| AppError {
+            said: None,
             kind: "import".to_string(),
             message: format!("the file's {field} is '{value}'"),
         }),
@@ -221,6 +230,7 @@ fn carried_over(file: &serde_json::Value) -> Result<Vec<LedgerEvent>, AppError> 
     let hurt = condition != Condition::default();
     let hurt = hurt.then_some(LedgerEvent::ConditionChanged { now: condition });
     let career = personafix_import_export::people::career(file).map_err(|e| AppError {
+        said: None,
         kind: "import".to_string(),
         message: e.to_string(),
     })?;
@@ -249,16 +259,19 @@ pub async fn export_chummer_character_db(
         Edition::SR5 => export_played(base, condition, &career, &extras, game_data_pool).await,
         Edition::SR6 => {
             return Err(AppError {
+                said: None,
                 kind: "export".to_string(),
                 message: "Chummer has no files for SR6. Save the character as JSON".to_string(),
             });
         }
     };
     let made = made.map_err(|e| AppError {
+        said: None,
         kind: "export".to_string(),
         message: e.to_string(),
     })?;
     std::fs::write(out_path, made.xml).map_err(|e| AppError {
+        said: None,
         kind: "io".to_string(),
         message: e.to_string(),
     })?;

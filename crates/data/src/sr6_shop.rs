@@ -532,7 +532,7 @@ fn notes(
     let all = |draft: &CharacterDraft| {
         let mut all = fit::problems(&draft.items);
         if !career {
-            all.extend(limits::problems(draft));
+            all.extend(limits::problems(draft).into_iter().map(String::from));
         }
         all
     };

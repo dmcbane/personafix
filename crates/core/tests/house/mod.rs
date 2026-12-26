@@ -73,7 +73,7 @@ pub fn karma_on(draft: &CharacterDraft, key: &str) -> i64 {
 
 pub fn problems(draft: &CharacterDraft) -> Vec<String> {
     let all = rules(draft.edition).validate_creation(draft).into_iter();
-    all.map(|e| e.message).collect()
+    all.map(|e| e.message.into()).collect()
 }
 
 pub fn item(kind: &str, name: &str, rating: i32, mut data: Value, children: Vec<Value>) -> Value {

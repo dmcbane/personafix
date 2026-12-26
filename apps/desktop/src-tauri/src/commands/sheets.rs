@@ -2,13 +2,16 @@
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
+use personafix_core::language::{Language, Names};
 use personafix_core::ledger::accounts::{self, Accounts};
 use personafix_core::model::{
     character::CharacterBase, character::ComputedCharacter, details::Extras, details::Portrait,
-    edition::Edition,
+    edition::Edition, said::Said,
 };
 use personafix_core::sheets::{self, Document, Options, Subject, template, text};
+use personafix_data::names;
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
 use tauri::State;
@@ -18,6 +21,7 @@ use super::details::load_extras_db;
 use super::get_pool;
 use super::ledger::{get_ledger_db, written_db};
 use crate::error::AppError;
+use crate::lang;
 use crate::pages::{self, Paper, html};
 use crate::state::AppState;
 
@@ -33,6 +37,7 @@ pub struct Loaded {
     pub character: ComputedCharacter,
     pub extras: Extras,
     pub accounts: Accounts,
+    pub language: Arc<Language>,
 }
 
 impl Loaded {
@@ -41,6 +46,7 @@ impl Loaded {
             character: &self.character,
             extras: &self.extras,
             accounts: &self.accounts,
+            language: &self.language,
         }
     }
 }
@@ -56,6 +62,7 @@ pub(super) async fn load(
         character: with_pools(character, game).await?,
         extras: load_extras_db(pool, id).await?,
         accounts: accounts::of(&events, &written_db(pool, id).await?),
+        language: Default::default(),
     })
 }
 
@@ -66,6 +73,8 @@ pub struct Wanted {
     characters: Vec<String>,
     options: Options,
     paper: Paper,
+    /// "": English.
+    language: String,
     /// Path of the player's own sheet, instead of one of ours.
     template: Option<PathBuf>,
 }
@@ -86,7 +95,7 @@ pub struct Preview {
     pages: Vec<String>,
     /// How many there are, also those that aren't shown.
     count: usize,
-    problems: Vec<String>,
+    problems: Vec<Said>,
 }
 
 /// What was asked for, read from the campaign.
@@ -99,7 +108,7 @@ struct Asked {
 struct Made<'a> {
     sheets: Vec<(Document, &'a [Portrait])>,
     sections: Vec<(String, String)>,
-    problems: Vec<String>,
+    problems: Vec<Said>,
 }
 
 /// Where the game data comes from.
@@ -125,6 +134,18 @@ impl Data<'_> {
     }
 }
 
+async fn in_language(
+    code: &str,
+    game: Option<&SqlitePool>,
+    edition: Edition,
+) -> Result<Language, AppError> {
+    let names = match game {
+        Some(game) => names::load(game, edition, code).await?,
+        None => Names::new(),
+    };
+    lang::language(code, names)
+}
+
 async fn read(pool: &SqlitePool, game: Data<'_>, wanted: Wanted) -> Result<Asked, AppError> {
     match wanted.characters.len() {
         0 => return Err(AppError::validation("Choose a character")),
@@ -142,7 +163,16 @@ async fn read(pool: &SqlitePool, game: Data<'_>, wanted: Wanted) -> Result<Asked
     for id in &wanted.characters {
         let character = get_character_db(pool, id).await?;
         let game = game.of(&character.base).await?;
-        people.push(load(pool, game.as_ref(), id, character).await?);
+        let edition = character.base.edition;
+        let mut loaded = load(pool, game.as_ref(), id, character).await?;
+        let known = people
+            .iter()
+            .find(|p: &&Loaded| p.character.base.edition == edition);
+        loaded.language = match known {
+            Some(other) => other.language.clone(),
+            None => Arc::new(in_language(&wanted.language, game.as_ref(), edition).await?),
+        };
+        people.push(loaded);
     }
     Ok(Asked {
         wanted,
@@ -152,6 +182,10 @@ async fn read(pool: &SqlitePool, game: Data<'_>, wanted: Wanted) -> Result<Asked
 }
 
 impl Asked {
+    fn language(&self) -> &str {
+        self.people.first().map_or("en", |p| p.language.code())
+    }
+
     fn make(&self) -> Made<'_> {
         let mut made = Made {
             sheets: vec![],
@@ -164,7 +198,7 @@ impl Asked {
             let document = match &self.own {
                 Some(own) => {
                     let (document, problems) = template::document(&subject, own, options);
-                    for problem in problems {
+                    for problem in problems.into_iter().map(Said::untranslated) {
                         if !made.problems.contains(&problem) {
                             made.problems.push(problem);
                         }
@@ -187,7 +221,7 @@ impl Asked {
 
     fn preview(&self) -> Result<Preview, AppError> {
         let made = self.make();
-        let laid_out = pages::lay_out(&made.sheets, self.wanted.paper)?;
+        let laid_out = pages::lay_out(&made.sheets, self.wanted.paper, self.language())?;
         Ok(Preview {
             pages: laid_out.svg(MOST_PAGES),
             count: laid_out.count(),
@@ -199,8 +233,8 @@ impl Asked {
     fn file(&self, format: Format) -> Result<Vec<u8>, AppError> {
         let sheets = self.make().sheets;
         match format {
-            Format::Pdf => pages::lay_out(&sheets, self.wanted.paper)?.pdf(),
-            Format::Html => Ok(html::render(&sheets).into_bytes()),
+            Format::Pdf => pages::lay_out(&sheets, self.wanted.paper, self.language())?.pdf(),
+            Format::Html => Ok(html::render(&sheets, self.language()).into_bytes()),
             Format::Text => {
                 let documents: Vec<Document> = sheets.into_iter().map(|(d, _)| d).collect();
                 Ok(text::render(&documents).into_bytes())
@@ -469,7 +503,7 @@ pub(crate) mod tests {
             [&d.alias, &d.eyes, &d.background, &d.description, &d.concept].map(String::clone),
         );
         out.push(base.notes.clone());
-        out.extend(loaded.accounts.lines.iter().map(|l| l.reason.clone()));
+        out.extend(loaded.accounts.lines.iter().map(|l| l.reason.to_string()));
         // Tags in the middle are left out.
         for line in &loaded.character.unapplied {
             let parts = [line.split(": ").next(), line.split(": ").last()];
@@ -633,5 +667,47 @@ pub(crate) mod tests {
             missing.len(),
             shown.join("\n")
         );
+    }
+
+    /// The titles and labels in it, and short names of attributes.
+    fn labels(value: &serde_json::Value, out: &mut Vec<String>) {
+        match value {
+            serde_json::Value::String(text) => {
+                let codes = ["BOD", "AGI", "STR", "MAG", "RES", "WIL + CHA", "RES + WIL"];
+                out.extend(codes.contains(&text.as_str()).then(|| text.clone()));
+            }
+            serde_json::Value::Array(all) => all.iter().for_each(|v| labels(v, out)),
+            serde_json::Value::Object(all) => {
+                for (key, value) in all {
+                    match value.as_str() {
+                        Some(text) if key == "label" || key == "title" => out.push(text.into()),
+                        _ => labels(value, out),
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "needs vendor/ and game_data.db"]
+    async fn german_has_every_title_and_label() {
+        let mut left = std::collections::BTreeSet::new();
+        let game = game().await;
+        for edition in ["SR4", "SR5"] {
+            for (_, mut loaded) in saves(edition, &game).await {
+                let german = lang::language("de", Names::new()).unwrap();
+                loaded.language = Arc::new(german.with_marks());
+                let document = sheets::document(&loaded.subject(), &Options::default());
+                let mut all = vec![];
+                labels(&serde_json::to_value(&document.sections).unwrap(), &mut all);
+                assert!(all.len() > 50);
+                left.extend(
+                    all.into_iter()
+                        .filter(|l| !l.is_empty() && !l.contains('⟦')),
+                );
+            }
+        }
+        assert!(left.is_empty(), "{left:?}");
     }
 }

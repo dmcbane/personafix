@@ -4,6 +4,7 @@ import type { CharacterDraft, ComputedCharacter, LedgerEvent, OwnedItem, Quality
 import KarmaStepper from "./KarmaStepper";
 import { Block, Button, FIELD, Finder, Line, Problem, Remove, Value, useAnswer } from "./magic/parts";
 import { STARTING_DEPTH } from "../store/rulesTables";
+import { anything, name as named, t } from "../lang";
 
 const PROGRAM = "programs/programs";
 
@@ -27,13 +28,13 @@ export function DepthRow({ draft }: { draft: CharacterDraft }) {
   const step = "w-7 h-7 rounded bg-cyber-surface border border-cyber-border hover:border-cyber-green-dim disabled:opacity-30 text-sm text-cyber-text transition-colors";
   return (
     <div className="mt-4 flex items-center gap-3 bg-cyber-card border border-cyber-border rounded px-3 py-2">
-      <span className="text-cyber-purple font-mono w-10 text-sm font-semibold">DEP</span>
-      <button aria-label="Less Depth" onClick={() => set(depth - 1)} disabled={depth <= least} className={step}>-</button>
+      <span className="text-cyber-purple font-mono w-10 text-sm font-semibold">{t("DEP")}</span>
+      <button aria-label={t("Less Depth")} onClick={() => set(depth - 1)} disabled={depth <= least} className={step}>-</button>
       <span className="font-mono text-lg w-6 text-center text-cyber-heading">{depth}</span>
-      <button aria-label="More Depth" onClick={() => set(depth + 1)} disabled={depth >= limits[1]} className={step}>+</button>
-      <span className="text-cyber-text-dim text-xs font-mono">{least}-{limits[1]} · the most Edge it can have</span>
+      <button aria-label={t("More Depth")} onClick={() => set(depth + 1)} disabled={depth >= limits[1]} className={step}>+</button>
+      <span className="text-cyber-text-dim text-xs font-mono">{least}-{limits[1]} · {t("the most Edge it can have")}</span>
       {draft.priority_selection && (
-        <KarmaStepper name="DEP" value={draft.purchases.attribute_karma?.depth ?? 0} canRaise={depth < limits[1]} onChange={(change) => changeKarma("depth", change)} />
+        <KarmaStepper name={t("DEP")} value={draft.purchases.attribute_karma?.depth ?? 0} canRaise={depth < limits[1]} onChange={(change) => changeKarma("depth", change)} />
       )}
     </div>
   );
@@ -65,22 +66,22 @@ export function AiPrograms({ character, known, karma, busy, add, remove }: {
   const item = offer.answer?.item;
   const why = program?.blocked.join("; ") ?? "";
   return (
-    <Block title="A.I. Programs">
+    <Block title={t("A.I. Programs")}>
       <Finder
-        what="programs"
-        options={(list.answer ?? []).map((p) => ({ name: p.name, details: `${p.category}, ${p.karma} karma${p.blocked.length > 0 ? `; ${p.blocked.join("; ")}` : ""}` }))}
+        what={t("programs")}
+        options={(list.answer ?? []).map((p) => ({ name: p.name, shown: named(PROGRAM, p.name), details: `${named("programs/categories", p.category)}, ${t("{n} karma", { n: p.karma })}${p.blocked.length > 0 ? `; ${p.blocked.join("; ")}` : ""}` }))}
         value={name}
         onChange={setName}
       >
-        <Button label="Learn program" onClick={() => { if (item && program) { add(item, program.karma); setName(""); } }} disabled={busy || !item || !program || !!why || (karma !== null && program.karma > karma)}>
-          Learn{program ? ` (${program.karma} karma)` : ""}
+        <Button label={t("Learn program")} onClick={() => { if (item && program) { add(item, program.karma); setName(""); } }} disabled={busy || !item || !program || !!why || (karma !== null && program.karma > karma)}>
+          {t("Learn")}{program ? ` (${t("{n} karma", { n: program.karma })})` : ""}
         </Button>
       </Finder>
       <Problem text={list.error || offer.error || why} />
-      {known.map((p) => <Line key={p} name={p} details="from a quality" />)}
+      {known.map((p) => <Line key={p} name={named(PROGRAM, p)} details={t("from a quality")} />)}
       {mine.map((i) => (
-        <Line key={i.id} name={i.name} details={String(i.data.category ?? "")}>
-          <Remove name={i.name} disabled={busy} onClick={() => remove(i)} />
+        <Line key={i.id} name={named(PROGRAM, i.name)} details={named("programs/categories", String(i.data.category ?? ""))}>
+          <Remove name={named(PROGRAM, i.name)} disabled={busy} onClick={() => remove(i)} />
         </Line>
       ))}
     </Block>
@@ -100,13 +101,13 @@ export function HomeNode({ saved, busy, apply }: { saved: ComputedCharacter; bus
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-mono text-cyber-text-dim">
       <label className="flex items-center gap-2">
-        Home node
-        <select aria-label="Home node" value={ai.homes.find((h) => h.chosen)?.item_id ?? ""} disabled={busy} onChange={(e) => choose(e.target.value)} className={FIELD}>
-          <option value="">None</option>
-          {ai.homes.map((h) => <option key={h.item_id} value={h.item_id}>{h.name}</option>)}
+        {t("Home node")}
+        <select aria-label={t("Home node")} value={ai.homes.find((h) => h.chosen)?.item_id ?? ""} disabled={busy} onChange={(e) => choose(e.target.value)} className={FIELD}>
+          <option value="">{t("None")}</option>
+          {ai.homes.map((h) => <option key={h.item_id} value={h.item_id}>{anything(h.name)}</option>)}
         </select>
       </label>
-      {ai.attributes.map((a) => <span key={a.name}>{a.name} <Value>{a.value}</Value></span>)}
+      {ai.attributes.map((a) => <span key={a.name}>{t(a.name)} <Value>{a.value}</Value></span>)}
     </div>
   );
 }

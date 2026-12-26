@@ -272,8 +272,8 @@ async fn serious(game: &Game, draft: &CharacterDraft) -> Vec<String> {
     let errors = review.errors.into_iter();
     errors
         .filter(|e| format!("{:?}", e.severity) == "Error")
-        .map(|e| e.message)
-        .filter(|m| !m.contains("left"))
+        .map(|e| e.message.into())
+        .filter(|m: &String| !m.contains("left"))
         .collect()
 }
 

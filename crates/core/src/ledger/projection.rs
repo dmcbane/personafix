@@ -9,6 +9,7 @@ use crate::engine::{
     sr6_arts::{infected, paths},
     sr6_magic,
 };
+use crate::model::said::{Said, name, word};
 use crate::model::{
     build::BuildSettings,
     character::{CharacterBase, ComputedCharacter},
@@ -23,6 +24,7 @@ use crate::model::{
     validation::{ValidationError, ValidationSeverity},
 };
 use crate::rules::traits::CharacterRules;
+use crate::say;
 
 use super::{accounts, events::LedgerEvent, skills};
 
@@ -47,7 +49,7 @@ pub fn project(
     }
 
     // Events that don't fit the character. What they cost still counts.
-    let mut problems: Vec<String> = vec![];
+    let mut problems: Vec<Said> = vec![];
     let mut career = people::Career {
         karma: accounts::career_karma(events),
         ..Default::default()
@@ -117,7 +119,10 @@ pub fn project(
                 let mut known = working.knowledge_skills.iter_mut();
                 match known.find(|k| k.name == *skill_name) {
                     Some(skill) => skill.rating = *to,
-                    None => problems.push(format!("{skill_name} was raised, but isn't known")),
+                    None => problems.push(say!(
+                        "{skill_name} was raised, but isn't known",
+                        skill_name = name("skills/skills", skill_name)
+                    )),
                 }
                 karma_spent += karma_cost;
             }
@@ -129,8 +134,10 @@ pub fn project(
                 karma_cost,
             } => {
                 if !skills::specialize(&mut working, skill_name, *knowledge, specialization) {
-                    problems.push(format!(
-                        "{skill_name} was specialized in {specialization}, but isn't known"
+                    problems.push(say!(
+                        "{skill_name} was specialized in {specialization}, but isn't known",
+                        skill_name = name("skills/skills", skill_name),
+                        specialization
                     ));
                 }
                 karma_spent += karma_cost;
@@ -142,8 +149,10 @@ pub fn project(
                 karma_cost,
             } => {
                 if !skills::become_expert(&mut working, skill_name, specialization) {
-                    problems.push(format!(
-                        "{skill_name} ({specialization}) became an expertise, but isn't known"
+                    problems.push(say!(
+                        "{skill_name} ({specialization}) became an expertise, but isn't known",
+                        skill_name = name("skills/skills", skill_name),
+                        specialization
                     ));
                 }
                 karma_spent += karma_cost;
@@ -156,7 +165,10 @@ pub fn project(
                 ..
             } => {
                 if !apply_attribute_change(&mut working, attribute, *to) {
-                    problems.push(format!("{attribute} was raised, but isn't an attribute"));
+                    problems.push(say!(
+                        "{attribute} was raised, but isn't an attribute",
+                        attribute = word(attribute)
+                    ));
                 }
                 karma_spent += karma_cost;
             }
@@ -185,7 +197,10 @@ pub fn project(
                 working.gear.retain(|g| g.id != *item_id);
                 let listed = working.gear.len() < before;
                 if !listed && !lose_item(&mut working, item_id) {
-                    problems.push(format!("{item_name} was lost, but wasn't there"));
+                    problems.push(say!(
+                        "{item_name} was lost, but wasn't there",
+                        item_name = name("", item_name)
+                    ));
                 }
                 keep_essence_loss(&mut working, essence);
             }
@@ -216,7 +231,7 @@ pub fn project(
                     contact.connection = *new_connection;
                     contact.loyalty = *new_loyalty;
                 } else {
-                    problems.push("a contact who isn't there was changed".to_string());
+                    problems.push(say!("a contact who isn't there was changed"));
                 }
             }
 
@@ -262,7 +277,10 @@ pub fn project(
                 let before = working.adept_powers.len();
                 working.adept_powers.retain(|p| p.id != *power_id);
                 if working.adept_powers.len() == before {
-                    problems.push(format!("{power_name} was given up, but wasn't there"));
+                    problems.push(say!(
+                        "{power_name} was given up, but wasn't there",
+                        power_name = name("powers/powers", power_name)
+                    ));
                 }
             }
 
@@ -336,10 +354,10 @@ pub fn project(
             LedgerEvent::PathStepped { step } => {
                 let before = essence_left(&working);
                 if let Err(problem) = paths::take(&mut working, step) {
-                    problems.push(problem);
+                    problems.push(Said::untranslated(problem));
                 }
                 if let Err(problem) = career.step(step) {
-                    problems.push(problem);
+                    problems.push(Said::untranslated(problem));
                 }
                 if working.edition == Edition::SR6 {
                     keep_essence_loss(&mut working, before);
@@ -353,13 +371,13 @@ pub fn project(
 
             LedgerEvent::EssenceDrained { now, .. } => {
                 if let Err(problem) = infected::drain(&mut working, *now) {
-                    problems.push(problem);
+                    problems.push(Said::untranslated(problem));
                 }
             }
 
             LedgerEvent::CyberzombieMade { items } => {
                 if let Err(problem) = changed::become_zombie(&mut working, items) {
-                    problems.push(problem);
+                    problems.push(Said::untranslated(problem));
                 }
             }
 
@@ -384,7 +402,10 @@ pub fn project(
                         Some(parent) => parent.children.push(item),
                         None => {
                             // Keep it, so what was paid for isn't lost.
-                            problems.push(format!("what {} was fitted in is gone", item.name));
+                            problems.push(say!(
+                                "what {name} was fitted in is gone",
+                                name = name(&item.kind, &item.name)
+                            ));
                             working.items.push(item);
                         }
                     },
@@ -404,7 +425,10 @@ pub fn project(
                 let before = essence_left(&working);
                 match items::find_mut(&mut working.items, item_id) {
                     Some(item) => change.apply(item),
-                    None => problems.push(format!("{item_name} was changed, but isn't there")),
+                    None => problems.push(say!(
+                        "{item_name} was changed, but isn't there",
+                        item_name = name("", item_name)
+                    )),
                 }
                 keep_essence_loss(&mut working, before);
                 nuyen -= paid;
@@ -418,7 +442,11 @@ pub fn project(
             } => {
                 let before = essence_left(&working);
                 if let Err(problem) = items::move_to(&mut working.items, item_id, parent_id) {
-                    problems.push(format!("{item_name} was moved, but {problem}"));
+                    problems.push(say!(
+                        "{item_name} was moved, but {problem}",
+                        item_name = name("", item_name),
+                        problem
+                    ));
                 }
                 keep_essence_loss(&mut working, before);
             }
@@ -431,7 +459,10 @@ pub fn project(
             } => {
                 let before = essence_left(&working);
                 if !lose_item(&mut working, item_id) {
-                    problems.push(format!("{item_name} was removed, but wasn't there"));
+                    problems.push(say!(
+                        "{item_name} was removed, but wasn't there",
+                        item_name = name("", item_name)
+                    ));
                 }
                 keep_essence_loss(&mut working, before);
                 nuyen += received;
@@ -477,7 +508,7 @@ pub fn project(
                 if !helper.is_empty() {
                     match working.contacts.iter_mut().find(|c| c.id == *helper) {
                         Some(contact) => contact.loyalty = contact.loyalty.saturating_sub(1),
-                        None => problems.push("the contact who helped isn't there".to_string()),
+                        None => problems.push(say!("the contact who helped isn't there")),
                     }
                 }
             }
@@ -487,7 +518,7 @@ pub fn project(
             | LedgerEvent::WeekRemoved { .. } => career.apply(event),
 
             LedgerEvent::Undone { what, .. } => {
-                problems.push(format!("{what} can't be taken back alone"));
+                problems.push(say!("{what} can't be taken back alone", what));
             }
 
             LedgerEvent::QualityRemoved {
@@ -497,7 +528,10 @@ pub fn project(
             } => {
                 let before = essence_left(&working);
                 if !qualities::remove(&mut working.qualities, quality_id) {
-                    problems.push(format!("{quality_name} was removed, but wasn't there"));
+                    problems.push(say!(
+                        "{quality_name} was removed, but wasn't there",
+                        quality_name = name("qualities/qualities", quality_name)
+                    ));
                 }
                 if working.edition == Edition::SR6 {
                     keep_essence_loss(&mut working, before);
@@ -517,7 +551,7 @@ pub fn project(
     let errors = problems.into_iter().map(|p| ValidationError {
         severity: ValidationSeverity::Warning,
         field: "ledger".to_string(),
-        message: format!("Career history: {p}"),
+        message: say!("Career history: {problem}", problem = p),
     });
     computed.validation_errors.extend(errors);
     computed.total_karma_earned = karma_earned;

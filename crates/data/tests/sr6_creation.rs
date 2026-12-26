@@ -115,7 +115,10 @@ fn errors(draft: &CharacterDraft) -> Vec<String> {
     let errors = all.filter(|e| e.severity == ValidationSeverity::Error);
     let errors = errors.map(|e| e.message);
     // They stop before the shopping.
-    errors.filter(|e| !e.contains("nuyen left")).collect()
+    errors
+        .map(String::from)
+        .filter(|e| !e.contains("nuyen left"))
+        .collect()
 }
 
 fn check_budget(name: &str, draft: &CharacterDraft, wanted: &BTreeMap<String, (i64, i64)>) {

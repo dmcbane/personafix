@@ -1,6 +1,7 @@
 //! Animals, spirits and dragons of the SR6 books as characters.
 
 use personafix_core::engine::expr;
+use personafix_core::model::said::k;
 use personafix_core::model::{
     attributes::{Attributes, Metatype, RacialLimits},
     build::BuildSettings,
@@ -52,7 +53,7 @@ pub async fn list(pool: &SqlitePool) -> DataResult<Vec<CritterOption>> {
     let options = all.iter().filter(|e| is_offered(e)).map(|e| {
         let spirit = is_spirit(e);
         let (ask, most) = match (spirit, text(e, "ask")) {
-            (true, _) => ("Force", MOST_FORCE),
+            (true, _) => (k("Force"), MOST_FORCE),
             (false, "") => ("", 0),
             (false, dice) => (dice, 12),
         };

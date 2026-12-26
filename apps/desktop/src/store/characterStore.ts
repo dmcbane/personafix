@@ -1,3 +1,4 @@
+import type { Said } from "../lang/words";
 import { fmtErr } from "../utils";
 import { create } from "zustand";
 import { invoke } from "@tauri-apps/api/core";
@@ -64,7 +65,7 @@ interface CharacterState {
   itemCosts: Record<string, number>;
   contactCosts: Record<string, number>;
   /** Bonuses of the draft that aren't applied yet. */
-  unapplied: string[];
+  unapplied: Said[];
   /** What the draft can do with magic. null: not checked yet. */
   magic: Magic | null;
   /** SR6. null: not Awakened, or not checked yet. */
@@ -849,7 +850,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
         item_costs: Record<string, number>;
         contacts: Contact[];
         contact_costs: Record<string, number>;
-        unapplied: string[];
+        unapplied: Said[];
         qualities: Quality[];
         learning: Learning;
         native_languages: number;

@@ -21,7 +21,7 @@ export function useTrait(edition: string, kind: string, name: string, source = "
     if (!edition || !name) return;
     let current = true;
     invoke<Trait>("describe_trait", { edition, kind, name, source })
-      .then((t) => current && setTrait(t))
+      .then((found) => current && setTrait(found))
       .catch((err) => current && setError(fmtErr(err)));
     return () => {
       current = false;

@@ -26,7 +26,8 @@ pub async fn programs(pool: &SqlitePool, draft: &CharacterDraft) -> DataResult<V
     let known = ai::known(draft);
     let all = shop::catalogue(pool, draft.edition, PROGRAM).await?;
     let offers = all.into_iter().map(|(listing, data)| {
-        let mut blocked = check(&data, "program", &facts).blocked;
+        let blocked = check(&data, "program", &facts).blocked;
+        let mut blocked: Vec<_> = blocked.into_iter().map(String::from).collect();
         if known.contains(&listing.name) {
             blocked.push("It knows that already".to_string());
         }

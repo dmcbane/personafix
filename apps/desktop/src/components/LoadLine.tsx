@@ -1,4 +1,5 @@
 import type { ComputedCharacter } from "../store/types";
+import { rich, t } from "../lang";
 
 /** SR5: the weight that is carried. What it costs is in the numbers already, but for lost dice. */
 export default function LoadLine({ saved }: { saved: ComputedCharacter }) {
@@ -6,9 +7,12 @@ export default function LoadLine({ saved }: { saved: ComputedCharacter }) {
   if (!load) return null;
   return (
     <p className="text-xs font-mono text-cyber-text-dim mt-2">
-      Carries <span className={load.carried > load.carry ? "text-cyber-red" : "text-cyber-text"}>{load.carried} kg</span>
-      {" of "}{load.carry} kg; can lift {load.lift} kg
-      {load.dice > 0 && <span className="text-cyber-red">; {-load.dice} dice from every test</span>}
+      {rich("Carries {carried} of {carry} kg; can lift {lift} kg", {
+        carried: <span className={load.carried > load.carry ? "text-cyber-red" : "text-cyber-text"}>{load.carried} kg</span>,
+        carry: load.carry,
+        lift: load.lift,
+      })}
+      {load.dice > 0 && <span className="text-cyber-red">; {t("{dice} dice from every test", { dice: -load.dice })}</span>}
     </p>
   );
 }

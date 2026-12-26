@@ -5,6 +5,7 @@ mod house;
 use house::{item, items, rules};
 use personafix_core::engine::{arms, fit, magic};
 use personafix_core::ledger::events::ItemChange;
+use personafix_core::model::said::{Joint, list};
 use personafix_core::model::{
     build::BuildMethod, character::CharacterBase, edition::Edition, rule_table::Rule,
 };
@@ -129,7 +130,7 @@ fn sr4_armor_can_run_out_of_room() {
     };
     let told = |own: Vec<Value>, house: &[_]| {
         let base = someone(Edition::SR4, own, house);
-        fit::problems(&base.items, base.rules()).join(" ")
+        list(fit::problems(&base.items, base.rules()), Joint::Space).to_string()
     };
     // Half as much again as the better rating, at least 6; each part takes its rating or 1.
     let plain = |parts| filled("0", parts);

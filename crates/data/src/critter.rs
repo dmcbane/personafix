@@ -212,7 +212,8 @@ pub async fn offers(pool: &SqlitePool, draft: &CharacterDraft) -> DataResult<Vec
         if !fits || !kind.can_have(&listing.category) || (!prices.is_empty() && price.is_none()) {
             continue;
         }
-        let mut blocked = check(&data, "critterpower", &facts).blocked;
+        let blocked = check(&data, "critterpower", &facts).blocked;
+        let mut blocked: Vec<_> = blocked.into_iter().map(String::from).collect();
         // Some are for one strain only.
         if let Some(strain) = data.pointer("/required/parentdetails/name") {
             let strain = strain.as_str().unwrap_or_default();

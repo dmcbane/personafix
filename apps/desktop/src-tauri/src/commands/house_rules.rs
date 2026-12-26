@@ -27,6 +27,7 @@ pub struct RuleSet {
 
 fn io(what: &str, path: &Path, e: impl std::fmt::Display) -> AppError {
     AppError {
+        said: None,
         kind: "io".to_string(),
         message: format!("Can't {what} {}: {e}", path.display()),
     }
@@ -35,6 +36,7 @@ fn io(what: &str, path: &Path, e: impl std::fmt::Display) -> AppError {
 /// Where the player's own files of this kind are kept.
 pub(crate) fn own_file(name: &str) -> Result<PathBuf, AppError> {
     let folder = dirs::data_dir().ok_or_else(|| AppError {
+        said: None,
         kind: "io".to_string(),
         message: "This computer has no folder for the app's files".to_string(),
     })?;

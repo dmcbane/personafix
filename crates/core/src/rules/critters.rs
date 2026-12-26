@@ -2,11 +2,13 @@
 //! paid for.
 
 use crate::engine::{critter, fit};
+use crate::model::said::{Said, name, word};
 use crate::model::{
     attributes::RacialLimits,
     character::CharacterDraft,
     validation::{ValidationError, ValidationSeverity},
 };
+use crate::say;
 
 pub fn is_one(draft: &CharacterDraft) -> bool {
     let limits = draft.racial_limits.as_ref();
@@ -17,7 +19,7 @@ pub fn is_one(draft: &CharacterDraft) -> bool {
 pub fn problems(draft: &CharacterDraft) -> Option<Vec<ValidationError>> {
     let limits = draft.racial_limits.as_ref()?;
     let critter = limits.critter.as_ref()?;
-    let error = |field: &str, message: String| ValidationError {
+    let error = |field: &str, message: Said| ValidationError {
         severity: ValidationSeverity::Error,
         field: field.to_string(),
         message,
@@ -37,7 +39,7 @@ pub fn problems(draft: &CharacterDraft) -> Option<Vec<ValidationError>> {
         ..
     } = limits;
     let none = (0, 0);
-    for (name, value, (min, max)) in [
+    for (attribute, value, (min, max)) in [
         ("body", a.body, *body),
         ("agility", a.agility, *agility),
         ("reaction", a.reaction, *reaction),
@@ -56,16 +58,20 @@ pub fn problems(draft: &CharacterDraft) -> Option<Vec<ValidationError>> {
     ] {
         if !(min..=max).contains(&value) {
             out.push(error(
-                &format!("attributes.{name}"),
-                format!(
-                    "{name} is {value}; a {} has {min} to {max}",
-                    limits.metatype
+                &format!("attributes.{attribute}"),
+                say!(
+                    "{name} is {value}; a {metatype} has {min} to {max}",
+                    name = word(attribute),
+                    value,
+                    metatype = name("metatypes/metatypes", limits.metatype.name()),
+                    min,
+                    max
                 ),
             ));
         }
     }
     for problem in draft.gear_account().problems {
-        out.push(error("nuyen", format!("No price for {problem}")));
+        out.push(error("nuyen", say!("No price for {problem}", problem)));
     }
     for problem in fit::problems(&draft.items, draft.edition) {
         out.push(error("items", problem));

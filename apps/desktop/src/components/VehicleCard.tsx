@@ -1,3 +1,4 @@
+import { said } from "../lang";
 import type { ReactNode } from "react";
 import type { VehiclePool, VehicleSheet, WeaponStats } from "../store/types";
 import Loaded from "./Loaded";
@@ -30,17 +31,18 @@ type Roll = (label: string, dice: number) => void;
 
 function PoolRow({ pool, of, onRoll }: { pool: VehiclePool; of: string; onRoll?: Roll }) {
   const { dice } = pool;
+  const name = said(pool.name);
   return (
     <div className="flex items-center gap-2 text-xs font-mono text-cyber-text-dim">
-      <span className="text-cyber-text">{pool.name}</span>
+      <span className="text-cyber-text">{name}</span>
       <span className="flex-1">
-        {pool.made_of}
-        {pool.limit && ` [${pool.limit}]`}
+        {said(pool.made_of)}
+        {pool.limit.english && ` [${said(pool.limit)}]`}
       </span>
       {dice !== null && onRoll ? (
         <button
-          onClick={() => onRoll(`${of}: ${pool.name}`, dice)}
-          aria-label={`Roll ${pool.name} for ${of}`}
+          onClick={() => onRoll(`${of}: ${name}`, dice)}
+          aria-label={`Roll ${name} for ${of}`}
           className="text-cyber-green font-bold hover:underline"
         >
           {dice} dice
@@ -98,7 +100,7 @@ export default function VehicleCard({
       )}
       <div className="space-y-1">
         {v.pools.map((p) => (
-          <PoolRow key={p.name} pool={p} of={v.name} onRoll={onRoll} />
+          <PoolRow key={p.name.english} pool={p} of={v.name} onRoll={onRoll} />
         ))}
       </div>
       {v.weapons.map((w) => (
@@ -124,7 +126,7 @@ export default function VehicleCard({
           )}
           {onLoad && <Loaded weapon={w.numbers} busy={busy} onLoad={onLoad} />}
           {w.pools.map((p) => (
-            <PoolRow key={p.name} pool={p} of={w.name} onRoll={onRoll} />
+            <PoolRow key={p.name.english} pool={p} of={w.name} onRoll={onRoll} />
           ))}
         </div>
       ))}

@@ -635,7 +635,8 @@ impl Filling<'_> {
         };
         let known = problems(before);
         let now = problems(after).into_iter();
-        self.notes.extend(now.filter(|n| !known.contains(n)));
+        self.notes
+            .extend(now.filter(|n| !known.contains(n)).map(String::from));
         let known = books::others(&before.as_base());
         let others = books::others(&after.as_base()).into_iter();
         let others = others.filter(|o| !known.contains(o));

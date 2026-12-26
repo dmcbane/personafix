@@ -9,6 +9,7 @@ use personafix_core::engine::{
     sr6_magic::spells,
     sr6_matrix,
 };
+use personafix_core::model::said::Said;
 use personafix_core::model::{
     character::{CharacterDraft, ComputedCharacter},
     edition::Edition,
@@ -47,7 +48,7 @@ async fn with_learning(
         None => vec![],
     };
     if facts.is_empty() {
-        c.unapplied.push(NO_BOOK.to_string());
+        c.unapplied.push(Said::untranslated(NO_BOOK));
     }
     c.pools = sr6::pools(&c, &facts);
     sr6::arm(&mut c);
@@ -56,7 +57,7 @@ async fn with_learning(
         None => Default::default(),
     };
     if matrix.actions.is_empty() && !facts.is_empty() {
-        c.unapplied.push(NO_ACTIONS.to_string());
+        c.unapplied.push(Said::untranslated(NO_ACTIONS));
     }
     sr6_matrix::connect(&mut c, &facts, &matrix);
     c.learning = sr6_learning::of(&c, &facts, creation);
@@ -120,7 +121,7 @@ pub async fn review(
         magic.start = Some(spells::start(&draft));
     }
     let mut unapplied = now.unapplied;
-    unapplied.extend(notes);
+    unapplied.extend(notes.into_iter().map(Said::untranslated));
     Ok(DraftReview {
         contact_costs: contacts::costs(&draft),
         contacts: draft.contacts.clone(),

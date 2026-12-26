@@ -2,6 +2,7 @@
 //! rules read nothing else. Page numbers are those of the core rulebook.
 
 use crate::engine::{sr6::attribute, sr6_arts::infected};
+use crate::model::said::Said;
 use crate::model::{
     attributes::PriorityGrant,
     build::BuildSettings,
@@ -11,6 +12,7 @@ use crate::model::{
     sr6::Sr6Priorities,
     sr6_methods::{Sr6Method, Sr6Pool},
 };
+use crate::say;
 
 use super::{
     sr5_priority::validate_priority_selection,
@@ -53,7 +55,7 @@ pub struct Start {
     /// How many power points can be chosen. 0: they aren't, there are as many as Magic.
     pub most_for_powers: i32,
     /// Where something about the method is wrong, and what.
-    pub problems: Vec<(&'static str, String)>,
+    pub problems: Vec<(&'static str, Said)>,
     /// What a life path gave.
     pub life: Option<Given>,
 }
@@ -101,7 +103,7 @@ fn by_priority(draft: &CharacterDraft, build: &BuildSettings, table: &Sr6Priorit
     use MagicTradition::*;
     let Some(chosen) = &draft.priority_selection else {
         return Start {
-            problems: vec![("priority", "Choose the priorities".to_string())],
+            problems: vec![("priority", say!("Choose the priorities"))],
             ..Default::default()
         };
     };
@@ -165,14 +167,17 @@ fn priority_problems(
     build: &BuildSettings,
     table: &Sr6Priorities,
     chosen: &PrioritySelection,
-) -> Vec<(&'static str, String)> {
+) -> Vec<(&'static str, Said)> {
     let wrong = validate_priority_selection(chosen, build).into_iter();
-    let mut out: Vec<(&str, String)> = wrong.map(|p| ("priority", p)).collect();
+    let mut out: Vec<(&str, Said)> = wrong.map(|p| ("priority", p)).collect();
     let rules = build.sr6_level.clone().unwrap_or_default();
     if let Some(highest) = rules.highest
         && chosen.levels().iter().any(|l| *l < highest)
     {
-        let problem = format!("The highest priority at this level of play is {highest:?}");
+        let problem = say!(
+            "The highest priority at this level of play is {highest}",
+            highest = format!("{highest:?}")
+        );
         out.push(("priority", problem));
     }
     let rows = rows(build, chosen);
@@ -183,7 +188,11 @@ fn priority_problems(
         let level = chosen.metatype;
         out.push((
             "priority.metatype",
-            format!("{name} isn't available at metatype priority {level:?}"),
+            say!(
+                "{name} isn't available at metatype priority {level}",
+                name,
+                level = format!("{level:?}")
+            ),
         ));
     }
     let level = chosen.magic_or_resonance;
@@ -192,10 +201,16 @@ fn priority_problems(
         table.talents.get(&row).is_none_or(|t| t.is_empty()) || rules.mundane_at == Some(level);
     let problem = match first_talent(draft) {
         None if !mundane => {
-            format!("Magic or Resonance priority {level:?} isn't for the mundane: choose a talent")
+            say!(
+                "Magic or Resonance priority {level} isn't for the mundane: choose a talent",
+                level = format!("{level:?}")
+            )
         }
         Some(t) if table.talent(row, t).is_none() => {
-            format!("This talent isn't available at Magic or Resonance priority {level:?}")
+            say!(
+                "This talent isn't available at Magic or Resonance priority {level}",
+                level = format!("{level:?}")
+            )
         }
         _ => return out,
     };

@@ -2,6 +2,8 @@
 //! `docs/parity/creation-sr4.md` and `creation-sr5.md`; the prices of levels are shared with
 //! creation.
 
+use crate::model::said::{Said, name};
+use crate::say;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -286,7 +288,7 @@ pub fn most_at_creation(effects: &[Effect], name: &str, usual: i32) -> u8 {
 }
 
 /// What a character being made can't have learned, by the field it is about.
-pub fn creation_problems(draft: &CharacterDraft) -> Vec<(&'static str, String)> {
+pub fn creation_problems(draft: &CharacterDraft) -> Vec<(&'static str, Said)> {
     let effects = effects_of(draft);
     let base = draft.as_base();
     let has = |kind, name: &str| effects.iter().any(|e| e.kind == kind && e.name == name);
@@ -296,7 +298,10 @@ pub fn creation_problems(draft: &CharacterDraft) -> Vec<(&'static str, String)> 
         if categories.any(|c| has(EffectKind::NoGroups, c))
             || has(EffectKind::SkillGroupDisabled, &group.name)
         {
-            let problem = format!("{} can't be learned as a group", group.name);
+            let problem = say!(
+                "{name} can't be learned as a group",
+                name = name("skills/skillgroups", &group.name)
+            );
             out.push(("skill_groups", problem));
         }
     }
@@ -308,33 +313,56 @@ pub fn creation_problems(draft: &CharacterDraft) -> Vec<(&'static str, String)> 
             && skill.rating > group.rating
             && !base.rules().on(Rule::SkillsAboveGroup)
         {
-            let problem = format!(
-                "{} can't be raised above its group {}",
-                skill.name, group.name
+            let problem = say!(
+                "{name} can't be raised above its group {group}",
+                name = name("skills/skills", &skill.name),
+                group = name("skills/skillgroups", &group.name)
             );
             out.push(("skills", problem));
         }
         if has(EffectKind::SkillDisabled, &skill.name) {
-            out.push(("skills", format!("{} can't be learned", skill.name)));
+            out.push((
+                "skills",
+                say!(
+                    "{name} can't be learned",
+                    name = name("skills/skills", &skill.name)
+                ),
+            ));
         }
         let group = skill.group.as_deref().unwrap_or_default();
         if !unlocked(&base, &effects, &skill.name, &skill.category, group) {
-            out.push(("skills", format!("{} needs the talent for it", skill.name)));
+            out.push((
+                "skills",
+                say!(
+                    "{name} needs the talent for it",
+                    name = name("skills/skills", &skill.name)
+                ),
+            ));
         }
     }
     for (at, skill) in draft.skills.iter().enumerate().filter(|(_, s)| s.exotic) {
         let same = |s: &Skill| s.name == skill.name && s.subject() == skill.subject();
         if skill.subject().is_empty() {
-            out.push(("skills", format!("{}: say what it is for", skill.name)));
+            out.push((
+                "skills",
+                say!(
+                    "{name}: say what it is for",
+                    name = name("skills/skills", &skill.name)
+                ),
+            ));
         } else if draft.skills[..at].iter().any(same) {
-            let problem = format!("{} ({}) is listed twice", skill.name, skill.subject());
+            let problem = say!(
+                "{name} ({subject}) is listed twice",
+                name = name("skills/skills", &skill.name),
+                subject = skill.subject()
+            );
             out.push(("skills", problem));
         }
     }
     let native = draft.knowledge_skills.iter().filter(|k| k.native).count();
     let most = native_languages(&effects, &draft.qualities, draft.edition);
     if native > most {
-        let problem = format!("{native} native languages; {most} allowed");
+        let problem = say!("{native} native languages; {most} allowed", native, most);
         out.push(("knowledge_skills", problem));
     }
     let arts = martial_arts::problems(draft, &effects, false);

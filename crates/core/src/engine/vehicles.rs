@@ -9,22 +9,24 @@ use ts_rs::TS;
 use super::arms::{self, Facts, WeaponStats};
 use super::expr;
 use super::pools::{Pools, SkillPool};
+use crate::model::said::{Said, k, names, skill_name, word};
 use crate::model::{
     character::ComputedCharacter,
     edition::Edition,
     items::OwnedItem,
     rule_table::{Rule, Rules},
 };
+use crate::say;
 
 pub const VEHICLE: &str = "vehicles/vehicles";
 pub const MOUNT: &str = "vehicles/weaponmounts";
 const SR5_CATEGORIES: [&str; 6] = [
-    "Powertrain",
-    "Protection",
-    "Weapons",
-    "Body",
-    "Electromagnetic",
-    "Cosmetic",
+    k("Powertrain"),
+    k("Protection"),
+    k("Weapons"),
+    k("Body"),
+    k("Electromagnetic"),
+    k("Cosmetic"),
 ];
 
 /// Whether a bonus of a vehicle mod changes the vehicle.
@@ -129,12 +131,12 @@ pub struct VehicleWeapon {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct VehiclePool {
-    pub name: String,
+    pub name: Said,
     /// None: it can't be tried; `made_of` says why.
     pub dice: Option<i32>,
     /// SR5: what limits the hits, such as "Handling 4".
-    pub limit: String,
-    pub made_of: String,
+    pub limit: Said,
+    pub made_of: Said,
 }
 
 // -- Numbers --
@@ -722,32 +724,36 @@ impl Rolls<'_> {
         skills.iter().find(|s| s.name == name && !s.knowledge)
     }
 
-    fn pool(&self, name: &str, dice: Option<i32>, limit: String, made_of: String) -> VehiclePool {
+    fn pool(&self, name: Said, dice: Option<i32>, limit: Said, made_of: Said) -> VehiclePool {
         VehiclePool {
-            name: name.to_string(),
+            name,
             dice: dice.map(|d| d.max(0)),
-            limit: if self.sr4() { String::new() } else { limit },
+            limit: if self.sr4() { Said::default() } else { limit },
             made_of,
         }
     }
 
     /// "Handling 4/3": the second for rough ground.
-    fn handling(&self, more: i32) -> String {
+    fn handling(&self, more: i32) -> Said {
         let (road, rough) = (self.stats.handling, self.stats.offroad_handling);
         match road == rough {
-            true => format!("Handling {}", road + more),
-            false => format!("Handling {}/{}", road + more, rough + more),
+            true => say!("Handling {road}", road = road + more),
+            false => say!(
+                "Handling {road}/{rough}",
+                road = road + more,
+                rough = rough + more
+            ),
         }
     }
 
     /// What a drone does by itself: `base`, usually its Pilot, and the right autosoft.
     fn alone(
         &self,
-        name: &str,
+        name: Said,
         base: (&str, i32),
         soft: &str,
         fits: &dyn Fn(&str) -> bool,
-        limit: String,
+        limit: Said,
     ) -> VehiclePool {
         let ours: Vec<_> = self.softs.iter().filter(|s| s.name == soft).collect();
         let right = ours.iter().filter(|s| {
@@ -755,25 +761,45 @@ impl Rolls<'_> {
             // Players also write "All" for what the group's drones share.
             choice == "all" || fits(&choice)
         });
-        let short = soft
-            .trim_start_matches("[Model] ")
-            .trim_start_matches("[Weapon] ")
-            .trim_end_matches(" Autosoft");
+        let short = match soft {
+            "[Model] Evasion Autosoft" => k("Evasion"),
+            "[Model] Maneuvering Autosoft" => k("Maneuvering"),
+            "[Model] Stealth Autosoft" => k("Stealth"),
+            "Clearsight Autosoft" | "Clearsight" => k("Clearsight"),
+            "[Weapon] Melee Autosoft" => k("Melee"),
+            "[Weapon] Targeting Autosoft" | "Targeting" => k("Targeting"),
+            "Defense" => k("Defense"),
+            "Maneuver" => k("Maneuver"),
+            "Covert Ops" => k("Covert Ops"),
+            other => other,
+        };
         let (from, dice) = base;
         if let Some(rating) = right.map(|s| s.rating).max() {
-            let made_of = format!("{from} {dice} + {short} {rating}");
+            let made_of = say!(
+                "{from} {dice} + {soft} {rating}",
+                from = word(from),
+                dice,
+                soft = word(short),
+                rating
+            );
             return self.pool(name, Some(dice + rating), limit, made_of);
         }
-        let others: Vec<_> = ours.iter().map(|s| s.choice.as_str()).collect();
-        let others = match others.is_empty() {
-            true => String::new(),
-            false => format!(" (it has one for {})", others.join(", ")),
+        let mut made_of = match self.sr4() {
+            true => say!("needs a {soft} autosoft", soft = word(short)),
+            false => say!(
+                "{from} {dice} − 1, without the right {soft} autosoft",
+                from = word(from),
+                dice,
+                soft = word(short)
+            ),
         };
+        if !ours.is_empty() {
+            let others = names("", ours.iter().map(|s| s.choice.as_str()));
+            made_of = say!("{made_of} (it has one for {others})", made_of, others);
+        }
         if self.sr4() {
-            let made_of = format!("needs a {short} autosoft{others}");
             return self.pool(name, None, limit, made_of);
         }
-        let made_of = format!("{from} {dice} − 1, without the right {short} autosoft{others}");
         self.pool(name, Some(dice - 1), limit, made_of)
     }
 
@@ -800,49 +826,64 @@ impl Rolls<'_> {
         });
         // SR4 handling changes the dice; SR5 handling limits the hits.
         let handling = if self.sr4() { self.stats.handling } else { 0 };
-        let with = |parts: String| match handling {
+        let with = |parts: Said| match handling {
             0 => parts,
-            n => format!(
-                "{parts} {} Handling {}",
-                if n < 0 { "−" } else { "+" },
-                n.abs()
-            ),
+            n if n < 0 => say!("{parts} − Handling {handling}", parts, handling = n.abs()),
+            handling => say!("{parts} + Handling {handling}", parts, handling),
         };
         for s in steering {
             let own = match s.rating {
-                0 => format!("{} untrained", s.attribute),
-                n => format!("{n} + {}", s.attribute),
+                0 => say!(
+                    "{attribute} untrained",
+                    attribute = word(s.attribute.as_str())
+                ),
+                rating => say!(
+                    "{rating} + {attribute}",
+                    rating,
+                    attribute = word(s.attribute.as_str())
+                ),
             };
             let dice = s.pool.map(|p| p + handling);
             let made_of = if dice.is_some() {
                 with(own.clone())
             } else {
-                "needs training".to_string()
+                say!("needs training")
             };
-            out.push(self.pool(&s.name, dice, self.handling(0), made_of));
+            let name = say!("{name}", name = skill_name(s.name.as_str()));
+            out.push(self.pool(name, dice, self.handling(0), made_of));
             let rig = self.rig(s);
             if let (Some(dice), true) = (dice, rig > 0) {
-                let made_of = with(format!("{own} + control rig {rig}"));
-                let name = format!("{}, jumped in", s.name);
-                out.push(self.pool(&name, Some(dice + rig), self.handling(rig), made_of));
+                let made_of = with(say!("{own} + control rig {rig}", own, rig));
+                let name = say!("{name}, jumped in", name = skill_name(s.name.as_str()));
+                out.push(self.pool(name, Some(dice + rig), self.handling(rig), made_of));
             }
         }
         let a = &self.c.computed_attributes;
         let (rea, int) = (i32::from(a.reaction), i32::from(a.intuition));
         let defense = match is_drone(self.vehicle) {
-            true => "Defense, steered",
-            false => "Defense, driving",
+            true => say!("Defense, steered"),
+            false => say!("Defense, driving"),
         };
         out.push(match self.sr4() {
-            true => self.pool(defense, Some(rea), String::new(), format!("Reaction {rea}")),
+            true => self.pool(
+                defense,
+                Some(rea),
+                Said::default(),
+                say!("Reaction {rea}", rea),
+            ),
             false => {
-                let made_of = format!("Reaction {rea} + Intuition {int}");
-                self.pool(defense, Some(rea + int), String::new(), made_of)
+                let made_of = say!("Reaction {rea} + Intuition {int}", rea, int);
+                self.pool(defense, Some(rea + int), Said::default(), made_of)
             }
         });
         let (body, armor) = (self.stats.body, self.stats.armor);
-        let made_of = format!("Body {body} + Armor {armor}");
-        out.push(self.pool("Resist damage", Some(body + armor), String::new(), made_of));
+        let made_of = say!("Body {body} + Armor {armor}", body, armor);
+        out.push(self.pool(
+            say!("Resist damage"),
+            Some(body + armor),
+            Said::default(),
+            made_of,
+        ));
         if is_drone(self.vehicle) {
             // Software for one model names it, sometimes only in part.
             let (name, own) = (
@@ -856,25 +897,42 @@ impl Rolls<'_> {
                     || name.contains(choice)
                     || (!own.is_empty() && own == choice)
             };
-            let (sensor, handling) = (format!("Sensor {}", self.stats.sensor), self.handling(0));
+            let (sensor, handling) = (
+                say!("Sensor {sensor}", sensor = self.stats.sensor),
+                self.handling(0),
+            );
             for (name, old, new) in [
-                ("Defense, by itself", "Defense", "[Model] Evasion Autosoft"),
                 (
-                    "Maneuver, by itself",
+                    say!("Defense, by itself"),
+                    "Defense",
+                    "[Model] Evasion Autosoft",
+                ),
+                (
+                    say!("Maneuver, by itself"),
                     "Maneuver",
                     "[Model] Maneuvering Autosoft",
                 ),
-                ("Sneak, by itself", "Covert Ops", "[Model] Stealth Autosoft"),
-                ("Notice, by itself", "Clearsight", "Clearsight Autosoft"),
+                (
+                    say!("Sneak, by itself"),
+                    "Covert Ops",
+                    "[Model] Stealth Autosoft",
+                ),
+                (
+                    say!("Notice, by itself"),
+                    "Clearsight",
+                    "Clearsight Autosoft",
+                ),
             ] {
                 let soft = if self.sr4() { old } else { new };
-                let pilot = ("Pilot", self.stats.pilot);
+                let pilot = (k("Pilot"), self.stats.pilot);
                 let (base, limit) = match old {
-                    "Clearsight" if self.sr4() => (("Sensor", self.stats.sensor), ""),
-                    "Clearsight" => (pilot, sensor.as_str()),
-                    _ => (pilot, handling.as_str()),
+                    "Clearsight" if self.sr4() => {
+                        ((k("Sensor"), self.stats.sensor), Said::default())
+                    }
+                    "Clearsight" => (pilot, sensor.clone()),
+                    _ => (pilot, handling.clone()),
                 };
-                let mut pool = self.alone(name, base, soft, &model, limit.to_string());
+                let mut pool = self.alone(name, base, soft, &model, limit);
                 if self.sr4() && old == "Maneuver" && pool.dice.is_some() {
                     let steer = self.stats.handling;
                     pool.dice = pool.dice.map(|d| (d + steer).max(0));
@@ -918,26 +976,26 @@ impl Rolls<'_> {
 
     fn attack(&self, weapon: &OwnedItem, accuracy: &str) -> Vec<VehiclePool> {
         let mut out = vec![];
-        let limit = format!("Accuracy {accuracy}");
+        let limit = say!("Accuracy {accuracy}", accuracy);
         if let Some(gunnery) = self.skill("Gunnery")
             && let Some(dice) = gunnery.pool
         {
             let a = &self.c.computed_attributes;
             let (agility, logic) = (i32::from(a.agility), i32::from(a.logic));
             let own = match gunnery.rating {
-                0 => "untrained".to_string(),
-                n => format!("Gunnery {n}"),
+                0 => say!("untrained"),
+                rating => say!("{skill} {rating}", skill = skill_name("Gunnery"), rating),
             };
             out.push(self.pool(
-                "Gunnery",
+                say!("{name}", name = skill_name("Gunnery")),
                 Some(dice),
                 limit.clone(),
-                format!("{own} + Agility"),
+                say!("{own} + {by}", own = own.clone(), by = word("Agility")),
             ));
             let dice = dice - agility + logic;
             if !self.sr4() {
-                let made_of = format!("{own} + Logic");
-                out.push(self.pool("Gunnery, remote", Some(dice), limit.clone(), made_of));
+                let made_of = say!("{own} + {by}", own = own.clone(), by = word("Logic"));
+                out.push(self.pool(say!("Gunnery, remote"), Some(dice), limit.clone(), made_of));
             }
             let rig = self.rig(gunnery);
             if rig > 0 {
@@ -945,9 +1003,9 @@ impl Rolls<'_> {
                     true => (dice - logic + agility, "Agility"),
                     false => (dice, "Logic"),
                 };
-                let made_of = format!("{own} + {by} + control rig {rig}");
+                let made_of = say!("{own} + {by} + control rig {rig}", own, by = word(by), rig);
                 out.push(self.pool(
-                    "Gunnery, jumped in",
+                    say!("Gunnery, jumped in"),
                     Some(dice + rig),
                     limit.clone(),
                     made_of,
@@ -968,7 +1026,13 @@ impl Rolls<'_> {
                 // SR4 software is for a kind of weapon, SR5 software for one model.
                 choice == name || sr4 && (choice.is_empty() || category.contains(choice))
             };
-            out.push(self.alone("By itself", ("Pilot", self.stats.pilot), soft, &fits, limit));
+            out.push(self.alone(
+                say!("By itself"),
+                (k("Pilot"), self.stats.pilot),
+                soft,
+                &fits,
+                limit,
+            ));
         }
         out
     }

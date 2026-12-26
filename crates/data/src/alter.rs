@@ -230,7 +230,7 @@ pub async fn alter(
         cost: (cost - before).max(0.0),
         // In play, Essence that was lost doesn't come back.
         essence: if career { essence.max(0) } else { essence },
-        notes,
+        notes: notes.into_iter().map(String::from).collect(),
         modernized: house_shop::modernized(pool, draft, id).await?,
     })
 }

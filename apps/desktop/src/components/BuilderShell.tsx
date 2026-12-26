@@ -13,6 +13,8 @@ import PriorityPanel from "./PriorityPanel";
 import Sr6Builder from "./sr6/Builder";
 import OtherBooks from "./house/OtherBooks";
 import SummaryBar from "./SummaryBar";
+import { k, t, tn } from "../lang";
+import { fmtErr } from "../utils";
 
 type Tab =
   | "priority"
@@ -27,7 +29,7 @@ type Tab =
   | "kits";
 
 /** The first tab, where the SR6 method isn't about priorities. */
-const SR6_START: Record<string, string> = { PointBuy: "Points", LifeModules: "Life" };
+const SR6_START: Record<string, string> = { PointBuy: k("Points"), LifeModules: k("Life") };
 
 export default function BuilderShell({
   campaignId,
@@ -57,16 +59,16 @@ export default function BuilderShell({
   const lifeModules = draft.edition === "SR5" && draft.build?.method === "LifeModules";
 
   const tabs: { key: Tab; label: string }[] = [
-    ...(isSR5 || isSR6 ? [{ key: "priority" as Tab, label: SR6_START[draft.build?.method ?? ""] ?? "Priority" }] : []),
-    ...(lifeModules ? [{ key: "life" as Tab, label: "Life" }] : []),
-    { key: "attributes", label: "Attributes" },
-    { key: "skills", label: "Skills" },
-    { key: "qualities", label: "Qualities" },
-    { key: "augmentations", label: "Augs" },
-    { key: "gear", label: "Gear" },
-    { key: "magic", label: "Magic" },
-    { key: "contacts", label: "Contacts" },
-    { key: "kits", label: "Kits" },
+    ...(isSR5 || isSR6 ? [{ key: "priority" as Tab, label: t(SR6_START[draft.build?.method ?? ""] ?? "Priority") }] : []),
+    ...(lifeModules ? [{ key: "life" as Tab, label: t("Life") }] : []),
+    { key: "attributes", label: t("Attributes") },
+    { key: "skills", label: t("Skills") },
+    { key: "qualities", label: t("Qualities") },
+    { key: "augmentations", label: t("Augs") },
+    { key: "gear", label: t("Gear") },
+    { key: "magic", label: t("Magic") },
+    { key: "contacts", label: t("Contacts") },
+    { key: "kits", label: t("Kits") },
   ];
 
   const [activeTab, setActiveTab] = useState<Tab>(
@@ -81,9 +83,7 @@ export default function BuilderShell({
     const errors = useCharacterStore.getState().validationErrors;
     const realErrors = errors.filter((e) => e.severity === "Error");
     if (realErrors.length > 0) {
-      setSaveError(
-        `Cannot save: ${realErrors.length} validation error${realErrors.length > 1 ? "s" : ""}`,
-      );
+      setSaveError(tn(realErrors.length, "Cannot save: {n} validation error", "Cannot save: {n} validation errors"));
       setSaving(false);
       return;
     }
@@ -91,7 +91,7 @@ export default function BuilderShell({
     try {
       await saveCharacter(campaignId);
     } catch (err) {
-      setSaveError(String(err));
+      setSaveError(fmtErr(err));
     }
     setSaving(false);
   };
@@ -108,7 +108,7 @@ export default function BuilderShell({
             {draft.name}
           </h1>
           <p className="text-cyber-text-dim text-sm font-mono">
-            {draft.edition} {metatypeLabel(draft.metatype, draft.racial_limits?.metavariant)} // Character Builder
+            {t("{edition} {metatype} // Character Builder", { edition: draft.edition, metatype: metatypeLabel(draft.metatype, draft.racial_limits?.metavariant) })}
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -118,16 +118,16 @@ export default function BuilderShell({
           <button
             onClick={cancelDraft}
             className="px-3 py-2 border border-cyber-border text-cyber-text-dim hover:border-cyber-border-bright hover:text-cyber-text rounded text-sm font-mono transition-colors"
-            title="Discard and return to campaign"
+            title={t("Discard and return to campaign")}
           >
-            ← Back
+            ← {t("Back")}
           </button>
           {onSettingsOpen && (
             <button
               onClick={onSettingsOpen}
               className="p-2 rounded border border-cyber-border text-cyber-text-dim hover:text-cyber-text hover:border-cyber-border-bright transition-colors"
-              aria-label="Open settings"
-              title="Settings"
+              aria-label={t("Open settings")}
+              title={t("Settings")}
             >
               ⚙
             </button>
@@ -137,7 +137,7 @@ export default function BuilderShell({
             disabled={saving}
             className="px-5 py-2 bg-cyber-green-dim hover:bg-cyber-green/20 border border-cyber-green-dim hover:border-cyber-green disabled:opacity-50 rounded text-sm font-medium text-cyber-green transition-all shadow-glow"
           >
-            {saving ? "Saving..." : "Save Character"}
+            {saving ? t("Saving...") : t("Save Character")}
           </button>
         </div>
       </div>

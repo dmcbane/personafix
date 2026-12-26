@@ -142,12 +142,12 @@ fn article((document, portraits): &(Document, &[Portrait])) -> String {
     )
 }
 
-pub fn render(sheets: &Sheets) -> String {
+pub fn render(sheets: &Sheets, language: &str) -> String {
     let title = sheets.first().map_or("", |(d, _)| &d.title);
     // Nothing in it may run or be fetched, whatever a name or note says.
     let policy = "default-src 'none'; img-src data:; style-src 'unsafe-inline'";
     format!(
-        "<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\n\
+        "<!DOCTYPE html>\n<html lang=\"{language}\"><head><meta charset=\"utf-8\">\n\
          <meta http-equiv=\"Content-Security-Policy\" content=\"{policy}\">\n\
          <meta name=\"viewport\" content=\"width=device-width\">\n{}<style>\n{STYLE}</style>\
          </head><body>\n{}</body></html>\n",

@@ -1,4 +1,5 @@
 use crate::model::rule_table::Rule;
+use crate::model::said::{Joint, Said, decimal, k, list, name, skill_name, word};
 use crate::model::{
     attributes::{Attributes, Metatype, RacialLimits},
     belongings::Belongings,
@@ -9,6 +10,7 @@ use crate::model::{
     qualities::QualityType,
     validation::{ValidationError, ValidationSeverity},
 };
+use crate::say;
 
 use crate::engine::{
     availability, books, changed, critter,
@@ -58,7 +60,7 @@ impl CharacterRules for SR4Rules {
         };
         let build = build_of(draft);
         let method = sr4_bp::method(draft);
-        let unit = if method.karma { "Karma" } else { "BP" };
+        let unit = if method.karma { k("Karma") } else { k("BP") };
         let total = sr4_bp::total(draft, &limits);
         let mut lines = vec![Budget::new("bp_total", unit, total, build.points)];
         lines.extend(
@@ -70,7 +72,7 @@ impl CharacterRules for SR4Rules {
             lines.push(
                 Budget::new(
                     "knowledge_points",
-                    "Free knowledge",
+                    k("Free knowledge"),
                     sr4_bp::knowledge_needed(draft),
                     sr4_bp::knowledge_pool(draft),
                 )
@@ -97,7 +99,10 @@ impl CharacterRules for SR4Rules {
             errors.push(ValidationError {
                 severity: ValidationSeverity::Error,
                 field: "metatype".to_string(),
-                message: format!("No attribute limits known for {}", draft.metatype),
+                message: say!(
+                    "No attribute limits known for {metatype}",
+                    metatype = name("metatypes/metatypes", draft.metatype.name())
+                ),
             });
             return errors;
         };
@@ -105,7 +110,7 @@ impl CharacterRules for SR4Rules {
         // Check attribute bounds
         validate_attribute_bounds(&mut errors, &draft.attributes, &limits);
 
-        let mut error = |field: &str, message: String| {
+        let mut error = |field: &str, message: Said| {
             errors.push(ValidationError {
                 severity: ValidationSeverity::Error,
                 field: field.to_string(),
@@ -114,7 +119,7 @@ impl CharacterRules for SR4Rules {
         };
         let build = build_of(draft);
         let method = sr4_bp::method(draft);
-        let unit = if method.karma { "karma" } else { "BP" };
+        let unit = word(if method.karma { k("karma") } else { k("BP") });
 
         // Attributes: at most half the points, and only one at its maximum.
         let primary = sr4_bp::cost_primary(draft, &limits);
@@ -134,7 +139,12 @@ impl CharacterRules for SR4Rules {
         if build.points > 0 && counted > half && rules.on(Rule::HalfOnAttributes) {
             error(
                 "attributes",
-                format!("Attributes cost {counted} {unit}; at most {half} may be spent on them"),
+                say!(
+                    "Attributes cost {counted} {unit}; at most {half} may be spent on them",
+                    counted,
+                    unit,
+                    half
+                ),
             );
         }
         let at_max: Vec<&str> = sr4_bp::primary(draft, &limits)
@@ -145,12 +155,16 @@ impl CharacterRules for SR4Rules {
         let most = rules.get(Rule::AttributesAtMaximum);
         if at_max.len() as i32 > most {
             let most = match most {
-                1 => "Only one attribute may start at its maximum".to_string(),
-                most => format!("At most {most} attributes may start at their maximum"),
+                1 => say!("Only one attribute may start at its maximum"),
+                most => say!("At most {most} attributes may start at their maximum", most),
             };
             error(
                 "attributes.maximum",
-                format!("{most}, not {}", at_max.join(", ")),
+                say!(
+                    "{most}, not {names}",
+                    most,
+                    names = list(at_max.into_iter().map(word), Joint::Comma)
+                ),
             );
         }
 
@@ -167,21 +181,26 @@ impl CharacterRules for SR4Rules {
             .map(|s| (s.name.as_str(), s.rating))
             .collect();
         for (field, label, skills, most) in [
-            ("skills", "active", active, Rule::SkillAtCreation),
+            ("skills", k("active"), active, Rule::SkillAtCreation),
             (
                 "knowledge_skills",
-                "knowledge",
+                k("knowledge"),
                 knowledge,
                 Rule::KnowledgeAtCreation,
             ),
         ] {
             let usual = rules.get(most);
-            for (name, rating) in &skills {
-                let max = learning::most_at_creation(&effects, name, usual);
+            for (skill, rating) in &skills {
+                let max = learning::most_at_creation(&effects, skill, usual);
                 if *rating > max {
                     error(
-                        &format!("{field}.{name}"),
-                        format!("Skill {name} rating {rating} exceeds creation maximum of {max}"),
+                        &format!("{field}.{skill}"),
+                        say!(
+                            "Skill {name} rating {rating} exceeds creation maximum of {max}",
+                            name = skill_name(*skill),
+                            rating,
+                            max
+                        ),
                     );
                 }
             }
@@ -190,8 +209,9 @@ impl CharacterRules for SR4Rules {
             if usual <= 6 && (sixes > 1 || fives > 2 || (sixes == 1 && fives > 0)) {
                 error(
                     field,
-                    format!(
-                        "Only one {label} skill may start at 6, or two at 5, with the rest at 4 or less"
+                    say!(
+                        "Only one {label} skill may start at 6, or two at 5, with the rest at 4 or less",
+                        label = word(label)
                     ),
                 );
             }
@@ -201,7 +221,11 @@ impl CharacterRules for SR4Rules {
         for group in high.filter(|g| i32::from(g.rating) > most) {
             error(
                 &format!("skill_groups.{}", group.name),
-                format!("Skill group {} can't start above {most}", group.name),
+                say!(
+                    "Skill group {name} can't start above {most}",
+                    name = name("skills/skillgroups", &group.name),
+                    most
+                ),
             );
         }
 
@@ -210,7 +234,12 @@ impl CharacterRules for SR4Rules {
         if build.points > 0 && total > build.points {
             error(
                 "bp_total",
-                format!("Total {unit} ({total}) exceeds maximum ({})", build.points),
+                say!(
+                    "Total {unit} ({total}) exceeds maximum ({points})",
+                    unit,
+                    total,
+                    points = &build.points
+                ),
             );
         }
 
@@ -220,7 +249,12 @@ impl CharacterRules for SR4Rules {
         if positive > limit && !rules.on(Rule::UnlimitedPositive) {
             error(
                 "qualities.positive",
-                format!("Positive quality {unit} ({positive}) exceeds maximum ({limit})"),
+                say!(
+                    "Positive quality {unit} ({positive}) exceeds maximum ({limit})",
+                    unit,
+                    positive,
+                    limit
+                ),
             );
         }
         let enemies = sr4_bp::enemy_points(draft);
@@ -229,15 +263,22 @@ impl CharacterRules for SR4Rules {
         if negative > limit && !unlimited {
             error(
                 "qualities.negative",
-                format!("Negative quality {unit} ({negative}) exceeds maximum ({limit})"),
+                say!(
+                    "Negative quality {unit} ({negative}) exceeds maximum ({limit})",
+                    unit,
+                    negative,
+                    limit
+                ),
             );
         }
         if enemies > method.max_enemies {
             error(
                 "contacts.enemies",
-                format!(
-                    "Enemies give {enemies} {unit}; at most {} is allowed",
-                    method.max_enemies
+                say!(
+                    "Enemies give {enemies} {unit}; at most {most} is allowed",
+                    enemies,
+                    unit,
+                    most = &method.max_enemies
                 ),
             );
         }
@@ -247,7 +288,12 @@ impl CharacterRules for SR4Rules {
         if points > max_points {
             error(
                 "resources",
-                format!("Resource {unit} ({points}) exceeds maximum ({max_points})"),
+                say!(
+                    "Resource {unit} ({points}) exceeds maximum ({max_points})",
+                    unit,
+                    points,
+                    max_points
+                ),
             );
         }
         let gear = draft.gear_account();
@@ -255,11 +301,15 @@ impl CharacterRules for SR4Rules {
         if gear.cost > bought {
             error(
                 "nuyen",
-                format!("Gear costs {}¥ but only {bought}¥ was bought", gear.cost),
+                say!(
+                    "Gear costs {cost}¥ but only {bought}¥ was bought",
+                    cost = &gear.cost,
+                    bought
+                ),
             );
         }
         for problem in gear.problems {
-            error("nuyen", format!("No price for {problem}"));
+            error("nuyen", say!("No price for {problem}", problem));
         }
         for problem in fit::problems(&draft.items, draft.rules()) {
             error("items", problem);
@@ -288,9 +338,11 @@ impl CharacterRules for SR4Rules {
         if draft.spells.len() > max_spells {
             error(
                 "spells",
-                format!(
-                    "{} spells known; Spellcasting {casting} allows {max_spells}",
-                    draft.spells.len()
+                say!(
+                    "{spells} spells known; Spellcasting {casting} allows {max_spells}",
+                    spells = draft.spells.len(),
+                    casting,
+                    max_spells
                 ),
             );
         }
@@ -307,9 +359,7 @@ impl CharacterRules for SR4Rules {
             errors.push(ValidationError {
                 severity: ValidationSeverity::Error,
                 field: "magic_resonance".to_string(),
-                message: "A character cannot have both Magic and Resonance (Awakened and \
-                          technomancer are mutually exclusive in SR4)"
-                    .to_string(),
+                message: say!("A character cannot have both Magic and Resonance (Awakened and technomancer are mutually exclusive in SR4)"),
             });
         }
 
@@ -319,9 +369,9 @@ impl CharacterRules for SR4Rules {
             errors.push(ValidationError {
                 severity: ValidationSeverity::Error,
                 field: "essence".to_string(),
-                message: format!(
-                    "Augmentations exceed maximum essence (remaining: {:.2})",
-                    remaining_essence.0 as f32 / 100.0
+                message: say!(
+                    "Augmentations exceed maximum essence (remaining: {left})",
+                    left = decimal(f64::from(remaining_essence.0) / 100.0, 2)
                 ),
             });
         }
@@ -341,7 +391,11 @@ impl CharacterRules for SR4Rules {
                     errors.push(ValidationError {
                         severity: ValidationSeverity::Warning,
                         field: "qualities.incompatible".to_string(),
-                        message: format!("{} is incompatible with {}", quality.name, other_name),
+                        message: say!(
+                            "{name} is incompatible with {other}",
+                            name = name("qualities/qualities", &quality.name),
+                            other = name("qualities/qualities", other_name)
+                        ),
                     });
                     break;
                 }
@@ -592,14 +646,24 @@ fn validate_attribute_bounds(
             errors.push(ValidationError {
                 severity: ValidationSeverity::Error,
                 field: format!("attributes.{name}"),
-                message: format!("{name} ({value}) is below racial minimum ({min})"),
+                message: say!(
+                    "{name} ({value}) is below racial minimum ({min})",
+                    name = word(name),
+                    value,
+                    min
+                ),
             });
         }
         if value > max {
             errors.push(ValidationError {
                 severity: ValidationSeverity::Error,
                 field: format!("attributes.{name}"),
-                message: format!("{name} ({value}) exceeds racial maximum ({max})"),
+                message: say!(
+                    "{name} ({value}) exceeds racial maximum ({max})",
+                    name = word(name),
+                    value,
+                    max
+                ),
             });
         }
     }

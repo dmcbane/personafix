@@ -1,6 +1,8 @@
 //! Which spells and metamagics a character's talent, tradition and qualities allow, and what
 //! learning them costs in play.
 
+use crate::model::said::{Said, name};
+use crate::say;
 use serde_json::Value;
 
 use super::effects::{Effect, EffectKind};
@@ -83,16 +85,26 @@ fn metamagic_allowed(effects: &[Effect], grade: i32, name: &str) -> Result<(), S
 }
 
 /// Spells and metamagics the character has and couldn't have learned.
-pub fn problems(c: &ComputedCharacter) -> Vec<(&'static str, String)> {
+pub fn problems(c: &ComputedCharacter) -> Vec<(&'static str, Said)> {
     let mut out = vec![];
     let own = c.base.spells.iter().filter(|s| !s.free);
     for spell in own.filter(|s| !allows_spell(&c.base, &c.effects, s)) {
-        let message = format!("{} isn't a spell this character can learn", spell.name);
+        let message = say!(
+            "{name} isn't a spell this character can learn",
+            name = name("spells/spells", &spell.name)
+        );
         out.push(("spells", message));
     }
     for item in magic::lessons(&c.base, LESSONS[0]) {
         if let Err(problem) = metamagic_allowed(&c.effects, item.rating, &item.name) {
-            out.push(("initiations", format!("{}: {problem}", item.name)));
+            out.push((
+                "initiations",
+                say!(
+                    "{name}: {problem}",
+                    name = name(&item.kind, &item.name),
+                    problem
+                ),
+            ));
         }
     }
     out
@@ -104,7 +116,7 @@ pub(super) fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option
     let (name, right, says) = match event {
         LedgerEvent::SpellLearned { spell, karma_cost } => {
             if !allows_spell(&c.base, &c.effects, spell) {
-                let name = &spell.name;
+                let name = name("spells/spells", &spell.name);
                 return Err(format!("{name} isn't a spell this character can learn"));
             }
             let [plain, ritual, preparation] = c.magic.new_spell;

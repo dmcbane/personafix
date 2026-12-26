@@ -1,8 +1,9 @@
 // End-to-end checks of the app. Started by src-tauri/tests/e2e.rs, which serves the app.
-// Screenshots go to $E2E_SHOTS if set.
+// Screenshots go to $E2E_SHOTS if set. $E2E_LANGUAGE=x-marked runs everything in the made-up language.
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { launch } from "./browser.mjs";
+import { watchMarks } from "./marks.mjs";
 
 const [url, gameData, temp] = process.argv.slice(2);
 const { page, close } = await launch(join(temp, "chrome"));
@@ -20,12 +21,32 @@ await page.send("Page.addScriptToEvaluateOnNewDocument", {
   };`,
 });
 
+await page.send("Page.addScriptToEvaluateOnNewDocument", { source: watchMarks });
+
 const shot = async (name) => {
   if (process.env.E2E_SHOTS) await page.screenshot(join(process.env.E2E_SHOTS, `${name}.png`));
 };
 
-async function newCampaign(edition) {
+const LANGUAGE = process.env.E2E_LANGUAGE ?? "en";
+
+/** Opens the home screen in a language. */
+async function home(language) {
   await page.send("Page.navigate", { url });
+  await page.until("the home screen", () => !!document.querySelector("h1"));
+  const changed = await page.evaluate((language) => {
+    const kept = JSON.parse(localStorage.getItem("personafix-settings") ?? '{"state":{},"version":0}');
+    if ((kept.state.language ?? "en") === language) return false;
+    localStorage.setItem("personafix-settings", JSON.stringify({ ...kept, state: { ...kept.state, language } }));
+    window.beforeLanguage = true;
+    return true;
+  }, language);
+  if (!changed) return;
+  await page.send("Page.navigate", { url });
+  await page.until("the home screen", () => !window.beforeLanguage && !!document.querySelector("h1"));
+}
+
+async function newCampaign(edition) {
+  await home(LANGUAGE);
   await page.click(edition);
   await page.fill("Campaign name", `${edition} campaign`);
   await page.click("Create");
@@ -41,7 +62,7 @@ const files = readdirSync(folder).filter((f) => f.includes(process.env.E2E_ONLY 
 const steps = [];
 for (const file of files) {
   const { default: scenarios } = await import(new URL(file, folder));
-  steps.push(...Object.entries(scenarios({ page, shot, newCampaign, temp })));
+  steps.push(...Object.entries(scenarios({ page, shot, newCampaign, home, temp })));
 }
 if (steps.length === 0) throw new Error("No scenarios to run");
 

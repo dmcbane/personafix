@@ -4,10 +4,11 @@ import { invoke } from "@tauri-apps/api/core";
 import type { CharacterDraft, Quality } from "../store/types";
 import { useGameDataStore, type GameQuality } from "../store/gameDataStore";
 import { fmtErr } from "../utils";
+import { finds, k, name, said, sorted, t, type Said } from "../lang";
 
 interface BlockedQuality {
   name: string;
-  reasons: string[];
+  reasons: Said[];
 }
 
 type Offered = Omit<Quality, "id"> & { game_id?: string } & Partial<Pick<GameQuality, "most" | "double_career">>;
@@ -27,6 +28,10 @@ const FALLBACK_QUALITIES: Offered[] = [
   { name: "Gremlins", quality_type: "Negative", cost: 5, source: "SR4", page: "91", improvements: [], incompatible_with: [] },
   { name: "Combat Paralysis", quality_type: "Negative", cost: 20, source: "SR4", page: "91", improvements: [], incompatible_with: [] },
 ];
+
+const QUALITY = "qualities/qualities";
+const FILTERS = ["All", "Positive", "Negative"] as const;
+const FILTER_NAMES = { All: k("All"), Positive: k("Positive"), Negative: k("Negative") };
 
 const FILTER_BTN = (active: boolean) =>
   `px-2.5 py-1 rounded text-xs font-mono transition-all ${
@@ -60,11 +65,11 @@ export default function QualityPicker({
   const [filter, setFilter] = useState<"All" | "Positive" | "Negative">("All");
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState("");
-  const [blocked, setBlocked] = useState<Record<string, string>>({});
+  const [blocked, setBlocked] = useState<Record<string, Said[]>>({});
   const [checkError, setCheckError] = useState<string | null>(null);
   // Two books can have one of the same name.
   const chosen = gameQualities.find((q) => keyOf(q) === selected);
-  const picked = useTrait(gameDataLoaded ? character.edition : "", "qualities/qualities", chosen?.name ?? "", chosen?.source);
+  const picked = useTrait(gameDataLoaded ? character.edition : "", QUALITY, chosen?.name ?? "", chosen?.source);
 
   // Requirements depend on the whole character, so check again whenever it changes.
   useEffect(() => {
@@ -73,7 +78,7 @@ export default function QualityPicker({
     invoke<BlockedQuality[]>("check_qualities", { draft: character, career })
       .then((list) => {
         if (!current) return;
-        setBlocked(Object.fromEntries(list.map((b) => [b.name, b.reasons.join("; ")])));
+        setBlocked(Object.fromEntries(list.map((b) => [b.name, b.reasons])));
         setCheckError(null);
       })
       .catch((err) => {
@@ -107,13 +112,15 @@ export default function QualityPicker({
     : FALLBACK_QUALITIES;
 
   const owned = (name: string) => character.qualities.filter((q) => q.name === name).length;
-  const available = all.filter(
+  const matching = all.filter(
     (q) =>
       (q.most === null || owned(q.name) < (q.most ?? 1)) &&
       (filter === "All" || q.quality_type === filter) &&
-      (search === "" || q.name.toLowerCase().includes(search.toLowerCase())),
+      finds(search, q.name, name(QUALITY, q.name)),
   );
 
+  const available = sorted(matching, (q) => name(QUALITY, q.name));
+  const why = (q: Offered) => blocked[q.name]?.map(said).join("; ");
   const offered = available.find((q) => keyOf(q) === selected);
   const tooDear = !!offered && !affordable(offered);
 
@@ -140,10 +147,10 @@ export default function QualityPicker({
     <div>
       {/* Type filter */}
       <div className="flex gap-1.5 mb-3 flex-wrap">
-        {(["All", "Positive", "Negative"] as const).map((f) => (
+        {FILTERS.map((f) => (
           <button key={f} onClick={() => { setFilter(f); setSelected(""); }}
             className={FILTER_BTN(filter === f)}>
-            {f}
+            {t(FILTER_NAMES[f])}
           </button>
         ))}
       </div>
@@ -154,7 +161,7 @@ export default function QualityPicker({
           type="text"
           value={search}
           onChange={(e) => { setSearch(e.target.value); setSelected(""); }}
-          placeholder="Search qualities…"
+          placeholder={t("Search qualities…")}
           className="bg-cyber-card border border-cyber-border rounded px-3 py-1.5 text-sm w-40"
         />
         <select
@@ -162,11 +169,11 @@ export default function QualityPicker({
           onChange={(e) => setSelected(e.target.value)}
           className="bg-cyber-card border border-cyber-border rounded px-3 py-1.5 text-sm flex-1 text-cyber-text"
         >
-          <option value="">Select a quality…</option>
+          <option value="">{t("Select a quality…")}</option>
           {available.map((q) => (
             <option key={keyOf(q)} value={keyOf(q)} disabled={!!blocked[q.name]}>
-              {q.quality_type === "Positive" ? "+" : "-"} {q.name} ({price(q)})
-              {blocked[q.name] ? ` — ${blocked[q.name]}` : ""}
+              {q.quality_type === "Positive" ? "+" : "-"} {name(QUALITY, q.name)} ({price(q)})
+              {why(q) ? ` — ${why(q)}` : ""}
             </option>
           ))}
         </select>
@@ -175,18 +182,18 @@ export default function QualityPicker({
           disabled={busy || !selected || tooDear || (gameDataLoaded && !picked.ready)}
           className="px-4 py-1.5 bg-cyber-green-dim hover:bg-cyber-green/20 border border-cyber-green-dim hover:border-cyber-green rounded text-sm disabled:opacity-50 text-cyber-green font-mono transition-all"
         >
-          Add
+          {t("Add")}
         </button>
       </div>
 
       {tooDear && offered && (
-        <p className="text-cyber-red text-xs font-mono mb-3">Not enough karma: it costs {price(offered)}.</p>
+        <p className="text-cyber-red text-xs font-mono mb-3">{t("Not enough karma: it costs {price}.", { price: price(offered) })}</p>
       )}
       <TraitChoice picked={picked} />
 
       {checkError && (
         <p className="text-cyber-red text-xs font-mono mb-4">
-          Couldn't check quality requirements: {checkError}
+          {t("Couldn't check quality requirements: {checkError}", { checkError })}
         </p>
       )}
 

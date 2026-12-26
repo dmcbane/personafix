@@ -1,3 +1,4 @@
+import { said } from "../../lang";
 import { useState } from "react";
 import type { ComputedCharacter, Condition, Pool, SkillPool, Sr6Reminder } from "../../store/types";
 import { Button, Check, Stepper } from "../magic/parts";
@@ -53,7 +54,7 @@ export function States({ saved, change }: { saved: ComputedCharacter; change: Ch
           const noEdge = s.only.length ? `no Edge for ${(codes.length ? codes : s.only).join(", ")}` : "no Edge";
           const except = s.except.length ? `, except ${s.except.join(", ")}` : "";
           const attributes = s.shifts.map((x) => `${x.names[0]} ${x.by > 0 ? "+" : ""}${x.by * Math.max(1, step)}`);
-          const does = [attributes.join(", "), dice !== 0 && `${dice > 0 ? "+" : ""}${dice} ${tests}${except}`, s.no_edge && noEdge, s.text];
+          const does = [attributes.join(", "), dice !== 0 && `${dice > 0 ? "+" : ""}${dice} ${tests}${except}`, s.no_edge && noEdge, said(s.text)];
           return (
             <div key={s.id} className="flex flex-wrap items-center gap-3">
               <Check checked={step > 0} onChange={(on) => set(s.id, on ? 1 : 0)}>

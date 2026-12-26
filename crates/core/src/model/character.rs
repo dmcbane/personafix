@@ -1,3 +1,4 @@
+use crate::model::said::Said;
 use std::collections::HashMap;
 
 use crate::engine::{
@@ -305,7 +306,7 @@ pub struct ComputedCharacter {
     /// Bonuses from what it has.
     pub effects: Vec<Effect>,
     /// Bonuses that aren't applied yet, worded for display.
-    pub unapplied: Vec<String>,
+    pub unapplied: Vec<Said>,
     /// What it rolls. Filled in by whoever has the game's list of skills.
     #[serde(default)]
     pub pools: Pools,

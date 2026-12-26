@@ -6,6 +6,7 @@ use personafix_core::engine::{
     expr,
     pools::SkillFacts,
 };
+use personafix_core::model::said::k;
 use personafix_core::model::{
     attributes::{Attributes, Metatype, RacialLimits},
     build::{BuildMethod, BuildSettings},
@@ -140,8 +141,8 @@ fn ask(data: &Value) -> (String, u8) {
             let count: u8 = rolled.trim_end_matches("D6").parse().unwrap_or(1);
             (rolled.to_string(), count.saturating_mul(6))
         }
-        None if data.get("forceislevels").is_some() => ("Level".to_string(), MOST_FORCE),
-        None if data.get("forcecreature").is_some() => ("Force".to_string(), MOST_FORCE),
+        None if data.get("forceislevels").is_some() => (k("Level").to_string(), MOST_FORCE),
+        None if data.get("forcecreature").is_some() => (k("Force").to_string(), MOST_FORCE),
         None => (String::new(), 0),
     }
 }

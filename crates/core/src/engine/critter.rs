@@ -1,6 +1,8 @@
 //! Powers of critters that characters have: the Infected, shapeshifters, sapient critters, drakes,
 //! free spirits, and those who take certain drugs.
 
+use crate::model::said::Said;
+use crate::say;
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
@@ -256,12 +258,14 @@ pub fn karma_spent(base: &CharacterBase) -> i32 {
 }
 
 /// What is wrong with the powers of a character being made.
-pub fn creation_problems(draft: &CharacterDraft) -> Vec<String> {
+pub fn creation_problems(draft: &CharacterDraft) -> Vec<Said> {
     let base = draft.as_base();
     let effects = sheet::compute(&base, draft.racial_limits.as_ref()).effects;
     match points(&base, &effects, &draft.attributes) {
-        Some((used, all)) if used > f64::from(all) => vec![format!(
-            "The powers take {used} power points, and there are {all}"
+        Some((used, all)) if used > f64::from(all) => vec![say!(
+            "The powers take {used} power points, and there are {all}",
+            used,
+            all
         )],
         _ => vec![],
     }

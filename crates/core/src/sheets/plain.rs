@@ -1,6 +1,7 @@
 //! What our sheets say, without how it is laid out, for plugins. The names are those of
 //! `docs/own-sheets.md`.
 
+use crate::language::Language;
 use std::collections::BTreeMap;
 
 use serde::Serialize;
@@ -32,7 +33,13 @@ pub struct Boxes {
     pub filled: u32,
 }
 
+/// Always in English: plugins and own sheets go by it.
 pub fn plain(s: &Subject) -> Plain {
+    let language = Language::default();
+    let s = &Subject {
+        language: &language,
+        ..*s
+    };
     let parts = sections(s, &Options::default()).into_iter().map(|section| {
         let mut part = Part {
             numbers: stats(&section.blocks)
@@ -58,7 +65,7 @@ pub fn plain(s: &Subject) -> Plain {
     Plain {
         parts: parts.collect(),
         name: s.character.base.name.clone(),
-        about: about(&s.character.base),
+        about: about(s),
     }
 }
 

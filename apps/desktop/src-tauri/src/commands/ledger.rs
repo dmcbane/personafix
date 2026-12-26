@@ -5,6 +5,7 @@ use personafix_core::engine::{learning, people};
 use personafix_core::ledger::accounts::{self, Accounts};
 use personafix_core::ledger::events::LedgerEvent;
 use personafix_core::ledger::projection::project;
+use personafix_core::model::said::Said;
 use personafix_core::model::{
     character::{CharacterBase, ComputedCharacter},
     condition::Condition,
@@ -283,7 +284,9 @@ pub async fn write_events(
         }
     };
     let mut computed = show_character(state, character_id).await?;
-    computed.unapplied.extend(notes);
+    computed
+        .unapplied
+        .extend(notes.into_iter().map(Said::untranslated));
     Ok(computed)
 }
 

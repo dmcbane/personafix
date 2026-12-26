@@ -40,6 +40,7 @@ use crate::state::AppState;
 async fn get_pool(state: &State<'_, AppState>) -> Result<SqlitePool, AppError> {
     let guard = state.campaign_pool.read().await;
     guard.clone().ok_or_else(|| AppError {
+        said: None,
         kind: "no_campaign".to_string(),
         message: "No campaign is currently open".to_string(),
     })
@@ -70,6 +71,7 @@ pub fn parse_edition(s: &str) -> Result<Edition, AppError> {
 
 fn no_game_data() -> AppError {
     AppError {
+        said: None,
         kind: "no_game_data".to_string(),
         message: "Game data not loaded. Run the migration tool first.".to_string(),
     }

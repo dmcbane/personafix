@@ -23,6 +23,7 @@ import PluginManager from "./components/plugins/PluginManager";
 import HouseRulesPicker from "./components/house/HouseRulesPicker";
 import { BOOK_RULES, keyOf } from "./store/houseRules";
 import type { HouseRules } from "./store/types";
+import { name, said, t, useLanguage } from "./lang";
 
 interface Campaign {
   id: string;
@@ -54,7 +55,7 @@ function App() {
   const follow = useGameDataStore((s) => s.follow);
   const checkFile = useGameDataStore((s) => s.checkFile);
 
-  const { theme, font, fontSize } = useSettingsStore();
+  const { theme, font, fontSize, language } = useSettingsStore();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [playMode, setPlayMode] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -95,6 +96,7 @@ function App() {
 
   // Offer the metatypes of the current edition; the list grows once game data is loaded.
   const activeEdition = campaign?.edition ?? edition;
+  const namesError = useLanguage(language, activeEdition, gameDataLoaded);
   const inUse = (savedCharacter?.base.build ?? draft?.build)?.house;
   const own = savedCharacter || draft ? (inUse ?? BOOK_RULES) : house;
   const ownKey = own && keyOf(own);
@@ -208,8 +210,8 @@ function App() {
   const handleOpenCampaign = async () => {
     try {
       const selected = await open({
-        title: "Open Campaign",
-        filters: [{ name: "Campaign File", extensions: ["srx"] }],
+        title: t("Open Campaign"),
+        filters: [{ name: t("Campaign File"), extensions: ["srx"] }],
         multiple: false,
         directory: false,
         ...(campaignsDir ? { defaultPath: campaignsDir } : {}),
@@ -246,8 +248,8 @@ function App() {
     if (!campaign) return;
     try {
       const selected = await open({
-        title: "Import Character JSON",
-        filters: [{ name: "JSON File", extensions: ["json"] }],
+        title: t("Import Character JSON"),
+        filters: [{ name: t("JSON File"), extensions: ["json"] }],
         multiple: false,
         directory: false,
       });
@@ -267,8 +269,8 @@ function App() {
     if (!campaign) return;
     try {
       const selected = await open({
-        title: "Import Chummer Character",
-        filters: [{ name: "Chummer File", extensions: ["chum5", "chum"] }],
+        title: t("Import Chummer Character"),
+        filters: [{ name: t("Chummer File"), extensions: ["chum5", "chum"] }],
         multiple: false,
         directory: false,
       });
@@ -318,10 +320,10 @@ function App() {
   const handleBrowseGameData = async () => {
     try {
       const selected = await open({
-        title: "Select game_data.db",
+        title: t("Select game_data.db"),
         filters: [
-          { name: "SQLite Database", extensions: ["db", "sqlite", "srx"] },
-          { name: "All Files", extensions: ["*"] },
+          { name: t("SQLite Database"), extensions: ["db", "sqlite", "srx"] },
+          { name: t("All Files"), extensions: ["*"] },
         ],
         multiple: false,
         directory: false,
@@ -339,7 +341,7 @@ function App() {
     const characterEdition = activeEdition;
     const chosen = metatypes[metatypeIndex];
     if (!chosen || !preset) {
-      setError("Choose a metatype and a build method first");
+      setError(t("Choose a metatype and a build method first"));
       return;
     }
     try {
@@ -371,8 +373,8 @@ function App() {
         <button
           onClick={() => setSettingsOpen(true)}
           className="fixed top-4 right-4 z-40 p-2 rounded bg-cyber-card border border-cyber-border text-cyber-text-dim hover:text-cyber-text hover:border-cyber-border-bright transition-colors"
-          aria-label="Open settings"
-          title="Settings"
+          aria-label={t("Open settings")}
+          title={t("Settings")}
         >
           ⚙
         </button>
@@ -380,7 +382,7 @@ function App() {
           onClick={() => setEditing(true)}
           className="fixed top-4 right-16 z-40 p-2 rounded bg-cyber-card border border-cyber-border text-cyber-text-dim hover:text-cyber-text hover:border-cyber-border-bright transition-colors text-sm"
         >
-          Look up and edit data
+          {t("Look up and edit data")}
         </button>
 
         <div className="w-full max-w-md space-y-6">
@@ -393,26 +395,26 @@ function App() {
             <h1 className="text-4xl font-bold mb-2 text-cyber-heading">
               personafix
             </h1>
-            <p className="text-cyber-text-dim">Shadowrun Character Manager</p>
+            <p className="text-cyber-text-dim">{t("Shadowrun Character Manager")}</p>
           </div>
 
           {!campaign ? (
             <div className="space-y-4">
               <div className="bg-cyber-card border border-cyber-border rounded-lg p-6 space-y-4">
                 <h2 className="text-lg font-semibold text-cyber-heading">
-                  New Campaign
+                  {t("New Campaign")}
                 </h2>
                 <input
                   type="text"
                   value={campaignName}
                   onChange={(e) => setCampaignName(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && handleCreateCampaign()}
-                  placeholder="Campaign name"
+                  placeholder={t("Campaign name")}
                   className="w-full bg-cyber-card border border-cyber-border rounded px-3 py-2 text-sm"
                 />
                 <div>
                   <label className="text-xs text-cyber-text-dim block mb-1 font-mono">
-                    Edition
+                    {t("Edition")}
                   </label>
                   <div className="flex gap-2">
                     {EDITIONS.map((e) => (
@@ -435,25 +437,25 @@ function App() {
                     onClick={handleCreateCampaign}
                     className="flex-1 px-4 py-2 bg-cyber-green-dim hover:bg-cyber-green/20 border border-cyber-green-dim hover:border-cyber-green rounded text-sm font-medium text-cyber-green transition-all shadow-glow"
                   >
-                    Create
+                    {t("Create")}
                   </button>
                   <button
                     onClick={handleOpenCampaign}
                     className="flex-1 px-4 py-2 border border-cyber-border text-cyber-text-dim hover:border-cyber-border-bright hover:text-cyber-text rounded text-sm font-medium transition-all"
                   >
-                    Open...
+                    {t("Open...")}
                   </button>
                 </div>
                 {campaignsDir && (
                   <p className="text-xs text-cyber-text-dim font-mono truncate" title={campaignsDir}>
-                    Campaigns saved to: {campaignsDir}
+                    {t("Campaigns saved to: {folder}", { folder: campaignsDir })}
                   </p>
                 )}
               </div>
 
               {recents.length > 0 && (
                 <div className="bg-cyber-card border border-cyber-border rounded-lg p-4 space-y-2">
-                  <h3 className="text-xs font-mono text-cyber-text-dim">// Recent</h3>
+                  <h3 className="text-xs font-mono text-cyber-text-dim">// {t("Recent")}</h3>
                   {recents.map((r) => (
                     <div key={r.path}>
                       <button
@@ -482,7 +484,7 @@ function App() {
                   onClick={() => setCampaign(null)}
                   className="text-xs font-mono text-cyber-text-dim hover:text-cyber-text transition-colors"
                 >
-                  ← Home
+                  ← {t("Home")}
                 </button>
               </div>
 
@@ -504,14 +506,14 @@ function App() {
                           </span>
                           <span className="text-cyber-text-dim text-xs font-mono">
                             {c.edition} {metatypeLabel(c.metatype, c.metavariant)}
-                            {c.owner && ` · belongs to ${characters.find((o) => o.id === c.owner?.character_id)?.name ?? "someone not here"}`}
+                            {c.owner && ` · ${t("belongs to {name}", { name: characters.find((o) => o.id === c.owner?.character_id)?.name ?? t("someone not here") })}`}
                           </span>
                         </div>
                         <button
                           onClick={() => handleLoadCharacter(c.id)}
                           className="px-3 py-1 text-xs font-mono border border-cyber-border-bright text-cyber-blue hover:bg-cyber-blue/10 rounded transition-colors shrink-0"
                         >
-                          Open
+                          {t("Open")}
                         </button>
                       </div>
                     ))}
@@ -522,27 +524,27 @@ function App() {
                     onClick={handleImportCharacter}
                     className="flex-1 px-3 py-1.5 border border-cyber-border text-cyber-text-dim hover:border-cyber-border-bright hover:text-cyber-text rounded text-xs font-mono transition-colors"
                   >
-                    Import JSON…
+                    {t("Import JSON…")}
                   </button>
                   <button
                     onClick={handleImportChummer}
                     className="flex-1 px-3 py-1.5 border border-cyber-border text-cyber-text-dim hover:border-cyber-border-bright hover:text-cyber-text rounded text-xs font-mono transition-colors"
                   >
-                    Import Chummer…
+                    {t("Import Chummer…")}
                   </button>
                   {characters.length > 0 && (
                     <button
                       onClick={() => setSheets(true)}
                       className="flex-1 px-3 py-1.5 border border-cyber-border text-cyber-text-dim hover:border-cyber-border-bright hover:text-cyber-text rounded text-xs font-mono transition-colors"
                     >
-                      Sheets…
+                      {t("Sheets…")}
                     </button>
                   )}
                   <button
                     onClick={() => setPlugins(true)}
                     className="flex-1 px-3 py-1.5 border border-cyber-border text-cyber-text-dim hover:border-cyber-border-bright hover:text-cyber-text rounded text-xs font-mono transition-colors"
                   >
-                    Plugins…
+                    {t("Plugins…")}
                   </button>
                 </div>
                 {told && !importing && (
@@ -566,19 +568,19 @@ function App() {
                   </span>
                 </div>
                 <h2 className="text-lg font-semibold text-cyber-heading">
-                  New Character
+                  {t("New Character")}
                 </h2>
                 <input
                   type="text"
                   value={charName}
                   onChange={(e) => setCharName(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && handleStartBuilder()}
-                  placeholder="Character name"
+                  placeholder={t("Character name")}
                   className="w-full bg-cyber-card border border-cyber-border rounded px-3 py-2 text-sm"
                 />
                 <div>
                   <label className="text-xs text-cyber-text-dim block mb-1 font-mono">
-                    Metatype
+                    {t("Metatype")}
                   </label>
                   <select
                     value={metatypeIndex}
@@ -588,20 +590,20 @@ function App() {
                     {metatypes.map((m, i) => (
                       <option key={i} value={i}>
                         {metatypeLabel(m.limits.metatype, m.limits.metavariant)}
-                        {activeEdition === "SR4" ? ` · ${m.limits.cost} BP` : ""}
+                        {activeEdition === "SR4" ? ` · ${t("{cost} BP", { cost: m.limits.cost })}` : ""}
                       </option>
                     ))}
                   </select>
                   {(metatypes[metatypeIndex]?.qualities.length ?? 0) > 0 && (
                     <p className="text-xs text-cyber-text-dim mt-1">
-                      Comes with: {metatypes[metatypeIndex].qualities.join(", ")} {activeEdition !== "SR6" && "(add these yourself for now)"}
+                      {t("Comes with: {names}", { names: metatypes[metatypeIndex].qualities.map((q) => name("qualities/qualities", q)).join(", ") })} {activeEdition !== "SR6" && t("(add these yourself for now)")}
                     </p>
                   )}
                 </div>
 
                 <div>
                   <label className="text-xs text-cyber-text-dim block mb-1 font-mono">
-                    Build method
+                    {t("Build method")}
                   </label>
                   <select
                     value={presetIndex}
@@ -610,13 +612,13 @@ function App() {
                   >
                     {presets.map((p, i) => (
                       <option key={i} value={i}>
-                        {p.settings.name}
+                        {name("settings/settings", p.settings.name)}
                       </option>
                     ))}
                   </select>
                   {(presets[presetIndex]?.ignored.length ?? 0) > 0 && (
                     <p className="text-xs text-cyber-yellow mt-1">
-                      House rules not applied yet: {presets[presetIndex].ignored.join(", ")}
+                      {t("House rules not applied yet: {names}", { names: presets[presetIndex].ignored.join(", ") })}
                     </p>
                   )}
                 </div>
@@ -627,18 +629,18 @@ function App() {
                 <div className="border-t border-cyber-border pt-3">
                   {gameDataLoading && (
                     <p className="text-cyber-text-dim text-xs font-mono">
-                      Loading game data…
+                      {t("Loading game data…")}
                     </p>
                   )}
                   {gameDataLoaded && !gameDataLoading && (
                     <p className="text-cyber-green text-xs font-mono truncate">
-                      {gameLoadMessage ?? "Game data loaded"}
+                      {gameLoadMessage ? said(gameLoadMessage) : t("Game data loaded")}
                     </p>
                   )}
                   {gameDataError && !gameDataLoaded && (
                     <details className="text-cyber-text-dim text-xs font-mono">
                       <summary className="cursor-pointer text-cyber-yellow">
-                        Game data not found — using built-in data
+                        {t("Game data not found — using built-in data")}
                       </summary>
                       <div className="mt-2 space-y-2">
                         <div className="flex items-center gap-2">
@@ -646,14 +648,14 @@ function App() {
                             type="text"
                             value={gameDataPath}
                             onChange={(e) => setGameDataPath(e.target.value)}
-                            placeholder="Path to game_data.db"
+                            placeholder={t("Path to game_data.db")}
                             className="flex-1 bg-cyber-card border border-cyber-border rounded px-3 py-1.5 text-xs font-mono"
                           />
                           <button
                             onClick={handleBrowseGameData}
                             className="px-3 py-1.5 rounded text-xs font-mono border border-cyber-border bg-cyber-card text-cyber-text-dim hover:border-cyber-border-bright transition-all"
                           >
-                            Browse
+                            {t("Browse")}
                           </button>
                         </div>
                         <button
@@ -661,7 +663,7 @@ function App() {
                           disabled={gameDataLoading}
                           className="w-full px-3 py-1.5 rounded text-xs font-mono border border-cyber-border bg-cyber-card text-cyber-text-dim hover:border-cyber-border-bright transition-all"
                         >
-                          Retry Load
+                          {t("Retry Load")}
                         </button>
                         <pre className="text-cyber-red text-xs font-mono whitespace-pre-wrap">
                           {gameDataError}
@@ -676,7 +678,7 @@ function App() {
                   disabled={!preset || metatypes.length === 0}
                   className="w-full px-4 py-2 bg-cyber-green-dim hover:bg-cyber-green/20 border border-cyber-green-dim hover:border-cyber-green rounded text-sm font-medium text-cyber-green transition-all shadow-glow disabled:opacity-50"
                 >
-                  Start Building
+                  {t("Start Building")}
                 </button>
               </div>
 
@@ -684,9 +686,9 @@ function App() {
             </div>
           )}
 
-          {error && (
+          {(error || namesError) && (
             <div className="bg-cyber-red-dim/30 border border-cyber-red/50 rounded p-3 text-cyber-red text-sm">
-              {error}
+              {error ?? namesError}
             </div>
           )}
         </div>

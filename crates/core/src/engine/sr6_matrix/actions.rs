@@ -15,6 +15,7 @@ use crate::engine::{
     sr6::{self, attribute},
     sr6_gear::bonuses::MOST_DICE,
 };
+use crate::model::said::k;
 use crate::model::{attributes::Attributes, character::ComputedCharacter, skills::Specialization};
 
 /// An entry's `action`.
@@ -198,14 +199,14 @@ impl Surfer<'_> {
             }
         };
         let own = i32::from(self.character.initiative_dice);
-        let mut out = vec![mode("AR", self.character.initiative, own, &[])];
+        let mut out = vec![mode(k("AR"), self.character.initiative, own, &[])];
         if cold {
             let needs = ["cold sim", "neural interface"];
-            out.push(mode("Cold-sim VR", rank, 2 + self.vr_dice, &needs));
+            out.push(mode(k("Cold-sim VR"), rank, 2 + self.vr_dice, &needs));
         }
         let needs = ["hot sim", "neural interface"];
         let more: i32 = self.effects.iter().map(|(_, e)| e.hot_sim_dice).sum();
-        out.push(mode("Hot-sim VR", rank, 3 + self.vr_dice + more, &needs));
+        out.push(mode(k("Hot-sim VR"), rank, 3 + self.vr_dice + more, &needs));
         out
     }
 

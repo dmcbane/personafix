@@ -18,6 +18,7 @@ pub mod people;
 pub mod priority;
 pub mod qualities;
 pub mod rule_table;
+pub mod said;
 pub mod skills;
 pub mod sr6;
 pub mod sr6_life;

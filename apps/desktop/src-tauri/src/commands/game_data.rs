@@ -1,9 +1,13 @@
 use std::collections::BTreeMap;
 
 use personafix_core::engine::requirements::{Facts, check};
+use personafix_core::language::Names;
 use personafix_core::model::character::CharacterDraft;
+use personafix_core::model::edition::Edition;
+use personafix_core::model::said::Said;
+use personafix_core::say;
 use personafix_data::catalog::{self, CatalogItem};
-use personafix_data::grants;
+use personafix_data::{grants, names};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::SqlitePool;
@@ -105,6 +109,7 @@ pub async fn query_qualities_db(
         let cost = cost.iter().find(|c| !c.is_empty());
         let cost = cost.map_or(Ok(0), |cost| {
             cost.parse().map_err(|_| AppError {
+                said: None,
                 kind: "game_data".to_string(),
                 message: format!("{}: the price is '{cost}'", item.name),
             })
@@ -130,11 +135,12 @@ pub async fn query_qualities_db(
 }
 
 #[tauri::command]
-pub async fn load_game_data(path: String, state: State<'_, AppState>) -> Result<String, AppError> {
+pub async fn load_game_data(path: String, state: State<'_, AppState>) -> Result<Said, AppError> {
     let abs_path = resolve_path(&path);
 
     if !abs_path.exists() {
         return Err(AppError {
+            said: None,
             kind: "file_not_found".to_string(),
             message: format!(
                 "Game data file not found at: {}\nProject root: {}\nOriginal path: {}",
@@ -147,6 +153,7 @@ pub async fn load_game_data(path: String, state: State<'_, AppState>) -> Result<
 
     let db_url = format!("sqlite:{}?mode=ro", abs_path.display());
     let pool = SqlitePool::connect(&db_url).await.map_err(|e| AppError {
+        said: None,
         kind: "database".to_string(),
         message: format!("Failed to open {}: {}", abs_path.display(), e),
     })?;
@@ -156,16 +163,17 @@ pub async fn load_game_data(path: String, state: State<'_, AppState>) -> Result<
         .fetch_one(&pool)
         .await
         .map_err(|e| AppError {
+            said: None,
             kind: "database".to_string(),
             message: format!("File opened but doesn't look like a game data DB: {e}"),
         })?;
 
     state.set_game_data(pool).await;
 
-    Ok(format!(
-        "Loaded game data from {} ({} skills)",
-        abs_path.display(),
-        count.0
+    Ok(say!(
+        "Loaded game data from {path} ({n} skills)",
+        path = abs_path.display().to_string(),
+        n = count.0
     ))
 }
 
@@ -178,11 +186,24 @@ pub async fn get_skills(
     query_skills_db(&pool, &edition).await
 }
 
+/// What the game data is called in another language: by kind and English name.
+#[tauri::command]
+pub async fn list_names(
+    state: State<'_, AppState>,
+    edition: Edition,
+    language: String,
+) -> Result<Names, AppError> {
+    match state.original_data().await {
+        Some(pool) => Ok(names::load(&pool, edition, &language).await?),
+        None => Ok(Names::new()),
+    }
+}
+
 /// A quality the draft can't take, or has but shouldn't.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BlockedQuality {
     pub name: String,
-    pub reasons: Vec<String>,
+    pub reasons: Vec<Said>,
 }
 
 pub async fn check_qualities_db(
@@ -199,7 +220,7 @@ pub async fn check_qualities_db(
     facts.career = career;
 
     // Two books can print a quality under one name; it is blocked only if every version is.
-    let mut results: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut results: BTreeMap<String, Vec<Said>> = BTreeMap::new();
     for CatalogItem { name, data, .. } in all {
         // One the character already has is judged as if it were being added.
         let mut without = None;
@@ -368,6 +389,7 @@ pub async fn query_complex_forms_db(
         let max_rating = match text(&item, "maxrating").as_str() {
             "" => None,
             max => Some(max.parse().map_err(|_| AppError {
+                said: None,
                 kind: "game_data".to_string(),
                 message: format!("{}: maximum rating is '{max}'", item.name),
             })?),
@@ -400,6 +422,7 @@ pub async fn get_complex_forms(
 mod tests {
     use super::*;
     use crate::commands::test_support::setup_game_data_db;
+    use personafix_core::model::said::{self, Joint};
     use std::path::PathBuf;
 
     #[tokio::test]
@@ -614,7 +637,13 @@ mod tests {
             async move {
                 let list = check_qualities_db(&pool, &d, false).await.unwrap();
                 list.into_iter()
-                    .map(|b| format!("{}: {}", b.name, b.reasons.join("; ")))
+                    .map(|b| {
+                        format!(
+                            "{}: {}",
+                            b.name,
+                            said::list(b.reasons.clone(), Joint::Semicolon)
+                        )
+                    })
                     .collect::<Vec<_>>()
             }
         };
@@ -646,10 +675,10 @@ mod tests {
                 .unwrap();
             for b in list.iter().step_by(list.len() / 12 + 1) {
                 println!(
-                    "{edition} {}/{}: {:.150}",
+                    "{edition} {}/{}: {}",
                     list.len(),
                     b.name,
-                    b.reasons.join("; ")
+                    said::list(b.reasons.clone(), Joint::Semicolon)
                 );
             }
             assert!(!list.iter().any(|b| b.name == free));

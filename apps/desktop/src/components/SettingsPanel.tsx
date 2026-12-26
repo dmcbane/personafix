@@ -4,19 +4,20 @@ import {
   type AppFont,
   type FontSize,
 } from "../store/settingsStore";
+import { LANGUAGES, k, t } from "../lang";
 
 const THEMES: { id: Theme; label: string; desc: string; swatch: string }[] = [
-  { id: "cyber",        label: "Cyber Dark",     desc: "Neon cyberpunk default",          swatch: "#39ff6e" },
-  { id: "high-contrast",label: "High Contrast",  desc: "Maximum contrast for low vision", swatch: "#00ff46" },
-  { id: "deuteranopia", label: "No Red/Green",   desc: "Safe for deuteranopia/protanopia",swatch: "#00b4ff" },
-  { id: "tritanopia",   label: "No Blue/Yellow", desc: "Safe for tritanopia",             swatch: "#e040fb" },
-  { id: "light",        label: "Light",          desc: "Light background",                swatch: "#16a34a" },
+  { id: "cyber",        label: k("Cyber Dark"),     desc: k("Neon cyberpunk default"),          swatch: "#39ff6e" },
+  { id: "high-contrast",label: k("High Contrast"),  desc: k("Maximum contrast for low vision"), swatch: "#00ff46" },
+  { id: "deuteranopia", label: k("No Red/Green"),   desc: k("Safe for deuteranopia/protanopia"),swatch: "#00b4ff" },
+  { id: "tritanopia",   label: k("No Blue/Yellow"), desc: k("Safe for tritanopia"),             swatch: "#e040fb" },
+  { id: "light",        label: k("Light"),          desc: k("Light background"),                swatch: "#16a34a" },
 ];
 
 const FONTS: { id: AppFont; label: string; desc: string }[] = [
-  { id: "mono",         label: "Fira Code",      desc: "Monospace (default)" },
-  { id: "sans",         label: "System Sans",    desc: "Clean proportional text" },
-  { id: "opendyslexic", label: "OpenDyslexic",   desc: "Dyslexia-friendly" },
+  { id: "mono",         label: "Fira Code",      desc: k("Monospace (default)") },
+  { id: "sans",         label: k("System Sans"),    desc: k("Clean proportional text") },
+  { id: "opendyslexic", label: "OpenDyslexic",   desc: k("Dyslexia-friendly") },
 ];
 
 const FONT_SIZES: { id: FontSize; label: string }[] = [
@@ -27,7 +28,7 @@ const FONT_SIZES: { id: FontSize; label: string }[] = [
 ];
 
 export default function SettingsPanel({ onClose }: { onClose: () => void }) {
-  const { theme, font, fontSize, setTheme, setFont, setFontSize } =
+  const { theme, font, fontSize, language, setTheme, setFont, setFontSize, setLanguage } =
     useSettingsStore();
 
   return (
@@ -45,42 +46,58 @@ export default function SettingsPanel({ onClose }: { onClose: () => void }) {
       >
         <div className="flex items-center justify-between">
           <h2 className="text-cyber-heading font-semibold text-base font-mono">
-            // Settings
+            // {t("Settings")}
           </h2>
           <button
             onClick={onClose}
             className="text-cyber-text-dim hover:text-cyber-text transition-colors text-lg leading-none"
-            aria-label="Close settings"
+            aria-label={t("Close settings")}
           >
             ✕
           </button>
         </div>
 
+        <section>
+          <label className="text-xs font-mono text-cyber-text-dim uppercase tracking-wider block">
+            {t("Language")}
+            <select
+              value={language}
+              onChange={(e) => setLanguage(e.target.value)}
+              className="mt-2 w-full bg-cyber-surface border border-cyber-border rounded px-3 py-2 text-sm text-cyber-text normal-case"
+            >
+              {LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}
+            </select>
+          </label>
+          {LANGUAGES.some((l) => l.code === language && !l.complete) && (
+            <p className="mt-1 text-xs text-cyber-text-dim">{t("Not finished yet: the rest is in English.")}</p>
+          )}
+        </section>
+
         {/* Color Theme */}
         <section>
           <p className="text-xs font-mono text-cyber-text-dim uppercase tracking-wider mb-2">
-            Color Theme
+            {t("Color Theme")}
           </p>
           <div className="space-y-1">
-            {THEMES.map((t) => (
+            {THEMES.map((one) => (
               <button
-                key={t.id}
-                onClick={() => setTheme(t.id)}
+                key={one.id}
+                onClick={() => setTheme(one.id)}
                 className={`w-full flex items-center gap-3 px-3 py-2 rounded text-sm transition-colors ${
-                  theme === t.id
+                  theme === one.id
                     ? "bg-cyber-green-dim/30 border border-cyber-green text-cyber-text"
                     : "bg-cyber-surface border border-cyber-border text-cyber-text-dim hover:text-cyber-text hover:border-cyber-border-bright"
                 }`}
               >
                 <span
                   className="w-3 h-3 rounded-full shrink-0 border border-cyber-border-bright"
-                  style={{ backgroundColor: t.swatch }}
+                  style={{ backgroundColor: one.swatch }}
                 />
-                <span className="font-mono flex-1 text-left">{t.label}</span>
+                <span className="font-mono flex-1 text-left">{t(one.label)}</span>
                 <span className="text-xs text-cyber-text-dim hidden sm:block">
-                  {t.desc}
+                  {t(one.desc)}
                 </span>
-                {theme === t.id && (
+                {theme === one.id && (
                   <span className="text-cyber-green text-xs shrink-0">✓</span>
                 )}
               </button>
@@ -91,7 +108,7 @@ export default function SettingsPanel({ onClose }: { onClose: () => void }) {
         {/* Font */}
         <section>
           <p className="text-xs font-mono text-cyber-text-dim uppercase tracking-wider mb-2">
-            Font
+            {t("Font")}
           </p>
           <div className="space-y-1">
             {FONTS.map((f) => (
@@ -104,8 +121,8 @@ export default function SettingsPanel({ onClose }: { onClose: () => void }) {
                     : "bg-cyber-surface border border-cyber-border text-cyber-text-dim hover:text-cyber-text hover:border-cyber-border-bright"
                 }`}
               >
-                <span className="flex-1 text-left font-mono">{f.label}</span>
-                <span className="text-xs text-cyber-text-dim">{f.desc}</span>
+                <span className="flex-1 text-left font-mono">{t(f.label)}</span>
+                <span className="text-xs text-cyber-text-dim">{t(f.desc)}</span>
                 {font === f.id && (
                   <span className="text-cyber-green text-xs shrink-0">✓</span>
                 )}
@@ -117,7 +134,7 @@ export default function SettingsPanel({ onClose }: { onClose: () => void }) {
         {/* Font size */}
         <section>
           <p className="text-xs font-mono text-cyber-text-dim uppercase tracking-wider mb-2">
-            Font Size
+            {t("Font Size")}
           </p>
           <div className="flex gap-2">
             {FONT_SIZES.map((s) => (

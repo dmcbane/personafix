@@ -91,7 +91,7 @@ fn initiatives(persona: &Persona) -> Vec<(i32, i32)> {
 
 fn messages(c: &ComputedCharacter, new: bool) -> Vec<String> {
     let all = resonance::problems(c, new).into_iter();
-    all.map(|p| p.1).collect()
+    all.map(|p| p.1.into()).collect()
 }
 
 #[test]

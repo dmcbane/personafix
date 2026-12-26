@@ -1,8 +1,6 @@
 //! What A.I.s have instead of a body.
 
-use super::common::section;
-use super::words::t;
-use super::{Block, Row, Section, Stat, Subject, Table, stat, wide};
+use super::{Block, Row, Section, Stat, Subject, Table};
 
 pub(super) fn section_of(s: &Subject) -> Section {
     let ai = s.character.ai.iter();
@@ -12,28 +10,30 @@ pub(super) fn section_of(s: &Subject) -> Section {
             .iter()
             .map(|a| Stat {
                 id: a.name.to_lowercase().replace(' ', "_"),
-                label: a.name.clone(),
+                label: s.t(&a.name),
                 value: a.value.to_string(),
                 note: String::new(),
             })
             .collect();
         let home = ai.homes.iter().find(|h| h.chosen);
-        stats.extend(home.map(|h| stat("home", "Home node", &h.name)));
+        stats.extend(
+            home.map(|h| s.stat("home", "Home node", s.name(&["", "gear/gears"], &h.name))),
+        );
         let stats = (!stats.is_empty()).then_some(Block::Stats { stats });
         let rows = ai.programs.iter().map(|p| Row {
             cells: vec![
-                p.name.clone(),
+                s.name(&["programs/programs", "gear/gears"], &p.name),
                 match p.advanced {
-                    true => t("Advanced"),
+                    true => s.t("Advanced"),
                     false => String::new(),
                 },
             ],
             depth: 0,
             ..Default::default()
         });
-        let columns = vec![wide("name", "Program"), wide("kind", "Kind")];
-        let programs = Table::block("Programs", columns, rows.collect());
+        let columns = vec![s.wide("name", "Program"), s.wide("kind", "Kind")];
+        let programs = Table::block(&s.t("Programs"), columns, rows.collect());
         stats.into_iter().chain(programs).collect::<Vec<_>>()
     });
-    section("ai", "A.I.", blocks.collect::<Vec<_>>())
+    s.section("ai", "A.I.", blocks.collect::<Vec<_>>())
 }

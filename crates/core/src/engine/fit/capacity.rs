@@ -1,11 +1,13 @@
 //! Capacity, for everything but weapons and vehicles.
 
 use crate::engine::expr::{self, CapacityUse, ExprError};
+use crate::model::said::{Said, name};
 use crate::model::{
     edition::Edition,
     items::OwnedItem,
     rule_table::{Rule, Rules},
 };
+use crate::say;
 
 /// How much capacity an item has, and how much of it is taken.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -70,17 +72,23 @@ pub fn room<'a>(item: &OwnedItem, rules: impl Into<Rules<'a>>) -> Result<Option<
     Ok(Some(Room { total, used }))
 }
 
-pub fn problem<'a>(item: &OwnedItem, rules: impl Into<Rules<'a>>) -> Option<String> {
+pub fn problem<'a>(item: &OwnedItem, rules: impl Into<Rules<'a>>) -> Option<Said> {
     if item.children.is_empty() {
         return None;
     }
     match room(item, rules) {
-        Ok(Some(room)) if room.used > room.total + 1e-6 => Some(format!(
-            "{} has capacity {}, but its parts take {}",
-            item.name, room.total, room.used
+        Ok(Some(room)) if room.used > room.total + 1e-6 => Some(say!(
+            "{name} has capacity {total}, but its parts take {used}",
+            name = name(&item.kind, &item.name),
+            total = room.total.to_string(),
+            used = room.used.to_string()
         )),
         Ok(_) => None,
-        Err(e) => Some(format!("can't work out the capacity of {}: {e}", item.name)),
+        Err(e) => Some(say!(
+            "can't work out the capacity of {name}: {problem}",
+            name = name(&item.kind, &item.name),
+            problem = e.to_string()
+        )),
     }
 }
 

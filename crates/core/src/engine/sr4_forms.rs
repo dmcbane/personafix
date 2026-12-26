@@ -1,9 +1,11 @@
 //! What the complex forms of SR4 and the options built into them cost.
 
+use crate::model::said::Said;
 use crate::model::{
     magic::{ComplexForm, FormOption},
     rule_table::{Rule, Rules},
 };
+use crate::say;
 
 const SKILLSOFTS: &str = "Skillsofts";
 
@@ -70,18 +72,26 @@ pub fn room(form: &ComplexForm) -> usize {
 }
 
 /// What is wrong with the options.
-pub fn problems(form: &ComplexForm) -> Vec<String> {
+pub fn problems(form: &ComplexForm) -> Vec<Said> {
     let (name, count, room) = (&form.name, form.options.len(), room(form));
     let mut out = vec![];
     if count > room {
-        out.push(format!(
-            "Complex form {name} has {count} options; its rating allows {room}"
+        out.push(say!(
+            "Complex form {name} has {count} options; its rating allows {room}",
+            name,
+            count,
+            room
         ));
     }
     let above = |o: &&FormOption| o.rating > o.most;
     for o in form.options.iter().filter(above) {
         let (option, most) = (&o.name, o.most);
-        out.push(format!("{name}: {option} can't be above rating {most}"));
+        out.push(say!(
+            "{name}: {option} can't be above rating {most}",
+            name,
+            option,
+            most
+        ));
     }
     out
 }
@@ -125,7 +135,7 @@ pub fn step(
         return Err(format!("{name}: one change at a time"));
     }
     match problems(new).into_iter().next() {
-        Some(problem) => Err(problem),
+        Some(problem) => Err(problem.into()),
         None => Ok(option(new, rules)),
     }
 }

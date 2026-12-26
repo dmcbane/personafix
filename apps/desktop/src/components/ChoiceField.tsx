@@ -1,6 +1,10 @@
 import { useId } from "react";
 import { useCharacterStore } from "../store/characterStore";
 import type { Contact } from "../store/types";
+import { anything, t } from "../lang";
+
+/** What is written is stored, so the list offers the English name with the other one beside it. */
+const shownBeside = (o: string) => (anything(o) === o ? undefined : anything(o));
 
 const NOBODY: Contact[] = [];
 
@@ -35,13 +39,13 @@ export default function ChoiceField({
     const set = (name: string, text: string) => onChange([name, text].filter(Boolean).join(", "));
     return (
       <span className="flex flex-wrap items-center gap-2">
-        {names.length === 0 && "It needs a contact with a name first."}
-        <select aria-label="Contact" value={who} onChange={(e) => set(e.target.value, what)} className={field}>
-          <option value="">Choose a contact…</option>
+        {names.length === 0 && t("It needs a contact with a name first.")}
+        <select aria-label={t("Contact")} value={who} onChange={(e) => set(e.target.value, what)} className={field}>
+          <option value="">{t("Choose a contact…")}</option>
           {names.map((n) => <option key={n} value={n}>{n}</option>)}
         </select>
         {pick.open && (
-          <input type="text" value={what} onChange={(e) => set(who, e.target.value)} placeholder="Your choice…" className={field} />
+          <input type="text" value={what} onChange={(e) => set(who, e.target.value)} placeholder={t("Your choice…")} className={field} />
         )}
       </span>
     );
@@ -52,17 +56,17 @@ export default function ChoiceField({
       onChange(pick.parts.map((_, i) => (i === part ? to : chosen[i] ?? "")).join(", "));
     return (
       <span className="flex flex-wrap items-center gap-2">
-        For which ones?
+        {t("For which ones?")}
         {pick.parts.map((options, i) => (
           <select
             key={i}
-            aria-label={`Choice ${i + 1}`}
+            aria-label={t("Choice {n}", { n: i + 1 })}
             value={chosen[i] ?? ""}
             onChange={(e) => set(i, e.target.value)}
             className={field.replace("w-48", "max-w-48")}
           >
-            <option value="">Choose…</option>
-            {options.map((o) => <option key={o} value={o}>{o}</option>)}
+            <option value="">{t("Choose…")}</option>
+            {options.map((o) => <option key={o} value={o}>{anything(o)}</option>)}
           </select>
         ))}
       </span>
@@ -70,7 +74,7 @@ export default function ChoiceField({
   }
   return (
     <label className="flex items-center gap-2">
-      For which one?
+      {t("For which one?")}
       {pick.open ? (
         <>
           <input
@@ -78,17 +82,17 @@ export default function ChoiceField({
             list={list}
             value={value}
             onChange={(e) => onChange(e.target.value)}
-            placeholder="Your choice…"
+            placeholder={t("Your choice…")}
             className={field}
           />
           <datalist id={list}>
-            {pick.options.map((o) => <option key={o} value={o} />)}
+            {pick.options.map((o) => <option key={o} value={o} label={shownBeside(o)} />)}
           </datalist>
         </>
       ) : (
         <select value={value} onChange={(e) => onChange(e.target.value)} className={field}>
-          <option value="">Choose…</option>
-          {pick.options.map((o) => <option key={o} value={o}>{o}</option>)}
+          <option value="">{t("Choose…")}</option>
+          {pick.options.map((o) => <option key={o} value={o}>{anything(o)}</option>)}
         </select>
       )}
     </label>

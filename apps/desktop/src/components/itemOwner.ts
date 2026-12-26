@@ -1,3 +1,4 @@
+import type { Said } from "../lang";
 import { createContext, useContext } from "react";
 import type { CharacterDraft, OwnedItem } from "../store/types";
 
@@ -5,7 +6,7 @@ import type { CharacterDraft, OwnedItem } from "../store/types";
 export interface ItemOwner {
   character: CharacterDraft;
   costs: Record<string, number>;
-  unapplied: string[];
+  unapplied: Said[];
   /** Nuyen to pay with; null if spending is tracked elsewhere, as for a draft. */
   nuyen: number | null;
   /** While a change is being saved. */

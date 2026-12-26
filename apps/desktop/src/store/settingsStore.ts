@@ -25,6 +25,8 @@ interface SettingsState {
   theme: Theme;
   font: AppFont;
   fontSize: FontSize;
+  /** "en" or one of lang/languages.json. */
+  language: string;
   /** For character sheets. */
   paper: Paper;
   /** Where the player keeps own sheets. */
@@ -32,6 +34,7 @@ interface SettingsState {
   setTheme: (theme: Theme) => void;
   setFont: (font: AppFont) => void;
   setFontSize: (size: FontSize) => void;
+  setLanguage: (language: string) => void;
   setPaper: (paper: Paper) => void;
   setSheetFolder: (folder: string | null) => void;
 }
@@ -42,11 +45,13 @@ export const useSettingsStore = create<SettingsState>()(
       theme: "cyber",
       font: "mono",
       fontSize: "md",
+      language: "en",
       paper: /^en-(US|CA)$/.test(navigator.language) ? "letter" : "a4",
       sheetFolder: null,
       setTheme: (theme) => set({ theme }),
       setFont: (font) => set({ font }),
       setFontSize: (fontSize) => set({ fontSize }),
+      setLanguage: (language) => set({ language }),
       setPaper: (paper) => set({ paper }),
       setSheetFolder: (sheetFolder) => set({ sheetFolder }),
     }),

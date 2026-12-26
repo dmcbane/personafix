@@ -4,6 +4,7 @@ use personafix_data::catalog::CatalogItem;
 use sqlx::SqlitePool;
 
 use crate::error::MigrateResult;
+use crate::names::Name;
 use crate::xml::ParsedGameData;
 
 /// Seed a SQLite database with parsed game data.
@@ -246,6 +247,37 @@ async fn seed_edition(pool: &SqlitePool, data: &ParsedGameData) -> MigrateResult
     }
 
     tx.commit().await?;
+    Ok(())
+}
+
+/// Replace one edition's names in a language.
+pub async fn seed_names(
+    db_path: &Path,
+    edition: &str,
+    language: &str,
+    names: &[Name],
+) -> MigrateResult<()> {
+    let pool = SqlitePool::connect(&format!("sqlite:{}?mode=rw", db_path.display())).await?;
+    let mut tx = pool.begin().await?;
+    sqlx::query("DELETE FROM names WHERE edition = ? AND language = ?")
+        .bind(edition)
+        .bind(language)
+        .execute(&mut *tx)
+        .await?;
+    for name in names {
+        sqlx::query(
+            "INSERT INTO names (language, edition, kind, english, shown) VALUES (?, ?, ?, ?, ?)",
+        )
+        .bind(language)
+        .bind(edition)
+        .bind(&name.kind)
+        .bind(&name.english)
+        .bind(&name.shown)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    pool.close().await;
     Ok(())
 }
 

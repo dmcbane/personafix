@@ -142,6 +142,8 @@ fn the_app_works_in_a_browser() {
     let built = Command::new("npx")
         .args(["vite", "build", "--logLevel", "error", "--outDir"])
         .arg(&dist)
+        // Offers the made-up language of the tests.
+        .env("VITE_MARKED", "1")
         .current_dir(&desktop)
         .status()
         .unwrap();

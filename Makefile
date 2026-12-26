@@ -75,9 +75,11 @@ test-plugins: plugins ## Test the sample plugins, also as built modules
 	cd plugins/session-log && cargo test --target-dir ../../target/plugins
 	cargo test -p personafix-desktop --features built-plugins the_built_sample
 
-lint: check-deps ## Run clippy and TypeScript type checking
+lint: check-deps ## Run clippy, TypeScript type checking and the check of translations
 	cargo clippy -- -D warnings
 	cd $(DESKTOP_DIR) && npx tsc --noEmit
+	node tools/i18n/check.mjs
+	node --test 'tools/i18n/*.test.mjs'
 
 fmt: check-deps ## Format all Rust and check formatting
 	cargo fmt --all

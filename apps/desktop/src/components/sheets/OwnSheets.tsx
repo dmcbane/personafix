@@ -5,6 +5,7 @@ import { useSettingsStore } from "../../store/settingsStore";
 import type { Edition } from "../../store/types";
 import { fmtErr } from "../../utils";
 import { Button } from "../magic/parts";
+import { t } from "../../lang";
 
 interface OwnSheet {
   path: string;
@@ -50,7 +51,7 @@ export function useOwnSheets(edition: Edition | undefined) {
     folder,
     setFolder,
     sheets,
-    names: Object.fromEntries(sheets.map((s) => [s.path, brought.includes(s) ? s.name : `Own: ${s.name}`])),
+    names: Object.fromEntries(sheets.map((s) => [s.path, brought.includes(s) ? s.name : t("Own: {name}", { name: s.name })])),
     broken: [...all, ...brought].filter((s) => s.problems.length > 0),
     error,
     load,
@@ -63,23 +64,23 @@ export default function OwnSheets({ own, onReload }: { own: ReturnType<typeof us
   const { folder, setFolder, broken, error, load, act } = own;
   const choose = () =>
     act(async () => {
-      const chosen = await open({ title: "Folder with your own sheets", directory: true });
+      const chosen = await open({ title: t("Folder with your own sheets"), directory: true });
       if (chosen) setFolder(chosen);
     });
   return (
     <details className="text-sm text-cyber-text-dim">
-      <summary className="cursor-pointer text-xs font-mono">// Your own sheets</summary>
+      <summary className="cursor-pointer text-xs font-mono">// {t("Your own sheets")}</summary>
       <div className="mt-2 space-y-2">
         <p className="text-xs break-words">
-          {folder ?? "Sheets that you write yourself are text files in a folder. Choose one, then add the example to start from."}
+          {folder ?? t("Sheets that you write yourself are text files in a folder. Choose one, then add the example to start from.")}
         </p>
         <div className="flex flex-wrap gap-2">
-          <Button onClick={choose}>Choose folder…</Button>
+          <Button onClick={choose}>{t("Choose folder…")}</Button>
           {folder && (
             <>
-              <Button onClick={() => act(() => invoke("write_example_sheet", { folder }))}>Add the example</Button>
-              <Button onClick={() => load().then(onReload)}>Read again</Button>
-              <Button onClick={() => setFolder(null)}>Forget</Button>
+              <Button onClick={() => act(() => invoke("write_example_sheet", { folder }))}>{t("Add the example")}</Button>
+              <Button onClick={() => load().then(onReload)}>{t("Read again")}</Button>
+              <Button onClick={() => setFolder(null)}>{t("Forget")}</Button>
             </>
           )}
         </div>

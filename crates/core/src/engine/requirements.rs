@@ -7,6 +7,8 @@
 //! Conditions about something the caller didn't supply are reported in [`Check::unknown`] and never
 //! block an item.
 
+use crate::model::said::{Arg, IntoArg, Joint, Said, k, list, name, names, word};
+use crate::say;
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
@@ -252,7 +254,7 @@ impl Facts {
 #[derive(Debug, Default, PartialEq)]
 pub struct Check {
     /// Why the item can't be taken. Empty: it can.
-    pub blocked: Vec<String>,
+    pub blocked: Vec<Said>,
     /// Conditions that couldn't be evaluated.
     pub unknown: BTreeSet<String>,
 }
@@ -267,18 +269,16 @@ impl Check {
 pub fn check(item: &Value, kind: &str, facts: &Facts) -> Check {
     let mut out = Check::default();
     if item.get("hide").is_some() {
-        out.blocked
-            .push("Only comes with other choices".to_string());
+        out.blocked.push(say!("Only comes with other choices"));
     }
     if item.get("chargenonly").is_some() && facts.career {
-        out.blocked.push("Only during creation".to_string());
+        out.blocked.push(say!("Only during creation"));
     }
     if item.get("careeronly").is_some() && !facts.career {
-        out.blocked.push("Only after creation".to_string());
+        out.blocked.push(say!("Only after creation"));
     }
     if item.get("onlyprioritygiven").is_some() && facts.priority_build && !facts.career {
-        out.blocked
-            .push("Only comes with a priority choice".to_string());
+        out.blocked.push(say!("Only comes with a priority choice"));
     }
     check_limit(item, kind, facts, &mut out);
 
@@ -297,8 +297,10 @@ pub fn check(item: &Value, kind: &str, facts: &Facts) -> Check {
                         .collect(),
                     _ => vec![describe(tag, group)],
                 };
-                out.blocked
-                    .push(format!("Not allowed with {}", culprits.join(", ")));
+                out.blocked.push(say!(
+                    "Not allowed with {culprits}",
+                    culprits = list(culprits, Joint::Comma)
+                ));
             }
         }
     }
@@ -310,13 +312,16 @@ pub fn check(item: &Value, kind: &str, facts: &Facts) -> Check {
                         let options: Vec<_> =
                             children(group).map(|(t, n)| describe(t, n)).collect();
                         out.blocked.push(match options.as_slice() {
-                            [only] => format!("Needs {only}"),
-                            [first @ .., _] if options.len() > 8 => format!(
-                                "Needs one of: {} and {} more",
-                                first[..6].join(", "),
-                                options.len() - 6
+                            [only] => say!("Needs {what}", what = only),
+                            [first @ .., _] if options.len() > 8 => say!(
+                                "Needs one of: {first} and {options} more",
+                                first = list(first[..6].to_vec(), Joint::Comma),
+                                options = options.len() - 6
                             ),
-                            _ => format!("Needs one of: {}", options.join(", ")),
+                            _ => say!(
+                                "Needs one of: {options}",
+                                options = list(options, Joint::Comma)
+                            ),
                         });
                     }
                 }
@@ -324,13 +329,15 @@ pub fn check(item: &Value, kind: &str, facts: &Facts) -> Check {
                 "allof" => {
                     for (t, n) in children(group) {
                         if test(t, n, facts, &mut out.unknown) == Some(false) {
-                            out.blocked.push(format!("Needs {}", describe(t, n)));
+                            out.blocked
+                                .push(say!("Needs {what}", what = describe(t, n)));
                         }
                     }
                 }
                 _ => {
                     if test(tag, group, facts, &mut out.unknown) == Some(false) {
-                        out.blocked.push(format!("Needs {}", describe(tag, group)));
+                        out.blocked
+                            .push(say!("Needs {what}", what = describe(tag, group)));
                     }
                 }
             }
@@ -364,9 +371,9 @@ fn check_limit(item: &Value, kind: &str, facts: &Facts, out: &mut Check) {
     let own = count(name);
     if own >= limit {
         out.blocked.push(if limit == 1.0 {
-            "Already taken".to_string()
+            say!("Already taken")
         } else {
-            format!("Can be taken {limit} times at most")
+            say!("Can be taken {limit} times at most", limit)
         });
         return;
     }
@@ -383,8 +390,10 @@ fn check_limit(item: &Value, kind: &str, facts: &Facts, out: &mut Check) {
             },
         };
         if own + others.iter().map(|o| count(o)).sum::<f64>() >= shared {
-            out.blocked
-                .push(format!("Shares a limit with {}", others.join(", ")));
+            out.blocked.push(say!(
+                "Shares a limit with {others}",
+                others = names("qualities/qualities", others)
+            ));
         }
     }
 }
@@ -602,41 +611,77 @@ fn compare(have: &str, operation: &str, want: &str) -> bool {
 
 // -- Wording --
 
-pub(super) fn describe(tag: &str, node: &Value) -> String {
+pub(super) fn describe(tag: &str, node: &Value) -> Arg {
     let wanted = text(node);
-    match tag {
-        "group" | "allof" => list(node, " and "),
-        "grouponeof" | "oneof" => list(node, " or "),
-        "magenabled" => "Magic".to_string(),
-        "resenabled" => "Resonance".to_string(),
-        "depenabled" => "Depth".to_string(),
-        "metatypecategory" => format!("a {wanted} metatype"),
-        "cyberwarecontains" | "biowarecontains" => format!("ware called \"{wanted}\""),
+    let joined = |with| list(children(node).map(|(t, n)| describe(t, n)), with);
+    let said = match tag {
+        "group" | "allof" => return joined(Joint::And),
+        "grouponeof" | "oneof" => return joined(Joint::Or),
+        "magenabled" => return word(k("Magic")),
+        "resenabled" => return word(k("Resonance")),
+        "depenabled" => return word(k("Depth")),
+        "metatypecategory" => say!(
+            "a {wanted} metatype",
+            wanted = name("metatypes/categories", wanted)
+        ),
+        "cyberwarecontains" | "biowarecontains" => say!("ware called \"{wanted}\"", wanted),
         "ess" => match wanted.strip_prefix('-') {
-            Some(limit) => format!("Essence below {limit}"),
-            None => format!("Essence {wanted}"),
+            Some(limit) => say!("Essence below {limit}", limit),
+            None => say!("Essence {wanted}", wanted),
         },
-        "careerkarma" => format!("{wanted} career karma"),
-        "initiategrade" => format!("initiate grade {wanted}"),
-        "submersiongrade" => format!("submersion grade {wanted}"),
-        "attribute" => format!("{} {}", field(node, "name"), field(node, "total")),
-        "attributetotal" => format!("{} of {}", field(node, "attributes"), field(node, "val")),
-        "skill" => [field(node, "name"), field(node, "val"), field(node, "spec")]
-            .iter()
-            .filter(|s| !s.is_empty())
-            .copied()
-            .collect::<Vec<_>>()
-            .join(" "),
-        _ if wanted.is_empty() => tag.to_string(),
-        _ => wanted.to_string(),
-    }
+        "careerkarma" => say!("{wanted} career karma", wanted),
+        "initiategrade" => say!("initiate grade {wanted}", wanted),
+        "submersiongrade" => say!("submersion grade {wanted}", wanted),
+        "attribute" => say!(
+            "{attribute} {total}",
+            attribute = word(field(node, "name")),
+            total = field(node, "total")
+        ),
+        "attributetotal" => say!(
+            "{attributes} of {total}",
+            attributes = field(node, "attributes"),
+            total = field(node, "val")
+        ),
+        "skill" => {
+            let skill = name("skills/skills", field(node, "name"));
+            let mut parts = vec![skill];
+            if !field(node, "val").is_empty() {
+                parts.push(field(node, "val").into_arg());
+            }
+            if !field(node, "spec").is_empty() {
+                parts.push(name("skills/specs", field(node, "spec")));
+            }
+            return list(parts, Joint::Space);
+        }
+        _ if wanted.is_empty() => return tag.into_arg(),
+        _ => return name(kind_of(tag), wanted),
+    };
+    said.into_arg()
 }
 
-fn list(node: &Value, joiner: &str) -> String {
-    children(node)
-        .map(|(t, n)| describe(t, n))
-        .collect::<Vec<_>>()
-        .join(joiner)
+/// Where the catalogue has what a condition names.
+fn kind_of(tag: &str) -> &'static str {
+    match tag {
+        "quality" | "characterquality" => "qualities/qualities",
+        "metatype" => "metatypes/metatypes",
+        "metavariant" => "metatypes/metavariants",
+        "metamagic" => "metamagic/metamagics",
+        "echo" => "echoes/echoes",
+        "art" | "metamagicart" => "metamagic/arts",
+        "tradition" => "traditions/traditions",
+        "power" => "powers/powers",
+        "critterpower" => "critterpowers/powers",
+        "spell" => "spells/spells",
+        "cyberware" => "cyberware/cyberwares",
+        "bioware" => "bioware/biowares",
+        "martialart" => "martialarts/martialarts",
+        "martialtechnique" => "martialarts/techniques",
+        "gear" => "gear/gears",
+        "program" => "programs/programs",
+        "accessory" => "weapons/accessories",
+        "armormod" => "armor/mods",
+        _ => "",
+    }
 }
 
 // -- Catalogue JSON --
@@ -693,7 +738,7 @@ mod tests {
         }
     }
 
-    fn reasons(item: Value) -> Vec<String> {
+    fn reasons(item: Value) -> Vec<Said> {
         let check = check(&item, "quality", &elf_mage());
         assert!(check.unknown.is_empty(), "{:?}", check.unknown);
         check.blocked

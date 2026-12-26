@@ -36,6 +36,7 @@ pub struct Imported {
 
 fn failed(e: impl std::fmt::Display) -> AppError {
     AppError {
+        said: None,
         kind: "import".to_string(),
         message: e.to_string(),
     }

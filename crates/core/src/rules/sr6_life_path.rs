@@ -13,6 +13,7 @@ use crate::engine::{
     sr6_arts::infected,
     sr6_magic::tradition,
 };
+use crate::model::said::Said;
 use crate::model::{
     attributes::RacialLimits,
     character::{CharacterBase, CharacterDraft},
@@ -615,7 +616,12 @@ pub fn start(draft: &CharacterDraft, rules: &Sr6LifePath) -> Option<Start> {
         talent: rating(&rules.talents, first_talent(draft)),
         learning,
         most_for_powers: if mystic { value } else { 0 },
-        problems: given.errors.clone(),
+        problems: {
+            let errors = given.errors.iter();
+            errors
+                .map(|(field, e)| (*field, Said::untranslated(e)))
+                .collect()
+        },
         life: Some(given),
         ..Default::default()
     })
@@ -927,7 +933,7 @@ mod tests {
     fn errors(draft: &CharacterDraft) -> Vec<String> {
         let all = validate(draft).into_iter();
         let errors = all.filter(|e| e.severity == ValidationSeverity::Error);
-        let errors = errors.map(|e| e.message);
+        let errors = errors.map(|e| String::from(e.message));
         errors.filter(|e| !e.contains("nuyen left")).collect()
     }
 

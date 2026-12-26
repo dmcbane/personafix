@@ -7,6 +7,7 @@ import { button } from "../sr6/ui";
 import ChangedRules from "./ChangedRules";
 import DataNotes from "./DataNotes";
 import HouseRulesEditor from "./HouseRulesEditor";
+import { t } from "../../lang";
 
 const is = (a: HouseRules | null, b: HouseRules | null) => (a && b ? same(a, b) : a === b);
 
@@ -39,13 +40,13 @@ export default function HouseRulesPicker({ edition, house, usual, onChange }: {
   }, []);
 
   const options: { label: string; house: HouseRules | null }[] = [
-    { label: "As the build method has them", house: null },
-    { label: "The rulebook's own rules, with every book", house: BOOK_RULES },
+    { label: t("As the build method has them"), house: null },
+    { label: t("The rulebook's own rules, with every book"), house: BOOK_RULES },
     ...sets.map((s) => ({ label: s.name, house: s.house })),
   ];
   // A campaign keeps its own copy, which can differ from the set by now.
   for (const own of [campaign, house]) {
-    if (own && !options.some((o) => is(o.house, own))) options.push({ label: `${own.name} (as this campaign has it)`, house: own });
+    if (own && !options.some((o) => is(o.house, own))) options.push({ label: t("{name} (as this campaign has it)", { name: own.name }), house: own });
   }
   const at = options.findIndex((o) => is(o.house, house));
   const isSet = house && sets.some((s) => same(s.house, house));
@@ -79,9 +80,9 @@ export default function HouseRulesPicker({ edition, house, usual, onChange }: {
 
   return (
     <div>
-      <label className="text-xs text-cyber-text-dim block mb-1 font-mono">House rules</label>
+      <label className="text-xs text-cyber-text-dim block mb-1 font-mono">{t("House rules")}</label>
       <select
-        aria-label="House rules"
+        aria-label={t("House rules")}
         value={at}
         onChange={(e) => onChange(options[Number(e.target.value)].house)}
         className="w-full bg-cyber-card border border-cyber-border rounded px-3 py-2 text-sm"
@@ -89,15 +90,15 @@ export default function HouseRulesPicker({ edition, house, usual, onChange }: {
         {options.map((o, i) => <option key={i} value={i}>{o.label}</option>)}
       </select>
       <div className="flex flex-wrap items-center gap-2 mt-2">
-        <button className={button} onClick={() => setEditing(BOOK_RULES)}>New rules…</button>
-        {isSet && <button className={button} onClick={() => setEditing(house)}>Edit rules…</button>}
+        <button className={button} onClick={() => setEditing(BOOK_RULES)}>{t("New rules…")}</button>
+        {isSet && <button className={button} onClick={() => setEditing(house)}>{t("Edit rules…")}</button>}
         {is(campaign, house)
-          ? <span className="text-xs text-cyber-text-dim">New characters of this campaign start with these.</span>
-          : <button className={button} onClick={keep}>Use for this campaign</button>}
+          ? <span className="text-xs text-cyber-text-dim">{t("New characters of this campaign start with these.")}</span>
+          : <button className={button} onClick={keep}>{t("Use for this campaign")}</button>}
       </div>
       {!house && usual.books && (
         <p className="text-xs text-cyber-text-dim mt-2">
-          Books in use: {usual.books.length > 6 ? usual.books.length : usual.books.join(", ")}
+          {t("Books in use: {books}", { books: usual.books.length > 6 ? usual.books.length : usual.books.join(", ") })}
         </p>
       )}
       <ChangedRules edition={edition} rules={(house ?? usual).rules} />
@@ -108,9 +109,9 @@ export default function HouseRulesPicker({ edition, house, usual, onChange }: {
           edition={edition}
           start={editing}
           save={save}
-          saveLabel="Save rules"
-          note="Characters keep a copy. Changing these rules later doesn't change the characters made with them."
-          more={isSet && editing === house && <button className={button} onClick={remove}>Delete</button>}
+          saveLabel={t("Save rules")}
+          note={t("Characters keep a copy. Changing these rules later doesn't change the characters made with them.")}
+          more={isSet && editing === house && <button className={button} onClick={remove}>{t("Delete")}</button>}
           onClose={() => setEditing(null)}
         />
       )}

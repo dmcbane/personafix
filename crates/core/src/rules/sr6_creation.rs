@@ -15,6 +15,7 @@ use crate::engine::sr6_matrix::{
     learning::check_form,
 };
 use crate::engine::sr6_traits;
+use crate::model::said::{Arg, Joint, Said, k, list, name, names, skill_name, word};
 use crate::model::{
     attributes::RacialLimits,
     build::{Budget, BuildSettings},
@@ -26,6 +27,7 @@ use crate::model::{
     skills::{KnowledgeSkill, Skill},
     validation::{ValidationError, ValidationSeverity},
 };
+use crate::say;
 
 use super::{
     sr6_life_path::{Given, knowledge_karma, starts_path},
@@ -107,11 +109,20 @@ fn skill_karma(s: &Skill) -> i32 {
     levels(rating - i32::from(s.karma), rating) + SPECIALIZATION * count(specializations)
 }
 
-fn at_highest(allowed: usize, what: &str, names: &str) -> String {
+fn at_highest(allowed: usize, what: &str, names: Arg) -> Said {
+    let what = word(what);
     match allowed {
-        0 => format!("No {what} can start at its highest: {names}"),
-        1 => format!("Only one {what} can start at its highest, not {names}"),
-        _ => format!("Only {allowed} of these can start at their highest: {names}"),
+        0 => say!("No {what} can start at its highest: {names}", what, names),
+        1 => say!(
+            "Only one {what} can start at its highest, not {names}",
+            what,
+            names
+        ),
+        _ => say!(
+            "Only {allowed} of these can start at their highest: {names}",
+            allowed,
+            names
+        ),
     }
 }
 
@@ -260,7 +271,7 @@ impl Creation<'_> {
             let pools = start.attributes.price(spent.attribute_points)
                 + start.adjustment.price(spent.adjustment_points)
                 + start.skills.price(spent.skill_points);
-            line("points", "CP", points.spent + pools, points.total)
+            line("points", k("CP"), points.spent + pools, points.total)
         });
         let knowledge = self.free_knowledge();
         let contacts = match self.life() {
@@ -268,25 +279,30 @@ impl Creation<'_> {
             None => charisma * self.build.contact_multiplier,
         };
         let rest = vec![
-            line("karma", "Karma", spent.karma, self.build.points),
+            line("karma", k("Karma"), spent.karma, self.build.points),
             line(
                 "attributes",
-                "Attr",
+                k("Attr"),
                 spent.attribute_points,
                 start.attributes.most(),
             ),
             line(
                 "adjustment",
-                "Adjust",
+                k("Adjust"),
                 spent.adjustment_points,
                 start.adjustment.most(),
             ),
-            line("skills", "Skills", spent.skill_points, start.skills.most()),
-            line("knowledge", "Knowledge", spent.knowledge, knowledge).soft(),
-            line("contacts", "Contacts", spent.contact_points, contacts),
+            line(
+                "skills",
+                k("Skills"),
+                spent.skill_points,
+                start.skills.most(),
+            ),
+            line("knowledge", k("Knowledge"), spent.knowledge, knowledge).soft(),
+            line("contacts", k("Contacts"), spent.contact_points, contacts),
             Budget::new(
                 "resources",
-                "Nuyen",
+                k("Nuyen"),
                 self.draft.gear_account().cost,
                 self.nuyen(),
             ),
@@ -310,30 +326,33 @@ impl Creation<'_> {
     fn forms(&self) -> Option<Budget> {
         let emerged = self.draft.magic_tradition == Some(MagicTradition::Technomancer);
         let known = count(self.draft.complex_forms.len());
-        emerged.then(|| Budget::new("forms", "Forms", known, self.start.learning.most))
+        emerged.then(|| Budget::new("forms", k("Forms"), known, self.start.learning.most))
     }
 
     fn check_resonance(&self, out: &mut Report) {
         let draft = self.draft;
         let forms = &draft.complex_forms;
         if !forms.is_empty() && self.forms().is_none() {
-            out.error("complex_forms", "Only technomancers have complex forms");
+            out.error(
+                "complex_forms",
+                say!("Only technomancers have complex forms"),
+            );
         }
         for (i, form) in forms.iter().enumerate() {
             if let Err(problem) = check_form(form, &forms[..i]) {
-                out.error("complex_forms", problem);
+                out.error("complex_forms", Said::untranslated(problem));
             }
         }
         // The rules have no price for it before play.
         if !draft.purchases.submersions.is_empty() {
-            out.error("submersion", "Submersion starts in play");
+            out.error("submersion", say!("Submersion starts in play"));
         }
         if draft
             .items
             .iter()
             .any(|i| [ECHO, SPRITE].contains(&i.kind.as_str()))
         {
-            out.error("resonance", "Echoes and sprites come in play");
+            out.error("resonance", say!("Echoes and sprites come in play"));
         }
     }
 
@@ -347,12 +366,15 @@ impl Creation<'_> {
             let Some(value) = attribute(&self.draft.attributes, field) else {
                 let innate = infected::innate_magic(self.limits) > 0;
                 if innate && *field == "magic" && self.draft.magic_tradition.is_none() {
-                    out.error(&place, "This species has Magic 1 at least");
+                    out.error(&place, say!("This species has Magic 1 at least"));
                 }
                 if self.adjusted(field) + self.karma(field) > 0 {
                     out.error(
                         &place,
-                        format!("{name} was raised, but the character has none"),
+                        say!(
+                            "{name} was raised, but the character has none",
+                            name = word(*name)
+                        ),
                     );
                 }
                 continue;
@@ -366,28 +388,52 @@ impl Creation<'_> {
             };
             let given = self.start(field) + infection;
             if self.life().is_some() && given > most {
-                let note = format!("the life path raises it to {given}, but {most} is the most");
-                out.error(&place, format!("{name}: {note}"));
+                let problem = say!(
+                    "the life path raises it to {given}, but {most} is the most",
+                    given,
+                    most
+                );
+                out.error(
+                    &place,
+                    say!("{name}: {problem}", name = word(*name), problem),
+                );
             } else if value < least || value > most {
-                out.error(&place, format!("{name} must be from {least} to {most}"));
+                out.error(
+                    &place,
+                    say!(
+                        "{name} must be from {least} to {most}",
+                        name = word(*name),
+                        least,
+                        most
+                    ),
+                );
             }
             if self.adjusted(field) > 0 && !adjustable(self.limits, field) {
                 out.error(
                     &place,
-                    format!("Adjustment points can't raise {name} for this metatype"),
+                    say!(
+                        "Adjustment points can't raise {name} for this metatype",
+                        name = word(*name)
+                    ),
                 );
             }
             let points = self.points(field);
             if points < 0 {
                 out.error(
                     &place,
-                    format!("{name}: more levels were bought than it has"),
+                    say!(
+                        "{name}: more levels were bought than it has",
+                        name = word(*name)
+                    ),
                 );
             }
             if special && points > 0 {
                 out.error(
                     &place,
-                    format!("{name} is raised with adjustment points or karma only"),
+                    say!(
+                        "{name} is raised with adjustment points or karma only",
+                        name = word(*name)
+                    ),
                 );
             }
             if !special && value >= most {
@@ -397,10 +443,10 @@ impl Creation<'_> {
         // p. 65
         let allowed = self.traits.at_maximum().0;
         if highest.len() > allowed {
-            let names = highest.join(", ");
+            let names = list(highest.into_iter().map(word), Joint::Comma);
             out.error(
                 "attributes",
-                at_highest(allowed, "physical or mental attribute", &names),
+                at_highest(allowed, k("physical or mental attribute"), names),
             );
         }
         let talent = self.draft.magic_tradition;
@@ -409,7 +455,10 @@ impl Creation<'_> {
             || infected::innate_magic(self.limits) > 0;
         let magic = a.magic.is_some() && !magical;
         if talent.is_none() && (magic || a.resonance.is_some()) {
-            out.error("attributes.magic", "The mundane have no Magic or Resonance");
+            out.error(
+                "attributes.magic",
+                say!("The mundane have no Magic or Resonance"),
+            );
         }
     }
 
@@ -419,66 +468,78 @@ impl Creation<'_> {
         for s in &self.draft.skills {
             let name = s.name.as_str();
             let place = format!("skills.{name}");
-            let mut error = |message: String| out.error(&place, format!("{name}: {message}"));
+            let mut error = |problem: Said| {
+                let name = skill_name(name);
+                out.error(&place, say!("{name}: {problem}", name, problem));
+            };
             if seen.contains(&name) {
-                error("listed twice".to_string());
+                error(say!("listed twice"));
             }
             seen.push(name);
             let tradition = self.draft.magic_tradition;
             let blocked = skill_blocked(tradition, &self.traits, name, &s.linked_attribute);
             if let Some(reason) = blocked {
-                error(reason);
+                error(Said::untranslated(reason));
             }
             let rating = i32::from(s.rating);
             if let Some(life) = &self.start.life
                 && rating - i32::from(s.karma) != life.skill(name)
             {
-                error("the rank doesn't follow from the life path".to_string());
+                error(say!("the rank doesn't follow from the life path"));
             }
             let most = self.traits.skill_maximum(name, MOST_AT_CREATION);
             if rating < 1 || rating > most {
-                error(format!("the rank must be from 1 to {most}"));
+                error(say!("the rank must be from 1 to {most}", most));
             }
             if s.karma > s.rating {
-                error("more ranks were bought than it has".to_string());
+                error(say!("more ranks were bought than it has"));
             }
             if rating >= most {
                 highest.push(name);
             }
             // p. 66
             if s.specializations.len() > 1 && !s.exotic {
-                error("only one specialization to start with".to_string());
+                error(say!("only one specialization to start with"));
             }
             let unnamed = s.exotic && s.specializations.is_empty();
             // Only karma can add one there.
             if unnamed && self.start.life.is_none() {
-                error("say which weapon it is for".to_string());
+                error(say!("say which weapon it is for"));
             } else if unnamed {
-                let note = "say which weapon it is for, as a specialization";
-                out.warning(&place, format!("{name}: {note}"));
+                let problem = say!("say which weapon it is for, as a specialization");
+                out.warning(
+                    &place,
+                    say!("{name}: {problem}", name = skill_name(name), problem),
+                );
             }
-            let mut error = |message: String| out.error(&place, format!("{name}: {message}"));
+            let mut error = |problem: Said| {
+                let name = skill_name(name);
+                out.error(&place, say!("{name}: {problem}", name, problem));
+            };
             if s.specializations.iter().any(|s| s.bonus >= EXPERT) {
-                error("nobody starts as an expert".to_string());
+                error(say!("nobody starts as an expert"));
             }
         }
         let allowed = self.traits.at_maximum().1;
         if highest.len() > allowed {
-            let names = highest.join(", ");
-            out.error("skills", at_highest(allowed, "skill", &names));
+            let names = names("skills/skills", highest);
+            out.error("skills", at_highest(allowed, k("skill"), names));
         }
         let native = self.draft.knowledge_skills.iter().filter(|k| k.native);
         if native.count() > 1 {
             out.warning(
                 "knowledge_skills",
-                "One native language is free. Only a quality gives another",
+                say!("One native language is free. Only a quality gives another"),
             );
         }
         for k in &self.draft.knowledge_skills {
             if k.category == LANGUAGE && k.rating > self.traits.languages().1 {
                 out.error(
                     "knowledge_skills",
-                    format!("{}: there is no such level", k.name),
+                    say!(
+                        "{name}: there is no such level",
+                        name = name("skills/knowledgeskills", &k.name)
+                    ),
                 );
             }
         }
@@ -486,7 +547,7 @@ impl Creation<'_> {
 
     fn check_qualities(&self, out: &mut Report) {
         for problem in &self.traits.problems {
-            out.error("qualities", problem.clone());
+            out.error("qualities", Said::untranslated(problem.clone()));
         }
         let base = self.draft.as_base();
         let number = self.paid_qualities();
@@ -494,30 +555,42 @@ impl Creation<'_> {
         if number > QUALITIES {
             out.error(
                 "qualities",
-                format!("At most {QUALITIES} qualities to start with, not {number}"),
+                say!(
+                    "At most {most} qualities to start with, not {number}",
+                    most = QUALITIES,
+                    number
+                ),
             );
         }
         let gained = -self.paid_qualities().map(|q| q.cost).sum::<i32>();
         let limit = self.build.quality_limit;
         if gained > limit && self.life().is_some() {
             let lost = gained - limit;
-            let note = format!("Qualities can give {limit} karma: {lost} more don't count");
+            let note = say!(
+                "Qualities can give {limit} karma: {lost} more don't count",
+                limit,
+                lost
+            );
             out.warning("qualities", note);
         } else if gained > limit {
             out.error(
                 "qualities",
-                format!("Qualities can give {limit} karma more than they cost, not {gained}"),
+                say!(
+                    "Qualities can give {limit} karma more than they cost, not {gained}",
+                    limit,
+                    gained
+                ),
             );
         }
         for problem in sr6_traits::picks(&self.draft.qualities) {
-            out.error("qualities", problem);
+            out.error("qualities", Said::untranslated(problem));
         }
         let found = requirements::check(&self.draft.as_base(), true);
         for problem in found.errors {
-            out.error("qualities", problem);
+            out.error("qualities", Said::untranslated(problem));
         }
         for note in found.warnings {
-            out.warning("qualities", note);
+            out.warning("qualities", Said::untranslated(note));
         }
         // Racial qualities can clash too, but not with what comes with another one.
         let chosen = |q: &Quality| q.data.as_ref().map(|d| (d["id"].clone(), q.choice.clone()));
@@ -526,7 +599,10 @@ impl Creation<'_> {
             let same =
                 |o: &Quality| o.name == q.name && chosen(o) == chosen(q) && !(o.free && q.free);
             if all[..i].iter().any(same) {
-                out.error("qualities", format!("{} is there twice", q.label()));
+                out.error(
+                    "qualities",
+                    say!("{quality} is there twice", quality = q.label()),
+                );
             }
         }
     }
@@ -534,11 +610,17 @@ impl Creation<'_> {
     /// What the modules gave has to be there.
     fn check_life(&self, life: &Given, out: &mut Report) {
         for (field, note) in &life.warnings {
-            out.warning(field, note.clone());
+            out.warning(field, Said::untranslated(note.clone()));
         }
         for (name, rank) in &life.skills {
             if *rank > 0 && !self.draft.skills.iter().any(|s| s.name == *name) {
-                out.error("skills", format!("{name}: the game data has no such skill"));
+                out.error(
+                    "skills",
+                    say!(
+                        "{name}: the game data has no such skill",
+                        name = skill_name(name)
+                    ),
+                );
             }
         }
         let known = |k: &KnowledgeSkill| (k.name.clone(), k.native, k.free);
@@ -550,7 +632,7 @@ impl Creation<'_> {
         if !same || !people.by_ref().eq(life.contacts.iter().map(person)) {
             out.error(
                 "life",
-                "Knowledge or contacts don't follow from the life path",
+                say!("Knowledge or contacts don't follow from the life path"),
             );
         }
     }
@@ -560,7 +642,11 @@ impl Creation<'_> {
         let loyal = |c: &&Contact| loyalty.is_some_and(|most| c.loyalty > most);
         for c in self.draft.contacts.iter().filter(loyal) {
             let most = loyalty.unwrap_or_default();
-            let message = format!("{}: a quality keeps Loyalty at {most} or less", c.name);
+            let message = say!(
+                "{name}: a quality keeps Loyalty at {most} or less",
+                name = &c.name,
+                most
+            );
             out.error("contacts", message);
         }
         // The life path has its own points and limits.
@@ -570,18 +656,28 @@ impl Creation<'_> {
         let most = self.draft.attributes.charisma;
         for c in &self.draft.contacts {
             // p. 67. How big a group is has nothing to do with Charisma (Companion p. 175).
-            let (connection, why) = match c.group {
-                true => (MOST_CONNECTION, ""),
-                false => (most, ", as Charisma is"),
+            let connection = match c.group {
+                true => MOST_CONNECTION,
+                false => most,
             };
-            for (what, value, most, why) in [
-                ("Connection", c.connection, connection, why),
-                ("Loyalty", c.loyalty, most, ", as Charisma is"),
+            for (what, value, most, charisma) in [
+                (k("Connection"), c.connection, connection, !c.group),
+                (k("Loyalty"), c.loyalty, most, true),
             ] {
-                if value < 1 || value > most {
-                    let message = format!("{}: {what} must be from 1 to {most}{why}", c.name);
-                    out.error("contacts", message);
+                if value >= 1 && value <= most {
+                    continue;
                 }
+                let (name, what) = (&c.name, word(what));
+                let message = match charisma {
+                    true => say!(
+                        "{name}: {what} must be from 1 to {most}, as Charisma is",
+                        name,
+                        what,
+                        most
+                    ),
+                    false => say!("{name}: {what} must be from 1 to {most}", name, what, most),
+                };
+                out.error("contacts", message);
             }
         }
     }
@@ -589,25 +685,28 @@ impl Creation<'_> {
     fn check_gear(&self, out: &mut Report) {
         let items = &self.draft.items;
         for problem in self.draft.gear_account().problems {
-            out.error("resources", format!("No price for {problem}"));
+            out.error("resources", say!("No price for {problem}", problem));
         }
         for problem in availability::problems(self.draft) {
-            out.error("availability", problem);
+            out.error("availability", Said::untranslated(problem));
         }
         if let Some(level) = self.build.sr6_level.as_ref().filter(|l| l.legal_only) {
             for problem in sr6_gear::availability::illegal(items, &level.illegal_allowed) {
-                out.error("availability", problem);
+                out.error("availability", Said::untranslated(problem));
             }
         }
         for problem in fit::problems(items) {
-            out.error("items", problem);
+            out.error("items", Said::untranslated(problem));
         }
         for problem in essence::problems(items) {
-            out.error("essence", problem);
+            out.error("essence", Said::untranslated(problem));
         }
         // p. 38
         if self.draft.essence().essence.0 <= 0 {
-            out.error("essence", "No Essence left: the character would be dead");
+            out.error(
+                "essence",
+                say!("No Essence left: the character would be dead"),
+            );
         }
     }
 
@@ -616,17 +715,25 @@ impl Creation<'_> {
             let (spent, available) = (line.spent, line.available.unwrap_or(0));
             if line.is_over() && !line.soft {
                 let what = match line.key.as_str() {
-                    "attributes" => "attribute points",
-                    "adjustment" => "adjustment points",
-                    "skills" => "skill points",
-                    "contacts" => "contact points",
-                    "resources" => "nuyen",
-                    "forms" => "complex forms",
-                    "points" => "character points",
-                    _ => "karma",
+                    "attributes" => k("attribute points"),
+                    "adjustment" => k("adjustment points"),
+                    "skills" => k("skill points"),
+                    "contacts" => k("contact points"),
+                    "resources" => k("nuyen"),
+                    "forms" => k("complex forms"),
+                    "points" => k("character points"),
+                    _ => k("karma"),
                 };
                 let place = &line.key;
-                out.error(place, format!("{spent} {what} used, of {available}"));
+                out.error(
+                    place,
+                    say!(
+                        "{spent} {what} used, of {available}",
+                        spent,
+                        what = word(what),
+                        available
+                    ),
+                );
                 continue;
             }
             // What can be bought beyond them doesn't have to be.
@@ -641,26 +748,42 @@ impl Creation<'_> {
             match line.key.as_str() {
                 "attributes" | "adjustment" | "skills" | "contacts" | "forms" if left > 0 => {
                     let what = match line.key.as_str() {
-                        "attributes" => "Attribute points",
-                        "adjustment" => "Adjustment points",
-                        "skills" => "Skill points",
-                        "forms" => "Complex forms",
-                        _ => "Contact points",
+                        "attributes" => k("Attribute points"),
+                        "adjustment" => k("Adjustment points"),
+                        "skills" => k("Skill points"),
+                        "forms" => k("Complex forms"),
+                        _ => k("Contact points"),
                     };
-                    out.warning(&line.key, format!("{what} left: {left}. They will be lost"));
+                    out.warning(
+                        &line.key,
+                        say!(
+                            "{what} left: {left}. They will be lost",
+                            what = word(what),
+                            left
+                        ),
+                    );
                 }
                 "points" if left > 0 => out.error(
                     "points",
-                    format!("{left} character points left: all of them have to be used"),
+                    say!(
+                        "{left} character points left: all of them have to be used",
+                        left
+                    ),
                 ),
                 "karma" if left > KARMA_KEPT => out.warning(
                     "karma",
-                    format!("{left} karma left: only {KARMA_KEPT} can be kept"),
+                    say!(
+                        "{left} karma left: only {most} can be kept",
+                        left,
+                        most = KARMA_KEPT
+                    ),
                 ),
                 "resources" if left > NUYEN_KEPT => out.error(
                     "resources",
-                    format!(
-                        "{left} nuyen left: spend all but {NUYEN_KEPT}, on gear or a lifestyle"
+                    say!(
+                        "{left} nuyen left: spend all but {most}, on gear or a lifestyle",
+                        left,
+                        most = NUYEN_KEPT
                     ),
                 ),
                 _ => {}
@@ -674,7 +797,7 @@ impl Creation<'_> {
 struct Report(Vec<ValidationError>);
 
 impl Report {
-    fn add(&mut self, severity: ValidationSeverity, field: &str, message: String) {
+    fn add(&mut self, severity: ValidationSeverity, field: &str, message: Said) {
         self.0.push(ValidationError {
             severity,
             field: field.to_string(),
@@ -682,12 +805,12 @@ impl Report {
         });
     }
 
-    fn error(&mut self, field: &str, message: impl Into<String>) {
-        self.add(ValidationSeverity::Error, field, message.into());
+    fn error(&mut self, field: &str, message: Said) {
+        self.add(ValidationSeverity::Error, field, message);
     }
 
-    fn warning(&mut self, field: &str, message: impl Into<String>) {
-        self.add(ValidationSeverity::Warning, field, message.into());
+    fn warning(&mut self, field: &str, message: Said) {
+        self.add(ValidationSeverity::Warning, field, message);
     }
 }
 
@@ -700,7 +823,7 @@ pub fn validate(draft: &CharacterDraft) -> Vec<ValidationError> {
     match creation(draft) {
         None => out.error(
             "priority",
-            "SR6 characters need game data made from your own books",
+            say!("SR6 characters need game data made from your own books"),
         ),
         Some(c) => {
             for (field, problem) in &c.start.problems {
@@ -717,10 +840,10 @@ pub fn validate(draft: &CharacterDraft) -> Vec<ValidationError> {
             c.check_resonance(&mut out);
             let magic = sr6_magic::creation::check(draft);
             for (field, problem) in magic.errors {
-                out.error(field, problem);
+                out.error(field, Said::untranslated(problem));
             }
             for (field, note) in magic.warnings {
-                out.warning(field, note);
+                out.warning(field, Said::untranslated(note));
             }
             c.check_budget(&mut out);
         }
@@ -808,7 +931,7 @@ pub(crate) mod tests {
     fn errors(draft: &CharacterDraft) -> Vec<String> {
         let all = validate(draft).into_iter();
         let errors = all.filter(|e| e.severity == ValidationSeverity::Error);
-        errors.map(|e| e.message).collect()
+        errors.map(|e| e.message.into()).collect()
     }
 
     fn line(draft: &CharacterDraft, key: &str) -> (i64, i64) {

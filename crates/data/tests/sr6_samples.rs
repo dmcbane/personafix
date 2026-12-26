@@ -453,7 +453,7 @@ impl Game {
 fn errors(draft: &CharacterDraft) -> Vec<String> {
     let all = SR6Rules.validate_creation(draft).into_iter();
     let errors = all.filter(|e| e.severity == ValidationSeverity::Error);
-    errors.map(|e| e.message).collect()
+    errors.map(|e| e.message.into()).collect()
 }
 
 #[tokio::test]

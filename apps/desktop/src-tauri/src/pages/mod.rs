@@ -9,6 +9,8 @@ use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
 
 use personafix_core::model::details::Portrait;
+use personafix_core::model::said::Said;
+use personafix_core::say;
 use personafix_core::sheets::Document;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -21,7 +23,7 @@ use typst::{Library, LibraryExt, World};
 use typst_layout::PagedDocument;
 
 use crate::error::AppError;
-use fonts::{FAMILY, Fonts};
+use fonts::Fonts;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -93,7 +95,7 @@ impl World for Desk {
 /// Pages, and what is wrong with them.
 pub struct Pages {
     document: PagedDocument,
-    pub problems: Vec<String>,
+    pub problems: Vec<Said>,
 }
 
 impl Pages {
@@ -117,13 +119,23 @@ impl Pages {
 fn failed(errors: &[SourceDiagnostic]) -> AppError {
     let all: Vec<_> = errors.iter().map(|e| e.message.to_string()).collect();
     AppError {
+        said: None,
         kind: "sheet".to_string(),
         message: format!("The sheet couldn't be laid out: {}", all.join("; ")),
     }
 }
 
 /// Slow for a large character. To be run where it doesn't hold up others.
-pub fn lay_out(sheets: &Sheets, paper: Paper) -> Result<Pages, AppError> {
+pub fn lay_out(sheets: &Sheets, paper: Paper, language: &str) -> Result<Pages, AppError> {
+    lay_out_with(sheets, paper, language, Fonts::of)
+}
+
+fn lay_out_with(
+    sheets: &Sheets,
+    paper: Paper,
+    language: &str,
+    fonts: impl Fn(&str) -> Arc<Fonts>,
+) -> Result<Pages, AppError> {
     let (name, width) = paper.facts();
     let mut files = HashMap::new();
     let mut documents = vec![];
@@ -139,14 +151,22 @@ pub fn lay_out(sheets: &Sheets, paper: Paper) -> Result<Pages, AppError> {
         renumber(&mut arranged, first);
         documents.push(arranged);
     }
-    let data = json!({"paper": name, "fonts": [FAMILY], "documents": documents});
+    let data = json!({"paper": name, "fonts": fonts::families(language), "language": language, "documents": documents});
     let text = data.to_string();
-    let fonts = Fonts::of(&text);
+    let fonts = fonts(&text);
     let missing = fonts.missing(&text.replace('\u{200b}', ""));
+    if let Some(needed) = fonts::needed(language, &text, &missing) {
+        // A page of boxes helps nobody.
+        return Err(AppError::validation(say!(
+            "No font on this computer has the letters of this language. Install one, such as {needed}",
+            needed
+        )));
+    }
     if !missing.is_empty() {
         let shown: String = missing.iter().take(20).collect();
-        problems.push(format!(
-            "No font on this computer has these letters: {shown}"
+        problems.push(say!(
+            "No font on this computer has these letters: {shown}",
+            shown
         ));
     }
     files.insert(id("data.json"), Bytes::from_string(text));
@@ -169,7 +189,7 @@ pub fn lay_out(sheets: &Sheets, paper: Paper) -> Result<Pages, AppError> {
         }
         if broken {
             made = typst::compile::<PagedDocument>(&desk).output;
-            problems.push("A picture can't be shown, so the sheet has none".to_string());
+            problems.push(say!("A picture can't be shown, so the sheet has none"));
         }
     }
     let document = made.map_err(|e| failed(&e))?;

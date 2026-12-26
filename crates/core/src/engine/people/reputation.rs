@@ -5,6 +5,7 @@ use ts_rs::TS;
 
 use super::Career;
 use crate::engine::effects::{EffectKind, total};
+use crate::model::said::k;
 use crate::model::{
     character::ComputedCharacter, edition::Edition, people::Standing, rule_table::Rule,
 };
@@ -65,7 +66,7 @@ pub(super) fn of(c: &ComputedCharacter, career: &Career) -> Vec<Score> {
         // Some don't add up.
         let shown: i32 = all.iter().map(|p| p.1).sum();
         if shown != bonus(kind) {
-            all.push(("Doesn't add up".to_string(), bonus(kind) - shown));
+            all.push((k("Doesn't add up").to_string(), bonus(kind) - shown));
         }
         all
     };
@@ -82,8 +83,8 @@ pub(super) fn of(c: &ComputedCharacter, career: &Career) -> Vec<Score> {
             .div_euclid((10 + bonus(EffectKind::StreetCredKarma)).max(1)),
     };
     let mut parts = vec![
-        label("Karma earned", earned),
-        label("Burned", career.burned.saturating_neg()),
+        label(k("Karma earned"), earned),
+        label(k("Burned"), career.burned.saturating_neg()),
         given(Standing::StreetCred),
     ];
     parts.extend(each(EffectKind::StreetCred));
@@ -92,16 +93,16 @@ pub(super) fn of(c: &ComputedCharacter, career: &Career) -> Vec<Score> {
     let mut parts = each(EffectKind::Notoriety);
     if edition == Edition::SR4 {
         let enemies = c.base.contacts.iter().filter(|c| c.enemy).count();
-        parts.push(label("Enemies", enemies as i32));
+        parts.push(label(k("Enemies"), enemies as i32));
     }
-    parts.push(label("Street cred burned", -(career.burned / BURN)));
+    parts.push(label(k("Street cred burned"), -(career.burned / BURN)));
     parts.push(given(Standing::Notoriety));
     let notoriety = score(Standing::Notoriety, i32::MIN, parts);
 
     let mut parts = each(EffectKind::PublicAwareness);
     if c.base.rules().on(Rule::AwarenessFromName) {
         let both = cred.total.saturating_add(notoriety.total).div_euclid(3);
-        parts.push(label("Street cred and notoriety", both.max(0)));
+        parts.push(label(k("Street cred and notoriety"), both.max(0)));
     }
     parts.push(given(Standing::PublicAwareness));
     let mut awareness = score(Standing::PublicAwareness, 0, parts);
@@ -298,7 +299,7 @@ mod tests {
             let last = accounts::last(&events).unwrap();
             events.push(LedgerEvent::Undone {
                 position: last.position,
-                what: last.what,
+                what: last.what.to_string(),
             });
             assert_eq!(state(&events), before);
         }

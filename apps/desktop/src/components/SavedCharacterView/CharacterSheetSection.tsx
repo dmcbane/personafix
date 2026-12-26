@@ -1,3 +1,4 @@
+import { said } from "../../lang";
 import type { Dispatch, SetStateAction } from "react";
 import { type ComputedCharacter } from "../../store/characterStore";
 import { martialArts, powersNow, qualityLabel, situationalText, softwareKnowledge, sr6Knowledge } from "../../store/helpers";
@@ -358,7 +359,7 @@ export default function CharacterSheetSection({
               </p>
               <ul className="space-y-1 text-xs font-mono text-cyber-yellow">
                 {unapplied.map((u, i) => (
-                  <li key={i}>{u}</li>
+                  <li key={i}>{said(u)}</li>
                 ))}
               </ul>
             </SheetSection>

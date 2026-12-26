@@ -112,6 +112,7 @@ pub async fn create_campaign(
 
     let db_dir = campaigns_dir();
     std::fs::create_dir_all(&db_dir).map_err(|e| AppError {
+        said: None,
         kind: "io".to_string(),
         message: e.to_string(),
     })?;

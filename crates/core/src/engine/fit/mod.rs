@@ -5,6 +5,7 @@ pub mod capacity;
 pub mod vehicles;
 pub mod weapons;
 
+use crate::model::said::Said;
 use crate::model::{
     edition::Edition,
     items::OwnedItem,
@@ -12,11 +13,12 @@ use crate::model::{
 };
 
 /// What doesn't fit in these items or in anything within them, worded for display.
-pub fn problems<'a>(items: &[OwnedItem], rules: impl Into<Rules<'a>>) -> Vec<String> {
+pub fn problems<'a>(items: &[OwnedItem], rules: impl Into<Rules<'a>>) -> Vec<Said> {
     let rules = rules.into();
     let edition = rules.edition;
     if edition == Edition::SR6 {
-        return super::sr6_gear::fit::problems(items);
+        let found = super::sr6_gear::fit::problems(items);
+        return found.into_iter().map(Said::untranslated).collect();
     }
     if !rules.on(Rule::EnforceCapacity) {
         return vec![];

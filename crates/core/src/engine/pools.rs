@@ -8,6 +8,7 @@ use ts_rs::TS;
 use super::effects::{Effect, EffectKind, stack, total};
 use super::load::{self, Load};
 use super::{knowledge, learning, magic, resonance, sheet};
+use crate::model::said::k;
 use crate::model::{
     character::ComputedCharacter, edition::Edition, items::OwnedItem, rule_table::Rule,
     skills::Specialization,
@@ -100,183 +101,193 @@ pub struct Situational {
 /// SR5 tests with their attributes, and the tags that add to them or make them unnecessary.
 /// A test without attributes is a bonus shared by others, not a test.
 const SR5_TESTS: &[(&str, &[&str], &str, &str)] = &[
-    ("Surprise", &["REA", "INT"], "surprise", ""),
+    (k("Surprise"), &["REA", "INT"], "surprise", ""),
     (
-        "Resist judged intentions",
+        k("Resist judged intentions"),
         &["CHA", "WIL"],
         "judgeintentionsdefense",
         "",
     ),
-    ("Recover from stun", &["BOD", "WIL"], "stuncmrecovery", ""),
     (
-        "Recover from injury",
+        k("Recover from stun"),
+        &["BOD", "WIL"],
+        "stuncmrecovery",
+        "",
+    ),
+    (
+        k("Recover from injury"),
         &["BOD", "BOD"],
         "physicalcmrecovery",
         "",
     ),
-    ("Resist fatigue", &["BOD", "WIL"], "fatigueresist", ""),
-    ("Resist radiation", &["BOD", "WIL"], "radiationresist", ""),
-    ("Resist sonic attack", &["WIL"], "sonicresist", ""),
+    (k("Resist fatigue"), &["BOD", "WIL"], "fatigueresist", ""),
     (
-        "Resist toxin: contact",
+        k("Resist radiation"),
+        &["BOD", "WIL"],
+        "radiationresist",
+        "",
+    ),
+    (k("Resist sonic attack"), &["WIL"], "sonicresist", ""),
+    (
+        k("Resist toxin: contact"),
         &["BOD", "WIL"],
         "toxincontactresist",
         "toxincontactimmune",
     ),
     (
-        "Resist toxin: ingested",
+        k("Resist toxin: ingested"),
         &["BOD", "WIL"],
         "toxiningestionresist",
         "toxiningestionimmune",
     ),
     (
-        "Resist toxin: inhaled",
+        k("Resist toxin: inhaled"),
         &["BOD", "WIL"],
         "toxininhalationresist",
         "toxininhalationimmune",
     ),
     (
-        "Resist toxin: injected",
+        k("Resist toxin: injected"),
         &["BOD", "WIL"],
         "toxininjectionresist",
         "toxininjectionimmune",
     ),
     (
-        "Resist disease: contact",
+        k("Resist disease: contact"),
         &["BOD", "WIL"],
         "pathogencontactresist",
         "pathogencontactimmune",
     ),
     (
-        "Resist disease: ingested",
+        k("Resist disease: ingested"),
         &["BOD", "WIL"],
         "pathogeningestionresist",
         "pathogeningestionimmune",
     ),
     (
-        "Resist disease: inhaled",
+        k("Resist disease: inhaled"),
         &["BOD", "WIL"],
         "pathogeninhalationresist",
         "pathogeninhalationimmune",
     ),
     (
-        "Resist disease: injected",
+        k("Resist disease: injected"),
         &["BOD", "WIL"],
         "pathogeninjectionresist",
         "pathogeninjectionimmune",
     ),
     (
-        "Resist physical addiction",
+        k("Resist physical addiction"),
         &["BOD", "WIL"],
         "physiologicaladdictionfirsttime",
         "",
     ),
     (
-        "Resist physical addiction: addicted",
+        k("Resist physical addiction: addicted"),
         &["BOD", "WIL"],
         "physiologicaladdictionalreadyaddicted",
         "",
     ),
     (
-        "Resist mental addiction",
+        k("Resist mental addiction"),
         &["LOG", "WIL"],
         "psychologicaladdictionfirsttime",
         "",
     ),
     (
-        "Resist mental addiction: addicted",
+        k("Resist mental addiction: addicted"),
         &["LOG", "WIL"],
         "psychologicaladdictionalreadyaddicted",
         "",
     ),
     (SPELLS, &[], "spellresistance", ""),
     (
-        "Resist direct mana spells",
+        k("Resist direct mana spells"),
         &["WIL"],
         "directmanaspellresist",
         "",
     ),
     (
-        "Resist detection spells",
+        k("Resist detection spells"),
         &["LOG", "WIL"],
         "detectionspellresist",
         "",
     ),
     (
-        "Resist mana illusions",
+        k("Resist mana illusions"),
         &["LOG", "WIL"],
         "manaillusionresist",
         "",
     ),
     (
-        "Resist physical illusions",
+        k("Resist physical illusions"),
         &["LOG", "INT"],
         "physicalillusionresist",
         "",
     ),
     (
-        "Resist mental manipulation",
+        k("Resist mental manipulation"),
         &["LOG", "WIL"],
         "mentalmanipulationresist",
         "",
     ),
     (
-        "Resist physical manipulation",
+        k("Resist physical manipulation"),
         &["BOD", "STR"],
         "physicalmanipulationresist",
         "",
     ),
     (
-        "Resist Decrease Body",
+        k("Resist Decrease Body"),
         &["BOD", "WIL"],
         "decreasebodresist",
         "",
     ),
     (
-        "Resist Decrease Agility",
+        k("Resist Decrease Agility"),
         &["AGI", "WIL"],
         "decreaseagiresist",
         "",
     ),
     (
-        "Resist Decrease Reaction",
+        k("Resist Decrease Reaction"),
         &["REA", "WIL"],
         "decreaserearesist",
         "",
     ),
     (
-        "Resist Decrease Strength",
+        k("Resist Decrease Strength"),
         &["STR", "WIL"],
         "decreasestrresist",
         "",
     ),
     (
-        "Resist Decrease Charisma",
+        k("Resist Decrease Charisma"),
         &["CHA", "WIL"],
         "decreasecharesist",
         "",
     ),
     (
-        "Resist Decrease Intuition",
+        k("Resist Decrease Intuition"),
         &["INT", "WIL"],
         "decreaseintresist",
         "",
     ),
     (
-        "Resist Decrease Logic",
+        k("Resist Decrease Logic"),
         &["LOG", "WIL"],
         "decreaselogresist",
         "",
     ),
     (
-        "Resist Decrease Willpower",
+        k("Resist Decrease Willpower"),
         &["WIL", "WIL"],
         "decreasewilresist",
         "",
     ),
-    ("Judge intentions", &[], "judgeintentionsoffense", ""),
+    (k("Judge intentions"), &[], "judgeintentionsoffense", ""),
     // Which attributes depends on the stream.
-    ("Fading", &[], "fadingresist", ""),
+    (k("Fading"), &[], "fadingresist", ""),
 ];
 const SPELLS: &str = "Spell resistance";
 
@@ -729,41 +740,45 @@ fn tests(c: &ComputedCharacter) -> Vec<Pool> {
     let sr4 = c.base.edition == Edition::SR4;
     let mut out = vec![
         of(
-            "Composure",
+            k("Composure"),
             sum(&["WIL", "CHA"]),
             Some(EffectKind::Composure),
         ),
-        of("Judge intentions", sum(&["INT", "CHA"]), judge),
-        of("Memory", sum(&["LOG", "WIL"]), Some(EffectKind::Memory)),
-        of("Lift and carry", sum(&["STR", "BOD"]), None),
+        of(k("Judge intentions"), sum(&["INT", "CHA"]), judge),
+        of(k("Memory"), sum(&["LOG", "WIL"]), Some(EffectKind::Memory)),
+        of(k("Lift and carry"), sum(&["STR", "BOD"]), None),
     ];
     let drain = magic::drain_attributes(&c.base);
     if !drain.is_empty() {
         let codes: Vec<&str> = drain.iter().map(String::as_str).collect();
         let resist = Some(EffectKind::DrainResistance);
-        out.push(of("Drain", sum(&codes), resist));
+        out.push(of(k("Drain"), sum(&codes), resist));
     }
     let fading = c.computed_attributes.resonance;
     let fading = fading.map(|_| resonance::fading_attributes(&c.base));
     if let Some(codes) = fading {
         let codes: Vec<&str> = codes.iter().map(String::as_str).collect();
-        out.push(of("Fading", sum(&codes), None));
+        out.push(of(k("Fading"), sum(&codes), None));
     }
     if sr4 {
         let impact = c.impact_armor.unwrap_or(c.effective_armor) as i32;
-        out.push(of("Defense", sum(&["REA"]), dodge));
+        out.push(of(k("Defense"), sum(&["REA"]), dodge));
         out.push(of(
-            "Resist damage: ballistic",
+            k("Resist damage: ballistic"),
             sum(&["BOD"]) + armor,
             resist,
         ));
-        out.push(of("Resist damage: impact", sum(&["BOD"]) + impact, resist));
-        out.push(of("Recover from stun", sum(&["BOD", "WIL"]), None));
-        out.push(of("Recover from injury", sum(&["BOD", "BOD"]), None));
+        out.push(of(
+            k("Resist damage: impact"),
+            sum(&["BOD"]) + impact,
+            resist,
+        ));
+        out.push(of(k("Recover from stun"), sum(&["BOD", "WIL"]), None));
+        out.push(of(k("Recover from injury"), sum(&["BOD", "BOD"]), None));
         return out;
     }
-    out.push(of("Defense", sum(&["REA", "INT"]), dodge));
-    out.push(of("Resist damage", sum(&["BOD"]) + armor, resist));
+    out.push(of(k("Defense"), sum(&["REA", "INT"]), dodge));
+    out.push(of(k("Resist damage"), sum(&["BOD"]) + armor, resist));
     let against_spells = pool(c, SPELLS, 0, |e| {
         e.kind == EffectKind::Test && e.name == SPELLS
     });

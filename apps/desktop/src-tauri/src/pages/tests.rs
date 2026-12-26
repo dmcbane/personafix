@@ -112,7 +112,7 @@ fn no_page_ends_inside_a_row() {
     for paper in [Paper::A4, Paper::Letter] {
         let long = "word ".repeat(120);
         let rows = (0..150).map(|i| row(&format!("[{i}]"), &[&long, &format!("({i})")]));
-        let made = lay_out(&[(with(vec![table(rows.collect())]), &[])], paper).unwrap();
+        let made = lay_out(&[(with(vec![table(rows.collect())]), &[])], paper, "en").unwrap();
         let (pages, _) = read(&made);
         assert!(pages.len() > 5);
         for i in 0..150 {
@@ -136,7 +136,7 @@ fn a_text_longer_than_a_page_goes_on_and_nothing_is_lost() {
         .collect::<Vec<_>>()
         .join(" ");
     let blocks = vec![table(vec![row("Book", &[&long]), row("After", &[])])];
-    let (pages, _) = read(&lay_out(&[(with(blocks), &[])], Paper::A4).unwrap());
+    let (pages, _) = read(&lay_out(&[(with(blocks), &[])], Paper::A4, "en").unwrap());
     assert!(pages.len() > 2);
     let all = pages.concat();
     assert!(all.contains("w0") && all.contains("w5999") && all.contains("After"));
@@ -188,7 +188,7 @@ fn nothing_is_too_high_or_wide_for_the_page() {
     document.title = name.clone();
     document.sections[0].title = name.clone();
     for paper in [Paper::A4, Paper::Letter] {
-        let made = lay_out(&[(document.clone(), &[])], paper).unwrap();
+        let made = lay_out(&[(document.clone(), &[])], paper, "en").unwrap();
         assert_eq!(outside(&made), Vec::<String>::new());
     }
 }
@@ -203,7 +203,11 @@ fn a_wide_number_fits_after_any_others() {
         let mut stats: Vec<Stat> = (0..before).map(|i| stat(format!("n{i}"))).collect();
         stats.push(stat("w".repeat(30)));
         stats.push(stat("last".to_string()));
-        let made = lay_out(&[(with(vec![Block::Stats { stats }]), &[])], Paper::A4);
+        let made = lay_out(
+            &[(with(vec![Block::Stats { stats }]), &[])],
+            Paper::A4,
+            "en",
+        );
         let (pages, _) = read(&made.unwrap_or_else(|e| panic!("{before}: {e}")));
         assert!(pages[0].contains("last"));
     }
@@ -214,13 +218,13 @@ fn text_is_never_read_as_markup() {
     let nasty = "#read(\"/etc/passwd\") $x$ *b* <script>alert(1)</script> \"&amp;";
     let document = with(vec![table(vec![row(nasty, &[nasty])])]);
     let sheets = [(document, [].as_slice())];
-    let (pages, _) = read(&lay_out(&sheets, Paper::A4).unwrap());
+    let (pages, _) = read(&lay_out(&sheets, Paper::A4, "en").unwrap());
     let squeezed = |text: &str| text.replace(char::is_whitespace, "");
     assert!(
         squeezed(&pages.concat()).contains(&squeezed(nasty)),
         "{pages:?}"
     );
-    let page = html::render(&sheets);
+    let page = html::render(&sheets, "en");
     assert!(!page.contains("<script") && page.contains("&lt;script&gt;"));
 }
 
@@ -229,7 +233,7 @@ fn names_in_other_scripts_and_long_words_have_room() {
     let word = "x".repeat(400);
     let names = ["Дмитрий Žižka", "山田太郎", "محمد علي", "Ωmega", &word];
     let rows = names.iter().map(|n| row(n, &[])).collect();
-    let made = lay_out(&[(with(vec![table(rows)]), &[])], Paper::A4).unwrap();
+    let made = lay_out(&[(with(vec![table(rows)]), &[])], Paper::A4, "en").unwrap();
     let (pages, unknown) = read(&made);
     if let Ok(folder) = std::env::var("SHEETS_TO") {
         std::fs::write(format!("{folder}/names.pdf"), made.pdf().unwrap()).unwrap();
@@ -240,8 +244,40 @@ fn names_in_other_scripts_and_long_words_have_room() {
     let odd = lay_out(
         &[(with(vec![table(vec![row("\u{10FFFD}", &[])])]), &[])],
         Paper::A4,
+        "en",
     );
     assert!(odd.unwrap().problems[0].contains("No font"));
+}
+
+const JAPANESE: &str = "技能と能力の一覧";
+
+#[test]
+fn a_language_without_a_font_says_so_instead_of_making_a_page_of_boxes() {
+    let own = |_: &str| Arc::new(Fonts::own());
+    let made = |text: &str, language| {
+        let document = with(vec![table(vec![row(text, &[])])]);
+        lay_out_with(&[(document, &[])], Paper::A4, language, own)
+    };
+    let error = made(JAPANESE, "ja").err().unwrap();
+    assert!(error.message.contains("Noto Sans CJK JP"), "{error}");
+    // Notes in another script don't cost the sheet, and neither does German.
+    assert!(made(JAPANESE, "en").unwrap().problems[0].contains("No font"));
+    assert!(
+        made("Fähigkeiten: Größe", "de")
+            .unwrap()
+            .problems
+            .is_empty()
+    );
+}
+
+#[test]
+#[ignore = "needs a Japanese font"]
+fn japanese_has_all_its_letters() {
+    let blocks = vec![table(vec![row(JAPANESE, &["装備 ナイフ"])])];
+    let made = lay_out(&[(with(blocks), &[])], Paper::A4, "ja").unwrap();
+    let (pages, unknown) = read(&made);
+    assert!(!unknown && pages[0].contains(JAPANESE), "{pages:?}");
+    assert!(made.problems.is_empty() && made.pdf().unwrap().starts_with(b"%PDF"));
 }
 
 #[test]
@@ -255,11 +291,16 @@ fn a_broken_picture_does_not_cost_the_sheet() {
     let fine = [picture(PNG)];
     let broken = [picture(&PNG[..30])];
     let sheets = [(document(), fine.as_slice()), (document(), fine.as_slice())];
-    assert!(lay_out(&sheets, Paper::A4).unwrap().problems.is_empty());
-    let made = lay_out(&[(document(), &broken)], Paper::A4).unwrap();
+    assert!(
+        lay_out(&sheets, Paper::A4, "en")
+            .unwrap()
+            .problems
+            .is_empty()
+    );
+    let made = lay_out(&[(document(), &broken)], Paper::A4, "en").unwrap();
     assert!(made.problems[0].contains("picture"));
     assert!(made.pdf().unwrap().starts_with(b"%PDF"));
-    assert!(html::render(&sheets).contains("data:image/png;base64,"));
+    assert!(html::render(&sheets, "en").contains("data:image/png;base64,"));
 }
 
 #[test]
@@ -271,7 +312,7 @@ fn a_file_for_browsers_can_fetch_nothing() {
         line: 3,
         note: String::new(),
     };
-    let page = html::render(&[(with(vec![Block::Monitor(monitor)]), &[])]);
+    let page = html::render(&[(with(vec![Block::Monitor(monitor)]), &[])], "en");
     assert!(page.contains("default-src 'none'"));
     assert_eq!(page.matches("<i").count(), 4);
     assert_eq!(page.matches("class=\"filled\"").count(), 1);
@@ -291,7 +332,7 @@ async fn real_sheets_stay_on_their_pages() {
             }
             for paper in [Paper::A4, Paper::Letter] {
                 let made = sheets::document(&loaded.subject(), &Options::default());
-                let pages = lay_out(&[(made, &loaded.extras.portraits)], paper).unwrap();
+                let pages = lay_out(&[(made, &loaded.extras.portraits)], paper, "en").unwrap();
                 assert!(pages.problems.is_empty(), "{name}: {:?}", pages.problems);
                 assert_eq!(outside(&pages), Vec::<String>::new(), "{name} on {paper:?}");
                 most = most.max(pages.count());

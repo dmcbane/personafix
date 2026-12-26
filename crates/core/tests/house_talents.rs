@@ -45,7 +45,7 @@ fn problems(d: &CharacterDraft) -> Vec<String> {
     let now = compute(d);
     let all = magic::problems(&now).into_iter();
     all.chain(resonance::problems(&now, true))
-        .map(|p| p.1)
+        .map(|p| p.1.into())
         .collect()
 }
 

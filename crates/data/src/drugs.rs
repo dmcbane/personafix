@@ -148,6 +148,7 @@ pub async fn complete_all(
 mod tests {
     use super::*;
     use crate::shop::tests::{ask, game, human, order};
+    use personafix_core::model::said::Said;
     use personafix_core::rules::{sr5::SR5Rules, traits::CharacterRules};
 
     #[tokio::test]
@@ -176,7 +177,7 @@ mod tests {
             );
             if effects {
                 with_effect += 1;
-                let powers = |p: &&String| !p.contains("'critterpowers'");
+                let powers = |p: &&Said| !p.contains("'critterpowers'");
                 let left: Vec<_> = sheet.unapplied.iter().filter(powers).collect();
                 assert!(left.is_empty(), "{left:?}");
             } else {

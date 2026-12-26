@@ -4,6 +4,10 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::events::LedgerEvent;
+use crate::model::said::{Said, name, word};
+use crate::say;
+
+const QUALITY: &str = "qualities/qualities";
 
 /// What an event did to the character's karma and nuyen.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -20,7 +24,7 @@ pub struct AccountLine {
     pub position: usize,
     /// When it happened in the game if that is known, or else when it was written down.
     pub date: String,
-    pub reason: String,
+    pub reason: Said,
     pub karma: i32,
     pub nuyen: i64,
     pub refund: bool,
@@ -43,9 +47,9 @@ pub struct Accounts {
 #[ts(export)]
 pub struct LastEntry {
     pub position: usize,
-    pub what: String,
+    pub what: Said,
     /// Why it can't be taken back. Empty: it can.
-    pub blocked: String,
+    pub blocked: Said,
 }
 
 pub fn change(event: &LedgerEvent) -> Change {
@@ -105,24 +109,30 @@ pub fn change(event: &LedgerEvent) -> Change {
 }
 
 /// What an event was, in a few words.
-pub fn reason(event: &LedgerEvent) -> String {
+pub fn reason(event: &LedgerEvent) -> Said {
     use LedgerEvent as E;
-    let raised = |name: &str, from: &u8, to: &u8| format!("{name} {from} → {to}");
-    let or = |text: &str, other: &str| match text.is_empty() {
-        true => other.to_string(),
-        false => text.to_string(),
+    let raised = |kind: &str, what: &str, from: &u8, to: &u8| {
+        say!("{what} {from} → {to}", what = name(kind, what), from, to)
     };
+    // What the player wrote stays as it is.
+    let or = |text: &str, other: Said| match text.is_empty() {
+        true => other,
+        false => Said::untranslated(text),
+    };
+    let called = |kind: &str, what: &str| say!("{name}", name = name(kind, what));
     match event {
-        E::RunCompleted { name, .. } => format!("Run: {name}"),
-        E::KarmaReceived { reason, .. } | E::NuyenReceived { reason, .. } => reason.clone(),
-        E::KarmaSpent { description, .. } | E::NuyenSpent { description, .. } => {
-            description.clone()
+        E::RunCompleted { name, .. } => say!("Run: {name}", name),
+        E::KarmaReceived { reason, .. } | E::NuyenReceived { reason, .. } => {
+            Said::untranslated(reason)
         }
-        E::GearAcquired { item_name, .. } => format!("Bought {item_name}"),
-        E::GearLost { item_name, .. } => format!("Lost {item_name}"),
-        E::ContactAdded { name, .. } => format!("New contact: {name}"),
-        E::ContactChanged { .. } => "A contact changed".to_string(),
-        E::ContactLost { reason, .. } => or(reason, "Lost a contact"),
+        E::KarmaSpent { description, .. } | E::NuyenSpent { description, .. } => {
+            Said::untranslated(description)
+        }
+        E::GearAcquired { item_name, .. } => say!("Bought {name}", name = name("", item_name)),
+        E::GearLost { item_name, .. } => say!("Lost {name}", name = name("", item_name)),
+        E::ContactAdded { name, .. } => say!("New contact: {name}", name),
+        E::ContactChanged { .. } => say!("A contact changed"),
+        E::ContactLost { reason, .. } => or(reason, say!("Lost a contact")),
         E::SkillImproved {
             skill_name,
             from,
@@ -134,15 +144,17 @@ pub fn reason(event: &LedgerEvent) -> String {
             from,
             to,
             ..
-        } => raised(skill_name, from, to),
-        E::SkillLearned { skill, .. } => format!("Learned {}", skill.name),
+        } => raised("", skill_name, from, to),
+        E::SkillLearned { skill, .. } => say!("Learned {name}", name = name("", &skill.name)),
         E::SkillGroupImproved {
             group_name,
             from,
             to,
             ..
-        } => raised(group_name, from, to),
-        E::KnowledgeSkillLearned { skill, .. } => format!("Learned {}", skill.name),
+        } => raised("skills/skillgroups", group_name, from, to),
+        E::KnowledgeSkillLearned { skill, .. } => {
+            say!("Learned {name}", name = name("", &skill.name))
+        }
         E::SpecializationLearned {
             skill_name,
             specialization,
@@ -152,49 +164,77 @@ pub fn reason(event: &LedgerEvent) -> String {
             skill_name,
             specialization,
             ..
-        } => format!("{skill_name}: {specialization}"),
+        } => say!(
+            "{name}: {specialization}",
+            name = name("", skill_name),
+            specialization = name("", specialization)
+        ),
         E::AttributeImproved {
             attribute,
             from,
             to,
             ..
-        } => raised(attribute, from, to),
-        E::Initiated { new_grade, .. } => format!("Initiation grade {new_grade}"),
-        E::Submerged { new_grade, .. } => format!("Submersion grade {new_grade}"),
-        E::SpellLearned { spell, .. } => format!("Learned {}", spell.name),
-        E::PowerChanged { power } => power.name.clone(),
-        E::PowerRemoved { power_name, .. } => format!("Gave up {power_name}"),
-        E::PowerPointsChanged { points, .. } => format!("Power points: {points}"),
-        E::GroupMembershipChanged { member: true, .. } => "Joined a group".to_string(),
-        E::GroupMembershipChanged { .. } => "Left the group".to_string(),
-        E::FormChanged { form, .. } => form.name.clone(),
-        E::QualityAdded { quality_name, .. } => quality_name.clone(),
-        E::QualityRemoved { quality_name, .. } => format!("Lost {quality_name}"),
-        E::PathStepped { step } => step.name.clone(),
-        E::CyberzombieMade { .. } => "Became a cyberzombie".to_string(),
-        E::EssenceDrained { reason, .. } | E::EssenceLost { reason, .. } => or(reason, "Essence"),
-        E::ItemAcquired { item, .. } => format!("Got {}", item.name),
+        } => say!("{what} {from} → {to}", what = word(attribute), from, to),
+        E::Initiated { new_grade, .. } => say!("Initiation grade {new_grade}", new_grade),
+        E::Submerged { new_grade, .. } => say!("Submersion grade {new_grade}", new_grade),
+        E::SpellLearned { spell, .. } => say!("Learned {name}", name = name("", &spell.name)),
+        E::PowerChanged { power } => called("powers/powers", &power.name),
+        E::PowerRemoved { power_name, .. } => {
+            say!("Gave up {name}", name = name("powers/powers", power_name))
+        }
+        E::PowerPointsChanged { points, .. } => say!("Power points: {points}", points),
+        E::GroupMembershipChanged { member: true, .. } => say!("Joined a group"),
+        E::GroupMembershipChanged { .. } => say!("Left the group"),
+        E::FormChanged { form, .. } => called("complexforms/complexforms", &form.name),
+        E::QualityAdded { quality_name, .. } => called(QUALITY, quality_name),
+        E::QualityRemoved { quality_name, .. } => {
+            say!("Lost {name}", name = name(QUALITY, quality_name))
+        }
+        E::PathStepped { step } => called("", &step.name),
+        E::CyberzombieMade { .. } => say!("Became a cyberzombie"),
+        E::EssenceDrained { reason, .. } | E::EssenceLost { reason, .. } => {
+            or(reason, say!("Essence"))
+        }
+        E::ItemAcquired { item, .. } => say!("Got {name}", name = name(&item.kind, &item.name)),
         E::ItemChanged {
             item_name, change, ..
         } => match change.months {
-            Some(months) => format!("{item_name}: paid for {months} ahead"),
-            None => item_name.clone(),
+            Some(months) => say!(
+                "{name}: paid for {months} ahead",
+                name = name("", item_name),
+                months
+            ),
+            None => called("", item_name),
         },
-        E::ItemMoved { item_name, .. } => format!("Moved {item_name}"),
+        E::ItemMoved { item_name, .. } => say!("Moved {name}", name = name("", item_name)),
         E::ItemRemoved {
             item_name, reason, ..
-        } => or(reason, "Lost") + ": " + item_name,
-        E::ConditionChanged { .. } => "Damage or Edge".to_string(),
-        E::HouseRulesChanged { .. } => "Other house rules".to_string(),
+        } => say!(
+            "{why}: {name}",
+            why = or(reason, say!("Lost")),
+            name = name("", item_name)
+        ),
+        E::ConditionChanged { .. } => say!("Damage or Edge"),
+        E::HouseRulesChanged { .. } => say!("Other house rules"),
         E::ContactSaved {
             contact, reason, ..
-        } => or(reason, "Contact") + ": " + &contact.name,
-        E::EntryRecorded { entry } => entry.reason.clone(),
-        E::ReputationChanged { reason, .. } => or(reason, "Reputation"),
-        E::StreetCredBurned { points } => format!("Burned {points} street cred"),
-        E::WeekSaved { week } => format!("Calendar: week {} of {}", week.week, week.year),
-        E::WeekRemoved { year, week } => format!("Calendar: without week {week} of {year}"),
-        E::Undone { what, .. } => format!("Taken back: {what}"),
+        } => say!(
+            "{why}: {name}",
+            why = or(reason, say!("Contact")),
+            name = contact.name.as_str()
+        ),
+        E::EntryRecorded { entry } => Said::untranslated(&entry.reason),
+        E::ReputationChanged { reason, .. } => or(reason, say!("Reputation")),
+        E::StreetCredBurned { points } => say!("Burned {points} street cred", points),
+        E::WeekSaved { week } => say!(
+            "Calendar: week {week} of {year}",
+            week = week.week,
+            year = week.year
+        ),
+        E::WeekRemoved { year, week } => {
+            say!("Calendar: without week {week} of {year}", week, year)
+        }
+        E::Undone { what, .. } => say!("Taken back: {what}", what),
     }
 }
 
@@ -291,8 +331,8 @@ pub fn last(events: &[LedgerEvent]) -> Option<LastEntry> {
     let (position, event) =
         all.find(|(_, e)| !matches!(e, LedgerEvent::ConditionChanged { .. }))?;
     let blocked = match stands_alone(event) {
-        true => String::new(),
-        false => "It can have brought other changes, which would stay behind".to_string(),
+        true => Said::default(),
+        false => say!("It can have brought other changes, which would stay behind"),
     };
     Some(LastEntry {
         position,
@@ -302,17 +342,18 @@ pub fn last(events: &[LedgerEvent]) -> Option<LastEntry> {
 }
 
 /// Refuses to take back anything but the last entry.
-pub fn check(events: &[LedgerEvent], new: &LedgerEvent) -> Result<(), String> {
+pub fn check(events: &[LedgerEvent], new: &LedgerEvent) -> Result<(), Said> {
     let LedgerEvent::Undone { position, .. } = new else {
         return Ok(());
     };
     match last(events) {
         Some(last) if last.position == *position && last.blocked.is_empty() => Ok(()),
-        Some(last) if last.position == *position => Err(format!(
-            "{} can't be taken back. {}",
-            last.what, last.blocked
+        Some(last) if last.position == *position => Err(say!(
+            "{what} can't be taken back. {why}",
+            what = last.what,
+            why = last.blocked
         )),
-        _ => Err("Only the last entry can be taken back".to_string()),
+        _ => Err(say!("Only the last entry can be taken back")),
     }
 }
 

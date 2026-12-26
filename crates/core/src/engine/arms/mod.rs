@@ -18,6 +18,7 @@ use super::{
     effects::{EffectKind, stack, total},
     pools, sheet,
 };
+use crate::model::said::k;
 use crate::model::{
     attributes::RacialLimits, character::ComputedCharacter, edition::Edition, items::OwnedItem,
 };
@@ -136,8 +137,10 @@ pub fn needed(c: &ComputedCharacter) -> Vec<String> {
 pub fn of(c: &ComputedCharacter, facts: &Facts) -> Arms {
     let user = User { c, facts };
     let weapons = user.held().iter().map(|w| user.stats(w)).collect();
-    let bands = ["Short", "Medium", "Long", "Extreme"].iter().enumerate();
-    let band = |(i, name): (usize, &&str)| match facts.range_modifiers.get(i) {
+    let bands = [k("Short"), k("Medium"), k("Long"), k("Extreme")]
+        .into_iter()
+        .enumerate();
+    let band = |(i, name): (usize, &str)| match facts.range_modifiers.get(i) {
         Some(0) | None => name.to_string(),
         Some(dice) => format!("{name} ({dice})"),
     };

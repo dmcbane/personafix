@@ -1,5 +1,6 @@
 mod commands;
 mod error;
+mod lang;
 mod pages;
 mod plugins;
 mod state;
@@ -99,6 +100,7 @@ pub fn configure<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builde
             commands::game_data::get_skills,
             commands::game_data::get_qualities,
             commands::game_data::check_qualities,
+            commands::game_data::list_names,
             commands::game_data::get_spells,
             commands::game_data::get_adept_powers,
             commands::game_data::get_complex_forms,

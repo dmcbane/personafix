@@ -1,10 +1,22 @@
+import { anything, name } from "../lang/words";
 import type { ComputedCharacter, KnowledgeSkill, MagicTradition, OwnedItem, Pools, Sustained, Quality, Situational, Sr6Wounds } from "./types";
 
+const QUALITY = "qualities/qualities";
+
+/** For showing. */
 export function metatypeLabel(metatype: string, metavariant?: string | null): string {
-  return metavariant ? `${metatype} (${metavariant})` : metatype;
+  const shown = name(["metatypes/metatypes", "critters/metatypes"], metatype);
+  return metavariant ? `${shown} (${name(["metatypes/metavariants", "critters/metavariants", ""], metavariant)})` : shown;
 }
 
-/** A quality with what was picked for it. SR4 imports have that in the name already. */
+/** A quality with what was picked for it, for showing. SR4 imports have that in the name already. */
+export function qualityShown({ name: english, choice, level }: Quality): string {
+  const shown = name(QUALITY, english);
+  const label = level ? `${shown} ${level}` : shown;
+  return choice && !english.endsWith(`(${choice})`) ? `${label} (${anything(choice)})` : label;
+}
+
+/** The same in English, as it is stored. */
 export function qualityLabel({ name, choice, level }: Quality): string {
   const label = level ? `${name} ${level}` : name;
   return choice && !name.endsWith(`(${choice})`) ? `${label} (${choice})` : label;

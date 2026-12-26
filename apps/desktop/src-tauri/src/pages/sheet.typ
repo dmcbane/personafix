@@ -5,7 +5,7 @@
 #let accent = rgb("#1d5c4b")
 
 #set document(title: data.documents.at(0).title)
-#set text(font: data.fonts, size: 8.5pt, lang: "en", hyphenate: false)
+#set text(font: data.fonts, size: 8.5pt, lang: data.language.split("-").at(0), hyphenate: false)
 #set par(leading: 0.5em, spacing: 0.7em)
 
 #let small(it) = text(size: 7pt, fill: dim, it)

@@ -6,27 +6,28 @@ import { fmtErr } from "../../utils";
 import type { Edition } from "../../store/types";
 import { Button, FIELD } from "../magic/parts";
 import OwnSheets, { useOwnSheets } from "./OwnSheets";
+import { k, language, said, t, tn, type Said } from "../../lang";
 
 const KINDS = {
-  full: "Full sheet",
-  short: "Short sheet",
-  game_master: "Summary for the game master",
-  dossier: "Dossier without numbers",
-  vehicles: "Vehicles and drones",
-  matrix: "Commlinks and Matrix",
-  monitors: "Condition monitors",
-  magic: "Magic, spirits and sprites",
-  contacts: "Contacts",
-  calendar: "Calendar",
-  accounts: "Karma and nuyen",
-  notes: "Background and notes",
+  full: k("Full sheet"),
+  short: k("Short sheet"),
+  game_master: k("Summary for the game master"),
+  dossier: k("Dossier without numbers"),
+  vehicles: k("Vehicles and drones"),
+  matrix: k("Commlinks and Matrix"),
+  monitors: k("Condition monitors"),
+  magic: k("Magic, spirits and sprites"),
+  contacts: k("Contacts"),
+  calendar: k("Calendar"),
+  accounts: k("Karma and nuyen"),
+  notes: k("Background and notes"),
 };
 const PAPERS: Record<Paper, string> = { a4: "A4", letter: "Letter" };
-const ORDERS = { name: "by name", rating: "by rating", category: "by category" };
+const ORDERS = { name: k("by name"), rating: k("by rating"), category: k("by category") };
 const FORMATS = {
   pdf: { name: "PDF", extension: "pdf" },
   html: { name: "HTML", extension: "html" },
-  text: { name: "Text", extension: "txt" },
+  text: { name: k("Text"), extension: "txt" },
 };
 type Format = keyof typeof FORMATS;
 
@@ -34,7 +35,7 @@ interface Preview {
   sections: [string, string][];
   pages: string[];
   count: number;
-  problems: string[];
+  problems: Said[];
 }
 
 interface Person {
@@ -55,7 +56,7 @@ function Choice<T extends string>(props: { label: string; value: T; of: Record<T
       >
         {Object.entries<string>(props.of).map(([value, label]) => (
           <option key={value} value={value}>
-            {label}
+            {t(label)}
           </option>
         ))}
       </select>
@@ -112,7 +113,7 @@ export default function SheetView({ people, first, onBack }: { people: Person[];
   const template = own.sheets.find((s) => s.path === kind)?.path ?? null;
   // An own sheet may be gone again.
   const options = { kind: kind in KINDS ? kind : "full", without, skills, untrained };
-  const wanted = JSON.stringify({ characters, options, paper, template });
+  const wanted = JSON.stringify({ characters, options, paper, template, language: language() });
 
   useEffect(() => {
     let current = true;
@@ -152,19 +153,19 @@ export default function SheetView({ people, first, onBack }: { people: Person[];
       const { name, extension } = FORMATS[format];
       const who = characters.length === 1 ? people.find((p) => p.id === characters[0])!.name : "characters";
       const path = await save({
-        title: `Save as ${name}`,
-        filters: [{ name, extensions: [extension] }],
+        title: t("Save as {format}", { format: t(name) }),
+        filters: [{ name: t(name), extensions: [extension] }],
         defaultPath: `${who.replace(/[\s/\\:*?"<>|]+/g, "_")}.${extension}`,
       });
       if (!path) return [];
       await invoke("save_sheet", { wanted: JSON.parse(wanted), format, path });
-      return [`Saved to ${path}`];
+      return [t("Saved to {path}", { path })];
     });
 
   const print = () =>
     act(async () => {
       await invoke("print_sheet", { wanted: JSON.parse(wanted) });
-      return ["The sheet opens in your program for PDF files. Print it from there."];
+      return [t("The sheet opens in your program for PDF files. Print it from there.")];
     });
 
   const ready = preview !== null && !busy;
@@ -172,20 +173,20 @@ export default function SheetView({ people, first, onBack }: { people: Person[];
     <div className="min-h-screen flex">
       <aside className="w-72 shrink-0 h-screen sticky top-0 overflow-y-auto p-4 space-y-3 border-r border-cyber-border bg-cyber-surface">
         <div className="flex items-center justify-between">
-          <h1 className="text-lg font-semibold text-cyber-heading">Character Sheets</h1>
-          <Button onClick={onBack}>← Back</Button>
+          <h1 className="text-lg font-semibold text-cyber-heading">{t("Character Sheets")}</h1>
+          <Button onClick={onBack}>← {t("Back")}</Button>
         </div>
-        <Choice label="Kind" value={template ?? options.kind} of={{ ...KINDS, ...own.names }} set={setKind} />
-        <Choice label="Paper" value={paper} of={PAPERS} set={setPaper} />
-        <Choice label="Skills" value={skills} of={ORDERS} set={setSkills} />
-        <Tick label="Skills without a rating too" on={untrained} set={setUntrained} />
+        <Choice label={t("Kind")} value={template ?? options.kind} of={{ ...KINDS, ...own.names }} set={setKind} />
+        <Choice label={t("Paper")} value={paper} of={PAPERS} set={setPaper} />
+        <Choice label={t("Skills")} value={skills} of={ORDERS} set={setSkills} />
+        <Tick label={t("Skills without a rating too")} on={untrained} set={setUntrained} />
         <div className="flex flex-wrap gap-2">
           <Button disabled={!ready} onClick={print}>
-            Print…
+            {t("Print…")}
           </Button>
           {(Object.keys(FORMATS) as Format[]).map((format) => (
-            <Button key={format} disabled={!ready} label={`Save as ${FORMATS[format].name}`} onClick={() => store(format)}>
-              ↓ {FORMATS[format].name}
+            <Button key={format} disabled={!ready} label={t("Save as {format}", { format: t(FORMATS[format].name) })} onClick={() => store(format)}>
+              ↓ {t(FORMATS[format].name)}
             </Button>
           ))}
         </div>
@@ -196,30 +197,30 @@ export default function SheetView({ people, first, onBack }: { people: Person[];
           </p>
         ))}
         {preview?.problems.map((line) => (
-          <p key={line} className="text-sm text-cyber-yellow">
-            {line}
+          <p key={line.english} className="text-sm text-cyber-yellow">
+            {said(line)}
           </p>
         ))}
         <OwnSheets own={own} onReload={() => setTries(tries + 1)} />
         {people.length > 1 && (
           <>
-            <Heading>// Characters</Heading>
+            <Heading>// {t("Characters")}</Heading>
             {people.map((p) => (
               <Tick key={p.id} label={p.name} on={chosen.includes(p.id)} set={(on) => setChosen(toggled(chosen, p.id, on))} />
             ))}
           </>
         )}
-        {(preview?.sections.length ?? 0) > 1 && <Heading>// Sections</Heading>}
+        {(preview?.sections.length ?? 0) > 1 && <Heading>// {t("Sections")}</Heading>}
         {preview && preview.sections.length > 1 && preview.sections.map(([id, title]) => (
           <Tick key={id} label={title} on={!without.includes(id)} set={(on) => setWithout(toggled(without, id, !on))} />
         ))}
       </aside>
       <main className="flex-1 min-w-0 p-6 space-y-6 bg-cyber-bg" aria-busy={busy}>
         <p className="text-xs font-mono text-cyber-text-dim">
-          {busy ? "Laying out the pages…" : preview && pageCount(preview)}
+          {busy ? t("Laying out the pages…") : preview && pageCount(preview)}
         </p>
         {pages.map((url, i) => (
-          <img key={url} src={url} alt={`Page ${i + 1}`} className="block mx-auto w-full max-w-4xl bg-white shadow-lg" />
+          <img key={url} src={url} alt={t("Page {n}", { n: i + 1 })} className="block mx-auto w-full max-w-4xl bg-white shadow-lg" />
         ))}
       </main>
     </div>
@@ -227,6 +228,6 @@ export default function SheetView({ people, first, onBack }: { people: Person[];
 }
 
 function pageCount({ count, pages }: Preview) {
-  const all = count === 1 ? "1 page" : `${count} pages`;
-  return pages.length < count ? `${all}, of which the first ${pages.length} are shown here` : all;
+  const all = tn(count, "{n} page", "{n} pages");
+  return pages.length < count ? t("{all}, of which the first {shown} are shown here", { all, shown: pages.length }) : all;
 }

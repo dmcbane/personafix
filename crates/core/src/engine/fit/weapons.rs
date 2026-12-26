@@ -1,5 +1,7 @@
 //! Room on weapons: accessory mounts, and SR4 modification slots.
 
+use crate::model::said::{Arg, Joint, Said, list, name, word};
+use crate::say;
 use std::collections::BTreeSet;
 
 use serde_json::{Value, json};
@@ -106,15 +108,22 @@ pub fn open_mounts(weapon: &OwnedItem, part: &OwnedItem) -> Vec<String> {
     open
 }
 
+fn of(item: &OwnedItem) -> Arg {
+    name(&item.kind, &item.name)
+}
+
 /// Parts there is no mount for, with the mounts they could go on.
-fn unplaced(weapon: &OwnedItem) -> Vec<(String, String)> {
+fn unplaced(weapon: &OwnedItem) -> Vec<(Arg, Arg)> {
     let (mounts, needs) = (mounts(weapon), needs(weapon));
     let mut taken = vec![None; mounts.len()];
     let mut out = vec![];
     for (at, need) in needs.iter().enumerate() {
         let mut tried = vec![false; mounts.len()];
         if !place(at, &needs, &mounts, &mut taken, &mut tried) && !need.part.included {
-            out.push((need.part.name.clone(), need.choices.join(" or ")));
+            out.push((
+                of(need.part),
+                list(need.choices.iter().map(word), Joint::Or),
+            ));
         }
     }
     out
@@ -122,7 +131,7 @@ fn unplaced(weapon: &OwnedItem) -> Vec<(String, String)> {
 
 /// Whether an accessory is made for this weapon and goes with its others. Also gives the
 /// conditions that depend on something else.
-pub fn suited(weapon: &OwnedItem, part: &OwnedItem) -> (Vec<String>, BTreeSet<String>) {
+pub fn suited(weapon: &OwnedItem, part: &OwnedItem) -> (Vec<Said>, BTreeSet<String>) {
     let mut out = vec![];
     let mut rules = json!({});
     for (list, wanted) in [("required", true), ("forbidden", false)] {
@@ -137,7 +146,11 @@ pub fn suited(weapon: &OwnedItem, part: &OwnedItem) -> (Vec<String>, BTreeSet<St
                 data.insert("id".to_string(), json!(weapon.catalog_id));
             }
             if details_match(&filter, Some(&data)) != wanted {
-                out.push(format!("{} isn't made for the {}", part.name, weapon.name));
+                out.push(say!(
+                    "{part} isn't made for the {weapon}",
+                    part = of(part),
+                    weapon = of(weapon)
+                ));
             }
         }
         rules[list] = Value::Object(others);
@@ -152,13 +165,20 @@ pub fn suited(weapon: &OwnedItem, part: &OwnedItem) -> (Vec<String>, BTreeSet<St
         ..Default::default()
     };
     let found = check(&rules, "", &facts);
-    let about = |reason| format!("{} on the {}: {reason}", part.name, weapon.name);
+    let about = |reason: Said| {
+        say!(
+            "{part} on the {weapon}: {reason}",
+            part = of(part),
+            weapon = of(weapon),
+            reason
+        )
+    };
     out.extend(found.blocked.into_iter().map(about));
     (out, found.unknown)
 }
 
-pub fn problems(weapon: &OwnedItem, edition: Edition) -> Vec<String> {
-    let name = &weapon.name;
+pub fn problems(weapon: &OwnedItem, edition: Edition) -> Vec<Said> {
+    let name = of(weapon);
     let mut out = vec![];
     let added = weapon.children.iter().filter(|p| !p.included && p.equipped);
     for part in added {
@@ -168,7 +188,11 @@ pub fn problems(weapon: &OwnedItem, edition: Edition) -> Vec<String> {
             _ => false,
         };
         if refused {
-            out.push(format!("{name} can't be fitted with {}", part.name));
+            out.push(say!(
+                "{name} can't be fitted with {part}",
+                name,
+                part = of(part)
+            ));
         }
     }
     let added = weapon.children.iter().filter(|p| !p.included && p.equipped);
@@ -176,7 +200,12 @@ pub fn problems(weapon: &OwnedItem, edition: Edition) -> Vec<String> {
     if out.is_empty() {
         let unplaced = unplaced(weapon).into_iter();
         out.extend(unplaced.map(|(part, choices)| {
-            format!("{name} has no free mount for {part}, which goes on {choices}")
+            say!(
+                "{name} has no free mount for {part}, which goes on {choices}",
+                name,
+                part,
+                choices
+            )
         }));
     }
     if edition == Edition::SR4 {
@@ -185,7 +214,7 @@ pub fn problems(weapon: &OwnedItem, edition: Edition) -> Vec<String> {
     out
 }
 
-fn slots(weapon: &OwnedItem) -> Option<String> {
+fn slots(weapon: &OwnedItem) -> Option<Said> {
     let mut used = 0.0;
     for part in weapon.children.iter().filter(|p| !p.included && p.equipped) {
         used += match (part.kind.as_str(), part.field("slots")) {
@@ -193,7 +222,13 @@ fn slots(weapon: &OwnedItem) -> Option<String> {
             ("weapons/mods", slots) => {
                 match expr::evaluate(slots, &[("Rating", f64::from(part.rating))]) {
                     Ok(slots) => slots,
-                    Err(e) => return Some(format!("{}: {e}", part.name)),
+                    Err(e) => {
+                        return Some(say!(
+                            "{name}: {problem}",
+                            name = of(part),
+                            problem = e.to_string()
+                        ));
+                    }
                 }
             }
             ("weapons/weapons", _) if part.field("cost") != "0" => UNDERBARREL_SLOTS,
@@ -201,9 +236,11 @@ fn slots(weapon: &OwnedItem) -> Option<String> {
         };
     }
     (used > SLOTS).then(|| {
-        format!(
-            "{} has {SLOTS} modification slots, but its mods take {used}",
-            weapon.name
+        say!(
+            "{name} has {slots} modification slots, but its mods take {used}",
+            name = of(weapon),
+            slots = SLOTS.to_string(),
+            used = used.to_string()
         )
     })
 }

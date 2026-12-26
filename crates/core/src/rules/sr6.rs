@@ -7,6 +7,7 @@ use crate::engine::sr6_gear::{
     bonuses::{Bonuses, MOST_DICE},
 };
 use crate::engine::sr6_traits;
+use crate::model::said::Said;
 use crate::model::{
     attributes::{Metatype, RacialLimits},
     belongings::Belongings,
@@ -110,7 +111,7 @@ impl CharacterRules for SR6Rules {
             critter: Default::default(),
             other_books: books::others(base),
             condition: Default::default(),
-            unapplied,
+            unapplied: unapplied.into_iter().map(Said::untranslated).collect(),
             pools: Default::default(),
             magic: Default::default(),
             resonance: Default::default(),

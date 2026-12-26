@@ -6,11 +6,13 @@ use super::sr6_start::{
     CharacterPoints, LEARNED_PER_POINT, Learning, Start, first_talent, learns, raised,
 };
 use crate::engine::sr6_arts::infected;
+use crate::model::said::{k, word};
 use crate::model::{
     character::{CharacterBase, CharacterDraft},
     magic::MagicTradition,
     sr6_methods::{Sr6Method, Sr6PointBuy, rating},
 };
+use crate::say;
 
 /// p. 28-29. Spells, forms and powers count from Magic or Resonance as it was raised.
 pub fn start(draft: &CharacterDraft, rules: &Sr6PointBuy) -> Start {
@@ -32,16 +34,21 @@ pub fn start(draft: &CharacterDraft, rules: &Sr6PointBuy) -> Start {
     };
     let mut problems = vec![];
     if first.is_some() && talent.is_none() {
-        problems.push(("magic_tradition", "This talent isn't available".to_string()));
+        problems.push(("magic_tradition", say!("This talent isn't available")));
     }
     let mut check = |what: &str, number: i32, most: i32| {
         if number < 0 || number > most {
-            let problem = format!("{number} {what} for character points, but at most {most}");
+            let problem = say!(
+                "{number} {what} for character points, but at most {most}",
+                number,
+                what = word(what),
+                most
+            );
             problems.push(("points", problem));
         }
     };
-    check("times nuyen", bought.nuyen, rules.nuyen.more);
-    check("spells or complex forms", bought.learned, most);
+    check(k("times nuyen"), bought.nuyen, rules.nuyen.more);
+    check(k("spells or complex forms"), bought.learned, most);
     let learned = bought.learned.clamp(0, most);
     let nuyen = bought.nuyen.clamp(0, rules.nuyen.more.max(0));
     let spent = talent.map_or(0, |_| rules.talent_cost)

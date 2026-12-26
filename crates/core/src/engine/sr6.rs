@@ -20,6 +20,7 @@ use super::sr6_traits::{
     self,
     play::{self, Sr6Play},
 };
+use crate::model::said::Said;
 use crate::model::{
     attributes::{Attributes, RacialLimits},
     character::{CharacterBase, ComputedCharacter},
@@ -398,16 +399,19 @@ pub fn arm(c: &mut ComputedCharacter) {
         items: &items,
     };
     let body = c.computed_attributes.body.into();
-    let mut play = play::of(&bonuses, &c.pools, body, &mut c.unapplied);
+    let mut notes = vec![];
+    let mut play = play::of(&bonuses, &c.pools, body, &mut notes);
     play.states
         .extend(play::common(c.computed_attributes.willpower.into()));
     if infected::lives_on_essence(&c.base) {
         play.states.extend(play::boosts());
     }
     c.drugs = drugs::of(&c.base.items);
-    let mut weapons = arms::of(&user, &mut c.unapplied);
-    weapons.extend(sr6_arts::weapons(&c.base, &user, &mut c.unapplied));
-    let vehicles = rides::of(&user, &mut c.unapplied);
+    let mut weapons = arms::of(&user, &mut notes);
+    weapons.extend(sr6_arts::weapons(&c.base, &user, &mut notes));
+    let vehicles = rides::of(&user, &mut notes);
+    c.unapplied
+        .extend(notes.into_iter().map(Said::untranslated));
     let magic = sr6_magic::of(c);
     let arts = sr6_arts::sheet(c);
     if let Some(sheet) = &mut c.sr6 {

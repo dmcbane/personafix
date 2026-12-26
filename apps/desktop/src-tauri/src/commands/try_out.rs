@@ -48,9 +48,9 @@ async fn shown(
     let mut notes = add_with_grants(game, base, &mut events, new).await?;
     let rules = rules_for_edition(&base.edition)?;
     let now = with_pools(project(base, &events, rules.as_ref()), Some(game)).await?;
-    notes.extend(now.unapplied.iter().cloned());
+    notes.extend(now.unapplied.iter().map(|n| n.to_string()));
     let errors = now.validation_errors.iter();
-    notes.extend(errors.map(|e| e.message.clone()));
+    notes.extend(errors.map(|e| e.message.to_string()));
     Ok((now, notes))
 }
 

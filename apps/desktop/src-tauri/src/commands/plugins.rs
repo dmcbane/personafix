@@ -488,8 +488,8 @@ impl Table<'_> {
                 Ok(made) => made,
                 Err(why) => return Ok(Err(why)),
             };
-            let checked =
-                learning::check(&now, &event).and_then(|()| accounts::check(&events, &event));
+            let checked = learning::check(&now, &event)
+                .and_then(|()| accounts::check(&events, &event).map_err(String::from));
             if let Err(why) = checked {
                 return Ok(Err(why));
             }

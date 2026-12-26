@@ -19,6 +19,7 @@ use personafix_core::engine::{
     vehicles,
 };
 use personafix_core::ledger::{events::LedgerEvent, projection};
+use personafix_core::model::said::Said;
 use personafix_core::model::{
     attributes::{Attributes, Metatype, RacialLimits},
     build::{Budget, BuildMethod},
@@ -35,6 +36,7 @@ use personafix_core::rules::{
     career::{StartingBalance, starting_balance},
     sr6_life_path::LifeResult,
 };
+use personafix_core::say;
 use personafix_data::{
     DataError, grants, layer,
     metatypes::{self, Race},
@@ -300,9 +302,9 @@ pub async fn with_pools(
     let facts = match game {
         Some(pool) => skills::facts(pool, computed.base.edition).await?,
         None => {
-            computed.unapplied.push(
-                "Skills learned as a group or not at all: the game data isn't loaded".to_string(),
-            );
+            computed.unapplied.push(say!(
+                "Skills learned as a group or not at all: the game data isn't loaded"
+            ));
             vec![]
         }
     };
@@ -331,7 +333,9 @@ pub async fn with_pools(
         let base = &computed.base;
         match metatypes::rates(pool, base.edition, Race::of(base)).await {
             Ok(rates) => computed.movement = movement::of(&computed, &rates),
-            Err(DataError::Invalid(problem)) => computed.unapplied.push(problem),
+            Err(DataError::Invalid(problem)) => {
+                computed.unapplied.push(Said::untranslated(problem))
+            }
             Err(e) => return Err(e.into()),
         }
     }
@@ -366,7 +370,7 @@ pub struct DraftReview {
     /// Price of each item, parts included, by its id. Ones without a price are among the errors.
     pub item_costs: HashMap<String, f64>,
     /// Bonuses that aren't applied yet.
-    pub unapplied: Vec<String>,
+    pub unapplied: Vec<Said>,
     /// Its qualities, with those that come with its metatype and belongings.
     pub qualities: Vec<Quality>,
     /// Which skills it can learn, how far, and what to specialize in.
@@ -451,7 +455,9 @@ pub async fn review_draft_db(
         skills::complete(game, &mut draft).await?;
     }
     let mut review = review_draft_with_rules(&draft)?;
-    review.unapplied.extend(notes);
+    review
+        .unapplied
+        .extend(notes.into_iter().map(Said::untranslated));
     let now = rules.apply_improvements(&draft.as_base(), &[]);
     if let Some(game) = game {
         let facts = skills::facts(game, draft.edition).await?;

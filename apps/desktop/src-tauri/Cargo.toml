@@ -12,6 +12,7 @@ built-plugins = []
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
+serde_json = { workspace = true }
 
 [dependencies]
 personafix-core = { workspace = true }
@@ -35,6 +36,9 @@ typst-svg = "0.15"
 typst-layout = "0.15"
 comemo = "0.5"
 fontdb = "0.23"
+# The order of names in other languages: Typst brings the same version already
+icu_collator = "2.4"
+icu_locale_core = "2.4"
 tempfile = "3"
 open = "5"
 # Plugins: Typst brings the same version of wasmi already

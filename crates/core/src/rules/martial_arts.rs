@@ -3,6 +3,8 @@
 //! They are kept among a character's items: an art, with its techniques (SR5) or advantages (SR4)
 //! in it, and SR4's maneuvers beside it. Their price is in karma or build points, never nuyen.
 
+use crate::model::said::{Said, name};
+use crate::{say, say_n};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use ts_rs::TS;
@@ -106,34 +108,43 @@ pub fn cost<'a>(
 }
 
 /// What breaks the rules, worded for display.
-pub fn problems(draft: &CharacterDraft, effects: &[Effect], in_play: bool) -> Vec<String> {
+pub fn problems(draft: &CharacterDraft, effects: &[Effect], in_play: bool) -> Vec<Said> {
     let arts: Vec<&OwnedItem> = of_kind(&draft.items, ART).collect();
     let mut out = vec![];
     for (at, art) in arts.iter().enumerate() {
-        let name = &art.name;
-        if arts[..at].iter().any(|a| a.name == *name) {
-            out.push(format!("{name} is listed twice"));
+        let name = name(ART, &art.name);
+        if arts[..at].iter().any(|a| a.name == art.name) {
+            out.push(say!("{name} is listed twice", name));
         }
     }
     if draft.edition == Edition::SR4 {
         let mut ratings = 0;
         for art in &arts {
-            let (name, rating, known) = (&art.name, art.rating, techniques(art));
+            let (name, rating, known) = (name(ART, &art.name), art.rating, techniques(art));
             ratings += rating.max(0);
             if !(1..=4).contains(&rating) {
-                out.push(format!("{name} has a rating of {rating}, not 1 to 4"));
+                out.push(say!(
+                    "{name} has a rating of {rating}, not 1 to 4",
+                    name,
+                    rating
+                ));
             }
             if known as i32 > rating {
-                out.push(format!(
-                    "{name} {rating} has {known} advantages; it allows {rating}"
+                out.push(say!(
+                    "{name} {rating} has {known} advantages; it allows {rating}",
+                    name,
+                    rating,
+                    known
                 ));
             }
         }
         let maneuvers = of_kind(&draft.items, MANEUVER).count() as i32;
         if maneuvers > 2 * ratings {
             let most = 2 * ratings;
-            out.push(format!(
-                "{maneuvers} maneuvers known; the martial arts allow {most}"
+            out.push(say!(
+                "{maneuvers} maneuvers known; the martial arts allow {most}",
+                maneuvers,
+                most
             ));
         }
         return out;
@@ -144,19 +155,37 @@ pub fn problems(draft: &CharacterDraft, effects: &[Effect], in_play: bool) -> Ve
     for art in &arts {
         let free = granted(art, effects);
         if only_granted(art) && !free {
-            out.push(format!("{} only comes with its quality", art.name));
+            out.push(say!(
+                "{name} only comes with its quality",
+                name = name(ART, &art.name)
+            ));
         }
         if only_granted(art) && techniques(art) > 1 {
-            out.push(format!("{} is a single technique", art.name));
+            out.push(say!(
+                "{name} is a single technique",
+                name = name(ART, &art.name)
+            ));
         }
         for i in std::iter::once(*art).chain(of_kind(&art.children, TECHNIQUE)) {
             let Some(required) = i.data.get("required") else {
                 continue;
             };
             let found = requirements::check(&json!({ "required": required }), "martialart", &facts);
-            out.extend(found.blocked.iter().map(|b| format!("{}: {b}", i.name)));
+            out.extend(found.blocked.iter().map(|b| {
+                say!(
+                    "{name}: {problem}",
+                    name = name(&i.kind, &i.name),
+                    problem = b
+                )
+            }));
             let unknown = found.unknown.iter();
-            out.extend(unknown.map(|u| format!("{}: '{u}' can't be checked", i.name)));
+            out.extend(unknown.map(|u| {
+                say!(
+                    "{name}: '{tag}' can't be checked",
+                    name = name(&i.kind, &i.name),
+                    tag = u
+                )
+            }));
         }
     }
     if !in_play {
@@ -164,20 +193,20 @@ pub fn problems(draft: &CharacterDraft, effects: &[Effect], in_play: bool) -> Ve
         let rule = |rule| usize::try_from(draft.rules().get(rule)).unwrap_or(0);
         let most = rule(Rule::ArtsAtCreation);
         if bought > most {
-            let most = if most == 1 {
-                "one is".to_string()
-            } else {
-                format!("{most} are")
-            };
-            out.push(format!(
-                "{bought} martial arts learned; {most} allowed at creation"
+            out.push(say_n!(
+                most,
+                "{bought} martial arts learned; one is allowed at creation",
+                "{bought} martial arts learned; {n} are allowed at creation",
+                bought
             ));
         }
         let known: usize = arts.iter().map(|a| techniques(a)).sum();
         let most = rule(Rule::TechniquesAtCreation);
         if known > most {
-            out.push(format!(
-                "{known} martial arts techniques learned; {most} are allowed at creation"
+            out.push(say!(
+                "{known} martial arts techniques learned; {most} are allowed at creation",
+                known,
+                most
             ));
         }
     }
@@ -225,7 +254,7 @@ pub fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<i32>, 
     let known = problems(&before, &c.effects, true);
     let mut new = problems(&after, &c.effects, true).into_iter();
     if let Some(problem) = new.find(|p| !known.contains(p)) {
-        return Err(problem);
+        return Err(problem.into());
     }
     let total = |d: &CharacterDraft| cost(&d.items, &c.effects, rules, true);
     let price = total(&after) - total(&before);
@@ -264,7 +293,7 @@ mod tests {
         }
     }
 
-    fn found(edition: Edition, items: Vec<OwnedItem>, effects: &[Effect]) -> Vec<String> {
+    fn found(edition: Edition, items: Vec<OwnedItem>, effects: &[Effect]) -> Vec<Said> {
         let mut c = base(edition);
         c.items = items;
         problems(&c.as_draft(), effects, false)

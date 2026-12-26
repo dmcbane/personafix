@@ -432,17 +432,17 @@ pub async fn offer(
     let mut notes: Vec<String> = data_of_picks(&item.data)
         .map(|category| format!("Comes with your pick of {category}: add it yourself."))
         .collect();
-    notes.extend(qualities::special_modifications(&after.as_base()));
+    notes.extend(qualities::special_modifications(&after.as_base()).map(String::from));
     if item.file() == "vehicles" && !text(&item.data, "limit").is_empty() {
         notes.push(format!("For {}.", text(&item.data, "limit")));
     }
     let full = fit::problems(&draft.items, draft.rules());
     let too_much = fit::problems(&after.items, after.rules()).into_iter();
-    notes.extend(too_much.filter(|p| !full.contains(p)));
+    notes.extend(too_much.filter(|p| !full.contains(p)).map(String::from));
     if !order.career {
         let known = availability::problems(draft);
         let new = availability::problems(&after).into_iter();
-        notes.extend(new.filter(|p| !known.contains(p)));
+        notes.extend(new.filter(|p| !known.contains(p)).map(String::from));
     }
     Ok(Offer {
         item,

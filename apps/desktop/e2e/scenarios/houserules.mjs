@@ -4,6 +4,23 @@ import { join } from "node:path";
 import { drawn } from "./sheets.mjs";
 
 export default ({ page, shot, newCampaign }) => ({
+  async "the lists are those of the rules chosen last, however slow they are"() {
+    await newCampaign("SR5");
+    await page.text("Loaded game data");
+    await page.evaluate(() => {
+      const tauri = window.__TAURI_INTERNALS__;
+      const invoke = tauri.invoke;
+      tauri.invoke = async (cmd, args) => {
+        if (cmd === "use_house_rules") await new Promise((r) => setTimeout(r, 400));
+        return invoke(cmd, args);
+      };
+    });
+    await page.select("As the build method has them");
+    await page.until("the core book's metatypes", () => document.querySelector("main select, select").options.length === 5);
+    await page.select("The rulebook's own rules, with every book");
+    await page.select("A.I.");
+  },
+
   async "a table chooses its books"() {
     await newCampaign("SR5");
     await page.click("New rules…");

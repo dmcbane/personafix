@@ -604,7 +604,7 @@ mod tests {
 
     fn problems(draft: &CharacterDraft) -> Vec<String> {
         let all = SR6Rules.validate_creation(draft);
-        let mine = all.into_iter().map(|p| p.message);
+        let mine = all.into_iter().map(|p| String::from(p.message));
         mine.filter(|p| p.contains("Rot") || p.contains("Magic") || p.contains("infect"))
             .collect()
     }

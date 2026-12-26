@@ -132,7 +132,7 @@ fn words(tag: &str, node: &Value) -> String {
             text(&node["total"])
         ),
         "metatype" | "metatypecategory" | "ess" | "careerkarma" | "initiategrade"
-        | "submersiongrade" | "magenabled" | "resenabled" => describe(tag, node),
+        | "submersiongrade" | "magenabled" | "resenabled" => describe(tag, node).to_string(),
         "skill" => format!("the skill {}", describe(tag, node)),
         tag if tag.ends_with("details") => "to be fitted to the right thing".to_string(),
         _ => match label {

@@ -19,6 +19,7 @@ pub(super) struct Shown {
     pub character: ComputedCharacter,
     extras: Extras,
     accounts: Accounts,
+    pub language: Language,
 }
 
 impl Shown {
@@ -70,6 +71,7 @@ impl Shown {
             character,
             extras,
             accounts: Accounts::default(),
+            language: Language::default(),
         }
     }
 
@@ -82,6 +84,7 @@ impl Shown {
             character: &self.character,
             extras: &self.extras,
             accounts: &self.accounts,
+            language: &self.language,
         }
     }
 }
@@ -272,7 +275,9 @@ fn text_has_its_columns_under_each_other() {
         depth,
     };
     let rows = vec![row(["Pan", "2"], 0), row(["Handle", "10"], 1)];
-    let columns = vec![wide("name", "Name"), number("rating", "Rating")];
+    let shown = Shown::new(Edition::SR5);
+    let s = shown.subject();
+    let columns = vec![s.wide("name", "Name"), s.number("rating", "Rating")];
     let mut monitor = Monitor::new("Stun".to_string(), 4, 1);
     monitor.line = 3;
     let made = Document {
@@ -303,4 +308,24 @@ Pan            2
 Stun: [x][ ][ ] [ ]
 ";
     assert_eq!(text::render(&[made]), wanted);
+}
+
+#[test]
+fn a_sheet_can_be_in_another_language_and_plugins_still_get_english() {
+    let mut shown = Shown::new(Edition::SR5);
+    let ids = |shown: &Shown| {
+        let sheet = shown.sheet(&Options::default());
+        let ids = ids(&sheet).into_iter().map(String::from);
+        ids.collect::<Vec<_>>()
+    };
+    let (english, plain) = (ids(&shown), plain::plain(&shown.subject()));
+    shown.language = crate::language::tests::german();
+    let sheet = shown.sheet(&Options::default());
+    let section = sheet.sections.iter().find(|s| s.id == "skills").unwrap();
+    assert_eq!(section.title, "Fertigkeiten");
+    let skills = table(&sheet, "skills");
+    assert_eq!(skills.columns[0].label, "Fertigkeit");
+    assert_eq!(skills.rows[0].cells[0], "Ährenkunde");
+    assert_eq!(ids(&shown), english);
+    assert_eq!(plain::plain(&shown.subject()), plain);
 }

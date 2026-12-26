@@ -3,6 +3,8 @@
 //! An item carries its own copy of the catalogue entry, so a character file works without the game
 //! data and doesn't change when the data does.
 
+use crate::model::said::{IntoArg, Joint, Said, list, name};
+use crate::say;
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
@@ -255,6 +257,24 @@ impl OwnedItem {
             out.push_str(&format!(" ×{}", self.quantity));
         }
         out
+    }
+
+    /// The label, for a sentence that is translated.
+    pub fn said(&self) -> Said {
+        let mut parts = vec![name(&self.kind, &self.name)];
+        if !self.by_hand.name.is_empty() {
+            parts = vec![self.title().into_arg()];
+        }
+        if self.rating > 0 {
+            parts.push(self.rating.into_arg());
+        }
+        if !self.choice.is_empty() {
+            parts.push(format!("({})", self.choice).into_arg());
+        }
+        if self.quantity != 1.0 {
+            parts.push(format!("×{}", self.quantity).into_arg());
+        }
+        say!("{label}", label = list(parts, Joint::Space))
     }
 }
 

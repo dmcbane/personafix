@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import type { CharacterDraft, CritterPower, CritterPowers, OwnedItem } from "../store/types";
 import ChoiceField, { undecided, type Pick } from "./ChoiceField";
 import { Block, Button, canPay, FIELD, Finder, Line, Problem, Remove, useAnswer } from "./magic/parts";
+import { anything, name as named, t, tn } from "../lang";
 
 const POWER = "critterpowers/powers";
 
@@ -21,14 +22,15 @@ interface PowerOffer {
 /** Several can be the same power for different things. */
 const keyOf = (o: PowerOffer) => (o.optional ? `${o.id}:${o.choice}` : o.id);
 const nameOf = (o: PowerOffer) => (o.choice ? `${o.name} (${o.choice})` : o.name);
+const shownOf = (o: PowerOffer) => powerLabel({ ...o, rating: 0 });
 
-export const powerLabel = ({ name, rating, choice }: CritterPower) =>
-  [name, rating > 0 ? rating : "", choice && `(${choice})`].filter(Boolean).join(" ");
+export const powerLabel = ({ name, rating, choice }: { name: string; rating: number; choice: string }) =>
+  [named(POWER, name), rating > 0 ? rating : "", choice && `(${anything(choice)})`].filter(Boolean).join(" ");
 
 /** The powers with what each is like. */
 export function PowerLines({ powers, action }: { powers: CritterPower[]; action?: (power: CritterPower) => ReactNode }) {
   return powers.map((p, i) => (
-    <Line key={p.item_id || i} name={powerLabel(p)} details={[p.details, `${p.source} ${p.page}`, p.item_id ? "" : "while the drug lasts"].filter(Boolean).join(" · ")}>
+    <Line key={p.item_id || i} name={powerLabel(p)} details={[p.details, `${p.source} ${p.page}`, p.item_id ? "" : t("while the drug lasts")].filter(Boolean).join(" · ")}>
       {action?.(p)}
     </Line>
   ));
@@ -67,7 +69,7 @@ export default function CritterPowersBlock({
   if (!critter.open && critter.powers.length === 0) return null;
 
   const { answer } = offer;
-  const cost = (o: PowerOffer) => (o.points === null ? `${o.karma} karma` : `${o.points} power point${o.points === 1 ? "" : "s"}`);
+  const cost = (o: PowerOffer) => (o.points === null ? t("{n} karma", { n: o.karma }) : tn(o.points, "{n} power point", "{n} power points"));
   const why = power?.blocked.join("; ") ?? "";
   const take = () => {
     if (!answer || !power) return;
@@ -76,19 +78,19 @@ export default function CritterPowersBlock({
     setChoice("");
   };
   return (
-    <Block title="Critter Powers" note={critter.points && `${critter.points[0]} of ${critter.points[1]} power points used`}>
+    <Block title={t("Critter Powers")} note={critter.points && t("{used} of {total} power points used", { used: critter.points[0], total: critter.points[1] })}>
       {critter.open && (
         <>
           <Finder
-            what="critter powers"
-            options={all.map((o) => ({ value: keyOf(o), name: nameOf(o), details: o.blocked.length > 0 ? o.blocked.join("; ") : `${o.optional ? "optional" : o.category}, ${cost(o)}` }))}
+            what={t("critter powers")}
+            options={all.map((o) => ({ value: keyOf(o), name: nameOf(o), shown: shownOf(o), details: o.blocked.length > 0 ? o.blocked.join("; ") : `${o.optional ? t("optional") : named("critterpowers/categories", o.category)}, ${cost(o)}` }))}
             value={chosen}
             onChange={(key) => { setChosen(key); setChoice(all.find((o) => keyOf(o) === key)?.choice ?? ""); setRating(1); }}
           >
             {answer?.rating_range && (
               <input
                 type="number"
-                aria-label="Rating of the power"
+                aria-label={t("Rating of the power")}
                 min={answer.rating_range[0]}
                 max={answer.rating_range[1]}
                 value={rating}
@@ -96,8 +98,8 @@ export default function CritterPowersBlock({
                 className={`${FIELD} w-16`}
               />
             )}
-            <Button label="Take power" onClick={take} disabled={busy || !answer || !!why || (!power?.choice && undecided(answer.pick, choice)) || !canPay(karma, power?.karma ?? 0)}>
-              Take{power ? ` (${cost(power)})` : ""}
+            <Button label={t("Take power")} onClick={take} disabled={busy || !answer || !!why || (!power?.choice && undecided(answer.pick, choice)) || !canPay(karma, power?.karma ?? 0)}>
+              {t("Take")}{power ? ` (${cost(power)})` : ""}
             </Button>
           </Finder>
           {answer?.pick && !power?.choice && (
@@ -110,7 +112,7 @@ export default function CritterPowersBlock({
       )}
       <PowerLines
         powers={critter.powers}
-        action={(p) => p.granted || <Remove name={p.name} disabled={busy} onClick={() => remove(p)} />}
+        action={(p) => p.granted || <Remove name={named(POWER, p.name)} disabled={busy} onClick={() => remove(p)} />}
       />
     </Block>
   );

@@ -206,6 +206,7 @@ pub async fn add_portrait_db(
     path: &str,
 ) -> Result<(), AppError> {
     let io = |e: std::io::Error| AppError {
+        said: None,
         kind: "io".to_string(),
         message: e.to_string(),
     };

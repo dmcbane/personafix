@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { fmtErr } from "../utils";
 import { keyOf } from "./houseRules";
 import type { HouseRules } from "./types";
+import { k, t, type Said } from "../lang";
 
 export interface GameSkill {
   id: string;
@@ -74,7 +75,7 @@ interface GameDataState {
   loading: boolean;
   error: string | null;
   debugInfo: string | null;
-  loadMessage: string | null;
+  loadMessage: Said | null;
   skills: GameSkill[];
   qualities: GameQuality[];
   spells: GameSpell[];
@@ -89,10 +90,26 @@ interface GameDataState {
 
 /** Edition and rules that the lists are for. */
 let following = "";
+/** Changes of what is followed, one after the other: the backend only knows the last one it got. */
+let changing: Promise<void> = Promise.resolve();
+const next = (change: () => Promise<void>) => (changing = changing.catch(() => {}).then(change));
+
 /** Custom data was edited: the lists have to be read again, though the rules are the same. */
 export const dataChanged = () => {
   following = "";
 };
+
+/** Kept with its parts, as the language can change while it is shown. */
+function loadedText(loaded: Said, all: Awaited<ReturnType<typeof lists>>, edition: string): Said {
+  const { skills, qualities, spells, adeptPowers, complexForms } = all;
+  const counts = { skills: skills.length, qualities: qualities.length, spells: spells.length, powers: adeptPowers.length, forms: complexForms.length };
+  return {
+    english: `${loaded.english} | ${counts.skills} skills, ${counts.qualities} qualities, ${counts.spells} spells, ${counts.powers} powers, ${counts.forms} complex forms, for ${edition}`,
+    template: k("{loaded} | {skills} skills, {qualities} qualities, {spells} spells, {powers} powers, {forms} complex forms, for {edition}"),
+    args: { loaded, ...counts, edition },
+  };
+}
+
 const nameOf = (edition: string, house: HouseRules) => edition + keyOf(house);
 
 async function lists(edition: string) {
@@ -118,48 +135,48 @@ export const useGameDataStore = create<GameDataState>((set, get) => ({
   adeptPowers: [],
   complexForms: [],
 
-  loadGameData: async (dbPath, edition, house) => {
+  loadGameData: (dbPath, edition, house) => {
+    const before = following;
     set({ loading: true, error: null, debugInfo: null, loadMessage: null });
-    try {
-      // load_game_data now returns a status message
-      const msg = await invoke<string>("load_game_data", { path: dbPath });
+    return next(async () => {
+      try {
+        const msg = await invoke<Said>("load_game_data", { path: dbPath });
+        await invoke("use_house_rules", { edition, house });
+        const all = await lists(edition);
+        // Unless other rules were chosen meanwhile.
+        if (following === before) following = nameOf(edition, house);
 
-      await invoke("use_house_rules", { edition, house });
-      const all = await lists(edition);
-      const { skills, qualities, spells, adeptPowers, complexForms } = all;
-      following = nameOf(edition, house);
-
-      set({
-        loaded: true,
-        loading: false,
-        loadMessage: `${msg} | ${skills.length} skills, ${qualities.length} qualities, ${spells.length} spells, ${adeptPowers.length} powers, ${complexForms.length} complex forms, for ${edition}`,
-        ...all,
-      });
-    } catch (err: unknown) {
-      // Extract the error message — Tauri wraps errors in objects
-      const errMsg =
-        typeof err === "object" && err !== null && "message" in err
-          ? (err as { message: string }).message
-          : String(err);
-      set({
-        loading: false,
-        error: errMsg,
-      });
-    }
+        set({
+          loaded: true,
+          loading: false,
+          loadMessage: loadedText(msg, all, edition),
+          ...all,
+        });
+      } catch (err: unknown) {
+        set({
+          loading: false,
+          error: fmtErr(err),
+        });
+      }
+    });
   },
 
   follow: async (edition, house) => {
     const key = nameOf(edition, house);
-    if (!get().loaded || following === key) return;
+    if (!get().loaded) return;
+    if (following === key) return changing;
     following = key;
-    try {
-      await invoke("use_house_rules", { edition, house });
-      const all = await lists(edition);
-      if (following === key) set(all);
-    } catch (err) {
-      if (following === key) following = "";
-      throw new Error(`The house rules can't be used: ${fmtErr(err)}`);
-    }
+    return next(async () => {
+      if (following !== key) return;
+      try {
+        await invoke("use_house_rules", { edition, house });
+        const all = await lists(edition);
+        if (following === key) set(all);
+      } catch (err) {
+        if (following === key) following = "";
+        throw new Error(t("The house rules can't be used: {error}", { error: fmtErr(err) }));
+      }
+    });
   },
 
   checkFile: async (path) => {

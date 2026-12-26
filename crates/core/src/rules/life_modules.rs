@@ -5,6 +5,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::model::said::{Arg, Said, skill_name, word};
 use crate::model::{
     attributes::RacialLimits,
     character::CharacterDraft,
@@ -13,6 +14,7 @@ use crate::model::{
     qualities::Quality,
     skills::{KnowledgeSkill, Skill, SkillGroup, Specialization},
 };
+use crate::{say, say_n};
 
 /// Starts the ids of qualities and contacts that came from modules.
 const GRANTED: &str = "life-module:";
@@ -130,16 +132,24 @@ fn rating(value: i32) -> u8 {
     value.clamp(0, 255) as u8
 }
 
+/// Totals are by attribute or skill.
+fn name_of(what: &str) -> Arg {
+    match what.starts_with(char::is_lowercase) {
+        true => word(what),
+        false => skill_name(what),
+    }
+}
+
 /// Notes levels that are over the maximum, and returns those that count.
-fn within(lost: &mut Vec<String>, name: &str, levels: i32, room: i32) -> i32 {
+fn within(lost: &mut Vec<Said>, name: &str, levels: i32, room: i32) -> i32 {
     let kept = levels.min(room.max(0));
     match levels - kept {
         0 => {}
-        1 => lost.push(format!(
-            "1 level of {name} from life modules is over the maximum and lost"
-        )),
-        n => lost.push(format!(
-            "{n} levels of {name} from life modules are over the maximum and lost"
+        over => lost.push(say_n!(
+            over,
+            "{n} level of {name} from life modules is over the maximum and lost",
+            "{n} levels of {name} from life modules are over the maximum and lost",
+            name = name_of(name)
         )),
     }
     kept
@@ -158,7 +168,7 @@ fn specialize(own: &mut Vec<Specialization>, granted: &[String]) {
 
 /// Brings the draft up to date with its list of modules, keeping what was bought on top. Returns
 /// what doesn't fit and is lost.
-pub fn apply(draft: &mut CharacterDraft, limits: &RacialLimits) -> Vec<String> {
+pub fn apply(draft: &mut CharacterDraft, limits: &RacialLimits) -> Vec<Said> {
     let totals = Totals::of(draft);
     let mut lost = vec![];
     attributes(draft, limits, &totals, &mut lost);
@@ -198,7 +208,7 @@ fn attributes(
     draft: &mut CharacterDraft,
     limits: &RacialLimits,
     totals: &Totals,
-    lost: &mut Vec<String>,
+    lost: &mut Vec<Said>,
 ) {
     let a = &mut draft.attributes;
     let free = &mut draft.purchases.attribute_free;
@@ -239,15 +249,16 @@ fn attributes(
         if missing {
             free.remove(name);
             if totals.attributes.contains_key(name) {
-                lost.push(format!(
-                    "Levels of {name} from life modules are lost without the talent for it"
+                lost.push(say!(
+                    "Levels of {name} from life modules are lost without the talent for it",
+                    name = word(name)
                 ));
             }
         }
     }
 }
 
-fn skills(draft: &mut CharacterDraft, totals: &Totals, lost: &mut Vec<String>) {
+fn skills(draft: &mut CharacterDraft, totals: &Totals, lost: &mut Vec<Said>) {
     // A skill's rating includes its group's, so what is its own has to be known before those change.
     let group_rating = |groups: &[SkillGroup], skill: &str| {
         let group = groups.iter().find(|g| g.skills.iter().any(|s| s == skill));
@@ -311,8 +322,10 @@ fn skills(draft: &mut CharacterDraft, totals: &Totals, lost: &mut Vec<String>) {
         let free = within(lost, name, trained.levels, MAXIMUM - base);
         if base + free == 0 {
             let what = trained.specializations.join(", ");
-            lost.push(format!(
-                "The specialization {name} ({what}) from life modules needs a level of the skill"
+            lost.push(say!(
+                "The specialization {name} ({what}) from life modules needs a level of the skill",
+                name = skill_name(name),
+                what
             ));
             continue;
         }
@@ -337,7 +350,7 @@ fn skills(draft: &mut CharacterDraft, totals: &Totals, lost: &mut Vec<String>) {
     }
 }
 
-fn knowledge(draft: &mut CharacterDraft, totals: &Totals, lost: &mut Vec<String>) {
+fn knowledge(draft: &mut CharacterDraft, totals: &Totals, lost: &mut Vec<Said>) {
     draft.knowledge_skills.retain_mut(|skill| {
         if !skill.granted {
             return true;
@@ -460,7 +473,7 @@ mod tests {
         }
     }
 
-    fn set(draft: &mut CharacterDraft, modules: Vec<LifeModule>) -> Vec<String> {
+    fn set(draft: &mut CharacterDraft, modules: Vec<LifeModule>) -> Vec<Said> {
         draft.purchases.life_modules = modules;
         apply(draft, &limits())
     }
