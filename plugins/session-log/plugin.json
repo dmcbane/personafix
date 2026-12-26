@@ -1,0 +1,9 @@
+{
+  "interface": 1,
+  "id": "session-log",
+  "name": "Session log",
+  "version": "1.0",
+  "author": "personafix",
+  "description": "Writes down each run with its rewards in one go, and keeps a table of them.\nA sample with code: its source is beside it.",
+  "wants": ["propose_changes", "keep_data"]
+}

@@ -4,6 +4,7 @@
 mod ai;
 mod classic;
 mod common;
+pub mod plain;
 mod sr6;
 pub mod template;
 pub mod text;

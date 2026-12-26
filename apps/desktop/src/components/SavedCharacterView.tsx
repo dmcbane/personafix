@@ -25,6 +25,8 @@ import PeopleSection from "./SavedCharacterView/PeopleSection";
 import Changed from "./Changed";
 import Companions from "./Companions";
 import SheetView from "./sheets/SheetView";
+import PluginSection from "./plugins/PluginSection";
+import { usePlugins } from "./plugins/usePlugins";
 
 interface Props {
   onPlayMode?: () => void;
@@ -68,6 +70,7 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
   const [exportNotes, setExportNotes] = useState<string[]>([]);
 
   const [showPages, setShowPages] = useState(false);
+  const plugins = usePlugins(saved);
 
   const characterId = saved.base.id;
   const base = saved.base;
@@ -206,10 +209,13 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
           </ul>
         )}
 
-        {saved.validation_errors.length > 0 && (
+        {saved.validation_errors.length + plugins.problems.length > 0 && (
           <ul className="border border-cyber-yellow/40 rounded p-3 text-cyber-yellow text-sm mb-4 space-y-1">
             {saved.validation_errors.map((e, i) => (
               <li key={i}>{e.message}</li>
+            ))}
+            {plugins.problems.map((p, i) => (
+              <li key={`plugin ${i}`}>{p}</li>
             ))}
           </ul>
         )}
@@ -312,6 +318,8 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
         />
 
         <HouseRulesSection saved={saved} applying={applying} apply={applyWithReload} />
+
+        <PluginSection plugins={plugins} />
 
         {/* Career Timeline */}
         <TimelineSection

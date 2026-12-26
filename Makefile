@@ -1,4 +1,4 @@
-.PHONY: dev build test test-all test-core test-desktop test-migrate lint fmt clean install migrate extract-sr6-book check-sr6-book test-sr6-book help check-deps setup
+.PHONY: dev build test test-all test-core test-desktop test-migrate lint fmt clean install migrate extract-sr6-book check-sr6-book test-sr6-book plugins test-plugins help check-deps setup
 
 DESKTOP_DIR = apps/desktop
 REQUIRED_TOOLS = cargo rustc node npm
@@ -66,6 +66,14 @@ test-desktop: check-deps ## Run desktop IPC command tests only
 
 test-migrate: check-deps ## Run migration XML parser tests (requires vendor/ repos)
 	cargo test -p personafix-migrate -- --ignored
+
+plugins: check-deps ## Build the sample plugins (requires `rustup target add wasm32-unknown-unknown`)
+	cd plugins/session-log && cargo build --release --target wasm32-unknown-unknown --target-dir ../../target/plugins
+	cp target/plugins/wasm32-unknown-unknown/release/session_log.wasm plugins/session-log/module.wasm
+
+test-plugins: plugins ## Test the sample plugins, also as built modules
+	cd plugins/session-log && cargo test --target-dir ../../target/plugins
+	cargo test -p personafix-desktop --features built-plugins the_built_sample
 
 lint: check-deps ## Run clippy and TypeScript type checking
 	cargo clippy -- -D warnings

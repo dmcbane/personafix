@@ -17,6 +17,7 @@ import PlayView from "./components/PlayView";
 import SettingsPanel from "./components/SettingsPanel";
 import NewCritter from "./components/NewCritter";
 import SheetView from "./components/sheets/SheetView";
+import PluginManager from "./components/plugins/PluginManager";
 import HouseRulesPicker from "./components/house/HouseRulesPicker";
 import { BOOK_RULES, keyOf } from "./store/houseRules";
 import type { HouseRules } from "./store/types";
@@ -55,6 +56,7 @@ function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [playMode, setPlayMode] = useState(false);
   const [sheets, setSheets] = useState(false);
+  const [plugins, setPlugins] = useState(false);
 
   const [campaign, setCampaign] = useState<Campaign | null>(null);
   const [recents, setRecents] = useState<RecentCampaign[]>([]);
@@ -166,6 +168,10 @@ function App() {
 
   if (sheets && campaign) {
     return <SheetView people={characters} first={characters.slice(0, 10).map((c) => c.id)} onBack={() => setSheets(false)} />;
+  }
+
+  if (plugins && campaign) {
+    return <PluginManager campaign={campaign.name} edition={campaign.edition} onBack={() => setPlugins(false)} />;
   }
 
   const handleOpenCampaign = async () => {
@@ -486,6 +492,12 @@ function App() {
                       Sheets…
                     </button>
                   )}
+                  <button
+                    onClick={() => setPlugins(true)}
+                    className="flex-1 px-3 py-1.5 border border-cyber-border text-cyber-text-dim hover:border-cyber-border-bright hover:text-cyber-text rounded text-xs font-mono transition-colors"
+                  >
+                    Plugins…
+                  </button>
                 </div>
               </div>
 

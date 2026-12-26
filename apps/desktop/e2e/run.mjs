@@ -39,7 +39,7 @@ const files = readdirSync(folder).filter((f) => f.includes(process.env.E2E_ONLY 
 const steps = [];
 for (const file of files) {
   const { default: scenarios } = await import(new URL(file, folder));
-  steps.push(...Object.entries(scenarios({ page, shot, newCampaign })));
+  steps.push(...Object.entries(scenarios({ page, shot, newCampaign, temp })));
 }
 if (steps.length === 0) throw new Error("No scenarios to run");
 

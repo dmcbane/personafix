@@ -1,0 +1,22 @@
+<chummer>
+  <gears>
+    <gear>
+      <name>Tin can telephone</name>
+      <category>Homemade</category>
+      <rating>0</rating>
+      <avail>0</avail>
+      <cost>1</cost>
+      <source>HOME</source>
+      <page>1</page>
+    </gear>
+    <gear>
+      <name>Lucky bottle cap</name>
+      <category>Homemade</category>
+      <rating>0</rating>
+      <avail>0</avail>
+      <cost>0</cost>
+      <source>HOME</source>
+      <page>1</page>
+    </gear>
+  </gears>
+</chummer>

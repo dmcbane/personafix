@@ -17,10 +17,13 @@ interface OwnSheet {
 export function useOwnSheets(edition: Edition | undefined) {
   const { sheetFolder: folder, setSheetFolder: setFolder } = useSettingsStore();
   const [all, setAll] = useState<OwnSheet[]>([]);
+  /** Of the campaign's plugins. */
+  const [brought, setBrought] = useState<OwnSheet[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
+      setBrought(await invoke<OwnSheet[]>("list_plugin_sheets"));
       setAll(folder ? await invoke<OwnSheet[]>("list_own_sheets", { folder }) : []);
       setError(null);
     } catch (e) {
@@ -41,14 +44,14 @@ export function useOwnSheets(edition: Edition | undefined) {
     }
   };
 
-  const fine = all.filter((s) => s.problems.length === 0);
-  const sheets = fine.filter((s) => s.editions.length === 0 || (edition && s.editions.includes(edition)));
+  const fits = (s: OwnSheet) => s.editions.length === 0 || (edition && s.editions.includes(edition));
+  const sheets = [...all, ...brought].filter((s) => s.problems.length === 0 && fits(s));
   return {
     folder,
     setFolder,
     sheets,
-    names: Object.fromEntries(sheets.map((s) => [s.path, `Own: ${s.name}`])),
-    broken: all.filter((s) => s.problems.length > 0),
+    names: Object.fromEntries(sheets.map((s) => [s.path, brought.includes(s) ? s.name : `Own: ${s.name}`])),
+    broken: [...all, ...brought].filter((s) => s.problems.length > 0),
     error,
     load,
     act,

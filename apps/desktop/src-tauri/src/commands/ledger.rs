@@ -247,21 +247,31 @@ pub async fn apply_events(
     state: State<'_, AppState>,
 ) -> Result<ComputedCharacter, AppError> {
     let pool = get_pool(&state).await?;
-    let base = get_character_db(&pool, &character_id).await?.base;
-    let game = game_of(&state, base.edition, base.build.as_ref()).await?;
-    check_events_db(&pool, game.as_ref(), &character_id, &events).await?;
+    write_events(&state, &pool, &character_id, &events).await
+}
+
+/// Checks events, writes them and what comes with them, and shows the character after them.
+pub async fn write_events(
+    state: &State<'_, AppState>,
+    pool: &SqlitePool,
+    character_id: &str,
+    events: &[LedgerEvent],
+) -> Result<ComputedCharacter, AppError> {
+    let base = get_character_db(pool, character_id).await?.base;
+    let game = game_of(state, base.edition, base.build.as_ref()).await?;
+    check_events_db(pool, game.as_ref(), character_id, events).await?;
     let notes = match game {
-        Some(game) => apply_with_grants(&pool, &game, &character_id, &events).await?,
+        Some(game) => apply_with_grants(pool, &game, character_id, events).await?,
         None => {
             let mut db = pool.begin().await?;
-            for event in &events {
-                append_event(&mut db, &character_id, event).await?;
+            for event in events {
+                append_event(&mut db, character_id, event).await?;
             }
             db.commit().await?;
             vec![]
         }
     };
-    let mut computed = show_character(&state, &character_id).await?;
+    let mut computed = show_character(state, character_id).await?;
     computed.unapplied.extend(notes);
     Ok(computed)
 }

@@ -157,6 +157,8 @@ interface CharacterState {
   /** Several changes that belong together: all of them happen, or none. */
   applyEvents: (characterId: string, events: LedgerEvent[]) => Promise<void>;
   /** Damage and spent Edge: shown at once, and saved after a moment without changes. */
+  /** Makes what a plugin has proposed, and says what went wrong beside that. */
+  acceptPluginChanges: (token: string) => Promise<string | null>;
   setCondition: (condition: Condition) => void;
   /** Why the last one couldn't be saved. */
   conditionError: string;
@@ -967,6 +969,13 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
       }
     };
     unsaved = { save, timer: setTimeout(() => void save(), 1000) };
+  },
+
+  acceptPluginChanges: async (token) => {
+    await saveCondition();
+    const done = await invoke<{ character: ComputedCharacter; problem: string | null }>("accept_plugin_changes", { token });
+    set({ savedCharacter: withUnsaved(done.character) });
+    return done.problem;
   },
 
   applyEvent: async (characterId, event) => {

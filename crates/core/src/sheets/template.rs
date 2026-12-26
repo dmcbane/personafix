@@ -263,7 +263,7 @@ pub fn parse(text: &str) -> Result<Template, Vec<String>> {
 }
 
 /// Fields that can be written as `{field}`, with their values.
-type Fields = HashMap<String, String>;
+pub(super) type Fields = HashMap<String, String>;
 
 struct Writer<'a> {
     sections: HashMap<&'a str, (&'a Section, usize)>,
@@ -279,7 +279,7 @@ struct Writer<'a> {
     problems: BTreeSet<String>,
 }
 
-fn stats(blocks: &[Block]) -> impl Iterator<Item = &Stat> {
+pub(super) fn stats(blocks: &[Block]) -> impl Iterator<Item = &Stat> {
     let stats = blocks.iter().filter_map(|b| match b {
         Block::Stats { stats } => Some(stats),
         _ => None,
@@ -289,7 +289,7 @@ fn stats(blocks: &[Block]) -> impl Iterator<Item = &Stat> {
 
 /// The things a section lists: the rows of each table, and vehicles and the like. All things of
 /// one list have the same fields.
-fn lists(blocks: &[Block]) -> Vec<Vec<Fields>> {
+pub(super) fn lists(blocks: &[Block]) -> Vec<Vec<Fields>> {
     let mut out = vec![];
     let mut groups: Vec<Fields> = vec![];
     for block in blocks {

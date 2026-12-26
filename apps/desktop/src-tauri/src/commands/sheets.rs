@@ -45,7 +45,7 @@ impl Loaded {
     }
 }
 
-async fn load(
+pub(super) async fn load(
     pool: &SqlitePool,
     game: Option<&SqlitePool>,
     id: &str,
@@ -232,7 +232,15 @@ pub struct OwnSheet {
     problems: Vec<String>,
 }
 
-fn own_sheets(folder: &Path) -> Result<Vec<OwnSheet>, AppError> {
+impl OwnSheet {
+    /// With the name of the plugin it comes with.
+    pub(super) fn of(self, plugin: &str) -> Self {
+        let name = format!("{plugin}: {}", self.name);
+        OwnSheet { name, ..self }
+    }
+}
+
+pub(super) fn own_sheets(folder: &Path) -> Result<Vec<OwnSheet>, AppError> {
     let mut paths = vec![];
     for entry in std::fs::read_dir(folder)? {
         let path = entry?.path();

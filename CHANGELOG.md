@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.86.0] - 2026-12-26
+
+### Added
+- Plugins, from a folder or a zip file. They bring sheets, custom data, and panels on the character.
+  You see what a plugin wants before it is installed, and switch it on for each campaign.
+- A plugin's code runs as WebAssembly without access to files or the network. It can propose karma,
+  nuyen, runs, calendar notes and raises, which only happen when you say yes.
+- `docs/plugins.md` tells how to make one, and `plugins/` has two samples.
+
 ## [0.85.0] - 2026-12-26
 
 ### Added

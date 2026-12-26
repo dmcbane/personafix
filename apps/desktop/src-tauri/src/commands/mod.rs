@@ -13,6 +13,8 @@ pub mod magic;
 pub mod metatypes;
 pub mod paths;
 pub mod people;
+pub mod plugin_data;
+pub mod plugins;
 pub mod sheets;
 pub mod shop;
 pub mod sr6;

@@ -1,6 +1,7 @@
 mod commands;
 mod error;
 mod pages;
+mod plugins;
 mod state;
 
 use state::AppState;
@@ -97,6 +98,17 @@ pub fn configure<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builde
             commands::sheets::print_sheet,
             commands::sheets::list_own_sheets,
             commands::sheets::write_example_sheet,
+            commands::plugins::list_plugins,
+            commands::plugins::look_at_plugin,
+            commands::plugins::install_plugin,
+            commands::plugins::remove_plugin,
+            commands::plugins::switch_plugin,
+            commands::plugins::list_plugin_sheets,
+            commands::plugins::show_plugins,
+            commands::plugins::press_plugin,
+            commands::plugins::accept_plugin_changes,
+            commands::plugins::list_plugin_data,
+            commands::plugins::delete_plugin_data,
             commands::import_export::export_character_json,
             commands::import_export::import_character_json,
             commands::import_export::import_chummer_character,

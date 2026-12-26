@@ -11,6 +11,8 @@ use tauri::ipc::{CallbackFn, InvokeBody};
 use tauri::test::{INVOKE_KEY, get_ipc_response, mock_builder, mock_context, noop_assets};
 use tauri::webview::InvokeRequest;
 
+mod replies;
+
 type Window = tauri::WebviewWindow<tauri::test::MockRuntime>;
 
 fn call(window: &Window, body: &str) -> (u16, String) {
@@ -91,6 +93,42 @@ fn answer(mut stream: TcpStream, window: &Window, dist: &Path) {
     }
 }
 
+/// Two plugins with modules for `plugins.mjs`: one that keeps a log, and one that is broken.
+fn make_plugins(folder: &Path) {
+    let open = r#"{"problems": ["The log is empty"], "panel": [
+        {"kind": "numbers", "numbers": [{"label": "Runs", "value": "0"}]},
+        {"kind": "table", "columns": ["Run", "Karma"], "rows": [["<b>None</b> yet", "–"]]},
+        {"kind": "heading", "text": "A new run"},
+        {"kind": "field", "id": "name", "label": "Name of the run"},
+        {"kind": "field", "id": "how", "label": "How it went", "input": "choice",
+            "options": ["Well", "Badly"]},
+        {"kind": "field", "id": "hurt", "label": "Someone got hurt", "input": "tick"},
+        {"kind": "button", "id": "add", "label": "Write it down"}]}"#;
+    let press = r#"{"data": {"runs": 1}, "panel": [{"kind": "text", "text": "One run"}], "changes": [
+        {"kind": "run", "name": "Milk run", "date": "2080-01-05", "notes": "Nobody\nwas hurt"},
+        {"kind": "karma", "amount": 777, "reason": "Milk run"},
+        {"kind": "nuyen", "amount": 50, "reason": "Milk"}]}"#;
+    let log = replies::replies(open, press);
+    let broken = replies::replies("<script>alert(1)</script>", "");
+    for (id, name, wants, module) in [
+        (
+            "log",
+            "Log",
+            r#"["read_character", "propose_changes", "keep_data"]"#,
+            log,
+        ),
+        ("broken", "Broken", "[]", broken),
+    ] {
+        let manifest = format!(
+            r#"{{"interface": 1, "id": "{id}", "name": "{name}", "version": "1.0", "wants": {wants}}}"#
+        );
+        let folder = folder.join(id);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("plugin.json"), manifest).unwrap();
+        std::fs::write(folder.join("module.wasm"), module).unwrap();
+    }
+}
+
 #[test]
 #[ignore = "needs Chrome, Node and game_data.db"]
 fn the_app_works_in_a_browser() {
@@ -109,6 +147,7 @@ fn the_app_works_in_a_browser() {
         .unwrap();
     assert!(built.success());
 
+    make_plugins(&temp.path().join("plugins"));
     let app = personafix_desktop::configure(mock_builder())
         .build(mock_context(noop_assets()))
         .unwrap();

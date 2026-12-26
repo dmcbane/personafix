@@ -42,7 +42,7 @@ pub(crate) fn own_file(name: &str) -> Result<PathBuf, AppError> {
 }
 
 /// None yet: an empty list.
-pub(super) fn read_list<T: for<'a> Deserialize<'a>>(path: &Path) -> Result<Vec<T>, AppError> {
+pub(crate) fn read_list<T: for<'a> Deserialize<'a>>(path: &Path) -> Result<Vec<T>, AppError> {
     match std::fs::read_to_string(path) {
         Ok(text) => serde_json::from_str(&text).map_err(|e| io("read", path, e)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(vec![]),
@@ -51,7 +51,7 @@ pub(super) fn read_list<T: for<'a> Deserialize<'a>>(path: &Path) -> Result<Vec<T
 }
 
 /// Replaces the file at once, so that a crash leaves the old one.
-pub(super) fn write_list<T: Serialize>(path: &Path, all: &[T]) -> Result<(), AppError> {
+pub(crate) fn write_list<T: Serialize>(path: &Path, all: &[T]) -> Result<(), AppError> {
     if let Some(folder) = path.parent() {
         std::fs::create_dir_all(folder).map_err(|e| io("make", folder, e))?;
     }

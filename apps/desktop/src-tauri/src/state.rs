@@ -6,7 +6,7 @@ use personafix_data::layer::Layer;
 use sqlx::SqlitePool;
 use tokio::sync::{Mutex, RwLock};
 
-use crate::commands::{custom_data, house_rules::own_file};
+use crate::commands::{custom_data, house_rules::own_file, plugins::Waiting};
 use crate::error::AppError;
 
 /// Layers kept ready, so that going back and forth between characters is quick.
@@ -40,6 +40,8 @@ pub struct AppState {
     /// None until initialized via load_game_data.
     pub game_data_pool: Arc<RwLock<Option<SqlitePool>>>,
     game_data: Mutex<GameData>,
+    /// What a plugin has proposed, until the player says yes or asks for something else.
+    pub proposed: Mutex<Option<Waiting>>,
 }
 
 impl AppState {
@@ -49,6 +51,7 @@ impl AppState {
             campaign_path: Arc::new(RwLock::new(None)),
             game_data_pool: Arc::new(RwLock::new(None)),
             game_data: Mutex::new(GameData::default()),
+            proposed: Mutex::new(None),
         }
     }
 
