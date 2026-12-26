@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use super::sr6_start::{
     CharacterPoints, LEARNED_PER_POINT, Learning, Start, first_talent, learns, raised,
 };
+use crate::engine::sr6_arts::infected;
 use crate::model::{
     character::{CharacterBase, CharacterDraft},
     magic::MagicTradition,
@@ -20,7 +21,7 @@ pub fn start(draft: &CharacterDraft, rules: &Sr6PointBuy) -> Start {
     let (value, lost) = raised(draft);
     let powers = i32::from(draft.purchases.power_points.unwrap_or(0));
     // What Essence takes, it takes of the power points first (core p. 158).
-    let (power_cost, left) = match draft.magic_tradition {
+    let (power_cost, left) = match first {
         Some(Adept) => (rules.power_cost, 0),
         Some(MysticAdept) => (rules.mystic_power_cost, value - powers.max(lost)),
         _ => (0, value - lost),
@@ -72,13 +73,15 @@ pub fn start(draft: &CharacterDraft, rules: &Sr6PointBuy) -> Start {
 /// still gives one each.
 pub fn powers_not_bought(base: &CharacterBase) -> i32 {
     let method = base.build.as_ref().and_then(|b| b.sr6_method.as_ref());
-    let adept = base.magic_tradition == Some(MagicTradition::Adept);
+    // An infection that made someone an adept brings its own points.
+    let first = infected::first_talent(&base.qualities, base.magic_tradition);
+    let adept = first == Some(MagicTradition::Adept);
     let Some(Sr6Method::PointBuy(rules)) = method.filter(|_| adept) else {
         return 0;
     };
     let bought = &base.purchases;
     let more = |levels: &BTreeMap<String, u8>| levels.get("magic").copied().map_or(0, i32::from);
-    let start = rating(&rules.talents, base.magic_tradition).unwrap_or(0)
+    let start = rating(&rules.talents, first).unwrap_or(0)
         + more(&bought.attribute_adjusted)
         + more(&bought.attribute_karma);
     (start - i32::from(bought.power_points.unwrap_or(0))).max(0)
@@ -261,5 +264,38 @@ mod tests {
         assert_eq!(points(&budget(&infected)), points(&mundane));
         let wrong = validate(&infected).into_iter().map(|e| e.message);
         assert!(!wrong.into_iter().any(|e| e.contains("isn't available")));
+    }
+
+    /// What an infection awakens comes with all of its power points.
+    #[test]
+    fn an_infection_brings_powers_of_its_own() {
+        let mut base = draft(None, 0).as_base();
+        base.magic_tradition = Some(MagicTradition::Adept);
+        base.attributes.magic = Some(1);
+        base.qualities.push(crate::model::qualities::Quality {
+            data: Some(serde_json::json!({"id": "rot",
+                "arts": {"infection": {"strain": "II", "awakens": "Adept"}}})),
+            ..Default::default()
+        });
+        assert_eq!(powers_not_bought(&base), 0);
+        assert_eq!(start_points(&base), 0);
+    }
+
+    fn start_points(base: &CharacterBase) -> i32 {
+        let mut draft = draft(None, 0);
+        draft.magic_tradition = base.magic_tradition;
+        draft.attributes = base.attributes.clone();
+        draft.qualities = base.qualities.clone();
+        start(&draft, rules_of(&draft))
+            .character_points
+            .unwrap()
+            .spent
+    }
+
+    fn rules_of(draft: &CharacterDraft) -> &Sr6PointBuy {
+        match draft.build.as_ref().unwrap().sr6_method.as_ref().unwrap() {
+            Sr6Method::PointBuy(rules) => rules,
+            _ => unreachable!(),
+        }
     }
 }

@@ -476,4 +476,89 @@ pub(crate) mod tests {
             );
         }
     }
+
+    /// One that lives on the Essence of others starts with a point.
+    #[test]
+    fn room_for_implants_adds_no_essence_to_the_infected() {
+        let mut base = draft(json!({})).as_base();
+        let rot = json!({"id": "rot", "arts": {"infection": {"strain": "I", "mostEssence": 2}}});
+        let room = quality(
+            "Room",
+            1,
+            "",
+            json!({"effects": {"essenceFree": 50, "essenceAtMost": 400}}),
+        );
+        base.qualities = vec![quality("Rot", 0, "", rot)];
+        let essence = |base: &CharacterBase, events: &[LedgerEvent]| {
+            project(base, events, &SR6Rules).computed_attributes.essence
+        };
+        assert_eq!(essence(&base, &[]), 100);
+        let drained = LedgerEvent::EssenceDrained {
+            now: 500,
+            reason: String::new(),
+        };
+        let gained = LedgerEvent::QualityAdded {
+            quality_id: "room".to_string(),
+            quality_name: "Room".to_string(),
+            karma_cost: 0,
+            quality: Some(Box::new(room.clone())),
+        };
+        assert_eq!(essence(&base, std::slice::from_ref(&gained)), 100);
+        assert_eq!(essence(&base, &[gained, drained.clone()]), 500);
+        base.qualities.push(room);
+        assert_eq!(essence(&base, &[]), 100);
+        assert_eq!(essence(&base, &[drained]), 500);
+    }
+
+    /// p. 38
+    #[test]
+    fn losing_or_changing_a_quality_gives_no_essence_back() {
+        let mut base = draft(json!({})).as_base();
+        base.items = vec![OwnedItem {
+            kind: "cyberware/cyberwares".to_string(),
+            data: json!({"ess": 1}),
+            ..Default::default()
+        }];
+        base.qualities = vec![quality(
+            "Touchy",
+            0,
+            "",
+            json!({"id": "touchy", "effects": {"essenceTimes": 2}}),
+        )];
+        let essence = |events: &[LedgerEvent]| {
+            project(&base, events, &SR6Rules)
+                .computed_attributes
+                .essence
+        };
+        let before = essence(&[]);
+        let removed = LedgerEvent::QualityRemoved {
+            quality_id: "touchy".to_string(),
+            quality_name: "Touchy".to_string(),
+            karma_cost: 0,
+        };
+        assert_eq!(essence(&[removed]), before);
+        let step = |data: Value| LedgerEvent::PathStepped {
+            step: Box::new(
+                serde_json::from_value(json!({
+                "name": "Step", "data": {"step": data}, "karma": 0, "nuyen": 0}))
+                .unwrap(),
+            ),
+        };
+        assert_eq!(essence(&[step(json!({"drops": ["touchy"]}))]), before);
+    }
+
+    /// The book prints the limits of a species with its own traits counted in.
+    #[test]
+    fn a_species_has_its_traits_in_its_limits_already() {
+        let mut extra = quality("Arms", 2, "", json!({"effects": {"maxima": {"body": 1}}}));
+        let limits = draft(json!({})).racial_limits.unwrap();
+        let most = |q: &Quality| {
+            let traits = sr6::Traits::of(std::slice::from_ref(q));
+            traits.attribute_range(&limits, "body").1
+        };
+        let bought = most(&extra);
+        extra.id = "granted:metatype:0".to_string();
+        assert_eq!(most(&extra), i32::from(limits.body.1));
+        assert!(bought > most(&extra));
+    }
 }

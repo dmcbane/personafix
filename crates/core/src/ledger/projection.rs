@@ -328,8 +328,12 @@ pub fn project(
             }
 
             LedgerEvent::PathStepped { step } => {
+                let before = essence_left(&working);
                 if let Err(problem) = paths::take(&mut working, step) {
                     problems.push(problem);
+                }
+                if working.edition == Edition::SR6 {
+                    keep_essence_loss(&mut working, before);
                 }
                 nuyen -= step.nuyen;
                 match step.karma {
@@ -418,8 +422,12 @@ pub fn project(
                 quality_name,
                 karma_cost,
             } => {
+                let before = essence_left(&working);
                 if !qualities::remove(&mut working.qualities, quality_id) {
                     problems.push(format!("{quality_name} was removed, but wasn't there"));
+                }
+                if working.edition == Edition::SR6 {
+                    keep_essence_loss(&mut working, before);
                 }
                 forget_magic(&mut working, quality_id);
                 karma_spent += karma_cost;

@@ -24,7 +24,7 @@ use crate::model::{
     attributes::{Attributes, RacialLimits},
     character::{CharacterBase, ComputedCharacter},
     magic::MagicTradition,
-    qualities::Quality,
+    qualities::{GRANTED, Quality},
     skills::{KnowledgeSkill, Skill},
     sr6::{Sr6Effects, effects},
 };
@@ -133,9 +133,17 @@ impl Traits {
             infected: infected::of(qualities).map(|i| i.quality.clone()),
             problems: vec![],
         };
+        let species = format!("{GRANTED}metatype:");
         for q in qualities {
             match effects(q) {
-                Ok(e) => traits.all.push((q.choice.to_lowercase(), e)),
+                Ok(mut e) => {
+                    // The printed limits of a species count its own traits already.
+                    if q.id.starts_with(&species) {
+                        e.maxima.clear();
+                        e.attribute_maximum = 0;
+                    }
+                    traits.all.push((q.choice.to_lowercase(), e));
+                }
                 Err(problem) => traits.problems.push(problem),
             }
         }
@@ -210,7 +218,7 @@ impl Traits {
         free.sort_by_key(|e| -e.essence_at_most);
         for e in free {
             // What was lost before it could be had stays lost.
-            let before = lost.min(full - e.essence_at_most);
+            let before = lost.min((full - e.essence_at_most).max(0));
             lost = before.max(lost - e.essence_free);
         }
         lost

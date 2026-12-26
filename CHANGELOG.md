@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.80.1] - 2026-12-25
+
+### Fixed
+- SR6: losing a quality, or a step of a quality path, no longer gives Essence back.
+- SR6: the Infected who live on Essence no longer get more of it from qualities that make room for
+  augmentations.
+- SR6 Point Buy: an adept awakened by an infection has the power points for its Magic.
+- SR6: a species' own traits no longer change limits that are printed with them counted in (gnome,
+  nartaki), and each variation of the nartaki has its own number of arms.
+
 ## [0.80.0] - 2026-12-25
 
 ### Added

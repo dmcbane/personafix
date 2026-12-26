@@ -238,8 +238,28 @@ fn range(item: &Value, code: &str) -> DataResult<(u8, u8)> {
     Ok((bound("min")?, bound("max")?))
 }
 
+/// What a level of the species' own traits adds to a limit. They are printed for its variation
+/// with the most levels.
+fn per_level(item: &Value, qualities: &[Value], code: &str) -> i64 {
+    if item["attributesAdjusted"] != true {
+        return 0;
+    }
+    let racial = item["racialQualities"].as_array().into_iter().flatten();
+    let own = racial.filter_map(|r| qualities.iter().find(|q| q["id"] == r["qualityId"]));
+    let own = own.filter(|q| q["perLevel"] == true);
+    let maxima = own.filter_map(|q| q["effects"]["maxima"].as_object());
+    let raised = maxima
+        .flatten()
+        .filter(|(field, _)| field.starts_with(code));
+    raised.filter_map(|(_, more)| more.as_i64()).sum()
+}
+
 /// One for each price: some metavariants come in several variations.
-fn options(item: &Value, heritage: &[Value]) -> DataResult<Vec<MetatypeOption>> {
+fn options(
+    item: &Value,
+    heritage: &[Value],
+    qualities: &[Value],
+) -> DataResult<Vec<MetatypeOption>> {
     let name = text(item, "name");
     let of = item["metatypeOf"].as_str();
     let prices = match item["karmaByOption"].as_array() {
@@ -252,7 +272,15 @@ fn options(item: &Value, heritage: &[Value]) -> DataResult<Vec<MetatypeOption>> 
     let several = prices.len() > 1;
     let racial = item["racialQualities"].as_array().into_iter().flatten();
     let racial: Vec<String> = racial.map(|q| text(q, "text").to_string()).collect();
-    let option = |karma: i32| {
+    let variations = prices.len();
+    let option = |(at, karma): (usize, i32)| {
+        let less = variations - 1 - at;
+        let range = |item: &Value, code: &str| -> DataResult<(u8, u8)> {
+            let (least, most) = range(item, code)?;
+            let own = per_level(item, qualities, code).saturating_mul(less as i64);
+            let most = i64::from(most).saturating_sub(own).clamp(1, 255);
+            Ok((least, most as u8))
+        };
         let label = match several {
             true => format!("{name} ({karma} karma)"),
             false => name.to_string(),
@@ -286,7 +314,7 @@ fn options(item: &Value, heritage: &[Value]) -> DataResult<Vec<MetatypeOption>> 
             qualities: racial.clone(),
         })
     };
-    prices.into_iter().map(option).collect()
+    prices.into_iter().enumerate().map(option).collect()
 }
 
 /// Every metatype and metavariant that can be chosen.
@@ -294,10 +322,11 @@ pub async fn metatypes(pool: &SqlitePool) -> DataResult<Vec<MetatypeOption>> {
     let mut heritage = load(pool, "priorities/priorities").await?;
     heritage.retain(|p| p["category"] == "Heritage");
     let items = load(pool, METATYPES).await?;
+    let qualities = load(pool, QUALITIES).await?;
     let offered = items.iter().filter(|i| i["notInBook"] != true);
     let mut all = vec![];
     for item in offered {
-        all.extend(options(item, &heritage)?);
+        all.extend(options(item, &heritage, &qualities)?);
     }
     Ok(all)
 }
@@ -560,11 +589,15 @@ pub async fn settle(pool: &SqlitePool, draft: &mut CharacterDraft) -> DataResult
     let place = format!("{} p. {}", text(item, "source"), text(item, "page"));
     if item["attributesAdjusted"] == true {
         notes.push(format!(
-            "{name}: some limits depend on the variation, which isn't applied, see {place}"
+            "{name}: the limits are printed for its largest variation; less is worked out, see {place}"
         ));
     }
     let powers = load(pool, "critterpowers/powers").await?;
     let qualities = load(pool, QUALITIES).await?;
+    let cost = limits.map(|l| i64::from(l.cost));
+    let prices = item["karmaByOption"].as_array().into_iter().flatten();
+    let variation = prices.map(Value::as_i64).position(|p| p == cost);
+    let variation = u8::try_from(variation.unwrap_or(0)).unwrap_or(0);
     let racial = item["racialQualities"].as_array().into_iter().flatten();
     for (i, racial) in racial.enumerate() {
         let find = |all: &[Value], field: &str| {
@@ -589,12 +622,18 @@ pub async fn settle(pool: &SqlitePool, draft: &mut CharacterDraft) -> DataResult
         let level = match racial.get("level") {
             Some(_) => number(racial, "level")?,
             // Without a number, one that has levels is meant at its first.
-            None => u8::from(entry["perLevel"] == true),
+            None if entry["perLevel"] != true => 0,
+            None => variation + 1,
+        };
+        // Such as "1, or 2": the variation says which.
+        let detail = match entry["perLevel"] == true && item["karmaByOption"].is_array() {
+            true => "",
+            false => text(racial, "detail"),
         };
         draft.qualities.push(Quality {
             id: format!("{start}{i}"),
             level,
-            choice: text(racial, "detail").to_string(),
+            choice: detail.to_string(),
             free: true,
             ..quality(&entry)
         });
@@ -877,5 +916,23 @@ mod tests {
         let notes = settle(&game, &mut draft).await.unwrap();
         assert_eq!(notes.len(), 1);
         assert_eq!(labels(&draft), expected);
+    }
+
+    /// The limits are printed for the variation with the most levels.
+    #[test]
+    fn a_smaller_variation_has_smaller_limits() {
+        let mut attributes = json!({});
+        for code in [
+            "bod", "agi", "rea", "str", "wil", "log", "int", "cha", "edg",
+        ] {
+            attributes[code] = json!({"min": 1, "max": 8});
+        }
+        let tails = json!({"id": "tails", "perLevel": true, "effects": {"maxima": {"body": 1}}});
+        let newt = json!({"name": "Newt", "metatypeOf": "Mole", "karma": "3",
+            "attributes": attributes, "karmaByOption": [3, 7], "attributesAdjusted": true,
+            "adjustmentPoints": {}, "racialQualities": [{"name": "Tails", "qualityId": "tails"}]});
+        let all = options(&newt, &[], &[tails]).unwrap();
+        let most = |i: usize| (all[i].limits.body.1, all[i].limits.agility.1);
+        assert_eq!((most(0), most(1)), ((7, 8), (8, 8)));
     }
 }

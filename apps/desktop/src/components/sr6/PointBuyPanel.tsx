@@ -12,11 +12,12 @@ export default function PointBuyPanel({ rules }: { rules: Sr6PointBuy }) {
   if (!draft) return null;
   const used = (key: string) => budget.find((b) => b.key === key)?.spent ?? 0;
   const talent = draft.magic_tradition;
-  const powers = talent === "Adept" ? rules.power_cost : talent === "MysticAdept" ? rules.mystic_power_cost : 0;
+  const first = talentBefore(draft);
+  const powers = first === "Adept" ? rules.power_cost : first === "MysticAdept" ? rules.mystic_power_cost : 0;
   const points = draft.purchases.power_points ?? 0;
   const magic = draft.attributes.magic ?? 0;
   const { nuyen, learned } = bought(draft);
-  const learns = talent !== null && talent !== "Adept" && talent !== "AspectedConjuring";
+  const learns = first !== "Adept" && talent !== null && talent !== "Adept" && talent !== "AspectedConjuring";
   const known = draft.spells.length + draft.complex_forms.length;
   const what = talent === "Technomancer" ? "complex forms" : "spells or rituals";
 
@@ -41,7 +42,7 @@ export default function PointBuyPanel({ rules }: { rules: Sr6PointBuy }) {
       <TalentPicker mundane />
       <h3 className="text-base font-semibold text-cyber-heading font-mono mt-6 mb-2">// Points</h3>
       <div className="space-y-1">
-        {talentBefore(draft) && (
+        {first && (
           <div className={row}>
             <span className="w-40 text-cyber-text">Talent</span>
             <Cost points={rules.talent_cost} />
