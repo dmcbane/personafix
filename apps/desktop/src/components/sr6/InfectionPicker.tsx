@@ -20,7 +20,7 @@ export default function InfectionPicker({ picks, powers, onChange }: {
       aria-label={kind === "physical" ? t("physical point {n}", { n: at + 1 }) : t("mental point {n}", { n: at + 1 })}
       value={picks[kind][at]}
       onChange={(e) => onChange({ ...picks, [kind]: picks[kind].map((p, i) => (i === at ? e.target.value : p)) })}
-      className={`${field} w-40`}
+      className={`${field} min-w-40`}
     >
       <option value="">{kind === "physical" ? t("physical +1…") : t("mental +1…")}</option>
       {names.map((n) => <option key={n} value={n}>{within(attributeShown(n))} +1</option>)}

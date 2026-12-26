@@ -1,7 +1,7 @@
 // The SR6 screens for creation, the life path, magic, the Matrix and sprites in German: the words are
 // found through the language file, and nothing is cut off. Entries of the reader's own game data are
 // picked by position and none is named here.
-import { inWords, words } from "../words.mjs";
+import { OTHER, inWords, words } from "../words.mjs";
 import { pick, type } from "./sr6char.mjs";
 import { chooseMethod } from "./sr6create.mjs";
 
@@ -31,7 +31,7 @@ export default ({ page, shot, home }) => {
         found?.scrollIntoView();
         return !!found;
       }, from);
-      await shot(`de-sr6-${name}-${kind}`);
+      await shot(`${OTHER}-sr6-${name}-${kind}`);
       const cut = await page.evaluate(() => {
         const seen = (e) => e.offsetParent && !e.closest(".sr-only, .truncate, .overflow-x-auto");
         const pen = document.createElement("canvas").getContext("2d");
@@ -68,7 +68,7 @@ export default ({ page, shot, home }) => {
   /** A new character can only keep a little nuyen: buys as much ammunition as it takes. */
   const spend = async () => {
     const amount = (before) =>
-      page.until(`a number after "${before}"`, (b) => document.body.innerText.split(b)[1]?.match(/^\s*([\d.]+)¥/)?.[1].replaceAll(".", ""), before).then(Number);
+      page.until(`a number after "${before}"`, (b) => document.body.innerText.split(b)[1]?.match(/^\s*([\d.,\u202f]+)¥/)?.[1].replace(/[.,\u202f]/g, ""), before).then(Number);
     const left = w("Nuyen left: {left}").split("{")[0].trim();
     await page.click(w("Gear"));
     const before = await amount(left);
@@ -78,7 +78,7 @@ export default ({ page, shot, home }) => {
     await type(page, w("Quantity"), String(Math.floor((before - 1000) / cost) * 10));
     await page.until("a higher price", (b, c) => /^\s*\d/.test(document.body.innerText.split(b)[1]) && !document.body.innerText.split(b)[1].trim().startsWith(`${c}¥`), `${w("Cost")}:`, cost);
     await page.click(w("Add"));
-    await page.until("less nuyen", (b, n) => !document.body.innerText.replaceAll(".", "").split(b)[1]?.trim().startsWith(`${n}¥`), left, before);
+    await page.until("less nuyen", (b, n) => !document.body.innerText.replace(/[.,\u202f]/g, "").split(b)[1]?.trim().startsWith(`${n}¥`), left, before);
   };
   const raise = async (name, unit, times) => {
     for (let i = 0; i < times; i++) await page.click(say("Raise {name}: {unit}", { name, unit: w(unit) }));
@@ -109,7 +109,7 @@ export default ({ page, shot, home }) => {
       await priority("Magic/Resonance", "A");
       await priority("Attributes", "B");
       await either(w("Mystic Adept"), "Mystic Adept");
-      await pictures("talent", "Adept");
+      await pictures("talent", w("Adept"));
       await page.click(w("Attributes"));
       await raise(w("Body"), "points", 2);
       await raise(w("Charisma"), "points", 1);
@@ -136,7 +136,7 @@ export default ({ page, shot, home }) => {
       });
       await save();
       const stored = await page.evaluate(() => window.saved);
-      if (!stored || /Magie|Konstitution|Mystischer|Kampf/.test(stored)) throw new Error(`Stored in German: ${stored?.slice(0, 500)}`);
+      if (!stored || /Magie|Konstitution|Mystischer|Kampf|[\u3040-\u30ff\u4e00-\u9fff]/.test(stored)) throw new Error(`Stored in German: ${stored?.slice(0, 500)}`);
 
       await page.click(theirs("⚔ Play"));
       await page.text(w("Cast a spell"));
@@ -144,7 +144,7 @@ export default ({ page, shot, home }) => {
       await page.click(w("Cast"));
       await page.until("its drain", (l) => !!document.querySelector(`[aria-label="${l}"]`), w("Drain"));
       await pictures("cast", w("Drain"));
-      await pictures("edge", "Edge");
+      await pictures("edge", theirs("Edge"));
     },
 
     async "SR6 in German: a life path"() {
@@ -152,7 +152,7 @@ export default ({ page, shot, home }) => {
       await chooseMethod(page, 3, [w("Priority"), "Priority"]);
       await page.click(w("Start Building"));
       await page.text(w("Life Path"));
-      await either("Technomancer", "Technomancer");
+      await either(w("Technomancer"), "Technomancer");
       await pick(page, say("Best attribute, +{n}", { n: await page.until("the best attribute", (l) =>
         [...document.querySelectorAll("select")].find((s) => s.ariaLabel?.startsWith(l))?.ariaLabel.slice(l.length), w("Best attribute, +{n}").split("{")[0]) }), 0);
       await page.click(say("Childhood: {name}", { name: await page.until("a childhood skill", (l) =>
@@ -165,7 +165,7 @@ export default ({ page, shot, home }) => {
       await page.until("two modules", (l) => !!document.querySelector(`[aria-label="${l}"]`), say("Earlier: {place}", { place: say("module {n}", { n: 2 }) }));
       await pictures("modules", w("Adult life: {taken} of {most} modules").split("{")[0]);
       await page.click(w("Attributes"));
-      await page.text(w("{n} from the life path").split("} ")[1]);
+      await page.text(w("{n} from the life path").split(/\{n\} ?/).sort((a, b) => b.length - a.length)[0]);
       await pictures("life-attributes", w("Attributes"));
       await page.click(w("Contacts"));
       await pictures("life-contacts", w("Contacts"));
@@ -176,7 +176,7 @@ export default ({ page, shot, home }) => {
       await page.click(w("Start Building"));
       await priority("Resources", "E");
       await priority("Magic/Resonance", "B");
-      await either("Technomancer", "Technomancer");
+      await either(w("Technomancer"), "Technomancer");
       await learn("Tasking");
       await page.click(w("Magic"));
       await pick(page, theirs("Complex form"), 0);

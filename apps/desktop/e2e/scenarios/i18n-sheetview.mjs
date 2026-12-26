@@ -4,7 +4,7 @@ import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { inPictures } from "../pictures.mjs";
-import { inWords, words } from "../words.mjs";
+import { counted, inWords, words } from "../words.mjs";
 
 // Places in the books, and what the player wrote.
 const OWN = [/^\([+-]?\d+ (, -?[\d a-z]+¥)?\) \( , [A-Z0-9]+ \d+\)$/, /^\(?[A-Z0-9]{2,5}( \d+)?\)?$/, "Ada", "Chess", "Cousin", "Clerk", "Met the Johnson", "Saved the block", "The Loft", "Tea ceremony", "Street Samurai", "Bonus", ": Ada"];
@@ -164,7 +164,7 @@ export default ({ page, shot, home, temp }) => {
   /** Also the forms of what is counted, which `words` leaves alone. */
   const inLanguage = {
     en: (text, n) => (n === undefined ? text : text.split(" | ")[n === 1 ? 0 : 1].replace("{n}", n)),
-    de: (text, n) => (n === undefined ? words.de(text) : { 1: "für 1 Monat bezahlt", 2: "für 2 Monate bezahlt" }[n]),
+    de: (text, n) => (n === undefined ? words.de(text) : counted(text, n)),
   };
 
   return {

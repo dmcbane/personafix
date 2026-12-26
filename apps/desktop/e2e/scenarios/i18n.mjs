@@ -2,7 +2,7 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { inWords, words } from "../words.mjs";
+import { OTHER, inWords, words } from "../words.mjs";
 
 /** All that a campaign's file has, without what is new each time: ids, times and dice. */
 function stored(path) {
@@ -92,12 +92,14 @@ export default ({ page, shot, home, temp }) => {
         await home(language);
         await create("SR5", w);
         const german = (await invoke("list_names", { edition: "SR5", language: "de" }))["cyberware/cyberwares"];
-        // Another thing has the same German name, so the English one stands beside it.
-        const wired = language === "de" ? `${german["Wired Reflexes"]} [Wired Reflexes]` : "Wired Reflexes";
-        await page.select("Elf"); // the same word in both
+        // In German another thing has the same name, so the English one stands beside it.
+        const shown = language === "de" ? german["Wired Reflexes"] : "Wired Reflexes";
+        const wired = language === "de" && OTHER === "de" ? `${shown} [Wired Reflexes]` : shown;
+        const elf = language === "de" ? (await invoke("list_names", { edition: "SR5", language: "de" }))["metatypes/metatypes"].Elf ?? "Elf" : "Elf";
+        await page.select(elf);
         await page.fill(w("Character name"), "Same");
         await page.click(w("Start Building"));
-        await page.click(language === "de" ? "275.000¥" : "275,000¥");
+        await page.click(`${new Intl.NumberFormat(language === "de" ? OTHER : "en").format(275000)}¥`);
         await page.click(w("Qualities"));
         for (const quality of ["Ambidextrous", "Allergy (Common, Mild)"]) {
           await pick(quality);
@@ -163,7 +165,7 @@ export default ({ page, shot, home, temp }) => {
       const options = () =>
         page.evaluate(() => [...document.querySelectorAll("select")].at(-1).selectedOptions[0].parentElement.innerText.split("\n").slice(1));
       const bare = (option) => option.replace(/^\s*[+-] /, "").replace(/ \([^()]*\)( — .*)?$/, "");
-      const order = new Intl.Collator("de").compare;
+      const order = new Intl.Collator(OTHER).compare;
       const all = (await options()).map(bare);
       if (all.length < 100) throw new Error(`Only ${all.length} qualities`);
       const wrong = all.findIndex((name, i) => i > 0 && order(all[i - 1], name) > 0);

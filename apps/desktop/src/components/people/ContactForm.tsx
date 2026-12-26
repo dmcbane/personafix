@@ -3,7 +3,7 @@ import type { Contact, Edition, GroupReach } from "../../store/types";
 import Suggest from "../Suggest";
 import { Check, Count, FIELD, Problem, Text, useAnswer } from "../magic/parts";
 import { REACH, most, reachTotal } from "./contact";
-import { t } from "../../lang";
+import { t, tIn } from "../../lang";
 
 interface Suggestions {
   known: { name: string; page: string; connection: number; relation: string; also: string; reach: GroupReach | null }[];
@@ -112,7 +112,7 @@ export default function ContactForm({
         {edition !== "SR6" && (
           <>
             <Check checked={contact.pet} onChange={(pet) => set({ pet, enemy: false })}>{t("Pet")}</Check>
-            <Check checked={contact.free} disabled={!!contact.brought_by} onChange={(free) => set({ free })}>{t("Free")}</Check>
+            <Check checked={contact.free} disabled={!!contact.brought_by} onChange={(free) => set({ free })}>{tIn("contact", "Free")}</Check>
           </>
         )}
       </div>

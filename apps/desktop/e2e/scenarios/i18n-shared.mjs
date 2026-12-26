@@ -1,7 +1,7 @@
 // The shops, skills, priorities, contacts, kits and play view in other languages: all of it can be
 // translated, and nothing is cut off in German.
 import { inPictures } from "../pictures.mjs";
-import { inWords, words } from "../words.mjs";
+import { OTHER, inWords, words } from "../words.mjs";
 
 // Places in the books, what the game data asks for in life modules, and names that players gave.
 const OWN = ["2 City", "actiondicepool", /^\(?[A-Z0-9]{2,5}( \d+)?\)?$/, /^SR[456]\b/, "personafix", "SR5 campaign", "SR4 campaign", "Street Samurai", "Night Shift", /\.srx?$/, /game_data\.db/, /personafix\//];
@@ -27,7 +27,7 @@ export default ({ page, shot, home }) => {
     await create("SR5", w);
     await page.click(w("Start Building"));
     await look("priority");
-    await page.click(w === words.de ? "275.000¥" : "275,000¥");
+    await page.click(`${new Intl.NumberFormat(w === words.de ? OTHER : "en").format(275000)}¥`);
     await page.click(w("Attributes"));
     await look("attributes");
     await page.click(w("Skills"));
@@ -35,7 +35,7 @@ export default ({ page, shot, home }) => {
     await page.click(w("Add"));
     await look("skills");
     await page.click(w("Augs"));
-    await page.select(`${n("cyberware/cyberwares", "Wired Reflexes")}${w === words.de ? " [Wired Reflexes]" : ""}`);
+    await page.select(`${n("cyberware/cyberwares", "Wired Reflexes")}${w === words.de && OTHER === "de" ? " [Wired Reflexes]" : ""}`);
     await page.select(n("cyberware/grades", "Alphaware"));
     await page.text(w("Availability"));
     await look("augmentations");
@@ -53,13 +53,13 @@ export default ({ page, shot, home }) => {
     await page.click(w("Add"));
     await page.click(w("Done"));
     await page.click(w("Gear"), 1);
-    await page.select("Erika MCD-1");
+    await page.select(n("gear/gears", "Erika MCD-1"));
     await page.click(w("Add"));
     await page.click(w("Vehicles"));
     await page.select(n("vehicles/vehicles", "Dodge Scoot (Scooter)"));
     await page.click(w("Add"));
     await page.click(w("Drugs"));
-    await page.select(n(["drugs/drugs", "gear/gears"], "Jazz"));
+    await page.select(n("drugs/drugs", "Jazz"));
     await page.click(w("Add"));
     await page.click(w("Make your own"));
     await page.fill(w("Name of the drug"), "Night Shift");
@@ -112,7 +112,7 @@ export default ({ page, shot, home }) => {
   };
   const tourLife = async (w, n, look) => {
     await create("SR5", w);
-    await page.select(w("Life Modules"));
+    await page.select(n("settings/settings", "Life Modules"));
     await page.click(w("Start Building"));
     await page.select(n("lifemodules/modules", "United Canadian American States"));
     await page.select(n(["lifemodules/versions"], "General UCAS"));

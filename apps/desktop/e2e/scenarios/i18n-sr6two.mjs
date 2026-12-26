@@ -1,7 +1,7 @@
 // The SR6 screens for priorities, skills, qualities, weapons, vehicles, complex forms, powers and
 // play in German: nothing is cut off. Entries of the reader's own game data are picked by position
 // and none is named here.
-import { inWords, words } from "../words.mjs";
+import { OTHER, inWords, words } from "../words.mjs";
 import { entries } from "./sr6arts.mjs";
 
 const w = words.de;
@@ -69,7 +69,7 @@ export default ({ page, shot, home }) => {
         found?.scrollIntoView();
         return !!found;
       }, both(from));
-      await shot(`de-sr6two-${name}-${kind}`);
+      await shot(`${OTHER}-sr6two-${name}-${kind}`);
       const cut = await page.evaluate(() => {
         const seen = (e) => e.offsetParent && !e.closest(".sr-only, .truncate, .overflow-x-auto");
         const pen = document.createElement("canvas").getContext("2d");
@@ -98,7 +98,7 @@ export default ({ page, shot, home }) => {
   };
   const number = (label) =>
     page.until(`a number after "${label}"`, (all) => all.map((l) =>
-      document.body.innerText.split(l)[1]?.match(/^:?\s*([\d.,]+)¥/)?.[1].replace(/[.,]/g, "")).find(Boolean), both(label).map((t) => t.split(": {")[0])).then(Number);
+      document.body.innerText.split(l)[1]?.match(/^\s*[:：]?\s*([\d.,\u202f]+)¥/)?.[1].replace(/[.,\u202f]/g, "")).find(Boolean), both(label).map((t) => t.split(/(?:: |：)\{/)[0])).then(Number);
   const field = (label, value) =>
     page.until(`the field "${label}"`, (all, v) => {
       const found = [...document.querySelectorAll("label")].find((x) => all.some((l) => x.innerText.trim().startsWith(l)));
@@ -140,7 +140,7 @@ export default ({ page, shot, home }) => {
     const cost = await number("Cost");
     await field("Quantity", Math.floor((left - 1000) / cost) * 10);
     await page.until("a higher price", (all, c) => all.some((l) => {
-      const now = document.body.innerText.split(l)[1]?.match(/^:?\s*([\d.,]+)¥/)?.[1].replace(/[.,]/g, "");
+      const now = document.body.innerText.split(l)[1]?.match(/^\s*[:：]?\s*([\d.,\u202f]+)¥/)?.[1].replace(/[.,\u202f]/g, "");
       return Number(now) > c;
     }), both("Cost"), cost);
     await click("Add");
@@ -162,7 +162,7 @@ export default ({ page, shot, home }) => {
     const sent = await page.evaluate(() => window.sent);
     if (sent.length < least) throw new Error(`Only ${sent.length} were sent:\n${sent.map((s) => s.slice(0, 60)).join("\n")}`);
     const german = sent.find((s) =>
-      /[äöüßÄÖÜ]|Konstitution|Geschick|Waffe|Fahrzeug|Eigenschaft|Wissen|Wandlung|Essenz|Verloren|Implantat|Kraft|Komplex|Zauber|Betäub/.test(s));
+      /[äöüßÄÖÜ\u3040-\u30ff\u4e00-\u9fff]|Konstitution|Geschick|Waffe|Fahrzeug|Eigenschaft|Wissen|Wandlung|Essenz|Verloren|Implantat|Kraft|Komplex|Zauber|Betäub/.test(s));
     if (german) throw new Error(`Sent in German: ${german.slice(0, 700)}`);
   };
 
@@ -182,12 +182,12 @@ export default ({ page, shot, home }) => {
         await click("Add skill");
       }
       await page.until("the exotic skill", (start) => {
-        const input = [...document.querySelectorAll("input")].find((i) => i.placeholder.startsWith(start));
+        const input = [...document.querySelectorAll("input")].find((i) => i.placeholder.includes(start));
         if (!input) return false;
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "Peitschen");
         input.dispatchEvent(new Event("input", { bubbles: true }));
         return true;
-      }, w("Weapon for {name}").split("{")[0]);
+      }, w("Weapon for {name}").split(/\{name\}/).sort((a, b) => b.length - a.length)[0]);
       await press("Specialize {name}");
       await pick("Kind of knowledge");
       await pictures("skills", "Skills");
@@ -236,7 +236,7 @@ export default ({ page, shot, home }) => {
       await click("// Resonance");
       await click("Submerge");
       await pick("Echo");
-      await pictures("submersion", w("Submersion: grade {grade}").split(":")[0]);
+      await pictures("submersion", w("Submersion: grade {grade}").split(/[:：]/)[0]);
       await click("Learn echo");
       allFits();
       await sentInEnglish(9);
@@ -250,7 +250,7 @@ export default ({ page, shot, home }) => {
       await pick("Cyberware");
       await number("Cost");
       await click("Add");
-      await page.until("the implant to be paid", () => !/Nuyen: 0\//.test(document.body.innerText.replace(/\s+/g, " ")));
+      await page.until("the implant to be paid", (nuyen) => !document.body.innerText.replace(/\s+/g, " ").includes(`${nuyen}: 0/`), w("nuyen").replace(/^n/, "N"));
       await page.click(w("Gear"));
       await spend();
       await save();
@@ -323,7 +323,7 @@ export default ({ page, shot, home }) => {
         found?.click();
         return !!found;
       }, both("⚔ Play"));
-      await pictures("reagents", w("Reagents ({n} drams)").split(" (")[0]);
+      await pictures("reagents", w("Reagents ({n} drams)").split(/ \(|（/)[0]);
       await click("Use reagents");
       await pick("Focus to make");
       await pick("What the focus is made of");

@@ -103,7 +103,7 @@ export default ({ page, shot, home, temp }) => {
     await page.click(w("Look up"));
     // Who can have it is only asked for some kinds.
     await choose(w("Kind"), edition === "SR6" ? "gear/gears" : "qualities/qualities");
-    await page.click(w("New entry: {label}").split(" {")[0]);
+    await page.click(w("New entry: {label}").split(/ ?\{/)[0]);
     await page.text(w("Give it a name"));
     await look(`${edition}-empty`);
     await type(w("Name"), NAME);
@@ -125,7 +125,7 @@ export default ({ page, shot, home, temp }) => {
 
     // One that can be saved and tried.
     await choose(w("Kind"), "gear/gears");
-    await page.click(w("New entry: {label}").split(" {")[0]);
+    await page.click(w("New entry: {label}").split(/ ?\{/)[0]);
     await type(w("Name"), NAME);
     if (edition === "SR6") {
       await page.click(w("Add an effect"));
@@ -144,7 +144,7 @@ export default ({ page, shot, home, temp }) => {
     await look(`${edition}-tried`);
     await page.click(w("Save"));
     await page.text(w("What the app does with it"));
-    await page.text(w("Added by your custom data \"{from}\"").split("„")[0].split("\"")[0]);
+    await page.text(w("Added by your custom data \"{from}\"").split(/[„"「{]/)[0]);
     await look(`${edition}-entry`);
     const raw = await page.evaluate(() => document.querySelector("pre").textContent);
     const { id: _, name: __, ...data } = JSON.parse(raw);

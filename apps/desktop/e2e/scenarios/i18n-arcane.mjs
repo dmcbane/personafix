@@ -109,7 +109,7 @@ export default ({ page, shot, home }) => {
     await page.click(w("Follow paragon"));
     await page.select(edition === "SR5" ? n("complexforms/complexforms", "Cleaner") : n("programs/programs", "Analyze"));
     await page.click(w("Learn complex form"));
-    await page.text(edition === "SR5" ? w("{n} of {most} known").replace("{n}", 1).split(" {")[0] : w("rating {n}").replace("{n}", 1));
+    await page.text(edition === "SR5" ? w("{n} of {most} known").replace("{n}", 1).split(/ ?\{\w+\}/).sort((a, b) => b.length - a.length)[0] : w("rating {n}").replace("{n}", 1));
     await first(w("Kind of sprite"));
     await page.click(w("Add sprite"));
     await first(w("echoes"));

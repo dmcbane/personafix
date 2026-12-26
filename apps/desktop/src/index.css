@@ -8,6 +8,11 @@
     min-width: 0;
     max-width: 100%;
   }
+
+  /* Chinese may break between any two characters, so a narrow button would stand its word on end. */
+  :lang(zh) :is(button, label) {
+    word-break: keep-all;
+  }
 }
 
 /* =========================================================

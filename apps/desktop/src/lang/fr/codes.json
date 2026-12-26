@@ -1,0 +1,13 @@
+{
+  "BOD": "CON",
+  "AGI": "AGI",
+  "REA": "RÉA",
+  "STR": "FOR",
+  "CHA": "CHA",
+  "INT": "INT",
+  "LOG": "LOG",
+  "WIL": "VOL",
+  "EDG": "CHC",
+  "MAG": "MAG",
+  "RES": "RES"
+}

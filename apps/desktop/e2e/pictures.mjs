@@ -1,3 +1,5 @@
+import { OTHER } from "./words.mjs";
+
 /** Pictures of a screen, wide and narrow; buttons must not be wider than their place. */
 export function inPictures(page, shot) {
   const size = (width, height) =>
@@ -5,7 +7,7 @@ export function inPictures(page, shot) {
   return async (name) => {
     for (const [kind, width] of [["wide", 1280], ["narrow", 800]]) {
       await size(width, 1400);
-      await shot(`de-${name}-${kind}`);
+      await shot(`${OTHER}-${name}-${kind}`);
       const cut = await page.evaluate(() =>
         [...document.querySelectorAll("button, label, p, h2, h3, td, span")]
           .filter((e) => e.offsetParent && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== "inline" && !e.closest(".sr-only, .truncate, .overflow-x-auto"))

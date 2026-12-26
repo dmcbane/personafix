@@ -15,7 +15,7 @@ type Pairs = &'static [(&'static str, &'static str)];
 
 /// Our own names for ways to build a character of SR6, and for skills that SR5 has under no such
 /// name, by language and kind. Never the names of a book's entries: those don't belong here.
-const SR6_NAMES: [(&str, &str, Pairs); 2] = [
+const SR6_NAMES: &[(&str, &str, Pairs)] = &[
     (
         "de",
         "settings/settings",
@@ -32,6 +32,80 @@ const SR6_NAMES: [(&str, &str, Pairs); 2] = [
         &[
             ("Exotic Weapons", "Exotische Waffen"),
             ("Piloting", "Steuern"),
+        ],
+    ),
+    (
+        "zh-CN",
+        "settings/settings",
+        &[
+            ("Priority", "优先级"),
+            ("Life Path", "生命历程"),
+            ("Point Buy", "点数购买"),
+            ("Sum-to-Ten", "总和十"),
+        ],
+    ),
+    (
+        "zh-CN",
+        SKILL,
+        &[
+            ("Astral", "星界"),
+            ("Exotic Weapons", "异种武器"),
+            ("Piloting", "驾驶"),
+        ],
+    ),
+    (
+        "pt-BR",
+        "settings/settings",
+        &[
+            ("Priority", "Prioridade"),
+            ("Life Path", "Caminho de vida"),
+            ("Point Buy", "Compra de pontos"),
+            ("Sum-to-Ten", "Soma dez"),
+        ],
+    ),
+    (
+        "pt-BR",
+        SKILL,
+        &[
+            ("Exotic Weapons", "Armas exóticas"),
+            ("Piloting", "Pilotagem"),
+        ],
+    ),
+    (
+        "fr",
+        "settings/settings",
+        &[
+            ("Priority", "Priorité"),
+            ("Life Path", "Parcours de vie"),
+            ("Point Buy", "Achat par points"),
+            ("Sum-to-Ten", "Somme à dix"),
+        ],
+    ),
+    (
+        "fr",
+        SKILL,
+        &[
+            ("Exotic Weapons", "Armes exotiques"),
+            ("Piloting", "Pilotage"),
+        ],
+    ),
+    (
+        "ja",
+        "settings/settings",
+        &[
+            ("Priority", "優先度"),
+            ("Life Path", "ライフパス"),
+            ("Point Buy", "ポイント購入"),
+            ("Sum-to-Ten", "合計10方式"),
+        ],
+    ),
+    (
+        "ja",
+        SKILL,
+        &[
+            ("Astral", "アストラル"),
+            ("Exotic Weapons", "特殊武器"),
+            ("Piloting", "操縦"),
         ],
     ),
 ];
@@ -151,6 +225,14 @@ mod tests {
             "SR6 has no such skill"
         );
         assert!(!names[SKILL].contains_key("Juggling"), "that is gear");
-        assert!(load(&pool, Edition::SR6, "fr").await.unwrap().is_empty());
+        let japanese = load(&pool, Edition::SR6, "ja").await.unwrap();
+        assert_eq!(japanese[SKILL]["Piloting"], "操縦");
+        assert_eq!(japanese["settings/settings"]["Priority"], "優先度");
+        assert!(load(&pool, Edition::SR6, "es").await.unwrap().is_empty());
+        let names = load(&pool, Edition::SR6, "zh-CN").await.unwrap();
+        assert_eq!(names[SKILL]["Piloting"], "驾驶");
+        assert_eq!(names["settings/settings"]["Life Path"], "生命历程");
+        let french = load(&pool, Edition::SR6, "fr").await.unwrap();
+        assert_eq!(french[SKILL]["Piloting"], "Pilotage");
     }
 }

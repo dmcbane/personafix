@@ -1,7 +1,7 @@
 [
   { "code": "de", "name": "Deutsch", "complete": true },
-  { "code": "fr", "name": "Français", "complete": false },
-  { "code": "ja", "name": "日本語", "complete": false },
-  { "code": "pt-BR", "name": "Português (Brasil)", "complete": false },
-  { "code": "zh-CN", "name": "中文（简体）", "complete": false }
+  { "code": "fr", "name": "Français", "complete": true },
+  { "code": "ja", "name": "日本語", "complete": true },
+  { "code": "pt-BR", "name": "Português (Brasil)", "complete": true },
+  { "code": "zh-CN", "name": "中文（简体）", "complete": true }
 ]

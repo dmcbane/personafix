@@ -4,6 +4,7 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { launch } from "./browser.mjs";
 import { watchMarks } from "./marks.mjs";
+import { OTHER } from "./words.mjs";
 
 const [url, gameData, temp] = process.argv.slice(2);
 const { page, close } = await launch(join(temp, "chrome"));
@@ -12,6 +13,7 @@ const { page, close } = await launch(join(temp, "chrome"));
 await page.send("Page.addScriptToEvaluateOnNewDocument", {
   source: `window.__TAURI_INTERNALS__ = {
     invoke: async (cmd, args = {}) => {
+      if (args.language === "de") args = { ...args, language: ${JSON.stringify(OTHER)} };
       if (cmd === "load_game_data") args = { ...args, path: ${JSON.stringify(gameData)} };
       const reply = await fetch("/invoke", { method: "POST", body: JSON.stringify({ cmd, args }) });
       const value = await reply.json();
@@ -31,6 +33,7 @@ const LANGUAGE = process.env.E2E_LANGUAGE ?? "en";
 
 /** Opens the home screen in a language. */
 async function home(language) {
+  if (language === "de") language = OTHER;
   await page.send("Page.navigate", { url });
   await page.until("the home screen", () => !!document.querySelector("h1"));
   const changed = await page.evaluate((language) => {

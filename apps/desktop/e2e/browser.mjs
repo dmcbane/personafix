@@ -93,8 +93,8 @@ export async function launch(profile) {
   const page = {
     errors,
     send,
-    /** Seconds to wait for something. */
-    patience: 5,
+    /** Seconds to wait for something. A new campaign writes a file, which takes long on a busy disk. */
+    patience: 20,
     async evaluate(fn, ...args) {
       const { result, exceptionDetails } = await send("Runtime.evaluate", {
         expression: `(${fn})(...${JSON.stringify(args)})`, awaitPromise: true, returnByValue: true,
@@ -117,13 +117,15 @@ export async function launch(profile) {
       throw new Error(`Timed out waiting for ${what}. The page shows:\n${text}`);
     },
     text: (wanted) =>
-      page.until(`"${wanted}"`, (w) => document.body.innerText.replace(/\s+/g, " ").includes(w), wanted),
+      page.until(`"${wanted}"`, (w) => document.body.innerText.replace(/\s+/g, " ").includes(w.replace(/\s+/g, " ")), wanted),
     /** Click the button whose text or label is, or starts with, the given text. */
     click: (label, nth = 0) =>
       page.until(`button "${label}"`, (l, n) => {
         const buttons = [...document.querySelectorAll("button")].filter((b) => !b.disabled);
-        const name = (b) => b.innerText.replace(/\s+/g, " ").trim();
-        const exact = buttons.filter((b) => name(b) === l || b.ariaLabel === l);
+        const plain = (text) => text?.replace(/\s+/g, " ");
+        const name = (b) => plain(b.innerText).trim();
+        l = plain(l);
+        const exact = buttons.filter((b) => name(b) === l || plain(b.ariaLabel) === l);
         const found = (exact.length ? exact : buttons.filter((b) => name(b).startsWith(l)))[n];
         found?.click();
         return !!found;
