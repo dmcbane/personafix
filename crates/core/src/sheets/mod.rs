@@ -5,6 +5,7 @@ mod ai;
 mod classic;
 mod common;
 pub mod plain;
+pub mod shared;
 mod sr6;
 pub mod template;
 pub mod text;
@@ -25,88 +26,89 @@ pub struct Subject<'a> {
     pub language: &'a Language,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize)]
-pub struct Document {
-    pub title: String,
-    pub subtitle: String,
-    pub sections: Vec<Section>,
+/// `T`: how its texts are given, as text or as a [`Phrase`](crate::phrase::Phrase).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Document<T = String> {
+    pub title: T,
+    pub subtitle: T,
+    pub sections: Vec<Section<T>>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize)]
-pub struct Section {
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Section<T = String> {
     /// Stays the same in every language, for choices and templates.
     pub id: String,
-    pub title: String,
-    pub blocks: Vec<Block>,
+    pub title: T,
+    pub blocks: Vec<Block<T>>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "kind")]
-pub enum Block {
+pub enum Block<T = String> {
     Stats {
-        stats: Vec<Stat>,
+        stats: Vec<Stat<T>>,
     },
-    Table(Table),
+    Table(Table<T>),
     Text {
-        title: String,
-        text: String,
+        title: T,
+        text: T,
     },
-    Monitor(Monitor),
+    Monitor(Monitor<T>),
     /// Which of the character's portraits, by its place.
     Picture {
         portrait: usize,
-        caption: String,
+        caption: T,
     },
     /// One thing with parts of its own, such as a vehicle.
     Group {
-        title: String,
-        blocks: Vec<Block>,
+        title: T,
+        blocks: Vec<Block<T>>,
     },
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize)]
-pub struct Stat {
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Stat<T = String> {
     pub id: String,
-    pub label: String,
-    pub value: String,
-    pub note: String,
+    pub label: T,
+    pub value: T,
+    pub note: T,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize)]
-pub struct Table {
-    pub title: String,
-    pub columns: Vec<Column>,
-    pub rows: Vec<Row>,
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Table<T = String> {
+    pub title: T,
+    pub columns: Vec<Column<T>>,
+    pub rows: Vec<Row<T>>,
     /// Ids of the columns that were left out as no row has anything there.
     #[serde(skip)]
     pub empty: Vec<String>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize)]
-pub struct Column {
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Column<T = String> {
     pub id: String,
-    pub label: String,
+    pub label: T,
     /// Short values that stand under each other.
     pub number: bool,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize)]
-pub struct Row {
-    pub cells: Vec<String>,
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Row<T = String> {
+    pub cells: Vec<T>,
     /// Lines below the cells.
-    pub details: Vec<String>,
+    pub details: Vec<T>,
     /// How deep it is inside other rows' things.
     pub depth: usize,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize)]
-pub struct Monitor {
-    pub label: String,
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Monitor<T = String> {
+    pub label: T,
     pub boxes: u32,
     pub filled: u32,
     /// Boxes to a line: each full line costs a die.
     pub line: u32,
-    pub note: String,
+    pub note: T,
 }
 
 /// More boxes than this come from a broken file.

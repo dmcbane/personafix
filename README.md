@@ -71,6 +71,8 @@ The **rules engine** (`crates/core`) is the heart of the project. It has no I/O,
 
 The **desktop app** uses [Tauri](https://tauri.app/) to wrap the rules engine with a React frontend. All character mutations flow through a single `apply_event` IPC command that appends to the ledger and re-projects the character state.
 
+To share characters within a group, see [the online hub](docs/hub.md).
+
 For more details, see [CLAUDE.md](CLAUDE.md) (development guide) or the [design document](docs/shadowrun-manager-implementation-plan.docx).
 
 ## Roadmap

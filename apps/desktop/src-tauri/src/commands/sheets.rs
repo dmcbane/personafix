@@ -28,6 +28,8 @@ use crate::state::AppState;
 
 /// More pages aren't previewed.
 const MOST_PAGES: usize = 40;
+/// With several portraits it can be much.
+const MOST_PAGE_BYTES: usize = 100 << 20;
 const MOST_CHARACTERS: usize = 100;
 /// The player's own sheets are files that end like this.
 const ENDING: &str = "sheet";
@@ -52,7 +54,7 @@ impl Loaded {
     }
 }
 
-pub(super) async fn load(
+pub(crate) async fn load(
     pool: &SqlitePool,
     game: Option<&SqlitePool>,
     id: &str,
@@ -88,7 +90,7 @@ pub enum Format {
     Text,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct Preview {
     /// What there is to choose from: ids and titles.
     sections: Vec<(String, String)>,
@@ -97,6 +99,22 @@ pub struct Preview {
     /// How many there are, also those that aren't shown.
     count: usize,
     problems: Vec<Said>,
+}
+
+impl Preview {
+    pub(crate) fn of(
+        sheets: &pages::Sheets,
+        paper: Paper,
+        language: &str,
+    ) -> Result<Self, AppError> {
+        let laid_out = pages::lay_out(sheets, paper, language)?;
+        Ok(Preview {
+            pages: laid_out.svg(MOST_PAGES, MOST_PAGE_BYTES),
+            count: laid_out.count(),
+            sections: vec![],
+            problems: laid_out.problems,
+        })
+    }
 }
 
 /// What was asked for, read from the campaign.
@@ -114,7 +132,7 @@ struct Made<'a> {
 
 /// Where the game data comes from.
 #[derive(Clone, Copy)]
-enum Data<'a> {
+pub(crate) enum Data<'a> {
     #[cfg(test)]
     Same(Option<&'a SqlitePool>),
     /// As each character's own house rules leave it.
@@ -122,7 +140,7 @@ enum Data<'a> {
 }
 
 impl Data<'_> {
-    async fn of(self, base: &CharacterBase) -> Result<Option<SqlitePool>, AppError> {
+    pub(crate) async fn of(self, base: &CharacterBase) -> Result<Option<SqlitePool>, AppError> {
         match self {
             #[cfg(test)]
             Data::Same(pool) => Ok(pool.cloned()),
@@ -135,7 +153,7 @@ impl Data<'_> {
     }
 }
 
-async fn in_language(
+pub(crate) async fn in_language(
     code: &str,
     game: Option<&SqlitePool>,
     edition: Edition,
@@ -222,13 +240,10 @@ impl Asked {
 
     fn preview(&self) -> Result<Preview, AppError> {
         let made = self.make();
-        let laid_out = pages::lay_out(&made.sheets, self.wanted.paper, self.language())?;
-        Ok(Preview {
-            pages: laid_out.svg(MOST_PAGES),
-            count: laid_out.count(),
-            sections: made.sections,
-            problems: [made.problems, laid_out.problems].concat(),
-        })
+        let mut preview = Preview::of(&made.sheets, self.wanted.paper, self.language())?;
+        preview.sections = made.sections;
+        preview.problems = [made.problems, preview.problems].concat();
+        Ok(preview)
     }
 
     fn file(&self, format: Format) -> Result<Vec<u8>, AppError> {
@@ -328,7 +343,7 @@ pub async fn write_example_sheet(folder: PathBuf) -> Result<(), AppError> {
 }
 
 /// Sheets take a moment to make, so that is done beside everything else.
-async fn beside<T: Send + 'static>(
+pub(crate) async fn beside<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, AppError> + Send + 'static,
 ) -> Result<T, AppError> {
     let work = || {

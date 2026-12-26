@@ -40,3 +40,7 @@ punctuation; numbers and dice are half-width. Short words first: buttons and tab
 | Raise; lower | 提升; 降低 | |
 | Buy; take; learn; add; remove; delete; choose | 购买; 选取; 学习; 添加; 移除; 删除; 选择 | |
 | Physical (attribute, skill, limit); Free (contact / action) | 身体; 免费 / 自由 | two keys: `Free @contact`, `Free` |
+| Hub; game master | 中心; 主持人 | |
+| Copy (on a hub); share; send | 副本; 共享; 发送 | |
+| Lock out (a computer) | 锁定 | |
+| Leave; forget (a hub) | 退出; 忘记 | |

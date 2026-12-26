@@ -1,9 +1,9 @@
 [workspace]
-members = ["crates/core", "crates/data", "crates/migrate", "crates/import-export", "apps/desktop/src-tauri"]
+members = ["crates/core", "crates/data", "crates/migrate", "crates/import-export", "crates/hub", "apps/desktop/src-tauri"]
 resolver = "3"
 
 [workspace.package]
-version = "0.91.0"
+version = "0.92.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/hdmcbane/personafix"
@@ -41,3 +41,4 @@ ts-rs = "11"
 personafix-core = { path = "crates/core" }
 personafix-data = { path = "crates/data" }
 personafix-import-export = { path = "crates/import-export" }
+personafix-hub = { path = "crates/hub", default-features = false }

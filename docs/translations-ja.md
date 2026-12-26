@@ -43,3 +43,7 @@ full width, digits are half width. The player isn't addressed as あなた.
 | SR6: attack rating, defense rating | 攻撃値; 防御値 | |
 | SR6: Edge boost, Edge action; status | エッジ・ブースト, エッジ・アクション; 状態異常 | |
 | SR6: major, minor action | メジャー・アクション; マイナー・アクション | |
+| Hub; game master | ハブ; GM | |
+| Copy (on a hub); share; send | コピー; 共有; 送信 | |
+| Lock out (a computer) | 締め出す | |
+| Leave; forget (a hub) | 退出; 忘れる | |

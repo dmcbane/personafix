@@ -8,13 +8,13 @@ use personafix_core::model::{
 
 use super::metatypes::get_racial_limits_for;
 
-pub(super) async fn setup_test_db() -> SqlitePool {
+pub(crate) async fn setup_test_db() -> SqlitePool {
     let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
     personafix_data::MIGRATOR.run(&pool).await.unwrap();
     pool
 }
 
-pub(super) async fn setup_game_data_db() -> SqlitePool {
+pub(crate) async fn setup_game_data_db() -> SqlitePool {
     let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
     personafix_data::MIGRATOR.run(&pool).await.unwrap();
 
@@ -107,7 +107,7 @@ pub(super) async fn setup_game_data_db() -> SqlitePool {
     pool
 }
 
-pub(super) fn dryad() -> RacialLimits {
+pub(crate) fn dryad() -> RacialLimits {
     let mut limits = get_racial_limits_for(&Edition::SR4, &Metatype::Elf).unwrap();
     limits.metavariant = Some("Dryad".to_string());
     limits.agility = (3, 8);
@@ -116,7 +116,7 @@ pub(super) fn dryad() -> RacialLimits {
 }
 
 /// Game data in a file, which can be copied. It has one piece of gear.
-pub(super) async fn game_file(folder: &std::path::Path) -> SqlitePool {
+pub(crate) async fn game_file(folder: &std::path::Path) -> SqlitePool {
     let url = format!("sqlite:{}?mode=rwc", folder.join("game.db").display());
     let pool = SqlitePool::connect(&url).await.unwrap();
     personafix_data::MIGRATOR.run(&pool).await.unwrap();

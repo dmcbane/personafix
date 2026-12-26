@@ -6,7 +6,7 @@ import { launch } from "./browser.mjs";
 import { watchMarks } from "./marks.mjs";
 import { OTHER } from "./words.mjs";
 
-const [url, gameData, temp] = process.argv.slice(2);
+const [own, gameData, temp] = process.argv.slice(2);
 const { page, close } = await launch(join(temp, "chrome"));
 
 // Tauri's own API, answered by the test's HTTP server instead of a window.
@@ -31,8 +31,8 @@ const shot = async (name) => {
 
 const LANGUAGE = process.env.E2E_LANGUAGE ?? "en";
 
-/** Opens the home screen in a language. */
-async function home(language) {
+/** Opens the home screen in a language. `url`: of whose app. */
+async function home(language, url = own) {
   if (language === "de") language = OTHER;
   await page.send("Page.navigate", { url });
   await page.until("the home screen", () => !!document.querySelector("h1"));

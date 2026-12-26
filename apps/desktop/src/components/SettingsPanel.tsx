@@ -27,7 +27,8 @@ const FONT_SIZES: { id: FontSize; label: string }[] = [
   { id: "xl", label: "XL" },
 ];
 
-export default function SettingsPanel({ onClose }: { onClose: () => void }) {
+/** `onHubs`: for those who use hubs. */
+export default function SettingsPanel({ onClose, onHubs }: { onClose: () => void; onHubs?: () => void }) {
   const { theme, font, fontSize, language, setTheme, setFont, setFontSize, setLanguage } =
     useSettingsStore();
 
@@ -152,6 +153,12 @@ export default function SettingsPanel({ onClose }: { onClose: () => void }) {
             ))}
           </div>
         </section>
+
+        {onHubs && (
+          <button onClick={onHubs} className="w-full py-1.5 rounded text-sm font-mono border border-cyber-border text-cyber-text-dim hover:border-cyber-border-bright hover:text-cyber-text transition-colors">
+            {t("Online hubs…")}
+          </button>
+        )}
       </div>
     </div>
   );

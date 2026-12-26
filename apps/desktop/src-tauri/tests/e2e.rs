@@ -5,7 +5,7 @@
 use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Child, Command, Stdio};
 
 use tauri::ipc::{CallbackFn, InvokeBody};
 use tauri::test::{INVOKE_KEY, get_ipc_response, mock_builder, mock_context, noop_assets};
@@ -129,9 +129,87 @@ fn make_plugins(folder: &Path) {
     }
 }
 
+/// Serves the app of this process, with the frontend in `dist`, and returns where.
+fn serve(dist: PathBuf) -> String {
+    let app = personafix_desktop::configure(mock_builder())
+        .build(mock_context(noop_assets()))
+        .unwrap();
+    let window = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+        .build()
+        .unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        // It ends with the thread, which is never.
+        let _app = app;
+        for stream in listener.incoming() {
+            let (window, dist) = (window.clone(), dist.clone());
+            std::thread::spawn(move || answer(stream.unwrap(), &window, &dist));
+        }
+    });
+    format!("http://127.0.0.1:{port}/")
+}
+
+/// Another player: this test again in a process of its own, as an app's folder is one for each
+/// process. It ends when its input does, so also if this one is stopped.
+struct Player {
+    child: Child,
+    url: String,
+}
+
+const SERVING: &str = "Serving at ";
+
+impl Player {
+    fn start(dist: &Path, data: &Path) -> Self {
+        let mut child = Command::new(std::env::current_exe().unwrap())
+            .args(["--include-ignored", "--nocapture"])
+            .env("E2E_SERVE", dist)
+            .env("XDG_DATA_HOME", data)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+        let url = lines.find_map(|l| Some(l.unwrap().strip_prefix(SERVING)?.to_string()));
+        let url = url.unwrap();
+        std::thread::spawn(move || lines.for_each(drop));
+        Player { child, url }
+    }
+}
+
+impl Drop for Player {
+    fn drop(&mut self) {
+        drop(self.child.stdin.take());
+        self.child.wait().unwrap();
+    }
+}
+
+/// The program of the hub, after it is built.
+fn hub() -> String {
+    let built = Command::new(env!("CARGO"))
+        .args(["build", "-p", "personafix-hub", "--message-format=json"])
+        .stderr(Stdio::inherit())
+        .output()
+        .unwrap();
+    assert!(built.status.success());
+    let lines = String::from_utf8(built.stdout).unwrap();
+    let mut messages = lines
+        .lines()
+        .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok());
+    let found = messages.find_map(|m| Some(m["executable"].as_str()?.to_string()));
+    found.unwrap()
+}
+
 #[test]
 #[ignore = "needs Chrome, Node and game_data.db"]
 fn the_app_works_in_a_browser() {
+    let app = env!("CARGO_BIN_EXE_personafix-desktop");
+    personafix_desktop::hub_viewer::use_program(app.into());
+    if let Some(dist) = std::env::var_os("E2E_SERVE") {
+        println!("\n{SERVING}{}", serve(dist.into()));
+        std::io::copy(&mut std::io::stdin(), &mut std::io::sink()).unwrap();
+        return;
+    }
     let desktop = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
     let temp = tempfile::tempdir().unwrap();
     // SAFETY: the only test in this process, and nothing else is running yet.
@@ -150,26 +228,16 @@ fn the_app_works_in_a_browser() {
     assert!(built.success());
 
     make_plugins(&temp.path().join("plugins"));
-    let app = personafix_desktop::configure(mock_builder())
-        .build(mock_context(noop_assets()))
-        .unwrap();
-    let window = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
-        .build()
-        .unwrap();
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = listener.local_addr().unwrap().port();
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let (window, dist) = (window.clone(), dist.clone());
-            std::thread::spawn(move || answer(stream.unwrap(), &window, &dist));
-        }
-    });
+    let url = serve(dist.clone());
+    let player = Player::start(&dist, &temp.path().join("player"));
 
     let result = Command::new("node")
         .arg("e2e/run.mjs")
-        .arg(format!("http://127.0.0.1:{port}/"))
+        .arg(url)
         .arg(desktop.join("../../game_data.db").canonicalize().unwrap())
         .arg(temp.path())
+        .env("E2E_PLAYER", &player.url)
+        .env("E2E_HUB", hub())
         .current_dir(&desktop)
         .status()
         .unwrap();

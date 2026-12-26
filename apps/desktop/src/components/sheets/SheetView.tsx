@@ -6,7 +6,8 @@ import { fmtErr } from "../../utils";
 import type { Edition } from "../../store/types";
 import { Button, FIELD } from "../magic/parts";
 import OwnSheets, { useOwnSheets } from "./OwnSheets";
-import { k, language, said, t, tn, type Said } from "../../lang";
+import Pages, { pageCount, type Preview } from "./Pages";
+import { k, language, said, t } from "../../lang";
 
 const KINDS = {
   full: k("Full sheet"),
@@ -30,13 +31,6 @@ const FORMATS = {
   text: { name: k("Text"), extension: "txt" },
 };
 type Format = keyof typeof FORMATS;
-
-interface Preview {
-  sections: [string, string][];
-  pages: string[];
-  count: number;
-  problems: Said[];
-}
 
 interface Person {
   id: string;
@@ -79,18 +73,6 @@ const Heading = ({ children }: { children: ReactNode }) => (
 
 const toggled = (all: string[], id: string, on: boolean) => (on ? [...all, id] : all.filter((x) => x !== id));
 
-function usePages(svgs: string[]) {
-  const [urls, setUrls] = useState<string[]>([]);
-  useEffect(() => {
-    const made = svgs.map((svg) => URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" })));
-    setUrls(made);
-    return () => made.forEach((url) => URL.revokeObjectURL(url));
-  }, [svgs]);
-  return urls;
-}
-
-const NONE: string[] = [];
-
 /** Sheets of one or more characters as they will be on paper. */
 export default function SheetView({ people, first, onBack }: { people: Person[]; first: string[]; onBack: () => void }) {
   const { paper, setPaper } = useSettingsStore();
@@ -106,7 +88,6 @@ export default function SheetView({ people, first, onBack }: { people: Person[];
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const pages = usePages(preview?.pages ?? NONE);
 
   // In the order of the list, however they were chosen.
   const characters = people.filter((p) => chosen.includes(p.id)).map((p) => p.id);
@@ -219,15 +200,8 @@ export default function SheetView({ people, first, onBack }: { people: Person[];
         <p className="text-xs font-mono text-cyber-text-dim">
           {busy ? t("Laying out the pages…") : preview && pageCount(preview)}
         </p>
-        {pages.map((url, i) => (
-          <img key={url} src={url} alt={t("Page {n}", { n: i + 1 })} className="block mx-auto w-full max-w-4xl bg-white shadow-lg" />
-        ))}
+        <Pages preview={preview} />
       </main>
     </div>
   );
-}
-
-function pageCount({ count, pages }: Preview) {
-  const all = tn(count, "{n} page", "{n} pages");
-  return pages.length < count ? t("{all}, of which the first {shown} are shown here", { all, shown: pages.length }) : all;
 }

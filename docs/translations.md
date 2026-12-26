@@ -104,3 +104,7 @@ Our own choices, where another word would do as well. The player is "du", and te
 | Choose | wählen | auswählen |
 | Notes | Notizen | |
 | Bonus by hand | Bonus von Hand | |
+| Hub; game master | Hub; Spielleitung | Spielleiter |
+| Copy (on a hub); share; send | Kopie; teilen; senden | |
+| Lock out (a computer) | aussperren | sperren |
+| Leave; forget (a hub) | verlassen; vergessen | |

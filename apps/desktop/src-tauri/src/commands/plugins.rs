@@ -24,7 +24,7 @@ use super::house_rules::{game_of, own_file, read_list, write_list};
 use super::ledger::{get_ledger_db, write_events};
 use super::plugin_data::{self, PluginData};
 use super::sheets::{self, OwnSheet, own_sheets};
-use super::{get_pool, rules_for_edition};
+use super::{get_campaign, get_pool, rules_for_edition};
 use crate::error::AppError;
 use crate::plugins::answer::{Answer, Event, Part, Shown, ask, tidy};
 use crate::plugins::changes::{Change, Told};
@@ -32,7 +32,7 @@ use crate::plugins::folder::{Plugins, State as Switched};
 use crate::plugins::manifest::Manifest;
 use crate::plugins::package::{self, CUSTOM_DATA, MODULE, Package, SHEETS};
 use crate::plugins::run::Limits;
-use crate::state::AppState;
+use crate::state::{AppState, OpenCampaign};
 
 /// All plugins together, whenever the character is shown anew.
 const TIME_FOR_ALL: Duration = Duration::from_secs(8);
@@ -647,8 +647,8 @@ pub async fn press_plugin(
     fields: BTreeMap<String, String>,
     state: State<'_, AppState>,
 ) -> Result<Panel, AppError> {
-    let campaign = state.campaign_path.read().await.clone();
-    let pool = get_pool(&state).await?;
+    let OpenCampaign { pool, path } = get_campaign(&state).await?;
+    let campaign = Some(path);
     let game = game_for(&state, &pool, &character_id).await?;
     let table = Table {
         plugins: &here()?,
@@ -675,8 +675,8 @@ pub async fn accept_plugin_changes(
     token: String,
     state: State<'_, AppState>,
 ) -> Result<Accepted, AppError> {
-    let campaign = state.campaign_path.read().await.clone();
-    let pool = get_pool(&state).await?;
+    let OpenCampaign { pool, path } = get_campaign(&state).await?;
+    let campaign = Some(path);
     let taken = take(&state.proposed, &pool, &campaign, &token).await?;
     let character = write_events(&state, &pool, &taken.character, &taken.events).await?;
     let mut problem = None;

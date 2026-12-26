@@ -76,3 +76,16 @@ jobs:
             See the [CHANGELOG](https://github.com/${{ github.repository }}/blob/main/CHANGELOG.md) for details.
           releaseDraft: true
           prerelease: false
+
+      # After the step above, which makes the draft that this is added to.
+      - name: Build and add the server of the online hub
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cargo build --release -p personafix-hub
+          case "${{ matrix.target }}" in
+            windows) file=personafix-hub-windows.exe; cp target/release/personafix-hub.exe "$file" ;;
+            *) file=personafix-hub-${{ matrix.target }}; cp target/release/personafix-hub "$file" ;;
+          esac
+          gh release upload "${{ github.ref_name }}" "$file" --clobber

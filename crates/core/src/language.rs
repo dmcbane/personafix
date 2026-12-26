@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use serde::Deserialize;
 
 use crate::model::said::{Arg, Joint, Said, filled};
+use crate::phrase::{Part, Phrase, Recorder};
 
 /// The marks that the made-up language for tests puts around every text it is given.
 pub const MARKS: [&str; 2] = ["⟦", "⟧"];
@@ -33,6 +34,7 @@ pub struct Language {
     names: Names,
     order: Option<Order>,
     marked: bool,
+    recorder: Option<Recorder>,
 }
 
 /// The key of a text in a language's files. The context tells apart what is one word in English.
@@ -48,6 +50,12 @@ pub fn counted_key(one: &str, many: &str) -> String {
     format!("{one} | {many}")
 }
 
+/// See [`Language::reminder`].
+pub(crate) fn without_tag(said: &str) -> String {
+    let tag = |part: &&str| part.is_empty() || part.contains(|c: char| !c.is_ascii_lowercase());
+    said.split(": ").filter(tag).collect::<Vec<_>>().join(": ")
+}
+
 impl Language {
     pub fn new(code: &str, words: Words, names: Names, order: Order) -> Self {
         Language {
@@ -55,8 +63,35 @@ impl Language {
             words,
             names,
             order: Some(order),
-            marked: false,
+            ..Default::default()
         }
+    }
+
+    /// One that writes down what it is asked for, see [`crate::phrase`]. It needs the words that
+    /// are known, but not what they are in any language.
+    pub fn recorder(words: Words) -> Self {
+        Language {
+            words,
+            recorder: Some(Recorder::default()),
+            ..Default::default()
+        }
+    }
+
+    /// The parts of a text that was made with a recorder.
+    pub fn phrase(&self, text: &str) -> Phrase {
+        match &self.recorder {
+            Some(recorder) => recorder.phrase(text),
+            None => vec![Part::Text(text.to_string())],
+        }
+    }
+
+    /// The mark for a part, if this one records. Nothing stays nothing.
+    fn recorded(&self, english: &str, part: impl FnOnce() -> Part) -> Option<String> {
+        let recorder = self.recorder.as_ref()?;
+        Some(match english {
+            "" => String::new(),
+            _ => recorder.mark(part()),
+        })
     }
 
     /// The made-up language of the tests.
@@ -76,7 +111,7 @@ impl Language {
     }
 
     pub fn is_english(&self) -> bool {
-        self.code.is_empty() && !self.marked
+        self.code.is_empty() && !self.marked && self.recorder.is_none()
     }
 
     pub fn code(&self) -> &str {
@@ -86,7 +121,7 @@ impl Language {
         }
     }
 
-    fn shown(&self, text: String) -> String {
+    pub(crate) fn shown(&self, text: String) -> String {
         match self.marked && !text.is_empty() {
             true => format!("{}{text}{}", MARKS[0], MARKS[1]),
             false => text,
@@ -104,6 +139,10 @@ impl Language {
 
     /// For words with two meanings: `t_in("spirit", "Force")`.
     pub fn t_in(&self, context: &str, english: &str) -> String {
+        let part = || Part::Word(context.to_string(), english.to_string());
+        if let Some(mark) = self.recorded(english, part) {
+            return mark;
+        }
         let found = match self.words.get(&key(context, english)) {
             Some(Translation::Text(text)) => Some(text.as_str()),
             _ => None,
@@ -117,6 +156,10 @@ impl Language {
     /// Short codes of the game data, such as "10P" or "SA/BF". They are translated word by word,
     /// as one letter means something else in every context.
     pub fn codes(&self, context: &str, text: &str) -> String {
+        let part = || Part::Codes(context.to_string(), text.to_string());
+        if let Some(mark) = self.recorded(text, part) {
+            return mark;
+        }
         let one = |text: &str| {
             let keys = [key(context, text), text.to_string()];
             let mut found = keys.iter().filter_map(|key| self.words.get(key));
@@ -140,12 +183,20 @@ impl Language {
     /// The name of something of the game data. Kinds are asked in turn; without any that has the
     /// name, it stays as it is.
     pub fn name(&self, kinds: &[&str], english: &str) -> String {
+        let all = || kinds.iter().map(|k| k.to_string()).collect();
+        let part = || Part::Name(all(), english.to_string());
+        if let Some(mark) = self.recorded(english, part) {
+            return mark;
+        }
         let mut named = kinds.iter().filter_map(|kind| self.names.get(*kind));
         let found = named.find_map(|names| names.get(english));
         self.shown(found.map_or(english, String::as_str).to_string())
     }
 
     pub fn number(&self, n: f64, digits: usize) -> String {
+        if let Some(mark) = self.recorded("0", || Part::Number(n, digits)) {
+            return mark;
+        }
         self.with_comma(&format!("{n:.digits$}"))
     }
 
@@ -158,6 +209,9 @@ impl Language {
 
     /// "12,500"
     pub fn grouped(&self, n: i64) -> String {
+        if let Some(mark) = self.recorded("0", || Part::Grouped(n)) {
+            return mark;
+        }
         let between = match self.code.split('-').next() {
             Some("de" | "pt" | "es" | "it") => '.',
             Some("fr" | "ru" | "pl") => '\u{202f}',
@@ -205,32 +259,48 @@ impl Language {
     }
 
     pub fn said(&self, said: &Said) -> String {
+        if let Some(mark) = self.recorded(said, || Part::of(said)) {
+            return mark;
+        }
         if said.template().is_empty() || self.is_english() {
             return said.to_string();
         }
-        let english = || match said.args().get("n") {
-            Some(Arg::Whole(1)) if !said.one().is_empty() => said.one(),
-            _ => said.template(),
+        let n = match said.args().get("n") {
+            Some(Arg::Whole(n)) => Some(*n),
+            _ => None,
         };
-        let key = match said.one() {
-            "" => said.template().to_string(),
-            one => counted_key(one, said.template()),
+        let template = self.sentence(said.one(), said.template(), n);
+        let value = |place: &str| said.args().get(place).map(|a| self.arg(a));
+        self.shown(filled(template, value).unwrap_or_else(|| said.to_string()))
+    }
+
+    /// The sentence with places for its parts, in this language if it has it. `one` can be "".
+    pub(crate) fn sentence<'a>(&'a self, one: &'a str, many: &'a str, n: Option<i64>) -> &'a str {
+        let found = match one {
+            "" => self.words.get(many),
+            one => self.words.get(&counted_key(one, many)),
         };
-        let template = match self.words.get(&key) {
+        let found = match found {
             Some(Translation::Text(text)) => Some(text.as_str()),
             Some(Translation::Forms(forms)) => {
-                let n = match said.args().get("n") {
-                    Some(Arg::Whole(n)) => *n,
-                    _ => 0,
-                };
-                let form = forms.get(self.form(n)).or_else(|| forms.get("other"));
-                form.map(String::as_str)
+                let form = forms.get(self.form(n.unwrap_or(0)));
+                form.or_else(|| forms.get("other")).map(String::as_str)
             }
             None => None,
         };
-        let value = |place: &str| said.args().get(place).map(|a| self.arg(a));
-        let made = filled(template.unwrap_or_else(english), value);
-        self.shown(made.unwrap_or_else(|| said.to_string()))
+        found.unwrap_or(match n {
+            Some(1) if !one.is_empty() => one,
+            _ => many,
+        })
+    }
+
+    /// What the rules couldn't do for the character. "Thing: tag: problem" is for those who look
+    /// after the game data, so the tag is left out.
+    pub fn reminder(&self, said: &Said) -> String {
+        if let Some(mark) = self.recorded(said, || Part::Reminder(Box::new(Part::of(said)))) {
+            return mark;
+        }
+        without_tag(&self.said(said))
     }
 
     /// The order of names in a list, by what is shown. In English it stays that of the letters.

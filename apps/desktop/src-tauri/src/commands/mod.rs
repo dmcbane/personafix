@@ -3,6 +3,7 @@ pub mod character;
 pub mod chummer_settings;
 pub mod critters;
 pub mod custom_data;
+pub mod deletion;
 pub mod details;
 pub mod editor;
 pub mod entries;
@@ -23,7 +24,7 @@ pub mod sheets;
 pub mod shop;
 pub mod sr6;
 #[cfg(test)]
-mod test_support;
+pub(crate) mod test_support;
 pub mod try_out;
 
 use sqlx::SqlitePool;
@@ -33,12 +34,17 @@ use personafix_core::model::edition::{Edition, UnknownEdition};
 use personafix_core::rules::{sr4::SR4Rules, sr5::SR5Rules, sr6::SR6Rules, traits::CharacterRules};
 
 use crate::error::AppError;
-use crate::state::AppState;
+use crate::state::{AppState, OpenCampaign};
 
 // -- Helpers --
 
-async fn get_pool(state: &State<'_, AppState>) -> Result<SqlitePool, AppError> {
-    let guard = state.campaign_pool.read().await;
+pub(crate) async fn get_pool(state: &State<'_, AppState>) -> Result<SqlitePool, AppError> {
+    Ok(get_campaign(state).await?.pool)
+}
+
+/// With where its file is.
+pub(crate) async fn get_campaign(state: &State<'_, AppState>) -> Result<OpenCampaign, AppError> {
+    let guard = state.campaign.read().await;
     guard.clone().ok_or_else(|| AppError {
         said: None,
         kind: "no_campaign".to_string(),

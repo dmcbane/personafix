@@ -25,6 +25,8 @@ import PeopleSection from "./SavedCharacterView/PeopleSection";
 import Changed from "./Changed";
 import Companions from "./Companions";
 import SheetView from "./sheets/SheetView";
+import OnHubs, { type Sending } from "./hub/OnHubs";
+import SendView from "./hub/SendView";
 import PluginSection from "./plugins/PluginSection";
 import { usePlugins } from "./plugins/usePlugins";
 import { num, said, t } from "../lang";
@@ -71,6 +73,9 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
   const [exportNotes, setExportNotes] = useState<string[]>([]);
 
   const [showPages, setShowPages] = useState(false);
+  const [sending, setSending] = useState<Sending | null>(null);
+  /** The name of the hub it was sent to. */
+  const [sent, setSent] = useState("");
   const plugins = usePlugins(saved);
 
   const characterId = saved.base.id;
@@ -180,6 +185,15 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
 
   if (showPages) {
     return <SheetView people={[base]} first={[base.id]} onBack={() => setShowPages(false)} />;
+  }
+
+  if (sending) {
+    const back = () => setSending(null);
+    const done = () => {
+      setSent(sending.hub.name);
+      back();
+    };
+    return <SendView base={base} {...sending} onSent={done} onBack={back} />;
   }
 
   return (
@@ -320,6 +334,14 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
 
         <HouseRulesSection saved={saved} applying={applying} apply={applyWithReload} />
 
+        <OnHubs
+          saved={saved}
+          sent={sent}
+          onSend={(sending) => {
+            setSent("");
+            setSending(sending);
+          }}
+        />
         <PluginSection plugins={plugins} />
 
         {/* Career Timeline */}

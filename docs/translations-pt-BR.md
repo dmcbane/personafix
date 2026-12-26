@@ -47,3 +47,7 @@ never "o/a {name}". Where `names` of the game data has a word, it is that word.
 | Critter; vessel | Criatura; receptáculo | |
 | SR6: Attack Rating; Defense Rating | NA (nível de ataque); ND (nível de defesa) | |
 | SR6: major, minor action; wild die; status | Ação maior, menor; dado curinga; condição | |
+| Hub; game master | Hub; mestre | |
+| Copy (on a hub); share; send | Cópia; compartilhar; enviar | |
+| Lock out (a computer) | bloquear | |
+| Leave; forget (a hub) | sair; esquecer | |

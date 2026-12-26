@@ -144,7 +144,7 @@ pub async fn who_can_try(
     if !trial::possible(edition, &kind) {
         return Ok(None);
     }
-    let Some(pool) = state.campaign_pool.read().await.clone() else {
+    let Some(pool) = state.campaign.read().await.clone().map(|c| c.pool) else {
         return Ok(Some(vec![]));
     };
     let campaigns: Vec<(String,)> = sqlx::query_as("SELECT id FROM campaigns")

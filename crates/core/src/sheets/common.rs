@@ -9,7 +9,7 @@ use super::{
     signed, text,
 };
 use crate::engine::{ai, critter, drugs, magic, pools::Situational, resonance};
-use crate::model::said::{Said, k};
+use crate::model::said::k;
 use crate::model::{
     character::ComputedCharacter,
     contacts::Contact,
@@ -1286,17 +1286,11 @@ pub(super) fn reminders(s: &Subject) -> Section {
         s.wide("text", "What to keep in mind"),
     ];
     let table = Table::block("", columns, rows);
-    // "Thing: tag: problem" is for those who look after the game data.
-    let tag = |part: &&str| part.is_empty() || part.contains(|c: char| !c.is_ascii_lowercase());
-    let plain = |line: &Said| {
-        s.language
-            .said(line)
-            .split(": ")
-            .filter(tag)
-            .collect::<Vec<_>>()
-            .join(": ")
-    };
-    let unapplied: Vec<String> = c.unapplied.iter().map(plain).collect();
+    let unapplied: Vec<String> = c
+        .unapplied
+        .iter()
+        .map(|line| s.language.reminder(line))
+        .collect();
     let unapplied = text(&s.t("Not counted in the numbers"), &unapplied.join("\n"));
     s.section(
         "reminders",

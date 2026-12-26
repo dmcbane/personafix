@@ -20,10 +20,13 @@ import DataEditor from "./components/editor/DataEditor";
 import NewCritter from "./components/NewCritter";
 import SheetView from "./components/sheets/SheetView";
 import PluginManager from "./components/plugins/PluginManager";
+import DeleteCharacter from "./components/hub/DeleteCharacter";
+import HubsView from "./components/hub/HubsView";
+import { useHubStore } from "./store/hubs";
 import HouseRulesPicker from "./components/house/HouseRulesPicker";
 import { BOOK_RULES, keyOf } from "./store/houseRules";
-import type { HouseRules } from "./store/types";
-import { name, said, t, useLanguage, type Said } from "./lang";
+import type { CharacterSummary, HouseRules } from "./store/types";
+import { name, said, t, tn, useLanguage, type Said } from "./lang";
 
 interface Campaign {
   id: string;
@@ -61,6 +64,9 @@ function App() {
   const [editing, setEditing] = useState(false);
   const [sheets, setSheets] = useState(false);
   const [plugins, setPlugins] = useState(false);
+  const [hubsOpen, setHubsOpen] = useState(false);
+  const [deleting, setDeleting] = useState<CharacterSummary | null>(null);
+  const { hubs, error: hubError, load: loadHubs } = useHubStore();
 
   /** A Chummer file whose settings are asked for. */
   const [importing, setImporting] = useState<{ path: string; named: NamedSettings } | null>(null);
@@ -150,6 +156,7 @@ function App() {
 
   // Load recent campaigns and campaigns directory on mount.
   useEffect(() => {
+    void loadHubs();
     invoke<RecentCampaign[]>("get_recent_campaigns").then(setRecents).catch((err) => setError(fmtErr(err)));
     invoke<string>("get_campaigns_dir").then(setCampaignsDir).catch((err) => setError(fmtErr(err)));
   }, []);
@@ -202,6 +209,9 @@ function App() {
   if (sheets && campaign) {
     return <SheetView people={characters} first={characters.slice(0, 10).map((c) => c.id)} onBack={() => setSheets(false)} />;
   }
+
+  if (hubsOpen) return <HubsView onBack={() => setHubsOpen(false)} />;
+  const toDelete = hubs?.reduce((n, hub) => n + hub.pending, 0) ?? 0;
 
   if (plugins && campaign) {
     return <PluginManager campaign={campaign.name} edition={campaign.edition} onBack={() => setPlugins(false)} />;
@@ -515,6 +525,13 @@ function App() {
                         >
                           {t("Open")}
                         </button>
+                        <button
+                          onClick={() => setDeleting(c)}
+                          aria-label={t("Delete {name}", { name: c.name })}
+                          className="px-3 py-1 text-xs font-mono border border-cyber-border text-cyber-text-dim hover:border-cyber-red hover:text-cyber-red rounded transition-colors shrink-0"
+                        >
+                          {t("Delete…")}
+                        </button>
                       </div>
                     ))}
                   </div>
@@ -686,15 +703,36 @@ function App() {
             </div>
           )}
 
-          {(error || namesError) && (
+          {!campaign && (
+            <button onClick={() => setHubsOpen(true)} className="block mx-auto text-xs font-mono text-cyber-text-dim hover:text-cyber-text transition-colors">
+              {t("Online hubs…")}
+              {toDelete > 0 && <span className="text-cyber-yellow"> ({tn(toDelete, "{n} copy still to be deleted", "{n} copies still to be deleted")})</span>}
+            </button>
+          )}
+
+          {(error || namesError || hubError) && (
             <div className="bg-cyber-red-dim/30 border border-cyber-red/50 rounded p-3 text-cyber-red text-sm">
-              {error ?? namesError}
+              {error ?? (namesError || hubError)}
             </div>
           )}
         </div>
       </div>
 
-      {settingsOpen && <SettingsPanel onClose={() => setSettingsOpen(false)} />}
+      {deleting && campaign && (
+        <DeleteCharacter
+          key={deleting.id}
+          character={deleting}
+          companions={characters.filter((c) => c.owner?.character_id === deleting.id).map((c) => c.name)}
+          onGone={() => listCharacters(campaign.id).catch((err) => setError(fmtErr(err)))}
+          onClose={() => setDeleting(null)}
+        />
+      )}
+      {settingsOpen && (
+        <SettingsPanel
+          onClose={() => setSettingsOpen(false)}
+          onHubs={hubs?.length ? () => { setSettingsOpen(false); setHubsOpen(true); } : undefined}
+        />
+      )}
     </>
   );
 }

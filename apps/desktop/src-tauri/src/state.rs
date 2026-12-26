@@ -29,29 +29,36 @@ pub struct GameData {
     layers: Vec<Kept>,
 }
 
+/// The campaign in view, one SQLite file for each. Both are always replaced and read together, so that
+/// one never goes with another file.
+#[derive(Debug, Clone)]
+pub struct OpenCampaign {
+    pub pool: SqlitePool,
+    pub path: PathBuf,
+}
+
 /// Application state managed by Tauri.
 pub struct AppState {
-    /// The currently open campaign database (one SQLite file per campaign).
     /// None when no campaign is open.
-    pub campaign_pool: Arc<RwLock<Option<SqlitePool>>>,
-    /// Path to the currently open campaign file.
-    pub campaign_path: Arc<RwLock<Option<PathBuf>>>,
+    pub campaign: RwLock<Option<OpenCampaign>>,
     /// The game data as the table in view uses it, see [`AppState::follow`].
     /// None until initialized via load_game_data.
     pub game_data_pool: Arc<RwLock<Option<SqlitePool>>>,
     game_data: Mutex<GameData>,
     /// What a plugin has proposed, until the player says yes or asks for something else.
     pub proposed: Mutex<Option<Waiting>>,
+    /// What is being fetched from a hub.
+    pub reading: crate::hub::reading::Reading,
 }
 
 impl AppState {
     pub fn new() -> Self {
         Self {
-            campaign_pool: Arc::new(RwLock::new(None)),
-            campaign_path: Arc::new(RwLock::new(None)),
+            campaign: RwLock::new(None),
             game_data_pool: Arc::new(RwLock::new(None)),
             game_data: Mutex::new(GameData::default()),
             proposed: Mutex::new(None),
+            reading: Default::default(),
         }
     }
 

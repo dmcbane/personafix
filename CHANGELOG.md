@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.92.0] - 2026-12-26
+
+### Added
+- Online hubs, for groups that want them: a small server (`personafix-hub`) that a group runs for itself.
+  Players join with an invitation, send characters after seeing exactly what goes out, and decide whether
+  the game master alone or the whole group may read them. Notes, description and portrait only go along
+  if chosen. Without a hub the app never uses the network. See `docs/hub.md`.
+- Characters can be deleted from a campaign, with everything about them and their copies on hubs.
+
+### Known limits
+- Whoever runs the server can read what is sent to it, and a game master can act as one of the players on
+  the hub.
+- Tried on Linux only. The server programs for Windows and macOS are built with the next release.
+
 ## [0.91.0] - 2026-12-26
 
 ### Added

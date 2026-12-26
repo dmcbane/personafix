@@ -2,18 +2,27 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
+use sqlx::sqlite::SqliteConnectOptions;
 use tauri::State;
 
 use super::parse_edition;
 use super::paths::{campaigns_dir, record_recent_campaign_sync};
 use crate::error::AppError;
-use crate::state::AppState;
+use crate::state::{AppState, OpenCampaign};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Campaign {
     pub id: String,
     pub name: String,
     pub edition: String,
+}
+
+/// A campaign's file can come from anybody. Triggers and the like that somebody has put into it may
+/// not use functions that reach beyond it.
+fn options(path: &Path) -> SqliteConnectOptions {
+    SqliteConnectOptions::new()
+        .filename(path)
+        .pragma("trusted_schema", "OFF")
 }
 
 // -- Open campaign (testable core) --
@@ -70,8 +79,7 @@ async fn campaign_name_exists(dir: &Path, check: &str) -> bool {
         if path.extension().and_then(|e| e.to_str()) != Some("srx") {
             continue;
         }
-        let url = format!("sqlite:{}?mode=ro", path.display());
-        if let Ok(pool) = SqlitePool::connect(&url).await {
+        if let Ok(pool) = SqlitePool::connect_with(options(&path).read_only(true)).await {
             let row: Option<(String,)> = sqlx::query_as("SELECT name FROM campaigns LIMIT 1")
                 .fetch_optional(&pool)
                 .await
@@ -120,15 +128,14 @@ pub async fn create_campaign(
     let unique_name = pick_unique_name(&db_dir, &name).await;
 
     let db_path = db_dir.join(format!("{id}.srx"));
-    let db_url = format!("sqlite:{}?mode=rwc", db_path.display());
-    let pool = SqlitePool::connect(&db_url).await?;
+    let pool = SqlitePool::connect_with(options(&db_path).create_if_missing(true)).await?;
 
     let campaign = create_campaign_db(&pool, &id, &unique_name, &edition).await?;
 
     record_recent_campaign_sync(&db_path.to_string_lossy(), &campaign.name);
 
-    *state.campaign_pool.write().await = Some(pool);
-    *state.campaign_path.write().await = Some(db_path);
+    let path = db_path;
+    *state.campaign.write().await = Some(OpenCampaign { pool, path });
 
     Ok(campaign)
 }
@@ -136,14 +143,13 @@ pub async fn create_campaign(
 #[tauri::command]
 pub async fn open_campaign(path: String, state: State<'_, AppState>) -> Result<Campaign, AppError> {
     let db_path = PathBuf::from(&path);
-    let db_url = format!("sqlite:{}?mode=rw", db_path.display());
-    let pool = SqlitePool::connect(&db_url).await?;
+    let pool = SqlitePool::connect_with(options(&db_path)).await?;
 
     let campaign = open_campaign_db(&pool).await?;
     record_recent_campaign_sync(&path, &campaign.name);
 
-    *state.campaign_pool.write().await = Some(pool);
-    *state.campaign_path.write().await = Some(db_path);
+    let path = db_path;
+    *state.campaign.write().await = Some(OpenCampaign { pool, path });
 
     Ok(campaign)
 }
@@ -277,6 +283,29 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(name, "Test Campaign");
+    }
+
+    #[tokio::test]
+    async fn a_campaign_file_is_not_trusted() {
+        let folder = tempfile::tempdir().unwrap();
+        // Odd names are names, and not options for the database.
+        let file = folder.path().join("a?mode=memory&b.srx");
+        let made = options(&file).create_if_missing(true);
+        let pool = SqlitePool::connect_with(made).await.unwrap();
+        create_campaign_db(&pool, "c1", "Mine", "SR5")
+            .await
+            .unwrap();
+        pool.close().await;
+        assert!(file.exists());
+        for made in [options(&file), options(&file).read_only(true)] {
+            let pool = SqlitePool::connect_with(made).await.unwrap();
+            let trusted: i64 = sqlx::query_scalar("PRAGMA trusted_schema")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+            assert_eq!(trusted, 0);
+            assert_eq!(open_campaign_db(&pool).await.unwrap().name, "Mine");
+        }
     }
 
     #[tokio::test]

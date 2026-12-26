@@ -1,15 +1,15 @@
 use personafix_core::model::said::Said;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// Application error type for IPC command results.
 /// Must implement Serialize for Tauri to return it to the frontend.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct AppError {
     pub kind: String,
     /// In English.
     pub message: String,
     /// With its parts, for the frontend to translate.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub said: Option<Box<Said>>,
 }
 

@@ -1,9 +1,14 @@
 mod commands;
 mod error;
+mod hub;
 mod lang;
 mod pages;
 mod plugins;
 mod state;
+
+/// For tests of the whole app.
+#[doc(hidden)]
+pub use hub::viewer as hub_viewer;
 
 use state::AppState;
 
@@ -136,11 +141,46 @@ pub fn configure<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builde
             commands::chummer_settings::chummer_settings,
             commands::chummer_settings::import_chummer_character,
             commands::import_export::export_chummer_character,
+            hub::commands::hub_list,
+            hub::commands::hub_join,
+            hub::commands::hub_replace,
+            hub::commands::hub_rename,
+            hub::commands::hub_leave,
+            hub::commands::hub_forget,
+            hub::commands::hub_members,
+            hub::commands::hub_remove_member,
+            hub::commands::hub_revoke_key,
+            hub::commands::hub_invite,
+            hub::commands::hub_invitations,
+            hub::commands::hub_take_back_invitation,
+            hub::commands::hub_copies,
+            hub::commands::hub_adopt,
+            hub::commands::hub_look,
+            hub::commands::hub_upload,
+            hub::commands::hub_share,
+            hub::commands::hub_characters,
+            hub::commands::hub_open,
+            hub::commands::hub_close,
+            hub::commands::delete_character,
+            hub::commands::hub_to_go,
+            hub::commands::hub_delete,
+            hub::commands::hub_pending,
+            hub::commands::hub_retry,
+            hub::commands::hub_give_up,
         ])
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Before there is any window.
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|a| a == hub::viewer::ARGUMENT)
+    {
+        std::process::exit(i32::from(!hub::viewer::is_done()));
+    }
+    // Another running app may hold it up for a moment.
+    std::thread::spawn(hub::start);
     configure(tauri::Builder::default())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())

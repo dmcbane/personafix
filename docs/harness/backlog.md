@@ -352,7 +352,7 @@ Ground rules for every item and every agent brief:
 - id: PD-1  status: done   deps: [PC-13] desc: Data editor. **0.87.0.** Left: notes on qualities, spells and powers can not be seen or edited; bonuses by hand that bring qualities or powers; trying spells, lifestyles and critters on a character.
 - id: PD-2  status: done   deps: [PC-14] desc: Translations. **0.89.0:** foundation, names and part of German. **0.90.0:** all of German. **0.91.0:** fr, ja, pt-BR, zh-CN. No native speaker has read them.
 - id: PD-3  status: done   deps: [PC-14] desc: Plugin system. **0.86.0.** Left: proposals for gear, qualities, spells, damage and new skills; plugins during creation; `make test-plugins` in CI.
-- id: PD-4  status: todo   deps: [PC-14] desc: Online character hub. HUMAN CHECKPOINT: hosting, accounts, privacy. Must stay optional.
+- id: PD-4  status: done   deps: [PC-14] desc: Online character hub: a server for each group, invitations, no accounts, private by default (`docs/hub.md`). **0.92.0.** Left: tried on Linux only; the second process that lays out pages has no memory limit on macOS.
 
 ## PE — Phones and tablets (plan: `docs/mobile-plan.md`)
 - id: PE-1  status: todo   deps: [PD-4] desc: Trial on Android: one character on a real phone. HUMAN CHECKPOINT first: discuss the six questions in `docs/mobile-plan.md` with Dale; nothing starts before that.

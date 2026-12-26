@@ -107,12 +107,20 @@ impl Pages {
         self.document.pages().len()
     }
 
-    /// The first `most` pages as pictures.
-    pub fn svg(&self, most: usize) -> Vec<String> {
-        let pages = self.document.pages().iter().take(most);
-        pages
-            .map(|p| typst_svg::svg(p, &Default::default()))
-            .collect()
+    /// The first `most` pages as pictures. Ends before that with the one that goes over
+    /// `most_bytes`.
+    pub fn svg(&self, most: usize, most_bytes: usize) -> Vec<String> {
+        let mut out = vec![];
+        let mut bytes = 0;
+        for page in self.document.pages().iter().take(most) {
+            if bytes > most_bytes {
+                break;
+            }
+            let page = typst_svg::svg(page, &Default::default());
+            bytes += page.len();
+            out.push(page);
+        }
+        out
     }
 }
 
@@ -123,6 +131,11 @@ fn failed(errors: &[SourceDiagnostic]) -> AppError {
         kind: "sheet".to_string(),
         message: format!("The sheet couldn't be laid out: {}", all.join("; ")),
     }
+}
+
+/// About how many lines the pages of a document have in all.
+pub fn height(document: &Document, paper: Paper) -> usize {
+    layout::height(document, paper.facts().1)
 }
 
 /// Slow for a large character. To be run where it doesn't hold up others.

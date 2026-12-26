@@ -119,7 +119,7 @@
     }
     if section.title != "" { heading-of(section.title) }
     let blocks = section.blocks
-    if portrait != none {
+    if portrait != none and blocks.len() > 0 {
       grid(columns: (1fr, 36mm), column-gutter: 8pt, show-block(blocks.at(0)), picture(portrait))
       portrait = none
       blocks = blocks.slice(1)

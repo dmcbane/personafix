@@ -59,3 +59,7 @@ and "many" reads like "other".
 | Notes | Notes | |
 | Bonus by hand | Bonus manuel | |
 | House rules | Règles maison | |
+| Hub; game master | Hub; MJ | |
+| Copy (on a hub); share; send | Copie; partager; envoyer | |
+| Lock out (a computer) | bloquer | |
+| Leave; forget (a hub) | quitter; oublier | |

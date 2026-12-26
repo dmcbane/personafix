@@ -1,7 +1,7 @@
 //! A document with what the page needs to know beside it: how wide columns are, and what may be
 //! cut by the end of a page.
 
-use personafix_core::sheets::{Block, Document, Monitor, Row, Section, Table};
+use personafix_core::sheets::{Block, Document, Monitor, Row, Section, Stat, Table};
 use serde_json::{Value, json};
 
 /// Points that a letter takes in a table, about.
@@ -79,10 +79,8 @@ fn columns(table: &Table) -> (Vec<Value>, f64) {
     (all.collect(), needed)
 }
 
-/// `page`: how wide the table is.
-fn row(r: &Row, widths: &[Value], page: f64) -> Value {
-    let cells: Vec<String> = r.cells.iter().map(|c| breakable(c)).collect();
-    let details: Vec<String> = r.details.iter().map(|d| breakable(d)).collect();
+/// How many lines a row takes. `page`: how wide the table is.
+fn row_height(r: &Row, widths: &[Value], page: f64) -> usize {
     let sum = |kind: &str| widths.iter().filter_map(|w| w[kind].as_f64()).sum::<f64>();
     let a_share = (page - sum("points")) / sum("share").max(1.0);
     let rooms = widths.iter().map(|w| {
@@ -92,13 +90,17 @@ fn row(r: &Row, widths: &[Value], page: f64) -> Value {
             .unwrap_or(page)
             - 6.0
     });
-    let highest = cells
-        .iter()
-        .zip(rooms)
-        .map(|(cell, room)| lines(cell, room));
-    let below = details.iter().map(|d| lines(d, page - 10.0));
-    let high = highest.max().unwrap_or(0) + below.sum::<usize>();
-    json!({"cells": cells, "details": details, "depth": r.depth, "long": high > LONG})
+    let highest = r.cells.iter().zip(rooms);
+    let highest = highest.map(|(cell, room)| lines(cell, room)).max();
+    let below = r.details.iter().map(|d| lines(d, page - 10.0));
+    highest.unwrap_or(0) + below.sum::<usize>()
+}
+
+fn row(r: &Row, widths: &[Value], page: f64) -> Value {
+    let cells: Vec<String> = r.cells.iter().map(|c| breakable(c)).collect();
+    let details: Vec<String> = r.details.iter().map(|d| breakable(d)).collect();
+    let long = row_height(r, widths, page) > LONG;
+    json!({"cells": cells, "details": details, "depth": r.depth, "long": long})
 }
 
 /// The table, or pieces of it with halves side by side if it is narrow.
@@ -190,6 +192,32 @@ fn blocks(all: &[Block], page: f64) -> Vec<Value> {
     out
 }
 
+fn blocks_height(all: &[Block], page: f64) -> usize {
+    let one = |block: &Block| match block {
+        Block::Stats { stats } => {
+            let room = page / STATS as f64;
+            let one = |s: &Stat| 1 + lines(&s.value, room) + lines(&s.label, room);
+            stats.iter().map(one).sum::<usize>() / STATS + 1
+        }
+        Block::Table(t) => {
+            let widths = columns(t).0;
+            let rows = t.rows.iter().map(|r| row_height(r, &widths, page).max(1));
+            2 + rows.sum::<usize>()
+        }
+        Block::Text { text, .. } => 1 + lines(text, page),
+        Block::Monitor(m) => 2 + m.boxes as usize / 10,
+        Block::Picture { .. } => 15,
+        Block::Group { blocks, .. } => 2 + blocks_height(blocks, page - 12.0),
+    };
+    all.iter().map(one).sum()
+}
+
+/// About how many lines the pages have in all.
+pub fn height(document: &Document, page: f64) -> usize {
+    let sections = document.sections.iter();
+    sections.map(|s| 2 + blocks_height(&s.blocks, page)).sum()
+}
+
 /// `page`: how many points are between the margins.
 pub fn arranged(document: &Document, page: f64) -> Value {
     let section = |s: &Section| json!({"id": s.id, "title": short(&s.title), "blocks": blocks(&s.blocks, page)});
@@ -204,7 +232,6 @@ pub fn arranged(document: &Document, page: f64) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use personafix_core::sheets::Stat;
 
     #[test]
     fn long_words_can_break_and_others_stay() {
