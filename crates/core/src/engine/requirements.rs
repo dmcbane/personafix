@@ -61,6 +61,8 @@ pub struct Facts {
     pub attributes: BTreeMap<String, (f64, f64)>,
     pub skills: Option<Vec<SkillFact>>,
     pub knowledge_skills: Option<Vec<SkillFact>>,
+    /// The table does without arts, so none is missing.
+    pub ignore_arts: bool,
     /// Whether the character is past creation.
     pub career: bool,
     /// Whether the character is built from a priority table.
@@ -240,6 +242,7 @@ impl Facts {
                     .map(|k| skill(&k.name, k.rating))
                     .collect(),
             ),
+            ignore_arts: draft.rules().on(crate::model::rule_table::Rule::IgnoreArts),
             career: false,
             priority_build: draft.priority_selection.is_some(),
         }
@@ -450,6 +453,7 @@ fn evaluate(
         }
         "quality" | "characterquality" => owns(facts, &["quality"], node, false),
         "metamagic" => owns(facts, &["metamagic", "echo"], node, false),
+        "art" | "metamagicart" if facts.ignore_arts => Some(true),
         "metamagicart" => owns(facts, &["art", "metamagic"], node, false),
         "cyberware" | "bioware" | "critterpower" | "power" | "spell" | "echo" | "martialart"
         | "martialtechnique" | "program" | "gear" | "art" | "lifestyle" | "lifestylequality"

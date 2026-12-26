@@ -20,12 +20,15 @@ export default function ContactForm({
   contact,
   onChange,
   limit,
+  enemies = edition === "SR4",
   children,
 }: {
   edition: Edition;
   contact: Contact;
   onChange: (contact: Contact) => void;
   limit?: number;
+  /** Whether a contact can be an enemy. */
+  enemies?: boolean;
   children: ReactNode;
 }) {
   const [more, setMore] = useState(false);
@@ -93,7 +96,7 @@ export default function ContactForm({
           <Count label="Loyalty" value={contact.loyalty} min={least} max={Math.max(limit ?? loyalty, 1)} onChange={(n) => set({ loyalty: n })} />
         )}
         {edition === "SR6" && <Count label="Favours owed to you" value={contact.favors} min={-24} max={48} onChange={(favors) => set({ favors })} />}
-        {edition === "SR4" && <Check checked={contact.enemy} onChange={(enemy) => set({ enemy, pet: false })}>Enemy</Check>}
+        {(enemies || contact.enemy) && <Check checked={contact.enemy} onChange={(enemy) => set({ enemy, pet: false })}>Enemy</Check>}
         {edition === "SR5" && (
           <>
             <Check checked={contact.family} onChange={(family) => set({ family })}>Family</Check>

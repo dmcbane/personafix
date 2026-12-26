@@ -24,6 +24,7 @@ pub fn configure<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builde
             commands::magic::new_power,
             commands::magic::list_mentor_choices,
             commands::magic::new_complex_form,
+            commands::magic::list_form_options,
             commands::ledger::get_ledger,
             commands::house_rules::list_rule_sets,
             commands::house_rules::save_rule_set,
@@ -130,7 +131,8 @@ pub fn configure<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builde
             commands::plugins::delete_plugin_data,
             commands::import_export::export_character_json,
             commands::import_export::import_character_json,
-            commands::import_export::import_chummer_character,
+            commands::chummer_settings::chummer_settings,
+            commands::chummer_settings::import_chummer_character,
             commands::import_export::export_chummer_character,
         ])
 }

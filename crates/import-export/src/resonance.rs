@@ -1,7 +1,11 @@
 //! What Chummer files say about technomancers, in both editions.
 
 use personafix_core::engine::resonance::STREAM;
-use personafix_core::model::{edition::Edition, items::OwnedItem, magic::ComplexForm};
+use personafix_core::model::{
+    edition::Edition,
+    items::OwnedItem,
+    magic::{ComplexForm, FormOption},
+};
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
 
@@ -57,7 +61,6 @@ pub(crate) async fn forms(
     root: &Value,
     pool: &SqlitePool,
     edition: Edition,
-    notes: &mut Vec<String>,
 ) -> ImportResult<Vec<ComplexForm>> {
     let sr4 = edition == Edition::SR4;
     let (list, one, kind) = match sr4 {
@@ -71,14 +74,23 @@ pub(crate) async fn forms(
         if name.is_empty() {
             continue;
         }
-        let options = each(node, "programoptions", "programoption");
-        if !options.is_empty() {
-            let names: Vec<&str> = options.iter().map(|o| text(o, "name")).collect();
-            notes.push(format!(
-                "options of the complex form {name}: {}",
-                names.join(", ")
-            ));
-        }
+        let level = |node: &Value, field: &str| match text(node, field) {
+            "" => Ok(0),
+            level => level.parse().map_err(|_| {
+                ImportError::Invalid(format!("an option of {name}: its {field} is '{level}'"))
+            }),
+        };
+        let options = each(node, "programoptions", "programoption").into_iter();
+        let options = options.map(|o| {
+            Ok(FormOption {
+                name: text(o, "name").to_string(),
+                rating: level(o, "rating")?,
+                most: level(o, "maxrating")?,
+                source: text(o, "source").to_string(),
+                page: text(o, "page").to_string(),
+            })
+        });
+        let options = options.collect::<ImportResult<Vec<_>>>()?;
         let mut data = snapshot(node);
         fill_bonus(&mut data, kind, &name, edition, pool).await?;
         out.push(ComplexForm {
@@ -99,6 +111,7 @@ pub(crate) async fn forms(
             },
             category: own("category"),
             choice: own("extra"),
+            options,
             // Learned at a grade of submersion.
             free: !matches!(text(node, "grade"), "" | "0"),
             data,

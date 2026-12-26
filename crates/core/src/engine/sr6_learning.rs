@@ -363,6 +363,7 @@ fn price(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<(i32, i32)
         | LedgerEvent::SpellLearned { .. }
         | LedgerEvent::PowerChanged { .. }
         | LedgerEvent::PowerRemoved { .. }
+        | LedgerEvent::GroupMembershipChanged { .. }
         | LedgerEvent::PowerPointsChanged { .. } => return unavailable("Magic"),
     };
     Ok(Some(paid))

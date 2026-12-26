@@ -20,6 +20,8 @@ const SMART_SKILLS: [&str; 5] = [
     "Pistols",
 ];
 
+const UNARMED_SKILL: &str = "Unarmed Combat";
+
 /// Text of a field of a bonus.
 fn text<'a>(bonus: &'a Value, field: &str) -> &'a str {
     bonus
@@ -255,6 +257,12 @@ impl Weapon<'_> {
                     damage.kind = damage.kind.replace('S', "P");
                 }
             }
+            let rules = self.user.c.base.rules();
+            let fists = self.skill.as_ref().is_some_and(|s| s.name == UNARMED_SKILL);
+            if fists && !self.unarmed() && rules.on(Rule::UnarmedForWeapons) {
+                damage.amount += f64::from(self.user.sum(K::UnarmedDamage, |_| true));
+            }
+            damage.amount += f64::from(rules.get(Rule::MoreDamage));
             damage.amount += f64::from(self.added("dvbonus"));
         }
         let of_parts = self.parts.iter().map(|p| {
@@ -401,8 +409,15 @@ impl Weapon<'_> {
         for (bonus, rating) in self.bonuses.clone() {
             entries.push(("", text(bonus, "rc").to_string(), false, rating));
         }
+        let rules = self.user.c.base.rules();
+        let by_kind = rules.on(Rule::RecoilGroups);
+        if !by_kind {
+            for entry in &mut entries {
+                entry.0 = "";
+            }
+        }
         let has = |name: &str| self.parts.iter().any(|p| p.name.contains(name));
-        if self.sr4() && has("Foregrip") && has("Sling") {
+        if self.sr4() && by_kind && has("Foregrip") && has("Sling") {
             // In the same group, but they work together.
             entries.push(("1", "2".to_string(), false, 0.0));
         }
@@ -421,7 +436,6 @@ impl Weapon<'_> {
             normal: grouped(normal) + if own_folded { 0 } else { base },
             deployed: grouped(deployed) + base,
         };
-        let rules = self.user.c.base.rules();
         if rules.on(Rule::StrengthRecoil) {
             let strong = ((self.strength - 2) / 4).clamp(0, 4);
             out.normal += strong;

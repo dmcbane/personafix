@@ -5,7 +5,7 @@
 //! everything that isn't free is karma.
 
 use crate::model::{
-    attributes::RacialLimits,
+    attributes::{Attributes, RacialLimits},
     build::{BuildMethod, BuildSettings},
     character::CharacterDraft,
     life_modules::{LifeModule, ModuleGrant},
@@ -144,6 +144,9 @@ pub fn accounts(
     out
 }
 
+/// The key the second Magic of a mystic adept is recorded by.
+const ADEPT_MAGIC: &str = "adept_magic";
+
 struct Calculator<'a> {
     draft: &'a CharacterDraft,
     limits: &'a RacialLimits,
@@ -217,6 +220,13 @@ impl Calculator<'_> {
                 karma += cost;
             }
         }
+        if let (Some(start), Some(value)) = (start, self.adept_magic()) {
+            let range = (start, start.max(6));
+            let loss = self.losses.magic.into();
+            let (levels, cost) = self.attribute(ADEPT_MAGIC, value.max(start), range, loss);
+            out.special_points += levels.points;
+            karma += cost;
+        }
         if let (Some(value), Some((min, max))) = (a.depth, l.depth) {
             let priority = self.draft.priority_selection.as_ref();
             let given = priority.filter(|_| !self.point_buy);
@@ -228,6 +238,16 @@ impl Calculator<'_> {
         out.karma.push(("attributes", "Attributes", karma));
     }
 
+    /// The second Magic of a mystic adept, if the table has it.
+    fn adept_magic(&self) -> Option<u8> {
+        let mystic = self.draft.magic_tradition == Some(MagicTradition::MysticAdept);
+        let has = mystic && self.rule(Rule::SecondMagic) != 0;
+        has.then(|| {
+            let now = SR5Rules.apply_improvements(&self.draft.as_base(), &[]);
+            magic::adept_points(&now) as u8
+        })
+    }
+
     /// Each level costs 5 karma times its value. Karma goes on top of points and free levels.
     fn attribute(&self, name: &str, value: u8, (min, max): (u8, u8), loss: i32) -> (Levels, i32) {
         let recorded =
@@ -235,10 +255,14 @@ impl Calculator<'_> {
         let free = recorded(&self.draft.purchases.attribute_free).min(max.saturating_sub(min));
         let bought = i32::from(value) - i32::from(min) - i32::from(free);
         let levels = self.split(bought, recorded(&self.draft.purchases.attribute_karma));
-        let special = matches!(name, "edge" | "magic" | "resonance");
+        let special = matches!(name, "edge" | "magic" | ADEPT_MAGIC | "resonance");
         let from_one = !special && self.rule(Rule::AttributesFromOne) != 0;
         let start = if from_one { min.min(1) } else { min };
-        let base = (i32::from(start) - loss).max(0) + i32::from(free) + levels.points;
+        let below = match self.rule(Rule::PointsOnTop) {
+            0 => levels.points,
+            _ => 0,
+        };
+        let base = (i32::from(start) - loss).max(0) + i32::from(free) + below;
         let code = match name {
             "body" => "BOD",
             "agility" => "AGI",
@@ -249,7 +273,7 @@ impl Calculator<'_> {
             "intuition" => "INT",
             "charisma" => "CHA",
             "edge" => "EDG",
-            "magic" => "MAG",
+            "magic" | ADEPT_MAGIC => "MAG",
             "depth" => "DEP",
             _ => "RES",
         };
@@ -283,10 +307,10 @@ impl Calculator<'_> {
     }
 
     /// How many were bought with points and with karma.
-    fn specializations(&self, all: &[Specialization]) -> Levels {
+    fn specializations(&self, all: &[Specialization], with_karma: bool) -> Levels {
         let mut out = Levels::default();
         for spec in all.iter().filter(|s| !s.free) {
-            if spec.karma || self.point_buy {
+            if spec.karma || with_karma || self.point_buy {
                 out.karma += 1;
             } else {
                 out.points += 1;
@@ -303,6 +327,7 @@ impl Calculator<'_> {
             out.skill_points += percent(points, price);
             karma += round_up(cost).max(0);
         }
+        karma += self.raised_together();
         out.karma.push(("skills", "Skills", karma));
 
         let mut karma = 0;
@@ -323,16 +348,55 @@ impl Calculator<'_> {
         out.karma.push(("skill_groups", "Skill groups", karma));
     }
 
+    /// The difference when levels that all skills of a group were raised to with karma cost what
+    /// the group would.
+    fn raised_together(&self) -> i32 {
+        if self.rule(Rule::EqualSkillsAsGroup) == 0 {
+            return 0;
+        }
+        let mut out = 0;
+        for (name, size) in &self.draft.purchases.group_sizes {
+            let all = self.draft.skills.iter();
+            let members: Vec<&Skill> = all
+                .filter(|s| !s.exotic && s.group.as_ref() == Some(name))
+                .collect();
+            if members.len() < 2 || members.len() != usize::from(*size) {
+                continue;
+            }
+            let before_karma = |s: &&Skill| i32::from(s.rating) - self.levels(s).karma;
+            let from = members.iter().map(before_karma).max();
+            let to = members.iter().map(|s| i32::from(s.rating)).min();
+            let (from, to) = (from.unwrap_or(0), to.unwrap_or(0));
+            out += (from + 1..=to)
+                .map(|level| learning::less_as_group(level, *size, self.draft.rules()))
+                .sum::<i32>();
+        }
+        out
+    }
+
+    /// How the levels of its own were bought. Those above a group cost karma, unless points can
+    /// pay for them as well.
+    fn levels(&self, skill: &Skill) -> Levels {
+        let group = self.group_of(&skill.name).map_or(0, |g| g.rating);
+        let free = i32::from(skill.free) + i32::from(skill.free_karma);
+        let only_karma = group > 0 && self.rule(Rule::PointsAboveGroup) == 0;
+        let karma = if only_karma { u8::MAX } else { skill.karma };
+        self.split(i32::from(skill.rating) - i32::from(group) - free, karma)
+    }
+
     /// Points, and karma before rounding.
     fn skill(&self, skill: &Skill) -> (i32, f64) {
         let group = self.group_of(&skill.name).map_or(0, |g| g.rating);
-        let free = i32::from(skill.free) + i32::from(skill.free_karma);
         let rating = i32::from(skill.rating);
-        let levels = self.split(rating - i32::from(group) - free, skill.karma);
+        let levels = self.levels(skill);
+        let learned_with_karma = levels.karma > 0
+            && levels.points + i32::from(skill.free) == 0
+            && self.rule(Rule::PointsForSpecialization) == 0;
+        let breaks_group = group > 0 && self.rule(Rule::SpecializationBreaksGroup) != 0;
         let specs = if skill.exotic {
             Levels::default()
         } else {
-            self.specializations(&skill.specializations)
+            self.specializations(&skill.specializations, learned_with_karma || breaks_group)
         };
         let what = Trait::Active(&skill.category);
         let karma = self.karma(what, rating - levels.karma, rating)
@@ -372,7 +436,14 @@ impl Calculator<'_> {
             EffectKind::KnowledgePoints,
             self.draft.edition,
         ) as i32;
-        let own = self.rule(Rule::FreeKnowledge) * (i32::from(a.intuition) + i32::from(a.logic));
+        let minds = match self.rule(Rule::KnowledgeWithBonuses) {
+            0 => i32::from(a.intuition) + i32::from(a.logic),
+            _ => {
+                let a = self.augmented();
+                i32::from(a.intuition) + i32::from(a.logic)
+            }
+        };
+        let own = self.rule(Rule::FreeKnowledge) * minds;
         out.knowledge_pool = own + extra.sum::<i32>() + more;
         out.karma.push(("knowledge", "Knowledge", karma));
     }
@@ -399,6 +470,10 @@ impl Calculator<'_> {
             };
             out.metagenic_positive = sum(&mut mutations(QualityType::Positive));
             out.metagenic_negative = sum(&mut mutations(QualityType::Negative));
+        }
+        if self.rule(Rule::EnemiesInLimit) != 0 {
+            out.negative_qualities +=
+                contacts::enemy_karma(&self.draft.contacts, self.draft.rules());
         }
         let mut positive = sum(&mut paid(QualityType::Positive)) + groups;
         let mut negative = sum(&mut paid(QualityType::Negative));
@@ -446,7 +521,9 @@ impl Calculator<'_> {
             "Complex forms",
             self.rule(Rule::NewFormKarma) * extra,
         ));
-        if draft.magic_tradition == Some(MagicTradition::MysticAdept) {
+        if draft.magic_tradition == Some(MagicTradition::MysticAdept)
+            && self.adept_magic().is_none()
+        {
             let chosen = draft.purchases.power_points;
             let points = i32::from(chosen.unwrap_or_else(|| magic::points_needed(&now)));
             let karma = self.rule(Rule::PowerPointKarma) * points;
@@ -487,6 +564,11 @@ impl Calculator<'_> {
         }
     }
 
+    fn augmented(&self) -> Attributes {
+        let now = SR5Rules.apply_improvements(&self.draft.as_base(), &[]);
+        now.computed_attributes
+    }
+
     fn contacts(&self, out: &mut Accounts) {
         let charisma = i32::from(self.draft.attributes.charisma);
         let friends = self.has_quality(contacts::HIGH_PLACES);
@@ -499,11 +581,17 @@ impl Calculator<'_> {
             }
         }
         out.contact_points = ordinary;
+        let counted = match self.rule(Rule::ContactsWithBonuses) {
+            0 => charisma,
+            _ => self.augmented().charisma.into(),
+        };
         out.contact_pool =
-            charisma * self.rule(Rule::FreeContacts) + self.rule(Rule::FreeContactPoints);
+            counted * self.rule(Rule::FreeContacts) + self.rule(Rule::FreeContactPoints);
         let beyond = (ordinary - out.contact_pool).max(0) + (high - charisma * 4).max(0);
         let karma = self.rule(Rule::ContactKarma) * beyond;
         out.karma.push(("contacts", "Contacts", karma));
+        let enemies = contacts::enemy_karma(&self.draft.contacts, self.draft.rules());
+        out.karma.push(("enemies", "Enemies", -enemies));
     }
 
     fn nuyen(&self, out: &mut Accounts) {

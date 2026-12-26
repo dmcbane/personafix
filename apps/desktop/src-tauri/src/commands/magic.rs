@@ -1,11 +1,12 @@
 use personafix_core::model::{
     character::CharacterDraft,
     edition::Edition,
-    magic::{AdeptPower, ComplexForm, Spell},
+    magic::{AdeptPower, ComplexForm, FormOption, Spell},
 };
 use personafix_data::{
     DataError,
     choices::Pick,
+    form_options,
     magic::{self, MentorChoice},
     shop, sr6_magic,
 };
@@ -90,6 +91,16 @@ pub async fn new_complex_form(
     let learned = ComplexForm::new(new_id(), found.data).map_err(DataError::Invalid)?;
     let pick = found.pick;
     Ok(Learned { learned, pick })
+}
+
+/// What can be built into an SR4 complex form of a category.
+#[tauri::command]
+pub async fn list_form_options(
+    category: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<FormOption>, AppError> {
+    let pool = get_game_pool(&state).await?;
+    Ok(form_options::list(&pool, &category).await?)
 }
 
 /// `kind` is that of mentor spirits or of paragons.

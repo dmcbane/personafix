@@ -66,7 +66,7 @@ pub async fn offer_item(
 ) -> Result<Offer, AppError> {
     let pool = get_game_pool(&state).await?;
     let mut new_id = || uuid::Uuid::new_v4().to_string();
-    if order.kind == suites::SUITE {
+    if [suites::SUITE, suites::BIO_SUITE].contains(&order.kind.as_str()) {
         return suites::offer(&pool, &draft, &order, &mut new_id)
             .await
             .map_err(AppError::from);

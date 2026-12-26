@@ -8,14 +8,19 @@ import ChangedRules from "./ChangedRules";
 import DataNotes from "./DataNotes";
 import HouseRulesEditor from "./HouseRulesEditor";
 
+const is = (a: HouseRules | null, b: HouseRules | null) => (a && b ? same(a, b) : a === b);
+
 /** Chooses the house rules for a new character, and keeps the named sets. */
-export default function HouseRulesPicker({ edition, house, onChange }: {
+export default function HouseRulesPicker({ edition, house, usual, onChange }: {
   edition: Edition;
-  house: HouseRules;
-  onChange: (house: HouseRules) => void;
+  /** null: what the build method says. */
+  house: HouseRules | null;
+  /** The build method's books and custom data. */
+  usual: HouseRules;
+  onChange: (house: HouseRules | null) => void;
 }) {
   const [sets, setSets] = useState<RuleSet[]>([]);
-  const [campaign, setCampaign] = useState<HouseRules>(BOOK_RULES);
+  const [campaign, setCampaign] = useState<HouseRules | null>(null);
   /** In the editor. null: it is closed. */
   const [editing, setEditing] = useState<HouseRules | null>(null);
   const [error, setError] = useState("");
@@ -30,19 +35,20 @@ export default function HouseRulesPicker({ edition, house, onChange }: {
   }, [edition]);
   useEffect(() => void load(), [load]);
   useEffect(() => {
-    invoke<HouseRules>("campaign_rules").then(setCampaign).catch((err) => setError(fmtErr(err)));
+    invoke<HouseRules | null>("campaign_rules").then(setCampaign).catch((err) => setError(fmtErr(err)));
   }, []);
 
-  const options = [
-    { label: "The rulebook's own rules", house: BOOK_RULES },
+  const options: { label: string; house: HouseRules | null }[] = [
+    { label: "As the build method has them", house: null },
+    { label: "The rulebook's own rules, with every book", house: BOOK_RULES },
     ...sets.map((s) => ({ label: s.name, house: s.house })),
   ];
   // A campaign keeps its own copy, which can differ from the set by now.
   for (const own of [campaign, house]) {
-    if (!options.some((o) => same(o.house, own))) options.push({ label: `${own.name} (as this campaign has it)`, house: own });
+    if (own && !options.some((o) => is(o.house, own))) options.push({ label: `${own.name} (as this campaign has it)`, house: own });
   }
-  const at = options.findIndex((o) => same(o.house, house));
-  const isSet = sets.some((s) => same(s.house, house));
+  const at = options.findIndex((o) => is(o.house, house));
+  const isSet = house && sets.some((s) => same(s.house, house));
 
   const save = async (next: HouseRules) => {
     await invoke("save_rule_set", { set: { name: next.name, edition, house: next } });
@@ -51,9 +57,10 @@ export default function HouseRulesPicker({ edition, house, onChange }: {
     await load();
   };
   const remove = async () => {
+    if (!house) return;
     try {
       await invoke("delete_rule_set", { edition, name: house.name });
-      onChange(BOOK_RULES);
+      onChange(null);
       setEditing(null);
       await load();
     } catch (err) {
@@ -84,12 +91,17 @@ export default function HouseRulesPicker({ edition, house, onChange }: {
       <div className="flex flex-wrap items-center gap-2 mt-2">
         <button className={button} onClick={() => setEditing(BOOK_RULES)}>New rules…</button>
         {isSet && <button className={button} onClick={() => setEditing(house)}>Edit rules…</button>}
-        {same(campaign, house)
+        {is(campaign, house)
           ? <span className="text-xs text-cyber-text-dim">New characters of this campaign start with these.</span>
           : <button className={button} onClick={keep}>Use for this campaign</button>}
       </div>
-      <ChangedRules edition={edition} rules={house.rules} />
-      <DataNotes edition={edition} house={house} />
+      {!house && usual.books && (
+        <p className="text-xs text-cyber-text-dim mt-2">
+          Books in use: {usual.books.length > 6 ? usual.books.length : usual.books.join(", ")}
+        </p>
+      )}
+      <ChangedRules edition={edition} rules={(house ?? usual).rules} />
+      <DataNotes edition={edition} house={house ?? usual} />
       {error && <p className="text-xs text-cyber-red mt-1">{error}</p>}
       {editing && (
         <HouseRulesEditor

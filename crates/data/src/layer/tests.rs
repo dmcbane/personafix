@@ -194,10 +194,54 @@ async fn with_the_core_book_alone_every_list_works_and_names_no_other() {
             .into_iter()
             .filter(|(n, s)| s.is_empty() || (*s == core && !without(n)))
             .collect();
+        // Built from parts, a lifestyle needs another book.
+        if edition == Edition::SR4 {
+            let mut parts = vec![];
+            for kind in [
+                "comforts",
+                "costs",
+                "entertainments",
+                "necessities",
+                "neighborhoods",
+            ]
+            .into_iter()
+            .chain(["safehousecosts", "securities"])
+            {
+                let kind = format!("lifestyles/{kind}");
+                let all = shop::catalogue(&game, edition, &kind).await.unwrap();
+                parts.extend(all.into_iter().map(|(l, _)| (l.name, l.source)));
+                let all = catalog::listed(&game, edition, &kind).await.unwrap();
+                parts.extend(all.into_iter().map(|i| (i.name, i.source)));
+            }
+            for part in parts {
+                let at = expected.iter().position(|e| *e == part).unwrap();
+                expected.remove(at);
+            }
+        }
         expected.sort();
         left.sort();
         let lost: Vec<_> = expected.iter().filter(|e| !left.contains(e)).collect();
         assert_eq!(lost, Vec::<&(String, String)>::new(), "{edition}");
         assert_eq!(left.len(), expected.len(), "{edition}");
+    }
+}
+
+/// The tables for building one name no book, but their rules are in one.
+#[tokio::test]
+#[ignore = "needs game_data.db"]
+async fn sr4_lifestyles_from_parts_need_their_book() {
+    let original = shop::tests::game().await;
+    let draft = shop::tests::human(Edition::SR4);
+    for (books, there) in [(["RC"], true), (["AR"], false)] {
+        let house = only(&books);
+        let layer = Layer::new(&original, Edition::SR4, &[], &house);
+        let pool = layer.await.unwrap();
+        let home = crate::homes::plan(&pool.pool, &draft, Default::default()).await;
+        assert_eq!(home.is_ok(), there);
+        if let Err(e) = home {
+            assert!(e.to_string().contains("needs RC"), "{e}");
+        }
+        let plain = catalog::listed(&pool.pool, Edition::SR4, "lifestyles/lifestyles");
+        assert!(plain.await.unwrap().iter().any(|l| l.name == "Middle"));
     }
 }

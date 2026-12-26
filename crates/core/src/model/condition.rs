@@ -22,7 +22,7 @@ pub struct Condition {
     /// Boxes of damage, by the vehicle's id.
     pub vehicles: BTreeMap<String, u32>,
     pub sr6_matrix: Sr6MatrixState,
-    /// SR6: spells that are kept up now.
+    /// Spells that are kept up now, and complex forms before SR6.
     pub sustained: Vec<Sustained>,
     /// SR6: states such as being ill, by id, with their step.
     pub states: BTreeMap<String, u32>,
@@ -74,4 +74,6 @@ pub struct Sustained {
     pub drain: i32,
     /// Id of the focus that does it. "": the caster.
     pub focus: String,
+    /// Force or level, before SR6.
+    pub force: i32,
 }

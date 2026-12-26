@@ -21,7 +21,7 @@ use sqlx::SqlitePool;
 
 use crate::error::{ImportError, ImportResult};
 use crate::items::{self, each, text};
-use crate::{critter, made_up, magic, people, resonance, with_left_out};
+use crate::{critter, made_up, magic, people, resonance, stacks, with_left_out};
 
 fn flag(node: &Value, field: &str) -> bool {
     text(node, field) == "True"
@@ -64,17 +64,6 @@ impl Importer {
                 self.left_out
                     .push(format!("{field} of {}: {e}", text(node, "name")));
                 0.0
-            }
-        }
-    }
-
-    /// Lists that have no counterpart yet.
-    fn note_unsupported(&mut self, root: &Value) {
-        {
-            let (list, item, label) = ("stackedfoci", "stackedfocus", "stacked foci");
-            let n = each(root, list, item).len();
-            if n > 0 {
-                self.left_out.push(format!("{n} {label}"));
             }
         }
     }
@@ -335,7 +324,7 @@ pub async fn import_sr4(
         }
     }
 
-    let complex_forms = resonance::forms(root, pool, Edition::SR4, &mut im.left_out).await?;
+    let complex_forms = resonance::forms(root, pool, Edition::SR4).await?;
 
     let mut adept_powers = vec![];
     for p in each(root, "powers", "power") {
@@ -356,6 +345,7 @@ pub async fn import_sr4(
     }
 
     let mut items = items::read(root, grades, &mut im.left_out);
+    stacks::read(root, grades, &mut items, &mut im.left_out);
     items.extend(made_up::read(root, &mut im.left_out));
     magic::number_grades(&mut items);
     items.extend(magic::mentors_of_qualities(root, pool, Edition::SR4, &mut im.left_out).await?);
@@ -383,7 +373,6 @@ pub async fn import_sr4(
         magic::correct_power(p, pool).await?;
     }
 
-    im.note_unsupported(root);
     for (quality, field) in [
         ("Uneducated", "uneducated"),
         ("Uncouth", "uncouth"),
@@ -433,6 +422,7 @@ pub async fn import_sr4(
             },
             initiations,
             submersions,
+            group_member: flag(root, "groupmember"),
             ..Default::default()
         },
         attributes,

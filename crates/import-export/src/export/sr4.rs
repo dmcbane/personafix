@@ -30,6 +30,7 @@ use crate::error::{ImportError, ImportResult};
 use crate::items::{each, text};
 use crate::made_up;
 use crate::sr4::map::raised_minimums;
+use crate::stacks::split;
 
 const MANEUVER: &str = "martialarts/maneuvers";
 
@@ -101,12 +102,21 @@ fn power(p: &AdeptPower, extras: &Extras) -> Value {
 }
 
 fn form(f: &ComplexForm, extras: &Extras) -> Value {
+    let options = f.options.iter().map(|o| {
+        json!({
+            "guid": uuid_of(&format!("{}:{}", f.id, o.name)), "name": o.name,
+            "rating": o.rating.to_string(), "maxrating": o.most.to_string(), "extra": "",
+            "source": o.source, "page": o.page, "notes": "",
+        })
+    });
+    let options: Vec<Value> = options.collect();
     over(
         f.data.as_ref(),
         json!({
             "guid": uuid_of(&f.id), "name": f.name, "category": f.category, "extra": f.choice,
             "rating": f.rating.to_string(), "source": f.source, "page": f.page,
             "notes": kept::note(extras, &f.id),
+            "programoptions": {"programoption": options},
         }),
     )
 }
@@ -517,6 +527,7 @@ fn write(
             "resenabled",
             flag(base.attributes.resonance.is_some()).to_string(),
         ),
+        ("groupmember", flag(p.group_member).to_string()),
         ("initiategrade", p.initiations.len().to_string()),
         ("submersiongrade", p.submersions.len().to_string()),
         ("totaless", base.essence().essence.as_f64().to_string()),
@@ -584,7 +595,9 @@ fn write(
         damage: condition,
         extras,
     };
-    xml += &belongings::xml(&base.items, &things, &sr5::old_belongings(base))?;
+    let (belongings, stacks) = split(base, |foci| belongings::gears(foci, &things))?;
+    xml += &belongings::xml(&belongings, &things, &sr5::old_belongings(base))?;
+    xml += &stacks;
     let ties = kept::power_ties(base, &improvements)?;
     let mut notes = vec![];
     let made_up = made_up::write(&base.items, Edition::SR4, &mut notes);

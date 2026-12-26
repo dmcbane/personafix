@@ -9,7 +9,12 @@ use ts_rs::TS;
 use super::arms::{self, Facts, WeaponStats};
 use super::expr;
 use super::pools::{Pools, SkillPool};
-use crate::model::{character::ComputedCharacter, edition::Edition, items::OwnedItem};
+use crate::model::{
+    character::ComputedCharacter,
+    edition::Edition,
+    items::OwnedItem,
+    rule_table::{Rule, Rules},
+};
 
 pub const VEHICLE: &str = "vehicles/vehicles";
 pub const MOUNT: &str = "vehicles/weaponmounts";
@@ -250,7 +255,13 @@ fn bonuses<'a>(vehicle: &'a OwnedItem, without: Option<&str>) -> Bonuses<'a> {
 }
 
 /// Its numbers with everything fitted, or with all but one mod, and what couldn't be used.
-fn stats(vehicle: &OwnedItem, edition: Edition, without: Option<&str>) -> (Stats, Vec<String>) {
+fn stats<'a>(
+    vehicle: &OwnedItem,
+    rules: impl Into<Rules<'a>>,
+    without: Option<&str>,
+) -> (Stats, Vec<String>) {
+    let rules = rules.into();
+    let edition = rules.edition;
     let mut problems = vec![];
     let p = &mut problems;
     let (handling, offroad_handling) = pair(vehicle, "handling", "offroadhandling", p);
@@ -272,8 +283,8 @@ fn stats(vehicle: &OwnedItem, edition: Edition, without: Option<&str>) -> (Stats
     };
     let mut b = bonuses(vehicle, without);
     let mut out = match edition {
-        Edition::SR4 => sr4(vehicle, &base, &mut b),
-        _ => sr5(vehicle, &base, &mut b),
+        Edition::SR4 => sr4(vehicle, &base, &mut b, rules),
+        _ => sr5(vehicle, &base, &mut b, rules),
     };
     // SR5 lists no device rating: it is the Pilot. SR4 counts mods it was sold with here.
     let rated = !vehicle.field("devicerating").is_empty();
@@ -288,7 +299,7 @@ fn stats(vehicle: &OwnedItem, edition: Edition, without: Option<&str>) -> (Stats
     (out, problems)
 }
 
-fn sr5(vehicle: &OwnedItem, base: &Stats, b: &mut Bonuses) -> Stats {
+fn sr5(vehicle: &OwnedItem, base: &Stats, b: &mut Bonuses, rules: Rules) -> Stats {
     let mut out = Stats {
         handling: b.total("handling", "Handling", base.handling),
         offroad_handling: b.total("offroadhandling", "OffroadHandling", base.offroad_handling),
@@ -303,6 +314,17 @@ fn sr5(vehicle: &OwnedItem, base: &Stats, b: &mut Bonuses) -> Stats {
         seats: b.total("seats", "Seats", base.seats),
         device_rating: 0,
     };
+    let share = rules.get(Rule::DroneArmor);
+    if is_drone(vehicle) && rules.on(Rule::DronePilot) {
+        out.pilot = out.pilot.min((base.pilot * 2).max(1));
+    }
+    if !is_drone(vehicle) || share == 100 {
+        out.armor = out.armor.min((base.body + base.armor).max(1));
+    } else if share > 0 {
+        let body = f64::from(base.body).max(0.5);
+        let most = (body + f64::from(base.armor)) * f64::from(share) / 100.0;
+        out.armor = out.armor.min((most - 1e-9).ceil().max(1.0) as i32);
+    }
     if is_drone(vehicle) {
         // Armor far above its Body slows a drone. What it is sold with is in its numbers already.
         let over = |armor: i32, body: i32| (armor - body * 3).max(0);
@@ -315,13 +337,11 @@ fn sr5(vehicle: &OwnedItem, base: &Stats, b: &mut Bonuses) -> Stats {
         let step = (now / 6 - before / 6).max(0);
         out.accel -= step;
         out.offroad_accel -= step;
-    } else {
-        out.armor = out.armor.min((base.body + base.armor).max(1));
     }
     out
 }
 
-fn sr4(vehicle: &OwnedItem, base: &Stats, b: &mut Bonuses) -> Stats {
+fn sr4(vehicle: &OwnedItem, base: &Stats, b: &mut Bonuses, rules: Rules) -> Stats {
     let body = base.body + b.share("body", 0, 0) as i32;
     let most = body * if is_drone(vehicle) { 3 } else { 2 };
     // New armor takes the place of the old.
@@ -358,7 +378,11 @@ fn sr4(vehicle: &OwnedItem, base: &Stats, b: &mut Bonuses) -> Stats {
         body,
         armor,
         pilot: best(vehicle, "pilot", base.pilot, &mut b.problems),
-        sensor: sr4_sensor(vehicle).unwrap_or(base.sensor),
+        sensor: rules
+            .on(Rule::AverageSensor)
+            .then(|| sr4_sensor(vehicle))
+            .flatten()
+            .unwrap_or(base.sensor),
         seats: base.seats,
         device_rating: 0,
     }
@@ -395,12 +419,14 @@ fn own_name(vehicle: &OwnedItem) -> &str {
 }
 
 /// The names a mod's formulas use, with the vehicle's numbers as they are without that mod.
-pub fn variables(
+pub fn variables<'a>(
     vehicle: &OwnedItem,
-    edition: Edition,
+    rules: impl Into<Rules<'a>>,
     without: Option<&str>,
 ) -> [(&'static str, f64); 9] {
-    let (s, _) = stats(vehicle, edition, without);
+    let rules = rules.into();
+    let edition = rules.edition;
+    let (s, _) = stats(vehicle, rules, without);
     let body = f64::from(s.body);
     [
         ("Body", if s.body == 0 { 0.5 } else { body }),
@@ -549,7 +575,7 @@ fn collect(items: &[OwnedItem], c: &ComputedCharacter, facts: &Facts, out: &mut 
 
 fn sheet(vehicle: &OwnedItem, c: &ComputedCharacter, facts: &Facts) -> VehicleSheet {
     let edition = c.base.edition;
-    let (stats, mut problems) = stats(vehicle, edition, None);
+    let (stats, mut problems) = stats(vehicle, c.base.rules(), None);
     let slots = slots(vehicle, edition).unwrap_or_else(|problem| {
         problems.push(problem);
         vec![]

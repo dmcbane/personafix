@@ -7,6 +7,7 @@ use super::{
     effects::{Effect, EffectKind, Support},
     expr, sheet, sr6_gear,
 };
+use crate::model::rule_table::Rule;
 use crate::model::{
     augmentations::{Augmentation, AugmentationGrade, AugmentationType, Essence},
     character::{CharacterBase, CharacterDraft},
@@ -123,8 +124,8 @@ impl Ware {
         self.category.starts_with("Genetech") || self.category == "Genetic Infusions"
     }
 
-    /// What it costs, to the hundredth.
-    fn cost(&self, effects: &[Effect], edition: Edition) -> f64 {
+    /// What it costs in hundredths, rounded to so many decimals of a point.
+    fn cost(&self, effects: &[Effect], edition: Edition, decimals: i32) -> f64 {
         let own = if self.cyberware {
             "cyberware"
         } else {
@@ -160,7 +161,8 @@ impl Ware {
         } else {
             100.0
         };
-        round(self.essence * percent.max(0.0) / 100.0)
+        let step = 10f64.powi(2 - decimals);
+        round(self.essence * percent.max(0.0) / 100.0 / step) * step
     }
 }
 
@@ -251,7 +253,8 @@ pub fn of(base: &CharacterBase) -> Left {
         }
         adapsin |= item.name == "Adapsin";
     }
-    let cost = |w: &&Ware| w.cost(&effects, edition);
+    let decimals = base.rules().get(Rule::EssenceDecimals);
+    let cost = |w: &&Ware| w.cost(&effects, edition, decimals);
     let total = |cyberware: bool| -> f64 {
         let kind = wares.iter().filter(|w| w.cyberware == cyberware);
         kind.map(|w| cost(&w)).sum()
@@ -297,7 +300,9 @@ pub fn of(base: &CharacterBase) -> Left {
     };
     let resonance_loss = loss("RES", left);
     let mut recovers = effects.iter();
-    let back = match recovers.any(|e| e.kind == EffectKind::ResonanceRecovery) {
+    let back = match recovers.any(|e| e.kind == EffectKind::ResonanceRecovery)
+        && base.rules().get(Rule::CyberadeptRecovers) != 0
+    {
         // Half the grade of submersion, but no more than the cyberware took.
         true => {
             let from_cyberware = resonance_loss - loss("RES", left + cyberware);

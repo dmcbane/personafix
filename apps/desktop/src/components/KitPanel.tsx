@@ -5,65 +5,80 @@ import type { CharacterDraft, OwnedItem } from "../store/types";
 import { fmtErr } from "../utils";
 import { button, field } from "./sr6/ui";
 
-interface Kits {
+interface KitNames {
   /** Names of the player's own. */
   own: string[];
   packs: { id: string; name: string; category: string }[];
 }
 
-interface KitOffer {
+export interface KitOffer {
   /** The character with it. */
   draft: CharacterDraft;
   contents: string[];
   cost: number;
   /** In hundredths. */
   essence: number;
+  /** Nuyen for each new item, by its id. */
+  costs: Record<string, number>;
+  /** Martial arts to choose one from. */
+  arts: string[];
   notes: string[];
   /** Why it can't be had. */
   refused: string[];
 }
 
-/** What is bought together: kits of the game data, and the player's own. */
+/** What is bought together at creation: kits of the game data, and the player's own. */
 export default function KitPanel() {
   const draft = useCharacterStore((s) => s.draft);
   const takeKit = useCharacterStore((s) => s.takeKit);
-  const [kits, setKits] = useState<Kits>({ own: [], packs: [] });
+  return draft && <Kits draft={draft} nuyen={null} busy={false} take={(offer) => takeKit(offer.draft)} />;
+}
+
+/** `nuyen`: what a character in play has to pay with. It only gets the player's own kits. */
+export function Kits({ draft, nuyen, busy, take }: {
+  draft: CharacterDraft;
+  nuyen: number | null;
+  busy: boolean;
+  take: (offer: KitOffer) => void;
+}) {
+  const [kits, setKits] = useState<KitNames>({ own: [], packs: [] });
   /** "own:<name>" or "pack:<id>". "": none. */
   const [chosen, setChosen] = useState("");
+  const [art, setArt] = useState("");
   const [offer, setOffer] = useState<KitOffer | null>(null);
   const [error, setError] = useState("");
   const [added, setAdded] = useState("");
-  const edition = draft?.edition;
+  const edition = draft.edition;
+  const career = nuyen !== null;
 
   const load = useCallback(async () => {
-    if (!edition) return;
     try {
-      setKits(await invoke<Kits>("list_kits", { edition }));
+      const all = await invoke<KitNames>("list_kits", { edition });
+      setKits(career ? { ...all, packs: [] } : all);
     } catch (err) {
       setError(fmtErr(err));
     }
-  }, [edition]);
+  }, [edition, career]);
   useEffect(() => void load(), [load]);
 
   useEffect(() => {
     let current = true;
     setOffer(null);
     setError("");
-    if (!chosen || !draft) return;
+    if (!chosen) return;
     const own = chosen.startsWith("own:");
     const name = chosen.slice(chosen.indexOf(":") + 1);
-    invoke<KitOffer>("offer_kit", { draft, pack: own ? null : name, own: own ? name : null })
+    invoke<KitOffer>("offer_kit", { draft, pack: own ? null : name, art, own: own ? name : null, career })
       .then((o) => current && setOffer(o))
       .catch((err) => current && setError(fmtErr(err)));
     return () => void (current = false);
-  }, [chosen, draft]);
+  }, [chosen, art, draft, career]);
 
-  if (!draft) return null;
   const nameOf = (value: string) =>
     value.startsWith("own:") ? value.slice(4) : kits.packs.find((p) => `pack:${p.id}` === value)?.name ?? "";
-  const take = () => {
+  const add = () => {
     if (!offer) return;
-    takeKit(offer.draft);
+    take(offer);
     setAdded(nameOf(chosen));
     setChosen("");
   };
@@ -83,7 +98,7 @@ export default function KitPanel() {
       <section>
         <h2 className="text-lg font-semibold mb-2 text-cyber-heading font-mono">// Kits</h2>
         <p className="text-xs text-cyber-text-dim mb-3">Several things at once. Each can be changed or removed afterwards.</p>
-        <select aria-label="Kit" className={`${field} w-full`} value={chosen} onChange={(e) => { setChosen(e.target.value); setAdded(""); }}>
+        <select aria-label="Kit" className={`${field} w-full`} value={chosen} onChange={(e) => { setChosen(e.target.value); setArt(""); setAdded(""); }}>
           <option value="">Choose a kit…</option>
           {kits.own.length > 0 && (
             <optgroup label="Your own">
@@ -107,13 +122,19 @@ export default function KitPanel() {
             </ul>
             {offer.notes.map((n, i) => <p key={i} className="text-xs text-cyber-yellow">{n}</p>)}
             {offer.refused.map((n, i) => <p key={i} className="text-xs text-cyber-red">{n}</p>)}
+            {offer.arts.length > 0 && (
+              <select aria-label="Martial art" className={field} value={art} onChange={(e) => setArt(e.target.value)}>
+                <option value="">Choose a martial art…</option>
+                {offer.arts.map((a) => <option key={a} value={a}>{a}</option>)}
+              </select>
+            )}
             <div className="flex items-center gap-3">
               <span className="flex-1 font-mono text-xs text-cyber-text-dim">
                 {offer.cost !== 0 && `${offer.cost.toLocaleString("en-US")}¥`}
                 {offer.essence !== 0 && ` · Essence ${(offer.essence / 100).toFixed(2)}`}
               </span>
               {chosen.startsWith("own:") && <button className={button} onClick={remove}>Delete kit</button>}
-              <button className={button} disabled={offer.refused.length > 0} onClick={take}>Add kit</button>
+              <button className={button} disabled={busy || offer.refused.length > 0 || (nuyen !== null && offer.cost > nuyen)} onClick={add}>{career ? "Buy kit" : "Add kit"}</button>
             </div>
           </div>
         )}

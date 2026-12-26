@@ -139,7 +139,7 @@ export type LedgerEvent =
       ItemChanged: {
         item_id: string;
         item_name: string;
-        change: Partial<Pick<OwnedItem, "rating" | "grade" | "quantity" | "choice" | "equipped" | "wireless" | "bonded" | "loaded" | "rounds" | "active" | "stored" | "array" | "overclocked" | "by_hand">> & { months?: number; home?: boolean };
+        change: Partial<Pick<OwnedItem, "rating" | "grade" | "quantity" | "choice" | "equipped" | "wireless" | "bonded" | "loaded" | "rounds" | "active" | "stored" | "array" | "overclocked" | "by_hand">> & { months?: number; damage?: [number, number]; home?: boolean };
         nuyen: number;
         karma: number;
       };
@@ -205,6 +205,7 @@ export type LedgerEvent =
   | { PowerChanged: { power: DraftAdeptPower } }
   | { PowerRemoved: { power_id: string; power_name: string } }
   | { PowerPointsChanged: { points: number; karma_cost: number } }
+  | { GroupMembershipChanged: { member: boolean; karma_cost: number } }
   | { Submerged: { new_grade: number; karma_cost: number; step?: GradeStep; nuyen?: number } }
   | { FormChanged: { form: DraftComplexForm; karma_cost: number } }
   | {
@@ -253,6 +254,8 @@ export interface Purchases {
   initiations?: GradeStep[];
   /** Grades of submersion, in order. */
   submersions?: GradeStep[];
+  /** Belongs to a magical group or a technomancers' network. */
+  group_member?: boolean;
   /** A mystic adept's Magic for powers, or SR5 power points bought. null: as many as needed. */
   power_points?: number | null;
   /** SR6: what the Companion's ways to make a character need. */
@@ -284,13 +287,28 @@ export interface Magic {
   power_points: { available: number; used: number } | null;
   powers: PowerLevel[];
   magician: number;
-  foci: { item_id: string; name: string; force: number; bonded: boolean; karma: number }[];
+  foci: { item_id: string; name: string; force: number; bonded: boolean; karma: number; stacked?: string[] }[];
   /** Karma for the next grade, by the number of discounts. */
   next_grade: number[];
   /** Karma for another spell, ritual and preparation. */
   new_spell: [number, number, number];
   /** The only metamagics that can be learned at some grades. */
   metamagics: [number, string][];
+  /** Outside of the body; null without Magic. */
+  astral?: { name: string; score: number; dice: number } | null;
+  /** Karma for what is learned in play. */
+  prices: MagicPrices;
+}
+
+export interface MagicPrices {
+  /** A metamagic, art or echo beyond one a grade. */
+  lesson: number;
+  enhancement: number;
+  power_point: number;
+  /** null: only in creation. */
+  power_point_in_play: number | null;
+  join_group: number;
+  leave_group: number;
 }
 
 export interface Casting {
@@ -324,6 +342,8 @@ export interface Resonance {
   form_limit: number;
   /** Karma for another complex form in play. */
   new_form: number;
+  /** SR4: the same for a skillsoft. */
+  new_skillsoft?: number;
   /** Echoes or complex forms still to be learned for the grades of submersion. */
   free_lessons: number;
   free_sustained: number;
@@ -345,6 +365,12 @@ export interface FormDice {
   highest: number;
   /** SR4: karma for the next rating in play. */
   next_karma: number;
+  /** SR4: karma for another option, or another rating of one. */
+  option_karma?: number;
+  /** SR4: how many options fit in. */
+  option_room?: number;
+  /** SR4: attributes and dice with each, where the table rolls forms with them. */
+  by_attribute?: [string, number][];
 }
 
 /** What a technomancer has in place of a commlink or deck. */
@@ -1090,6 +1116,8 @@ export interface Sustained {
   category: string;
   drain: number;
   focus: string;
+  /** Force or level, before SR6. */
+  force?: number;
 }
 
 export interface Sr6Vehicle {
@@ -1313,6 +1341,10 @@ export interface Pools {
   tests: Pool[];
   wound_step: number;
   wound_offset: number;
+  /** Dice lost for each spell or form that is kept up, and which cost nothing: the most Force, 0 for any, and how many. */
+  sustain?: { dice: number; free: [number, number][] };
+  /** SR5: in kilograms, if anything has a weight; and the dice lost to it. */
+  load?: { carried: number; carry: number; lift: number; dice: number } | null;
 }
 
 /** Final numbers of a weapon. */
@@ -1469,6 +1501,8 @@ export interface Learning {
   quality_karma: number;
   /** The same for the few that never cost double. */
   single_quality_karma: number;
+  /** Karma for each point of a drawback bought off. */
+  buy_off_karma: number;
 }
 
 export interface MartialArtPrices {
@@ -1532,7 +1566,7 @@ export interface Condition {
   matrix: Record<string, number>;
   vehicles: Record<string, number>;
   sr6_matrix: Sr6MatrixState;
-  /** SR6: spells kept up now. */
+  /** Spells kept up now, and complex forms before SR6. */
   sustained?: Sustained[];
   /** SR6: states that are on, with their step. */
   states?: Record<string, number>;
@@ -1784,6 +1818,18 @@ export interface DraftComplexForm {
   choice?: string;
   /** SR5: learned with a grade of submersion. */
   free?: boolean;
+  /** SR4. */
+  options?: FormOption[];
+}
+
+export interface FormOption {
+  name: string;
+  /** 0: it has none. */
+  rating: number;
+  /** The highest rating it can have. */
+  most: number;
+  source: string;
+  page: string;
 }
 
 export interface Contact {
@@ -1862,6 +1908,8 @@ export interface People {
   calendar: Week[];
   /** Karma for a point of Connection or Loyalty in play. null: it can't be bought. */
   contact_karma: number | null;
+  /** SR5: nuyen the Man gives for a point of karma, and the people ask for one. */
+  exchange: [number, number] | null;
 }
 
 export interface Accounts {

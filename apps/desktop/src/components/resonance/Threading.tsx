@@ -1,5 +1,6 @@
 import { useState } from "react";
-import type { ComputedCharacter } from "../../store/types";
+import type { ComputedCharacter, Sustained } from "../../store/types";
+import { lasts } from "../magic/Kept";
 import { FIELD } from "../magic/parts";
 import LivingPersona from "./LivingPersona";
 import { formLabel } from "./text";
@@ -7,7 +8,7 @@ import { formLabel } from "./text";
 const SPRITE_SKILLS = ["Compiling", "Registering", "Decompiling"];
 
 /** Dice for complex forms and sprites, and the fading at a level, for use at the table. */
-export default function Threading({ saved, wounds, roll }: { saved: ComputedCharacter; wounds: number; roll: (dice: number, label: string) => void }) {
+export default function Threading({ saved, wounds, keep, roll }: { saved: ComputedCharacter; wounds: number; keep: (one: Sustained) => void; roll: (dice: number, label: string) => void }) {
   const { base, resonance, pools } = saved;
   const own = saved.computed_attributes.resonance ?? 0;
   const most = Math.max(1, 2 * own);
@@ -52,12 +53,23 @@ export default function Threading({ saved, wounds, roll }: { saved: ComputedChar
         {base.complex_forms.map((f) => {
           const dice = resonance.forms.find((d) => d.id === f.id);
           if (!dice) return null;
+          const by = dice.by_attribute ?? [];
           return (
             <div key={f.id} className="flex items-center gap-3 text-xs font-mono text-cyber-text-dim">
               <span className="flex-1 text-cyber-text">{formLabel(f)}</span>
               {f.rating > 0 && <span>rating {f.rating}</span>}
               {dice.fading && <span>fading {dice.fading_by_level[level - 1] ?? dice.fading}</span>}
-              {dice.skill && (dice.pool === null ? <span>needs {dice.skill}</span> : die(dice.pool, `${dice.skill}: ${formLabel(f)}`))}
+              {dice.skill && (dice.pool === null ? <span>needs {dice.skill}</span> : by.length === 0 && die(dice.pool, `${dice.skill}: ${formLabel(f)}`))}
+              {by.map(([code, n]) => die(n, `${dice.skill} with ${code}: ${formLabel(f)}`))}
+              {!sr4 && lasts(f.duration) && (
+                <button
+                  aria-label={`Keep up ${formLabel(f)}`}
+                  onClick={() => keep({ name: formLabel(f), category: "", drain: 0, focus: "", force: level })}
+                  className="px-2 py-0.5 border border-cyber-border rounded hover:border-cyber-blue hover:text-cyber-blue"
+                >
+                  Keep up
+                </button>
+              )}
             </div>
           );
         })}

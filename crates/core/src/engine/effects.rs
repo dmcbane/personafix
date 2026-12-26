@@ -14,7 +14,7 @@ use serde_json::Value;
 use ts_rs::TS;
 
 use super::expr::{self, Variables};
-use crate::model::edition::Edition;
+use crate::model::{edition::Edition, rule_table::Rules};
 
 mod critter;
 mod magic;
@@ -1086,34 +1086,38 @@ pub fn effective_limits(effects: &[Effect], code: &str, limits: Limits) -> Limit
 
 /// An attribute's augmented value, before cyberlimbs. `points` were bought above the minimum,
 /// so raising the minimum raises the attribute too.
-pub fn attribute_total(
+pub fn attribute_total<'a>(
     effects: &[Effect],
     code: &str,
     points: f64,
     limits: Limits,
-    edition: Edition,
+    rules: impl Into<Rules<'a>>,
 ) -> i32 {
+    let rules = rules.into();
     // Edge, Magic and Resonance can reach 0; the rest never fall below 1.
     let none = effective_limits(effects, code, limits).max <= 0.0;
     let floor = i32::from(!none && !matches!(code, "EDG" | "MAG" | "RES" | "DEP"));
-    critter_attribute_total(effects, code, points, limits, edition).max(floor)
+    critter_attribute_total(effects, code, points, limits, rules).max(floor)
 }
 
 /// The same for a critter, which can have none of any attribute.
-pub fn critter_attribute_total(
+pub fn critter_attribute_total<'a>(
     effects: &[Effect],
     code: &str,
     points: f64,
     limits: Limits,
-    edition: Edition,
+    rules: impl Into<Rules<'a>>,
 ) -> i32 {
+    let rules = rules.into();
+    let edition = rules.edition;
     let mine = |kind| {
         effects
             .iter()
             .filter(move |e| e.kind == kind && e.name.eq_ignore_ascii_case(code))
             .filter(|e| e.condition.is_empty())
     };
-    let limits = effective_limits(effects, code, limits);
+    let mut limits = effective_limits(effects, code, limits);
+    limits.min = rules.least(limits.min);
     let bonus = |to_base: bool| {
         stack(
             mine(EffectKind::Attribute)

@@ -6,10 +6,13 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::effects::{Effect, EffectKind, stack, total};
-use super::{knowledge, learning, magic, resonance};
+use super::load::{self, Load};
+use super::{knowledge, learning, magic, resonance, sheet};
 use crate::model::{
-    character::ComputedCharacter, edition::Edition, items::OwnedItem, skills::Specialization,
+    character::ComputedCharacter, edition::Edition, items::OwnedItem, rule_table::Rule,
+    skills::Specialization,
 };
+use crate::rules::martial_arts::ART;
 
 /// A skill as the game data has it.
 #[derive(Debug, Clone, Default)]
@@ -38,6 +41,21 @@ pub struct Pools {
     pub wound_step: i32,
     /// Boxes on each monitor that don't count.
     pub wound_offset: i32,
+    #[serde(default)]
+    pub sustain: Sustaining,
+    /// SR5: what it carries, if anything has a weight.
+    #[serde(default)]
+    pub load: Option<Load>,
+}
+
+/// What keeping up a spell or complex form costs.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Sustaining {
+    /// Dice lost for each.
+    pub dice: i32,
+    /// The highest Force and how many of them cost nothing, the lowest Force first. 0: any.
+    pub free: Vec<(i32, i32)>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
@@ -285,7 +303,27 @@ pub fn of(c: &ComputedCharacter, facts: &[SkillFacts]) -> Pools {
         tests: tests(c),
         wound_step: (3 + sum(EffectKind::WoundThreshold)).max(1),
         wound_offset: sum(EffectKind::WoundOffset).max(0),
+        sustain: sustaining(c),
+        load: load::of(&c.base, attribute(c, "STR")),
     }
+}
+
+fn sustaining(c: &ComputedCharacter) -> Sustaining {
+    let mut psyche = c.base.items.iter();
+    let psyche = psyche.any(|i| i.active && i.name == "Psyche");
+    let dice = match c.base.rules().get(Rule::SustainDice) {
+        usual if psyche => usual.min(1),
+        usual => usual,
+    };
+    let free = c.effects.iter();
+    let free = free.filter(|e| e.kind == EffectKind::FreeSustain && e.value >= 1.0);
+    let force = |e: &Effect| {
+        let limit = e.condition.strip_prefix("up to ");
+        limit.and_then(|f| f.parse().ok()).unwrap_or(0)
+    };
+    let mut free: Vec<(i32, i32)> = free.map(|e| (force(e), e.value as i32)).collect();
+    free.sort_by_key(|(force, _)| if *force == 0 { i32::MAX } else { *force });
+    Sustaining { dice, free }
 }
 
 pub(super) fn attribute(c: &ComputedCharacter, code: &str) -> i32 {
@@ -305,6 +343,13 @@ pub(super) fn attribute(c: &ComputedCharacter, code: &str) -> i32 {
         "DEP" => a.depth.unwrap_or(0),
         _ => 0,
     })
+}
+
+/// An attribute without what raises it.
+fn natural(c: &ComputedCharacter, code: &str) -> i32 {
+    let all = sheet::natural(&c.base.attributes).into_iter();
+    let own = all.filter(|(own, _)| *own == code);
+    own.map(|(_, value)| i32::from(value)).sum()
 }
 
 /// The game data's condition in words. Some are written out, others are keys such as
@@ -505,7 +550,11 @@ fn skill(c: &ComputedCharacter, s: Subject, eased: bool) -> SkillPool {
     let rating = if sr4 {
         // Bonuses to a rating need one to add to, and stop at half as much again.
         let plain = s.learned.max(soft);
-        (plain + raised).min(plain * 3 / 2).max(0)
+        let most = match c.base.rules().on(Rule::BonusCap) {
+            true => plain * 3 / 2,
+            false => i32::MAX,
+        };
+        (plain + raised).min(most).max(0)
     } else {
         match s.learned {
             0 if raised <= 0 => soft,
@@ -537,20 +586,30 @@ fn skill(c: &ComputedCharacter, s: Subject, eased: bool) -> SkillPool {
     if rating > 0 {
         situational.extend(other_attributes(c, &s.name, rolled));
     }
+    let untrained = c.base.rules().on(Rule::UntrainedBonuses);
     let pool = match rating {
         _ if disabled || hopeless || locked || (attribute <= 0 && !sr4) => None,
         0 if !defaults => None,
-        0 if sr4 => Some(attribute - 1),
+        0 if sr4 && !untrained => Some(attribute - 1),
+        0 if sr4 => Some(attribute - 1 + raised + dice),
         0 => Some(attribute + dice - i32::from(!eased)),
         _ => Some(rating + attribute + dice),
     };
-    let specializations = specializations(c, &s.name, s.specializations);
+    let pool = pool.map(|p| match c.base.rules().on(Rule::PoolCap) {
+        true => p.min((2 * (natural(c, rolled) + s.learned)).max(20)),
+        false => p,
+    });
+    let specializations = specializations(c, &s.name, rating > 0, s.specializations);
     SkillPool {
         name: s.name,
         attribute: rolled.to_string(),
         knowledge: s.knowledge,
         rating,
-        bonus: if rating == 0 && sr4 { 0 } else { dice },
+        bonus: if rating == 0 && sr4 && !untrained {
+            0
+        } else {
+            dice
+        },
         pool: pool.map(|p| p.max(0)),
         specializations,
         situational,
@@ -575,6 +634,7 @@ fn other_attributes(c: &ComputedCharacter, skill: &str, usual: &str) -> Vec<Situ
 fn specializations(
     c: &ComputedCharacter,
     skill: &str,
+    known: bool,
     mut all: Vec<Specialization>,
 ) -> Vec<Specialization> {
     let mine = |kind| {
@@ -589,6 +649,21 @@ fn specializations(
             free: true,
             ..Default::default()
         });
+    }
+    if known && c.base.rules().on(Rule::ArtSpecializations) {
+        let arts = c.base.items.iter().filter(|i| i.kind == ART);
+        let arts: Vec<&str> = arts.map(|a| a.name.as_str()).collect();
+        for e in mine(EffectKind::SpecializationOption) {
+            let from_art = arts.contains(&e.source.as_str());
+            if from_art && !all.iter().any(|s| s.name == e.detail) {
+                all.push(Specialization {
+                    name: e.detail.clone(),
+                    bonus: 2,
+                    free: true,
+                    ..Default::default()
+                });
+            }
+        }
     }
     if mine(EffectKind::NoSpecializations).next().is_some() {
         all.iter_mut().for_each(|s| s.bonus = 0);

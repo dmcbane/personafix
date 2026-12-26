@@ -44,12 +44,14 @@ export default function MagicSection({ saved }: { saved: ComputedCharacter }) {
       removeForm: null,
       setPower: (power) => apply({ PowerChanged: { power } }),
       removePower: (power) => apply({ PowerRemoved: { power_id: power.id, power_name: power.name } }),
-      setPowerPoints: (points) => apply({ PowerPointsChanged: { points: points ?? 0, karma_cost: 0 } }),
+      setPowerPoints: (points, karma_cost) => apply({ PowerPointsChanged: { points: points ?? 0, karma_cost } }),
+      setGroupMember: (member, karma_cost) => apply({ GroupMembershipChanged: { member, karma_cost } }),
       addItem: (item, karma, holderId) => apply(acquired(item, karma, holderId)),
       changeItem: (item, change, karma) =>
         apply({ ItemChanged: { item_id: item.id, item_name: item.name, change, nuyen: 0, karma } }),
       removeItem: (item) =>
         apply({ ItemRemoved: { item_id: item.id, item_name: item.name, nuyen: 0, reason: "Left behind" } }),
+      moveItem: (item, parent_id) => apply({ ItemMoved: { item_id: item.id, item_name: item.name, parent_id } }),
       initiate: (step, lesson, karma_cost, lessonKarma) => {
         const taken = emerged ? base.purchases.submersions : base.purchases.initiations;
         const entry = { new_grade: (taken?.length ?? 0) + 1, karma_cost, step, nuyen: step.schooling ? SCHOOLING : 0 };

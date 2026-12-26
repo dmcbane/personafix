@@ -4,7 +4,8 @@ import type { Accounts, ComputedCharacter, Contact, Entry, LedgerEvent, Score, S
 import { fmtErr } from "../../utils";
 import ContactForm from "../people/ContactForm";
 import { describe, details, nameOf, newContact } from "../people/contact";
-import { Button, Check, FIELD, Line, Problem, Remove, Text, Value, useAnswer } from "../magic/parts";
+import { hasRule } from "../../store/houseRules";
+import { Button, Check, Count, FIELD, Line, Problem, Remove, Text, Value, useAnswer } from "../magic/parts";
 import { Favours, StandingActions, effectsOf, type Band } from "../sr6/People";
 
 interface Props {
@@ -53,7 +54,7 @@ function Contacts({ saved, applying, apply }: Props) {
       Math.max(0, contact.loyalty - (old?.loyalty ?? 0)) +
       Math.max(0, contact.group_rating - (old?.group_rating ?? 0))
     : 0;
-  const price = raised * (people.contact_karma ?? 0);
+  const price = contact?.enemy ? 0 : raised * (people.contact_karma ?? 0);
   const left = saved.total_karma_earned - saved.total_karma_spent;
   const save = async (karma: number) => {
     if (!contact) return;
@@ -102,7 +103,12 @@ function Contacts({ saved, applying, apply }: Props) {
       )}
       {contact ? (
         <div className="border border-cyber-border rounded p-3 mt-3">
-          <ContactForm edition={base.edition} contact={contact} onChange={setContact}>
+          <ContactForm
+            edition={base.edition}
+            contact={contact}
+            onChange={setContact}
+            enemies={base.edition === "SR4" || hasRule(base.build, "enemies")}
+          >
             <Button disabled={applying || (!contact.name.trim() && !contact.archetype.trim())} onClick={() => save(0)}>
               {raised > 0 ? "Save as a reward" : "Save contact"}
             </Button>
@@ -240,6 +246,26 @@ function Calendar({ saved, applying, apply }: Props) {
   );
 }
 
+/** Working for the Man turns karma into nuyen, and working for the people the other way. */
+function Exchange({ prices, saved, applying, apply }: Props & { prices: [number, number] }) {
+  const [karma, setKarma] = useState(1);
+  const [given, asked] = prices.map((each) => each * karma);
+  const left = saved.total_karma_earned - saved.total_karma_spent;
+  const record = (reason: string, karma: number, nuyen: number) =>
+    apply({ EntryRecorded: { entry: { ...NO_ENTRY, reason, karma, nuyen } } });
+  return (
+    <div className="flex gap-2 flex-wrap items-center mt-3">
+      <Count label="Karma" value={karma} min={1} max={99} onChange={setKarma} />
+      <Button disabled={applying || karma > left} onClick={() => record("Working for the Man", -karma, given)}>
+        Work for the Man for {given.toLocaleString()}¥
+      </Button>
+      <Button disabled={applying || asked > saved.nuyen} onClick={() => record("Working for the people", karma, -asked)}>
+        Work for the people for {asked.toLocaleString()}¥
+      </Button>
+    </div>
+  );
+}
+
 const NO_ENTRY: Entry = { date: "", reason: "", karma: 0, nuyen: 0, refund: false, earned: false };
 
 function AccountList({ saved, applying, apply }: Props) {
@@ -317,6 +343,9 @@ function AccountList({ saved, applying, apply }: Props) {
           Add entry
         </Button>
       </div>
+      {saved.people.exchange && (
+        <Exchange prices={saved.people.exchange} saved={saved} applying={applying} apply={apply} />
+      )}
     </>
   );
 }

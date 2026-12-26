@@ -1,15 +1,18 @@
-import type { DraftComplexForm, FormDice, OwnedItem } from "../../store/types";
+import type { DraftComplexForm, FormDice, FormOption, OwnedItem } from "../../store/types";
 import { ECHO, FETTER, PARAGON, SPRITE, STREAM } from "../magic/owner";
+
+export const optionLabel = (o: FormOption) => (o.rating > 0 ? `${o.name} ${o.rating}` : o.name);
 
 export const formLabel = (f: DraftComplexForm) => (f.choice ? `${f.name} (${f.choice})` : f.name);
 
 export const formDetails = (f: DraftComplexForm) =>
-  [f.category || [f.target, f.duration].filter(Boolean).join(" · "), f.rating > 0 && `rating ${f.rating}`].filter(Boolean).join(" · ");
+  [f.category || [f.target, f.duration].filter(Boolean).join(" · "), f.rating > 0 && `rating ${f.rating}`, ...(f.options ?? []).map(optionLabel)].filter(Boolean).join(" · ");
 
 /** Dice and fading. */
 export function formNumbers(dice?: FormDice): string[] {
   if (!dice) return [];
   const pool = dice.skill && (dice.pool === null ? `needs ${dice.skill}` : `${dice.skill} ${dice.pool}`);
+  if (dice.by_attribute?.length) return [`${dice.skill} with ${dice.by_attribute.map(([code, n]) => `${code} ${n}`).join(", ")}`];
   return [pool, dice.fading && `fading ${dice.fading}`].filter(Boolean);
 }
 

@@ -8,7 +8,7 @@ use ts_rs::TS;
 use super::effects::{Effect, EffectKind, Limits, effective_limits, skills::counts, stack};
 use super::knowledge::{CATEGORIES, native_languages};
 use super::pools::SkillFacts;
-use super::{ai, changed, critter, magic, people, resonance, sheet, spell_limits};
+use super::{ai, changed, critter, magic, magic_prices, people, resonance, sheet, spell_limits};
 use crate::ledger::events::LedgerEvent;
 use crate::model::{
     character::{CharacterBase, CharacterDraft, ComputedCharacter},
@@ -68,6 +68,8 @@ pub struct Learning {
     pub quality_karma: i32,
     /// The same for the few that never cost double.
     pub single_quality_karma: i32,
+    /// Karma for each point of a drawback bought off.
+    pub buy_off_karma: i32,
 }
 
 // -- Prices --
@@ -176,6 +178,13 @@ pub fn effects_of(draft: &CharacterDraft) -> Vec<Effect> {
 /// Any part of a point costs a whole one.
 pub fn round_up(karma: f64) -> i32 {
     (karma - 1e-9).ceil() as i32
+}
+
+/// What a level of a group costs more than the same level of each of its skills. Less than nothing
+/// when the group is cheaper.
+pub fn less_as_group(level: i32, size: u8, rules: Rules) -> i32 {
+    let price = |what| self::level(what, level, rules);
+    price(Trait::Group(&[])) - i32::from(size) * price(Trait::Active(""))
 }
 
 /// `what` is the skill's kind, active or knowledge.
@@ -292,6 +301,19 @@ pub fn creation_problems(draft: &CharacterDraft) -> Vec<(&'static str, String)> 
         }
     }
     for skill in &draft.skills {
+        let mut groups = draft.skill_groups.iter();
+        let group = groups.find(|g| g.rating > 0 && g.skills.contains(&skill.name));
+        if let Some(group) = group
+            && !skill.exotic
+            && skill.rating > group.rating
+            && !base.rules().on(Rule::SkillsAboveGroup)
+        {
+            let problem = format!(
+                "{} can't be raised above its group {}",
+                skill.name, group.name
+            );
+            out.push(("skills", problem));
+        }
         if has(EffectKind::SkillDisabled, &skill.name) {
             out.push(("skills", format!("{} can't be learned", skill.name)));
         }
@@ -384,6 +406,7 @@ pub fn of(c: &ComputedCharacter, facts: &[SkillFacts]) -> Learning {
         martial_arts: martial_arts::prices(&c.effects, c.base.rules(), true),
         quality_karma: c.base.rules().quality_in_play(false),
         single_quality_karma: c.base.rules().quality_in_play(true),
+        buy_off_karma: c.base.rules().buying_off(),
     }
 }
 
@@ -438,6 +461,8 @@ impl Learner<'_> {
     fn attributes(&self) -> Vec<Raise> {
         let a = &self.c.base.attributes;
         let limits = self.c.base.racial_limits.as_ref();
+        let after_loss = self.c.base.rules().on(Rule::SpecialAfterLoss);
+        let lost = self.c.base.essence();
         [
             ("body", "BOD", a.body, limits.map(|l| l.body)),
             ("agility", "AGI", a.agility, limits.map(|l| l.agility)),
@@ -491,12 +516,18 @@ impl Learner<'_> {
                     && e.name.eq_ignore_ascii_case(code)
             });
             let bonus = stack(mine.map(|e| (e.value, e.group.as_deref())), self.edition);
-            let natural = f64::from(value) - metatype.min + range.min + bonus;
+            let least = self.c.base.rules().least(range.min);
+            let natural = f64::from(value) - metatype.min + least + bonus;
             let special = matches!(code, "EDG" | "MAG" | "RES");
+            let natural_after_loss = match code {
+                "MAG" if after_loss => natural - f64::from(lost.magic_loss),
+                "RES" if after_loss => natural - f64::from(lost.resonance_loss),
+                _ => natural,
+            };
             let from_one = !special && self.c.base.rules().on(Rule::AttributesFromOne);
             let priced = match from_one {
                 true => natural - (range.min - 1.0).max(0.0),
-                false => natural,
+                false => natural_after_loss,
             };
             Raise {
                 name: name.to_string(),
@@ -572,7 +603,7 @@ impl Learner<'_> {
             exotic: fact.exotic,
             from,
             most: self.most(&fact.name, from),
-            karma: self.cost(Trait::Active(&fact.category), from),
+            karma: self.active_cost(fact, from),
             specialization: match fact.exotic || !blocked.is_empty() && shut {
                 true => None,
                 false => self.another(&fact.name, from, has, Trait::Active(&fact.category)),
@@ -584,11 +615,41 @@ impl Learner<'_> {
         }
     }
 
+    /// Karma for the next level, less when it completes a level of the whole group.
+    fn active_cost(&self, fact: &SkillFacts, from: u8) -> i32 {
+        let alone = self.cost(Trait::Active(&fact.category), from);
+        let rules = self.c.base.rules();
+        if fact.group.is_empty() || !rules.on(Rule::EqualSkillsAsGroup) {
+            return alone;
+        }
+        let all = self.facts.iter().filter(|f| !f.knowledge);
+        let others: Vec<&SkillFacts> = all
+            .filter(|f| f.group == fact.group && f.name != fact.name)
+            .filter(|f| self.usable(f))
+            .collect();
+        let last = others.iter().all(|f| learned(&self.c.base, &f.name) > from);
+        if others.is_empty() || !last {
+            return alone;
+        }
+        let size = u8::try_from(others.len() + 1).unwrap_or(u8::MAX);
+        (alone + less_as_group(i32::from(from) + 1, size, rules)).max(1)
+    }
+
+    fn usable(&self, f: &SkillFacts) -> bool {
+        !self.has(EffectKind::SkillDisabled, &f.name)
+            && unlocked(
+                &self.c.base,
+                &self.c.effects,
+                &f.name,
+                &f.category,
+                &f.group,
+            )
+    }
+
     fn breaks(&self, fact: &SkillFacts) -> String {
-        match self.edition {
-            Edition::SR4 => {}
-            // Their groups are whole again once the skills are equal.
-            Edition::SR5 | Edition::SR6 => return String::new(),
+        // Otherwise it is whole again once the skills are equal.
+        if self.c.base.rules().on(Rule::Regroup) || self.edition == Edition::SR6 {
+            return String::new();
         }
         let base = &self.c.base;
         let mut groups = base.skill_groups.iter();
@@ -653,24 +714,23 @@ impl Learner<'_> {
             .filter(|f| f.group == name && !f.knowledge);
         let members: Vec<&SkillFacts> = all.collect();
         // Skills that can't be used don't hold the rest back.
-        let usable = |f: &&&SkillFacts| {
-            !self.has(EffectKind::SkillDisabled, &f.name)
-                && unlocked(&self.c.base, &self.c.effects, &f.name, &f.category, name)
-        };
-        let usable: Vec<&&SkillFacts> = members.iter().filter(usable).collect();
+        let usable: Vec<&&SkillFacts> = members.iter().filter(|f| self.usable(f)).collect();
         let ratings: Vec<u8> = usable.iter().map(|f| learned(base, &f.name)).collect();
         let from = ratings.iter().copied().min().unwrap_or(0);
         let own = |f: &&&SkillFacts| base.skills.iter().find(|s| s.name == f.name);
         let apart = ratings.iter().any(|r| *r != from);
-        let special = usable
-            .iter()
-            .filter_map(own)
-            .any(|s| !s.specializations.is_empty());
-        // In SR4 a member learned or raised alone breaks the group for good.
-        let alone = self.edition == Edition::SR4
-            && members
+        let rules = base.rules();
+        let special = rules.on(Rule::SpecializationBreaksGroup)
+            && usable
                 .iter()
-                .any(|f| base.skills.iter().any(|s| s.name == f.name && s.rating > 0));
+                .filter_map(own)
+                .any(|s| !s.specializations.is_empty());
+        // A member learned or raised alone breaks the group for good.
+        let whole = base.skill_groups.iter().find(|g| g.name == name);
+        let whole = whole.map_or(0, |g| g.rating);
+        let mut mine = base.skills.iter();
+        let alone = !rules.on(Rule::Regroup)
+            && mine.any(|s| s.rating > whole && members.iter().any(|f| f.name == s.name));
         let mut categories: Vec<String> = members.iter().map(|f| f.category.clone()).collect();
         categories.sort();
         categories.dedup();
@@ -844,6 +904,7 @@ pub fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<(), String> {
             None => Ok(()),
         },
         _ => match magic::check_event(c, event)?
+            .or(magic_prices::check(c, event)?)
             .or(resonance::check(c, event)?)
             .or(martial_arts::check(c, event)?)
             .or(critter::check(c, event)?)
@@ -997,6 +1058,41 @@ mod tests {
                 [10, 20, 30]
             );
         }
+    }
+
+    #[test]
+    fn a_table_decides_when_a_group_is_whole() {
+        let mut c = base(Edition::SR5);
+        c.skills = vec![
+            skill("Pistols", 2, &[]),
+            skill("Longarms", 2, &["Shotguns"]),
+        ];
+        let group = |c: &CharacterBase| find(&computed(c).learning.groups, "Firearms").clone();
+        assert!(group(&c).blocked.contains("by a specialization"));
+        let rules = |rules: &[(Rule, i32)]| {
+            let mut build = crate::model::build::BuildSettings::standard(Edition::SR5);
+            build.house.rules = rules.iter().copied().collect();
+            Some(build)
+        };
+        c.build = rules(&[(Rule::SpecializationBreaksGroup, 0)]);
+        assert_eq!((group(&c).blocked.as_str(), group(&c).from), ("", 2));
+        c.build = rules(&[(Rule::SpecializationBreaksGroup, 0), (Rule::Regroup, 0)]);
+        assert!(group(&c).blocked.contains("one by one"));
+    }
+
+    #[test]
+    fn the_last_skill_of_a_group_can_be_cheaper() {
+        let mut c = base(Edition::SR5);
+        c.skills = vec![skill("Pistols", 4, &[]), skill("Longarms", 3, &[])];
+        let price = |c: &CharacterBase| find(&computed(c).learning.skills, "Longarms").karma;
+        assert_eq!(price(&c), 2 * 4);
+        let mut build = crate::model::build::BuildSettings::standard(Edition::SR5);
+        build.house.rules = [(Rule::EqualSkillsAsGroup, 1)].into();
+        c.build = Some(build);
+        // Two skills and a group: 5 x 4 - 8.
+        assert_eq!(price(&c), 12);
+        c.skills[0].rating = 3;
+        assert_eq!(price(&c), 8);
     }
 
     #[test]

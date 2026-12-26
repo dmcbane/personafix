@@ -114,6 +114,41 @@ fn rebuilding_a_file_costs_what_is_in_it() {
     assert!(costs(Value::Object(attributes.collect()), 5_000).is_err());
 }
 
+#[tokio::test]
+async fn folders_checked_together_share_their_work() {
+    let (_file, pool) = data().await;
+    let content = "<chummer><weapons><weapon><name>Rubber Band</name><cost>3</cost></weapon>\
+                   </weapons></chummer>";
+    let (_a, one) = folder("One", &[("custom_weapons.xml", content)]);
+    let (_b, two) = folder("Two", &[("custom_weapons.xml", content)]);
+    let mut budget = Budget::default();
+    let all = std::slice::from_ref(&one);
+    let within = check_within(&pool, Edition::SR5, all, &mut budget).await;
+    assert_eq!(within.unwrap()[0].applied, 1);
+    let cost = WORK - budget.work.0;
+    assert!(cost > 0);
+    for (work, fits) in [(2 * cost + 1, true), (2 * cost - 1, false)] {
+        let mut budget = Budget {
+            work: Work(work),
+            ..Budget::default()
+        };
+        let all = [one.clone(), two.clone()];
+        let done = check_within(&pool, Edition::SR5, &all, &mut budget).await;
+        assert_eq!(done.is_ok(), fits);
+        if let Err(e) = done {
+            assert!(e.to_string().contains("one by one"), "{e}");
+        }
+    }
+    // Alone it is told what is wrong with it.
+    let mut budget = Budget {
+        work: Work(cost - 1),
+        ..Budget::default()
+    };
+    let told = check_within(&pool, Edition::SR5, all, &mut budget).await;
+    let told = told.unwrap_err().to_string();
+    assert!(told.contains("One: this is too much work"), "{told}");
+}
+
 #[test]
 fn many_folders_share_one_limit() {
     let all = tempfile::tempdir().unwrap();
@@ -128,7 +163,7 @@ fn many_folders_share_one_limit() {
     assert!(told.contains("one by one"), "{told}");
 
     let all = tempfile::tempdir().unwrap();
-    for n in 0..201 {
+    for n in 0..101 {
         std::fs::create_dir(all.path().join(format!("{n}"))).unwrap();
         std::fs::write(all.path().join(format!("{n}/custom_gear.xml")), "<c/>").unwrap();
     }

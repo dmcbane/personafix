@@ -195,7 +195,7 @@ function Powers({ sr6 }: { sr6: Sr6Magic }) {
           <span>Power points</span>
           <Stepper
             name="power points" value={character.purchases.power_points ?? 0} min={0} max={sr6.start.most_for_powers}
-            onChange={setPowerPoints}
+            onChange={(n) => setPowerPoints(n, 0)}
           />
           {character.magic_tradition === "MysticAdept" && (
             <span>

@@ -34,11 +34,22 @@ pub fn points(contact: &Contact, effects: &[Effect]) -> i32 {
     (full + sum(EffectKind::ContactPoints)).max(least).max(0)
 }
 
+/// SR5: karma for enemies, where the table has them.
+pub fn enemy_karma(all: &[Contact], rules: Rules) -> i32 {
+    if !rules.on(Rule::Enemies) {
+        return 0;
+    }
+    let enemies = all.iter().filter(|c| c.enemy && !c.free);
+    let points = enemies.map(|c| i32::from(c.connection) + i32::from(c.loyalty));
+    points.sum::<i32>() * rules.get(Rule::EnemyKarma)
+}
+
 /// What each contact of a draft costs, by its id: points or karma. An enemy gives them back.
 pub fn costs(draft: &CharacterDraft) -> HashMap<String, i32> {
     let effects = learning::effects_of(draft);
     let cost = |c: &Contact| match draft.edition {
         Edition::SR4 => sr4_bp::cost_contact(draft, c),
+        Edition::SR5 if c.enemy => -enemy_karma(std::slice::from_ref(c), draft.rules()),
         Edition::SR5 => points(c, &effects),
         Edition::SR6 => i32::from(c.connection) + i32::from(c.loyalty),
     };

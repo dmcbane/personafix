@@ -300,7 +300,7 @@ fn too_many_foci_and_spirits_are_named() {
         [
             "7 foci are bonded; Magic allows 6",
             "Bonded foci have Force 35 together; Magic allows 30",
-            "4 spirits are bound; Charisma allows 3",
+            "4 spirits are bound; 3 is the most",
         ]
     );
 }

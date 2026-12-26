@@ -188,6 +188,9 @@ pub struct Purchases {
     /// SR6: levels bought with adjustment points, by attribute.
     #[serde(default)]
     pub attribute_adjusted: BTreeMap<String, u8>,
+    /// SR5: how many skills each skill group has. Filled in from the game data.
+    #[serde(default)]
+    pub group_sizes: BTreeMap<String, u8>,
     /// SR5: levels that came free, by attribute.
     #[serde(default)]
     pub attribute_free: BTreeMap<String, u8>,
@@ -210,6 +213,9 @@ pub struct Purchases {
     /// The same for submersion.
     #[serde(default)]
     pub submersions: Vec<GradeStep>,
+    /// Belongs to a magical group, or to a technomancer's network. Its name is with the details.
+    #[serde(default)]
+    pub group_member: bool,
     /// SR5: the stages of life the character was built from.
     #[serde(default)]
     pub life_modules: Vec<LifeModule>,

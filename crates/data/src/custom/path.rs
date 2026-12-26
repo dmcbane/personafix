@@ -9,8 +9,9 @@ pub struct Work(pub usize);
 
 impl Work {
     pub fn spend(&mut self, amount: usize) -> Result<(), String> {
-        self.0 = self.0.checked_sub(amount).ok_or("this is too much work")?;
-        Ok(())
+        let left = self.0.checked_sub(amount);
+        self.0 = left.unwrap_or(0);
+        left.map(|_| ()).ok_or("this is too much work".to_string())
     }
 }
 

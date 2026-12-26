@@ -15,7 +15,7 @@ fn ids() -> impl FnMut() -> String + Send {
 async fn by_name(pool: &SqlitePool, draft: &CharacterDraft, name: &str) -> PackOffer {
     let all = list(pool, draft.edition).await.unwrap();
     let pack = all.iter().find(|p| p.name == name).unwrap();
-    offer(pool, draft, &pack.id, &mut ids()).await.unwrap()
+    offer(pool, draft, &pack.id, "", &mut ids()).await.unwrap()
 }
 
 /// A kit that isn't in the game data.
@@ -23,7 +23,7 @@ async fn fill(draft: &CharacterDraft, data: Value) -> PackOffer {
     let pool = game().await;
     let mut id = ids();
     let mut kit = filling(&pool, draft, &mut id);
-    kit.fill(&data).await.unwrap();
+    kit.fill(&data, "").await.unwrap();
     kit.finish(draft)
 }
 
@@ -106,6 +106,27 @@ async fn talents_wake_the_magic() {
 
 #[tokio::test]
 #[ignore = "needs game_data.db"]
+async fn a_martial_art_is_chosen() {
+    let pool = game().await;
+    let mut draft = human(Edition::SR4);
+    let all = list(&pool, Edition::SR4).await.unwrap();
+    let id = &all.iter().find(|p| p.name == "Black Belt").unwrap().id;
+    let kit = offer(&pool, &draft, id, "", &mut ids()).await.unwrap();
+    assert_eq!(kit.refused, ["Choose its martial art."]);
+    let art = kit.arts[1].clone();
+    let kit = offer(&pool, &draft, id, &art, &mut ids()).await.unwrap();
+    assert!(kit.refused.is_empty());
+    let own = |d: &CharacterDraft| d.items.iter().find(|i| i.kind == ART).cloned();
+    let learned = own(&kit.draft).unwrap();
+    assert_eq!((learned.name, learned.rating), (art.clone(), 1));
+    // It can't be learned a second time.
+    draft.items = kit.draft.items;
+    let kit = offer(&pool, &draft, id, "", &mut ids()).await.unwrap();
+    assert!(!kit.arts.contains(&art) && !kit.refused.is_empty());
+}
+
+#[tokio::test]
+#[ignore = "needs game_data.db"]
 async fn whats_in_a_kit_belongs_to_the_right_things() {
     let pool = game().await;
     let draft = human(Edition::SR4);
@@ -157,7 +178,7 @@ async fn a_kit_that_never_ends_is_an_error() {
     let mut id = ids();
     let mut kit = filling(&pool, &draft, &mut id);
     let data = json!({"weapons": {"weapon": clubs}});
-    assert!(kit.fill(&data).await.is_err());
+    assert!(kit.fill(&data, "").await.is_err());
 }
 
 #[tokio::test]
@@ -183,7 +204,7 @@ async fn own_kits_are_copies() {
         item("granted:1", "gear/gears"),
     ];
     for edition in [Edition::SR4, Edition::SR5, Edition::SR6] {
-        let kit = offer_items(&pool, &human(edition), &items, &mut ids());
+        let kit = offer_items(&pool, &human(edition), &items, false, &mut ids());
         assert_eq!(kit.contents, ["gun", "ammo"]);
         assert_eq!(kit.cost, 300.0);
         let (gun, ammo) = (&kit.draft.items[0], &kit.draft.items[1]);
@@ -194,29 +215,19 @@ async fn own_kits_are_copies() {
         assert_eq!(gun.loaded, ammo.id);
     }
     assert!(
-        !offer_items(&pool, &human(Edition::SR5), &[], &mut ids())
+        !offer_items(&pool, &human(Edition::SR5), &[], false, &mut ids())
             .refused
             .is_empty()
     );
 }
 
-/// Kits whose number of points isn't the price of what they name. Listed thing by thing, each has
-/// the entry's own price, times rating and number; the points were set by whoever wrote the kit.
-const OTHER_PRICE: [&str; 34] = [
+/// Kits whose number of points isn't the price of what they name, rounded up, by what the author did
+/// instead. It isn't us: these entries had the same prices when the SR5 kits were written (Chummer's
+/// history has every version), and since the SR4 data is public. Rounded down:
+const ROUNDED_DOWN: [&str; 15] = [
     "Light Augmented Speed Boost Option 2 (Alphaware)",
-    "Multi-Shooter",
-    "Focus Addict (Combat)",
-    "Focus Addict (Detection)",
-    "Focus Addict (Health)",
-    "Focus Addict (Illusion)",
-    "Focus Addict (Manipulation)",
-    "Forging Kit",
-    "Spy Car",
-    "Classic Rigger Van",
     "Getaway Car",
     "Hacker Pack",
-    "Clasic Samurai Pack",
-    "Monowhip Pack",
     "Basic Bowman Pack",
     "Advanced Bowman Pack",
     "Light Security Pack",
@@ -225,17 +236,40 @@ const OTHER_PRICE: [&str; 34] = [
     "Basic Combat Eyes Pack",
     "Advanced Combat Eyes Pack",
     "Eagle Eyes Pack",
-    "Advanced Rigger Pack",
-    "Street Samurai Classic Pack",
     "Mechanic Shop Pack",
     "Surveillance Pack",
     "Racing Bike Pack",
+    "Basic Spy Drone Pack",
+];
+
+/// Exactly right without one of the things in them, and what that is.
+const LEFT_OUT: [(&str, &str, f64); 9] = [
+    ("Focus Addict (Combat)", "a focus", 15000.0),
+    ("Focus Addict (Detection)", "a focus", 15000.0),
+    ("Focus Addict (Health)", "a focus", 15000.0),
+    ("Focus Addict (Illusion)", "a focus", 15000.0),
+    ("Focus Addict (Manipulation)", "a focus", 15000.0),
+    ("Forging Kit", "two of three Knowsofts", 12000.0),
+    ("Advanced Spy Drone Pack", "the sensor", 3000.0),
+    ("Basic Combat Drone Pack", "the sensor", 3000.0),
+    (
+        "Advanced Combat Drone Pack",
+        "what is in the sensor",
+        3000.0,
+    ),
+];
+
+/// More than everything in them costs, or less without one thing accounting for it.
+const OTHER: [&str; 10] = [
+    "Multi-Shooter",
+    "Spy Car",
+    "Classic Rigger Van",
+    "Clasic Samurai Pack",
+    "Monowhip Pack",
+    "Advanced Rigger Pack",
+    "Street Samurai Classic Pack",
     "Off Road Pack",
     "Advanced Decker Pack",
-    "Basic Spy Drone Pack",
-    "Advanced Spy Drone Pack",
-    "Basic Combat Drone Pack",
-    "Advanced Combat Drone Pack",
     "Runnerhub Pennypincher Pack",
 ];
 
@@ -251,18 +285,32 @@ async fn every_kit_is_complete_and_costs_what_it_says() {
         let draft = human(edition);
         for pack in all {
             let mut id = ids();
-            let kit = offer(&pool, &draft, &pack.id, &mut id);
+            let kit = offer(&pool, &draft, &pack.id, "", &mut id);
             let kit = kit.await.unwrap();
-            assert_eq!(kit.refused, Vec::<String>::new(), "{}", pack.name);
+            let refused = match kit.arts.is_empty() {
+                true => vec![],
+                false => vec!["Choose its martial art."],
+            };
+            assert_eq!(kit.refused, refused, "{}", pack.name);
             let unread = |n: &String| n.contains("isn't a number");
             assert!(!kit.notes.iter().any(unread), "{}", pack.name);
             if kit.notes.iter().any(|n| n.starts_with("It comes without")) {
                 incomplete.push(pack.name.clone());
             }
-            match text(&pack.data, "nuyenbp").parse::<f64>() {
-                Ok(points) if (kit.cost / nuyen).ceil() == points => same += 1,
-                Ok(_) => other.push(pack.name),
-                Err(_) => {}
+            let Ok(points) = text(&pack.data, "nuyenbp").parse::<f64>() else {
+                continue;
+            };
+            let cost = kit.cost / nuyen;
+            let name = pack.name.as_str();
+            let left = LEFT_OUT.iter().find(|l| l.0 == name);
+            if cost.ceil() == points {
+                same += 1;
+            } else if ROUNDED_DOWN.contains(&name) {
+                assert_eq!(cost.floor(), points, "{name}");
+            } else if let Some((_, _, less)) = left {
+                assert_eq!((kit.cost - less) / nuyen, points, "{name}");
+            } else {
+                other.push(pack.name);
             }
         }
     }
@@ -273,6 +321,6 @@ async fn every_kit_is_complete_and_costs_what_it_says() {
         "Runnerhub Pennypincher Pack",
     ];
     assert_eq!(incomplete, lacking);
-    assert_eq!(other, OTHER_PRICE);
+    assert_eq!(other, OTHER);
     assert_eq!(same, 107);
 }

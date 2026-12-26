@@ -12,7 +12,7 @@ export default function DraftMagic() {
   const store = useCharacterStore.getState;
   const owner = useMemo<MagicOwner | null>(() => {
     if (!character || !magic || !resonance) return null;
-    const { addSpell, removeSpell, setForm, removeComplexForm, setPower, removeAdeptPower, setPurchases, addItem, updateItem, removeItem } = store();
+    const { addSpell, removeSpell, setForm, removeComplexForm, setPower, removeAdeptPower, setPurchases, addItem, updateItem, removeItem, moveItem } = store();
     const path = character.magic_tradition === "Technomancer" ? "submersions" : "initiations";
     const grades = character.purchases[path] ?? [];
     return {
@@ -30,9 +30,11 @@ export default function DraftMagic() {
       setPower,
       removePower: (power) => removeAdeptPower(power.id),
       setPowerPoints: (power_points) => setPurchases({ power_points }),
+      setGroupMember: (group_member) => setPurchases({ group_member }),
       addItem: (item, _, holderId) => addItem(item, holderId ?? null),
       changeItem: (item, change) => updateItem(item.id, change),
       removeItem: (item) => removeItem(item.id),
+      moveItem: (item, holderId) => moveItem(item.id, holderId),
       initiate: (step, lesson) => {
         setPurchases({ [path]: [...grades, step] });
         if (lesson) addItem(lesson, null);

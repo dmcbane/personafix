@@ -279,6 +279,22 @@ pub struct ComplexForm {
     /// Came with submersion, and cost nothing.
     #[serde(default)]
     pub free: bool,
+    /// SR4: options built into it.
+    #[serde(default)]
+    pub options: Vec<FormOption>,
+}
+
+/// An option of a complex form.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct FormOption {
+    pub name: String,
+    /// 0: it has none.
+    pub rating: u8,
+    /// The highest rating it can have.
+    pub most: u8,
+    pub source: String,
+    pub page: String,
 }
 
 impl ComplexForm {

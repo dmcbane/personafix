@@ -17,6 +17,8 @@ export interface ItemOwner {
     change: Partial<Pick<OwnedItem, "equipped" | "wireless" | "active" | "rating" | "grade" | "stored" | "choice" | "by_hand">>,
     cost: number,
   ) => void;
+  /** Sets what armor has lost; undefined where it can't be damaged. */
+  wearOut?: (item: OwnedItem, damage: [number, number]) => void;
   /** Puts it in another item, or on its own. */
   move: (item: OwnedItem, holderId: string | null) => void;
   remove: (item: OwnedItem) => void;

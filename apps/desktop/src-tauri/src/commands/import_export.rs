@@ -286,17 +286,6 @@ pub async fn import_character_json(
 }
 
 #[tauri::command]
-pub async fn import_chummer_character(
-    campaign_id: String,
-    chum_path: String,
-    state: State<'_, AppState>,
-) -> Result<String, AppError> {
-    let pool = get_pool(&state).await?;
-    let game_pool = original_data(&state).await?;
-    import_chummer_character_db(&pool, &game_pool, &campaign_id, &chum_path).await
-}
-
-#[tauri::command]
 pub async fn export_chummer_character(
     character_id: String,
     out_path: String,

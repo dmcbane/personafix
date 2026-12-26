@@ -619,6 +619,7 @@ pub async fn alter(
         cost: added_cost(draft, &after)?.max(0.0),
         essence: if career { essence.max(0) } else { essence },
         notes,
+        modernized: None,
     })
 }
 

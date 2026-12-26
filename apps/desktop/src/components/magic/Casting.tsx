@@ -1,11 +1,12 @@
 import { useState } from "react";
-import type { ComputedCharacter } from "../../store/types";
+import type { ComputedCharacter, Sustained } from "../../store/types";
+import { lasts } from "./Kept";
 import { FIELD } from "./parts";
 
 const SPIRIT_SKILLS = ["Summoning", "Binding", "Banishing"];
 
 /** Dice for casting and for spirits, and the drain at a Force, for use at the table. */
-export default function Casting({ saved, wounds, roll }: { saved: ComputedCharacter; wounds: number; roll: (dice: number, label: string) => void }) {
+export default function Casting({ saved, wounds, keep, roll }: { saved: ComputedCharacter; wounds: number; keep: (one: Sustained) => void; roll: (dice: number, label: string) => void }) {
   const [force, setForce] = useState(Math.max(1, saved.magic.magician));
   const { base, magic, pools } = saved;
   const skills = pools.skills.filter((s) => SPIRIT_SKILLS.includes(s.name) && s.rating > 0);
@@ -50,6 +51,15 @@ export default function Casting({ saved, wounds, roll }: { saved: ComputedCharac
               <span className="flex-1 text-cyber-text">{s.name}{s.alchemical ? " (preparation)" : ""}</span>
               <span>drain {casting.drain_by_force[force - 1] ?? casting.drain}</span>
               {casting.pool === null ? <span>needs {casting.skill}</span> : die(casting.pool, `${casting.skill}: ${s.name}`)}
+              {lasts(s.duration) && (
+                <button
+                  aria-label={`Keep up ${s.name}`}
+                  onClick={() => keep({ name: s.name, category: s.category, drain: 0, focus: "", force: force })}
+                  className="px-2 py-0.5 border border-cyber-border rounded hover:border-cyber-blue hover:text-cyber-blue"
+                >
+                  Keep up
+                </button>
+              )}
             </div>
           );
         })}

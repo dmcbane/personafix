@@ -19,7 +19,7 @@ const switchedOn = (item: OwnedItem) =>
   [item.data.effects].flat().some((e) => (e as { when?: string } | undefined)?.when === "active");
 
 function Row({ item, depth, onFit }: { item: OwnedItem; depth: number; onFit: (i: OwnedItem) => void }) {
-  const { character, costs, busy, update, remove } = useItemOwner();
+  const { character, costs, busy, update, remove, wearOut } = useItemOwner();
   const [altering, setAltering] = useState(false);
   const edition = character.edition;
   const cost = costs[item.id];
@@ -59,6 +59,7 @@ function Row({ item, depth, onFit }: { item: OwnedItem; depth: number; onFit: (i
             {label}
           </label>
         ))}
+        {wearable && wearOut && <ArmorDamage item={item} busy={busy} save={(damage) => wearOut(item, damage)} />}
         {cost !== undefined && (
           <span className="font-mono text-xs text-cyber-blue">{cost.toLocaleString()}¥</span>
         )}
@@ -90,6 +91,36 @@ function Row({ item, depth, onFit }: { item: OwnedItem; depth: number; onFit: (i
       {altering && <AlterItem item={item} onDone={() => setAltering(false)} />}
       {item.children.filter((c) => !isMountOption(c)).map((child) => (
         <Row key={child.id} item={child} depth={depth + 1} onFit={onFit} />
+      ))}
+    </>
+  );
+}
+
+/** What a piece of armor has lost: ballistic and impact in SR4, one number later. */
+function ArmorDamage({ item, busy, save }: { item: OwnedItem; busy: boolean; save: (damage: [number, number]) => void }) {
+  const sr4 = "b" in item.data;
+  const lost = (field: string) => Number(item.data[field] ?? 0) || 0;
+  const now: [number, number] = sr4 ? [lost("bdamage"), lost("idamage")] : [lost("damage"), 0];
+  const names = sr4 ? ["Ballistic damage", "Impact damage"] : ["Damage"];
+  return (
+    <>
+      {names.map((name, i) => (
+        <label key={name} className="flex items-center gap-1 text-xs text-cyber-text-dim">
+          {name}
+          <input
+            type="number"
+            min={0}
+            max={99}
+            aria-label={`${name}: ${item.name}`}
+            value={now[i]}
+            disabled={busy}
+            onChange={(e) => {
+              const next = Math.min(99, Math.max(0, Math.round(Number(e.target.value))));
+              save(i === 0 ? [next, now[1]] : [now[0], next]);
+            }}
+            className="w-14 bg-cyber-surface border border-cyber-border rounded px-1"
+          />
+        </label>
       ))}
     </>
   );

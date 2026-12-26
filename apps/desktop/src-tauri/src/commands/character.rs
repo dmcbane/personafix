@@ -448,7 +448,7 @@ pub async fn review_draft_db(
     if let Some(game) = game {
         let essence = draft.essence().essence;
         notes = grants::settle(game, &mut draft, essence.as_f64()).await?;
-        skills::fill_categories(game, draft.edition, &mut draft.skill_groups).await?;
+        skills::complete(game, &mut draft).await?;
     }
     let mut review = review_draft_with_rules(&draft)?;
     review.unapplied.extend(notes);
@@ -473,14 +473,14 @@ pub async fn get_starting_balance(
     state: State<'_, AppState>,
 ) -> Result<StartingBalance, AppError> {
     if let Some(game) = game_of(&state, draft.edition, draft.build.as_ref()).await? {
-        skills::fill_categories(&game, draft.edition, &mut draft.skill_groups).await?;
+        skills::complete(&game, &mut draft).await?;
     }
     let rules = rules_for_edition(&draft.edition)?;
     Ok(starting_balance(&draft, rules.as_ref()))
 }
 
 /// Save a finalized character base to the database (overwriting any existing base).
-async fn save_character_base(
+pub(super) async fn save_character_base(
     db: &mut SqliteConnection,
     base: &CharacterBase,
 ) -> Result<(), AppError> {

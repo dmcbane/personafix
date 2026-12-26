@@ -1,7 +1,11 @@
 //! Capacity, for everything but weapons and vehicles.
 
 use crate::engine::expr::{self, CapacityUse, ExprError};
-use crate::model::{edition::Edition, items::OwnedItem};
+use crate::model::{
+    edition::Edition,
+    items::OwnedItem,
+    rule_table::{Rule, Rules},
+};
 
 /// How much capacity an item has, and how much of it is taken.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -21,12 +25,28 @@ fn read(item: &OwnedItem, field: &str, total: f64) -> Result<expr::Capacity, Exp
     }
 }
 
+/// SR4: room in armor that doesn't say how much it has, where each part takes its rating.
+fn by_rating(armor: &OwnedItem) -> Room {
+    let rating = |field| expr::evaluate(armor.field(field), &[]).unwrap_or(0.0);
+    let best = rating("b").max(rating("i"));
+    let parts = armor.children.iter().filter(|p| !p.included);
+    Room {
+        total: (best * 1.5).ceil().max(6.0),
+        used: parts.map(|p| f64::from(p.rating.max(1))).sum(),
+    }
+}
+
 /// None: it holds any amount, because no limit is given for it.
-pub fn room(item: &OwnedItem, edition: Edition) -> Result<Option<Room>, ExprError> {
+pub fn room<'a>(item: &OwnedItem, rules: impl Into<Rules<'a>>) -> Result<Option<Room>, ExprError> {
+    let rules = rules.into();
     let armor = item.kind == "armor/armors";
-    // In SR4 armor has a capacity only under an optional rule.
-    if armor && edition == Edition::SR4 {
-        return Ok(None);
+    if armor && rules.edition == Edition::SR4 {
+        let suit = !matches!(item.field("armorcapacity"), "" | "0");
+        if !suit {
+            return Ok(rules.on(Rule::ArmorRoom).then(|| by_rating(item)));
+        } else if !rules.on(Rule::SuitRoom) {
+            return Ok(None);
+        }
     }
     let field = match item.file() {
         "armor" if !armor => "gearcapacity",
@@ -50,11 +70,11 @@ pub fn room(item: &OwnedItem, edition: Edition) -> Result<Option<Room>, ExprErro
     Ok(Some(Room { total, used }))
 }
 
-pub fn problem(item: &OwnedItem, edition: Edition) -> Option<String> {
+pub fn problem<'a>(item: &OwnedItem, rules: impl Into<Rules<'a>>) -> Option<String> {
     if item.children.is_empty() {
         return None;
     }
-    match room(item, edition) {
+    match room(item, rules) {
         Ok(Some(room)) if room.used > room.total + 1e-6 => Some(format!(
             "{} has capacity {}, but its parts take {}",
             item.name, room.total, room.used

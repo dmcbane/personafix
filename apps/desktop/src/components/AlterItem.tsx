@@ -20,6 +20,8 @@ interface Alteration {
   /** In hundredths. */
   essence: number;
   notes: string[];
+  /** What takes its place on an old vehicle, and the price of the vehicle. */
+  modernized: [OwnedItem, number] | null;
 }
 
 const FIELD = "bg-cyber-surface border border-cyber-border rounded px-2 py-0.5 text-xs text-cyber-text";
@@ -27,13 +29,14 @@ const DO = "text-xs font-mono text-cyber-green hover:underline disabled:opacity-
 
 /** Another rating or grade for an item, and other places to keep it. */
 export default function AlterItem({ item, onDone }: { item: OwnedItem; onDone: () => void }) {
-  const { character: draft, nuyen, busy, update, move } = useItemOwner();
+  const { character: draft, nuyen, busy, update, move, replace } = useItemOwner();
   const [rating, setRating] = useState<number | null>(null);
   const [grade, setGrade] = useState<string | null>(null);
   const [place, setPlace] = useState("");
   const [stored, setStored] = useState(item.stored);
   const [can, setCan] = useState<Alteration | null>(null);
   const [choice, setChoice] = useState(item.choice);
+  const [share, setShare] = useState(100);
   const [error, setError] = useState("");
   const career = nuyen !== null;
 
@@ -55,8 +58,9 @@ export default function AlterItem({ item, onDone }: { item: OwnedItem; onDone: (
     update(item, { ...(rating !== null && { rating: can.rating }), ...(grade !== null && { grade: can.grade }) }, can.cost);
     onDone();
   };
+  const work = Math.ceil(((can?.modernized?.[1] ?? 0) * share) / 100);
   const nothing =
-    can && !can.rating_range && can.grades.length === 0 && can.places.length === 0 && !can.pick && !can.comes_out && !can.can_store;
+    can && !can.rating_range && can.grades.length === 0 && can.places.length === 0 && !can.pick && !can.comes_out && !can.can_store && !can.modernized;
 
   return (
     <div className="border border-cyber-border rounded px-3 py-2 ml-5 space-y-2 text-xs text-cyber-text-dim">
@@ -165,6 +169,34 @@ export default function AlterItem({ item, onDone }: { item: OwnedItem; onDone: (
             className={DO}
           >
             {stored.trim() ? "Leave it there" : "Carry it"}
+          </button>
+        </div>
+      )}
+      {can?.modernized && (
+        <div className="flex items-center gap-3 flex-wrap">
+          <label className="flex items-center gap-2">
+            Modernize the vehicle for
+            <input
+              type="number"
+              aria-label="Share of the vehicle's price"
+              min={0}
+              max={1000}
+              value={share}
+              onChange={(e) => setShare(Math.max(0, Math.min(1000, Math.round(Number(e.target.value)))))}
+              className={`${FIELD} w-20`}
+            />
+            % of its price
+          </label>
+          <button
+            disabled={busy || (nuyen !== null && work > nuyen)}
+            onClick={() => {
+              const [made] = can.modernized!;
+              replace({ ...made, data: { ...made.data, cost: String(work) } }, work);
+              onDone();
+            }}
+            className={DO}
+          >
+            Pay {work.toLocaleString()}¥
           </button>
         </div>
       )}

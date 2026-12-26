@@ -5,6 +5,29 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.88.0] - 2026-12-26
+
+### Added
+- The rest of the options of Chummer's settings, as house rules: skill groups, mystic adepts, foci,
+  spirits, martial arts, recoil, damaged armor, loads, drones, programs, enemies and more.
+- SR5: weight that is carried, astral initiative, and spells and forms that are kept up. SR4: stacked
+  foci and modernized vehicles, among others.
+- Imported characters get the rules of their Chummer settings file; the app asks where it is.
+- Build methods bring their books and custom data.
+- Kits for characters in play.
+
+### Changed
+- New SR5 characters start with the books of their build method, which is the core book for the
+  standard ones. "All books" in the house rules brings the others back. Characters that are there
+  already keep their books.
+- SR5: new characters don't initiate or submerge unless the house rules say so; heavy loads lower the
+  Physical limit; armor of drones stops at Body and Armor; power points cost karma in play.
+- SR4: programs come with copy protection and registration. Magic limits the Force of spirits.
+- Stacked foci have no more than Force 6 together.
+
+### Fixed
+- Custom data folders that are added together share one limit of work.
+
 ## [0.87.0] - 2026-12-26
 
 ### Added

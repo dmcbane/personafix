@@ -265,10 +265,10 @@ fn submersion_costs_less_with_help() {
     assert_eq!(sr4(1, step(false, false, false)), 13);
     // 16 less 40 %, rounded up.
     assert_eq!(sr4(2, step(true, true, false)), 10);
-    // InitiationGrade.cs:350: a task takes off 20 %, the others 10 % each.
+    // InitiationGrade.cs:350: a task takes off 20 %, a group 10 %. Schooling is a house rule.
     assert_eq!(sr5(1, step(false, true, false)), 11);
     assert_eq!(sr5(1, step(true, false, false)), 12);
-    assert_eq!(sr5(2, step(true, true, true)), 10);
+    assert_eq!(sr5(2, step(true, true, true)), 12);
 
     let echo = |name: &str| item(resonance::ECHO, name, 1, json!({}));
     let known = json!([echo("Defrag"), echo("Siphon"), echo("granted:x:addecho0")]);
@@ -354,7 +354,7 @@ fn sprites_owe_tasks_and_have_limits() {
         new,
         [
             "Sprite 2 has level 7; Resonance allows 6",
-            "3 sprites are registered; Charisma allows 2",
+            "3 sprites are registered; 2 is the most",
             "Only a technoshaman can have a fettered sprite",
         ]
     );

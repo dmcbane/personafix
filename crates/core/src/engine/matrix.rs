@@ -10,7 +10,12 @@ use super::{
     effects::{Effect, EffectKind, total},
     expr, pools,
 };
-use crate::model::{character::ComputedCharacter, edition::Edition, items::OwnedItem};
+use crate::model::{
+    character::ComputedCharacter,
+    edition::Edition,
+    items::OwnedItem,
+    rule_table::{Rule, Rules},
+};
 
 /// What the game data says about using the Matrix.
 #[derive(Debug, Clone, Default)]
@@ -211,7 +216,7 @@ fn from_array(item: &OwnedItem, field: &str, index: usize) -> Option<String> {
     array.get(from).map(|v| v.to_string())
 }
 
-fn sr4_device(item: &OwnedItem, problems: &mut Vec<String>) -> Device {
+fn sr4_device(item: &OwnedItem, rules: Rules, problems: &mut Vec<String>) -> Device {
     /// The best of what is in it, counting upgrades within an operating system.
     fn best(item: &OwnedItem, field: &str, only: &[&str], problems: &mut Vec<String>) -> i32 {
         let mut highest = 0;
@@ -237,9 +242,10 @@ fn sr4_device(item: &OwnedItem, problems: &mut Vec<String>) -> Device {
     let firewall = own("firewall", &software, problems);
     let system = own("system", &software, problems);
     let running = running(item, Edition::SR4);
-    let light = |p: &OwnedItem| p.children.iter().any(|c| c.name == "Ergonomic");
+    let ergonomic = rules.on(Rule::ErgonomicPrograms);
+    let light = |p: &OwnedItem| ergonomic && p.children.iter().any(|c| c.name == "Ergonomic");
     let heavy = running.iter().filter(|p| !light(p)).count() as i32;
-    if system > 0 {
+    if system > 0 && rules.on(Rule::CrowdedCommlink) {
         response = (response - heavy / system).max(0);
     }
     let attribute = |name: &str, value| MatrixAttribute {
@@ -442,7 +448,7 @@ pub fn of(c: &ComputedCharacter, facts: &Facts) -> Matrix {
     let active = active.or((!technomancer && !items.is_empty()).then_some(0));
     for (i, item) in items.iter().enumerate() {
         let device = match edition {
-            Edition::SR4 => sr4_device(item, &mut out.problems),
+            Edition::SR4 => sr4_device(item, c.base.rules(), &mut out.problems),
             _ => sr5_device(item, overclocker, &mut out.problems),
         };
         out.devices.push(Device {

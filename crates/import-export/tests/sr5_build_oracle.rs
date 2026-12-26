@@ -4,14 +4,20 @@
 mod common;
 
 use common::as_draft;
+use personafix_core::model::rule_table::Rule;
 use personafix_core::model::{
     build::{Budget, BuildMethod},
+    character::CharacterBase,
     edition::Edition,
 };
 use personafix_core::rules::{
     sr5::SR5Rules, sr5_priority::validate_priority_selection, traits::CharacterRules,
 };
 use personafix_import_export::{export::sr5::export_sr5, sr5};
+
+/// Saved by 5.202, with specializations of skills learned with karma that were paid with skill
+/// points. Chummer has a rule against that since October 2017.
+const POINTS_FOR_SPECIALIZATION: [&str; 3] = ["Apex Predator", "Ghile Mear", "Mittens Chargen"];
 
 #[tokio::test]
 #[ignore = "needs vendor/ and game_data.db"]
@@ -20,6 +26,14 @@ async fn priorities_give_what_chummer_saved() {
     let (mut checked, mut sum_to_ten, mut in_creation, mut wrong) = (0, 0, 0, Vec::new());
     let mut specials = 0;
     for (name, raw, base) in common::sr5_saves().await {
+        let draft = |base: &CharacterBase| {
+            let mut draft = as_draft(base);
+            if POINTS_FOR_SPECIALIZATION.contains(&name.as_str()) {
+                let build = draft.build.as_mut().unwrap();
+                build.house.rules = [(Rule::PointsForSpecialization, 1)].into();
+            }
+            draft
+        };
         let build = base
             .build
             .clone()
@@ -33,7 +47,7 @@ async fn priorities_give_what_chummer_saved() {
         }
         let created = raw["created"] == "True";
         let saved = |field: &str| raw[field].as_str().unwrap().parse::<i64>().unwrap();
-        let budget = SR5Rules.budget(&as_draft(&base));
+        let budget = SR5Rules.budget(&draft(&base));
         let line = |key: &str| -> &Budget { budget.iter().find(|b| b.key == key).unwrap() };
         for (key, field) in [
             ("attributes", "totalattributes"),
@@ -97,7 +111,7 @@ async fn priorities_give_what_chummer_saved() {
             .await
             .unwrap();
         assert_eq!(again.build, base.build, "{name}");
-        let budget_again = SR5Rules.budget(&as_draft(&again));
+        let budget_again = SR5Rules.budget(&draft(&again));
         for b in budget.iter().filter(|b| b.key != "karma") {
             let other = budget_again.iter().find(|o| o.key == b.key).unwrap();
             if other.spent != b.spent {

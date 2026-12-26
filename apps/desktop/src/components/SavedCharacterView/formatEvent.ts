@@ -44,6 +44,7 @@ export function formatEvent(evt: LedgerEvent): { label: string; detail: string; 
   if ("PowerChanged" in evt) return { label: evt.PowerChanged.power.name, detail: evt.PowerChanged.power.granted ? "Comes with something else" : evt.PowerChanged.power.levels ? `level ${evt.PowerChanged.power.rating}` : "learned", color: "text-cyber-purple" };
   if ("PowerRemoved" in evt) return { label: `− ${evt.PowerRemoved.power_name}`, detail: "", color: "text-cyber-red" };
   if ("PowerPointsChanged" in evt) return { label: `Power points: ${evt.PowerPointsChanged.points}`, detail: `${evt.PowerPointsChanged.karma_cost}k`, color: "text-cyber-purple" };
+  if ("GroupMembershipChanged" in evt) return { label: evt.GroupMembershipChanged.member ? "Joined a group" : "Left the group", detail: `${evt.GroupMembershipChanged.karma_cost}k`, color: "text-cyber-purple" };
   if ("Initiated" in evt) return { label: `Initiated Grade ${evt.Initiated.new_grade}`, detail: `${evt.Initiated.karma_cost}k`, color: "text-cyber-purple" };
   if ("Submerged" in evt) return { label: `Submerged Grade ${evt.Submerged.new_grade}`, detail: `${evt.Submerged.karma_cost}k`, color: "text-cyber-blue" };
   if ("FormChanged" in evt) {
@@ -87,6 +88,7 @@ function describeChange(change: object): string {
       if (key === "loaded") return v ? "loaded" : "unloaded";
       if (key === "active") return v ? "in use" : "no longer in use";
       if (key === "stored") return v ? `left at ${v}` : "carried again";
+      if (key === "damage") return `damaged: ${(v as number[]).filter((n, i) => i === 0 || n > 0).join(" / ")}`;
       if (key === "months") return `paid for ${v} months ahead`;
       if (key === "by_hand") return "what is written by hand";
       if (key === "array") return "attributes swapped";

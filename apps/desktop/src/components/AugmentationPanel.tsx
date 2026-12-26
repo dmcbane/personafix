@@ -2,7 +2,7 @@ import { useCharacterStore } from "../store/characterStore";
 import DraftItems from "./DraftItems";
 import ItemShop from "./ItemShop";
 
-const KINDS = ["cyberware/cyberwares", "bioware/biowares", "cyberware/suites"];
+const KINDS = ["cyberware/cyberwares", "bioware/biowares", "cyberware/suites", "bioware/suites"];
 
 export default function AugmentationPanel() {
   const essence = useCharacterStore((s) => s.essence);

@@ -174,6 +174,11 @@ pub enum LedgerEvent {
         #[serde(default)]
         nuyen: i64,
     },
+    /// Joined a magical group or a technomancers' network, or left it.
+    GroupMembershipChanged {
+        member: bool,
+        karma_cost: i32,
+    },
     /// A complex form learned, or another rating of one the character has, by its id.
     FormChanged {
         form: Box<ComplexForm>,
@@ -326,6 +331,8 @@ pub struct ItemChange {
     pub overclocked: Option<String>,
     /// Months a lifestyle is paid for.
     pub months: Option<u32>,
+    /// What armor has lost: its rating, or ballistic and impact in SR4.
+    pub damage: Option<[i32; 2]>,
     /// All of it, as it is now.
     pub by_hand: Option<ByHand>,
     /// It is, or isn't, where an A.I. lives.
@@ -354,6 +361,19 @@ impl ItemChange {
         set(&mut item.by_hand, &self.by_hand);
         if let (Some(months), Value::Object(data)) = (self.months, &mut item.data) {
             data.insert("months".to_string(), Value::String(months.to_string()));
+        }
+        if let (Some([rating, impact]), Value::Object(data)) = (self.damage, &mut item.data) {
+            let sr4 = data.contains_key("b");
+            let fields = if sr4 {
+                ["bdamage", "idamage"]
+            } else {
+                ["damage", ""]
+            };
+            for (field, lost) in fields.into_iter().zip([rating, impact]) {
+                if !field.is_empty() {
+                    data.insert(field.to_string(), Value::String(lost.max(0).to_string()));
+                }
+            }
         }
         if let (Some(home), Value::Object(data)) = (self.home, &mut item.data) {
             let home = if home { "True" } else { "False" };

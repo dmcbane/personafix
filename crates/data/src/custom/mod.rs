@@ -10,7 +10,7 @@ use serde_json::Value;
 use sqlx::SqlitePool;
 
 mod amend;
-mod folder;
+pub(crate) mod folder;
 mod own;
 mod path;
 
@@ -34,6 +34,8 @@ use path::{Work, short};
 /// Steps and bytes that the files of one folder may cost.
 const WORK: usize = 400_000_000;
 const ROOM: usize = 100_000_000;
+/// Folders that are added together may cost this many times as much as one.
+const TOGETHER: usize = 3;
 /// Steps that reading a value from the game data for a file, and writing it back, count for.
 const REBUILD: usize = 60;
 /// The same for comparing an entry with another.
@@ -382,11 +384,40 @@ fn entries(file: &File) -> Result<Vec<(String, Value)>, String> {
     Ok(out)
 }
 
+/// Steps and bytes that may still be spent.
+struct Budget {
+    work: Work,
+    room: Work,
+}
+
+impl Default for Budget {
+    fn default() -> Self {
+        Budget {
+            work: Work(WORK),
+            room: Work(ROOM),
+        }
+    }
+}
+
 /// What folders change in an edition's game data, one after the other, and how each of them went.
 pub async fn changes(
     pool: &SqlitePool,
     edition: Edition,
     folders: &[Folder],
+) -> DataResult<(Vec<Change>, Vec<Report>)> {
+    let mut budgets = folders
+        .iter()
+        .map(|_| Budget::default())
+        .collect::<Vec<_>>();
+    changes_within(pool, edition, folders, &mut budgets).await
+}
+
+/// Each folder has its own budget. Making the changes is part of it when there is only one.
+async fn changes_within(
+    pool: &SqlitePool,
+    edition: Edition,
+    folders: &[Folder],
+    budgets: &mut [Budget],
 ) -> DataResult<(Vec<Change>, Vec<Report>)> {
     let known: Vec<(String,)> = sqlx::query_as(
         "SELECT DISTINCT substr(kind, 1, instr(kind, '/') - 1) FROM catalog WHERE edition = ?",
@@ -397,9 +428,9 @@ pub async fn changes(
     let known: HashSet<String> = known.into_iter().map(|(k,)| k).collect();
     let mut tables: BTreeMap<String, Table> = BTreeMap::new();
     let mut reports = vec![];
-    for folder in folders {
+    for (folder, budget) in folders.iter().zip(budgets.iter_mut()) {
         let mut report = Report::default();
-        let (mut work, mut room) = (Work(WORK), Work(ROOM));
+        let Budget { work, room } = budget;
         for file in &folder.files {
             let mut of_file = Report::default();
             if !known.contains(&file.about) {
@@ -420,12 +451,12 @@ pub async fn changes(
             let table = tables.get_mut(&file.about).expect("it was loaded just now");
             let done = match (&file.content, file.does) {
                 (Content::Xml(root), Does::Amend) => {
-                    table.amend(&file.about, root, &mut work, &mut room, &mut of_file)
+                    table.amend(&file.about, root, work, room, &mut of_file)
                 }
                 _ => entries(file).and_then(|all| {
                     for (container, data) in all {
                         let to = &mut of_file;
-                        table.take(file.does, &container, &file.about, data, &mut work, to)?;
+                        table.take(file.does, &container, &file.about, data, work, to)?;
                     }
                     Ok(())
                 }),
@@ -439,17 +470,74 @@ pub async fn changes(
         reports.push(report);
     }
     let mut out = vec![];
-    let mut work = Work(WORK);
+    let mut of_all = Work(WORK);
+    let work = match budgets {
+        [one] => &mut one.work,
+        _ => &mut of_all,
+    };
     for table in tables.into_values() {
-        out.extend(table.changes(&mut work).map_err(DataError::Invalid)?);
+        out.extend(table.changes(work).map_err(DataError::Invalid)?);
     }
     Ok((out, reports))
+}
+
+/// Whether each folder can be used on its own, and how that goes. All of them together may take
+/// only a few times as long as one.
+pub async fn check_all(
+    pool: &SqlitePool,
+    edition: Edition,
+    folders: &[Folder],
+) -> DataResult<Vec<Report>> {
+    let mut budget = Budget {
+        work: Work(TOGETHER * WORK),
+        room: Work(TOGETHER * ROOM),
+    };
+    check_within(pool, edition, folders, &mut budget).await
+}
+
+async fn check_within(
+    pool: &SqlitePool,
+    edition: Edition,
+    folders: &[Folder],
+    budget: &mut Budget,
+) -> DataResult<Vec<Report>> {
+    let mut reports = vec![];
+    for folder in folders {
+        let (work, room) = (WORK.min(budget.work.0), ROOM.min(budget.room.0));
+        let mut own = Budget {
+            work: Work(work),
+            room: Work(room),
+        };
+        let report = checked(pool, edition, folder, &mut own).await;
+        let less = (work < WORK && own.work.0 == 0) || (room < ROOM && own.room.0 == 0);
+        if folders.len() > 1 && less {
+            return Err(folder::too_much());
+        }
+        budget.work.0 -= work - own.work.0;
+        budget.room.0 -= room - own.room.0;
+        reports.push(report.map_err(|e| match e {
+            DataError::Invalid(problem) => {
+                DataError::Invalid(format!("{}: {problem}", folder.name))
+            }
+            other => other,
+        })?);
+    }
+    Ok(reports)
 }
 
 /// Whether a folder can be used on its own, and how that goes. Its entries are read the way the
 /// app reads them, so that one that makes no sense isn't found out in the middle of a game.
 pub async fn check(pool: &SqlitePool, edition: Edition, folder: &Folder) -> DataResult<Report> {
-    let (report, layer, _) = tried(pool, edition, folder).await?;
+    checked(pool, edition, folder, &mut Budget::default()).await
+}
+
+async fn checked(
+    pool: &SqlitePool,
+    edition: Edition,
+    folder: &Folder,
+    budget: &mut Budget,
+) -> DataResult<Report> {
+    let (report, layer, _) = tried_within(pool, edition, folder, budget).await?;
     layer.pool.close().await;
     Ok(report)
 }
@@ -460,7 +548,18 @@ pub(crate) async fn tried(
     edition: Edition,
     folder: &Folder,
 ) -> DataResult<(Report, Layer, Vec<Change>)> {
-    let (changes, mut reports) = changes(pool, edition, std::slice::from_ref(folder)).await?;
+    tried_within(pool, edition, folder, &mut Budget::default()).await
+}
+
+async fn tried_within(
+    pool: &SqlitePool,
+    edition: Edition,
+    folder: &Folder,
+    budget: &mut Budget,
+) -> DataResult<(Report, Layer, Vec<Change>)> {
+    let one = std::slice::from_ref(folder);
+    let budgets = std::slice::from_mut(budget);
+    let (changes, mut reports) = changes_within(pool, edition, one, budgets).await?;
     let mut report = reports.remove(0);
     report
         .problems

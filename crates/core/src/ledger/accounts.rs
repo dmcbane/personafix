@@ -66,6 +66,7 @@ pub fn change(event: &LedgerEvent) -> Change {
         | E::AttributeImproved { karma_cost, .. }
         | E::SpellLearned { karma_cost, .. }
         | E::PowerPointsChanged { karma_cost, .. }
+        | E::GroupMembershipChanged { karma_cost, .. }
         | E::FormChanged { karma_cost, .. }
         | E::QualityAdded { karma_cost, .. }
         | E::QualityRemoved { karma_cost, .. } => (-karma_cost, 0),
@@ -164,6 +165,8 @@ pub fn reason(event: &LedgerEvent) -> String {
         E::PowerChanged { power } => power.name.clone(),
         E::PowerRemoved { power_name, .. } => format!("Gave up {power_name}"),
         E::PowerPointsChanged { points, .. } => format!("Power points: {points}"),
+        E::GroupMembershipChanged { member: true, .. } => "Joined a group".to_string(),
+        E::GroupMembershipChanged { .. } => "Left the group".to_string(),
         E::FormChanged { form, .. } => form.name.clone(),
         E::QualityAdded { quality_name, .. } => quality_name.clone(),
         E::QualityRemoved { quality_name, .. } => format!("Lost {quality_name}"),

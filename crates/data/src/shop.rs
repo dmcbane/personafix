@@ -26,6 +26,7 @@ use crate::{
     choices::{Pick, options},
     critter,
     drugs::{self, Recipe},
+    house_shop::{self, Special},
     sr6_shop, vehicles as mounts,
 };
 
@@ -144,6 +145,8 @@ pub struct Order {
     /// By a character in play, not a new one.
     #[serde(default)]
     pub career: bool,
+    #[serde(default)]
+    pub special: Special,
 }
 
 impl Order {
@@ -162,6 +165,7 @@ impl Order {
             dealer: String::new(),
             recipe: None,
             career: false,
+            special: Special::default(),
         }
     }
 }
@@ -233,6 +237,7 @@ pub async fn offer(
     if kind == ai::PROGRAM && draft.edition == Edition::SR5 {
         data["karma"] = Value::from(ai::karma(text(&data, "category"), draft.rules()).to_string());
     }
+    order.special.apply(draft, kind, &mut data)?;
     let mut allowed = vec![];
     let grade = match &order.grade {
         Some(wanted) => {
@@ -292,7 +297,11 @@ pub async fn offer(
         }
         _ => vec![],
     };
-    for part in comes_with(&data, kind) {
+    let mut parts = comes_with(&data, kind);
+    if kind == "lifestyles/lifestyles" && !house_shop::has_grids(draft) {
+        parts.clear();
+    }
+    for part in parts {
         let (catalog_id, mut data) = entry(pool, edition, part.kind, &part.name).await?;
         data["cost"] = Value::from("0");
         if part.kind == "lifestyles/qualities" {
@@ -344,8 +353,12 @@ pub async fn offer(
     if kind == vehicles::VEHICLE {
         mounts::arm(&mut children);
     }
+    children.extend(house_shop::program_parts(pool, draft, &data, order, rating, new_id).await?);
     let mut pick = options(pool, edition, &data).await?;
     if let Some(pick) = &mut pick {
+        if let Some(licences) = house_shop::licences(pool, draft, &data).await? {
+            pick.options = licences;
+        }
         pick.options.extend(own_weapons(draft, &data));
     }
     // Accessories and the like are sold with what they go on.
@@ -562,7 +575,7 @@ pub(crate) fn rating_range(
     // The first of a name counts: a vehicle's numbers with what is fitted already.
     let vehicle = holder.filter(|h| h.kind == vehicles::VEHICLE);
     let mut vars = vehicle.map_or(vec![], |v| {
-        vehicles::variables(v, draft.edition, own).to_vec()
+        vehicles::variables(v, draft.rules(), own).to_vec()
     });
     vars.extend([
         ("Parent Rating", holder.map_or(0.0, |h| h.rating.into())),
@@ -862,6 +875,7 @@ pub(crate) mod tests {
             dealer: String::new(),
             recipe: None,
             career: false,
+            special: Special::default(),
         }
     }
 

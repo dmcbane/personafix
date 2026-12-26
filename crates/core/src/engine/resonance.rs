@@ -10,6 +10,7 @@ use super::{
     effects::{EffectKind, total},
     magic::{self, FETTER, all_of, by_strength, list, resisting_attributes},
     pools::attribute,
+    sr4_forms,
 };
 use crate::ledger::events::LedgerEvent;
 use crate::model::rule_table::{Rule, Rules};
@@ -38,8 +39,11 @@ pub struct Resonance {
     /// In the order of the character's complex forms.
     pub forms: Vec<FormDice>,
     pub form_limit: i32,
-    /// SR5: karma for another complex form in play.
+    /// Karma for another complex form in play.
     pub new_form: i32,
+    /// SR4: the same for a skillsoft.
+    #[serde(default)]
+    pub new_skillsoft: i32,
     /// Echoes or complex forms still to be learned for the grades of submersion.
     pub free_lessons: i32,
     /// Complex forms sustained without a penalty.
@@ -66,6 +70,13 @@ pub struct FormDice {
     pub highest: i32,
     /// SR4: karma for the next rating in play.
     pub next_karma: i32,
+    /// SR4: karma for another option, or another rating of one.
+    pub option_karma: i32,
+    /// SR4: how many options fit in.
+    pub option_room: i32,
+    /// SR4: attributes and the dice with each, if the table rolls forms with them.
+    #[serde(default)]
+    pub by_attribute: Vec<(String, i32)>,
 }
 
 /// What a technomancer has in place of a commlink or deck.
@@ -102,6 +113,10 @@ pub fn of(c: &ComputedCharacter) -> Resonance {
         return Resonance::default();
     }
     let sum = |kind| total(&c.effects, kind, c.base.edition) as i32;
+    let new_form = |category: &str| match c.base.edition {
+        Edition::SR4 => sr4_forms::first(category, c.base.rules()),
+        _ => c.base.rules().get(Rule::NewFormKarma),
+    };
     Resonance {
         fading_attributes: fading_attributes(&c.base),
         sprites: sprites(c),
@@ -109,7 +124,8 @@ pub fn of(c: &ComputedCharacter) -> Resonance {
         threading: threading(c, "", "Software"),
         forms: c.base.complex_forms.iter().map(|f| form(c, f)).collect(),
         form_limit: form_limit(c),
-        new_form: c.base.rules().get(Rule::NewFormKarma),
+        new_form: new_form(""),
+        new_skillsoft: new_form("Skillsofts"),
         free_lessons: (c.base.purchases.submersions.len() as i32 - lessons(&c.base)).max(0),
         free_sustained: sum(EffectKind::FreeSustain),
         persona: Some(persona(c)),
@@ -245,15 +261,19 @@ fn form(c: &ComputedCharacter, form: &ComplexForm) -> FormDice {
         let known = c.pools.skills.iter().find(|s| s.name == skill);
         // The form's rating stands in for the attribute.
         let pool = known.and_then(|s| Some(s.pool? - attribute(c, &s.attribute)));
+        let attributes = ["BOD", "AGI", "REA", "STR", "CHA", "INT", "LOG", "WIL"].into_iter();
+        let attributes = attributes.filter(|_| c.base.rules().on(Rule::FormsWithAttribute));
+        let with = |code: &str| Some((code.to_string(), (pool? + attribute(c, code)).max(0)));
+        let by_attribute = attributes.filter_map(with).collect();
         return FormDice {
             id,
             skill: skill.to_string(),
             pool: pool.map(|p| (p + i32::from(form.rating)).max(0)),
             highest: highest(c, form),
-            next_karma: match form.category.as_str() {
-                "Skillsofts" => c.base.rules().get(Rule::SkillsoftFormKarma),
-                _ => c.base.rules().get(Rule::FormKarma) * (i32::from(form.rating) + 1),
-            },
+            next_karma: sr4_forms::next(form, c.base.rules()),
+            option_karma: sr4_forms::option(form, c.base.rules()),
+            option_room: sr4_forms::room(form) as i32,
+            by_attribute,
             ..Default::default()
         };
     }
@@ -385,7 +405,7 @@ pub fn grade_karma<'a>(rules: impl Into<Rules<'a>>, grade: u8, step: GradeStep) 
     let rules = rules.into();
     let (group, task, schooling) = match rules.edition {
         Edition::SR4 => (2, 2, 0),
-        _ => (1, 2, 1),
+        _ => (1, 2, i32::from(rules.on(Rule::TechnomancerSchooling))),
     };
     let less = [
         (step.group, group),
@@ -461,7 +481,8 @@ pub(super) fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option
         LedgerEvent::FormChanged { form, karma_cost } => {
             let name = &form.name;
             let Some(old) = c.base.complex_forms.iter().find(|f| f.id == form.id) else {
-                if form.rating > 1 {
+                let any = c.base.rules().on(Rule::FormsLikeSpells);
+                if form.rating > 1 && !any || !form.options.is_empty() {
                     return Err(format!("{name} starts at rating 1"));
                 }
                 let right = match form.free {
@@ -469,22 +490,16 @@ pub(super) fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option
                         return Err(format!("{name}: every grade has taught something already"));
                     }
                     true => 0,
-                    false if form.category == "Skillsofts" => {
-                        c.base.rules().get(Rule::SkillsoftFormKarma)
+                    false if c.base.edition == Edition::SR4 => {
+                        sr4_forms::first(&form.category, c.base.rules())
                     }
                     false => r.new_form,
                 };
                 return priced(name, right, *karma_cost);
             };
             let dice = r.forms.iter().find(|d| d.id == form.id);
-            let (highest, right) = dice.map_or((0, 0), |d| (d.highest, d.next_karma));
-            let next = old.rating + 1;
-            if i32::from(next) > highest {
-                return Err(format!("{name} can't be raised"));
-            }
-            if form.rating != next {
-                return Err(format!("{name} goes from {} to {next}", old.rating));
-            }
+            let highest = dice.map_or(0, |d| d.highest);
+            let right = sr4_forms::step(old, form, highest, c.base.rules())?;
             priced(name, right, *karma_cost)
         }
         _ => Ok(None),
@@ -520,6 +535,12 @@ pub fn problems(c: &ComputedCharacter, new: bool) -> Vec<(&'static str, String)>
             };
             out.push(("complex_forms", message));
         }
+        if form.category == "Autosoft" && !base.rules().on(Rule::AutosoftForms) {
+            let message = format!("Technomancers can't learn autosofts such as {}", form.name);
+            out.push(("complex_forms", message));
+        }
+        let options = sr4_forms::problems(form).into_iter();
+        out.extend(options.map(|message| ("complex_forms", message)));
     }
     let grade = base.purchases.submersions.len() as i32;
     if c.computed_attributes.resonance.is_some() && grade > resonance {
@@ -540,9 +561,13 @@ pub fn problems(c: &ComputedCharacter, new: bool) -> Vec<(&'static str, String)>
     let registered = all_of(base, SPRITE)
         .filter(|s| s.bonded && s.quantity > 0.0 && !s.children.iter().any(|x| x.kind == FETTER));
     let registered = registered.count() as i32;
-    let charisma = attribute(c, "CHA");
-    if registered > charisma {
-        let message = format!("{registered} sprites are registered; Charisma allows {charisma}");
+    let counts = match base.rules().on(Rule::SpritesByLogic) {
+        true => "LOG",
+        false => "CHA",
+    };
+    let most = attribute(c, counts) * base.rules().get(Rule::RegisteredSprites);
+    if registered > most {
+        let message = format!("{registered} sprites are registered; {most} is the most");
         out.push(("sprites", message));
     }
     if fettered > 0 && !can_fetter(c) {

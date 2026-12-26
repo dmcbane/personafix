@@ -1,9 +1,10 @@
 import { useState } from "react";
+import { hasRule } from "../../store/houseRules";
 import { useGameDataStore } from "../../store/gameDataStore";
 import type { DraftAdeptPower } from "../../store/types";
 import ChoiceField, { undecided, type Pick } from "../ChoiceField";
 import { isGranted, useMagicOwner } from "./owner";
-import { Block, Button, Check, Finder, Line, Problem, Remove, Stepper, useAnswer, Value } from "./parts";
+import { Block, Button, canPay, Check, Finder, Line, Problem, Remove, Stepper, useAnswer, Value } from "./parts";
 
 const points = (hundredths: number) => (hundredths / 100).toFixed(2);
 
@@ -79,19 +80,27 @@ function Share() {
   const sr4 = character.edition === "SR4";
   const chosen = character.purchases.power_points ?? null;
   const needed = Math.ceil((magic.power_points?.used ?? 0) / 100);
+  const points = chosen ?? needed;
+  // In play the table decides, and what is bought stays.
+  const { power_point, power_point_in_play: later } = magic.prices;
+  const second = hasRule(character.build, "second_magic");
+  if (second && karma === null) return null;
+  const cost = karma === null ? 0 : (later ?? 0);
+  const fixed = karma !== null && !sr4;
+  const most = character.attributes.magic ?? 0;
   return (
     <div className="flex items-center gap-4 mb-3 text-xs font-mono text-cyber-text-dim">
-      <span>{sr4 ? "Magic used for powers" : "Power points, 5 karma each"}</span>
+      <span>{sr4 || second ? "Magic used for powers" : `Power points, ${power_point} karma each`}</span>
       <Stepper
         name="power points"
-        value={chosen ?? needed}
-        min={0}
-        max={character.attributes.magic ?? 0}
-        disabled={busy}
-        onChange={setPowerPoints}
+        value={points}
+        min={fixed ? points : 0}
+        max={fixed && later === null ? points : second ? Math.max(most, points + 1) : most}
+        disabled={busy || !canPay(karma, cost)}
+        onChange={(n) => setPowerPoints(n, cost)}
       />
       {karma === null && (
-        <Check checked={chosen === null} onChange={(on) => setPowerPoints(on ? null : needed)}>
+        <Check checked={chosen === null} onChange={(on) => setPowerPoints(on ? null : needed, 0)}>
           As many as the powers need
         </Check>
       )}

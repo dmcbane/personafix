@@ -68,21 +68,30 @@ pub async fn list_kits(edition: Edition, state: State<'_, AppState>) -> Result<K
     })
 }
 
-/// The character with a kit: one of the game data by its id, or one of the player's by its name.
+/// The character with a kit: one of the game data by its id, with the martial
+/// art chosen for it, or one of the player's by its name.
 #[tauri::command]
 pub async fn offer_kit(
     draft: CharacterDraft,
     pack: Option<String>,
+    art: String,
     own: Option<String>,
+    career: bool,
     state: State<'_, AppState>,
 ) -> Result<PackOffer, AppError> {
     let pool = get_game_pool(&state).await?;
     let mut new_id = || uuid::Uuid::new_v4().to_string();
     match (pack, own) {
-        (Some(id), None) => Ok(packs::offer(&pool, &draft, &id, &mut new_id).await?),
+        (Some(id), None) => Ok(packs::offer(&pool, &draft, &id, &art, &mut new_id).await?),
         (None, Some(name)) => {
             let kit = find(&own_file(KITS)?, draft.edition, &name)?;
-            Ok(packs::offer_items(&pool, &draft, &kit.items, &mut new_id))
+            Ok(packs::offer_items(
+                &pool,
+                &draft,
+                &kit.items,
+                career,
+                &mut new_id,
+            ))
         }
         _ => Err(AppError::validation("Choose one kit")),
     }

@@ -9,7 +9,7 @@ use crate::{
     xml::{Node, parse_xml},
 };
 
-pub(super) const BIGGEST_FILE: u64 = 8 << 20;
+pub(crate) const BIGGEST_FILE: u64 = 8 << 20;
 pub(super) const BIGGEST_FOLDER: u64 = 32 << 20;
 /// Files and folders that are looked at.
 const MOST_FILES: usize = 1000;
@@ -20,7 +20,7 @@ const MOST_PARTS: usize = 500_000;
 const MOST_ATTRIBUTES: usize = 1_000;
 pub(super) const LONGEST_NAME: usize = 100;
 /// Folders that are added together. Each is checked against all game data.
-const MOST_FOLDERS: usize = 200;
+const MOST_FOLDERS: usize = 100;
 
 /// What may still be read.
 struct Left {
@@ -152,7 +152,7 @@ fn field(node: &Node, tag: &str) -> String {
     text.unwrap_or_default()
 }
 
-pub(super) fn decode(bytes: &[u8]) -> Result<String, String> {
+pub(crate) fn decode(bytes: &[u8]) -> Result<String, String> {
     let wide = |rest: &[u8], from: fn([u8; 2]) -> u16| {
         let units: Vec<u16> = rest.as_chunks::<2>().0.iter().map(|b| from(*b)).collect();
         String::from_utf16(&units).map_err(|e| e.to_string())
@@ -223,7 +223,7 @@ fn is_moderate(xml: &str) -> Result<(), String> {
     }
 }
 
-pub(super) fn read_limited(path: &Path, left: &mut u64) -> Result<Vec<u8>, String> {
+pub(crate) fn read_limited(path: &Path, left: &mut u64) -> Result<Vec<u8>, String> {
     use std::io::Read;
     let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
     let mut bytes = vec![];
@@ -349,6 +349,10 @@ impl Folder {
     }
 }
 
+pub(super) fn too_much() -> DataError {
+    DataError::Invalid("these folders are too much together: add them one by one".to_string())
+}
+
 /// The folders with custom data at a path: it, or those directly inside it.
 pub fn find(path: &Path) -> DataResult<Vec<Folder>> {
     let mut looked = Left::new();
@@ -380,12 +384,6 @@ pub fn find(path: &Path) -> DataResult<Vec<Folder>> {
             path.display()
         )));
     }
-    let too_much = || {
-        let path = path.display();
-        DataError::Invalid(format!(
-            "the folders in {path} are too much together: add them one by one"
-        ))
-    };
     if inside.len() > MOST_FOLDERS {
         return Err(too_much());
     }

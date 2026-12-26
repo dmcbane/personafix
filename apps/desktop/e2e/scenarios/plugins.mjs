@@ -62,6 +62,7 @@ export default ({ page, shot, newCampaign, temp }) => {
         tauri.invoke = async (cmd, args) => (cmd.startsWith("plugin:dialog|") ? p : asked(cmd, args));
       }, file);
       await page.click("Import Chummer…");
+      await page.click("Import with the rulebook's rules");
       await page.click("Open");
       await page.text("Log: The log is empty");
       await page.text("Switched off, because its answer can't be read");

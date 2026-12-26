@@ -1,9 +1,10 @@
-//! SR4 cyberware suites: a set of implants bought together, for less nuyen and Essence.
+//! Suites: a set of implants bought together, for less nuyen and Essence.
 
 use personafix_core::engine::{availability, fit};
 use personafix_core::model::{
     character::CharacterDraft,
     items::{OwnedItem, find_mut},
+    rule_table::Rule,
 };
 use serde_json::Value;
 use sqlx::SqlitePool;
@@ -14,20 +15,28 @@ use crate::{
 };
 
 pub const SUITE: &str = "cyberware/suites";
-const WARE: &str = "cyberware/cyberwares";
+/// Only from the player's own data, and where the table has them.
+pub const BIO_SUITE: &str = "bioware/suites";
+const WARES: [(&str, &str); 2] = [
+    ("cyberware/cyberwares", "/cyberwares/cyberware"),
+    ("bioware/biowares", "/biowares/bioware"),
+];
 
 /// Parts listed in an element, with the ones that go in them behind them: who holds each by place.
 fn listed(data: &Value, holder: Option<usize>, out: &mut Vec<(Option<usize>, Order)>) {
-    let wares = match data.pointer("/cyberwares/cyberware") {
-        Some(Value::Array(all)) => all.iter().collect(),
-        one => one.into_iter().collect::<Vec<_>>(),
-    };
-    for ware in wares {
+    let wares = WARES.into_iter().flat_map(|(kind, place)| {
+        let all = match data.pointer(place) {
+            Some(Value::Array(all)) => all.iter().collect(),
+            one => one.into_iter().collect::<Vec<_>>(),
+        };
+        all.into_iter().map(move |ware| (kind, ware))
+    });
+    for (kind, ware) in wares {
         let name = match &ware["name"] {
             sided @ Value::Object(_) => text(sided, "$text"),
             _ => text(ware, "name"),
         };
-        let mut order = Order::of(WARE, name);
+        let mut order = Order::of(kind, name);
         order.choice = text(&ware["name"], "@select").to_string();
         order.rating = text(ware, "rating").parse().unwrap_or(1);
         out.push((holder, order));
@@ -48,7 +57,12 @@ pub async fn offer(
     new_id: &mut (dyn FnMut() -> String + Send),
 ) -> DataResult<Offer> {
     let edition = draft.edition;
-    let (_, data) = shop::entry(pool, edition, SUITE, &order.name).await?;
+    if order.kind == BIO_SUITE && !draft.rules().on(Rule::BiowareSuites) {
+        return Err(DataError::Invalid(
+            "the rules of the table don't allow suites of bioware".to_string(),
+        ));
+    }
+    let (_, data) = shop::entry(pool, edition, &order.kind, &order.name).await?;
     let grade = text(&data, "grade");
     let mut parts = vec![];
     listed(&data, None, &mut parts);
@@ -136,6 +150,54 @@ mod tests {
                 suite.name
             );
             assert!(offer.essence > 0, "{}", suite.name);
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "needs game_data.db"]
+    async fn suites_of_bioware_come_from_the_player() {
+        use crate::{custom, layer::Layer};
+        use personafix_core::model::build::BuildSettings;
+        let game = game().await;
+        let dir = tempfile::tempdir().unwrap();
+        let text = "<chummer><suites><suite><id>s</id><name>Dancer</name><grade>Standard</grade>\
+            <biowares><bioware><name>Muscle Toner</name><rating>2</rating></bioware>\
+            <bioware><name>Synaptic Booster</name><rating>1</rating></bioware></biowares>\
+            </suite></suites></chummer>";
+        std::fs::write(dir.path().join("custom_bioware.xml"), text).unwrap();
+        let folder = [custom::read(dir.path()).unwrap()];
+        for edition in [Edition::SR4, Edition::SR5] {
+            let mut draft = human(edition);
+            draft.build = Some(BuildSettings::standard(edition));
+            let (changes, _) = custom::changes(&game, edition, &folder).await.unwrap();
+            let all = Default::default();
+            let layer = Layer::new(&game, edition, &changes, &all).await.unwrap();
+            let pool = layer.pool;
+            let mut n = 0;
+            let mut id = || {
+                n += 1;
+                n.to_string()
+            };
+            let mut order = Order::of(BIO_SUITE, "Dancer");
+            order.career = true;
+            assert!(offer(&pool, &draft, &order, &mut id).await.is_err());
+            let house = &mut draft.build.as_mut().unwrap().house;
+            house.rules = [(Rule::BiowareSuites, 1)].into();
+            let suite = offer(&pool, &draft, &order, &mut id).await.unwrap();
+            assert_eq!((suite.item.rating, suite.also.len()), (2, 1));
+            let mut apart = 0.0;
+            for name in ["Muscle Toner", "Synaptic Booster"] {
+                let mut one = Order::of("bioware/biowares", name);
+                (one.rating, one.grade) = (suite.item.rating as u8, Some("Standard".to_string()));
+                if name != suite.item.name {
+                    one.rating = 1;
+                }
+                apart += shop::offer(&pool, &draft, &one, None, &mut id)
+                    .await
+                    .unwrap()
+                    .cost;
+            }
+            assert_eq!(suite.cost, apart * 0.9);
         }
     }
 }

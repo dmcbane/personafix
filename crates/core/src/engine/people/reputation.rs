@@ -5,7 +5,9 @@ use ts_rs::TS;
 
 use super::Career;
 use crate::engine::effects::{EffectKind, total};
-use crate::model::{character::ComputedCharacter, edition::Edition, people::Standing};
+use crate::model::{
+    character::ComputedCharacter, edition::Edition, people::Standing, rule_table::Rule,
+};
 
 /// Street cred that is burned at a time, for one point of notoriety.
 pub const BURN: i32 = 2;
@@ -97,7 +99,7 @@ pub(super) fn of(c: &ComputedCharacter, career: &Career) -> Vec<Score> {
     let notoriety = score(Standing::Notoriety, i32::MIN, parts);
 
     let mut parts = each(EffectKind::PublicAwareness);
-    if edition == Edition::SR4 {
+    if c.base.rules().on(Rule::AwarenessFromName) {
         let both = cred.total.saturating_add(notoriety.total).div_euclid(3);
         parts.push(label("Street cred and notoriety", both.max(0)));
     }

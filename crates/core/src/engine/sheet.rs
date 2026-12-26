@@ -15,6 +15,7 @@ use super::effects::{
     effective_limits, total,
 };
 use super::limbs::{self, LimbAttribute};
+use super::load;
 use super::magic::{self, FETTER, SPIRIT};
 use super::natural_weapons;
 use super::pairs;
@@ -98,6 +99,16 @@ fn push_bonus<'a>(
 }
 
 fn from_item<'a>(item: &'a OwnedItem, wares: &[&OwnedItem], out: &mut Vec<Source<'a>>) {
+    from_part(item, false, wares, out);
+}
+
+/// `awake`: it is in a stack of foci that is bonded.
+fn from_part<'a>(
+    item: &'a OwnedItem,
+    awake: bool,
+    wares: &[&OwnedItem],
+    out: &mut Vec<Source<'a>>,
+) {
     // Weapons and vehicles, and what is fitted to them, affect themselves and not the character.
     if drugs::is_drug(item) {
         return from_drug(item, out);
@@ -105,7 +116,8 @@ fn from_item<'a>(item: &'a OwnedItem, wares: &[&OwnedItem], out: &mut Vec<Source
     if !item.in_use() || matches!(item.file(), "vehicles" | "lifestyles") {
         return;
     }
-    let asleep = item.field("category").contains("Foci") && !item.bonded;
+    let awake = awake || item.bonded;
+    let asleep = magic::is_focus(item) && !awake;
     if !asleep {
         by_hand(item, out);
     }
@@ -127,7 +139,7 @@ fn from_item<'a>(item: &'a OwnedItem, wares: &[&OwnedItem], out: &mut Vec<Source
         }
     }
     for child in &item.children {
-        from_item(child, wares, out);
+        from_part(child, awake && magic::is_focus(item), wares, out);
     }
 }
 
@@ -487,8 +499,8 @@ fn totals(
         let range = metatype_limits(limits, code, value, edition);
         let points = f64::from(value) - range.min;
         let mut total = match limits.and_then(|l| l.critter.as_ref()) {
-            Some(_) => critter_attribute_total(effects, code, points, range, edition),
-            None => attribute_total(effects, code, points, range, edition),
+            Some(_) => critter_attribute_total(effects, code, points, range, rules),
+            None => attribute_total(effects, code, points, range, rules),
         };
         let limb_attribute = match code {
             "AGI" => Some("Agility"),
@@ -517,7 +529,7 @@ pub(super) fn agility_without_limbs(
     let own = base.attributes.agility;
     let range = metatype_limits(limits, "AGI", own, base.edition);
     let points = f64::from(own) - range.min;
-    attribute_total(effects, "AGI", points, range, base.edition)
+    attribute_total(effects, "AGI", points, range, base.rules())
 }
 
 /// The Agility of the worse cyberleg. None: fewer than two legs are cyberware.
@@ -632,6 +644,7 @@ pub fn compute(base: &CharacterBase, limits: Option<&RacialLimits>) -> Sheet {
         let soft = soft.then(|| armor::bonus(&effects, edition));
         let worn = armor::worn(base, value("BOD"), value("STR"), eased, soft);
         effects.extend(armor::encumbrance(worn));
+        effects.extend(load::effects(base, value("STR")));
         (effects, unapplied, worn)
     };
     let start = natural(&base.attributes).map(|(code, v)| (code, i32::from(v)));
@@ -654,6 +667,7 @@ pub fn compute(base: &CharacterBase, limits: Option<&RacialLimits>) -> Sheet {
     }
     unapplied.extend(switched_off(base));
     unapplied.extend(armor::problems(base));
+    unapplied.extend(load::problems(base));
     unapplied.extend(drugs::problems(base));
     unapplied.extend(natural_weapons::problems(base));
     unapplied.extend(people::problems(base));

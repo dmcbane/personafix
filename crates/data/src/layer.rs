@@ -165,18 +165,32 @@ const NESTED: [(&str, &str); 3] = [
     ("lifemodules/modules", "/versions/version"),
 ];
 
+/// The book of tables that name none, by where their rules are.
+pub(crate) fn unnamed_book(edition: Edition, kind: &str) -> &'static str {
+    let parts = kind.strip_prefix("lifestyles/");
+    match (edition, parts) {
+        (_, None | Some("lifestyles" | "qualities")) => "",
+        // Runner's Companion has the rules for building a lifestyle.
+        (Edition::SR4, Some(_)) => "RC",
+        _ => "",
+    }
+}
+
 /// Marks what is in books that aren't in use.
 async fn mark(db: &mut SqliteConnection, edition: Edition, house: &HouseRules) -> DataResult<()> {
     let core = core_book(edition);
     let out = |code: &str| code != core && !house.uses_book(code);
     let rows: Vec<(i64, String, String, String, String)> = sqlx::query_as(
         "SELECT rowid, kind, name, source, data_json FROM catalog WHERE edition = ? \
-         AND kind <> 'books/books' AND (source <> '' OR kind = 'lifemodules/modules')",
+         AND kind <> 'books/books' AND (source <> '' OR kind = 'lifemodules/modules' OR kind LIKE 'lifestyles/%')",
     )
     .bind(edition.to_string())
     .fetch_all(&mut *db)
     .await?;
-    for (row, kind, name, source, json) in rows {
+    for (row, kind, name, mut source, json) in rows {
+        if source.is_empty() {
+            source = unnamed_book(edition, &kind).to_string();
+        }
         let nested = NESTED.iter().find(|(of, _)| *of == kind);
         let unselected = out(&source);
         if !unselected && nested.is_none() {

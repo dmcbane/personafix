@@ -120,7 +120,13 @@ impl CharacterRules for SR4Rules {
         let primary = sr4_bp::cost_primary(draft, &limits);
         let (counted, half) = if method.karma {
             let special = sr4_bp::cost_special(draft, &limits);
-            (primary + special, build.points / 2 + 2 * limits.cost)
+            (
+                match draft.rules().on(Rule::SpecialInHalf) {
+                    true => primary + special,
+                    false => primary,
+                },
+                build.points / 2 + 2 * limits.cost,
+            )
         } else {
             (primary, build.points / 2)
         };
@@ -290,6 +296,7 @@ impl CharacterRules for SR4Rules {
         }
         let now = self.apply_improvements(&draft.as_base(), &[]);
         let problems = magic::problems(&now).into_iter();
+        let problems = problems.chain(magic::too_strong(&now, true));
         for (field, message) in problems.chain(resonance::problems(&now, true)) {
             error(field, message);
         }

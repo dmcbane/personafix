@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useGameDataStore } from "../../store/gameDataStore";
+import { hasRule } from "../../store/houseRules";
 import type { Casting, DraftSpell } from "../../store/types";
 import ChoiceField, { undecided, type Pick } from "../ChoiceField";
 import { isGranted, useMagicOwner } from "./owner";
@@ -34,7 +35,10 @@ export default function Spells() {
   const found = useAnswer<{ learned: DraftSpell; pick: Pick | null }>("new_spell", name ? { edition, name } : null);
   // null: every one of them.
   const allowed = useAnswer<string[] | null>("list_spells_allowed", { draft: character });
-  const learnable = known.filter((s) => !allowed.answer || allowed.answer.includes(s.name));
+  const extendAny = edition === "SR4" && hasRule(character.build, "extend_any_detection");
+  // Those are the others, extended.
+  const spells = extendAny ? known.filter((s) => !s.name.includes(", Extended")) : known;
+  const learnable = spells.filter((s) => !allowed.answer || allowed.answer.includes(s.name));
   const categories = [...new Set(learnable.map((s) => s.category))];
   const options = learnable
     .filter((s) => !category || s.category === category)
@@ -42,7 +46,7 @@ export default function Spells() {
 
   const spell = found.answer?.learned;
   const cast = !!spell && !["Rituals", "Enchantments", "Geomancy Ritual"].includes(spell.category);
-  const extendable = edition === "SR5" && !!spell?.data && String(spell.data.descriptor ?? "").includes("Area");
+  const extendable = (extendAny && spell?.category === "Detection") || edition === "SR5" && !!spell?.data && String(spell.data.descriptor ?? "").includes("Area");
   const [plain, ritual, preparation] = magic.new_spell;
   const cost = cast && how.alchemical ? preparation : spell?.category === "Rituals" ? ritual : plain;
   const made: DraftSpell | null = spell

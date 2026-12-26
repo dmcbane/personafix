@@ -9,8 +9,10 @@ use ts_rs::TS;
 use super::{
     effects::{Effect, EffectKind, Limits, effective_limits, stack, total},
     expr,
+    magic_prices::{self, MagicPrices},
     pools::attribute,
     requirements::{Facts, check},
+    resonance::PersonaInitiative,
     sheet::natural,
     spell_limits,
 };
@@ -18,12 +20,14 @@ use crate::ledger::events::LedgerEvent;
 use crate::model::rule_table::{Rule, Rules};
 use crate::model::{
     attributes::RacialLimits,
+    build::BuildSettings,
     character::{CharacterBase, ComputedCharacter},
     edition::Edition,
     items::OwnedItem,
     magic::{AdeptPower, GradeStep, MagicTradition, Spell, SpellCategory},
     qualities::GRANTED,
 };
+use crate::rules::sr5_karma::{special_after_loss, special_start};
 
 /// Nuyen for a grade of initiation taken with schooling.
 pub const SCHOOLING: i64 = 10_000;
@@ -57,6 +61,11 @@ pub struct Magic {
     /// The only metamagics that can be learned at some grades.
     #[serde(default)]
     pub metamagics: Vec<(i32, String)>,
+    /// Outside of the body. None: the character has no Magic.
+    #[serde(default)]
+    pub astral: Option<PersonaInitiative>,
+    #[serde(default)]
+    pub prices: MagicPrices,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
@@ -111,6 +120,9 @@ pub struct FocusCost {
     pub bonded: bool,
     /// Karma to bond it.
     pub karma: i32,
+    /// Ids of the other foci stacked with it. Its name, Force and karma are those of all.
+    #[serde(default)]
+    pub stacked: Vec<String>,
 }
 
 pub fn of(c: &ComputedCharacter) -> Magic {
@@ -127,7 +139,21 @@ pub fn of(c: &ComputedCharacter) -> Magic {
         new_spell: SPELL_KINDS
             .map(|kind| one_spell_karma(c, kind, c.base.rules().get(Rule::SpellKarma))),
         metamagics: spell_limits::metamagics(&c.effects),
+        astral: astral(c),
+        prices: magic_prices::of(c),
     }
+}
+
+fn astral(c: &ComputedCharacter) -> Option<PersonaInitiative> {
+    c.computed_attributes.magic.filter(|m| *m > 0)?;
+    Some(PersonaInitiative {
+        name: "Astral".to_string(),
+        score: 2 * i32::from(c.computed_attributes.intuition),
+        dice: match c.base.edition {
+            Edition::SR4 => 3,
+            _ => c.base.rules().astral_dice(),
+        },
+    })
 }
 
 fn next_grade(base: &CharacterBase) -> Vec<i32> {
@@ -145,7 +171,7 @@ fn next_grade(base: &CharacterBase) -> Vec<i32> {
         ordeal,
         schooling,
     });
-    steps.map(|s| grade_karma(base.edition, grade, s)).collect()
+    steps.map(|s| grade_karma(base.rules(), grade, s)).collect()
 }
 
 fn is_adept(tradition: Option<MagicTradition>) -> bool {
@@ -249,14 +275,53 @@ fn adept_share(c: &ComputedCharacter) -> i32 {
     let magic = attribute(c, "MAG");
     match base.magic_tradition {
         Some(MagicTradition::Adept) => magic,
-        Some(MagicTradition::MysticAdept) => i32::from(
-            base.purchases
-                .power_points
-                .unwrap_or_else(|| points_needed(c)),
-        )
-        .min(magic),
+        Some(MagicTradition::MysticAdept) if c.base.rules().on(Rule::SecondMagic) => {
+            second_magic(c)
+        }
+        Some(MagicTradition::MysticAdept) => adept_points(c).min(magic),
         _ => 0,
     }
+}
+
+/// Power points a mystic adept has bought or set aside. With a second Magic for them, its value
+/// before anything is lost.
+pub fn adept_points(c: &ComputedCharacter) -> i32 {
+    let base = &c.base;
+    let chosen = base.purchases.power_points;
+    let chosen = chosen.unwrap_or_else(|| points_needed(c));
+    match base.rules().on(Rule::SecondMagic) {
+        true => chosen.max(start(base)).into(),
+        false => chosen.into(),
+    }
+}
+
+/// SR5: Magic before any was bought.
+fn start(base: &CharacterBase) -> u8 {
+    let build = base.build.clone();
+    let build = build.unwrap_or_else(|| BuildSettings::standard(base.edition));
+    let start = special_start(
+        base.magic_tradition,
+        base.priority_selection.as_ref(),
+        base.purchases.special_start,
+        &build,
+    );
+    start.unwrap_or(0)
+}
+
+/// What a mystic adept's second Magic comes to.
+fn second_magic(c: &ComputedCharacter) -> i32 {
+    let base = &c.base;
+    let (value, start) = (adept_points(c) as u8, start(base));
+    let loss = base.essence().magic_loss;
+    let usual = || special_after_loss(value, start, loss);
+    let grades = base.purchases.initiations.len();
+    let left = base.rules().after_loss(value, grades, loss, usual);
+    left.into()
+}
+
+/// The highest a mystic adept's second Magic can be.
+pub(super) fn second_magic_most(base: &CharacterBase) -> i32 {
+    i32::from(start(base)).max(6) + base.purchases.initiations.len() as i32
 }
 
 /// Whole points of Magic or karma that pay for the powers, beyond the points that came free.
@@ -274,6 +339,32 @@ pub fn magician_magic(c: &ComputedCharacter) -> i32 {
         true => magic - adept_share(c),
         false => magic,
     }
+}
+
+/// What bonuses add to an SR5 character's Magic.
+fn magic_bonus(c: &ComputedCharacter) -> i32 {
+    let bonuses = c.effects.iter().filter(|e| {
+        c.base.edition == Edition::SR5 && e.kind == EffectKind::Attribute && e.name == "MAG"
+    });
+    bonuses.map(|e| e.value).sum::<f64>() as i32
+}
+
+/// Spirits that are stronger than the character could call: Force up to Magic when it is made, and
+/// twice that in play.
+pub fn too_strong(c: &ComputedCharacter, new: bool) -> Vec<(&'static str, String)> {
+    if c.computed_attributes.magic.is_none() {
+        return vec![];
+    }
+    let rules = c.base.rules();
+    let all = rules.on(Rule::SpiritForceByTotal) || rules.on(Rule::SpiritForceWithBonuses);
+    let magic = match all {
+        true => attribute(c, "MAG"),
+        false => magician_magic(c) - magic_bonus(c),
+    };
+    let most = if new { magic } else { 2 * magic };
+    let strong = all_of(&c.base, SPIRIT).filter(|s| s.rating > most);
+    let message = |s: &OwnedItem| format!("{} has Force {}; Magic allows {most}", s.name, s.rating);
+    strong.map(|s| ("spirits", message(s))).collect()
 }
 
 // -- Spells --
@@ -334,9 +425,11 @@ fn casting(c: &ComputedCharacter, spell: &Spell) -> Casting {
     change += sum(&mut of_kind(EffectKind::DrainValue).filter(named));
     change += sum(&mut of_kind(EffectKind::CategoryDrain).filter(of_category));
     change += sum(&mut of_kind(EffectKind::DescriptorDrain).filter(described));
-    if !sr4 {
-        change += if spell.limited { -2.0 } else { 0.0 };
-        change += if spell.extended { 2.0 } else { 0.0 };
+    if spell.extended {
+        change += 2.0;
+    }
+    if !sr4 && spell.limited {
+        change -= 2.0;
     }
     let damage = sum(&mut of_kind(EffectKind::CategoryDamage).filter(of_category))
         + sum(&mut of_kind(EffectKind::DescriptorDamage).filter(described));
@@ -493,6 +586,26 @@ fn highest(power: &AdeptPower, magic: i32) -> i32 {
     match power.field("maxlevels").parse() {
         Ok(max) if max > 0 => magic.min(max),
         _ => magic,
+    }
+}
+
+/// SR5: what the skill allows to the power that improves it.
+fn ability_limit(base: &CharacterBase, power: &AdeptPower) -> i32 {
+    if base.edition != Edition::SR5
+        || !power.name.starts_with("Improved Ability")
+        || power.choice.is_empty()
+    {
+        return i32::MAX;
+    }
+    let own = base.skills.iter().filter(|s| s.name == power.choice);
+    let groups = base.skill_groups.iter();
+    let groups = groups.filter(|g| g.skills.contains(&power.choice));
+    let ratings = own.map(|s| s.rating).chain(groups.map(|g| g.rating));
+    let rating = i32::from(ratings.max().unwrap_or(0));
+    let half = (rating + 1) / 2;
+    match base.rules().on(Rule::MoreImprovedAbility) {
+        true => rating + half,
+        false => half,
     }
 }
 
@@ -675,24 +788,39 @@ fn power_points(c: &ComputedCharacter, powers: &[PowerLevel]) -> PowerPoints {
 
 // -- Foci --
 
-fn all_foci<'a>(items: &'a [OwnedItem], out: &mut Vec<&'a OwnedItem>) {
+pub fn is_focus(item: &OwnedItem) -> bool {
+    item.kind == "gear/gears" && item.field("category").contains("Foci")
+}
+
+/// Every focus with those stacked with it, which are the foci in it.
+fn all_foci<'a>(items: &'a [OwnedItem], out: &mut Vec<Vec<&'a OwnedItem>>) {
     for item in items {
-        if item.kind == "gear/gears" && item.field("category").contains("Foci") {
-            out.push(item);
+        if is_focus(item) {
+            let others = item.children.iter().filter(|i| is_focus(i));
+            out.push([item].into_iter().chain(others).collect());
+        } else {
+            all_foci(&item.children, out);
         }
-        all_foci(&item.children, out);
     }
 }
+
+/// The highest Force of stacked foci together.
+const MOST_STACKED: i32 = 6;
 
 fn foci(c: &ComputedCharacter) -> Vec<FocusCost> {
     let mut found = vec![];
     all_foci(&c.base.items, &mut found);
-    let cost = |item: &OwnedItem| FocusCost {
-        item_id: item.id.clone(),
-        name: item.name.clone(),
-        force: item.rating,
-        bonded: item.bonded,
-        karma: focus_karma(c, item),
+    let cost = |stack: Vec<&OwnedItem>| FocusCost {
+        item_id: stack[0].id.clone(),
+        name: stack
+            .iter()
+            .map(|i| i.name.as_str())
+            .collect::<Vec<_>>()
+            .join(" + "),
+        force: stack.iter().map(|i| i.rating).sum(),
+        bonded: stack[0].bonded,
+        karma: stack.iter().map(|i| focus_karma(c, i)).sum(),
+        stacked: stack[1..].iter().map(|i| i.id.clone()).collect(),
     };
     found.into_iter().map(cost).collect()
 }
@@ -851,8 +979,14 @@ pub(super) fn check_event(
         return Ok(None);
     };
     let taken = c.base.purchases.initiations.len();
-    next_grade_allowed(*new_grade, taken, "Magic", c.computed_attributes.magic)?;
-    let right = grade_karma(c.base.edition, *new_grade, *step);
+    let mut magic = c.computed_attributes.magic;
+    if c.base.magic_tradition == Some(MagicTradition::MysticAdept)
+        && c.base.rules().on(Rule::SecondMagic)
+    {
+        magic = magic.map(|m| m.min(second_magic(c) as u8));
+    }
+    next_grade_allowed(*new_grade, taken, "Magic", magic)?;
+    let right = grade_karma(c.base.rules(), *new_grade, *step);
     match *karma_cost == right {
         true => Ok(Some(*karma_cost)),
         false => Err(format!("Grade {new_grade} costs {right} karma")),
@@ -864,6 +998,11 @@ pub fn problems(c: &ComputedCharacter) -> Vec<(&'static str, String)> {
     let mut out = vec![];
     let base = &c.base;
     if is_adept(base.magic_tradition) {
+        if base.rules().on(Rule::SecondMagic) && adept_points(c) > second_magic_most(base) {
+            let most = second_magic_most(base);
+            let problem = format!("Magic for powers can't be above {most}");
+            out.push(("adept_powers", problem));
+        }
         let points = power_points(c, &powers(c));
         if points.used > points.available {
             let text = |n: i32| match n % 100 {
@@ -876,7 +1015,7 @@ pub fn problems(c: &ComputedCharacter) -> Vec<(&'static str, String)> {
         }
     }
     for power in &base.adept_powers {
-        let most = highest(power, attribute(c, "MAG"));
+        let most = highest(power, attribute(c, "MAG")).min(ability_limit(base, power));
         if power.levels && power.bought() > most {
             let message = format!("{} can't be above level {most}", power.name);
             out.push(("adept_powers", message));
@@ -905,12 +1044,24 @@ pub fn problems(c: &ComputedCharacter) -> Vec<(&'static str, String)> {
         );
         out.push(("foci", message));
     }
+    let all = foci(c).into_iter().filter(|f| !f.stacked.is_empty());
+    for stack in all.filter(|f| f.force > MOST_STACKED && !base.rules().on(Rule::HigherStacks)) {
+        let force = stack.force;
+        let message =
+            format!("Stacked foci have Force {force} together; {MOST_STACKED} is the most");
+        out.push(("foci", message));
+    }
+    let extended = base.spells.iter().filter(|s| s.extended);
+    if base.edition == Edition::SR4 && !base.rules().on(Rule::ExtendAnyDetection) {
+        let barred = extended.map(|s| format!("{} can't be cast on an extended area", s.name));
+        out.extend(barred.map(|message| ("spells", message)));
+    }
     // One that owes nothing more is free to go.
     let bound = all_of(base, SPIRIT).filter(|s| s.bonded && s.quantity > 0.0);
     let bound = bound.count() as i32;
-    let charisma = attribute(c, "CHA");
-    if bound > charisma {
-        let message = format!("{bound} spirits are bound; Charisma allows {charisma}");
+    let most = attribute(c, "CHA") * base.rules().get(Rule::BoundSpirits);
+    if bound > most {
+        let message = format!("{bound} spirits are bound; {most} is the most");
         out.push(("spirits", message));
     }
     out.extend(spell_limits::problems(c));

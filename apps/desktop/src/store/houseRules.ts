@@ -1,4 +1,4 @@
-import type { CustomRef, Edition, HouseRules } from "./types";
+import type { BuildSettings, CustomRef, Edition, HouseRules } from "./types";
 
 /** Nothing changed. */
 export const BOOK_RULES: HouseRules = { name: "", books: null, rules: {}, data: [] };
@@ -46,3 +46,7 @@ export const same = (a: HouseRules, b: HouseRules) => keyOf(a) === keyOf(b);
 
 /** Whether these are just the rulebook's. */
 export const plain = (house: HouseRules) => same({ ...house, name: "" }, BOOK_RULES);
+
+/** Whether the table, or the way the character is made, turned a yes-or-no rule on that is usually off. */
+export const hasRule = (build: BuildSettings | null | undefined, rule: string): boolean =>
+  !!(build?.house?.rules[rule] ?? build?.rules?.[rule]);

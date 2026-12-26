@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import type { ComputedCharacter, LedgerEvent, OwnedItem } from "../../store/types";
 import ItemShop from "../ItemShop";
+import { Kits, type KitOffer } from "../KitPanel";
+import { hasRule } from "../../store/houseRules";
 import MadeUp from "../MadeUp";
 import Homes from "../people/Homes";
 import { ItemOwnerContext, type ItemOwner } from "../itemOwner";
@@ -16,6 +18,7 @@ const KINDS = [
   "weapons/ammunitionprices",
   "drugs/drugs",
   "cyberware/suites",
+  "bioware/suites",
 ];
 
 /** Buys, changes and sells what a character in play owns. Each change goes in the ledger. */
@@ -46,6 +49,9 @@ export default function BelongingsSection({
         ),
       update: (item, change, cost) =>
         void apply({ ItemChanged: { item_id: item.id, item_name: item.name, change, nuyen: Math.ceil(cost), karma: 0 } }),
+      wearOut: hasRule(saved.base.build, "armor_wears")
+        ? (item, damage) => void apply({ ItemChanged: { item_id: item.id, item_name: item.name, change: { damage }, nuyen: 0, karma: 0 } })
+        : undefined,
       move: (item, parent_id) =>
         void apply({ ItemMoved: { item_id: item.id, item_name: item.name, parent_id } }),
       remove: (item) => {
@@ -61,6 +67,16 @@ export default function BelongingsSection({
     }),
     [saved, applying, apply],
   );
+
+  const buyKit = (offer: KitOffer) => {
+    const mine = new Set(saved.base.items.map((i) => i.id));
+    const items = offer.draft.items.filter((i) => !mine.has(i.id));
+    void apply(
+      ...items.map((item) => ({
+        ItemAcquired: { item, parent_id: null, nuyen: Math.ceil(offer.costs[item.id] ?? 0), karma: 0 },
+      })),
+    );
+  };
 
   const remove = async () => {
     if (!leaving) return;
@@ -111,6 +127,9 @@ export default function BelongingsSection({
             <Homes />
             <MadeUp />
           </ItemOwnerContext.Provider>
+          <div className="mt-6">
+            <Kits draft={owner.character} nuyen={saved.nuyen} busy={applying} take={buyKit} />
+          </div>
         </div>
       )}
     </div>

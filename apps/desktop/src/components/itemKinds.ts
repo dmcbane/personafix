@@ -20,12 +20,14 @@ export const KINDS: Record<string, string> = {
   "weapons/ammunitionprices": "Ammunition",
   "gear/sensorfunctions": "Sensor functions",
   "cyberware/suites": "Suites",
+  "bioware/suites": "Bioware suites",
 };
 
 /** Not every edition's data has these. */
 const EDITIONS: Record<string, string[]> = {
   "drugs/drugs": ["SR5", "SR6"],
-  "cyberware/suites": ["SR4"],
+  "cyberware/suites": ["SR4", "SR5"],
+  "bioware/suites": ["SR4", "SR5"],
   "weapons/ammunitionprices": ["SR6"],
 };
 

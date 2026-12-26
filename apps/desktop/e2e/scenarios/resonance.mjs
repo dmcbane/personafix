@@ -1,3 +1,5 @@
+import { allow } from "./houserules.mjs";
+
 export default ({ page, shot, newCampaign }) => {
   const show = (title) =>
     page.until(`heading "${title}"`, (t) => {
@@ -14,6 +16,7 @@ export default ({ page, shot, newCampaign }) => {
   return {
   async "SR5 resonance: a technoshaman is built, saved and submerged"() {
     await newCampaign("SR5");
+    await allow(page, "New characters can initiate or submerge");
     await page.select("Point Buy");
     await page.click("Start Building");
     await page.click("Qualities");

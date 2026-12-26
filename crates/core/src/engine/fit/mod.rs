@@ -28,7 +28,7 @@ pub fn problems<'a>(items: &[OwnedItem], rules: impl Into<Rules<'a>>) -> Vec<Str
             "vehicles/vehicles" | "vehicles/weaponmounts" => {
                 out.extend(vehicles::problems(item, edition));
             }
-            _ => out.extend(capacity::problem(item, edition)),
+            _ => out.extend(capacity::problem(item, rules)),
         }
         out.extend(problems(&item.children, rules));
     }

@@ -271,6 +271,11 @@ pub fn project(
                 karma_spent += karma_cost;
             }
 
+            LedgerEvent::GroupMembershipChanged { member, karma_cost } => {
+                working.purchases.group_member = *member;
+                karma_spent += karma_cost;
+            }
+
             LedgerEvent::FormChanged { form, karma_cost } => {
                 let form = form.as_ref().clone();
                 let mut known = working.complex_forms.iter_mut();
@@ -371,7 +376,7 @@ pub fn project(
                 let item = item.as_ref().clone();
                 let before = essence_left(&working);
                 match parent_id {
-                    None => match working.items.iter_mut().find(|i| i.id == item.id) {
+                    None => match items::find_mut(&mut working.items, &item.id) {
                         Some(old) => *old = item,
                         None => working.items.push(item),
                     },
@@ -525,6 +530,7 @@ pub fn project(
     let magical = match computed.base.edition {
         Edition::SR4 | Edition::SR5 => magic::problems(&computed)
             .into_iter()
+            .chain(magic::too_strong(&computed, false))
             .chain(resonance::problems(&computed, false))
             .collect(),
         // Its rules check that themselves.
@@ -1027,6 +1033,25 @@ mod tests {
         assert!(computed.base.items[0].children.is_empty());
         assert_eq!(computed.nuyen, -100);
         assert_eq!(computed.validation_errors.len(), 1);
+    }
+
+    #[test]
+    fn an_item_with_an_id_that_is_there_takes_its_place() {
+        let mut base = make_base();
+        base.items = vec![item("car", vec![item("mod", vec![])])];
+        let mut better = item("mod", vec![]);
+        better.name = "Retrofit".to_string();
+        let work = LedgerEvent::ItemAcquired {
+            item: Box::new(better),
+            parent_id: None,
+            nuyen: 300,
+            karma: 0,
+        };
+        let now = project(&base, &[work], &SR4Rules);
+        assert_eq!((now.base.items.len(), now.nuyen), (1, -300));
+        let mods = &now.base.items[0].children;
+        assert_eq!((mods.len(), mods[0].name.as_str()), (1, "Retrofit"));
+        assert!(now.validation_errors.is_empty());
     }
 
     #[test]

@@ -13,13 +13,15 @@ use personafix_core::model::{
     magic::{AdeptPower, ComplexForm, MagicTradition, Spell},
     skills::{Skill, SkillGroup, Specialization},
 };
-use personafix_core::rules::{sr4::SR4Rules, sr5::SR5Rules, traits::CharacterRules};
+use personafix_core::rules::{
+    martial_arts::ART, sr4::SR4Rules, sr5::SR5Rules, traits::CharacterRules,
+};
 use serde::Serialize;
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
 
 use crate::{
-    DataError, DataResult, catalog, grants,
+    DataError, DataResult, catalog, grants, martial_arts,
     shop::{self, Order, text},
     skills,
 };
@@ -57,6 +59,10 @@ pub struct PackOffer {
     pub cost: f64,
     /// In hundredths.
     pub essence: i32,
+    /// Nuyen for each new item, by its id.
+    pub costs: HashMap<String, f64>,
+    /// Martial arts to choose one from.
+    pub arts: Vec<String>,
     pub notes: Vec<String>,
     /// Why it can't be had.
     pub refused: Vec<String>,
@@ -123,6 +129,9 @@ struct Filling<'a> {
     new_id: &'a mut (dyn FnMut() -> String + Send),
     contents: Vec<String>,
     notes: Vec<String>,
+    arts: Vec<String>,
+    /// In play, where there is no limit on availability.
+    career: bool,
 }
 
 impl Filling<'_> {
@@ -138,15 +147,14 @@ impl Filling<'_> {
         }
     }
 
-    async fn fill(&mut self, data: &Value) -> DataResult<()> {
+    async fn fill(&mut self, data: &Value, art: &str) -> DataResult<()> {
         self.qualities(data).await?;
         self.attributes(data);
         self.skills(data).await?;
         self.magic(data).await?;
         self.items(data).await?;
         if data.get("selectmartialart").is_some() {
-            let art = "It comes with a martial art of your choice: add it yourself.";
-            self.notes.push(art.to_string());
+            self.martial_art(art).await?;
         }
         Ok(())
     }
@@ -280,6 +288,24 @@ impl Filling<'_> {
         list.push(item);
         list.extend(offer.also);
         Ok(Some(id))
+    }
+
+    /// One of the player's choice.
+    async fn martial_art(&mut self, name: &str) -> DataResult<()> {
+        let known = |item: &OwnedItem| {
+            let mut mine = self.draft.items.iter();
+            mine.any(|i| i.kind == ART && i.name == item.name)
+        };
+        let all = martial_arts::list(self.pool, self.draft.edition).await?;
+        let all = all.arts.into_iter().map(|a| a.item);
+        let all: Vec<_> = all.filter(|a| !known(a)).collect();
+        self.arts = all.iter().map(|a| a.name.clone()).collect();
+        if let Some(mut art) = all.into_iter().find(|a| a.name == name) {
+            art.id = (self.new_id)();
+            self.contents.push(art.name.clone());
+            self.draft.items.push(art);
+        }
+        Ok(())
     }
 
     async fn qualities(&mut self, data: &Value) -> DataResult<()> {
@@ -600,15 +626,16 @@ impl Filling<'_> {
     /// What it comes to, compared with the character without it.
     fn finish(mut self, before: &CharacterDraft) -> PackOffer {
         let after = &self.draft;
-        let known: Vec<String> = [
-            fit::problems(&before.items, before.rules()),
-            availability::problems(before),
-        ]
-        .concat();
-        let mut now = fit::problems(&after.items, after.rules());
-        now.extend(availability::problems(after));
-        self.notes
-            .extend(now.into_iter().filter(|n| !known.contains(n)));
+        let problems = |d: &CharacterDraft| {
+            let mut out = fit::problems(&d.items, d.rules());
+            if !self.career {
+                out.extend(availability::problems(d));
+            }
+            out
+        };
+        let known = problems(before);
+        let now = problems(after).into_iter();
+        self.notes.extend(now.filter(|n| !known.contains(n)));
         let known = books::others(&before.as_base());
         let others = books::others(&after.as_base()).into_iter();
         let others = others.filter(|o| !known.contains(o));
@@ -618,12 +645,20 @@ impl Filling<'_> {
         if self.contents.is_empty() {
             refused.push("There is nothing in it.".to_string());
         }
+        let art = |i: &&OwnedItem| i.kind == ART && self.contents.contains(&i.name);
+        if !self.arts.is_empty() && !after.items.iter().any(|i| art(&i)) {
+            refused.push("Choose its martial art.".to_string());
+        }
+        let mut costs = after.item_costs();
+        costs.retain(|id, _| !before.items.iter().any(|i| i.id == *id));
         let essence = before.essence().essence.0 - after.essence().essence.0;
         let cost = after.items_price().0 - before.items_price().0;
         PackOffer {
             cost,
             essence,
             contents: self.contents,
+            costs,
+            arts: self.arts,
             notes: self.notes,
             refused,
             draft: self.draft,
@@ -642,14 +677,17 @@ fn filling<'a>(
         new_id,
         contents: vec![],
         notes: vec![],
+        arts: vec![],
+        career: false,
     }
 }
 
-/// The character with one of the game data's kits.
+/// The character with one of the game data's kits. `art`: the martial art chosen for it, if it asks.
 pub async fn offer(
     pool: &SqlitePool,
     draft: &CharacterDraft,
     id: &str,
+    art: &str,
     new_id: &mut (dyn FnMut() -> String + Send),
 ) -> DataResult<PackOffer> {
     let all = catalog::listed(pool, draft.edition, PACK).await?;
@@ -657,7 +695,7 @@ pub async fn offer(
     let pack = pack.ok_or_else(|| DataError::Invalid(format!("there is no kit {id}")))?;
     let data = &pack.data;
     let mut kit = filling(pool, draft, new_id);
-    kit.fill(data).await?;
+    kit.fill(data, art).await?;
     // As many points as the gear costs, unless the player set a number.
     if let (Some(points), Ok(more)) = (
         kit.draft.purchases.nuyen_points,
@@ -704,6 +742,7 @@ pub fn offer_items(
     pool: &SqlitePool,
     draft: &CharacterDraft,
     items: &[OwnedItem],
+    career: bool,
     new_id: &mut (dyn FnMut() -> String + Send),
 ) -> PackOffer {
     fn renew(
@@ -722,6 +761,7 @@ pub fn offer_items(
     }
     let mut items = belongings(items);
     let mut kit = filling(pool, draft, new_id);
+    kit.career = career;
     let mut ids = HashMap::new();
     items
         .iter_mut()

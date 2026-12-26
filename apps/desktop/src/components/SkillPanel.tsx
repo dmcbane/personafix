@@ -119,9 +119,20 @@ export default function SkillPanel() {
       : category === "Magical Active");
   const maxGroupRating = rules.group_at_creation ?? (sr5 ? 6 : 4);
 
+  const aboveGroup = (rules.skills_above_group ?? (sr5 ? 1 : 0)) !== 0;
+  const pointsAboveGroup = (rules.points_above_group ?? 0) !== 0;
+  const inGroup = (skill: Skill) => (groupRating.get(skill.name) ?? 0) > 0;
+  const onlyKarma = (skill: Skill) => inGroup(skill) && !pointsAboveGroup;
+  /** Whether its specializations can't be paid for with points. */
+  const karmaSpecialization = (skill: Skill) => {
+    const own = skill.rating - (groupRating.get(skill.name) ?? 0) - (skill.free_karma ?? 0);
+    const karma = onlyKarma(skill) ? own : Math.min(skill.karma ?? 0, own);
+    const learned = karma > 0 && karma >= own && !rules.points_for_specialization;
+    return learned || (inGroup(skill) && rules.specialization_breaks_group !== 0);
+  };
+
   const availableSkills = skillSource
-    // In SR5 a skill can be raised above its group.
-    .filter((cs) => sr5 || !groupRating.has(cs.name))
+    .filter((cs) => aboveGroup || !groupRating.has(cs.name))
     // One exotic skill can be had for several weapons.
     .filter((cs) => exotic(cs.name) || !draft.skills.some((s) => s.name === cs.name))
     .filter((cs) => attrFilter === "all" || cs.attr === attrFilter)
@@ -141,7 +152,7 @@ export default function SkillPanel() {
       linked_attribute: skillDef.attr,
       group: skillDef.group,
       rating: (groupRating.get(skillDef.name) ?? 0) + 1,
-      karma: isSR5 && groupRating.has(skillDef.name) ? 1 : 0,
+      karma: isSR5 && groupRating.has(skillDef.name) && !pointsAboveGroup ? 1 : 0,
       specializations: covers ? [{ name: covers, bonus: 2 }] : [],
       category: skillDef.category,
       exotic: exotic(skillDef.name),
@@ -336,7 +347,10 @@ export default function SkillPanel() {
                 >
                   +
                 </button>
-                {isSR5 && (
+                {isSR5 && onlyKarma(skill) && (
+                  <span className="text-xs font-mono text-cyber-purple ml-auto">above its group with karma</span>
+                )}
+                {isSR5 && !onlyKarma(skill) && (
                   <KarmaStepper
                     name={skill.name}
                     value={skill.karma ?? 0}
@@ -380,10 +394,11 @@ export default function SkillPanel() {
                       {isSR5 && !sp.free && (
                         <button
                           onClick={() => setSpecializationKarma(skill.id, sp.name, !sp.karma)}
-                          className="text-cyber-purple hover:underline"
-                          title="Change how it is paid for"
+                          disabled={karmaSpecialization(skill)}
+                          className="text-cyber-purple enabled:hover:underline"
+                          title={karmaSpecialization(skill) ? "It can't be paid for with points" : "Change how it is paid for"}
                         >
-                          {sp.karma ? "7 karma" : "1 point"}
+                          {sp.karma || karmaSpecialization(skill) ? `${rules.specialization_karma ?? 7} karma` : "1 point"}
                         </button>
                       )}
                       <button

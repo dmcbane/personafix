@@ -233,6 +233,18 @@ pub(super) fn xml(
     Ok(out)
 }
 
+/// Entries for a list of gear.
+pub(super) fn gears(items: &[OwnedItem], things: &Things) -> ImportResult<Value> {
+    let mut all = lists(items, None, things)?;
+    let mut gears = all.remove("gears").unwrap_or_default();
+    if things.edition == Edition::SR4 {
+        for one in gears["gear"].as_array_mut().into_iter().flatten() {
+            *one = sr4_things::complete("gear", one.take())?;
+        }
+    }
+    Ok(gears)
+}
+
 fn each(entries: &Value) -> impl Iterator<Item = (&str, &Value)> {
     let fields = entries.as_object().into_iter().flatten();
     fields.flat_map(|(name, all)| {

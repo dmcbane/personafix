@@ -221,7 +221,9 @@ pub fn limit(draft: &CharacterDraft) -> i64 {
 }
 
 /// The grades that only come with playing, and the rule that lets a new character have them.
-const LATER: [(&str, Rule); 3] = [
+const LATER: [(&str, Rule); 5] = [
+    ("Greyware", Rule::GreyAtCreation),
+    ("Omegaware", Rule::OmegaAtCreation),
     ("Betaware", Rule::BetaAtCreation),
     ("Deltaware", Rule::DeltaAtCreation),
     ("Gammaware", Rule::GammaAtCreation),

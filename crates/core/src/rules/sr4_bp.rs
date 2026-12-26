@@ -5,9 +5,9 @@
 use super::{martial_arts, sr4::SR4Rules, traits::CharacterRules};
 use crate::engine::{
     effects::{Effect, EffectKind},
-    learning, magic,
+    learning, magic, magic_prices,
     qualities::allowance,
-    resonance,
+    resonance, sr4_forms,
 };
 use crate::model::{
     attributes::RacialLimits,
@@ -151,8 +151,14 @@ pub fn cost_skills(draft: &CharacterDraft) -> i32 {
         .map(|s| {
             let factor = price(&s.category, &effects);
             let specializations = if s.exotic { 0 } else { s.specializations.len() };
-            factor * skill_rating(s.rating.into(), rules, karma) / 100
-                + specialization * specializations as i32
+            let mut group = draft.skill_groups.iter();
+            let group = group
+                .find(|g| !s.exotic && g.skills.contains(&s.name))
+                .filter(|_| rules.on(Rule::SkillsAboveGroup))
+                .map_or(0, |g| g.rating.min(s.rating));
+            let levels = skill_rating(s.rating.into(), rules, karma)
+                - skill_rating(group.into(), rules, karma);
+            factor * levels / 100 + specialization * specializations as i32
         })
         .sum();
     let groups: i32 = draft
@@ -331,17 +337,7 @@ pub fn cost_complex_forms(draft: &CharacterDraft) -> i32 {
         .complex_forms
         .iter()
         .filter(|f| !f.free)
-        // Forms from before ratings were recorded count as rating 1.
-        .map(|f| (i32::from(f.rating.max(1)), f.category == "Skillsofts"))
-        .map(|(r, skillsoft)| {
-            if !karma {
-                return rules.get(Rule::FormPoints) * r;
-            }
-            match skillsoft {
-                true => rules.get(Rule::SkillsoftFormKarma) * r,
-                false => rules.get(Rule::NewFormKarma) + rules.get(Rule::FormKarma) * sum(2, r),
-            }
-        })
+        .map(|f| sr4_forms::at_creation(f, rules, karma))
         .sum()
 }
 
@@ -360,7 +356,9 @@ fn cost_magic(draft: &CharacterDraft) -> [(&'static str, &'static str, i32); 5] 
     };
     let (tasks, _) = resonance::services(&now.base);
     let steps = &draft.purchases.initiations;
-    let initiation = magic::grades_karma(rules, steps) + magic::learned_karma(&now.base);
+    let initiation = magic::grades_karma(rules, steps)
+        + magic::learned_karma(&now.base)
+        + magic_prices::membership_karma(&now.base);
     [
         ("foci", "Foci", foci),
         ("spirits", "Spirits", service * services),

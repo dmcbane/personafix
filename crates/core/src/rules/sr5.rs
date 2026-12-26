@@ -524,8 +524,18 @@ impl CharacterRules for SR5Rules {
         }
         let now = self.apply_improvements(&draft.as_base(), &[]);
         let problems = magic::problems(&now).into_iter();
+        let problems = problems.chain(magic::too_strong(&now, true));
         for (field, message) in problems.chain(resonance::problems(&now, true)) {
             error(field, message);
+        }
+
+        let grades = &draft.purchases;
+        let grades = grades.initiations.iter().chain(&grades.submersions);
+        if grades.count() > 0 && !rules.on(Rule::InitiationAtCreation) {
+            error(
+                "initiation",
+                "Initiation and submersion wait until play".to_string(),
+            );
         }
 
         let essence = draft.essence().essence;

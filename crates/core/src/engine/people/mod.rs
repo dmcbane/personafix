@@ -34,6 +34,9 @@ pub struct People {
     /// Karma for one more point of a contact's Connection or Loyalty. It can always be a reward.
     /// None: it can't be bought.
     pub contact_karma: Option<i32>,
+    /// SR5: nuyen given for a point of karma by the Man, and asked for one by the people.
+    #[serde(default)]
+    pub exchange: Option<[i32; 2]>,
 }
 
 /// What the events of a career add up to.
@@ -97,6 +100,7 @@ pub fn of(c: &ComputedCharacter, career: Career) -> People {
         career_karma: career.karma,
         calendar: calendar.collect(),
         contact_karma: contacts::karma_in_play(c.base.rules()),
+        exchange: c.base.rules().exchange(),
     }
 }
 

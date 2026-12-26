@@ -116,19 +116,20 @@ pub async fn list_rules(edition: String) -> Result<Vec<RuleFact>, AppError> {
     Ok(rule_table::list(parse_edition(&edition)?))
 }
 
-pub async fn campaign_rules_db(pool: &SqlitePool) -> Result<HouseRules, AppError> {
+/// None: new characters start with what their build method says.
+pub async fn campaign_rules_db(pool: &SqlitePool) -> Result<Option<HouseRules>, AppError> {
     let (json,): (Option<String>,) = sqlx::query_as("SELECT house_json FROM campaigns LIMIT 1")
         .fetch_one(pool)
         .await?;
-    Ok(match json {
-        Some(json) => serde_json::from_str(&json)?,
-        None => HouseRules::default(),
-    })
+    Ok(json.map(|json| serde_json::from_str(&json)).transpose()?)
 }
 
-pub async fn set_campaign_rules_db(pool: &SqlitePool, house: &HouseRules) -> Result<(), AppError> {
+pub async fn set_campaign_rules_db(
+    pool: &SqlitePool,
+    house: Option<&HouseRules>,
+) -> Result<(), AppError> {
     sqlx::query("UPDATE campaigns SET house_json = ?")
-        .bind(serde_json::to_string(house)?)
+        .bind(house.map(serde_json::to_string).transpose()?)
         .execute(pool)
         .await?;
     Ok(())
@@ -136,16 +137,16 @@ pub async fn set_campaign_rules_db(pool: &SqlitePool, house: &HouseRules) -> Res
 
 /// What new characters of the open campaign start with.
 #[tauri::command]
-pub async fn campaign_rules(state: State<'_, AppState>) -> Result<HouseRules, AppError> {
+pub async fn campaign_rules(state: State<'_, AppState>) -> Result<Option<HouseRules>, AppError> {
     campaign_rules_db(&get_pool(&state).await?).await
 }
 
 #[tauri::command]
 pub async fn set_campaign_rules(
-    house: HouseRules,
+    house: Option<HouseRules>,
     state: State<'_, AppState>,
 ) -> Result<(), AppError> {
-    set_campaign_rules_db(&get_pool(&state).await?, &house).await
+    set_campaign_rules_db(&get_pool(&state).await?, house.as_ref()).await
 }
 
 /// From here on the lists offer what these rules leave.
@@ -218,15 +219,15 @@ mod tests {
         crate::commands::campaign::create_campaign_db(&pool, "c1", "Campaign", "SR5")
             .await
             .unwrap();
-        assert_eq!(
-            campaign_rules_db(&pool).await.unwrap(),
-            HouseRules::default()
-        );
+        assert_eq!(campaign_rules_db(&pool).await.unwrap(), None);
         let house = HouseRules {
             books: Some(vec!["A".to_string()]),
             ..Default::default()
         };
-        set_campaign_rules_db(&pool, &house).await.unwrap();
-        assert_eq!(campaign_rules_db(&pool).await.unwrap(), house);
+        for house in [Some(house), None] {
+            let set = set_campaign_rules_db(&pool, house.as_ref()).await;
+            set.unwrap();
+            assert_eq!(campaign_rules_db(&pool).await.unwrap(), house);
+        }
     }
 }

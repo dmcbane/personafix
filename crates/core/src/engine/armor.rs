@@ -56,6 +56,7 @@ fn pieces_worn(base: &CharacterBase) -> impl Iterator<Item = &OwnedItem> {
 pub fn problems(base: &CharacterBase) -> Vec<String> {
     let fields = match base.edition {
         Edition::SR4 => ["b", "i"].as_slice(),
+        _ if base.rules().on(Rule::ArmorWears) => &["armor", "armoroverride", "damage"],
         _ => ["armor", "armoroverride"].as_slice(),
     };
     let parts = pieces_worn(base).flat_map(with_mods);
@@ -63,13 +64,25 @@ pub fn problems(base: &CharacterBase) -> Vec<String> {
     read.filter_map(Result::err).collect()
 }
 
+/// SR5: what a piece has lost of its rating, if the table has armor wear out.
+fn lost(base: &CharacterBase, item: &OwnedItem) -> i32 {
+    match base.rules().on(Rule::ArmorWears) {
+        true => read(item, "damage").unwrap_or(0).max(0),
+        false => 0,
+    }
+}
+
 /// `field` is "armor" in SR5, "b" or "i" in SR4. What is fitted to a piece adds to it.
 fn pieces<'a>(base: &'a CharacterBase, field: &str) -> Vec<Piece<'a>> {
     let number = |item: &OwnedItem| read(item, field).unwrap_or(0);
-    let pieces = pieces_worn(base).map(|item| Piece {
-        item,
-        adds: item.field(field).starts_with('+'),
-        value: with_mods(item).map(number).sum(),
+    let sr5 = field == "armor";
+    let pieces = pieces_worn(base).map(|item| {
+        let whole: i32 = with_mods(item).map(number).sum();
+        Piece {
+            item,
+            adds: item.field(field).starts_with('+'),
+            value: if sr5 { whole - lost(base, item) } else { whole }.max(0),
+        }
     });
     pieces.collect()
 }
@@ -123,8 +136,9 @@ pub fn worn(
     let accessories = pieces.iter().filter(|p| p.adds);
     let encumbering = accessories.filter(|p| p.item.field("encumbrance") != "False");
     let load = encumbering.map(|p| p.value).sum::<i32>();
+    let over = most_over(base, strength);
     Worn {
-        rating: sr5(&pieces, strength, |_| 0),
+        rating: sr5(&pieces, over, |_| 0),
         impact: 0,
         penalty: if slows && load > strength + 1 {
             (strength - load) / 2
@@ -134,8 +148,16 @@ pub fn worn(
     }
 }
 
-/// Rating of the best piece with what is worn over it. `more` is what else a piece adds.
-fn sr5(pieces: &[Piece], strength: i32, more: impl Fn(&OwnedItem) -> i32) -> i32 {
+/// How much of what is worn over other armor counts.
+fn most_over(base: &CharacterBase, strength: i32) -> i32 {
+    match base.rules().on(Rule::AddedPastStrength) {
+        true => i32::MAX,
+        false => strength,
+    }
+}
+
+/// Rating of the best piece with what is worn over it, up to `most` of that. `more` is what else a piece adds.
+fn sr5(pieces: &[Piece], most: i32, more: impl Fn(&OwnedItem) -> i32) -> i32 {
     // Some coats add to the suit they were made for, and are armor of their own otherwise.
     let over = |suit: Option<&OwnedItem>| {
         let added = pieces.iter().map(|p| {
@@ -154,7 +176,7 @@ fn sr5(pieces: &[Piece], strength: i32, more: impl Fn(&OwnedItem) -> i32) -> i32
                 _ => 0,
             }
         });
-        added.sum::<i32>().min(strength)
+        added.sum::<i32>().min(most)
     };
     let suits = pieces.iter().filter(|p| !p.adds);
     let suits = suits.map(|p| p.value + over(Some(p.item)) + more(p.item));
@@ -192,12 +214,13 @@ pub fn special(base: &CharacterBase, strength: i32) -> Vec<(String, i32)> {
     let mut kinds: Vec<&String> = found.iter().map(|f| &f.1).collect();
     kinds.sort();
     kinds.dedup();
+    let over = most_over(base, strength);
     let rating = |kind: &String| {
         let more = |item: &OwnedItem| {
             let mine = found.iter().filter(|f| f.0 == item.id && f.1 == *kind);
             mine.map(|f| f.2).sum()
         };
-        (kind.clone(), sr5(&pieces, strength, more))
+        (kind.clone(), sr5(&pieces, over, more))
     };
     kinds.into_iter().map(rating).collect()
 }

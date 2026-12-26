@@ -70,6 +70,7 @@ export default ({ page, shot, newCampaign }) => {
         const before = await page.evaluate(() => document.querySelectorAll(".truncate.block").length);
         await choose(page, file);
         await page.click("Import Chummer…");
+        await page.click("Import with the rulebook's rules");
         await page.until("the character", (n) => document.querySelectorAll(".truncate.block").length > n, before);
       }
       await page.click("Sheets…");
@@ -114,6 +115,7 @@ export default ({ page, shot, newCampaign }) => {
       await newCampaign("SR5");
       await choose(page, files("vendor/chummer5a/Chummer.Tests/TestFiles", ".chum5")[0]);
       await page.click("Import Chummer…");
+      await page.click("Import with the rulebook's rules");
       await page.click("Open");
       await page.click("// Description and Pictures");
       await page.click("Add a picture…");

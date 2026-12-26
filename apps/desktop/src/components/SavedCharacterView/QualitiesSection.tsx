@@ -31,7 +31,7 @@ export default function QualitiesSection({
     saved.effects.some((e) => e.kind === "FreeQuality" && [q.name, q.game_id].includes(e.name)) ? 0 : q.quality_type === "Positive" ? Math.max(0, q.cost) * (q.double_career === false ? saved.learning.single_quality_karma : saved.learning.quality_karma) : 0;
 
   const startRemoving = (q: Quality) => {
-    setPrice(q.quality_type === "Negative" && !q.free ? Math.abs(q.cost) * saved.learning.quality_karma : 0);
+    setPrice(q.quality_type === "Negative" && !q.free ? Math.abs(q.cost) * saved.learning.buy_off_karma : 0);
     setLeaving(q);
   };
 

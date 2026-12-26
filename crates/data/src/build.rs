@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use personafix_core::model::{
     build::{BuildMethod, BuildSettings},
     edition::Edition,
-    house_rules::HouseRules,
+    house_rules::{CustomRef, HouseRules},
     priority::PriorityLevel,
 };
 use serde::{Deserialize, Serialize};
@@ -22,7 +22,8 @@ pub struct BuildPreset {
 }
 
 /// Settings that personafix uses, or that don't change any rule.
-const APPLIED: [&str; 14] = [
+const APPLIED: [&str; 15] = [
+    "customdatadirectorynames",
     "id",
     "name",
     "gameplayoptionname",
@@ -101,7 +102,11 @@ pub async fn resources(
     Ok(tables.remove(text(preset, name, "prioritytable")?))
 }
 
-async fn load(pool: &SqlitePool, edition: Edition, kind: &str) -> DataResult<Vec<Value>> {
+pub(crate) async fn load(
+    pool: &SqlitePool,
+    edition: Edition,
+    kind: &str,
+) -> DataResult<Vec<Value>> {
     let rows: Vec<(String,)> = sqlx::query_as(
         "SELECT data_json FROM catalog WHERE edition = ? AND kind = ? ORDER BY rowid",
     )
@@ -116,9 +121,9 @@ async fn load(pool: &SqlitePool, edition: Edition, kind: &str) -> DataResult<Vec
         .collect()
 }
 
-type ResourceTables = BTreeMap<String, BTreeMap<PriorityLevel, i64>>;
+pub(crate) type ResourceTables = BTreeMap<String, BTreeMap<PriorityLevel, i64>>;
 
-fn resource_tables(priorities: &[Value]) -> DataResult<ResourceTables> {
+pub(crate) fn resource_tables(priorities: &[Value]) -> DataResult<ResourceTables> {
     let mut tables = ResourceTables::new();
     for row in priorities
         .iter()
@@ -135,7 +140,7 @@ fn resource_tables(priorities: &[Value]) -> DataResult<ResourceTables> {
     Ok(tables)
 }
 
-fn from_item(
+pub(crate) fn from_item(
     item: &Value,
     standard: Option<&Value>,
     tables: &ResourceTables,
@@ -144,10 +149,17 @@ fn from_item(
     let method = method(text(item, name, "buildmethod")?)?;
     let table = text(item, name, "prioritytable")?;
     let contacts = text(item, name, "contactpointsexpression")?;
-    let contact_multiplier = contacts
-        .strip_prefix("{CHAUnaug} * ")
+    let mut before = preset_rules::CONTACTS.into_iter();
+    let contact_multiplier = before
+        .find_map(|b| contacts.strip_prefix(b))
         .and_then(|n| n.parse().ok())
         .ok_or_else(|| DataError::Invalid(format!("{name}: contact points are '{contacts}'")))?;
+    let house = HouseRules {
+        name: name.to_string(),
+        books: books(item, name)?,
+        data: folders(item),
+        ..Default::default()
+    };
     let settings = BuildSettings {
         name: name.to_string(),
         method,
@@ -168,22 +180,68 @@ fn from_item(
             .ok_or_else(|| DataError::Invalid(format!("{name}: no priority table '{table}'")))?,
         sr6: None,
         sr6_method: None,
-        house: HouseRules::default(),
+        house,
         rules: preset_rules::read(item, name)?,
         sr6_level: None,
     };
-    let ignored = match (item.as_object(), standard) {
-        (Some(fields), Some(standard)) => fields
-            .iter()
-            .filter(|(k, v)| !APPLIED.contains(&k.as_str()) && standard.get(k) != Some(v))
-            .filter(|(k, _)| !preset_rules::applies(k) && *k != "karmacost")
-            .map(|(k, _)| k.clone())
-            .chain(preset_rules::unused_prices(item, standard))
-            .filter_map(|k| preset_rules::unused(&k))
-            .collect(),
-        _ => vec![],
-    };
+    let ignored = standard.map_or(vec![], |standard| unapplied(item, standard));
     Ok(BuildPreset { settings, ignored })
+}
+
+/// What it changes from the standard preset that isn't applied, worded for display.
+pub(crate) fn unapplied(item: &Value, standard: &Value) -> Vec<String> {
+    let Some(fields) = item.as_object() else {
+        return vec![];
+    };
+    let changed = fields
+        .iter()
+        .filter(|(k, v)| !APPLIED.contains(&k.as_str()) && standard.get(k) != Some(v))
+        .map(|(k, _)| k.clone())
+        .filter(|k| !preset_rules::applies(k) && k != "karmacost");
+    changed
+        .chain(preset_rules::unused_prices(item, standard))
+        .filter_map(|k| preset_rules::unused(&k))
+        .collect()
+}
+
+/// The codes of the books it uses. None: it doesn't say, so all of them.
+pub(crate) fn books(item: &Value, name: &str) -> DataResult<Option<Vec<String>>> {
+    let books = match item.pointer("/books/book") {
+        None => return Ok(None),
+        Some(Value::Array(all)) => all.iter().collect(),
+        Some(one) => vec![one],
+    };
+    let code = |b: &Value| b.as_str().map(str::to_string);
+    let codes: Option<Vec<String>> = books.into_iter().map(code).collect();
+    let codes = codes.ok_or_else(|| DataError::Invalid(format!("{name}: books are unreadable")))?;
+    Ok(Some(codes))
+}
+
+/// The custom data it uses, in order. It names a folder, or the id and version of one.
+pub(crate) fn folders(item: &Value) -> Vec<CustomRef> {
+    let list = "/customdatadirectorynames/customdatadirectoryname";
+    let all = match item.pointer(list) {
+        Some(Value::Array(all)) => all.iter().collect(),
+        one => one.into_iter().collect::<Vec<_>>(),
+    };
+    let field = |f: &Value, key: &str| f[key].as_str().unwrap_or_default().to_string();
+    let on = all.into_iter().filter(|f| field(f, "enabled") != "False");
+    let mut on: Vec<_> = on.collect();
+    on.sort_by_key(|f| field(f, "order").parse::<i32>().unwrap_or(i32::MAX));
+    let mut out: Vec<CustomRef> = vec![];
+    for folder in on {
+        let text = field(folder, "directoryname");
+        let (id, version) = text.split_once('>').unwrap_or((&text, ""));
+        if !id.is_empty() && !out.iter().any(|f| f.id == id) {
+            out.push(CustomRef {
+                id: id.to_string(),
+                name: id.to_string(),
+                version: version.to_string(),
+                print: String::new(),
+            });
+        }
+    }
+    out
 }
 
 /// A build method as Chummer names it.
@@ -229,7 +287,13 @@ mod tests {
             "priorityarray": "BCDEE", "prioritytable": "Rich", "qualitykarmalimit": "30", "nuyenmaxbp": "10",
             "availability": "15",
             "contactpointsexpression": "{CHAUnaug} * 6", "limbcount": "5",
-            "excludelimbslot": "skull", "dronemods": "True"
+            "excludelimbslot": "skull", "dronemods": "True", "somethingnew": "True",
+            "books": {"book": ["SR5", "RF"]},
+            "customdatadirectorynames": {"customdatadirectoryname": [
+                {"directoryname": "4b3a>2.0.0", "enabled": "True", "order": "1"},
+                {"directoryname": "Ours", "enabled": "True", "order": "0"},
+                {"directoryname": "Off", "enabled": "False", "order": "2"}
+            ]}
         })
     }
 
@@ -252,8 +316,19 @@ mod tests {
         assert_eq!((s.contact_multiplier, s.limb_count), (6, 5));
         assert_eq!(s.max_availability, 15);
         assert_eq!(s.resources[&A], 9);
-        assert_eq!(s.rules, [(Rule::SkullCounts, 0)].into());
-        assert_eq!(preset.ignored, ["drones modified by their own rules"]);
+        assert_eq!(
+            s.rules,
+            [(Rule::SkullCounts, 0), (Rule::DroneArmor, 0)].into()
+        );
+        assert_eq!(s.house.name, "Mine");
+        assert_eq!(s.house.books.unwrap(), ["SR5", "RF"]);
+        let data = s
+            .house
+            .data
+            .iter()
+            .map(|d| (d.id.as_str(), d.version.as_str()));
+        assert_eq!(data.collect::<Vec<_>>(), [("Ours", ""), ("4b3a", "2.0.0")]);
+        assert_eq!(preset.ignored, ["somethingnew"]);
     }
 
     #[test]
@@ -279,7 +354,13 @@ mod tests {
             .await
             .unwrap();
         let sr5 = presets(&pool, Edition::SR5).await.unwrap();
-        assert_eq!(sr5[0].settings, BuildSettings::standard(Edition::SR5));
+        let mut standard = BuildSettings::standard(Edition::SR5);
+        standard.house = HouseRules {
+            name: "Standard".to_string(),
+            books: Some(vec!["SR5".to_string()]),
+            ..Default::default()
+        };
+        assert_eq!(sr5[0].settings, standard);
         assert!(sr5[0].ignored.is_empty());
         let find = |name: &str| {
             let p = sr5.iter().find(|p| p.settings.name == name);

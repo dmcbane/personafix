@@ -1,3 +1,5 @@
+import { allow } from "./houserules.mjs";
+
 export default ({ page, shot, newCampaign }) => {
   const show = (title) =>
     page.until(`heading "${title}"`, (t) => {
@@ -8,6 +10,7 @@ export default ({ page, shot, newCampaign }) => {
   return {
   async "SR5 magic: a mystic adept is built, saved and initiated"() {
     await newCampaign("SR5");
+    await allow(page, "New characters can initiate or submerge");
     await page.select("Point Buy");
     await page.click("Start Building");
     await page.click("Qualities");
@@ -136,6 +139,7 @@ export default ({ page, shot, newCampaign }) => {
 
   async "SR5 magic: a mentor asks what its gifts are for, and a new talent drops the old one's"() {
     await newCampaign("SR5");
+    await allow(page, "New characters can initiate or submerge");
     await page.click("Start Building");
     await page.click("Qualities");
     await page.select("+ Mentor Spirit");

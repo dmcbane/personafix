@@ -4,7 +4,17 @@ import { Block, Button, canPay, Check, FIELD, forKarma, Line, Remove, Stepper, V
 
 /** Foci are bought with the gear; here they are bonded. */
 export function Foci() {
-  const { magic, karma, busy, changeItem } = useMagicOwner();
+  const { magic, karma, busy, changeItem, moveItem } = useMagicOwner();
+  const loose = magic.foci.filter((f) => !f.bonded);
+  const [first, setFirst] = useState("");
+  const [second, setSecond] = useState("");
+  const pick = (label: string, value: string, set: (id: string) => void, foci: typeof loose) => (
+    <select aria-label={label} value={value} onChange={(e) => set(e.target.value)} className={FIELD}>
+      <option value="">Choose a focus…</option>
+      {foci.map((f) => <option key={f.item_id} value={f.item_id}>{f.name}, Force {f.force}</option>)}
+    </select>
+  );
+  const others = loose.filter((f) => !f.stacked?.length && f.item_id !== first);
   const bonded = magic.foci.filter((f) => f.bonded);
   if (magic.foci.length === 0) {
     return (
@@ -25,8 +35,35 @@ export function Foci() {
           >
             {f.bonded ? "Unbond" : "Bond"}
           </Button>
+          {!f.bonded && !!f.stacked?.length && (
+            <Button
+              label={`Take ${f.name} apart`}
+              disabled={busy}
+              onClick={() => moveItem({ id: f.stacked![f.stacked!.length - 1], name: "the last focus of the stack" }, null)}
+            >
+              Take one off
+            </Button>
+          )}
         </Line>
       ))}
+      {loose.length > 1 && (
+        <div className="flex flex-wrap items-center gap-2 mt-3 text-xs text-cyber-text-dim">
+          Stack
+          {pick("First focus", first, setFirst, loose)}
+          with
+          {pick("Second focus", second, setSecond, others)}
+          <Button
+            label="Stack foci"
+            disabled={busy || !loose.some((f) => f.item_id === first) || !others.some((f) => f.item_id === second)}
+            onClick={() => {
+              moveItem({ id: second, name: others.find((f) => f.item_id === second)!.name }, first);
+              setSecond("");
+            }}
+          >
+            Stack
+          </Button>
+        </div>
+      )}
     </Block>
   );
 }

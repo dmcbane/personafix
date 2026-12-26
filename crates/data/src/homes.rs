@@ -10,7 +10,7 @@ use sqlx::SqlitePool;
 use crate::{
     DataError, DataResult,
     catalog::{is_offered, unmarked},
-    shop,
+    house_shop, layer, shop,
 };
 
 const LIFESTYLE: &str = "lifestyles/lifestyles";
@@ -146,7 +146,10 @@ impl Book {
                     "the game data has no {kind}: run `make migrate` to read it again"
                 )));
             }
-            let source = all[0].0.source.clone();
+            let source = match all[0].0.source.as_str() {
+                "" => layer::unnamed_book(edition, kind).to_string(),
+                source => source.to_string(),
+            };
             if let Some(plan) = plan {
                 let has = |l: &shop::Listing| {
                     let changes = !plan.id.is_empty();
@@ -629,7 +632,9 @@ fn fifth(book: &Book, mut plan: Plan, draft: &CharacterDraft) -> DataResult<Home
         q.data["lifestylequalitytype"] = json!(sort);
         q.data["lifestylequalitysource"] = json!("Selected");
     }
-    children.extend(grids(book, base));
+    if house_shop::has_grids(draft) {
+        children.extend(grids(book, base));
+    }
     let mut item = owned(&plan, data, children);
     item.catalog_id = base_id.clone();
     Ok(Home {

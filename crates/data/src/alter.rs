@@ -13,6 +13,7 @@ use crate::{
     DataError, DataResult,
     choices::{Pick, options},
     drugs::is_dose,
+    house_shop,
     shop::{self, Order},
     sr6_shop,
     vehicles::{goes_in, holder_of, vehicle_of},
@@ -49,6 +50,8 @@ pub struct Alteration {
     /// Hundredths that it takes of the character's Essence.
     pub essence: i32,
     pub notes: Vec<String>,
+    /// SR4: what takes the place of a flaw of an old vehicle, and the price of the vehicle.
+    pub modernized: Option<(OwnedItem, f64)>,
 }
 
 /// Kinds that can hold something of this kind.
@@ -205,7 +208,15 @@ pub async fn alter(
         pick: match item.kind.as_str() {
             // A mount's parts are chosen elsewhere.
             "vehicles/weaponmounts" => None,
-            _ => options(pool, edition, &item.data).await?,
+            _ => {
+                let mut pick = options(pool, edition, &item.data).await?;
+                if let Some(pick) = &mut pick
+                    && let Some(all) = house_shop::licences(pool, draft, &item.data).await?
+                {
+                    pick.options = all;
+                }
+                pick
+            }
         },
         places: match movable || (item.is_ware() && holder.is_some() && !item.included) {
             true => places(draft, item),
@@ -220,6 +231,7 @@ pub async fn alter(
         // In play, Essence that was lost doesn't come back.
         essence: if career { essence.max(0) } else { essence },
         notes,
+        modernized: house_shop::modernized(pool, draft, id).await?,
     })
 }
 

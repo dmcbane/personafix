@@ -10,6 +10,7 @@ use crate::engine::effects::{Effect, EffectKind};
 use crate::engine::fit;
 use crate::engine::pools::SkillPool;
 use crate::engine::sheet::tests::base;
+use crate::model::build::BuildSettings;
 use crate::rules::{sr4::SR4Rules, sr5::SR5Rules, traits::CharacterRules};
 
 fn item(kind: &str, name: &str, rating: i32, data: Value) -> OwnedItem {
@@ -145,8 +146,16 @@ fn drone_upgrades_replace_and_heavy_armor_slows() {
             ),
         ],
     );
-    let s = now(&v, Edition::SR5);
+    // The table lets drones have any armor.
+    let mut build = BuildSettings::standard(Edition::SR5);
+    build.house.rules.insert(Rule::DroneArmor, 0);
+    let rules = Rules {
+        edition: Edition::SR5,
+        build: Some(&build),
+    };
+    let (s, _) = stats(&v, rules, None);
     assert_eq!((s.handling, s.speed, s.accel, s.armor), (3, 0, 0, 22));
+    assert_eq!(now(&v, Edition::SR5).armor, 8);
 }
 
 #[test]

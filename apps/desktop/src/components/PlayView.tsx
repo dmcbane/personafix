@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { metatypeLabel, saveCondition, useCharacterStore } from "../store/characterStore";
-import { oneMonitor, woundModifier } from "../store/helpers";
+import { oneMonitor, sustainPenalty, woundModifier } from "../store/helpers";
+import Kept from "./magic/Kept";
 import Casting from "./magic/Casting";
-import type { Condition, LedgerEvent, WeaponStats } from "../store/types";
+import type { Condition, LedgerEvent, Sustained, WeaponStats } from "../store/types";
 import DrugList from "./DrugList";
 import { HomeNode } from "./Ai";
 import MatrixCard from "./MatrixCard";
 import { PowerLines } from "./CritterPowers";
+import LoadLine from "./LoadLine";
 import MovementLines from "./MovementLines";
 import Threading from "./resonance/Threading";
 import { initiativeLine } from "./resonance/text";
@@ -66,13 +68,19 @@ export default function PlayView({ onBack }: Props) {
 
   const woundMod = woundModifier(saved.pools, physFilled, stunFilled, saved.sr6?.play.wounds);
   const sr6 = saved.base.edition === "SR6";
+  const sustained = condition.sustained ?? [];
+  const sustainMod = sr6 ? 0 : sustainPenalty(saved.pools, sustained);
+  // What takes dice from every test.
+  const lessDice = woundMod + sustainMod - (saved.pools.load?.dice ?? 0);
+  const keep = (one: Sustained) => change({ sustained: [...sustained, one] });
   const sr4 = saved.base.edition === "SR4";
   // Another initiative counts in VR: a living persona's, or that of the device in use.
   const device = saved.matrix.initiative.filter((i) => i.mode !== "AR").map((i) => ({ ...i, name: i.mode }));
   const vr = saved.sr6?.matrix.modes.filter((m) => m.name !== "AR").map((m) => ({ name: m.name, score: m.initiative, dice: m.dice }));
   const matrix = saved.ai ? [] : vr ?? (saved.matrix.devices.some((d) => d.active) ? device : saved.resonance.persona?.initiatives ?? []);
   const away = saved.sr6?.magic?.astral?.projection;
-  const astral = away ? [{ name: ASTRAL, score: away.initiative, dice: away.initiative_dice }] : [];
+  const projected = away ? { score: away.initiative, dice: away.initiative_dice } : saved.magic.astral;
+  const astral = projected ? [{ ...projected, name: ASTRAL }] : [];
   const places = [...matrix, ...astral];
   const [chosen, setChosen] = useState("");
   const where = sr6 ? condition.sr6_matrix.mode : chosen;
@@ -356,20 +364,23 @@ export default function PlayView({ onBack }: Props) {
         onDamage={(id, boxes) => change({ vehicles: { ...condition.vehicles, [id]: boxes } })}
         change={change}
       /> : <>
+      <Kept saved={saved} sustained={sustained} penalty={sustainMod} change={(sustained) => change({ sustained })} />
       <Casting
         saved={saved}
-        wounds={woundMod}
+        wounds={lessDice}
+        keep={keep}
         roll={(dice, label) => rollDice(label, dice)}
       />
       <Threading
         saved={saved}
-        wounds={woundMod}
+        wounds={lessDice}
+        keep={keep}
         roll={(dice, label) => rollDice(label, dice)}
       />
       <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4">
         <h2 className="text-sm font-semibold text-cyber-heading font-mono mb-3">// Weapons</h2>
         {error && <p className="text-cyber-red text-xs font-mono mb-2">{error}</p>}
-        <WeaponList arms={saved.arms} wounds={woundMod} busy={loading} onRoll={(dice, label) => rollDice(label, dice)} onLoad={load} />
+        <WeaponList arms={saved.arms} wounds={lessDice} busy={loading} onRoll={(dice, label) => rollDice(label, dice)} onLoad={load} />
       </div>
       </>}
       {saved.ai && (
@@ -382,7 +393,7 @@ export default function PlayView({ onBack }: Props) {
           <h2 className="text-sm font-semibold text-cyber-heading font-mono mb-3">// Matrix</h2>
           <MatrixCard
             saved={saved}
-            wounds={woundMod}
+            wounds={lessDice}
             busy={loading}
             apply={(events) => void apply(events)}
             onRoll={(dice, label) => rollDice(label, dice)}
@@ -462,7 +473,8 @@ export default function PlayView({ onBack }: Props) {
             </span>
           )}
         </div>
-        <div className="mt-3"><MovementLines saved={saved} /></div>
+        <div className="mt-3"><MovementLines saved={saved} />
+          <LoadLine saved={saved} /></div>
       </div>
     </div>
   );

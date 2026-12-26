@@ -93,7 +93,8 @@ mod every_rule {
         movement::Rates,
         people,
         pools::{self, SkillFacts},
-        resonance,
+        requirements::{Facts, check},
+        resonance, vehicles,
     };
     use personafix_core::model::{
         build::{BuildMethod, BuildSettings},
@@ -185,18 +186,30 @@ mod every_rule {
             ware("Right leg", "leg", "Deltaware", strong()),
             ware("Skull", "skull", "Gammaware", strong()),
             ware("Torso", "torso", "Standard", strong()),
-            item("gear/gears", "Bomb", 0, json!({"avail": "20F", "cost": "900"}), vec![]),
+            ware("Eye", "", "Greyware", vec![]),
+            ware("Ear", "", "Omegaware", vec![]),
+            item("gear/gears", "Bomb", 0, json!({"avail": "20F", "cost": "900", "weight": "200"}), vec![]),
             item("weapons/weapons", "Gun", 0, json!({
                 "category": "Pistols", "type": "Ranged", "damage": "5P", "mode": "SA", "ammo": "6(c)",
                 "cost": "100", "avail": "2"
+            }), ["One", "Two"].map(|n| {
+                item("weapons/accessories", n, 0, json!({"rc": "1", "rcgroup": "1"}), vec![])
+            }).to_vec()),
+            item("weapons/weapons", "Gloves", 0, json!({
+                "category": "Unarmed", "type": "Melee", "damage": "3P", "useskill": "Unarmed Combat"
             }), vec![]),
             item("traditions/spirits", "Ghost", 3, json!({}),
                 vec![item("traditions/fettering", "Bond", 0, json!({}), vec![])]),
             item("streams/spirits", "Bug", 3, json!({}), vec![]),
+            item("traditions/spirits", "Ghoul", 5, json!({}), vec![]),
+            item("streams/spirits", "Bee", 3, json!({}), vec![]),
+            item("streams/spirits", "Ant", 3, json!({}), vec![]),
             item("metamagic/metamagics", "One", 0, json!({}), vec![]),
             item("metamagic/metamagics", "Two", 0, json!({}), vec![]),
             item("powers/enhancements", "Three", 0, json!({}), vec![]),
-            item("martialarts/martialarts", "Kicking", 2, json!({}), (0..7)
+            item("martialarts/martialarts", "Kicking", 2, json!({"bonus": {
+                "addskillspecializationoption": {"skill": "Sneaking", "spec": "Kicking"}
+            }}), (0..7)
                 .map(|n| item("martialarts/techniques", &format!("Kick {n}"), 0, json!({}), vec![]))
                 .collect()),
             item("martialarts/martialarts", "Biting", 2, json!({}), vec![]),
@@ -204,13 +217,99 @@ mod every_rule {
             item("programs/programs", "Think", 0, json!({"category": "Advanced Programs"}), vec![]),
             item("martialarts/maneuvers", "Run", 0, json!({}), vec![]),
         ]);
+        for servant in &mut items {
+            servant["bonded"] = (servant["bonded"] == true
+                || servant["kind"].as_str().unwrap().ends_with("/spirits"))
+            .into();
+        }
+        let mut stack = focus("Banishing Focus");
+        stack["children"] = json!([
+            focus("Masking Focus"),
+            focus("Power Focus"),
+            focus("Qi Focus")
+        ]);
+        items.push(stack);
         if matrix {
             // With one leg the skull or the torso makes a second limb.
             items.retain(|i| i["name"] != "Right leg");
         }
         // Too much for one: it slows down, and alone it does so as well.
-        let heavy = json!({"b": "30", "i": "30", "armor": "9", "category": "Armor", "cost": "1"});
-        items.push(item("armor/armors", "Plate", 0, heavy, vec![]));
+        let heavy = json!({"b": "30", "i": "30", "armor": "9", "category": "Armor", "cost": "1",
+                           "damage": "1"});
+        let lining = item(
+            "armor/mods",
+            "Lining",
+            99,
+            json!({"armorcapacity": "[9]"}),
+            vec![],
+        );
+        items.push(item(
+            "armor/armors",
+            "Plate",
+            0,
+            heavy,
+            vec![lining.clone()],
+        ));
+        // Both beyond what they were sold with.
+        let improved = |bonus: Value| {
+            item(
+                "vehicles/mods",
+                "Better",
+                0,
+                json!({"bonus": bonus}),
+                vec![],
+            )
+        };
+        let sensor = item(
+            "gear/gears",
+            "Sensor",
+            0,
+            json!({"category": "Sensors"}),
+            vec![item(
+                "gear/gears",
+                "Eye",
+                6,
+                json!({"category": "Sensor Functions"}),
+                vec![],
+            )],
+        );
+        let drone = json!({"category": "Drones: Small", "handling": "3", "speed": "3", "accel": "1",
+                           "body": "1", "armor": "0", "pilot": "1", "sensor": "1", "seats": "0"});
+        let better = improved(json!({"armor": "+9", "pilot": "+9"}));
+        items.push(item(
+            "vehicles/vehicles",
+            "Fly",
+            0,
+            drone,
+            vec![better, sensor],
+        ));
+        if edition == Edition::SR4 {
+            let program = |name: &str| {
+                item(
+                    "gear/gears",
+                    name,
+                    1,
+                    json!({"category": "Malware"}),
+                    vec![item("gear/gears", "Ergonomic", 0, json!({}), vec![])],
+                )
+            };
+            let link = json!({"category": "Commlink", "response": "3", "signal": "3",
+                              "system": "1", "firewall": "1"});
+            let mut open = program("Three");
+            open["children"] = json!([]);
+            items.push(item(
+                "gear/gears",
+                "Link",
+                0,
+                link,
+                vec![program("One"), program("Two"), open],
+            ));
+        }
+        if edition == Edition::SR4 {
+            let suit = json!({"b": "1", "i": "1", "armorcapacity": "8", "cost": "1",
+                              "category": "Helmets and Shields"});
+            items.push(item("armor/armors", "Suit", 0, suit, vec![lining]));
+        }
         if edition == Edition::SR5 {
             let more = json!({"armor": "+20", "category": "Armor", "cost": "1"});
             items.push(item("armor/armors", "Shield", 0, more, vec![]));
@@ -232,32 +331,53 @@ mod every_rule {
             "skills": [
                 {"id": "1", "name": "Sneaking", "linked_attribute": "AGI", "group": null,
                  "rating": 7, "karma": 7, "category": "Physical Active",
-                 "specializations": [{"name": "Crowds", "bonus": 2, "karma": true}]}
+                 "specializations": [{"name": "Crowds", "bonus": 2, "karma": true}]},
+                {"id": "2", "name": "Palming", "linked_attribute": "AGI", "group": "Stealth",
+                 "rating": 8, "category": "Physical Active", "specializations": []},
+                {"id": "3", "name": "Pistols", "linked_attribute": "AGI", "group": "Firearms",
+                 "rating": 3, "specializations": []},
+                {"id": "4", "name": "Longarms", "linked_attribute": "AGI", "group": "Firearms",
+                 "rating": 2, "specializations": []},
+                {"id": "5", "name": "Etiquette", "linked_attribute": "CHA", "group": "Influence",
+                 "rating": 2, "specializations": [{"name": "Street", "bonus": 2}]},
+                {"id": "6", "name": "Running", "linked_attribute": "STR", "group": null,
+                 "rating": 1, "karma": 1, "specializations": [{"name": "Far", "bonus": 2}]}
             ],
-            "skill_groups": [{"name": "Stealth", "skills": ["Palming"], "rating": 7, "karma": 7}],
+            "skill_groups": [
+                {"name": "Stealth", "skills": ["Palming"], "rating": 7, "karma": 7},
+                {"name": "Influence", "skills": ["Etiquette"], "rating": 2, "karma": 2}
+            ],
             "knowledge_skills": [
                 {"name": "Bars", "category": "Street", "rating": 9, "karma": 9,
                  "specializations": [{"name": "Beer", "bonus": 2, "karma": true}]},
                 {"name": "Maps", "category": "Academic", "rating": 7, "karma": 0}
             ],
             "qualities": [
-                quality("Good", "Positive", 90, json!({})),
+                quality("Good", "Positive", 90, json!({"specificattribute": {"name": "MAG", "val": "3"}})),
                 quality("Bad", "Negative", 95, json!({})),
-                quality("Fast", "Positive", 1, json!({"initiativepass": "9", "initiativedice": "9",
-                    "cyberseeker": "AGI",
+                quality("Fast", "Positive", 1, json!({"notoriety": "6", "initiativepass": "9", "initiativedice": "9", "unarmeddv": "1",
+                    "specificskill": [
+                        {"name": "Sneaking", "bonus": "20"}, {"name": "Climbing", "bonus": "1"},
+                        {"name": "Palming", "bonus": "9", "applytorating": "yes"}],
+                    "cyberseeker": "AGI", "cyberadeptdaemon": "",
+                    "specificattribute": [{"name": "REA", "min": "-3"},
+                        {"name": "CHA", "val": "1"}, {"name": "LOG", "val": "1"}],
                     "matrixinitiativedice": if method == BuildMethod::Karma { "9" } else { "0" }})),
             ],
             "augmentations": [],
             "spells": [
-                {"id": "s", "name": "Zap", "category": "Combat", "spell_type": "Mana", "range": "LOS",
+                {"id": "s", "name": "Zap", "category": "Combat", "extended": true, "spell_type": "Mana", "range": "LOS",
                  "damage": "S", "duration": "I", "drain": "F", "source": "", "page": ""}
             ],
-            "adept_powers": [],
+            "adept_powers": [{"id": "p", "name": "Improved Ability (skill)", "cost": 1, "rating": 5,
+                "levels": true, "choice": "Etiquette", "source": "", "page": ""}],
             "complex_forms": if matrix {
-                ["Matrix", "Skillsofts"].map(form).to_vec()
+                ["Matrix", "Skillsofts", "Autosoft"].map(form).to_vec()
             } else { vec![] },
             "contacts": [
-                {"id": "k", "name": "Ann", "connection": 5, "loyalty": 5, "archetype": "", "notes": ""}
+                {"id": "k", "name": "Ann", "connection": 5, "loyalty": 5, "archetype": "", "notes": ""},
+                {"id": "e", "name": "Eve", "connection": 1, "loyalty": 1, "archetype": "",
+                 "notes": "", "enemy": true}
             ],
             "weapons": [], "armor": [], "gear": [], "vehicles": [],
             "items": items,
@@ -268,9 +388,10 @@ mod every_rule {
             "magic_tradition": talent, "tradition_name": null,
             "purchases": {
                 "nuyen_points": 200, "power_points": 2,
+                "group_member": true,
                 "initiations": if matrix { json!([]) } else { grades.clone() },
                 "submersions": if matrix { grades } else { json!([]) },
-                "special_start": 1
+                "special_start": 3, "attribute_karma": {"body": 2}
             },
             "creation_points_spent": 0, "nuyen_spent": 0
         }))
@@ -283,12 +404,18 @@ mod every_rule {
     fn form(category: &str) -> Value {
         json!({"id": category, "name": category, "category": category, "rating": 3, "target": "",
                "duration": "", "fading": "", "source": "", "page": "",
-               "data": {"bonus": {}}})
+               "options": [{"name": "Sharp", "rating": 1, "most": 3, "source": "", "page": ""}],
+               "data": {"bonus": {}, "skill": "Sneaking"}})
     }
 
     /// Everything the rules make of someone, in creation and in play.
     fn outcome(d: &CharacterDraft) -> Value {
         let rules = rules_of(d.edition);
+        let member = |name: &str, group: &str| SkillFacts {
+            name: name.to_string(),
+            group: group.to_string(),
+            ..Default::default()
+        };
         let facts = [
             SkillFacts {
                 name: "Sneaking".to_string(),
@@ -296,10 +423,15 @@ mod every_rule {
                 ..Default::default()
             },
             SkillFacts {
-                name: "Palming".to_string(),
-                group: "Stealth".to_string(),
+                name: "Climbing".to_string(),
+                attribute: "STR".to_string(),
+                defaults: true,
                 ..Default::default()
             },
+            member("Palming", "Stealth"),
+            member("Pistols", "Firearms"),
+            member("Longarms", "Firearms"),
+            member("Etiquette", "Influence"),
         ];
         let mut now = rules.apply_improvements(&d.as_base(), &[]);
         now.pools = pools::of(&now, &facts);
@@ -308,6 +440,7 @@ mod every_rule {
         now.arms = arms::of(&now, &Default::default());
         now.learning = learning::of(&now, &facts);
         now.matrix = matrix::of(&now, &Default::default());
+        now.vehicles = vehicles::of(&now, &Default::default());
         now.people = people::of(&now, Default::default());
         now.movement = movement::of(
             &now,
@@ -326,6 +459,7 @@ mod every_rule {
         rich.build.as_mut().unwrap().points = 100_000;
         let groups = learning::at_creation(&now, &facts, true).groups;
         now.base.build = None;
+        let rite = json!({"name": "Rite", "required": {"oneof": {"art": "Necromancy"}}});
         let mut spirit = d.clone();
         spirit.metatype = serde_json::from_value(json!("Free Spirit")).unwrap();
         json!([
@@ -337,8 +471,26 @@ mod every_rule {
             d.item_costs().get("cyberware/cyberwares:Torso"),
             groups,
             critter::points_left(&spirit),
+            check(&rite, "spell", &Facts::from_draft(d, 6.0)).blocked,
             now
         ])
+    }
+
+    /// These only change what is bought: `house_shop.rs` in the data crate tries them.
+    const IN_THE_SHOP: [Rule; 8] = [
+        Rule::EssenceDiscount,
+        Rule::CustomTransgenics,
+        Rule::BiowareSuites,
+        Rule::FreeGrids,
+        Rule::LicenseForThings,
+        Rule::Modernize,
+        Rule::CopyProtection,
+        Rule::Registration,
+    ];
+
+    /// The switch without which another rule says nothing.
+    fn needs(rule: Rule) -> Option<Rule> {
+        matches!(rule, Rule::EnemyKarma | Rule::EnemiesInLimit).then_some(Rule::Enemies)
     }
 
     /// No rule of the list may be there for show.
@@ -353,22 +505,37 @@ mod every_rule {
             for method in methods {
                 for talent in ["MysticAdept", "Technomancer"] {
                     let d = draft(edition, method, talent);
-                    let usual = outcome(&d);
+                    let plain = outcome(&d);
                     left.retain(|rule| {
+                        let mut rules = BTreeMap::new();
+                        let mut d = d.clone();
+                        let mut usual = plain.clone();
+                        if let Some(switch) = needs(*rule) {
+                            rules.insert(switch, 1);
+                            d.build.as_mut().unwrap().house.rules = rules.clone();
+                            usual = outcome(&d);
+                        }
                         let fact = list(edition).into_iter().find(|f| f.rule == *rule).unwrap();
-                        let mut other = d.clone();
-                        let value = match (fact.kind, fact.usual) {
-                            (RuleKind::Switch, usual) => 1 - usual.unwrap(),
-                            (RuleKind::Percent, Some(usual)) => usual + 50,
-                            (_, Some(usual)) => usual + 6,
-                            (_, None) => 8,
+                        let values = match (fact.kind, fact.usual) {
+                            (RuleKind::Switch, usual) => vec![1 - usual.unwrap()],
+                            (RuleKind::Percent, Some(usual)) => vec![usual + 50],
+                            // Raising a limit that isn't reached does nothing.
+                            (_, Some(usual)) => vec![usual + 6, fact.min],
+                            (_, None) => vec![8],
                         };
-                        let rules = BTreeMap::from([(*rule, value)]);
-                        other.build.as_mut().unwrap().house.rules = rules;
-                        outcome(&other) == usual
+                        values.into_iter().all(|value| {
+                            let mut other = d.clone();
+                            let mut rules = rules.clone();
+                            rules.insert(*rule, value);
+                            other.build.as_mut().unwrap().house.rules = rules;
+                            outcome(&other) == usual
+                        })
                     });
                 }
             }
+            // Damage counts in SR4 anyway; the rule is whether it can be entered in play.
+            left.retain(|rule| (edition, *rule) != (Edition::SR4, Rule::ArmorWears));
+            left.retain(|rule| !IN_THE_SHOP.contains(rule));
             assert!(left.is_empty(), "{edition}: nothing comes of {left:?}");
         }
     }

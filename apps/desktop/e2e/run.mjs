@@ -31,6 +31,8 @@ async function newCampaign(edition) {
   await page.click("Create");
   await page.text("New Character");
   await page.text("Loaded game data");
+  // The first build method of SR5 only has the core book.
+  await page.select("The rulebook's own rules, with every book");
 }
 
 // One file per area. $E2E_ONLY runs just the files whose name contains it.

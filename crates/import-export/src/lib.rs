@@ -9,6 +9,7 @@ pub mod people;
 mod resonance;
 pub mod sr4;
 pub mod sr5;
+mod stacks;
 
 /// Adds what couldn't be brought over to the character's notes.
 pub(crate) fn with_left_out(notes: &str, left_out: &[String]) -> String {

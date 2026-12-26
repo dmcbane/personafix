@@ -1,5 +1,7 @@
+import { hasRule } from "../store/houseRules";
 import { DepthRow } from "./Ai";
 import KarmaStepper from "./KarmaStepper";
+import SecondMagic from "./SecondMagic";
 import {
   useCharacterStore,
   isPointBuy,
@@ -187,6 +189,9 @@ export default function AttributePanel() {
               />
             )}
           </div>
+          {draft.edition === "SR5" && draft.magic_tradition === "MysticAdept" && hasRule(draft.build, "second_magic") && (
+            <SecondMagic start={magicStarting} most={magicPriorityMax} />
+          )}
           {isSR5 && (
             <p className="text-xs text-cyber-text-dim font-mono mt-1">
               Special pool: <span className={sr5SpecialSpent > sr5SpecialPool ? "text-cyber-red" : "text-cyber-green"}>

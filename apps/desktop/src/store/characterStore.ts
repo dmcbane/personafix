@@ -474,14 +474,15 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
   },
 
   setSkillGroup: (name, members, rating) => {
-    const { draft } = get();
+    const { draft, rules } = get();
     if (!draft) return;
     const old = draft.skill_groups.find((g) => g.name === name);
     const others = draft.skill_groups.filter((g) => g.name !== name);
     const karma = Math.min(old?.karma ?? 0, rating);
-    // A group covers its skills, so they aren't also bought one by one. In SR5 a skill can be
-    // raised above its group, and keeps those levels when the group changes.
-    const raised = draft.edition === "SR5" && old;
+    // A group covers its skills, so they aren't also bought one by one. Where a skill can be
+    // raised above its group, it keeps those levels when the group changes.
+    const above = (rules.skills_above_group ?? (draft.edition === "SR5" ? 1 : 0)) !== 0;
+    const raised = above && old;
     const skills = draft.skills.flatMap((s) => {
       if (!members.includes(s.name) || (rating === 0 && !raised)) return [s];
       const own = raised ? s.rating - old.rating : 0;

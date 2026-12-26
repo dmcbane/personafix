@@ -1,8 +1,10 @@
 //! The skills there are, from the catalogue.
 
+use std::collections::BTreeMap;
+
 use personafix_core::{
     engine::pools::SkillFacts,
-    model::{edition::Edition, skills::SkillGroup},
+    model::{character::CharacterDraft, edition::Edition, rule_table::Rule, skills::SkillGroup},
 };
 use serde_json::Value;
 use sqlx::SqlitePool;
@@ -51,6 +53,23 @@ pub async fn facts(pool: &SqlitePool, edition: Edition) -> DataResult<Vec<SkillF
             })
         })
         .collect()
+}
+
+/// Notes what the prices of a draft's skills and groups depend on.
+pub async fn complete(pool: &SqlitePool, draft: &mut CharacterDraft) -> DataResult<()> {
+    fill_categories(pool, draft.edition, &mut draft.skill_groups).await?;
+    if !draft.rules().on(Rule::EqualSkillsAsGroup) {
+        return Ok(());
+    }
+    let mut sizes = BTreeMap::new();
+    for fact in facts(pool, draft.edition).await? {
+        if !fact.knowledge && !fact.group.is_empty() {
+            let size: &mut u8 = sizes.entry(fact.group).or_default();
+            *size = size.saturating_add(1);
+        }
+    }
+    draft.purchases.group_sizes = sizes;
+    Ok(())
 }
 
 /// Notes which categories the skills of each group are of; older characters don't have that.

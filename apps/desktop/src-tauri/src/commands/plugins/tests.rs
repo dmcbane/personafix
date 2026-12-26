@@ -6,7 +6,7 @@ use crate::commands::test_support::{game_file, setup_test_db};
 use crate::plugins::answer::question;
 use crate::plugins::package::tests::folder;
 use crate::plugins::run::tests::module;
-use personafix_core::model::attributes::Metatype;
+use personafix_core::model::{attributes::Metatype, house_rules::CustomRef};
 use serde_json::json;
 use tempfile::TempDir;
 
@@ -154,6 +154,15 @@ async fn custom_data_and_sheets_are_offered_where_the_others_are() {
         let ids: Vec<&str> = all.iter().map(|c| c.data.id.as_str()).collect();
         assert_eq!((ids, &all[0].path), (vec!["mine", "theirs"], &own));
     }
+    // A way of making a character that only names the folder finds the plugin's.
+    let wanted = [CustomRef {
+        name: "Theirs".to_string(),
+        ..Default::default()
+    }];
+    let found = custom_data::found(&list, Edition::SR5, &wanted).unwrap();
+    assert_eq!(found[0].id, "theirs");
+    let chosen = custom_data::chosen(&list, Edition::SR5, &found).unwrap();
+    assert_eq!((chosen.usable.len(), chosen.notes.len()), (1, 0));
     assert!(plugin_sheets(&plugins, "c1").unwrap().is_empty());
     let package = plugins.get("abc").unwrap();
     plugins.switch_on("c1", &package, None).unwrap();
@@ -165,6 +174,9 @@ async fn custom_data_and_sheets_are_offered_where_the_others_are() {
     remove(&plugins, &list, "abc").await.unwrap();
     let all: Vec<CustomData> = read_list(&list).unwrap();
     assert_eq!(all.len(), 1);
+    let chosen = custom_data::chosen(&list, Edition::SR5, &found).unwrap();
+    assert!(chosen.usable.is_empty());
+    assert!(chosen.notes[0].contains("isn't on this computer"));
 }
 
 #[tokio::test]

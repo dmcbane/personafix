@@ -375,6 +375,8 @@ pub fn pools(c: &ComputedCharacter, facts: &[SkillFacts]) -> Pools {
         // p. 319
         wound_step: 3,
         wound_offset: 0,
+        sustain: Default::default(),
+        load: None,
     };
     let extras = sr6_traits::extras(&c.base);
     let bonuses = Bonuses::of(&c.base.items).with(&extras);

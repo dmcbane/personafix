@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { useGameDataStore } from "../../store/gameDataStore";
+import { hasRule } from "../../store/houseRules";
 import type { DraftComplexForm, FormDice } from "../../store/types";
 import ChoiceField, { type Pick } from "../ChoiceField";
 import { useMagicOwner } from "../magic/owner";
 import { Block, Button, canPay, Check, FIELD, Finder, forKarma, Line, Problem, Remove, Stepper, useAnswer, Value } from "../magic/parts";
+import FormOptions from "./FormOptions";
 import { formDetails, formLabel, formNumbers } from "./text";
 
 export const FormNumbers = ({ dice }: { dice?: FormDice }) => formNumbers(dice).map((n) => <Value key={n}>{n}</Value>);
@@ -17,13 +19,14 @@ export default function Forms() {
   const [free, setFree] = useState(false);
   const { edition, complex_forms: mine } = character;
   const found = useAnswer<{ learned: DraftComplexForm; pick: Pick | null }>("new_complex_form", name ? { edition, name } : null);
-  const categories = [...new Set(known.map((f) => f.category))].filter(Boolean);
-  const options = known
+  const offered = known.filter((f) => f.category !== "Autosoft" || hasRule(character.build, "autosoft_forms"));
+  const categories = [...new Set(offered.map((f) => f.category))].filter(Boolean);
+  const options = offered
     .filter((f) => !category || f.category === category)
     .map((f) => ({ name: f.name, details: f.category || [f.target, f.duration, f.fading].join(", ") }));
 
   const form = found.answer?.learned;
-  const usual = form?.category === "Skillsofts" ? 1 : resonance.new_form;
+  const usual = (form?.category === "Skillsofts" ? resonance.new_skillsoft : undefined) ?? resonance.new_form;
   const cost = free ? 0 : usual;
   const twice = mine.some((f) => f.name === name && (f.choice ?? "") === choice);
   // SR5: a grade of submersion can teach one in place of an echo.
@@ -81,6 +84,7 @@ export default function Forms() {
               </Button>
             )}
             {removeForm && <Remove name={f.name} disabled={busy} onClick={() => removeForm(f.id)} />}
+            {f.rating > 0 && dice && <FormOptions form={f} dice={dice} />}
           </Line>
         );
       })}

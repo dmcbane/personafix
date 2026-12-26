@@ -34,6 +34,15 @@ pub struct CustomData {
     pub own: bool,
 }
 
+impl CustomData {
+    /// A reference without a print is by a name somebody else wrote.
+    fn is(&self, want: &CustomRef) -> bool {
+        let folder = self.path.file_name().and_then(|n| n.to_str());
+        let named = [Some(self.data.name.as_str()), folder].contains(&Some(want.name.as_str()));
+        self.data.id == want.id || want.print.is_empty() && named
+    }
+}
+
 /// The app's own folders, next to the list.
 pub(super) fn own_folders(list: &Path) -> Own {
     Own::new(list.with_file_name("custom_data"))
@@ -53,10 +62,12 @@ pub async fn add(
 ) -> Result<Vec<CustomData>, AppError> {
     let mut all: Vec<CustomData> = read_list(list)?;
     let own = own_folders(list);
-    for folder in custom::find(path)? {
+    let folders = custom::find(path)?;
+    let reports = custom::check_all(pool, edition, &folders).await?;
+    for (folder, report) in folders.into_iter().zip(reports) {
         let new = CustomData {
             edition,
-            report: custom::check(pool, edition, &folder).await?,
+            report,
             data: CustomRef {
                 id: folder.id,
                 name: folder.name,
@@ -85,6 +96,24 @@ pub async fn add(
     Ok(all)
 }
 
+/// Those that a way of making a character names, as they are on this computer. It has only the name
+/// of a folder, or its id. One that isn't here stays as it is.
+pub fn found(
+    list: &Path,
+    edition: Edition,
+    wanted: &[CustomRef],
+) -> Result<Vec<CustomRef>, AppError> {
+    if wanted.is_empty() {
+        return Ok(vec![]);
+    }
+    let all: Vec<CustomData> = read_list(list)?;
+    let here = |want: &CustomRef| match all.iter().find(|c| c.edition == edition && c.is(want)) {
+        Some(c) => c.data.clone(),
+        None => want.clone(),
+    };
+    Ok(wanted.iter().map(here).collect())
+}
+
 /// What a table's choice comes to on this computer.
 #[derive(Debug, Default)]
 pub struct Chosen {
@@ -100,11 +129,11 @@ pub fn chosen(list: &Path, edition: Edition, wanted: &[CustomRef]) -> Result<Cho
     }
     let all: Vec<CustomData> = read_list(list)?;
     for want in wanted {
-        let is_it = |c: &&CustomData| c.edition == edition && c.data.id == want.id;
+        let is_it = |c: &&CustomData| c.edition == edition && c.is(want);
         let Some(found) = all.iter().find(is_it) else {
             out.notes.push(format!(
                 "The custom data \"{}\" isn't on this computer. What the character has of it stays; \
-                 the lists are without it.",
+                 the lists are without it. Add its folder in the house rules, under Custom data.",
                 want.name
             ));
             continue;
@@ -117,7 +146,7 @@ pub fn chosen(list: &Path, edition: Edition, wanted: &[CustomRef]) -> Result<Cho
             continue;
         }
         // Of an own folder the player knows.
-        if found.data.print != want.print && !found.own {
+        if !want.print.is_empty() && found.data.print != want.print && !found.own {
             out.notes.push(format!(
                 "The custom data \"{}\" isn't the same as when it was chosen.",
                 want.name

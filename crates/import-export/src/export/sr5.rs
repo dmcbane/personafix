@@ -31,6 +31,7 @@ use super::{
 use crate::error::{ImportError, ImportResult};
 use crate::made_up;
 use crate::sr5::map::LIFE_MODULE;
+use crate::stacks::split;
 
 pub async fn export_sr5(base: &CharacterBase, game_data_pool: &SqlitePool) -> ImportResult<String> {
     let nothing = Condition::default();
@@ -226,6 +227,7 @@ fn build_xml(
   <magician>{}</magician>
   <technomancer>{}</technomancer>
   <resenabled>{}</resenabled>
+  <groupmember>{}</groupmember>
   <depenabled>{}</depenabled>
   <physicalcmfilled>{}</physicalcmfilled>
   <stuncmfilled>{}</stuncmfilled>
@@ -254,6 +256,7 @@ fn build_xml(
         magician,
         technomancer,
         flag(attrs.resonance.is_some()),
+        flag(base.purchases.group_member),
         flag(attrs.depth.is_some()),
         condition.physical,
         condition.stun,
@@ -471,7 +474,9 @@ fn build_xml(
         damage: condition,
         extras,
     };
-    xml.push_str(&belongings::xml(&base.items, &things, &old)?);
+    let (belongings, stacks) = split(base, |foci| belongings::gears(foci, &things))?;
+    xml.push_str(&belongings::xml(&belongings, &things, &old)?);
+    xml.push_str(&stacks);
     xml.push_str(&super::drugs::xml(&base.items)?);
     let kept = kept::improvements(extras, &xml);
     improvements.push_str(&kept::power_ties(base, &kept)?);

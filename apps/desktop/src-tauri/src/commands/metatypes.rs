@@ -5,13 +5,15 @@ use personafix_core::model::{
     attributes::{Metatype, RacialLimits},
     build::BuildSettings,
     edition::Edition,
+    house_rules::HouseRules,
 };
 use personafix_data::{
     build::{self, BuildPreset},
     metatypes::{self, MetatypeOption},
 };
 
-use super::{parse_edition, rules_for_edition};
+use super::house_rules::own_file;
+use super::{custom_data, parse_edition, rules_for_edition};
 use crate::error::AppError;
 use crate::state::AppState;
 
@@ -92,14 +94,26 @@ pub async fn list_build_presets_db(
     Ok(presets)
 }
 
+/// `house`: the table's own rules, which the lists follow already. None: each preset brings its
+/// books and custom data.
 #[tauri::command]
 pub async fn list_build_presets(
     edition: String,
+    house: Option<HouseRules>,
     state: State<'_, AppState>,
 ) -> Result<Vec<BuildPreset>, AppError> {
     let edition = parse_edition(&edition)?;
-    let pool = state.game_data_pool.read().await.clone();
-    list_build_presets_db(pool.as_ref(), edition).await
+    let pool = match house {
+        Some(_) => state.game_data_pool.read().await.clone(),
+        None => state.original_data().await,
+    };
+    let mut presets = list_build_presets_db(pool.as_ref(), edition).await?;
+    let known = own_file(custom_data::LIST)?;
+    for preset in &mut presets {
+        let data = &mut preset.settings.house.data;
+        *data = custom_data::found(&known, edition, data)?;
+    }
+    Ok(presets)
 }
 
 #[cfg(test)]

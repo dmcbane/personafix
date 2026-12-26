@@ -37,10 +37,14 @@ export interface MagicOwner {
   setPower: (power: DraftAdeptPower) => void;
   removePower: (power: DraftAdeptPower) => void;
   /** For a mystic adept; null: as many as the powers need. */
-  setPowerPoints: (points: number | null) => void;
+  setPowerPoints: (points: number | null, karma: number) => void;
+  /** Joins or leaves a magical group, or a network. */
+  setGroupMember: (member: boolean, karma: number) => void;
   addItem: (item: OwnedItem, karma: number, holderId?: string) => void;
   changeItem: (item: Pick<OwnedItem, "id" | "name">, change: Partial<Pick<OwnedItem, "quantity" | "bonded" | "active">>, karma: number) => void;
   removeItem: (item: OwnedItem) => void;
+  /** Into another thing, or out of it. */
+  moveItem: (item: Pick<OwnedItem, "id" | "name">, holderId: string | null) => void;
   /** Another grade, of submersion for a technomancer, and what is learned with it. */
   initiate: (step: GradeStep, lesson: OwnedItem | null, karma: number, lessonKarma: number) => void;
   /** null: a grade can't be undone. */

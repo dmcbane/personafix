@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import type { OwnedItem } from "../store/types";
+import type { CharacterDraft, OwnedItem } from "../store/types";
+import { hasRule } from "../store/houseRules";
 import { fmtErr } from "../utils";
 import ChoiceField, { undecided, type Pick } from "./ChoiceField";
 import MountOptions from "./MountOptions";
@@ -40,8 +41,13 @@ interface Offer {
   notes: string[];
 }
 
+/** SR4 characters that are programs. */
+const ofPrograms = (c: CharacterDraft) =>
+  c.metatype.endsWith("A.I.") || ["Technocritters", "Protosapients"].includes(c.racial_limits?.category ?? "");
+
 /** What the player has typed or picked for the item on offer. */
-const BLANK = { rating: 1, price: null as number | null, choice: "", mount: "", quantity: 1, dealer: "" };
+const PLAIN = { less_essence: 0, transgenic: false, inherent: false };
+const BLANK = { special: PLAIN, rating: 1, price: null as number | null, choice: "", mount: "", quantity: 1, dealer: "" };
 
 const EMPTY: Recipe = { parts: [], grade: "Standard" };
 
@@ -75,6 +81,21 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
   const listed = list.find((l) => l.id === id)?.name ?? "";
   const making = recipe !== null && recipe.parts.length > 0;
   const name = recipe ? (making ? ownName.trim() || "Home-made drug" : "") : listed;
+
+  // Those in SR5 and of bioware come from the player's own data.
+  const [noSuites, setNoSuites] = useState<string[]>([]);
+  useEffect(() => {
+    let current = true;
+    const suites = ["cyberware/suites", "bioware/suites"].filter((k) => kinds.includes(k) && soldIn(k, edition));
+    Promise.all(suites.map((k) => invoke<Listing[]>("list_items", { edition, kind: k })))
+      .then((all) => current && setNoSuites(suites.filter((_, i) => all[i].length === 0)))
+      .catch((err) => current && setError(fmtErr(err)));
+    return () => {
+      current = false;
+    };
+  }, [edition, kinds]);
+  const sold = (k: string) =>
+    soldIn(k, edition) && !noSuites.includes(k) && (k !== "bioware/suites" || hasRule(draft.build, "bioware_suites"));
 
   // In SR5 the outermost item's grade counts for everything in it.
   const ware = kind === "cyberware/cyberwares" || kind.startsWith("bioware");
@@ -134,7 +155,7 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
     if (recipe) setRecipe(EMPTY);
     pick("");
   };
-  const tabs = holder ? partKinds(holder, draft.edition) : kinds.filter((k) => soldIn(k, edition));
+  const tabs = holder ? partKinds(holder, draft.edition) : kinds.filter(sold);
   const [minRating, maxRating] = offer?.rating_range ?? [0, 0];
 
   return (
@@ -260,6 +281,42 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
                 onChange={(e) => setWant({ ...want, rating: Math.min(maxRating, Math.max(minRating, Number(e.target.value))) })}
                 className={`${FIELD} w-16`}
               />
+            </label>
+          )}
+          {ware && hasRule(draft.build, "essence_discount") && (
+            <label className="flex items-center gap-2">
+              Essence off, in %
+              <input
+                type="number"
+                min={0}
+                max={100}
+                value={want.special.less_essence}
+                onChange={(e) => {
+                  const less_essence = Math.min(100, Math.max(0, Math.round(Number(e.target.value))));
+                  setWant({ ...want, special: { ...want.special, less_essence } });
+                }}
+                className={`${FIELD} w-16`}
+              />
+            </label>
+          )}
+          {kind === "bioware/biowares" && hasRule(draft.build, "custom_transgenics") && (
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={want.special.transgenic}
+                onChange={(e) => setWant({ ...want, special: { ...want.special, transgenic: e.target.checked } })}
+              />
+              As transgenics
+            </label>
+          )}
+          {edition === "SR4" && ofPrograms(draft) && /^(Matrix Programs|Skillsofts|Autosofts)/.test(String(offer.item.data.category ?? "")) && (
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={want.special.inherent}
+                onChange={(e) => setWant({ ...want, special: { ...want.special, inherent: e.target.checked } })}
+              />
+              Part of the character itself
             </label>
           )}
           {inNumbers(kind, edition) && offer && (

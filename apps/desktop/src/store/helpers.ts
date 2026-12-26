@@ -1,4 +1,4 @@
-import type { ComputedCharacter, KnowledgeSkill, MagicTradition, OwnedItem, Pools, Quality, Situational, Sr6Wounds } from "./types";
+import type { ComputedCharacter, KnowledgeSkill, MagicTradition, OwnedItem, Pools, Sustained, Quality, Situational, Sr6Wounds } from "./types";
 
 export function metatypeLabel(metatype: string, metavariant?: string | null): string {
   return metavariant ? `${metatype} (${metavariant})` : metatype;
@@ -47,6 +47,17 @@ export function woundModifier({ wound_step, wound_offset }: Pools, physical: num
   // Boxes that don't count are taken where they help most.
   const ways = Array.from({ length: Math.min(boxes, physical) + 1 }, (_, n) => lost(physical - n) + lost(stun - (boxes - n)));
   return -Math.max(0, Math.min(...ways) * (double ? 2 : 1) - less) || 0;
+}
+
+/** Dice lost to all that is kept up, before SR6. */
+export function sustainPenalty(pools: Pools, sustained: Sustained[]): number {
+  const { dice = 0, free = [] } = pools.sustain ?? {};
+  let left = sustained.filter((s) => !s.focus).sort((a, b) => (b.force ?? 0) - (a.force ?? 0));
+  for (const [most, count] of free) {
+    const covered = left.filter((s) => !most || (s.force ?? 0) <= most).slice(0, count);
+    left = left.filter((s) => !covered.includes(s));
+  }
+  return -dice * left.length || 0;
 }
 
 /** Martial arts for the sheet: each art and SR4's maneuvers, with what each one teaches. */

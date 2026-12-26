@@ -13,6 +13,7 @@ import { dataChanged, useGameDataStore } from "./store/gameDataStore";
 import { useSettingsStore, FONT_SIZE_PX } from "./store/settingsStore";
 import BuilderShell from "./components/BuilderShell";
 import SavedCharacterView from "./components/SavedCharacterView";
+import ImportSettings, { type NamedSettings } from "./components/house/ImportSettings";
 import PlayView from "./components/PlayView";
 import SettingsPanel from "./components/SettingsPanel";
 import DataEditor from "./components/editor/DataEditor";
@@ -60,6 +61,10 @@ function App() {
   const [sheets, setSheets] = useState(false);
   const [plugins, setPlugins] = useState(false);
 
+  /** A Chummer file whose settings are asked for. */
+  const [importing, setImporting] = useState<{ path: string; named: NamedSettings } | null>(null);
+  /** What wasn't taken over from them. */
+  const [told, setTold] = useState<string | null>(null);
   const [campaign, setCampaign] = useState<Campaign | null>(null);
   const [recents, setRecents] = useState<RecentCampaign[]>([]);
   const [recentErrors, setRecentErrors] = useState<Record<string, string>>({});
@@ -71,8 +76,8 @@ function App() {
   const [metatypeIndex, setMetatypeIndex] = useState(0);
   const [presets, setPresets] = useState<BuildPreset[]>([]);
   const [presetIndex, setPresetIndex] = useState(0);
-  /** For new characters. */
-  const [house, setHouse] = useState<HouseRules>(BOOK_RULES);
+  /** For new characters. null: what the build method says. */
+  const [house, setHouse] = useState<HouseRules | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [gameDataPath, setGameDataPath] = useState("game_data.db");
 
@@ -91,39 +96,55 @@ function App() {
   // Offer the metatypes of the current edition; the list grows once game data is loaded.
   const activeEdition = campaign?.edition ?? edition;
   const inUse = (savedCharacter?.base.build ?? draft?.build)?.house;
-  const rules = savedCharacter || draft ? (inUse ?? BOOK_RULES) : house;
-  const rulesKey = keyOf(rules);
+  const own = savedCharacter || draft ? (inUse ?? BOOK_RULES) : house;
+  const ownKey = own && keyOf(own);
+  useEffect(() => setPresetIndex(0), [activeEdition]);
+  // The build methods there are, with the rules of a table's own if it has any.
   useEffect(() => {
     let current = true;
-    const ready = follow(savedCharacter?.base.edition ?? activeEdition, rules);
-    ready
-      .then(() => invoke<MetatypeOption[]>("list_metatypes", { edition: activeEdition }))
-      .then((options) => {
-        if (!current) return;
-        setMetatypes(options);
-        setMetatypeIndex(0);
-      })
-      .catch((err) => {
-        if (!current) return;
-        setMetatypes([]);
-        setError(fmtErr(err));
-      });
-    ready
-      .then(() => invoke<BuildPreset[]>("list_build_presets", { edition: activeEdition }))
-      .then((options) => {
-        if (!current) return;
-        setPresets(options);
-        setPresetIndex(0);
-      })
-      .catch((err) => {
-        if (!current) return;
-        setPresets([]);
-        setError(fmtErr(err));
-      });
+    setPresets([]);
+    const load = async () => {
+      if (own) await follow(savedCharacter?.base.edition ?? activeEdition, own);
+      if (!current) return;
+      const options = await invoke<BuildPreset[]>("list_build_presets", { edition: activeEdition, house: own });
+      if (!current) return;
+      setPresets(options);
+      setPresetIndex((at) => (at < options.length ? at : 0));
+    };
+    load().catch((err) => {
+      if (!current) return;
+      setPresets([]);
+      setError(fmtErr(err));
+    });
     return () => {
       current = false;
     };
-  }, [activeEdition, gameDataLoaded, rulesKey, editing]);
+  }, [activeEdition, gameDataLoaded, ownKey, editing]);
+  // And what they leave in the lists.
+  const preset = presets[presetIndex];
+  const rules = own ?? preset?.settings.house ?? BOOK_RULES;
+  const rulesKey = keyOf(rules);
+  useEffect(() => {
+    let current = true;
+    setMetatypes([]);
+    if (!own && !preset) return;
+    const load = async () => {
+      await follow(savedCharacter?.base.edition ?? activeEdition, rules);
+      if (!current) return;
+      const options = await invoke<MetatypeOption[]>("list_metatypes", { edition: activeEdition });
+      if (!current) return;
+      setMetatypes(options);
+      setMetatypeIndex(0);
+    };
+    load().catch((err) => {
+      if (!current) return;
+      setMetatypes([]);
+      setError(fmtErr(err));
+    });
+    return () => {
+      current = false;
+    };
+  }, [activeEdition, gameDataLoaded, rulesKey, editing, !own && !preset]);
 
   // Load recent campaigns and campaigns directory on mount.
   useEffect(() => {
@@ -197,7 +218,7 @@ function App() {
       const result = await invoke<Campaign>("open_campaign", { path: selected });
       setCampaign(result);
       setEdition(result.edition);
-      setHouse(await invoke<HouseRules>("campaign_rules"));
+      setHouse(await invoke<HouseRules | null>("campaign_rules"));
       await listCharacters(result.id);
       invoke<RecentCampaign[]>("get_recent_campaigns").then(setRecents).catch((err) => setError(fmtErr(err)));
       setError(null);
@@ -212,7 +233,7 @@ function App() {
       const result = await invoke<Campaign>("open_campaign", { path });
       setCampaign(result);
       setEdition(result.edition);
-      setHouse(await invoke<HouseRules>("campaign_rules"));
+      setHouse(await invoke<HouseRules | null>("campaign_rules"));
       await listCharacters(result.id);
       invoke<RecentCampaign[]>("get_recent_campaigns").then(setRecents).catch((err) => setError(fmtErr(err)));
       setError(null);
@@ -252,15 +273,25 @@ function App() {
         directory: false,
       });
       if (!selected) return;
-      await invoke<string>("import_chummer_character", {
-        campaignId: campaign.id,
-        chumPath: selected,
-      });
-      await listCharacters(campaign.id);
+      const named = await invoke<NamedSettings>("chummer_settings", { chumPath: selected });
+      if (named.known || !named.name) await importChummer(selected, null);
+      else setImporting({ path: selected, named });
       setError(null);
     } catch (err) {
       setError(fmtErr(err));
     }
+  };
+
+  const importChummer = async (chumPath: string, settings: string | null) => {
+    if (!campaign) return;
+    const { told } = await invoke<{ told: string | null }>("import_chummer_character", {
+      campaignId: campaign.id,
+      chumPath,
+      settings,
+    });
+    await listCharacters(campaign.id);
+    setImporting(null);
+    setTold(told);
   };
 
   const handleCreateCampaign = async () => {
@@ -271,7 +302,7 @@ function App() {
       });
       setCampaign(result);
       setEdition(result.edition);
-      setHouse(await invoke<HouseRules>("campaign_rules"));
+      setHouse(await invoke<HouseRules | null>("campaign_rules"));
       await listCharacters(result.id);
       invoke<RecentCampaign[]>("get_recent_campaigns").then(setRecents).catch((err) => setError(fmtErr(err)));
       setError(null);
@@ -281,7 +312,7 @@ function App() {
   };
 
   const handleLoadGameData = async () => {
-    await loadGameData(gameDataPath, edition, house);
+    await loadGameData(gameDataPath, edition, rules);
   };
 
   const handleBrowseGameData = async () => {
@@ -307,18 +338,17 @@ function App() {
   const handleStartBuilder = async () => {
     const characterEdition = activeEdition;
     const chosen = metatypes[metatypeIndex];
-    const preset = presets[presetIndex];
     if (!chosen || !preset) {
       setError("Choose a metatype and a build method first");
       return;
     }
     try {
-      await loadGameData(gameDataPath, characterEdition, house);
+      await loadGameData(gameDataPath, characterEdition, rules);
     } catch {
       // Non-fatal — panels fall back to seed data if db unavailable
     }
     try {
-      await startNewCharacter(characterEdition, chosen.limits, { ...preset.settings, house }, charName);
+      await startNewCharacter(characterEdition, chosen.limits, { ...preset.settings, house: rules }, charName);
       setError(null);
     } catch (err) {
       setError(fmtErr(err));
@@ -515,6 +545,17 @@ function App() {
                     Plugins…
                   </button>
                 </div>
+                {told && !importing && (
+                  <p role="status" className="text-xs text-cyber-yellow whitespace-pre-wrap">{told}</p>
+                )}
+                {importing && (
+                  <ImportSettings
+                    key={importing.path}
+                    named={importing.named}
+                    onImport={(settings) => importChummer(importing.path, settings)}
+                    onCancel={() => setImporting(null)}
+                  />
+                )}
               </div>
 
               <div className="bg-cyber-card border border-cyber-border rounded-lg p-6 space-y-4">
@@ -580,7 +621,7 @@ function App() {
                   )}
                 </div>
 
-                <HouseRulesPicker edition={activeEdition} house={house} onChange={setHouse} />
+                <HouseRulesPicker edition={activeEdition} house={house} usual={preset?.settings.house ?? BOOK_RULES} onChange={setHouse} />
 
                 {/* Game data status */}
                 <div className="border-t border-cyber-border pt-3">
@@ -632,13 +673,14 @@ function App() {
 
                 <button
                   onClick={handleStartBuilder}
-                  className="w-full px-4 py-2 bg-cyber-green-dim hover:bg-cyber-green/20 border border-cyber-green-dim hover:border-cyber-green rounded text-sm font-medium text-cyber-green transition-all shadow-glow"
+                  disabled={!preset || metatypes.length === 0}
+                  className="w-full px-4 py-2 bg-cyber-green-dim hover:bg-cyber-green/20 border border-cyber-green-dim hover:border-cyber-green rounded text-sm font-medium text-cyber-green transition-all shadow-glow disabled:opacity-50"
                 >
                   Start Building
                 </button>
               </div>
 
-              {gameDataLoaded && <NewCritter edition={campaign.edition} house={house} characters={characters} />}
+              {gameDataLoaded && <NewCritter edition={campaign.edition} house={rules} characters={characters} />}
             </div>
           )}
 

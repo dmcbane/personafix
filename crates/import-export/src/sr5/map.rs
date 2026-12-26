@@ -20,7 +20,7 @@ use personafix_core::model::{
 
 use super::parse::{Chum5Character, Chum5Spec, number, parse_bool, parse_int};
 use crate::error::{ImportError, ImportResult};
-use crate::{critter, items, made_up, magic, people, resonance, with_left_out};
+use crate::{critter, items, made_up, magic, people, resonance, stacks, with_left_out};
 use personafix_core::model::{items::OwnedItem, life_modules::LifeModule};
 use personafix_data::{martial_arts, skills::fill_categories};
 
@@ -82,6 +82,7 @@ pub async fn import_sr5(
     }
     let grades = personafix_data::shop::grades(pool, Edition::SR5).await?;
     let mut items = items::read(&chum.raw, &grades, &mut notes);
+    stacks::read(&chum.raw, &grades, &mut items, &mut notes);
     items.extend(made_up::read(&chum.raw, &mut notes));
     notes.extend(martial_arts::complete(pool, Edition::SR5, &mut items).await?);
     personafix_data::drugs::complete_all(pool, Edition::SR5, &mut items, &mut notes).await?;
@@ -122,7 +123,7 @@ pub async fn import_sr5(
     for p in &mut adept_powers {
         items::fill_bonus(&mut p.data, "powers/powers", &p.name, Edition::SR5, pool).await?;
     }
-    let complex_forms = resonance::forms(&chum.raw, pool, Edition::SR5, &mut notes).await?;
+    let complex_forms = resonance::forms(&chum.raw, pool, Edition::SR5).await?;
     let contacts = people::contacts(&chum.raw, &qualities)?;
     let mut purchases = map_purchases(chum, magic_tradition)?;
     purchases.life_modules = life_modules(chum);
@@ -583,6 +584,7 @@ fn map_purchases(
         power_points: saved(&chum.magsplitadept)?.map(rating),
         initiations,
         submersions,
+        group_member: items::text(&chum.raw, "groupmember") == "True",
         ..Default::default()
     };
     out.free_spells = saved(&chum.spelllimit)?;
