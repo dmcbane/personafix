@@ -121,10 +121,10 @@ pub async fn import_chummer_character_db(
         .bind(campaign_id)
         .fetch_optional(campaign_pool)
         .await?;
-    if let Some((edition,)) = edition {
-        if parse_edition(&edition)? == Edition::SR6 {
-            return Err(AppError::validation(NO_SR6_FILES));
-        }
+    if let Some((edition,)) = edition
+        && parse_edition(&edition)? == Edition::SR6
+    {
+        return Err(AppError::validation(NO_SR6_FILES));
     }
 
     let path = std::path::Path::new(chum_path);
