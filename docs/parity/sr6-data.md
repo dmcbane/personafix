@@ -160,6 +160,36 @@ If something in the text is still not applied, keep `effectInProse`: the sheet t
 page. `vendor/sr6-book/expected/characters.json` holds the printed characters, and how to pay for them,
 that the ignored test `sr6_samples` compares with.
 
+### Who may have a quality, paths and the Infected
+
+`arts`, on qualities, critter powers, `metatypes/infectedpowers` and `metatypes/changelings`. An
+unknown field is an error.
+
+- Who may have it: `needs` (`{id, name, level}`), `forbids` (ids; one of the two says so),
+  `forbidsWare` with `allowsWare` (kinds, categories or ids), `onlyGrade`, `mindsCyberware` (only a
+  warning), `essenceAtMost` (hundredths), `creationOnly`, `playOnly`, `mundane`, `specialized`,
+  `minorActions`, `mostLoyalty`, `choiceNeeds` (by choice: `magic` or `resonance`), `leastMaximum`.
+  `suits` lists the usual metatypes; others get a warning.
+- What it costs: `buyOff`, `notDoubled`, `paysLater`.
+- What it does: `effects` like those of gear, `optionEffects` by choice, `weaponOf` (id of the
+  quality whose choice is the weapon it works with), `weapons` (natural ones), `notes` for play.
+- What is chosen: `asks` and `answers`. For a collective of changelings `parts`:
+  `{part, options}`, where `part` is the name in its list of qualities.
+- `infectedPower`: only the Infected can have it. `infection`: `strain`, `attributes`,
+  `mostEssence` (times the usual) and `months` (per point lost) for those who live on Essence,
+  `free` and `optional` (ids of powers), `awakens`, `ifAwakened`, `others` and `othersKarma` (more
+  metatypes, and what that adds), `ends` (ids of qualities).
+
+The extractor adds `infectedMaximums`, the highest attributes by metatype, to each infection. The
+app adds `picks`: what the player chose, the magic from before, and the Essence now.
+
+`qualities/paths` holds the steps of quality paths, all written by hand: `path` and `step` with
+`when` (for the player to judge), `needs`, `needsAny`, `forbids`, `expert`, `drops`, `gains`
+(`{id, levels, named, ifMissing, attached}`), `karma` (less than 0: received), `karmaWith` (percent
+for those who have a quality), `openKarma`, `nuyenAtLeast`, `buys` (`{credit, buyOff}`), `asks`,
+`options`, `weapon`. In `named` the answer becomes the quality's choice; what is `attached` goes
+when the first quality does.
+
 ### What things do in play
 
 `corrections/sr6traits-effects.json` adds these to qualities, powers, implants, gear, drugs, mentors,
@@ -195,6 +225,8 @@ can be bought. Unknown fields are errors here too. The fields and what they mean
 - `effects` is one effect or a list. `when` is `always`, `wireless` or `active`; `perRating`
   multiplies its numbers. Effects of one `group` don't add up. One that is `alone` doesn't add up
   with any other, except those with `addsWhenWireless` that are wireless.
+  `chosenWeapon`, `chosenWeaponDamage` and `chosenWeaponRating` (at the `ranges`) are dice, damage
+  and attack rating for the one weapon picked for it, by name.
 - With `effectInProse`, the sheet points to the page until there are `effects`. `rules.plain` says
   that nothing in the text changes a number, `rules.partly` that some of it isn't applied.
 

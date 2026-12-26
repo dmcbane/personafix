@@ -15,6 +15,7 @@ mod presents;
 pub mod shop;
 pub mod skills;
 pub mod sr6;
+pub mod sr6_arts;
 pub mod sr6_edge;
 pub mod sr6_life;
 pub mod sr6_magic;

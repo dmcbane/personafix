@@ -24,6 +24,7 @@ pub mod resonance;
 pub mod sheet;
 pub mod spell_limits;
 pub mod sr6;
+pub mod sr6_arts;
 pub mod sr6_gear;
 pub mod sr6_learning;
 pub mod sr6_magic;

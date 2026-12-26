@@ -1,7 +1,7 @@
 //! What a new SR6 character starts with. Every way to make one fills in the same numbers, and the
 //! rules read nothing else. Page numbers are those of the core rulebook.
 
-use crate::engine::sr6::attribute;
+use crate::engine::{sr6::attribute, sr6_arts::infected};
 use crate::model::{
     attributes::PriorityGrant,
     build::BuildSettings,
@@ -79,6 +79,12 @@ pub fn learns(talent: Option<MagicTradition>) -> bool {
     )
 }
 
+/// What the character was before an infection, which can awaken someone. The way it is made pays
+/// for this only.
+pub fn first_talent(draft: &CharacterDraft) -> Option<MagicTradition> {
+    infected::first_talent(&draft.qualities, draft.magic_tradition)
+}
+
 /// Magic or Resonance with everything that raised it before play, and what Essence takes of it.
 pub fn raised(draft: &CharacterDraft) -> (i32, i32) {
     let essence = draft.essence();
@@ -101,7 +107,7 @@ fn by_priority(draft: &CharacterDraft, build: &BuildSettings, table: &Sr6Priorit
     };
     let grant = grant(draft, chosen);
     let level = chosen.magic_or_resonance;
-    let talent = draft.magic_tradition.and_then(|t| table.talent(level, t));
+    let talent = first_talent(draft).and_then(|t| table.talent(level, t));
     let talent = talent.map(i32::from);
     let start = talent.unwrap_or(0);
     let mystic = draft.magic_tradition == Some(MysticAdept);
@@ -161,7 +167,7 @@ fn priority_problems(
     }
     let level = chosen.magic_or_resonance;
     let mundane = table.talents.get(&level).is_none_or(|t| t.is_empty());
-    let problem = match draft.magic_tradition {
+    let problem = match first_talent(draft) {
         None if !mundane => {
             format!("Magic or Resonance priority {level:?} isn't for the mundane: choose a talent")
         }

@@ -6,10 +6,11 @@
 use std::collections::BTreeMap;
 
 use super::sr6_creation::{KNOWLEDGE, MOST_AT_CREATION};
-use super::sr6_start::{LEARNED_PER_POINT, Learning, Start, learns, raised};
+use super::sr6_start::{LEARNED_PER_POINT, Learning, Start, first_talent, learns, raised};
 use crate::engine::{
     pools::SkillFacts,
     sr6::{ATTRIBUTES, LANGUAGE, LANGUAGE_LEVELS, SPECIAL, Traits, range},
+    sr6_arts::infected,
     sr6_magic::tradition,
 };
 use crate::model::{
@@ -125,11 +126,14 @@ impl<'a> Path<'a> {
     // -- The first three modules, p. 32-33 --
 
     fn born(&mut self) {
-        let talent = self.draft.magic_tradition;
+        let talent = first_talent(self.draft);
         let start = rating(&self.rules.talents, talent);
         for (field, _, _) in ATTRIBUTES.iter().chain(&SPECIAL) {
             let value = match *field {
-                "magic" if talent != Some(MagicTradition::Technomancer) => start,
+                "magic" if talent != Some(MagicTradition::Technomancer) => {
+                    let innate = i32::from(infected::innate_magic(self.limits));
+                    start.max((innate > 0).then_some(innate))
+                }
                 "resonance" if talent == Some(MagicTradition::Technomancer) => start,
                 "magic" | "resonance" => None,
                 // Edge isn't left out, though it has another highest rating.
@@ -418,7 +422,7 @@ impl<'a> Path<'a> {
 
     fn step(&mut self, place: &str, step: &'a LifeStep) {
         let m = &step.module;
-        let talent = self.draft.magic_tradition;
+        let talent = first_talent(self.draft);
         use MagicTradition::{Adept, MysticAdept, Technomancer};
         let fits = match m.requires {
             None => true,
@@ -608,7 +612,7 @@ pub fn start(draft: &CharacterDraft, rules: &Sr6LifePath) -> Option<Start> {
     Some(Start {
         nuyen: given.nuyen,
         metatype_karma: draft.racial_limits.as_ref().map_or(0, |l| l.cost),
-        talent: rating(&rules.talents, draft.magic_tradition),
+        talent: rating(&rules.talents, first_talent(draft)),
         learning,
         most_for_powers: if mystic { value } else { 0 },
         problems: given.errors.clone(),
@@ -648,9 +652,13 @@ pub fn apply(draft: &mut CharacterDraft, facts: &[SkillFacts]) -> Option<LifeRes
     let mut attributes = serde_json::to_value(&draft.attributes).expect("plain numbers");
     for (field, _, _) in ATTRIBUTES.iter().chain(&SPECIAL) {
         let karma = draft.purchases.attribute_karma.get(*field).copied();
-        let value = given.attributes.get(*field);
-        let value = value.map(|v| clamped(v.saturating_add(karma.unwrap_or(0).into())));
-        attributes[*field] = value.into();
+        // An infection adds to what the life gave, and can awaken someone.
+        let limits = draft.racial_limits.as_ref()?;
+        let infection = infected::change(&draft.qualities, limits, field);
+        let value = given.attributes.get(*field).copied();
+        let value = value.or((infection > 0).then_some(0));
+        let more = infection.saturating_add(karma.unwrap_or(0).into());
+        attributes[*field] = value.map(|v| clamped(v.saturating_add(more))).into();
     }
     draft.attributes = serde_json::from_value(attributes).expect("the same fields");
     apply_skills(draft, &given, facts);
@@ -748,6 +756,16 @@ pub struct LifeResult {
     pub moves_skill: bool,
 }
 
+/// A quality that starts a path which a module offers. It isn't one of the six qualities
+/// that a character starts with at most (p. 47).
+pub fn starts_path(base: &CharacterBase, q: &Quality) -> bool {
+    let path = q.data.as_ref().and_then(|d| d["qualityPath"].as_str());
+    let steps = base.purchases.sr6.life.iter().flat_map(|l| &l.steps);
+    path.is_some_and(|path| {
+        !path.is_empty() && steps.map(|s| &s.module.quality_path).any(|p| p == path)
+    })
+}
+
 /// What was chosen and the app can't do yet.
 pub fn unapplied(base: &CharacterBase) -> Vec<String> {
     let steps = base.purchases.sr6.life.iter().flat_map(|l| &l.steps);
@@ -759,7 +777,8 @@ pub fn unapplied(base: &CharacterBase) -> Vec<String> {
             notes.push(format!("Martial arts ({arts}): not bought, {place}"));
         }
         let goal = step.quality_path.trim();
-        if !step.module.quality_path.is_empty() && !goal.is_empty() {
+        let started = base.qualities.iter().any(|q| starts_path(base, q));
+        if !step.module.quality_path.is_empty() && !goal.is_empty() && !started {
             let path = &step.module.quality_path;
             notes.push(format!("{path} ({goal}): not started, {place}"));
         }
@@ -1243,5 +1262,67 @@ mod tests {
         let notes = unapplied(&d.as_base());
         assert!(notes[0].contains("Mole Kick"));
         assert!(notes[1].contains("Path of Dust (Dig deeper): not started"));
+    }
+
+    fn plain(name: &str, data: serde_json::Value) -> Quality {
+        Quality {
+            id: name.to_string(),
+            name: name.to_string(),
+            data: Some(data),
+            ..Default::default()
+        }
+    }
+
+    /// p. 46-47
+    #[test]
+    fn a_path_that_the_life_starts_is_beyond_the_six_qualities() {
+        let mut d = draft(None, vec![miner()]);
+        d.qualities = (0..6)
+            .map(|i| plain(&format!("Q{i}"), json!({"id": i.to_string()})))
+            .collect();
+        let start =
+            json!({"id": "dusty", "qualityPath": "Path of Dust", "arts": {"paysLater": true}});
+        d.qualities.push(plain("Dusty", start));
+        let too_many =
+            |d: &CharacterDraft| errors(d).iter().any(|e| e.contains("At most 6 qualities"));
+        assert!(too_many(&settled(d.clone())));
+        let module = &mut life(&mut d).steps[0];
+        module.module.quality_path = "Path of Dust".to_string();
+        module.quality_path = "Dig deeper".to_string();
+        assert!(!too_many(&settled(d.clone())));
+        assert_eq!(unapplied(&d.as_base()), Vec::<String>::new());
+        d.qualities.push(plain("Q7", json!({"id": "7"})));
+        assert!(too_many(&settled(d)));
+    }
+
+    /// p. 104-106
+    #[test]
+    fn an_infection_comes_on_top_of_the_life() {
+        let before = settled(draft(None, vec![miner()]));
+        let mut d = draft(None, vec![miner()]);
+        d.qualities.push(plain(
+            "Rot",
+            json!({
+                "id": "rot", "karma": "0",
+                "infectedMaximums": {d.metatype.name(): {"bod": 11, "agi": 9, "rea": 9, "str": 9,
+                    "wil": 9, "log": 9, "int": 9, "cha": 9}},
+                "picks": {"physical": ["body", "body"], "mental": ["logic", "charisma"]},
+                "arts": {"infection": {"strain": "II", "attributes": {"strength": -1},
+                    "awakens": "Adept"}},
+            }),
+        ));
+        d.magic_tradition = Some(MagicTradition::Adept);
+        let d = settled(d);
+        let (was, now) = (&before.attributes, &d.attributes);
+        assert_eq!(now.body, was.body + 2);
+        assert_eq!(now.strength, was.strength - 1);
+        assert_eq!((now.logic, now.charisma), (was.logic + 1, was.charisma + 1));
+        // It had no magic in life, so it got what the mundane get.
+        assert_eq!((now.edge, now.magic), (was.edge, Some(1)));
+        let talent = errors(&d)
+            .into_iter()
+            .filter(|e| e.contains("talent") || e.contains("Magic"));
+        assert_eq!(talent.collect::<Vec<_>>(), Vec::<String>::new());
+        assert_eq!(settled(d.clone()).attributes.body, d.attributes.body);
     }
 }

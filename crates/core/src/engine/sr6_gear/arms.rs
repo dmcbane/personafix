@@ -405,9 +405,12 @@ pub fn weapon(
     let loaded = fitting.iter().find(|a| a.id == item.loaded).copied();
     let mut more_dice = changes.dice;
     let mut from_use = 0;
+    let mut chosen = (0, [0; 5]);
     if mounted.is_none() {
         from_use += user.bonuses.wielded_attack_rating();
         more_dice += user.bonuses.with_weapon(&item.name);
+        chosen = user.bonuses.of_weapon(&item.name);
+        damage.value = damage.value.map(|v| v.saturating_add(chosen.0));
         let close = rules.ammunition.is_empty() && ratings[1..].iter().all(Option::is_none);
         if (close || rules.skill == "Close Combat") && !rules.thrown {
             let more = user.bonuses.melee_damage();
@@ -438,7 +441,7 @@ pub fn weapon(
         // What a weapon can't reach, nothing makes it reach.
         *rating = rating.map(|r| match r {
             0 => 0,
-            r => (r + changes.ratings[range] + from_use).max(0),
+            r => (r + changes.ratings[range] + from_use + chosen.1[range]).max(0),
         });
     }
     let least = match rules.least_strength.as_str() {

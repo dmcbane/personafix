@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useCharacterStore } from "../../store/characterStore";
 import { bought, lifePath, NO_LIFE, withLife } from "../../store/sr6Draft";
+import { talentBefore } from "../../store/sr6Qualities";
 import type { LifePathModule, LifeStep } from "../../store/types";
 import { fmtErr } from "../../utils";
 import EarlyLife from "./EarlyLife";
@@ -27,7 +28,7 @@ export default function LifePanel() {
   const rules = lifePath(draft?.build ?? null);
   if (!draft || !rules) return null;
   const { steps } = bought(draft).life ?? NO_LIFE;
-  const talent = draft.magic_tradition;
+  const talent = talentBefore(draft);
 
   const blocked = (m: LifePathModule) => {
     const fits =

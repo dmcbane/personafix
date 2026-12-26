@@ -2,7 +2,9 @@
 
 use std::collections::BTreeMap;
 
-use super::sr6_start::{CharacterPoints, LEARNED_PER_POINT, Learning, Start, learns, raised};
+use super::sr6_start::{
+    CharacterPoints, LEARNED_PER_POINT, Learning, Start, first_talent, learns, raised,
+};
 use crate::model::{
     character::{CharacterBase, CharacterDraft},
     magic::MagicTradition,
@@ -12,7 +14,8 @@ use crate::model::{
 /// p. 28-29. Spells, forms and powers count from Magic or Resonance as it was raised.
 pub fn start(draft: &CharacterDraft, rules: &Sr6PointBuy) -> Start {
     use MagicTradition::*;
-    let talent = rating(&rules.talents, draft.magic_tradition);
+    let first = first_talent(draft);
+    let talent = rating(&rules.talents, first);
     let bought = &draft.purchases.sr6;
     let (value, lost) = raised(draft);
     let powers = i32::from(draft.purchases.power_points.unwrap_or(0));
@@ -27,7 +30,7 @@ pub fn start(draft: &CharacterDraft, rules: &Sr6PointBuy) -> Start {
         false => 0,
     };
     let mut problems = vec![];
-    if draft.magic_tradition.is_some() && talent.is_none() {
+    if first.is_some() && talent.is_none() {
         problems.push(("magic_tradition", "This talent isn't available".to_string()));
     }
     let mut check = |what: &str, number: i32, most: i32| {
@@ -236,5 +239,27 @@ mod tests {
         // Raised in play.
         d.attributes.magic = Some(5);
         assert_eq!(points(&d), 400);
+    }
+
+    /// Companion p. 104: karma pays for an infection, so character points don't.
+    #[test]
+    fn points_pay_for_the_talent_before_an_infection() {
+        let mundane = budget(&draft(None, 0));
+        let mut infected = draft(None, 0);
+        infected.magic_tradition = Some(MagicTradition::Magician);
+        infected.attributes.magic = Some(1);
+        infected.qualities.push(crate::model::qualities::Quality {
+            data: Some(
+                serde_json::json!({"id": "rot", "arts": {"infection": {"strain": "II",
+                "awakens": "Magician"}}}),
+            ),
+            ..Default::default()
+        });
+        let points = |all: &[crate::model::build::Budget]| {
+            all.iter().find(|b| b.key == "points").unwrap().spent
+        };
+        assert_eq!(points(&budget(&infected)), points(&mundane));
+        let wrong = validate(&infected).into_iter().map(|e| e.message);
+        assert!(!wrong.into_iter().any(|e| e.contains("isn't available")));
     }
 }

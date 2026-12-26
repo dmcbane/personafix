@@ -44,6 +44,12 @@ export function formatEvent(evt: LedgerEvent): { label: string; detail: string; 
   if ("ItemRemoved" in evt) return { label: `− ${evt.ItemRemoved.item_name}`, detail: evt.ItemRemoved.nuyen ? `${evt.ItemRemoved.reason}, ¥${evt.ItemRemoved.nuyen.toLocaleString()}` : evt.ItemRemoved.reason, color: "text-cyber-red" };
   if ("QualityAdded" in evt) return { label: `+ ${evt.QualityAdded.quality_name}`, detail: evt.QualityAdded.quality?.free ? "Comes with something else" : `${evt.QualityAdded.karma_cost}k`, color: "text-cyber-green" };
   if ("QualityRemoved" in evt) return { label: `− ${evt.QualityRemoved.quality_name}`, detail: `${evt.QualityRemoved.karma_cost}k`, color: "text-cyber-red" };
+  if ("PathStepped" in evt) {
+    const { name, data, choice, karma, nuyen, gained } = evt.PathStepped.step;
+    const parts = [choice, ...gained.map((q) => q.name), karma > 0 && `${karma}k`, karma < 0 && `+${-karma} karma`, nuyen > 0 && `¥${nuyen.toLocaleString()}`];
+    return { label: `${data.path}: ${name}`, detail: parts.filter(Boolean).join(", "), color: "text-cyber-purple" };
+  }
+  if ("EssenceDrained" in evt) return { label: `Essence: ${(evt.EssenceDrained.now / 100).toFixed(2)}`, detail: evt.EssenceDrained.reason, color: "text-cyber-purple" };
   return { label: "Event", detail: JSON.stringify(evt), color: "text-cyber-text-dim" };
 }
 

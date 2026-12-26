@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use personafix_core::{
-    engine::{pools::SkillFacts, sr6::ATTRIBUTES, sr6_gear::data::rules_of},
+    engine::{pools::SkillFacts, sr6::ATTRIBUTES, sr6_arts::data::rules, sr6_gear::data::rules_of},
     model::{
         attributes::{Metatype, PriorityGrant, RacialLimits},
         build::{BuildMethod, BuildSettings},
@@ -21,7 +21,11 @@ use serde_json::{Value, json};
 use sqlx::SqlitePool;
 
 use crate::{
-    DataError, DataResult, build::BuildPreset, metatypes::MetatypeOption, sr6_life::life_path,
+    DataError, DataResult,
+    build::BuildPreset,
+    metatypes::MetatypeOption,
+    sr6_arts::{self, Named},
+    sr6_life::life_path,
     sr6_methods::point_buy,
 };
 
@@ -271,7 +275,11 @@ fn options(item: &Value, heritage: &[Value]) -> DataResult<Vec<MetatypeOption>> 
                 category: text(item, "category").to_string(),
                 cost: karma,
                 priority: grants(item, heritage, karma)?,
-                bonus: None,
+                // Metasapients have a range for Magic too.
+                bonus: match item["attributes"].get("mag") {
+                    Some(_) => Some(json!({"magic": range(item, "mag")?})),
+                    None => None,
+                },
             },
             source: text(item, "source").to_string(),
             page: text(item, "page").to_string(),
@@ -326,6 +334,9 @@ pub struct QualityOffer {
     pub quality: Quality,
     pub prices: Vec<QualityPrice>,
     pub ask: Option<Ask>,
+    /// Of the Infected: one of these powers is free.
+    #[serde(default)]
+    pub powers: Vec<Named>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -370,7 +381,7 @@ pub(crate) fn split_name(printed: &str) -> (String, Option<String>) {
     (name.trim().to_string(), Some(what.to_string()))
 }
 
-fn quality(item: &Value) -> Quality {
+pub(crate) fn quality(item: &Value) -> Quality {
     let printed = text(item, "name");
     let name = match item["rules"]["variant"] == true {
         true => printed.to_string(),
@@ -467,16 +478,16 @@ pub async fn qualities(pool: &SqlitePool) -> DataResult<QualityList> {
             continue;
         }
         let place = format!("{} p. {}", text(item, "source"), text(item, "page"));
-        let missing = if item["metagenic"] == true {
-            Some("changelings aren't available yet".to_string())
-        } else if item["infected"] == true {
-            Some("the infected aren't available yet".to_string())
-        } else if item.get("qualityPath").is_some() {
-            Some("quality paths aren't available yet".to_string())
-        } else {
-            None
-        };
+        let quality = quality(item);
+        let missing = sr6_arts::unavailable(&quality)?;
+        let own = rules(&quality).map_err(DataError::Invalid)?;
         let prices = match missing {
+            // The rest of an infection's price depends on the character.
+            None if own.infection.is_some() => Some(vec![QualityPrice {
+                karma: number(item, "karma")?,
+                ..Default::default()
+            }]),
+            None if own.pays_later => Some(vec![QualityPrice::default()]),
             None => prices(item)?,
             Some(_) => None,
         };
@@ -488,15 +499,13 @@ pub async fn qualities(pool: &SqlitePool) -> DataResult<QualityList> {
             });
             continue;
         };
-        let name = text(item, "name");
-        let rules = rules_of(item, name).map_err(DataError::Invalid)?;
-        let asked = split_name(name).1.filter(|_| !rules.variant);
+        let said = rules_of(item, text(item, "name")).map_err(DataError::Invalid)?;
         let usual = |what: &str| match what.to_lowercase().as_str() {
             "skill" => skills.clone(),
             "attribute" => attributes.clone(),
-            _ => vec![],
+            _ => own.answers.clone(),
         };
-        let ask = match rules.pick {
+        let ask = match said.pick {
             Some(pick) => Some(Ask {
                 options: match pick.options.is_empty() {
                     true => usual(&pick.what),
@@ -504,17 +513,22 @@ pub async fn qualities(pool: &SqlitePool) -> DataResult<QualityList> {
                 },
                 what: pick.what,
             }),
-            None => asked.map(|what| Ask {
-                options: usual(&what),
-                what,
-            }),
+            None => sr6_arts::asked(item)?
+                .filter(|_| !said.variant)
+                .map(|what| Ask {
+                    options: usual(&what),
+                    what,
+                }),
         };
         list.offers.push(QualityOffer {
-            quality: quality(item),
+            powers: sr6_arts::free_powers(pool, &quality).await?,
+            quality,
             prices,
             ask,
         });
     }
+    list.offers.extend(sr6_arts::collectives(pool).await?);
+    list.offers.extend(sr6_arts::powers(pool).await?);
     list.offers
         .sort_by(|a, b| a.quality.name.cmp(&b.quality.name));
     Ok(list)
@@ -586,6 +600,9 @@ pub async fn settle(pool: &SqlitePool, draft: &mut CharacterDraft) -> DataResult
         });
     }
     draft.qualities.extend(own);
+    let metatype = draft.metatype.name();
+    let talent = draft.magic_tradition;
+    notes.extend(sr6_arts::settle(pool, &mut draft.qualities, metatype, talent).await?);
     Ok(notes)
 }
 
@@ -775,9 +792,9 @@ mod tests {
         let ask = find("Good Nose").ask.as_ref().unwrap();
         assert_eq!(ask.options, ["Burrow", "Exotic Paws"]);
         let missing: Vec<_> = list.unavailable.iter().map(|u| u.name.as_str()).collect();
-        assert_eq!(missing, ["Odd", "Horns"]);
+        assert_eq!(missing, ["Odd"]);
         assert!(list.unavailable[0].reason.contains("XX p. 8"));
-        assert_eq!(list.offers.len(), 3);
+        assert_eq!(list.offers.len(), 4);
     }
 
     #[tokio::test]

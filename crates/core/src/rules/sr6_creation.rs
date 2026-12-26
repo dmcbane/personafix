@@ -7,6 +7,7 @@ use crate::engine::availability;
 use crate::engine::sr6::{
     ATTRIBUTES, EXPERT, LANGUAGE, SPECIAL, Traits, adjustable, attribute, skill_blocked,
 };
+use crate::engine::sr6_arts::{infected, requirements};
 use crate::engine::sr6_gear::{essence, fit};
 use crate::engine::sr6_magic;
 use crate::engine::sr6_matrix::{
@@ -27,7 +28,7 @@ use crate::model::{
 };
 
 use super::{
-    sr6_life_path::{Given, knowledge_karma},
+    sr6_life_path::{Given, knowledge_karma, starts_path},
     sr6_start::Start,
 };
 
@@ -120,8 +121,15 @@ impl Creation<'_> {
         if let Some(life) = &self.start.life {
             return life.attribute(field);
         }
+        let talent = self.start.talent.unwrap_or(0);
+        let emerged = self.draft.magic_tradition == Some(MagicTradition::Technomancer);
         match field {
-            "magic" | "resonance" => self.start.talent.unwrap_or(0),
+            // Some species have a little of their own.
+            "magic" => {
+                let innate = i32::from(infected::innate_magic(self.limits));
+                if emerged { innate } else { talent.max(innate) }
+            }
+            "resonance" => talent,
             _ => self.traits.attribute_range(self.limits, field).0,
         }
     }
@@ -142,7 +150,8 @@ impl Creation<'_> {
         let Some(value) = value.map(i32::from) else {
             return 0;
         };
-        value - self.start(field) - self.adjusted(field) - self.karma(field)
+        let infection = infected::change(&self.draft.qualities, self.limits, field);
+        value - self.start(field) - self.adjusted(field) - self.karma(field) - infection
     }
 
     fn paid_qualities(&self) -> impl Iterator<Item = &Quality> {
@@ -333,6 +342,10 @@ impl Creation<'_> {
             let place = format!("attributes.{field}");
             let special = i >= ATTRIBUTES.len();
             let Some(value) = attribute(&self.draft.attributes, field) else {
+                let innate = infected::innate_magic(self.limits) > 0;
+                if innate && *field == "magic" && self.draft.magic_tradition.is_none() {
+                    out.error(&place, "This species has Magic 1 at least");
+                }
                 if self.adjusted(field) + self.karma(field) > 0 {
                     out.error(
                         &place,
@@ -343,12 +356,13 @@ impl Creation<'_> {
             };
             let value = i32::from(value);
             let (least, most) = self.traits.attribute_range(self.limits, field);
+            let infection = infected::change(&self.draft.qualities, self.limits, field);
             let least = match self.life() {
                 Some(_) => least,
-                None => least.max(self.start(field)),
+                None => least.max(self.start(field) + infection.min(0)),
             };
-            if self.life().is_some() && self.start(field) > most {
-                let given = self.start(field);
+            let given = self.start(field) + infection;
+            if self.life().is_some() && given > most {
                 let note = format!("the life path raises it to {given}, but {most} is the most");
                 out.error(&place, format!("{name}: {note}"));
             } else if value < least || value > most {
@@ -388,7 +402,10 @@ impl Creation<'_> {
         }
         let talent = self.draft.magic_tradition;
         let a = &self.draft.attributes;
-        if talent.is_none() && (a.magic.is_some() || a.resonance.is_some()) {
+        let magical = infected::of(&self.draft.qualities).is_some()
+            || infected::innate_magic(self.limits) > 0;
+        let magic = a.magic.is_some() && !magical;
+        if talent.is_none() && (magic || a.resonance.is_some()) {
             out.error("attributes.magic", "The mundane have no Magic or Resonance");
         }
     }
@@ -468,7 +485,9 @@ impl Creation<'_> {
         for problem in &self.traits.problems {
             out.error("qualities", problem.clone());
         }
-        let number = self.paid_qualities().count();
+        let base = self.draft.as_base();
+        let number = self.paid_qualities();
+        let number = number.filter(|q| !starts_path(&base, q)).count();
         if number > QUALITIES {
             out.error(
                 "qualities",
@@ -490,11 +509,19 @@ impl Creation<'_> {
         for problem in sr6_traits::picks(&self.draft.qualities) {
             out.error("qualities", problem);
         }
-        // Racial qualities can clash too.
+        let found = requirements::check(&self.draft.as_base(), true);
+        for problem in found.errors {
+            out.error("qualities", problem);
+        }
+        for note in found.warnings {
+            out.warning("qualities", note);
+        }
+        // Racial qualities can clash too, but not with what comes with another one.
         let chosen = |q: &Quality| q.data.as_ref().map(|d| (d["id"].clone(), q.choice.clone()));
         let all = &self.draft.qualities;
         for (i, q) in all.iter().enumerate() {
-            let same = |o: &Quality| o.name == q.name && chosen(o) == chosen(q);
+            let same =
+                |o: &Quality| o.name == q.name && chosen(o) == chosen(q) && !(o.free && q.free);
             if all[..i].iter().any(same) {
                 out.error("qualities", format!("{} is there twice", q.label()));
             }

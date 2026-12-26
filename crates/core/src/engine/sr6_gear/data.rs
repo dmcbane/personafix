@@ -221,6 +221,9 @@ pub struct Effect {
     pub wielded_attack_rating: i32,
     /// Dice for attacks with the weapon picked for it, by name.
     pub chosen_weapon: i32,
+    /// Added to the damage of that weapon, and to its attack rating at the `ranges`.
+    pub chosen_weapon_damage: i32,
+    pub chosen_weapon_rating: i32,
     /// Added to the attack rating of attacks without a weapon.
     pub unarmed_attack_rating: i32,
     pub stun_boxes: i32,
@@ -282,6 +285,8 @@ pub fn effects(item: &OwnedItem) -> Result<Vec<Effect>, String> {
             &mut e.wound_boxes,
             &mut e.wielded_attack_rating,
             &mut e.chosen_weapon,
+            &mut e.chosen_weapon_damage,
+            &mut e.chosen_weapon_rating,
             &mut e.unarmed_attack_rating,
             &mut e.attack_rating,
             &mut e.dice,

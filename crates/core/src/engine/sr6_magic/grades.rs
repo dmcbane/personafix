@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::{data::rules, has_powers, tradition::METAMAGIC};
+use crate::engine::sr6_arts::infected;
 use crate::model::{
     character::{CharacterBase, CharacterDraft},
     items::OwnedItem,
@@ -39,7 +40,12 @@ pub fn grade(base: &CharacterBase) -> u8 {
 /// Essence lower the maximum, but any part of a point costs one of Magic (p. 38).
 pub fn more_magic(base: &CharacterBase) -> i32 {
     let essence = base.essence();
-    let gone = (base.attributes.essence - essence.essence.0).max(0);
+    let gone = base.attributes.essence - essence.essence.0;
+    let gone = match infected::lives_on_essence(base) {
+        // More Essence than usual lets it have more Magic.
+        true => gone,
+        false => gone.max(0),
+    };
     i32::from(grade(base)) - gone / 100 + i32::from(essence.magic_loss)
 }
 

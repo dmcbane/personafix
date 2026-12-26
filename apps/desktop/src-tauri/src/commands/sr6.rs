@@ -13,12 +13,16 @@ use personafix_core::rules::{sr6::SR6Rules, sr6_life_path, traits::CharacterRule
 use personafix_data::{
     skills,
     sr6::{QualityList, qualities, settle},
+    sr6_arts::{StepOffer, steps},
     sr6_edge::{self, EdgeUse},
     sr6_life, sr6_matrix as sr6_matrix_data,
     sr6_refresh::{refresh, refresh_spells},
 };
 
-use super::{character::DraftReview, get_game_pool};
+use super::{
+    character::{DraftReview, show_character},
+    get_game_pool,
+};
 use crate::error::AppError;
 use crate::state::AppState;
 
@@ -137,6 +141,17 @@ pub async fn review(
 pub async fn list_sr6_qualities(state: State<'_, AppState>) -> Result<QualityList, AppError> {
     let pool = get_game_pool(&state).await?;
     Ok(qualities(&pool).await?)
+}
+
+/// The steps of quality paths that the character can take now.
+#[tauri::command]
+pub async fn list_sr6_path_steps(
+    character_id: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<StepOffer>, AppError> {
+    let now = show_character(&state, &character_id).await?;
+    let pool = get_game_pool(&state).await?;
+    Ok(steps(&pool, &now.base).await?)
 }
 
 /// The modules that a life path is made of.

@@ -1,5 +1,6 @@
 import { useCharacterStore } from "../../store/characterStore";
-import { qualityLabel } from "../../store/helpers";
+import { cameWith, qualityLabel } from "../../store/helpers";
+import { infectionBlocked, rulesOf, talentBefore, withoutQuality, withQuality } from "../../store/sr6Qualities";
 import Unapplied from "../Unapplied";
 import QualityPicker from "./QualityPicker";
 import { change, RemoveButton, row, Title } from "./ui";
@@ -14,8 +15,11 @@ export default function QualityPanel() {
       <Title>Qualities</Title>
       <QualityPicker
         price={(q) => q.cost}
-        blocked={(q) => (has(q.id) ? "The character has it already." : "")}
-        onAdd={(q) => change((d) => ({ ...d, qualities: [...d.qualities, q] }))}
+        blocked={(q) => (has(q.id) ? "The character has it already." : infectionBlocked(draft, q))}
+        onAdd={(q) => change((d) => withQuality(d, q))}
+        metatype={draft.metatype}
+        talent={talentBefore(draft)}
+        offered={(q) => !rulesOf(q).infectedPower}
       />
       <div className="space-y-1">
         {draft.qualities.map((q) => (
@@ -24,12 +28,12 @@ export default function QualityPanel() {
               {qualityLabel(q)} {q.option && <span className="text-xs text-cyber-text-dim">{q.option}</span>}
             </span>
             <span className="text-xs font-mono text-cyber-text-dim">
-              {q.free ? "from the metatype" : `${q.cost} karma`}
+              {q.free ? cameWith(q) : `${q.cost} karma`}
             </span>
             {!q.free && (
               <RemoveButton
                 name={q.name}
-                onClick={() => change((d) => ({ ...d, qualities: d.qualities.filter((x) => x.id !== q.id) }))}
+                onClick={() => change((d) => withoutQuality(d, q))}
               />
             )}
           </div>

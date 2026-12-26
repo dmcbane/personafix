@@ -5,13 +5,13 @@ use super::pools::SkillFacts;
 use super::sr6::{
     ATTRIBUTES, EXPERT, LANGUAGE, SPECIAL, SPECIALIZED, Traits, attribute, skill_blocked,
 };
+use super::sr6_arts;
 use super::sr6_magic::{self, foci, grades, tradition::is_magical};
 use super::sr6_matrix::{emerged::raised_limit, learning as resonance};
 use crate::ledger::events::LedgerEvent;
 use crate::model::{
     character::ComputedCharacter,
     skills::{Skill, Specialization},
-    sr6::quality_price,
 };
 use crate::rules::{
     sr6::MOST_IN_PLAY,
@@ -91,7 +91,7 @@ pub fn of(c: &ComputedCharacter, facts: &[SkillFacts], creation: bool) -> Learni
         if *field == "resonance" {
             most += raised_limit(c);
         }
-        if *field == "magic" && !creation {
+        if *field == "magic" && (!creation || sr6_arts::infected::of(&c.base.qualities).is_some()) {
             most += grades::more_magic(&c.base);
         }
         Some(Raise {
@@ -244,7 +244,10 @@ fn price(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<(i32, i32)
             quality: Some(q),
             karma_cost,
             ..
-        } => (quality_price(q, false).unwrap_or(0), *karma_cost),
+        } => (
+            sr6_arts::price(&c.base, q, false)?.unwrap_or(0),
+            *karma_cost,
+        ),
         LedgerEvent::QualityRemoved {
             quality_id,
             karma_cost,
@@ -256,7 +259,12 @@ fn price(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<(i32, i32)
             if q.free {
                 return Err(format!("{} comes with the metatype", q.label()));
             }
-            (quality_price(q, true).unwrap_or(0), *karma_cost)
+            (sr6_arts::price(&c.base, q, true)?.unwrap_or(0), *karma_cost)
+        }
+        LedgerEvent::PathStepped { step } => sr6_arts::paths::price(&c.base, step)?,
+        LedgerEvent::EssenceDrained { now, .. } => {
+            sr6_arts::infected::drain(&mut c.base.clone(), *now)?;
+            return Ok(None);
         }
         LedgerEvent::QualityAdded { quality: None, .. } => {
             return Err("Choose the quality from the game data".to_string());
@@ -355,14 +363,16 @@ fn check_new_skill(skill: &Skill) -> Result<(), String> {
 
 /// Refuses what the rules don't allow, or at another price.
 pub fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<(), String> {
-    let Some((price, paid)) = price(c, event)? else {
+    let price = price(c, event)?;
+    sr6_arts::check(c, event)?;
+    let Some((price, paid)) = price else {
         return Ok(());
     };
     let left = c.total_karma_earned - c.total_karma_spent;
     if price != paid {
         return Err(format!("That costs {price} karma, not {paid}"));
     }
-    if price > left {
+    if price > left && !sr6_arts::can_owe(event) {
         return Err(format!("That costs {price} karma, and {left} is left"));
     }
     Ok(())

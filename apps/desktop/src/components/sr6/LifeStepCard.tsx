@@ -174,7 +174,10 @@ export default function LifeStepCard({ step, index, last, onChange, onMove, onRe
         <Later label="Martial arts to buy" value={step.martial_arts} onChange={(martial_arts) => onChange({ martial_arts })} />
       )}
       {m.quality_path && (
-        <Later label={`Goal, if ${m.quality_path} starts`} value={step.quality_path} onChange={(quality_path) => onChange({ quality_path })} />
+        <p className="text-xs text-cyber-text-dim">
+          The quality path {m.quality_path} can start here. Add its first quality under Qualities: it doesn't count
+          towards the six that you can start with.
+        </p>
       )}
     </div>
   );

@@ -32,6 +32,8 @@ export interface RacialLimits {
   cost: number;
   /** SR5: what each metatype priority gives. Levels not listed aren't allowed. */
   priority: { level: PriorityLevel; special_points: number; karma: number }[];
+  /** SR6: `magic` is the range that every member of a species has. */
+  bonus?: { magic?: [number, number] } | null;
 }
 
 /** A metatype or metavariant offered for a new character. */
@@ -177,7 +179,9 @@ export type LedgerEvent =
         quality: Quality | null;
       };
     }
-  | { QualityRemoved: { quality_id: string; quality_name: string; karma_cost: number } };
+  | { QualityRemoved: { quality_id: string; quality_name: string; karma_cost: number } }
+  | { PathStepped: { step: Sr6StepTaken } }
+  | { EssenceDrained: { now: number; reason: string } };
 
 export interface ValidationError {
   severity: "Error" | "Warning";
@@ -521,7 +525,64 @@ export interface Sr6Sheet {
   matrix: Sr6Matrix;
   /** null: not Awakened. */
   magic: Sr6Magic | null;
+  arts: Sr6Arts;
   play: Sr6Play;
+}
+
+export interface Sr6Arts {
+  /** What to remember about qualities in play. */
+  notes: { name: string; place: string; lines: string[] }[];
+  infected: Sr6Infected | null;
+  warnings: string[];
+}
+
+export interface Sr6Infected {
+  id: string;
+  name: string;
+  strain: string;
+  /** Hundredths: now, and at most. null: it doesn't live on Essence. */
+  essence: [number, number] | null;
+  /** Months in which a point goes. */
+  months: number;
+  /** Ids of the powers it can buy. */
+  optional: string[];
+}
+
+/** What the player decides when the virus takes over. */
+export interface Sr6InfectedPicks {
+  physical: string[];
+  mental: string[];
+  power: string;
+  /** The magic it had before. */
+  was: MagicTradition | null;
+}
+
+/** A step of a quality path that can be taken now. */
+export interface Sr6StepOffer {
+  name: string;
+  path: string;
+  place: string;
+  data: Record<string, unknown>;
+  when: string;
+  asks: string;
+  options: string[];
+  /** One quality for each level that can be picked. */
+  gains: { gain: { named: boolean }; qualities: Quality[] }[];
+  /** Less than 0: the character receives it. */
+  karma: number;
+  open_karma: boolean;
+  nuyen_at_least: number;
+  buys: { credit: number; buyOff: boolean } | null;
+}
+
+export interface Sr6StepTaken {
+  name: string;
+  data: Record<string, unknown>;
+  choice: string;
+  gained: Quality[];
+  bought_off: string;
+  karma: number;
+  nuyen: number;
 }
 
 /** What qualities and other things do in play. */
@@ -975,6 +1036,8 @@ export interface Sr6QualityList {
     quality: Quality;
     prices: { label: string; karma: number; level: number }[];
     ask: { what: string; options: string[] } | null;
+    /** Of the Infected: one of these is free. */
+    powers: { id: string; name: string }[];
   }[];
   unavailable: { name: string; reason: string }[];
 }

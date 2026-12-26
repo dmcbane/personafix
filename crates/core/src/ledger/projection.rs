@@ -4,7 +4,11 @@
 //! This is the core of the append-only ledger model: the character's current
 //! sheet is always a projection of the creation base + all career events.
 
-use crate::engine::{magic, resonance, sr6_magic};
+use crate::engine::{
+    magic, resonance,
+    sr6_arts::{infected, paths},
+    sr6_magic,
+};
 use crate::model::{
     character::{CharacterBase, ComputedCharacter},
     condition::Condition,
@@ -312,11 +316,32 @@ pub fn project(
                     incompatible_with: vec![],
                     ..Default::default()
                 }));
-                // Even one that makes room for augmentations gives nothing back.
-                if working.edition == Edition::SR6 {
+                if let (Some(q), Edition::SR6) = (quality, base.edition)
+                    && infected::read(q).is_some()
+                {
+                    infected::begin(&mut working, q);
+                } else if working.edition == Edition::SR6 {
+                    // Even one that makes room for augmentations gives nothing back.
                     keep_essence_loss(&mut working, before);
                 }
                 karma_spent += karma_cost;
+            }
+
+            LedgerEvent::PathStepped { step } => {
+                if let Err(problem) = paths::take(&mut working, step) {
+                    problems.push(problem);
+                }
+                nuyen -= step.nuyen;
+                match step.karma {
+                    given if given < 0 => karma_earned -= given,
+                    paid => karma_spent += paid,
+                }
+            }
+
+            LedgerEvent::EssenceDrained { now, .. } => {
+                if let Err(problem) = infected::drain(&mut working, *now) {
+                    problems.push(problem);
+                }
             }
 
             LedgerEvent::ItemAcquired {

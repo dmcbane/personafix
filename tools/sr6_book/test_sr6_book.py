@@ -229,6 +229,14 @@ class Corrections(unittest.TestCase):
                 self.apply([c], [{"kind": "k", "id": "x", "a": 3}])
 
 
+class Links(unittest.TestCase):
+    def test_an_infection_knows_the_highest_attributes_it_leaves(self):
+        rot = {"kind": "qualities/qualities", "id": "rot", "name": "Rotter", "infected": True}
+        row = {"kind": "metatypes/infected", "infectedAs": "Rotter", "metatypeOf": "Mole", "maximum": {"bod": 11}}
+        extract.link_infected([rot, row, {**row, "metatypeOf": "Vole", "maximum": {"bod": 3}}, {**row, "infectedAs": "X"}])
+        self.assertEqual(rot["infectedMaximums"], {"Mole": {"bod": 11}, "Vole": {"bod": 3}})
+
+
 class Output(unittest.TestCase):
     def test_running_text_is_reported(self):
         items = [{"id": "x", "speed": "Slow. You hum"}, {"id": "y", "speed": "9 minutes"}]

@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::pools::{Pool, Pools, SkillFacts, SkillPool};
+use super::sr6_arts::{self, Sr6Arts, infected};
 use super::sr6_gear::{
     arms::{self, Sr6Weapon, User},
     bonuses::Bonuses,
@@ -78,6 +79,7 @@ pub struct Sr6Sheet {
     #[serde(default)]
     pub magic: Option<Sr6Magic>,
     #[serde(default)]
+    pub arts: Sr6Arts,
     pub play: Sr6Play,
 }
 
@@ -118,6 +120,8 @@ pub fn range(limits: &RacialLimits, field: &str) -> (u8, u8) {
 /// What all of a character's qualities do.
 pub struct Traits {
     all: Vec<(String, Sr6Effects)>,
+    /// Highest ratings of the Infected, by metatype.
+    infected: Option<Quality>,
     /// Effects that couldn't be read.
     pub problems: Vec<String>,
 }
@@ -126,6 +130,7 @@ impl Traits {
     pub fn of(qualities: &[Quality]) -> Self {
         let mut traits = Traits {
             all: vec![],
+            infected: infected::of(qualities).map(|i| i.quality.clone()),
             problems: vec![],
         };
         for q in qualities {
@@ -184,12 +189,14 @@ impl Traits {
     /// Lowest and highest natural rating of an attribute, by its field.
     pub fn attribute_range(&self, limits: &RacialLimits, field: &str) -> (i32, i32) {
         let (least, most) = range(limits, field);
+        let changed = self.infected.as_ref().and_then(infected::read);
+        let changed = changed.and_then(|i| i.maximum(limits.metatype.name(), field));
+        let most = changed.unwrap_or(most.into());
         let names = ATTRIBUTES.iter().chain(&SPECIAL);
         let names = names.filter(|a| a.0 == field).flat_map(|a| [a.0, a.1, a.2]);
         let names: Vec<&str> = names.collect();
         let chosen: i32 = self.chosen(&names).map(|e| e.attribute_maximum).sum();
         let own = self.all().filter_map(|e| e.maxima.get(field));
-        let most = i32::from(most);
         // p. 76: a quality can't take it below 2.
         let now = (most + chosen + own.sum::<i32>()).max(most.min(2));
         (i32::from(least).min(now), now)
@@ -383,13 +390,16 @@ pub fn arm(c: &mut ComputedCharacter) {
     let body = c.computed_attributes.body.into();
     let play = play::of(&bonuses, &c.pools, body, &mut c.unapplied);
     c.drugs = drugs::of(&c.base.items);
-    let weapons = arms::of(&user, &mut c.unapplied);
+    let mut weapons = arms::of(&user, &mut c.unapplied);
+    weapons.extend(sr6_arts::weapons(&c.base, &user, &mut c.unapplied));
     let vehicles = rides::of(&user, &mut c.unapplied);
     let magic = sr6_magic::of(c);
+    let arts = sr6_arts::sheet(&c.base);
     if let Some(sheet) = &mut c.sr6 {
         (sheet.weapons, sheet.vehicles) = (weapons, vehicles);
         sheet.play = play;
         sheet.magic = magic;
+        sheet.arts = arts;
     }
 }
 
@@ -416,6 +426,7 @@ pub fn sheet(
         vehicles: vec![],
         matrix: Default::default(),
         magic: None,
+        arts: Default::default(),
         play: Default::default(),
     }
 }

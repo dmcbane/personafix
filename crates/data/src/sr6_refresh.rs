@@ -10,9 +10,25 @@ use sqlx::SqlitePool;
 use crate::{DataError, DataResult, sr6::prices, sr6_shop};
 
 /// Never changed by what is picked, so the newest counts.
-const NEWEST: [&str; 5] = ["rules", "effects", "play", "bonuses", "weapon"];
+const NEWEST: [&str; 7] = [
+    "rules",
+    "effects",
+    "play",
+    "bonuses",
+    "weapon",
+    "arts",
+    "infectedMaximums",
+];
 /// Can come from what was picked, so only a missing one is filled in.
 const MISSING: [&str; 3] = ["matrix", "magic", "autosoft"];
+
+/// Where qualities come from.
+const QUALITIES: [&str; 4] = [
+    "qualities/qualities",
+    "metatypes/infectedpowers",
+    "metatypes/changelings",
+    "critterpowers/powers",
+];
 
 /// Returns whether anything changed.
 fn fill(own: &mut Value, now: &Value, fields: &[&str]) -> bool {
@@ -125,9 +141,17 @@ pub async fn refresh(
         let Some(data) = &mut quality.data else {
             continue;
         };
+        let mut kinds = None;
         let id = data["id"].as_str().unwrap_or_default().to_string();
-        if let Some(now) = entry(pool, "qualities/qualities", &id).await? {
-            changed |= fill(data, &now, &NEWEST) | fill(data, &now, &["matrix", "magic"]);
+        for kind in QUALITIES {
+            if let Some(now) = entry(pool, kind, &id).await? {
+                changed |= fill(data, &now, &NEWEST) | fill(data, &now, &["matrix", "magic"]);
+                if kind == QUALITIES[0] {
+                    kinds = Some(now);
+                }
+            }
+        }
+        if let Some(now) = kinds {
             changed |= name_kind(quality, &now)?;
         }
     }

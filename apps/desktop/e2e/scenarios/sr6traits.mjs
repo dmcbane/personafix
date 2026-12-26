@@ -1,18 +1,30 @@
 // Runs on the reader's own game data, so qualities are found by what they ask, and none is named here.
 import { pick, spend } from "./sr6char.mjs";
 
-/** Chooses the first quality that has more prices than levels, such as how bad it is and how common. */
-const several = (page) =>
-  page.until("a quality with kinds", () => {
-    const select = document.querySelector('select[aria-label="Quality"]');
-    const kinds = [...(document.querySelector('select[aria-label="Level"]')?.options ?? [])];
-    if (kinds.some((o) => o.text.includes(", "))) return select.selectedOptions[0].text;
-    if (select.options.length < 3) return "";
-    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set
-      .call(select, select.options[select.selectedIndex + 1].value);
-    select.dispatchEvent(new Event("change", { bubbles: true }));
-    return "";
-  });
+/** The first quality of this data that anyone can have and that is of this kind. */
+const find = async (page, kind) => {
+  const found = await page.evaluate(async (wanted) => {
+    const { offers } = await window.__TAURI_INTERNALS__.invoke("list_sr6_qualities");
+    const kinds = {
+      listed: (o) => o.ask?.options.length > 0,
+      edge: (o) => !o.ask && o.quality.data?.play?.lines?.some((l) => l.edge > 0),
+      // Such as how bad it is and how common.
+      several: (o) => o.ask && o.prices.length > 3 && o.prices[3].label.includes(", "),
+      // Dice for a skill, in some cases only.
+      dice: (o) => o.quality.data?.play?.lines?.some((l) => l.dice > 0 && !l.always),
+      // To remember between sessions.
+      quiet: (o) => !o.ask && o.quality.data?.play?.lines?.some((l) => l.at.includes("Session")),
+      more: (o) => !o.ask && o.quality.quality_type === "Positive" && o.prices[0].karma < 10,
+    };
+    const taken = [...document.querySelectorAll('button[aria-label^="Remove "]')].map((b) => b.getAttribute("aria-label"));
+    const offer = offers.find((o) => !o.quality.data?.metagenic && !o.quality.data?.arts &&
+      !taken.includes(`Remove ${o.quality.name}`) && kinds[wanted](o));
+    const line = offer?.quality.data?.play?.lines?.find((l) => l.dice > 0 && !l.always);
+    return offer && { id: offer.quality.id, name: offer.quality.name, skill: line?.at[0], dice: line?.dice };
+  }, kind);
+  if (!found) throw new Error(`No quality is right for "${kind}"`);
+  return found;
+};
 
 /** Writes what the chosen quality is about. */
 const answer = (page, what) =>
@@ -57,31 +69,18 @@ async function roll(page, name, wanted) {
   await page.text(`${name} (${wanted})`);
 }
 
-/** The quality of this data that gives dice for a skill, in some cases only. */
-const giver = (page) =>
-  page.evaluate(async () => {
-    const { offers } = await window.__TAURI_INTERNALS__.invoke("list_sr6_qualities");
-    for (const { quality } of offers) {
-      const line = quality.data?.play?.lines?.find((l) => l.dice > 0 && !l.always);
-      if (line) return { id: quality.id, skill: line.at[0], dice: line.dice };
-    }
-    return null;
-  });
-
-/** A quality to remember between sessions, that asks for nothing. */
-const quiet = (page) =>
-  page.evaluate(async () => {
-    const { offers } = await window.__TAURI_INTERNALS__.invoke("list_sr6_qualities");
-    return offers.find((o) => !o.ask && o.quality.data?.play?.lines?.some((l) => l.at.includes("Session")))?.quality.id;
-  });
-
-async function add(page, id, count) {
+/** Chooses a quality in the list. */
+async function choose(page, id) {
   await page.until(`the quality ${id}`, (wanted) => {
     const select = document.querySelector('select[aria-label="Quality"]');
     Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(select, wanted);
     select.dispatchEvent(new Event("change", { bubbles: true }));
     return select.value === wanted;
   }, id);
+}
+
+async function add(page, id, count) {
+  await choose(page, id);
   await page.click("Add quality");
   await added(page, count);
 }
@@ -112,23 +111,21 @@ export default ({ page, shot, newCampaign }) => ({
     await page.until("the qualities", () => (document.querySelector('select[aria-label="Quality"]')?.options.length ?? 0) > 1);
 
     // One that asks for something from a list, one that gives Edge, and one that can be mild or bad.
-    await pick(page, "Quality", 0);
+    await choose(page, (await find(page, "listed")).id);
     await answer(page);
     await page.click("Add quality");
     await added(page, 1);
-    await pick(page, "Quality", 2);
-    await page.click("Add quality");
-    await added(page, 2);
-    const name = await several(page);
+    await add(page, (await find(page, "edge")).id, 2);
+    const { id, name } = await find(page, "several");
+    await choose(page, id);
     await answer(page, "Dust");
     const kind = await pick(page, "Level", 3);
     await page.click("Add quality");
     await added(page, 3);
     await page.text(`${name} (Dust) ${kind}`);
-    const gives = await giver(page);
-    if (!gives) throw new Error("No quality gives dice in some cases only");
+    const gives = await find(page, "dice");
     await add(page, gives.id, 4);
-    await add(page, await quiet(page), 5);
+    await add(page, (await find(page, "quiet")).id, 5);
     await shot("sr6traits-choose");
 
     await page.click("Gear");
@@ -182,7 +179,7 @@ export default ({ page, shot, newCampaign }) => ({
     }
     await page.click("// Change Qualities");
     await page.until("the qualities", () => (document.querySelector('select[aria-label="Quality"]')?.options.length ?? 0) > 1);
-    await pick(page, "Quality", 1);
+    await choose(page, (await find(page, "more")).id);
     await page.click("Add quality");
     await page.until("the quality on the sheet", () => document.querySelectorAll('button[aria-label^="Remove "]').length >= 6);
     await scrollTo(page, "// Change Qualities");

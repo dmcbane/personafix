@@ -1,3 +1,4 @@
+import { asBefore, innateMagic, talentBefore } from "./sr6Qualities";
 import type {
   BuildSettings,
   CharacterDraft,
@@ -68,7 +69,10 @@ export const price = (pool: Sr6Pool, used: number) => Math.max(0, used - pool.fr
 
 /** With this talent, or the first that a priority offers; what was bought for Magic or Resonance
  *  is given back. */
-export function withTalent(draft: CharacterDraft, wanted: MagicTradition | null): CharacterDraft {
+export const withTalent = (draft: CharacterDraft, wanted: MagicTradition | null) =>
+  asBefore(draft, (d) => talented(d, wanted));
+
+function talented(draft: CharacterDraft, wanted: MagicTradition | null): CharacterDraft {
   const offered = talents(draft);
   const chosen = offered.find((t) => t.tradition === wanted);
   // Only a priority decides whether someone can be mundane.
@@ -81,7 +85,8 @@ export function withTalent(draft: CharacterDraft, wanted: MagicTradition | null)
     complex_forms: emerged ? draft.complex_forms : [],
     attributes: {
       ...draft.attributes,
-      magic: talent && !emerged ? talent.rating : null,
+      // Every member of some species has a little.
+      magic: talent && !emerged ? talent.rating : emerged ? null : innateMagic(draft),
       resonance: talent && emerged ? talent.rating : null,
     },
     purchases: {
@@ -108,12 +113,15 @@ export function withPriority(
   const chosen = { ...old, ...(other && { [other]: old[category] }), [category]: level };
   const next = { ...draft, priority_selection: chosen };
   const same = chosen.magic_or_resonance === old.magic_or_resonance;
-  return same ? next : withTalent(next, draft.magic_tradition);
+  return same ? next : withTalent(next, talentBefore(draft));
 }
 
 /** With priorities, mundane where the metatype allows it. */
 export function startSr6(draft: CharacterDraft, limits: RacialLimits, build: BuildSettings): void {
-  if (build.sr6_method) return;
+  if (build.sr6_method) {
+    Object.assign(draft, withTalent(draft, null));
+    return;
+  }
   const allowed = limits.priority.map((g) => g.level);
   const metatype = allowed.find((l) => l !== "E") ?? "E";
   const left = build.priority_array.filter((l) => l !== metatype);

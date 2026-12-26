@@ -1,5 +1,6 @@
 import { useCharacterStore } from "../../store/characterStore";
 import { bought, price, withBought } from "../../store/sr6Draft";
+import { talentBefore } from "../../store/sr6Qualities";
 import type { Sr6PointBuy, Sr6Pool } from "../../store/types";
 import TalentPicker from "./TalentPicker";
 import { change, row, Stepper, Title } from "./ui";
@@ -40,7 +41,7 @@ export default function PointBuyPanel({ rules }: { rules: Sr6PointBuy }) {
       <TalentPicker mundane />
       <h3 className="text-base font-semibold text-cyber-heading font-mono mt-6 mb-2">// Points</h3>
       <div className="space-y-1">
-        {talent && (
+        {talentBefore(draft) && (
           <div className={row}>
             <span className="w-40 text-cyber-text">Talent</span>
             <Cost points={rules.talent_cost} />

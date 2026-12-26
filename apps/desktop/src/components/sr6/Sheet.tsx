@@ -1,12 +1,15 @@
 import { useState } from "react";
-import { qualityLabel } from "../../store/helpers";
+import { cameWith, qualityLabel } from "../../store/helpers";
+import { canLeave, priceInPlay, rulesOf } from "../../store/sr6Qualities";
 import type { ComputedCharacter, Condition, LedgerEvent, Quality } from "../../store/types";
 import StatBox from "../SavedCharacterView/StatBox";
 import type { RollResult } from "../DiceRoller";
 import Unapplied from "../Unapplied";
+import ArtsCard from "./ArtsCard";
 import MagicPlay from "./MagicPlay";
 import { sustainPenalty } from "./magicText";
 import Matrix from "./Matrix";
+import PathSteps from "./PathSteps";
 import QualityPicker from "./QualityPicker";
 import { Remember, Reminders, stateDice, Tests } from "./Traits";
 import { RemoveButton, row } from "./ui";
@@ -71,15 +74,13 @@ export function PlayCard({
       <Matrix saved={saved} wounds={hindered + state("LOG")} busy={busy} apply={apply} onRoll={onRoll} change={change} />
       <Reminders saved={saved} change={change} at={["Matrix"]} />
     </div>
+    <ArtsCard saved={saved} busy={busy} apply={apply} />
     {magic && <MagicPlay saved={saved} magic={magic} wounds={wounds + state("MAG")} busy={busy} apply={apply} change={change} roll={onRoll} />}
     <Remember saved={saved} change={change} places={elsewhere} />
     </>
   );
 }
 
-/** Twice the price of creation, to gain a positive quality or to lose a negative one. */
-const inPlay = (q: Quality, removing: boolean) =>
-  (q.quality_type === "Negative") === removing ? 2 * Math.abs(q.cost) : 0;
 
 /** Gains and loses qualities in play. */
 export function Qualities({
@@ -95,8 +96,12 @@ export function Qualities({
   const [leaving, setLeaving] = useState<Quality | null>(null);
   const { qualities } = saved.base;
   const left = saved.total_karma_earned - saved.total_karma_spent;
+  const inPlay = (q: Quality, removing: boolean) => priceInPlay(q, removing, saved.base);
+  const arts = saved.sr6?.arts;
   const blocked = (q: Quality) => {
     if (qualities.some((own) => own.id === q.id)) return "The character has it already.";
+    // An infection comes whether it can be paid for or not.
+    if (rulesOf(q).infection) return arts?.infected ? "There can only be one kind of infection." : "";
     return inPlay(q, false) > left ? "Not enough karma." : "";
   };
   return (
@@ -116,6 +121,9 @@ export function Qualities({
           <QualityPicker
             price={(q) => inPlay(q, false)}
             blocked={blocked}
+            metatype={saved.base.metatype}
+            talent={saved.base.magic_tradition}
+            offered={(q) => !rulesOf(q).infectedPower || !!arts?.infected?.optional.includes(q.id)}
             onAdd={(quality) =>
               void apply({
                 QualityAdded: {
@@ -153,11 +161,13 @@ export function Qualities({
               {qualityLabel(q)} {q.option && <span className="text-xs text-cyber-text-dim">{q.option}</span>}
             </span>
                 {q.free
-                  ? <span className="text-xs font-mono text-cyber-text-dim">from the metatype</span>
-                  : <RemoveButton name={q.name} onClick={() => setLeaving(q)} />}
+                  ? <span className="text-xs font-mono text-cyber-text-dim">{cameWith(q)}</span>
+                  : canLeave(q) && <RemoveButton name={q.name} onClick={() => setLeaving(q)} />}
               </div>
             ))}
           </div>
+          <PathSteps saved={saved} applying={applying} apply={apply} />
+          {arts?.warnings.map((w) => <p key={w} className="text-xs text-cyber-yellow mt-1">{w}</p>)}
           <Unapplied unapplied={saved.unapplied} />
         </div>
       )}

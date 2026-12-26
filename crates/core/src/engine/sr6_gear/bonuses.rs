@@ -349,6 +349,21 @@ impl<'a> Bonuses<'a> {
         all.map(|(_, e)| e.chosen_weapon).max().unwrap_or(0)
     }
 
+    /// What one weapon gets: damage, and attack ratings by range.
+    pub fn of_weapon(&self, name: &str) -> (i32, [i32; 5]) {
+        let mut out = (0i32, [0i32; 5]);
+        let all = self.effects();
+        for (_, e) in all.filter(|(i, _)| i.choice.eq_ignore_ascii_case(name)) {
+            out.0 = out.0.saturating_add(e.chosen_weapon_damage);
+            for (i, rating) in out.1.iter_mut().enumerate() {
+                if e.ranges.is_empty() || e.ranges.get(i) == Some(&true) {
+                    *rating = rating.saturating_add(e.chosen_weapon_rating);
+                }
+            }
+        }
+        out
+    }
+
     /// Adds what skills and tests get.
     pub fn add_to(&self, pools: &mut Pools) {
         pools.wound_offset = self.wound_offset();

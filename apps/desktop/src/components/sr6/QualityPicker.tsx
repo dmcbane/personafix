@@ -1,8 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
-import type { Quality, Sr6QualityList } from "../../store/types";
+import { infectionPrice, rulesOf } from "../../store/sr6Qualities";
+import type { MagicTradition, Quality, Sr6QualityList } from "../../store/types";
 import { fmtErr } from "../../utils";
 import Suggest from "../Suggest";
+import InfectionPicker, { isPicked, noPicks } from "./InfectionPicker";
 import { button, field } from "./ui";
 
 /** Chooses a quality, how severe it is and what it is about. */
@@ -10,12 +12,19 @@ export default function QualityPicker({
   price,
   blocked,
   onAdd,
+  offered = () => true,
+  metatype,
+  talent,
 }: {
   /** Karma to pay for it; negative if it gives some. */
   price: (quality: Quality) => number;
   /** Why it can't be had; empty if it can. */
   blocked: (quality: Quality) => string;
   onAdd: (quality: Quality) => void;
+  /** Whether it is in the list at all. */
+  offered?: (quality: Quality) => boolean;
+  metatype: string;
+  talent: MagicTradition | null;
 }) {
   const [list, setList] = useState<Sr6QualityList | null>(null);
   const [error, setError] = useState("");
@@ -23,6 +32,7 @@ export default function QualityPicker({
   const [id, setId] = useState("");
   const [level, setLevel] = useState(0);
   const [choice, setChoice] = useState("");
+  const [picks, setPicks] = useState(noPicks);
 
   useEffect(() => {
     invoke<Sr6QualityList>("list_sr6_qualities").then(setList).catch((err) => setError(fmtErr(err)));
@@ -31,18 +41,21 @@ export default function QualityPicker({
   if (!list) return <p className="text-cyber-text-dim text-sm">Loading…</p>;
 
   const wanted = search.trim().toLowerCase();
-  const found = list.offers.filter((o) => o.quality.name.toLowerCase().includes(wanted));
+  const found = list.offers.filter((o) => offered(o.quality) && o.quality.name.toLowerCase().includes(wanted));
   const kinds = ["Positive", "Negative"] as const;
   const offer = list.offers.find((o) => o.quality.id === id);
   const paid = offer?.prices[level];
   const about = choice.trim();
+  const infects = !!offer && !!rulesOf(offer.quality).infection;
   const quality: Quality | null = offer && paid
     ? {
         ...offer.quality,
         id: about ? `${offer.quality.id}:${about}` : offer.quality.id,
-        cost: paid.karma, level: paid.level, choice: about,
+        cost: infects ? infectionPrice(offer.quality, metatype, talent) : paid.karma,
+        level: paid.level, choice: about,
         // What isn't a level says how bad it is, or which kind.
         option: paid.level ? "" : paid.label,
+        ...(infects && { data: { ...offer.quality.data, picks: { ...picks, was: talent } } }),
       }
     : null;
   const asks = offer?.ask;
@@ -52,6 +65,7 @@ export default function QualityPicker({
     setId(next);
     setLevel(0);
     setChoice("");
+    setPicks(noPicks);
   };
   return (
     <div className="mb-4">
@@ -78,7 +92,7 @@ export default function QualityPicker({
         )}
         <button
           aria-label="Add quality"
-          disabled={!quality || !!reason || (!!offer?.ask && !about)}
+          disabled={!quality || !!reason || (!!offer?.ask && !about) || (infects && !isPicked(picks, offer.powers))}
           onClick={() => {
             if (quality) onAdd(quality);
             pick("");
@@ -88,6 +102,7 @@ export default function QualityPicker({
           Add{quality && ` for ${price(quality)} karma`}
         </button>
       </div>
+      {infects && <InfectionPicker picks={picks} powers={offer.powers} onChange={setPicks} />}
       {offer && (
         <p className="text-xs text-cyber-text-dim mt-1">
           What it does and who can have it: {offer.quality.source} p. {offer.quality.page}.

@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.80.0] - 2026-12-25
+
+### Added
+- SR6 qualities know who may have them: what they need, what they exclude, and which augmentations
+  they don't allow. This counts for new characters and in play.
+- Metagenic qualities, collectives of changelings and the Infected, with their highest attributes,
+  powers, natural weapons, and Essence that is drained and lost.
+- The steps of quality paths can be taken in play. One can start in a life path.
+- Metasapients have the Magic of their species.
+- `vendor/sr6-book/corrections/sr6arts-effects.json` holds the data for this.
+
+### Known gaps
+- SR6 martial arts: their rules are in *Firing Squad*, not in the books the app reads.
+
 ## [0.79.0] - 2026-12-25
 
 ### Added

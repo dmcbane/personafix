@@ -149,6 +149,15 @@ def link_qualities(items, aliases):
     return missing
 
 
+def link_infected(items):
+    """Give each kind of infection the highest attributes it leaves, by metatype."""
+    known = {i["name"]: i for i in items if i["kind"] == "qualities/qualities" and i.get("infected")}
+    for i in items:
+        if i["kind"] == "metatypes/infected" and i["infectedAs"] in known:
+            most = known[i["infectedAs"]].setdefault("infectedMaximums", {})
+            most[i["metatypeOf"]] = i["maximum"]
+
+
 def apply_corrections(items, problems, folder):
     """Each correction names the value it replaces, so it fails once that value changes.
 
@@ -253,6 +262,7 @@ def main():
         print(f"Correction not applied: {e}", file=sys.stderr)
         return 1
     unlinked = link_qualities(items, aliases)
+    link_infected(items)
     problems += check_ids(items) + check_prose(items) + [f"{i['id']}: {u}" for i in items for u in i.get("unreadable", [])]
     groups = write(items, args.out)
     for kind, rows in sorted(groups.items()):

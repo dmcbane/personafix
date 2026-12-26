@@ -1,5 +1,6 @@
 import { useCharacterStore } from "../../store/characterStore";
 import { lifePath, talents } from "../../store/sr6Draft";
+import { infectionChange, innateMagic, talentBefore } from "../../store/sr6Qualities";
 import type { CharacterDraft, Raise } from "../../store/types";
 import { change, row, Stepper, Title } from "./ui";
 
@@ -24,7 +25,7 @@ export default function AttributePanel() {
   const learning = useCharacterStore((s) => s.learning);
   if (!draft) return null;
   const life = !!lifePath(draft.build);
-  const talent = talents(draft).find((t) => t.tradition === draft.magic_tradition);
+  const talent = talents(draft).find((t) => t.tradition === talentBefore(draft));
 
   const line = ({ name, attribute, most }: Raise) => {
     const special = SPECIAL.includes(name);
@@ -32,8 +33,9 @@ export default function AttributePanel() {
     const adjusted = draft.purchases.attribute_adjusted?.[name] ?? 0;
     const karma = draft.purchases.attribute_karma?.[name] ?? 0;
     const lowest = name === "magic" || name === "resonance"
-      ? talent?.rating ?? 0
+      ? talent?.rating ?? (name === "magic" ? innateMagic(draft) ?? 0 : 0)
       : draft.racial_limits?.[name as "body"][0] ?? 1;
+    const infection = infectionChange(draft, name);
     const shared = { name, canRaise: value < most };
     return (
       <div key={name} className={row}>
@@ -42,9 +44,9 @@ export default function AttributePanel() {
           <span className="font-bold text-cyber-blue">{value}</span>
           <span className="text-cyber-text-dim">/{most}</span>
         </span>
-        {life && <span className="w-32 text-xs font-mono text-cyber-text-dim">{value - karma} from the life path</span>}
+        {life && <span className="w-32 text-xs font-mono text-cyber-text-dim">{value - karma - infection} from the life path</span>}
         {!life && !special && (
-          <Stepper {...shared} unit="points" value={value - lowest - adjusted - karma} onChange={(by) => raise(name, "points", by)} />
+          <Stepper {...shared} unit="points" value={value - lowest - adjusted - karma - infection} onChange={(by) => raise(name, "points", by)} />
         )}
         {!life && (special || (draft.racial_limits?.[name as "body"][1] ?? 0) > 6) && (
           <Stepper {...shared} unit="adjustment" value={adjusted} onChange={(by) => raise(name, "attribute_adjusted", by)} />

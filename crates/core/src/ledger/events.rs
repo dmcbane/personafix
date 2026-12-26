@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use crate::engine::sr6_arts::paths::StepTaken;
 use crate::model::{
     condition::Condition,
     items::{Grade, OwnedItem},
@@ -166,6 +167,10 @@ pub enum LedgerEvent {
         quality_name: String,
         karma_cost: i32,
     },
+    /// SR6: a step on a quality path.
+    PathStepped { step: Box<StepTaken> },
+    /// SR6: one of the Infected has this much Essence now, in hundredths.
+    EssenceDrained { now: i32, reason: String },
     /// An item bought, found or made, with what is in it.
     ItemAcquired {
         item: Box<OwnedItem>,

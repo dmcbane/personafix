@@ -9,7 +9,7 @@ use personafix_core::model::{
 };
 use personafix_data::{
     grants::{self, New, brought_by},
-    magic,
+    magic, sr6_arts,
 };
 
 use super::character::{get_character_base_db, show_character, with_pools};
@@ -72,11 +72,26 @@ pub async fn apply_with_grants(
     let mut events = get_ledger_db(pool, character_id).await?;
     let known = events.len();
     let mut notes = vec![];
-    // Nothing an SR6 character gains in play brings something else yet.
     if base.edition == Edition::SR6 {
         let mut db = pool.begin().await?;
         for event in new {
             append_event(&mut db, character_id, event).await?;
+            let LedgerEvent::QualityAdded {
+                quality: Some(quality),
+                ..
+            } = event
+            else {
+                continue;
+            };
+            for part in sr6_arts::brought(game, quality).await? {
+                let part = LedgerEvent::QualityAdded {
+                    quality_id: part.id.clone(),
+                    quality_name: part.label(),
+                    karma_cost: 0,
+                    quality: Some(Box::new(part)),
+                };
+                append_event(&mut db, character_id, &part).await?;
+            }
         }
         db.commit().await?;
         return Ok(notes);

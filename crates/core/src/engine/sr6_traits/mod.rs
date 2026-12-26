@@ -7,6 +7,7 @@ pub mod play;
 use serde_json::{Value, json};
 
 use super::{
+    sr6_arts,
     sr6_gear::data::rules_of,
     sr6_magic::{foci, powers},
 };
@@ -28,6 +29,9 @@ fn as_item(base: &CharacterBase, quality: &Quality, data: &Value) -> OwnedItem {
         if let Some(value) = data.get(from) {
             own[to] = value.clone();
         }
+    }
+    if sr6_arts::is_covered(quality) {
+        own["effectInProse"] = Value::Null;
     }
     own["source"] = json!(quality.source);
     own["page"] = json!(quality.page);
@@ -53,6 +57,7 @@ fn known(base: &CharacterBase) -> impl Iterator<Item = (&Quality, &Value)> {
 pub fn extras(base: &CharacterBase) -> Vec<OwnedItem> {
     let mut out = powers::as_items(base);
     out.extend(known(base).map(|(q, data)| as_item(base, q, data)));
+    out.extend(sr6_arts::as_items(base));
     out
 }
 

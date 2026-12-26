@@ -96,10 +96,10 @@ pub fn problems(powers: &[AdeptPower]) -> Vec<String> {
 
 /// The powers a character has, from whatever source, as items that do something.
 pub fn as_items(base: &CharacterBase) -> Vec<OwnedItem> {
-    if !has_powers(base.magic_tradition) {
-        return vec![];
-    }
     let mut out: Vec<OwnedItem> = vec![];
+    if !has_powers(base.magic_tradition) {
+        return out;
+    }
     for p in &base.adept_powers {
         let Some(data) = &p.data else { continue };
         let levels = i32::from(p.rating.clamp(1, LEVELS));

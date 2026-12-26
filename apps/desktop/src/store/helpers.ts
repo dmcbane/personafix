@@ -73,3 +73,7 @@ export function powersNow({ base, magic }: ComputedCharacter) {
     return [{ ...p, name, level: now?.level ?? p.rating, cost: now?.cost ?? p.cost }];
   });
 }
+
+/** Where a quality that costs nothing comes from. */
+export const cameWith = (q: Quality) =>
+  q.id.startsWith("granted:metatype:") ? "from the metatype" : "comes with something else";
