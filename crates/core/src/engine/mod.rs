@@ -15,6 +15,7 @@ pub mod market;
 pub mod matrix;
 pub mod movement;
 pub mod pairs;
+pub mod people;
 pub mod pools;
 pub mod prices;
 pub mod qualities;

@@ -1,0 +1,316 @@
+//! What contacts cost, and how good they can be.
+
+use std::collections::HashMap;
+
+use serde_json::Value;
+
+use crate::engine::effects::{Effect, EffectKind, total};
+use crate::engine::learning;
+use crate::model::{
+    character::{CharacterBase, CharacterDraft, ComputedCharacter},
+    contacts::Contact,
+    edition::Edition,
+    qualities::Quality,
+};
+use crate::rules::sr4_bp;
+
+/// SR5: the most a contact can cost at creation.
+pub const MOST_POINTS: i32 = 7;
+/// SR6: Companion p. 175.
+const MOST_GROUP_LOYALTY: u8 = 8;
+
+/// SR5: points for a contact at creation.
+pub fn points(contact: &Contact, effects: &[Effect]) -> i32 {
+    if contact.free || contact.pet || contact.enemy {
+        return 0;
+    }
+    let sum = |kind| total(effects, kind, Edition::SR5) as i32;
+    let full = i32::from(contact.connection)
+        + i32::from(contact.loyalty)
+        + i32::from(contact.family)
+        + 2 * i32::from(contact.blackmail);
+    let least = 2 + sum(EffectKind::ContactMinimum);
+    (full + sum(EffectKind::ContactPoints)).max(least).max(0)
+}
+
+/// What each contact of a draft costs, by its id: points or karma. An enemy gives them back.
+pub fn costs(draft: &CharacterDraft) -> HashMap<String, i32> {
+    let effects = learning::effects_of(draft);
+    let cost = |c: &Contact| match draft.edition {
+        Edition::SR4 => sr4_bp::cost_contact(draft, c),
+        Edition::SR5 => points(c, &effects),
+        Edition::SR6 => i32::from(c.connection) + i32::from(c.loyalty),
+    };
+    let all = draft.contacts.iter();
+    all.map(|c| (c.id.clone(), cost(c))).collect()
+}
+
+/// SR5: contacts that cost more than one may. `friends`: those with high Connection may.
+pub fn too_dear<'a>(
+    all: &'a [Contact],
+    effects: &'a [Effect],
+    friends: bool,
+) -> impl Iterator<Item = &'a Contact> {
+    all.iter().filter(move |c| {
+        points(c, effects) > MOST_POINTS && !(friends && c.connection >= HIGH_CONNECTION)
+    })
+}
+
+/// SR5: from here on Friends in High Places pays for a contact.
+pub const HIGH_CONNECTION: u8 = 8;
+
+pub const HIGH_PLACES: &str = "Friends in High Places";
+
+/// The highest Connection and Loyalty.
+pub fn most(edition: Edition) -> (u8, u8) {
+    match edition {
+        Edition::SR4 => (6, 6),
+        Edition::SR5 => (12, 6),
+        Edition::SR6 => (12, 12),
+    }
+}
+
+/// Karma for one more point in play. The books only have contacts earned; this is the price of a
+/// point at creation, for groups that let players buy them.
+pub(super) fn karma_in_play(edition: Edition) -> Option<i32> {
+    match edition {
+        Edition::SR4 => Some(2),
+        Edition::SR5 => Some(1),
+        Edition::SR6 => None,
+    }
+}
+
+/// The quality that brought a contact, if the character still has it.
+pub fn is_brought(base: &CharacterBase, contact: &Contact) -> bool {
+    !contact.brought_by.is_empty() && base.qualities.iter().any(|q| q.id == contact.brought_by)
+}
+
+pub(super) fn check(c: &ComputedCharacter, new: &Contact, karma: i32) -> Result<(), String> {
+    let edition = c.base.edition;
+    let mut known = c.base.contacts.iter();
+    let old = known.find(|k| k.id == new.id);
+    if new.name.trim().is_empty() && new.archetype.trim().is_empty() {
+        return Err("Name the contact".to_string());
+    }
+    let (connection, loyalty) = most(edition);
+    let was = |f: fn(&Contact) -> u8| old.map_or(0, f);
+    if edition == Edition::SR6 && new.group && new.loyalty > MOST_GROUP_LOYALTY {
+        return Err(format!(
+            "The Loyalty of a group can't be above {MOST_GROUP_LOYALTY}"
+        ));
+    }
+    // Characters from files can be over the limit already.
+    if new.connection > connection.max(was(|o| o.connection)) {
+        return Err(format!("Connection can't be above {connection}"));
+    }
+    if new.loyalty > loyalty.max(was(|o| o.loyalty)) {
+        return Err(format!("Loyalty can't be above {loyalty}"));
+    }
+    if !new.pet && (new.connection == 0 || new.loyalty == 0) {
+        return Err("Connection and Loyalty are at least 1".to_string());
+    }
+    if let Some(old) = old.filter(|o| o.fixed_loyalty > 0)
+        && (new.loyalty != old.fixed_loyalty || new.fixed_loyalty != old.fixed_loyalty)
+    {
+        return Err(format!("The Loyalty of {} can't change", old.name));
+    }
+    let raised = |now: u8, was: u8| i32::from(now.saturating_sub(was));
+    let raised = raised(new.connection, was(|o| o.connection))
+        + raised(new.loyalty, was(|o| o.loyalty))
+        + raised(new.group_rating, was(|o| o.group_rating));
+    // SR6: a point of karma buys a favour (Companion p. 173).
+    let price = match edition {
+        Edition::SR6 => (new.favors - old.map_or(0, |o| o.favors)).max(0),
+        _ => karma_in_play(edition).unwrap_or(0) * raised,
+    };
+    match karma {
+        0 => Ok(()),
+        _ if karma == price => Ok(()),
+        _ if price == 0 => Err("That costs no karma".to_string()),
+        _ => Err(format!("That costs {price} karma, or none as a reward")),
+    }
+}
+
+/// SR5: what a quality says about the contacts it brings, or about one the player picks.
+fn asks<'a>(quality: &'a Quality, tag: &str) -> Option<&'a Value> {
+    quality.data.as_ref()?.get("bonus")?.get(tag)
+}
+
+/// Adds the contacts that qualities bring, sets what they fix, and takes away those of qualities
+/// that are gone. What the player wrote about them stays.
+pub fn settle(contacts: &mut Vec<Contact>, qualities: &[Quality]) {
+    contacts.retain(|c| c.brought_by.is_empty() || qualities.iter().any(|q| q.id == c.brought_by));
+    for quality in qualities {
+        let nodes = match asks(quality, "addcontact") {
+            None => continue,
+            Some(Value::Array(all)) => all.iter().collect(),
+            Some(one) => vec![one],
+        };
+        let theirs = |c: &&mut Contact| c.brought_by == quality.id;
+        let known = contacts.iter_mut().filter(theirs).count();
+        for n in known..nodes.len() {
+            contacts.push(Contact {
+                id: format!("{}:contact:{n}", quality.id),
+                archetype: quality.name.clone(),
+                brought_by: quality.id.clone(),
+                ..Default::default()
+            });
+        }
+        for (contact, node) in contacts.iter_mut().filter(theirs).zip(nodes) {
+            let number = |tag: &str| node.get(tag)?.as_str()?.parse::<u8>().ok();
+            let has = |tag: &str| node.get(tag).is_some();
+            contact.fixed_loyalty = number("forcedloyalty").unwrap_or(0);
+            let loyalty = number("loyalty").unwrap_or(1).max(contact.fixed_loyalty);
+            contact.connection = contact.connection.max(number("connection").unwrap_or(1));
+            contact.loyalty = match contact.fixed_loyalty {
+                0 => contact.loyalty.max(loyalty),
+                fixed => fixed,
+            };
+            contact.free |= has("free");
+            contact.group |= has("group") || has("forcegroup");
+        }
+    }
+}
+
+/// The contact a quality was taken for: its choice, or the first part of it.
+fn picked<'a>(all: &'a [Contact], quality: &Quality) -> Option<&'a Contact> {
+    let choice = quality.choice.trim();
+    let first = choice.split(", ").next().unwrap_or(choice);
+    let named = |name: &str| all.iter().find(|c| !name.is_empty() && c.name == name);
+    named(choice).or_else(|| named(first))
+}
+
+/// Qualities taken for a contact who isn't there.
+pub fn missing(contacts: &[Contact], qualities: &[Quality]) -> Vec<String> {
+    let asking = qualities
+        .iter()
+        .filter(|q| asks(q, "selectcontact").is_some());
+    // One without a choice is reported already.
+    asking
+        .filter(|q| !q.choice.is_empty() && picked(contacts, q).is_none())
+        .map(|q| format!("{}: there is no contact named {}", q.name, q.choice))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine::sheet::tests::base;
+    use crate::rules::{sr5::SR5Rules, sr6::SR6Rules, traits::CharacterRules};
+    use serde_json::json;
+
+    fn contact(connection: u8, loyalty: u8) -> Contact {
+        Contact {
+            id: "c".to_string(),
+            name: "Finn".to_string(),
+            connection,
+            loyalty,
+            ..Default::default()
+        }
+    }
+
+    fn cheaper(points: f64, least: f64) -> [Effect; 2] {
+        [
+            Effect::new(EffectKind::ContactPoints, "", points),
+            Effect::new(EffectKind::ContactMinimum, "", least),
+        ]
+    }
+
+    #[test]
+    fn qualities_make_contacts_cheaper_down_to_a_least() {
+        let known = Contact {
+            family: true,
+            blackmail: true,
+            ..contact(3, 1)
+        };
+        assert_eq!(points(&known, &[]), 7);
+        assert_eq!(points(&known, &cheaper(-2.0, 0.0)), 5);
+        assert_eq!(points(&contact(1, 1), &cheaper(-2.0, 0.0)), 2);
+        assert_eq!(points(&contact(1, 1), &cheaper(-1.0, -1.0)), 1);
+        let pet = Contact {
+            pet: true,
+            ..contact(3, 3)
+        };
+        assert_eq!(points(&pet, &[]), 0);
+    }
+
+    #[test]
+    fn a_contact_costs_seven_points_at_most_but_for_friends_in_high_places() {
+        let all = [contact(8, 1), contact(4, 4), contact(4, 3)];
+        assert_eq!(too_dear(&all, &[], false).count(), 2);
+        assert_eq!(too_dear(&all, &[], true).count(), 1);
+    }
+
+    #[test]
+    fn contacts_are_raised_as_a_reward_or_for_their_price() {
+        let mut c = base(Edition::SR5);
+        c.contacts = vec![contact(3, 2)];
+        let now = SR5Rules.apply_improvements(&c, &[]);
+        assert!(check(&now, &contact(4, 3), 0).is_ok());
+        assert!(check(&now, &contact(4, 3), 2).is_ok());
+        assert!(check(&now, &contact(4, 3), 1).is_err());
+        assert!(check(&now, &contact(3, 7), 0).is_err());
+        assert!(check(&now, &contact(3, 0), 0).is_err());
+        c.contacts[0].fixed_loyalty = 2;
+        let now = SR5Rules.apply_improvements(&c, &[]);
+        assert!(check(&now, &contact(3, 3), 0).is_err());
+
+        let now = SR6Rules.apply_improvements(&base(Edition::SR6), &[]);
+        assert!(check(&now, &contact(4, 9), 0).is_ok());
+        assert!(check(&now, &contact(4, 9), 13).is_err());
+        let group = |loyalty| Contact {
+            group: true,
+            ..contact(12, loyalty)
+        };
+        assert!(check(&now, &group(8), 0).is_ok());
+        assert!(check(&now, &group(9), 0).is_err());
+        // A favour for a point of karma.
+        let owing = Contact {
+            favors: 1,
+            ..contact(4, 4)
+        };
+        assert!(check(&now, &owing, 1).is_ok());
+        assert!(check(&now, &owing, 2).is_err());
+    }
+
+    #[test]
+    fn a_quality_taken_for_a_contact_needs_that_contact() {
+        let quality = |choice: &str| Quality {
+            name: "Pipeline".to_string(),
+            choice: choice.to_string(),
+            data: Some(json!({"bonus": {"selectcontact": "", "selecttext": ""}})),
+            ..Default::default()
+        };
+        let known = [contact(1, 1)];
+        let mut c = base(Edition::SR5);
+        c.qualities = vec![quality("Molly")];
+        assert_eq!(SR5Rules.apply_improvements(&c, &[]).unapplied.len(), 1);
+        assert!(missing(&known, &[quality("Finn"), quality("Finn, Kung Fu")]).is_empty());
+        assert_eq!(missing(&known, &[quality(""), quality("Molly")]).len(), 1);
+    }
+
+    #[test]
+    fn a_quality_brings_contacts_and_takes_them_along() {
+        let made = Quality {
+            id: "q".to_string(),
+            name: "Family".to_string(),
+            data: Some(json!({"bonus": {"addcontact":
+                {"connection": "4", "forcedloyalty": "3", "free": "", "group": ""}}})),
+            ..Default::default()
+        };
+        let mut all = vec![contact(1, 1)];
+        settle(&mut all, std::slice::from_ref(&made));
+        assert_eq!((all[1].connection, all[1].loyalty), (4, 3));
+        assert!(all[1].free && all[1].group);
+        // The player names it, and someone raised it.
+        all[1].name = "Aunt".to_string();
+        all[1].connection = 5;
+        // One from a file has an id of its own.
+        all[1].id = "other".to_string();
+        let before = all.clone();
+        settle(&mut all, std::slice::from_ref(&made));
+        assert_eq!(all, before);
+        settle(&mut all, &[]);
+        assert_eq!(all.len(), 1);
+    }
+}

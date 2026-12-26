@@ -561,8 +561,9 @@ fn lifestyle(item: &OwnedItem, modifiers: &Modifiers) -> Price {
 
     // Contracts are priced by the month, whatever the lifestyle is paid by.
     let per_month = match item.field("increment") {
-        "Day" => WEEKS_PER_MONTH * 7.0,
-        "Week" => WEEKS_PER_MONTH,
+        // The game data writes it small, characters don't.
+        "Day" | "day" => WEEKS_PER_MONTH * 7.0,
+        "Week" | "week" => WEEKS_PER_MONTH,
         _ => 1.0,
     };
     total += of(Group::Contract).map(|e| e.cost).sum::<f64>() / per_month;

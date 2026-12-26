@@ -2,6 +2,7 @@
 //! steps of quality paths.
 
 use personafix_core::{
+    engine::people::heat,
     engine::sr6_arts::{
         data::rules,
         infected,
@@ -256,7 +257,11 @@ pub struct StepOffer {
 }
 
 /// The steps of quality paths that the character can take now.
-pub async fn steps(pool: &SqlitePool, base: &CharacterBase) -> DataResult<Vec<StepOffer>> {
+pub async fn steps(
+    pool: &SqlitePool,
+    base: &CharacterBase,
+    heat: i32,
+) -> DataResult<Vec<StepOffer>> {
     let all = load(pool, QUALITIES).await?;
     let mut offers = vec![];
     for data in load(pool, PATHS).await? {
@@ -265,6 +270,9 @@ pub async fn steps(pool: &SqlitePool, base: &CharacterBase) -> DataResult<Vec<St
         if !paths::blocked(base, &step).is_empty() {
             continue;
         }
+        let Some(for_heat) = heat::price(&data, heat).map_err(invalid)? else {
+            continue;
+        };
         let mut gains = vec![];
         for gain in paths::gains(base, &step) {
             let item = find(&all, &gain.id, &name)?;
@@ -302,7 +310,7 @@ pub async fn steps(pool: &SqlitePool, base: &CharacterBase) -> DataResult<Vec<St
             options,
             gains,
             open_karma: step.open_karma,
-            nuyen_at_least: step.nuyen_at_least,
+            nuyen_at_least: step.nuyen_at_least.saturating_add(for_heat),
             buys: step.buys,
             name,
             data,
@@ -440,12 +448,12 @@ mod tests {
     async fn only_steps_that_can_be_taken_are_offered() {
         let pool = game().await;
         let mut c = runner().as_base();
-        assert!(steps(&pool, &c).await.unwrap().is_empty());
+        assert!(steps(&pool, &c, 0).await.unwrap().is_empty());
         c.qualities.push(Quality {
             id: "vow".to_string(),
             ..Default::default()
         });
-        let found = steps(&pool, &c).await.unwrap();
+        let found = steps(&pool, &c, 0).await.unwrap();
         assert_eq!(found.len(), 1);
         assert_eq!(
             (found[0].karma, found[0].when.as_str()),
@@ -453,7 +461,7 @@ mod tests {
         );
         assert_eq!(found[0].gains[0].qualities[0].cost, 0);
         c.qualities[0].id = "kept".to_string();
-        let found = steps(&pool, &c).await.unwrap();
+        let found = steps(&pool, &c, 0).await.unwrap();
         let costs: Vec<i32> = found[0].gains[0].qualities.iter().map(|q| q.cost).collect();
         assert_eq!(costs, [2, 4]);
     }

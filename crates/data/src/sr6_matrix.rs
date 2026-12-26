@@ -94,6 +94,7 @@ async fn pick(pool: &SqlitePool, data: &Value, name: &str) -> DataResult<Option<
         options,
         open,
         parts: vec![],
+        ..Default::default()
     }))
 }
 

@@ -5,7 +5,7 @@
 //! sheet is always a projection of the creation base + all career events.
 
 use crate::engine::{
-    magic, resonance,
+    magic, people, resonance,
     sr6_arts::{infected, paths},
     sr6_magic,
 };
@@ -23,7 +23,7 @@ use crate::model::{
 };
 use crate::rules::traits::CharacterRules;
 
-use super::{events::LedgerEvent, skills};
+use super::{accounts, events::LedgerEvent, skills};
 
 /// Project a character's current state by replaying all ledger events against
 /// the creation base, then computing derived stats via the rules engine.
@@ -47,9 +47,11 @@ pub fn project(
 
     // Events that don't fit the character. What they cost still counts.
     let mut problems: Vec<String> = vec![];
-    let mut previous = None;
-    for event in events {
-        let previous = previous.replace(event);
+    let mut career = people::Career {
+        karma: accounts::career_karma(events),
+        ..Default::default()
+    };
+    for (_, event) in accounts::effective(events) {
         match event {
             LedgerEvent::RunCompleted { .. } => {
                 // Informational only — karma/nuyen come from separate events
@@ -60,9 +62,7 @@ pub fn project(
             }
 
             LedgerEvent::KarmaSpent { amount, .. } => {
-                if !repeats_improvement(event, previous) {
-                    karma_spent += amount;
-                }
+                karma_spent += amount;
             }
 
             LedgerEvent::NuyenReceived { amount, .. } => {
@@ -332,6 +332,9 @@ pub fn project(
                 if let Err(problem) = paths::take(&mut working, step) {
                     problems.push(problem);
                 }
+                if let Err(problem) = career.step(step) {
+                    problems.push(problem);
+                }
                 if working.edition == Edition::SR6 {
                     keep_essence_loss(&mut working, before);
                 }
@@ -357,7 +360,10 @@ pub fn project(
                 let item = item.as_ref().clone();
                 let before = essence_left(&working);
                 match parent_id {
-                    None => working.items.push(item),
+                    None => match working.items.iter_mut().find(|i| i.id == item.id) {
+                        Some(old) => *old = item,
+                        None => working.items.push(item),
+                    },
                     Some(id) => match items::find_mut(&mut working.items, id) {
                         Some(parent) => parent.children.push(item),
                         None => {
@@ -417,6 +423,52 @@ pub fn project(
 
             LedgerEvent::ConditionChanged { now } => condition.clone_from(now),
 
+            LedgerEvent::ContactSaved {
+                contact,
+                karma,
+                nuyen: paid,
+                ..
+            } => {
+                let mut known = working.contacts.iter_mut();
+                match known.find(|c| c.id == contact.id) {
+                    Some(old) => old.clone_from(contact),
+                    None => working.contacts.push(contact.as_ref().clone()),
+                }
+                nuyen -= paid;
+                karma_spent += karma;
+            }
+
+            LedgerEvent::EntryRecorded { entry } => {
+                karma_earned += entry.karma.max(0);
+                karma_spent -= entry.karma.min(0);
+                nuyen += entry.nuyen;
+            }
+
+            LedgerEvent::ReputationChanged {
+                karma,
+                nuyen: paid,
+                helper,
+                ..
+            } => {
+                career.apply(event);
+                nuyen -= paid;
+                karma_spent += karma;
+                if !helper.is_empty() {
+                    match working.contacts.iter_mut().find(|c| c.id == *helper) {
+                        Some(contact) => contact.loyalty = contact.loyalty.saturating_sub(1),
+                        None => problems.push("the contact who helped isn't there".to_string()),
+                    }
+                }
+            }
+
+            LedgerEvent::StreetCredBurned { .. }
+            | LedgerEvent::WeekSaved { .. }
+            | LedgerEvent::WeekRemoved { .. } => career.apply(event),
+
+            LedgerEvent::Undone { what, .. } => {
+                problems.push(format!("{what} can't be taken back alone"));
+            }
+
             LedgerEvent::QualityRemoved {
                 quality_id,
                 quality_name,
@@ -430,6 +482,7 @@ pub fn project(
                     keep_essence_loss(&mut working, before);
                 }
                 forget_magic(&mut working, quality_id);
+                working.contacts.retain(|c| c.brought_by != *quality_id);
                 karma_spent += karma_cost;
             }
         }
@@ -450,6 +503,7 @@ pub fn project(
     computed.total_karma_spent = karma_spent;
     computed.nuyen = nuyen;
     computed.condition = condition;
+    computed.people = people::of(&computed, career);
     computed.initiation_grade = working.purchases.initiations.len() as u8;
     computed.submersion_grade = working.purchases.submersions.len() as u8;
     let magical = match computed.base.edition {
@@ -469,35 +523,6 @@ pub fn project(
         }));
 
     computed
-}
-
-/// Up to 0.54.0 the app logged each raise twice: the improvement, which carries its karma cost, and
-/// then a separate karma expense. Ledgers can't be edited, so the second entry is recognised here.
-fn repeats_improvement(event: &LedgerEvent, previous: Option<&LedgerEvent>) -> bool {
-    let LedgerEvent::KarmaSpent {
-        amount,
-        description,
-    } = event
-    else {
-        return false;
-    };
-    let (name, from, to, cost) = match previous {
-        Some(LedgerEvent::SkillImproved {
-            skill_name,
-            from,
-            to,
-            karma_cost,
-            ..
-        }) => (skill_name, from, to, karma_cost),
-        Some(LedgerEvent::AttributeImproved {
-            attribute,
-            from,
-            to,
-            karma_cost,
-        }) => (attribute, from, to, karma_cost),
-        _ => return false,
-    };
-    amount == cost && *description == format!("{name} {from} → {to}")
 }
 
 fn essence_left(base: &CharacterBase) -> i32 {
@@ -1051,6 +1076,9 @@ mod tests {
         assert_eq!(computed.nuyen, 890);
         assert_eq!(computed.base.attributes.body, 5);
         assert!(computed.base.qualities.is_empty() && computed.base.contacts.is_empty());
+        let accounts = accounts::of(&events, &[]);
+        let last = accounts.lines.last().unwrap();
+        assert_eq!((last.karma_left, last.nuyen_left), (-3, 890));
         assert!(computed.validation_errors.is_empty());
     }
 
@@ -1120,6 +1148,22 @@ mod tests {
             item("bag", vec![item("torch", vec![])]),
             item("coat", vec![]),
         ];
+        let bought = |id: &str, name: &str| LedgerEvent::ItemAcquired {
+            item: Box::new(OwnedItem {
+                name: name.to_string(),
+                ..item(id, vec![])
+            }),
+            parent_id: None,
+            nuyen: 0,
+            karma: 0,
+        };
+        // One with a known id takes that one's place.
+        let events = [bought("coat", "Cape"), bought("hat", "Hat")];
+        let items = project(&base, &events, &SR4Rules).base.items;
+        let names: Vec<_> = items.iter().map(|i| i.id.as_str()).collect();
+        assert_eq!(names, ["bag", "coat", "hat"]);
+        assert_eq!(items[1].name, "Cape");
+
         let moved = |id: &str, to: Option<&str>| LedgerEvent::ItemMoved {
             item_id: id.to_string(),
             item_name: id.to_string(),

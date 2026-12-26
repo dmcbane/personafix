@@ -8,7 +8,7 @@ use ts_rs::TS;
 use super::effects::{Effect, EffectKind, Limits, effective_limits, skills::counts, stack};
 use super::knowledge::{CATEGORIES, native_languages};
 use super::pools::SkillFacts;
-use super::{critter, magic, resonance, sheet, spell_limits};
+use super::{critter, magic, people, resonance, sheet, spell_limits};
 use crate::ledger::events::LedgerEvent;
 use crate::model::{
     character::{CharacterBase, CharacterDraft, ComputedCharacter},
@@ -780,6 +780,7 @@ pub fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<(), String> {
             .or(martial_arts::check(c, event)?)
             .or(critter::check(c, event)?)
             .or(spell_limits::check(c, event)?)
+            .or(people::check(c, event)?)
         {
             Some(price) => afford(price),
             None => Ok(()),

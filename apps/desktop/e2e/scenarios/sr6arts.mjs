@@ -1,5 +1,6 @@
 // Runs on the reader's own game data, so entries are found by what they do and none is named here.
 import { pick, spend } from "./sr6char.mjs";
+import { write } from "./sr6create.mjs";
 
 const qualities = (page) =>
   page.until("the qualities", () => document.querySelectorAll('select[aria-label="Quality"] option').length > 1);
@@ -110,6 +111,13 @@ export default ({ page, shot, newCampaign }) => ({
     await page.until("its price", () => /for \d+ karma/.test(document.querySelector('button[aria-label="Add quality"]').innerText));
     await page.click("Add quality");
     await page.until("the power", () => document.querySelectorAll('button[aria-label^="Remove "]').length === 1);
+    // What begins without another quality takes Heat.
+    await page.text("No step can be taken now");
+    await page.click("// Reputation");
+    await pick(page, "What changes", 1);
+    await write(page, "By how much", 20);
+    await page.click("Change reputation");
+    await page.text("Heat: 20");
     await pick(page, "Path step", 0);
     await page.click("Take the step");
     await page.until("the step to be over", () => !document.querySelector('button[aria-label="Take the step"]'));

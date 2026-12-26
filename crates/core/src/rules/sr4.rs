@@ -372,6 +372,7 @@ impl CharacterRules for SR4Rules {
         let impact = sheet.worn.impact + impact.map(|e| e.aug as i32).sum::<i32>();
 
         ComputedCharacter {
+            people: Default::default(),
             physical_condition_monitor: boxes(physical, EffectKind::PhysicalMonitor),
             stun_condition_monitor: boxes(stun, EffectKind::StunMonitor),
             initiative,

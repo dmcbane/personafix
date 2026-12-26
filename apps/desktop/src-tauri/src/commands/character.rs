@@ -10,7 +10,7 @@ use personafix_core::engine::{
     drugs, knowledge,
     learning::{self, Learning},
     magic::{self, Magic},
-    matrix, movement, pools,
+    matrix, movement, people, pools,
     qualities::{Uncounted, uncounted},
     resonance::{self, Resonance},
     sheet,
@@ -22,6 +22,7 @@ use personafix_core::model::{
     attributes::{Attributes, Metatype, RacialLimits},
     build::{Budget, BuildMethod},
     character::{CharacterBase, CharacterDraft, CharacterSummary, ComputedCharacter},
+    contacts::Contact,
     edition::Edition,
     items::OwnedItem,
     magic::{AdeptPower, Spell},
@@ -34,7 +35,7 @@ use personafix_core::rules::{
 };
 use personafix_data::{DataError, grants, metatypes, skills};
 
-use super::ledger::{append_event, get_ledger_db};
+use super::ledger::{append_event_at, get_ledger_db};
 use super::metatypes::get_racial_limits_for;
 use super::{get_pool, parse_edition, rules_for_edition, sr6};
 use crate::error::AppError;
@@ -358,6 +359,10 @@ pub struct DraftReview {
     pub adept_powers: Vec<AdeptPower>,
     pub spells: Vec<Spell>,
     pub items: Vec<OwnedItem>,
+    /// Its contacts, with those that come with a quality.
+    pub contacts: Vec<Contact>,
+    /// What each of them costs, by its id.
+    pub contact_costs: HashMap<String, i32>,
     pub magic: Magic,
     pub resonance: Resonance,
     pub critter: CritterPowers,
@@ -395,6 +400,8 @@ pub fn review_draft_with_rules(draft: &CharacterDraft) -> Result<DraftReview, Ap
         adept_powers: draft.adept_powers.clone(),
         spells: draft.spells.clone(),
         items: draft.items.clone(),
+        contacts: draft.contacts.clone(),
+        contact_costs: people::contacts::costs(draft),
         magic: Magic::default(),
         resonance: Resonance::default(),
         critter: CritterPowers::default(),
@@ -542,6 +549,16 @@ pub async fn add_character_db(
     base: &CharacterBase,
     history: &[LedgerEvent],
 ) -> Result<(), AppError> {
+    add_played_character(pool, base, history, &[]).await
+}
+
+/// `written` has when each event was written down, as far as that is known.
+pub async fn add_played_character(
+    pool: &SqlitePool,
+    base: &CharacterBase,
+    history: &[LedgerEvent],
+    written: &[String],
+) -> Result<(), AppError> {
     let mut db = pool.begin().await?;
     create_character(
         &mut db,
@@ -554,8 +571,8 @@ pub async fn add_character_db(
     )
     .await?;
     save_character_base(&mut db, base).await?;
-    for event in history {
-        append_event(&mut db, &base.id, event).await?;
+    for (i, event) in history.iter().enumerate() {
+        append_event_at(&mut db, &base.id, event, written.get(i)).await?;
     }
     db.commit().await?;
     Ok(())

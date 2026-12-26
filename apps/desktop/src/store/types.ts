@@ -111,12 +111,19 @@ export type LedgerEvent =
       ItemChanged: {
         item_id: string;
         item_name: string;
-        change: Partial<Pick<OwnedItem, "rating" | "grade" | "quantity" | "choice" | "equipped" | "wireless" | "bonded" | "loaded" | "rounds" | "active" | "stored" | "array" | "overclocked">>;
+        change: Partial<Pick<OwnedItem, "rating" | "grade" | "quantity" | "choice" | "equipped" | "wireless" | "bonded" | "loaded" | "rounds" | "active" | "stored" | "array" | "overclocked">> & { months?: number };
         nuyen: number;
         karma: number;
       };
     }
   | { ConditionChanged: { now: Condition } }
+  | { ContactSaved: { contact: Contact; karma: number; nuyen: number; reason: string } }
+  | { EntryRecorded: { entry: Entry } }
+  | { ReputationChanged: { what: Standing; by: number; faction: string; reason: string; karma?: number; nuyen?: number; helper?: string } }
+  | { StreetCredBurned: { points: number } }
+  | { WeekSaved: { week: Week } }
+  | { WeekRemoved: { year: number; week: number } }
+  | { Undone: { position: number; what: string } }
   | { ItemMoved: { item_id: string; item_name: string; parent_id: string | null } }
   | { ItemRemoved: { item_id: string; item_name: string; nuyen: number; reason: string } }
   | { KarmaReceived: { amount: number; reason: string; run_id: null } }
@@ -1442,6 +1449,7 @@ export interface ComputedCharacter {
   arms: Arms;
   vehicles: VehicleSheet[];
   learning: Learning;
+  people: People;
   matrix: Matrix;
   drugs: DrugSheet[];
   movement: Movement[];
@@ -1648,11 +1656,89 @@ export interface Contact {
   loyalty: number;
   archetype: string;
   notes: string;
-  /** SR4: extra points for a group of contacts. */
+  /** SR4: `reach` added up. */
   group_rating: number;
   /** SR4: gives points back. */
   enemy: boolean;
   free: boolean;
+  family: boolean;
+  blackmail: boolean;
+  group: boolean;
+  pet: boolean;
+  metatype: string;
+  gender: string;
+  age: string;
+  /** How the two know each other. SR6: its types. */
+  relation: string;
+  payment: string;
+  hobby: string;
+  personal_life: string;
+  location: string;
+  group_name: string;
+  file: string;
+  reach: GroupReach;
+  /** Id of the quality it comes with. */
+  brought_by: string;
+  /** Loyalty that can't change, or 0. */
+  fixed_loyalty: number;
+  favors: number;
+}
+
+/** What a group can call on. */
+export interface GroupReach {
+  members: number;
+  area: number;
+  resources: number;
+  magic: number;
+  matrix: number;
+}
+
+/** Karma and nuyen gained (positive) or spent (negative) on a day. */
+export interface Entry {
+  date: string;
+  reason: string;
+  karma: number;
+  nuyen: number;
+  refund: boolean;
+  earned: boolean;
+}
+
+export type Standing = "StreetCred" | "Notoriety" | "PublicAwareness" | "Astral" | "Wild" | "Reputation" | "Heat";
+
+export interface Week {
+  year: number;
+  week: number;
+  notes: string;
+}
+
+export interface Score {
+  what: Standing;
+  faction: string;
+  total: number;
+  parts: { label: string; value: number }[];
+}
+
+export interface People {
+  scores: Score[];
+  can_burn: boolean;
+  career_karma: number;
+  calendar: Week[];
+  /** Karma for a point of Connection or Loyalty in play. null: it can't be bought. */
+  contact_karma: number | null;
+}
+
+export interface Accounts {
+  lines: {
+    position: number;
+    date: string;
+    reason: string;
+    karma: number;
+    nuyen: number;
+    refund: boolean;
+    karma_left: number;
+    nuyen_left: number;
+  }[];
+  last: { position: number; what: string; blocked: string } | null;
 }
 
 export interface CharacterSummary {

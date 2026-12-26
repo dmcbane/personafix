@@ -3,6 +3,7 @@
 
 use personafix_core::engine::{
     magic::SPIRIT,
+    people::contacts,
     requirements::{Facts, check},
 };
 use personafix_core::model::{
@@ -209,6 +210,7 @@ pub async fn settle(
         !(once && given.iter().any(|g| same(g, q)))
     });
     draft.qualities.extend(given);
+    contacts::settle(&mut draft.contacts, &draft.qualities);
     notes.extend(magic::settle(pool, draft).await?);
     Ok(notes)
 }

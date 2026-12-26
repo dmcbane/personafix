@@ -232,7 +232,7 @@ export default function CharacterSheetSection({
                 {base.contacts.map((c) => (
                   <div key={c.id} className="flex items-center gap-2 bg-cyber-surface border border-cyber-border rounded px-3 py-1.5 text-sm">
                     <div className="flex-1 min-w-0">
-                      <span className="text-cyber-text font-medium">{c.name}</span>
+                      <span className="text-cyber-text font-medium">{c.name || "Contact"}</span>
                       {c.archetype && <span className="text-cyber-text-dim font-mono text-xs ml-2">{c.archetype}</span>}
                     </div>
                     <span className="text-cyber-blue font-mono text-xs shrink-0">

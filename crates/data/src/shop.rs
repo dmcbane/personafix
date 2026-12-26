@@ -293,6 +293,9 @@ pub async fn offer(
     for part in comes_with(&data, kind) {
         let (catalog_id, mut data) = entry(pool, edition, part.kind, &part.name).await?;
         data["cost"] = Value::from("0");
+        if part.kind == "lifestyles/qualities" {
+            data["lifestylequalitysource"] = Value::from("BuiltIn");
+        }
         if part.kind == "weapons/accessories" {
             // Built in, unless it's said to take a mount.
             data["mount"] = Value::from(part.mount);
@@ -643,6 +646,7 @@ fn comes_with(data: &Value, kind: &str) -> Vec<Part> {
             ("", "addweapon", "weapons/weapons"),
             ("", "addvehicle", "vehicles/vehicles"),
         ],
+        "lifestyles/lifestyles" => &[("freegrids", "freegrid", "lifestyles/qualities")],
         _ => &[],
     };
     let mut out = vec![];

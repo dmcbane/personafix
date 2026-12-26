@@ -2,8 +2,8 @@ use std::collections::HashMap;
 
 use crate::engine::{
     arms::Arms, critter::CritterPowers, drugs::DrugSheet, learning::Learning, magic::Magic,
-    matrix::Matrix, movement::Movement, pools::Pools, resonance::Resonance, sr6::Sr6Sheet,
-    vehicles::VehicleSheet,
+    matrix::Matrix, movement::Movement, people::People, pools::Pools, resonance::Resonance,
+    sr6::Sr6Sheet, vehicles::VehicleSheet,
 };
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -331,6 +331,9 @@ pub struct ComputedCharacter {
     /// What karma can raise. Filled in after `pools`.
     #[serde(default)]
     pub learning: Learning,
+    /// What others think of it, and its calendar.
+    #[serde(default)]
+    pub people: People,
     /// SR6: numbers the other editions don't have.
     #[serde(default)]
     pub sr6: Option<Sr6Sheet>,

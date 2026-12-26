@@ -29,6 +29,9 @@ export default function PathSteps({ saved, applying, apply }: {
   return (
     <div className="mt-4">
       <h3 className="text-sm font-semibold text-cyber-heading font-mono mb-2">// Quality Paths</h3>
+      {offers.length === 0 && (
+        <p className="text-sm text-cyber-text-dim">No step can be taken now. Some need a certain quality, or enough Heat.</p>
+      )}
       <select aria-label="Path step" value={chosen ? open : ""} onChange={(e) => setOpen(e.target.value)} className={`${field} w-full`}>
         <option value="">Take a step ({offers.length})…</option>
         {[...new Set(offers.map((o) => o.path))].map((path) => (
@@ -72,6 +75,7 @@ function Step({ offer, saved, applying, onTake }: {
     <div className="mt-2 border border-cyber-border rounded p-3 space-y-2 text-sm">
       <p className="text-cyber-text-dim">
         {offer.when && `When: ${offer.when}. `}({offer.place})
+        {["by", "half"].some((key) => key in ((offer.data.heat ?? {}) as object)) && " The app changes your Heat."}
       </p>
       <div className="flex flex-wrap gap-2 items-center">
         {offer.asks && (offer.options.length > 0 ? (

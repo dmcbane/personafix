@@ -1,6 +1,7 @@
 import { useMemo, type ReactNode } from "react";
 import { useCharacterStore } from "../store/characterStore";
 import { ItemOwnerContext, type ItemOwner } from "./itemOwner";
+import { monthsPaid } from "./people/contact";
 
 /** Item panels inside change the draft. */
 export default function DraftItems({ children }: { children: ReactNode }) {
@@ -23,6 +24,8 @@ export default function DraftItems({ children }: { children: ReactNode }) {
         move: (item, holderId) => moveItem(item.id, holderId),
         update: (item, change) => updateItem(item.id, change),
         remove: (item) => removeItem(item.id),
+        replace: (item) => updateItem(item.id, item),
+        pay: (item, months) => updateItem(item.id, monthsPaid(character.edition, item, months)),
       },
     [character, costs, unapplied, addItem, moveItem, updateItem, removeItem],
   );

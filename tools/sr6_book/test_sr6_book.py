@@ -223,6 +223,11 @@ class Corrections(unittest.TestCase):
         self.apply([{"add": {"kind": "k", "id": "x"}}, {"id": "x", "field": "a", "from": None, "to": 2}], items)
         self.assertEqual(items, [{"kind": "k", "id": "x", "a": 2}])
 
+    def test_the_order_of_the_files_does_not_matter(self):
+        items = []
+        self.apply([{"id": "x", "field": "a", "from": None, "to": 2}, {"add": {"kind": "k", "id": "x"}}], items)
+        self.assertEqual(items, [{"kind": "k", "id": "x", "a": 2}])
+
     def test_fails_when_the_value_is_not_what_it_replaces(self):
         for c in ({"id": "x", "field": "a", "from": 1, "to": 2}, {"id": "y", "field": "a", "from": 3, "to": 2}):
             with self.assertRaises(extract.BadCorrection):

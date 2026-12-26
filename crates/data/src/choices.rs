@@ -23,6 +23,8 @@ pub struct Pick {
     pub open: bool,
     /// Several picks that are written after each other, "BOD, WIL", instead of one of `options`.
     pub parts: Vec<Vec<String>>,
+    /// One of the character's contacts first, and then what else there is to pick.
+    pub contact: bool,
 }
 
 const ATTRIBUTES: [&str; 11] = [
@@ -231,6 +233,13 @@ pub async fn options(
         let bonuses = ["bonus", "wirelessbonus"].into_iter().flat_map(within);
         bonuses.map(|b| &b[tag]).find(|v| !v.is_null())
     };
+    if asked("selectcontact").is_some() {
+        return Ok(Some(Pick {
+            contact: true,
+            open: asked("selecttext").is_some(),
+            ..Default::default()
+        }));
+    }
     if let Some(node) = asked("selectcategory") {
         let named = each(node.get("category")).into_iter();
         let options: Vec<_> = named

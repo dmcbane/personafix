@@ -60,6 +60,7 @@ interface CharacterState {
   nativeLanguages: number;
   /** Price of each item, parts included, by its id. */
   itemCosts: Record<string, number>;
+  contactCosts: Record<string, number>;
   /** Bonuses of the draft that aren't applied yet. */
   unapplied: string[];
   /** What the draft can do with magic. null: not checked yet. */
@@ -130,7 +131,8 @@ interface CharacterState {
   removeSpell: (spellId: string) => void;
   removeAdeptPower: (powerId: string) => void;
   removeComplexForm: (formId: string) => void;
-  addContact: (contact: Contact) => void;
+  /** Adds it, or changes the one with its id. */
+  saveContact: (contact: Contact) => void;
   removeContact: (contactId: string) => void;
   setPriority: (category: PriorityCategory, level: PriorityLevel) => void;
   cancelDraft: () => void;
@@ -273,6 +275,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
   learning: null,
   nativeLanguages: 1,
   itemCosts: {},
+  contactCosts: {},
   unapplied: [],
   magic: null,
   sr6Magic: null,
@@ -737,10 +740,12 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
     });
   },
 
-  addContact: (contact) => {
+  saveContact: (contact) => {
     const { draft } = get();
     if (!draft) return;
-    set({ draft: { ...draft, contacts: [...draft.contacts, contact] } });
+    const known = draft.contacts.some((c) => c.id === contact.id);
+    const contacts = known ? draft.contacts.map((c) => (c.id === contact.id ? contact : c)) : [...draft.contacts, contact];
+    set({ draft: { ...draft, contacts } });
   },
 
   removeContact: (contactId) => {
@@ -793,6 +798,8 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
         essence: number;
         free_skill_rating: number;
         item_costs: Record<string, number>;
+        contacts: Contact[];
+        contact_costs: Record<string, number>;
         unapplied: string[];
         qualities: Quality[];
         learning: Learning;
@@ -811,11 +818,11 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
       });
       // A newer draft has its own check on the way.
       if (get().draft !== draft) return;
-      set({ validationErrors: review.errors, budget: review.budget, essence: review.essence, freeSkillRating: review.free_skill_rating, learning: review.learning, nativeLanguages: review.native_languages, itemCosts: review.item_costs, unapplied: review.unapplied, magic: review.magic, sr6Magic: review.sr6_magic, life: review.life, resonance: review.resonance, critter: review.critter, uncounted: review.uncounted });
+      set({ validationErrors: review.errors, budget: review.budget, essence: review.essence, freeSkillRating: review.free_skill_rating, learning: review.learning, nativeLanguages: review.native_languages, itemCosts: review.item_costs, contactCosts: review.contact_costs, unapplied: review.unapplied, magic: review.magic, sr6Magic: review.sr6_magic, life: review.life, resonance: review.resonance, critter: review.critter, uncounted: review.uncounted });
       // Those that come with its metatype and belongings may have changed.
-      const { qualities, adept_powers, spells, items } = review;
-      const settled = { qualities, adept_powers, spells, items };
-      const own = { qualities: draft.qualities, adept_powers: draft.adept_powers, spells: draft.spells, items: draft.items };
+      const { qualities, adept_powers, spells, items, contacts } = review;
+      const settled = { qualities, adept_powers, spells, items, contacts };
+      const own = { qualities: draft.qualities, adept_powers: draft.adept_powers, spells: draft.spells, items: draft.items, contacts: draft.contacts };
       if (JSON.stringify(settled) !== JSON.stringify(own)) set({ draft: { ...draft, ...settled } });
       if (review.life) set({ draft: withResult(get().draft!, review.life) });
     } catch (err) {

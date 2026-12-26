@@ -19,6 +19,7 @@ use crate::model::edition::Edition;
 mod critter;
 mod magic;
 mod movement;
+mod people;
 mod qualities;
 mod resonance;
 pub mod skills;
@@ -133,6 +134,17 @@ pub enum EffectKind {
     /// Added to each attribute that a drug of the category named raises.
     DrugAttributes,
     Notoriety,
+    PublicAwareness,
+    AstralReputation,
+    WildReputation,
+    StreetCred,
+    /// Added to the karma that one point of street cred takes.
+    StreetCredKarma,
+    /// Hardly anyone can find out about the character.
+    Erased,
+    /// Points off what each contact costs at creation, and off the least it costs.
+    ContactPoints,
+    ContactMinimum,
     Composure,
     JudgeIntentions,
     Memory,
@@ -391,7 +403,7 @@ fn scalar_kind(tag: &str, edition: Edition) -> Option<(EffectKind, Support)> {
         "firearmor" | "coldarmor" | "electricityarmor" if edition != Edition::SR4 => {
             (SpecialArmor, Applied)
         }
-        "notoriety" => (Notoriety, Recorded),
+        "notoriety" => (Notoriety, Applied),
         "composure" => (Composure, Applied),
         "judgeintentions" => (JudgeIntentions, Applied),
         "memory" => (Memory, Applied),
@@ -445,6 +457,9 @@ pub fn support(tag: &str, edition: Edition) -> Support {
         return support;
     }
     if let Some(support) = small::support(tag, edition) {
+        return support;
+    }
+    if let Some(support) = people::support(tag, edition) {
         return support;
     }
     if let Some(support) = movement::support(tag, edition) {
@@ -569,6 +584,7 @@ impl<V: Variables + ?Sized> Compiler<'_, V> {
             || self.critter(tag, node)
             || self.qualities(tag, node)
             || self.small(tag, node)
+            || self.people(tag, node)
         {
             return;
         }

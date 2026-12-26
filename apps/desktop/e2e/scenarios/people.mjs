@@ -1,0 +1,297 @@
+import { chooseMethod } from "./sr6create.mjs";
+
+/** Brings a button to the top of the window, for a picture. */
+const show = (page, label) =>
+  page.until(`"${label}"`, (l) => {
+    const found = [...document.querySelectorAll("button")].find((b) => b.innerText.trim().startsWith(l));
+    found?.scrollIntoView();
+    return !!found;
+  }, label);
+
+/** Ticks the checkbox with this label. */
+const tick = (page, label) =>
+  page.until(`checkbox "${label}"`, (l) => {
+    const found = [...document.querySelectorAll("label")].find((e) => e.innerText.trim() === l);
+    found?.querySelector("input").click();
+    return !!found;
+  }, label);
+
+const write = (page, placeholder, text) =>
+  page.until(`text field "${placeholder}"`, (p, t) => {
+    const area = [...document.querySelectorAll("textarea")].find((e) => e.placeholder.startsWith(p));
+    if (!area) return false;
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(area, t);
+    area.dispatchEvent(new Event("input", { bubbles: true }));
+    return true;
+  }, placeholder, text);
+
+/** What an SR6 lifestyle is made of, as the reader's data calls it. */
+const parts = (page) =>
+  page.until("the parts of a lifestyle", () => {
+    const all = [...document.querySelectorAll("select")].filter((s) => / LP\)$/.test(s.options[0]?.text ?? ""));
+    return all.length > 0 && all.map((s) => s.ariaLabel);
+  });
+
+/** Picks the option at a place in the select with this label. */
+const pick = (page, label, at) =>
+  page.until(`select "${label}"`, (l, n) => {
+    const found = [...document.querySelectorAll("select")].find((e) => e.ariaLabel === l && e.options.length > n);
+    if (!found) return false;
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(found, found.options[n].value);
+    found.dispatchEvent(new Event("change", { bubbles: true }));
+    return true;
+  }, label, at);
+
+/** Opens the saved character again, from the list. */
+async function reopen(page) {
+  await page.click("← Characters");
+  await page.click("Open");
+  await page.text("// Derived Stats");
+}
+
+export default ({ page, shot, newCampaign }) => ({
+  async "SR5 contacts are described, kept and raised, with reputation, calendar and accounts"() {
+    await newCampaign("SR5");
+    await page.click("Start Building");
+    await page.click("Contacts");
+    await page.fill("Contact name", "Ada");
+    await page.fill("What the contact does", "Fixer");
+    await page.click("Raise Connection");
+    await tick(page, "Family");
+    await page.click("▼ more about the contact");
+    await page.fill("How you know each other", "Cousin");
+    await page.fill("Hobby or vice", "Chess");
+    await write(page, "Notes about the contact", "Owes me one");
+    await shot("people-form");
+    await page.click("Add Contact");
+    await page.text("CON 3");
+    await page.text("6 points");
+    // A quality that is taken for a contact, and one that brings its own.
+    await page.click("Qualities");
+    await page.select("+ Black Market Pipeline");
+    await page.select("Ada");
+    await page.click("Add");
+    await page.text("Black Market Pipeline (Ada)");
+    await page.select("+ Made Man");
+    await page.click("Add");
+    await page.click("Contacts");
+    await page.text("comes with a quality");
+    await page.click("Change Ada");
+    await page.click("Lower Connection");
+    await page.click("Save Contact");
+    await page.text("5 points");
+    await shot("people-builder");
+    await page.click("Save Character");
+    await page.text("// Derived Stats");
+
+    await page.click("// Contacts");
+    await page.text("Family · Cousin");
+    await page.click("About Ada");
+    await page.text("Hobby or vice: Chess");
+    await page.click("Change Ada");
+    await page.click("Raise Loyalty");
+    await page.click("Save as a reward");
+    await page.text("Loyalty 3");
+    await show(page, "// Contacts");
+    await shot("people-contacts");
+    for (let i = 0; i < 6; i++) await page.click("Apply"); // 5 karma each
+    await page.click("Change Ada");
+    await page.click("Raise Connection");
+    await page.click("Save for 1 karma");
+    await page.text("Connection 3");
+
+    await page.click("// Accounts");
+    await page.text("Better contact: Ada");
+    await page.click("Take back: Better contact: Ada");
+    await page.text("Connection 2");
+    await page.fill("What it was for", "Bonus");
+    await page.click("// Reputation");
+    await page.text("Street cred: ");
+    await page.fill("What for", "Saved the block");
+    await page.click("Change reputation");
+    await page.text("From play +1");
+    await show(page, "// Contacts");
+    await shot("people-reputation");
+    await page.click("// Calendar");
+    await write(page, "What happened that week", "Met the Johnson");
+    await page.click("Add week");
+    await page.text("Week 1 of 2075");
+    await show(page, "// Calendar");
+    await shot("people-calendar");
+
+    await reopen(page);
+    await page.click("// Calendar");
+    await page.text("Met the Johnson");
+    await page.click("// Reputation");
+    await page.text("From play +1");
+    await page.click("// Contacts");
+    await page.text("Connection 2");
+  },
+
+  async "SR4 groups and enemies"() {
+    await newCampaign("SR4");
+    await page.click("Start Building");
+    await page.click("Contacts");
+    await page.fill("Contact name", "The Crew");
+    await page.select("4");
+    await page.text("Group, +4:");
+    await page.click("Add Contact");
+    await page.text("8 BP");
+    await page.fill("Contact name", "Rat");
+    await tick(page, "Enemy");
+    await page.click("Add Contact");
+    await page.text("-4 BP");
+    await shot("people-sr4");
+    await page.click("Save Character");
+    await page.click("// Reputation");
+    await page.text("Enemies +1");
+  },
+
+  async "SR5 lifestyle: built from parts, changed and paid in play"() {
+    await newCampaign("SR5");
+    await page.click("Start Building");
+    await page.click("Gear");
+    await page.click("Build a lifestyle");
+    await page.fill("Name of the place", "The Loft");
+    await pick(page, "Lifestyle", 5);
+    await pick(page, "Comforts", 1);
+    await page.select("Rough Neighborhood");
+    await page.click("Add to the place");
+    await page.text("Points 1/4");
+    await page.text("2,200¥ a month");
+    await page.click("Raise Room-mates");
+    await tick(page, "They pay their share");
+    await page.text("1,210¥ a month");
+    await show(page, "Move in");
+    await shot("people-home");
+    await page.click("Move in");
+    await page.text("paid for 1 month");
+    await page.click("Rebuild The Loft");
+    await page.click("Lower Room-mates");
+    await page.text("Points 1/4");
+    await page.click("Save the lifestyle");
+    await page.text("2,200¥ a month");
+    await page.click("Save Character");
+    await page.click("// Belongings");
+    await page.click("Pay a month for The Loft");
+    await page.text("paid for 2 months");
+    await page.click("A month passes at The Loft");
+    await page.text("paid for 1 month");
+    await page.click("Rebuild The Loft");
+    await pick(page, "Comforts", 0);
+    await page.text("2,000¥ a month");
+    await page.click("Save the lifestyle");
+    await page.text("2,000¥ a month");
+    await page.click("A month passes at The Loft");
+    await page.text("paid for 0 months");
+    await show(page, "// Belongings");
+    await shot("people-home-play");
+    // Rebuilding a place whose rent has run out costs nothing, and can be taken back.
+    await page.click("Rebuild The Loft");
+    await pick(page, "Comforts", 1);
+    await page.text("2,200¥ a month");
+    await page.click("Save the lifestyle for 0¥");
+    await page.text("2,200¥ a month");
+    await page.click("// Accounts");
+    await page.click("Take back: Got The Loft");
+    await page.text("2,000¥ a month");
+    await reopen(page);
+    await page.click("// Belongings");
+    await page.text("The Loft");
+    await page.text("2,000¥ a month");
+  },
+
+  async "SR4 lifestyle: points give the price"() {
+    await newCampaign("SR4");
+    await page.click("Start Building");
+    await page.click("Gear");
+    await page.click("Build a lifestyle");
+    for (const part of ["Necessities", "Comforts", "Security", "Entertainment"]) await pick(page, part, 2);
+    await page.text("Points 8");
+    await shot("people-home-sr4");
+    await page.click("Move in");
+    await page.text("paid for 1 month");
+  },
+
+  async "SR6 contacts, lifestyle, favours, reputation and heat"() {
+    await newCampaign("SR6");
+    await page.click("Start Building");
+    await page.click("Gear");
+    await page.click("Build a lifestyle");
+    // Dear enough to spend what a new character has.
+    for (const part of await parts(page)) await pick(page, part, 4);
+    for (let i = 0; i < 4; i++) await page.click("Raise Paid for (months)");
+    await shot("people-home-sr6");
+    await page.click("Move in");
+    await page.text("paid for 5 months");
+    await page.click("Contacts");
+    await page.fill("Contact name", "Aunt");
+    await page.click("▼ more about the contact");
+    await page.click("Add Contact");
+    await page.text("CON 1");
+    await page.click("Save Character");
+    await page.text("// Derived Stats");
+    await page.click("Apply");
+    await page.click("// Contacts");
+    await page.click("Favour of Aunt for karma");
+    await page.text("owes you 1");
+    await page.click("Favour of Aunt for karma");
+    await page.click("More Loyalty of Aunt");
+    await page.text("Loyalty 2");
+    await page.click("// Reputation");
+    await pick(page, "What changes", 1);
+    await page.click("Change reputation");
+    await page.text("Heat: 1");
+    await page.click("Lie low for a month");
+    await page.text("Heat: 0");
+    await page.click("Roll for heat");
+    await page.text("Rolled");
+    await pick(page, "What changes", 0);
+    await page.click("Change reputation");
+    await page.text("Reputation: 1");
+    await show(page, "// Contacts");
+    await shot("people-sr6");
+    // Rent runs out and is paid again, and what was paid comes back when it is taken back.
+    await page.click("// Belongings");
+    for (let i = 4; i >= 0; i--) {
+      await page.click("A month passes at Lifestyle");
+      await page.text(`paid for ${i} month`);
+    }
+    await shot("people-rent-sr6");
+    await page.click("// Accounts");
+    await page.click("Take back: Lifestyle: paid for 0 ahead");
+    await page.text("paid for 1 month");
+  },
+
+  async "SR6 contacts and a lifestyle with character points"() {
+    await newCampaign("SR6");
+    await chooseMethod(page, 2);
+    await page.click("Start Building");
+    await page.click("Contacts");
+    await page.fill("Contact name", "Aunt");
+    await page.click("Add Contact");
+    await page.text("CON 1");
+    await shot("people-points");
+    await page.click("Gear");
+    await page.click("Build a lifestyle");
+    await page.click("Move in");
+    await page.text("paid for 1 month");
+    await shot("people-points-home");
+  },
+
+  async "SR6 contacts and a lifestyle with a life path"() {
+    await newCampaign("SR6");
+    await chooseMethod(page, 3);
+    await page.click("Start Building");
+    await page.fill("New contact", "Aunt");
+    await page.click("Add contact, coming of age");
+    await page.click("Contacts");
+    await page.text("Contacts come with the life path");
+    await page.text("Loyalty 1");
+    await page.click("Gear");
+    await page.click("Build a lifestyle");
+    await page.click("Move in");
+    await page.text("paid for 1 month");
+    await shot("people-life-home");
+  },
+});

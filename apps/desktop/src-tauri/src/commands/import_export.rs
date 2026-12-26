@@ -5,8 +5,10 @@ use tauri::State;
 use personafix_core::ledger::events::LedgerEvent;
 use personafix_core::model::{character::CharacterBase, condition::Condition, edition::Edition};
 
-use super::character::{add_character_db, get_character_base_db, get_character_db};
-use super::ledger::get_ledger_db;
+use super::character::{
+    add_character_db, add_played_character, get_character_base_db, get_character_db,
+};
+use super::ledger::{get_ledger_db, written_db};
 use super::{get_game_pool, get_pool, parse_edition};
 use crate::error::AppError;
 use crate::state::AppState;
@@ -29,12 +31,14 @@ pub async fn export_character_json_db(
         version: u8,
         character: &'a CharacterBase,
         ledger: &'a [LedgerEvent],
+        written: &'a [String],
     }
 
     let export = CharacterExport {
         version: 2,
         character: &base,
         ledger: &events,
+        written: &written_db(pool, character_id).await?,
     };
     let json = serde_json::to_string_pretty(&export)?;
     std::fs::write(out_path, json).map_err(|e| AppError {
@@ -54,6 +58,9 @@ pub async fn import_character_json_db(
         version: u8,
         character: CharacterBase,
         ledger: Vec<LedgerEvent>,
+        /// When each was written down. Older files don't say.
+        #[serde(default)]
+        written: Vec<String>,
     }
 
     let json = std::fs::read_to_string(file_path).map_err(|e| AppError {
@@ -79,7 +86,7 @@ pub async fn import_character_json_db(
     let new_id = uuid::Uuid::new_v4().to_string();
     base.id = new_id.clone();
     base.campaign_id = campaign_id.to_string();
-    add_character_db(pool, &base, &import.ledger).await?;
+    add_played_character(pool, &base, &import.ledger, &import.written).await?;
 
     Ok(new_id)
 }
@@ -172,8 +179,7 @@ pub async fn import_chummer_character_db(
     Ok(new_id)
 }
 
-/// The karma and nuyen a character already in play has, and its damage. One still being created has
-/// no karma or nuyen.
+/// What a character already in play has gone through, and its damage.
 fn carried_over(file: &serde_json::Value) -> Result<Vec<LedgerEvent>, AppError> {
     let text = |field: &str| {
         file.get(field)
@@ -195,46 +201,11 @@ fn carried_over(file: &serde_json::Value) -> Result<Vec<LedgerEvent>, AppError> 
     };
     let hurt = condition != Condition::default();
     let hurt = hurt.then_some(LedgerEvent::ConditionChanged { now: condition });
-    if text("created") != "True" {
-        return Ok(hurt.into_iter().collect());
-    }
-    let amount = |field: &str| match text(field) {
-        "" => Ok(0.0),
-        value => value.parse::<f64>().map_err(|_| AppError {
-            kind: "import".to_string(),
-            message: format!("the file's {field} is '{value}'"),
-        }),
-    };
-    let reason = || "Carried over from Chummer".to_string();
-    let (karma, nuyen) = (
-        amount("karma")?.floor() as i32,
-        amount("nuyen")?.floor() as i64,
-    );
-    let karma = match karma {
-        0 => None,
-        1.. => Some(LedgerEvent::KarmaReceived {
-            amount: karma,
-            reason: reason(),
-            run_id: None,
-        }),
-        _ => Some(LedgerEvent::KarmaSpent {
-            amount: -karma,
-            description: reason(),
-        }),
-    };
-    let nuyen = match nuyen {
-        0 => None,
-        1.. => Some(LedgerEvent::NuyenReceived {
-            amount: nuyen,
-            reason: reason(),
-            run_id: None,
-        }),
-        _ => Some(LedgerEvent::NuyenSpent {
-            amount: -nuyen,
-            description: reason(),
-        }),
-    };
-    Ok(karma.into_iter().chain(nuyen).chain(hurt).collect())
+    let career = personafix_import_export::people::career(file).map_err(|e| AppError {
+        kind: "import".to_string(),
+        message: e.to_string(),
+    })?;
+    Ok(career.into_iter().chain(hurt).collect())
 }
 
 pub async fn export_chummer_character_db(
@@ -243,7 +214,7 @@ pub async fn export_chummer_character_db(
     character_id: &str,
     out_path: &str,
 ) -> Result<(), AppError> {
-    use personafix_import_export::export::sr5::export_hurt;
+    use personafix_import_export::export::{people::Career, sr5::export_played};
 
     let computed = get_character_db(campaign_pool, character_id).await?;
     if computed.base.edition != Edition::SR5 {
@@ -252,7 +223,12 @@ pub async fn export_chummer_character_db(
             message: "Only SR5 characters can be saved as Chummer files".to_string(),
         });
     }
-    let xml = export_hurt(&computed.base, &computed.condition, game_data_pool)
+    let events = get_ledger_db(campaign_pool, character_id).await?;
+    let career = Career {
+        events: &events,
+        written: &written_db(campaign_pool, character_id).await?,
+    };
+    let xml = export_played(&computed.base, &computed.condition, &career, game_data_pool)
         .await
         .map_err(|e| AppError {
             kind: "export".to_string(),
@@ -478,8 +454,11 @@ mod tests {
         };
         assert!(read("False", "9", "9").unwrap().is_empty());
         let events = serde_json::to_value(read("True", "3", "-150.5").unwrap()).unwrap();
-        assert_eq!(events[0]["KarmaReceived"]["amount"], 3);
-        assert_eq!(events[1]["NuyenSpent"]["amount"], 151);
+        let entry = &events[0]["EntryRecorded"]["entry"];
+        assert_eq!(
+            (&entry["karma"], &entry["nuyen"]),
+            (&json!(3), &json!(-151))
+        );
         assert!(read("True", "lots", "0").is_err());
         let hurt = json!({"created": "False", "karma": "9", "stuncmfilled": "2"});
         let events = serde_json::to_value(carried_over(&hurt).unwrap()).unwrap();

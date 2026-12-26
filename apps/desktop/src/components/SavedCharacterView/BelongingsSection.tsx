@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import type { ComputedCharacter, LedgerEvent, OwnedItem } from "../../store/types";
 import ItemShop from "../ItemShop";
+import Homes from "../people/Homes";
 import { ItemOwnerContext, type ItemOwner } from "../itemOwner";
 
 const KINDS = [
@@ -49,6 +50,12 @@ export default function BelongingsSection({
       remove: (item) => {
         setPrice(0);
         setLeaving(item);
+      },
+      replace: (item, more) =>
+        void apply({ ItemAcquired: { item, parent_id: null, nuyen: Math.max(0, Math.ceil(more)), karma: 0 } }),
+      pay: (item, months, cost) => {
+        const change = saved.base.edition === "SR6" ? { quantity: months, months } : { months };
+        void apply({ ItemChanged: { item_id: item.id, item_name: item.name, change, nuyen: Math.ceil(cost), karma: 0 } });
       },
     }),
     [saved, applying, apply],
@@ -100,6 +107,7 @@ export default function BelongingsSection({
           )}
           <ItemOwnerContext.Provider value={owner}>
             <ItemShop title="Shop" kinds={KINDS} />
+            <Homes />
           </ItemOwnerContext.Provider>
         </div>
       )}

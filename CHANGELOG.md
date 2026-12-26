@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.81.0] - 2026-12-25
+
+### Added
+- Contacts have all their fields, are priced and limited as each edition says, and can be made,
+  changed, improved and lost in play. Contacts that come with a quality come and go with it.
+- Lifestyles are built from their parts in all three editions, rebuilt later, and paid by the month.
+- Reputation: street cred, notoriety, public awareness and astral reputation in SR4 and SR5;
+  reputation, heat and favours in SR6. Some steps of quality paths depend on Heat or change it.
+- A calendar, and accounts of all karma and nuyen with what was left after each entry. The last
+  entry can be taken back; nothing is deleted from the history.
+- Chummer files bring and take along contacts, lifestyles, calendar and expenses.
+
+### Changed
+- SR6: the Infected pay 30% more for lifestyles.
+- Characters imported from Chummer have their expenses one by one instead of one sum. Those
+  imported earlier keep the sum: import them again for the right street cred.
+
+### Fixed
+- SR6: Charisma doesn't limit the Connection of a group.
+
 ## [0.80.1] - 2026-12-25
 
 ### Fixed

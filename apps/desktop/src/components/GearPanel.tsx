@@ -1,5 +1,6 @@
 import DraftItems from "./DraftItems";
 import ItemShop from "./ItemShop";
+import Homes from "./people/Homes";
 
 const KINDS = [
   "weapons/weapons",
@@ -14,6 +15,7 @@ export default function GearPanel() {
   return (
     <DraftItems>
       <ItemShop title="Gear" kinds={KINDS} />
+      <Homes />
     </DraftItems>
   );
 }

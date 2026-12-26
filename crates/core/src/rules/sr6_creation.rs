@@ -115,6 +115,9 @@ fn at_highest(allowed: usize, what: &str, names: &str) -> String {
     }
 }
 
+/// Of a group.
+const MOST_CONNECTION: u8 = 12;
+
 impl Creation<'_> {
     /// Where an attribute starts: at the metatype's lowest, or at what the talent or a life gives.
     fn start(&self, field: &str) -> i32 {
@@ -566,16 +569,18 @@ impl Creation<'_> {
         }
         let most = self.draft.attributes.charisma;
         for c in &self.draft.contacts {
-            // p. 67
-            for (what, value) in [("Connection", c.connection), ("Loyalty", c.loyalty)] {
+            // p. 67. How big a group is has nothing to do with Charisma (Companion p. 175).
+            let (connection, why) = match c.group {
+                true => (MOST_CONNECTION, ""),
+                false => (most, ", as Charisma is"),
+            };
+            for (what, value, most, why) in [
+                ("Connection", c.connection, connection, why),
+                ("Loyalty", c.loyalty, most, ", as Charisma is"),
+            ] {
                 if value < 1 || value > most {
-                    out.error(
-                        "contacts",
-                        format!(
-                            "{}: {what} must be from 1 to {most}, as Charisma is",
-                            c.name
-                        ),
-                    );
+                    let message = format!("{}: {what} must be from 1 to {most}{why}", c.name);
+                    out.error("contacts", message);
                 }
             }
         }
@@ -1033,6 +1038,19 @@ pub(crate) mod tests {
         draft.contacts = vec![contact(2, 2), contact(2, 1)];
         assert_eq!(line(&draft, "contacts"), (7, 12));
         assert!(errors(&draft).is_empty());
+        // Companion p. 175
+        let group = |connection, loyalty| Contact {
+            group: true,
+            ..contact(connection, loyalty)
+        };
+        draft.contacts = vec![group(8, 2)];
+        assert!(errors(&draft).is_empty());
+        for wrong in [group(13, 2), group(8, 3)] {
+            draft.contacts = vec![wrong];
+            let all = errors(&draft);
+            assert!(all.iter().any(|e| e.contains("must be from 1")));
+        }
+        draft.contacts = vec![contact(2, 2), contact(2, 1)];
         draft.contacts.push(contact(3, 1));
         assert_eq!(errors(&draft).len(), 1);
     }

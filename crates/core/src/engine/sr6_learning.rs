@@ -275,18 +275,22 @@ fn price(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<(i32, i32)
         | LedgerEvent::NuyenReceived { .. }
         | LedgerEvent::NuyenSpent { .. }
         | LedgerEvent::ContactLost { .. }
-        | LedgerEvent::ConditionChanged { .. } => return Ok(None),
-        LedgerEvent::ContactAdded { loyalty, .. }
-        | LedgerEvent::ContactChanged {
-            new_loyalty: loyalty,
-            ..
-        } => {
-            let most = Traits::of(&c.base.qualities).loyalty_maximum();
-            return match most.filter(|most| loyalty > most) {
-                Some(most) => Err(format!("A quality keeps Loyalty at {most} or less")),
-                None => Ok(None),
-            };
+        | LedgerEvent::ConditionChanged { .. }
+        | LedgerEvent::EntryRecorded { .. }
+        | LedgerEvent::ReputationChanged { .. }
+        | LedgerEvent::StreetCredBurned { .. }
+        | LedgerEvent::WeekSaved { .. }
+        | LedgerEvent::WeekRemoved { .. }
+        | LedgerEvent::Undone { .. } => return Ok(None),
+        LedgerEvent::ContactSaved { contact, .. } => {
+            return loyal(c, &contact.id, contact.loyalty);
         }
+        LedgerEvent::ContactAdded { loyalty, .. } => return loyal(c, "", *loyalty),
+        LedgerEvent::ContactChanged {
+            contact_id,
+            new_loyalty,
+            ..
+        } => return loyal(c, contact_id, *new_loyalty),
         LedgerEvent::SkillGroupImproved { .. } => {
             return Err("SR6 has no skill groups".to_string());
         }
@@ -361,14 +365,28 @@ fn check_new_skill(skill: &Skill) -> Result<(), String> {
     }
 }
 
+/// Refuses to raise a contact's Loyalty above what a quality allows.
+fn loyal(c: &ComputedCharacter, id: &str, loyalty: u8) -> Result<Option<(i32, i32)>, String> {
+    let most = Traits::of(&c.base.qualities).loyalty_maximum();
+    let known = c.base.contacts.iter().find(|k| k.id == id);
+    let had = known.map_or(0, |k| k.loyalty);
+    match most.filter(|most| loyalty > *most && loyalty > had) {
+        Some(most) => Err(format!("A quality keeps Loyalty at {most} or less")),
+        None => Ok(None),
+    }
+}
+
 /// Refuses what the rules don't allow, or at another price.
 pub fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<(), String> {
+    let left = c.total_karma_earned - c.total_karma_spent;
+    if let Some(karma) = super::people::check(c, event)?.filter(|k| *k > left) {
+        return Err(format!("That costs {karma} karma, and {left} is left"));
+    }
     let price = price(c, event)?;
     sr6_arts::check(c, event)?;
     let Some((price, paid)) = price else {
         return Ok(());
     };
-    let left = c.total_karma_earned - c.total_karma_spent;
     if price != paid {
         return Err(format!("That costs {price} karma, not {paid}"));
     }

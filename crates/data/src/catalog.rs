@@ -141,6 +141,8 @@ fn parse_items(stem: &str, xml: &str) -> Result<Vec<CatalogItem>, String> {
                 Value::Object(o) if o.contains_key("$text") => text(&data, "$text"),
                 // SR4's weapon ranges only say which weapons they are for.
                 Value::Object(_) if kind == "ranges/ranges" => text(&data, "category"),
+                // SR4: what so many lifestyle points cost.
+                Value::Object(_) if kind.starts_with("lifestyles/") => text(&data, "lp"),
                 _ => continue,
             };
             if name.is_empty() {

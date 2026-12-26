@@ -10,7 +10,6 @@ use personafix_core::model::{
     attributes::{Attributes, Metatype, RacialLimits},
     build::{BuildSettings, Purchases},
     character::CharacterBase,
-    contacts::Contact,
     edition::Edition,
     magic::{AdeptPower, MagicTradition},
     qualities::{Quality, QualityType},
@@ -22,7 +21,7 @@ use sqlx::SqlitePool;
 
 use crate::error::{ImportError, ImportResult};
 use crate::items::{self, each, text};
-use crate::{magic, resonance};
+use crate::{magic, people, resonance};
 
 fn flag(node: &Value, field: &str) -> bool {
     text(node, field) == "True"
@@ -71,10 +70,8 @@ impl Importer {
 
     /// Lists that have no counterpart yet.
     fn note_unsupported(&mut self, root: &Value) {
-        for (list, item, label) in [
-            ("stackedfoci", "stackedfocus", "stacked foci"),
-            ("expenses", "expense", "karma and nuyen log entries"),
-        ] {
+        {
+            let (list, item, label) = ("stackedfoci", "stackedfocus", "stacked foci");
             let n = each(root, list, item).len();
             if n > 0 {
                 self.left_out.push(format!("{n} {label}"));
@@ -300,30 +297,7 @@ pub async fn import_sr4(
 
     items::number_copies(&mut qualities);
 
-    let mut contacts = Vec::new();
-    for c in each(root, "contacts", "contact") {
-        let mut group_rating = 0;
-        for part in [
-            "membership",
-            "areaofinfluence",
-            "magicalresources",
-            "matrixresources",
-        ] {
-            group_rating += rating(c, part)?;
-        }
-        contacts.push(Contact {
-            id: uuid::Uuid::new_v4().to_string(),
-            name: text(c, "name").to_string(),
-            connection: rating(c, "connection")?,
-            loyalty: rating(c, "loyalty")?,
-            archetype: String::new(),
-            notes: text(c, "notes").to_string(),
-            group_rating,
-            enemy: text(c, "type") == "Enemy",
-            free: flag(c, "free"),
-            ..Default::default()
-        });
-    }
+    let contacts = people::contacts(root, &qualities, &mut im.left_out)?;
 
     let mut spells = Vec::new();
     for s in each(root, "spells", "spell") {

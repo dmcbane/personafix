@@ -167,9 +167,12 @@ def apply_corrections(items, problems, folder):
     by_id = {(i["kind"], i["id"]): i for i in items}
     ids = {i["id"]: i for i in items}
     done = 0
-    for path in sorted(p for p in folder.glob("*.json") if p.name != ALIASES):
-        for c in json.loads(path.read_text(encoding="utf-8")):
-            if "add" in c:
+    paths = sorted(p for p in folder.glob("*.json") if p.name != ALIASES)
+    files = [(path, json.loads(path.read_text(encoding="utf-8"))) for path in paths]
+    # An entry can be corrected by another file than the one that adds it.
+    for adding in (True, False):
+        for path, c in ((path, c) for path, all_ in files for c in all_ if ("add" in c) == adding):
+            if adding:
                 key = (c["add"]["kind"], c["add"]["id"])
                 if key in by_id:
                     raise BadCorrection(f"{path.name}: {key[1]} exists already")

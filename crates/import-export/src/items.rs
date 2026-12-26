@@ -16,7 +16,7 @@ use sqlx::SqlitePool;
 use crate::error::{ImportError, ImportResult};
 
 /// List element, item element and catalogue kind.
-pub(crate) const LISTS: [(&str, &str, &str); 26] = [
+pub(crate) const LISTS: [(&str, &str, &str); 27] = [
     ("cyberwares", "cyberware", "cyberware/cyberwares"),
     ("children", "cyberware", "cyberware/cyberwares"),
     ("children", "gear", "gear/gears"),
@@ -42,6 +42,8 @@ pub(crate) const LISTS: [(&str, &str, &str); 26] = [
         "lifestylequality",
         "lifestyles/qualities",
     ),
+    // Grids that come with a lifestyle, in files from before they were with its other qualities.
+    ("freegrids", "lifestylequality", "lifestyles/qualities"),
     ("martialarts", "martialart", "martialarts/martialarts"),
     (
         "martialarttechniques",
@@ -85,7 +87,12 @@ pub fn read(node: &Value, grades: &Grades, notes: &mut Vec<String>) -> Vec<Owned
     for (list, element, kind) in LISTS {
         for entry in each(node, list, element) {
             if !text(entry, "name").is_empty() || list == "lifestyles" {
-                out.push(item(entry, kind, grades, notes));
+                let mut item = item(entry, kind, grades, notes);
+                if list == "freegrids" {
+                    item.included = true;
+                    item.data["lifestylequalitysource"] = json!("BuiltIn");
+                }
+                out.push(item);
             }
         }
     }
@@ -258,14 +265,26 @@ fn item(node: &Value, kind: &str, grades: &Grades, notes: &mut Vec<String>) -> O
             }))
         }
     };
-    let children = read(node, grades, notes);
+    let mut children = read(node, grades, notes);
+    if kind == "lifestyles/lifestyles" {
+        children.extend(named_qualities(node, notes));
+    }
     let mut data = node.clone();
     if let Value::Object(fields) = &mut data {
         for (list, ..) in LISTS {
             fields.remove(list);
         }
         // The player's own text belongs to the character, not to the catalogue entry.
-        fields.remove("notes");
+        if kind == "lifestyles/lifestyles" {
+            fields.remove("qualities");
+            // Some files say it twice.
+            if let Some(Value::Array(all)) = fields.get_mut("baselifestyle") {
+                let last = all.pop().unwrap_or_default();
+                fields.insert("baselifestyle".to_string(), last);
+            }
+        } else {
+            fields.remove("notes");
+        }
     }
     OwnedItem {
         id: match text(node, "guid") {
@@ -326,6 +345,29 @@ fn item(node: &Value, kind: &str, grades: &Grades, notes: &mut Vec<String>) -> O
     }
 }
 
+/// SR4 lists those of a lifestyle as "Name [2LP]".
+fn named_qualities(lifestyle: &Value, notes: &mut Vec<String>) -> Vec<OwnedItem> {
+    let mut out = vec![];
+    for entry in each(lifestyle, "qualities", "quality") {
+        let entry = entry.as_str().unwrap_or("").trim();
+        let parts = entry.strip_suffix("LP]").and_then(|e| e.rsplit_once('['));
+        let Some((name, lp)) = parts else {
+            notes.push(format!("a lifestyle's quality is '{entry}'"));
+            continue;
+        };
+        out.push(OwnedItem {
+            id: uuid::Uuid::new_v4().to_string(),
+            kind: "lifestyles/qualities".to_string(),
+            name: name.trim().to_string(),
+            equipped: true,
+            // Paid for with the lifestyle.
+            data: json!({"lp": lp.trim(), "cost": "0"}),
+            ..Default::default()
+        });
+    }
+    out
+}
+
 /// The game data saved with a quality or power, without what the player added.
 pub(crate) fn snapshot(node: &Value) -> Option<Value> {
     let mut data = node.clone();
@@ -380,6 +422,21 @@ pub fn number_copies(qualities: &mut [Quality]) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn lifestyles_keep_what_was_said_about_them() {
+        let home = json!({"lifestyles": {"lifestyle": {
+            "name": "Loft", "type": "Advanced", "notes": "Third floor",
+            "qualities": {"quality": ["Moat [2LP]", "Draught [-1LP]", "odd"]},
+        }}});
+        let mut notes = vec![];
+        let found = read(&home, &Default::default(), &mut notes).remove(0);
+        assert_eq!(found.field("notes"), "Third floor");
+        let of = |i: &OwnedItem| (i.name.clone(), i.field("lp").to_string());
+        let known = [("Moat", "2"), ("Draught", "-1")].map(|(n, p)| (n.into(), p.into()));
+        assert_eq!(found.children.iter().map(of).collect::<Vec<_>>(), known);
+        assert_eq!(notes, ["a lifestyle's quality is 'odd'"]);
+    }
+
     use super::*;
 
     #[test]

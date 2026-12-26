@@ -2,7 +2,7 @@
 import { followTradition, pick, spend } from "./sr6char.mjs";
 
 /** Chooses the nth way to build a character. */
-const chooseMethod = (page, nth) =>
+export const chooseMethod = (page, nth) =>
   page.until(`method ${nth}`, (n) => {
     const select = [...document.querySelectorAll("select")].find((s) => s.options[0]?.text === "Priority");
     if (!select?.options[n]) return false;
@@ -54,7 +54,7 @@ async function earn(page, times) {
 }
 
 /** Writes in the field with this label or placeholder. */
-const write = (page, label, value) =>
+export const write = (page, label, value) =>
   page.until(`the field "${label}"`, (l, v) => {
     const input = [...document.querySelectorAll("input")].find((i) => i.ariaLabel === l || (i.placeholder === l && !i.value));
     if (!input) return false;
@@ -295,5 +295,12 @@ export default ({ page, shot, newCampaign }) => ({
     await page.click("// Karma Improvements");
     await page.click("Raise resonance in play");
     await page.until("the karma spent", () => /Karma Spent [1-9]/i.test(document.body.innerText.replace(/\s+/g, " ")));
+    // The contacts of a life can be changed in play as any other, and that can be taken back.
+    await page.click("// Contacts");
+    await page.click("Favour of Sal for karma");
+    await page.text("owes you 1");
+    await page.click("// Accounts");
+    await page.click("Take back: ");
+    await page.until("the favour gone", () => !document.body.innerText.includes("owes you 1"));
   },
 });

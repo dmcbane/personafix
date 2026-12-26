@@ -8,7 +8,6 @@ use crate::model::{
     attributes::RacialLimits,
     build::{BuildMethod, BuildSettings},
     character::CharacterDraft,
-    contacts::Contact,
     life_modules::{LifeModule, ModuleGrant},
     magic::MagicTradition,
     priority::PrioritySelection,
@@ -22,6 +21,7 @@ use crate::engine::{
     effects::{Effect, EffectKind, total},
     learning::{self, Trait, exact_cost, round_up},
     magic,
+    people::contacts,
     qualities::{is_free, metagenic_limit},
     resonance::{self, FORM_KARMA, SpecialLoss},
 };
@@ -372,8 +372,8 @@ impl Calculator<'_> {
             })
         };
         let sum = |all: &mut dyn Iterator<Item = &Quality>| all.map(|q| q.cost.abs()).sum::<i32>();
-        let groups = self.draft.contacts.iter().filter(|c| c.group && !c.free);
-        let groups: i32 = groups.map(contact_points).sum();
+        let groups = self.draft.contacts.iter().filter(|c| c.group);
+        let groups: i32 = groups.map(|c| contacts::points(c, &self.effects)).sum();
 
         out.positive_qualities =
             sum(&mut paid(QualityType::Positive).filter(|q| !q.outside_limit)) + groups;
@@ -456,13 +456,13 @@ impl Calculator<'_> {
 
     fn contacts(&self, out: &mut Accounts) {
         let charisma = i32::from(self.draft.attributes.charisma);
-        let friends = self.has_quality("Friends in High Places");
+        let friends = self.has_quality(contacts::HIGH_PLACES);
         let (mut ordinary, mut high) = (0, 0);
-        for contact in self.draft.contacts.iter().filter(|c| !c.free && !c.group) {
-            if friends && contact.connection >= 8 {
-                high += contact_points(contact);
+        for contact in self.draft.contacts.iter().filter(|c| !c.group) {
+            if friends && contact.connection >= contacts::HIGH_CONNECTION {
+                high += contacts::points(contact, &self.effects);
             } else {
-                ordinary += contact_points(contact);
+                ordinary += contacts::points(contact, &self.effects);
             }
         }
         out.contact_points = ordinary;
@@ -491,11 +491,4 @@ impl Calculator<'_> {
         out.nuyen = granted + i64::from(karma) * NUYEN_PER_KARMA;
         out.karma.push(("nuyen", "Nuyen", karma));
     }
-}
-
-fn contact_points(contact: &Contact) -> i32 {
-    i32::from(contact.connection)
-        + i32::from(contact.loyalty)
-        + i32::from(contact.family)
-        + 2 * i32::from(contact.blackmail)
 }

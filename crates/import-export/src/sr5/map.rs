@@ -11,7 +11,6 @@ use personafix_core::model::{
     attributes::{Attributes, Metatype, RacialLimits},
     build::{BuildMethod, BuildSettings, OtherPurchase, Purchases},
     character::CharacterBase,
-    contacts::Contact,
     edition::Edition,
     magic::{AdeptPower, MagicTradition},
     priority::{PriorityLevel, PrioritySelection},
@@ -21,7 +20,7 @@ use personafix_core::model::{
 
 use super::parse::{Chum5Character, Chum5Spec, number, parse_bool, parse_int};
 use crate::error::{ImportError, ImportResult};
-use crate::{items, magic, resonance};
+use crate::{items, magic, people, resonance};
 use personafix_core::model::{items::OwnedItem, life_modules::LifeModule};
 use personafix_data::{martial_arts, skills::fill_categories};
 
@@ -102,7 +101,7 @@ pub async fn import_sr5(
         items::fill_bonus(&mut p.data, "powers/powers", &p.name, Edition::SR5, pool).await?;
     }
     let complex_forms = resonance::forms(&chum.raw, pool, Edition::SR5, &mut notes).await?;
-    let contacts = map_contacts(chum);
+    let contacts = people::contacts(&chum.raw, &qualities, &mut notes)?;
     let mut purchases = map_purchases(chum, magic_tradition)?;
     purchases.life_modules = life_modules(chum);
     let notes = if notes.is_empty() {
@@ -719,34 +718,6 @@ fn map_powers(chum: &Chum5Character) -> ImportResult<Vec<AdeptPower>> {
                 way: items::text(node, "discounted") == "True",
                 ..Default::default()
             })
-        })
-        .collect()
-}
-
-// -- Contacts --
-
-fn map_contacts(chum: &Chum5Character) -> Vec<Contact> {
-    // Some qualities make one contact free, and name it by its id.
-    let made_free = |guid: &str| {
-        let mut all = chum.improvements.items.iter();
-        !guid.is_empty() && all.any(|i| i.kind == "ContactMakeFree" && i.improvedname == guid)
-    };
-    chum.contacts
-        .items
-        .iter()
-        .filter(|c| !c.name.is_empty())
-        .map(|c| Contact {
-            id: uuid::Uuid::new_v4().to_string(),
-            name: c.name.clone(),
-            connection: parse_int(&c.connection).clamp(1, 12) as u8,
-            loyalty: parse_int(&c.loyalty).clamp(1, 6) as u8,
-            archetype: c.role.clone(),
-            notes: String::new(),
-            free: parse_bool(&c.free) || made_free(&c.guid),
-            family: parse_bool(&c.family),
-            blackmail: parse_bool(&c.blackmail),
-            group: parse_bool(&c.group),
-            ..Default::default()
         })
         .collect()
 }

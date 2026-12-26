@@ -27,4 +27,67 @@ pub struct Contact {
     /// SR5: a whole group, paid for like a positive quality.
     #[serde(default)]
     pub group: bool,
+    /// An animal or the like, which costs nothing.
+    #[serde(default)]
+    pub pet: bool,
+    #[serde(default)]
+    pub metatype: String,
+    #[serde(default)]
+    pub gender: String,
+    #[serde(default)]
+    pub age: String,
+    /// How the two know each other, such as "Customer". SR6: its types, separated by commas.
+    #[serde(default)]
+    pub relation: String,
+    #[serde(default)]
+    pub payment: String,
+    #[serde(default)]
+    pub hobby: String,
+    #[serde(default)]
+    pub personal_life: String,
+    #[serde(default)]
+    pub location: String,
+    #[serde(default)]
+    pub group_name: String,
+    /// Where the contact's own character file is.
+    #[serde(default)]
+    pub file: String,
+    /// What a group can call on. SR4 adds it up in `group_rating`, SR6 in `connection`.
+    #[serde(default)]
+    pub reach: GroupReach,
+    /// Id of the quality that brought the contact. It can't be given up alone.
+    #[serde(default)]
+    pub brought_by: String,
+    /// Loyalty that a quality set for good. 0: it can change.
+    #[serde(default)]
+    pub fixed_loyalty: u8,
+    /// SR6: favors owed. Negative: by the character.
+    #[serde(default)]
+    pub favors: i32,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(default)]
+pub struct GroupReach {
+    pub members: u8,
+    pub area: u8,
+    /// SR6 only.
+    pub resources: u8,
+    pub magic: u8,
+    pub matrix: u8,
+}
+
+impl GroupReach {
+    pub fn total(&self) -> u8 {
+        [
+            self.members,
+            self.area,
+            self.resources,
+            self.magic,
+            self.matrix,
+        ]
+        .into_iter()
+        .fold(0, u8::saturating_add)
+    }
 }

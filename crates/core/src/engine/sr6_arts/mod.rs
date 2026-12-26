@@ -187,6 +187,7 @@ pub fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<(), String> {
             | ItemMoved { .. }
             | ContactAdded { .. }
             | ContactChanged { .. }
+            | ContactSaved { .. }
     );
     if !matters {
         return Ok(());

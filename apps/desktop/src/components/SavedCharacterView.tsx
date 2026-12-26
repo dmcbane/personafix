@@ -19,6 +19,7 @@ import TimelineSection from "./SavedCharacterView/TimelineSection";
 import ImprovementsSection from "./SavedCharacterView/ImprovementsSection";
 import { Submersion as Sr6Submersion } from "./sr6/Resonance";
 import { Qualities as Sr6Qualities } from "./sr6/Sheet";
+import PeopleSection from "./SavedCharacterView/PeopleSection";
 import PrintSheet from "./SavedCharacterView/PrintSheet";
 
 interface Props {
@@ -139,44 +140,6 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
     applyWithReload({ NuyenSpent: { amount: nuyenSpendAmount, description: nuyenSpendReason } });
   };
 
-  const handleContactImprove = async (
-    contactId: string,
-    contactName: string,
-    currentConnection: number,
-    currentLoyalty: number,
-    field: "connection" | "loyalty",
-  ) => {
-    const newConnection = field === "connection" ? currentConnection + 1 : currentConnection;
-    const newLoyalty = field === "loyalty" ? currentLoyalty + 1 : currentLoyalty;
-    const karmaCost = field === "connection" ? newConnection : newLoyalty;
-    const available = saved.total_karma_earned - saved.total_karma_spent;
-    if (available < karmaCost) {
-      setEventError(`Not enough karma (need ${karmaCost}, have ${available})`);
-      return;
-    }
-    setApplying(true);
-    setEventError(null);
-    try {
-      await applyEvent(characterId, {
-        ContactChanged: {
-          contact_id: contactId,
-          new_connection: newConnection,
-          new_loyalty: newLoyalty,
-        },
-      });
-      await applyEvent(characterId, {
-        KarmaSpent: {
-          amount: karmaCost,
-          description: `${contactName} ${field} ${field === "connection" ? currentConnection : currentLoyalty} → ${field === "connection" ? newConnection : newLoyalty}`,
-        },
-      });
-    } catch (err) {
-      setEventError(fmtErr(err));
-    } finally {
-      setApplying(false);
-    }
-  };
-
   const handleRoll = (pool: number, label: string) => {
     const result = rollPool(pool, label);
     setRollResults((prev) => [result, ...prev.slice(0, 9)]);
@@ -274,6 +237,8 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
           </>
         )}
 
+        <PeopleSection saved={saved} applying={applying} apply={applyWithReload} />
+
         <CharacterSheetSection
           saved={saved}
           showSheet={showSheet}
@@ -317,13 +282,11 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
 
         {/* Karma Improvements */}
         <ImprovementsSection
-          base={base}
           saved={saved}
           applying={applying}
           showImprove={showImprove}
           setShowImprove={setShowImprove}
           apply={applyWithReload}
-          handleContactImprove={handleContactImprove}
         />
       </div>
 

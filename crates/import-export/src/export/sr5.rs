@@ -19,7 +19,10 @@ use personafix_core::rules::{
     martial_arts::ART, sr5::SR5Rules, sr5_karma::special_start, traits::CharacterRules,
 };
 
-use super::{belongings, magic};
+use super::{
+    belongings, magic,
+    people::{self, Career},
+};
 use crate::error::{ImportError, ImportResult};
 use crate::sr5::map::LIFE_MODULE;
 
@@ -33,8 +36,18 @@ pub async fn export_hurt(
     condition: &Condition,
     game_data_pool: &SqlitePool,
 ) -> ImportResult<String> {
+    export_played(base, condition, &Career::default(), game_data_pool).await
+}
+
+/// With its accounts, reputation and calendar as well.
+pub async fn export_played(
+    base: &CharacterBase,
+    condition: &Condition,
+    career: &Career<'_>,
+    game_data_pool: &SqlitePool,
+) -> ImportResult<String> {
     let suid_by_name = load_skill_suids(game_data_pool, "SR5").await?;
-    build_xml(base, condition, &suid_by_name)
+    build_xml(base, condition, career, &suid_by_name)
 }
 
 async fn load_skill_suids(
@@ -82,6 +95,7 @@ fn magic_flags(
 fn build_xml(
     base: &CharacterBase,
     condition: &Condition,
+    career: &Career,
     suid_by_name: &HashMap<String, String>,
 ) -> ImportResult<String> {
     let limits = base
@@ -186,9 +200,6 @@ fn build_xml(
   <resenabled>{}</resenabled>
   <physicalcmfilled>{}</physicalcmfilled>
   <stuncmfilled>{}</stuncmfilled>
-  <nuyen>0</nuyen>
-  <karma>0</karma>
-  <totalkarma>0</totalkarma>
   <attributes>
 {}    <attribute><name>ESS</name><base>6</base><karma>0</karma></attribute>
 {}{}  </attributes>
@@ -344,6 +355,8 @@ fn build_xml(
     }
     xml.push_str("  </qualities>\n");
     improvements.push_str(&belongings::custom(&base.items)?);
+    let ties = |c| people::ties(c, &base.qualities);
+    improvements.extend(base.contacts.iter().map(ties));
     xml.push_str(&format!(
         "  <improvements>\n{improvements}  </improvements>\n"
     ));
@@ -363,12 +376,10 @@ fn build_xml(
     // Contacts
     xml.push_str("  <contacts>\n");
     for c in &base.contacts {
-        xml.push_str(&format!(
-            "    <contact><name>{}</name><role>{}</role><connection>{}</connection><loyalty>{}</loyalty><free>{}</free><family>{}</family><blackmail>{}</blackmail><group>{}</group></contact>\n",
-            escape_xml(&c.name), escape_xml(&c.archetype), c.connection, c.loyalty, flag(c.free), flag(c.family), flag(c.blackmail), flag(c.group)
-        ));
+        xml.push_str(&people::contact(c));
     }
     xml.push_str("  </contacts>\n");
+    xml.push_str(&people::career(career));
 
     let old = old_belongings(base);
     xml.push_str(&belongings::xml(&base.items, condition, &old)?);
@@ -465,6 +476,7 @@ fn quality(q: &Quality) -> Value {
     let source = if q.free { "Metatype" } else { "Selected" };
     let mut set = |field: &str, value: String| out.insert(field.to_string(), json!(value));
     set("name", q.name.clone());
+    set("guid", people::guid(q));
     set("extra", q.choice.clone());
     set("bp", q.cost.to_string());
     set("contributetolimit", flag(!q.outside_limit).to_string());

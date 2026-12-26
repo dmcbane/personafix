@@ -1,4 +1,8 @@
 import { useId } from "react";
+import { useCharacterStore } from "../store/characterStore";
+import type { Contact } from "../store/types";
+
+const NOBODY: Contact[] = [];
 
 /** What can be picked for a quality, power or item that asks. */
 export interface Pick {
@@ -7,6 +11,8 @@ export interface Pick {
   open: boolean;
   /** Several picks, written after each other, instead of one of `options`. */
   parts: string[][];
+  /** One of the character's contacts first, and then what else there is to pick. */
+  contact?: boolean;
 }
 
 export default function ChoiceField({
@@ -21,6 +27,25 @@ export default function ChoiceField({
   const list = useId();
   const field =
     "bg-cyber-card border border-cyber-border rounded px-2 py-1 text-sm text-cyber-text w-48";
+  const contacts = useCharacterStore((s) => (s.draft ?? s.savedCharacter?.base)?.contacts ?? NOBODY);
+  if (pick.contact) {
+    const names = contacts.map((c) => c.name).filter(Boolean);
+    const who = names.find((n) => value === n || value.startsWith(`${n}, `)) ?? "";
+    const what = who ? value.slice(who.length + 2) : value;
+    const set = (name: string, text: string) => onChange([name, text].filter(Boolean).join(", "));
+    return (
+      <span className="flex flex-wrap items-center gap-2">
+        {names.length === 0 && "It needs a contact with a name first."}
+        <select aria-label="Contact" value={who} onChange={(e) => set(e.target.value, what)} className={field}>
+          <option value="">Choose a contact…</option>
+          {names.map((n) => <option key={n} value={n}>{n}</option>)}
+        </select>
+        {pick.open && (
+          <input type="text" value={what} onChange={(e) => set(who, e.target.value)} placeholder="Your choice…" className={field} />
+        )}
+      </span>
+    );
+  }
   if (pick.parts.length > 0) {
     const chosen = value.split(", ");
     const set = (part: number, to: string) =>
@@ -72,4 +97,4 @@ export default function ChoiceField({
 
 /** Whether a choice that can only come from the list is still to be made. */
 export const undecided = (pick: Pick | null | undefined, choice: string) =>
-  !!pick && !pick.open && (choice === "" || choice.split(", ").filter(Boolean).length < pick.parts.length);
+  !!pick && (!pick.open || !!pick.contact) && (choice === "" || choice.split(", ").filter(Boolean).length < pick.parts.length);

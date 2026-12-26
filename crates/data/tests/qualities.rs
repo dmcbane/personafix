@@ -183,7 +183,9 @@ async fn every_pick_that_needs_an_answer_has_one_to_give() {
         let pick = options(&pool, edition.parse().unwrap(), &data).await;
         if let Some(pick) = pick.unwrap() {
             asked += 1;
+            // The character's own contacts are the answers to some.
             let answered = match pick.parts.is_empty() {
+                _ if pick.contact => true,
                 true => pick.open || !pick.options.is_empty(),
                 false => pick.parts.iter().all(|options| !options.is_empty()),
             };

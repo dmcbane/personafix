@@ -75,6 +75,7 @@ impl CharacterRules for SR6Rules {
         let armor = armor::rating(&bonuses, &mut unapplied);
         let sheet = sr6::sheet(&attributes, &traits, &bonuses, armor, dice);
         ComputedCharacter {
+            people: Default::default(),
             physical_condition_monitor: boxes.clamp(0, 255) as u8,
             stun_condition_monitor: stun as u8,
             initiative: self

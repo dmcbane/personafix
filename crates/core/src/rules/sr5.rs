@@ -15,7 +15,9 @@ use crate::engine::{
     effects::{Effect, EffectKind, total},
     fit,
     learning::{self, Trait},
-    magic, qualities, resolver,
+    magic,
+    people::contacts,
+    qualities, resolver,
     resonance::{self, SpecialLoss},
     sheet, stacker,
 };
@@ -511,6 +513,23 @@ impl CharacterRules for SR5Rules {
                 ),
             });
         }
+        let friends = draft
+            .qualities
+            .iter()
+            .any(|q| q.name == contacts::HIGH_PLACES);
+        let effects = learning::effects_of(draft);
+        for contact in contacts::too_dear(&draft.contacts, &effects, friends) {
+            errors.push(ValidationError {
+                severity: ValidationSeverity::Error,
+                field: "contacts".to_string(),
+                message: format!(
+                    "{} costs {} points; a contact can cost {}",
+                    contact.name,
+                    contacts::points(contact, &effects),
+                    contacts::MOST_POINTS
+                ),
+            });
+        }
         errors
     }
 
@@ -576,6 +595,7 @@ impl CharacterRules for SR5Rules {
         let armor = sheet.worn.rating.max(old_armor) + bonus(EffectKind::Armor);
 
         ComputedCharacter {
+            people: Default::default(),
             physical_condition_monitor: boxes(physical, EffectKind::PhysicalMonitor),
             stun_condition_monitor: boxes(stun, EffectKind::StunMonitor),
             initiative,

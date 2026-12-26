@@ -1,7 +1,8 @@
 use sqlx::{SqliteConnection, SqlitePool};
 use tauri::State;
 
-use personafix_core::engine::learning;
+use personafix_core::engine::{learning, people};
+use personafix_core::ledger::accounts::{self, Accounts};
 use personafix_core::ledger::events::LedgerEvent;
 use personafix_core::ledger::projection::project;
 use personafix_core::model::{
@@ -22,6 +23,16 @@ pub async fn append_event(
     character_id: &str,
     event: &LedgerEvent,
 ) -> Result<(), AppError> {
+    append_event_at(db, character_id, event, None).await
+}
+
+/// `written`: when it was first written down, for a character brought from elsewhere.
+pub async fn append_event_at(
+    db: &mut SqliteConnection,
+    character_id: &str,
+    event: &LedgerEvent,
+    written: Option<&String>,
+) -> Result<(), AppError> {
     let event_type = format!("{event:?}")
         .split('{')
         .next()
@@ -37,12 +48,14 @@ pub async fn append_event(
     };
 
     sqlx::query(
-        "INSERT INTO ledger (character_id, event_type, payload_json, run_id) VALUES (?, ?, ?, ?)",
+        "INSERT INTO ledger (character_id, event_type, payload_json, run_id, occurred_at)
+         VALUES (?, ?, ?, ?, COALESCE(?, datetime('now')))",
     )
     .bind(character_id)
     .bind(&event_type)
     .bind(&payload_json)
     .bind(&run_id)
+    .bind(written)
     .execute(db)
     .await?;
 
@@ -122,6 +135,16 @@ pub async fn apply_with_grants(
         );
     }
     let after = project(&base, &events, rules.as_ref());
+    let mut contacts = after.base.contacts.clone();
+    people::contacts::settle(&mut contacts, &after.base.qualities);
+    let new = contacts.into_iter();
+    let new = new.filter(|c| !after.base.contacts.iter().any(|old| old == c));
+    events.extend(new.map(|contact| LedgerEvent::ContactSaved {
+        reason: "Comes with a quality".to_string(),
+        contact: Box::new(contact),
+        karma: 0,
+        nuyen: 0,
+    }));
     let gifts = magic::missing(game, &after.base.as_draft()).await?;
     notes.extend(gifts.notes);
     let items = gifts.items.into_iter().map(Box::new);
@@ -163,6 +186,24 @@ pub async fn get_ledger_db(
         .collect()
 }
 
+/// When each event was written down, in the same order.
+pub async fn written_db(pool: &SqlitePool, character_id: &str) -> Result<Vec<String>, AppError> {
+    let rows: Vec<(String,)> =
+        sqlx::query_as("SELECT occurred_at FROM ledger WHERE character_id = ? ORDER BY id")
+            .bind(character_id)
+            .fetch_all(pool)
+            .await?;
+    Ok(rows.into_iter().map(|(at,)| at).collect())
+}
+
+pub async fn get_accounts_db(pool: &SqlitePool, character_id: &str) -> Result<Accounts, AppError> {
+    let events = get_ledger_db(pool, character_id).await?;
+    Ok(accounts::of(
+        &events,
+        &written_db(pool, character_id).await?,
+    ))
+}
+
 /// Refuses what the rules don't allow, or at another price. Each event counts for the next.
 pub async fn check_events_db(
     pool: &SqlitePool,
@@ -176,6 +217,7 @@ pub async fn check_events_db(
     for event in new {
         let now = with_pools(project(&base, &events, rules.as_ref()), game).await?;
         learning::check(&now, event).map_err(AppError::validation)?;
+        accounts::check(&events, event).map_err(AppError::validation)?;
         events.push(event.clone());
     }
     Ok(())
@@ -253,13 +295,23 @@ pub async fn get_ledger(
     get_ledger_db(&pool, &character_id).await
 }
 
+/// Every karma and nuyen that came and went.
+#[tauri::command]
+pub async fn get_accounts(
+    character_id: String,
+    state: State<'_, AppState>,
+) -> Result<Accounts, AppError> {
+    let pool = get_pool(&state).await?;
+    get_accounts_db(&pool, &character_id).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::commands::campaign::create_campaign_db;
     use crate::commands::character::{create_character_db, get_character_db};
     use crate::commands::test_support::setup_test_db;
-    use personafix_core::model::{attributes::Metatype, items::OwnedItem};
+    use personafix_core::model::{attributes::Metatype, items::OwnedItem, qualities::Quality};
     use personafix_data::shop;
 
     #[tokio::test]
@@ -299,6 +351,39 @@ mod tests {
         let computed = get_character_db(&pool, "ch1").await.unwrap();
         assert_eq!(computed.total_karma_earned, 10);
         assert_eq!(computed.total_karma_spent, 6);
+    }
+
+    #[tokio::test]
+    async fn only_the_last_entry_is_taken_back_and_nothing_is_deleted() {
+        let pool = setup_test_db().await;
+        create_campaign_db(&pool, "c1", "Campaign", "SR5")
+            .await
+            .unwrap();
+        let (edition, human) = (&Edition::SR5, &Metatype::Human);
+        create_character_db(&pool, "ch1", "c1", edition, "Runner", human, None)
+            .await
+            .unwrap();
+        for amount in [500, 70] {
+            let earned = LedgerEvent::NuyenReceived {
+                amount,
+                reason: "Job".to_string(),
+                run_id: None,
+            };
+            apply_event_db(&pool, "ch1", &earned).await.unwrap();
+        }
+        let undo = |position| LedgerEvent::Undone {
+            position,
+            what: "Job".to_string(),
+        };
+        let check = async |position| check_events_db(&pool, None, "ch1", &[undo(position)]).await;
+        assert!(check(0).await.is_err());
+        check(1).await.unwrap();
+        apply_event_db(&pool, "ch1", &undo(1)).await.unwrap();
+        let accounts = get_accounts_db(&pool, "ch1").await.unwrap();
+        assert_eq!(accounts.lines.len(), 1);
+        assert!(!accounts.lines[0].date.is_empty());
+        assert_eq!(get_ledger_db(&pool, "ch1").await.unwrap().len(), 3);
+        assert_eq!(get_character_db(&pool, "ch1").await.unwrap().nuyen, 500);
     }
 
     #[tokio::test]
@@ -681,6 +766,57 @@ mod tests {
             let checked = check_events_db(&pool, Some(&game), "ch1", &all).await;
             assert_eq!(checked.is_ok(), fits, "{karma}: {checked:?}");
         }
+    }
+
+    #[tokio::test]
+    #[ignore = "needs game_data.db"]
+    async fn a_quality_brings_its_contact_in_play_and_takes_it_along() {
+        let pool = setup_test_db().await;
+        let game = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../game_data.db");
+        let game = SqlitePool::connect(&format!("sqlite:{game}?mode=ro"))
+            .await
+            .unwrap();
+        create_campaign_db(&pool, "c1", "Campaign", "SR5")
+            .await
+            .unwrap();
+        let (edition, human) = (&Edition::SR5, &Metatype::Human);
+        create_character_db(&pool, "ch1", "c1", edition, "Runner", human, None)
+            .await
+            .unwrap();
+        let kind = "qualities/qualities";
+        let made = shop::describe(&game, Edition::SR5, kind, "Made Man").await;
+        let quality = Quality {
+            id: "made".to_string(),
+            name: "Made Man".to_string(),
+            data: Some(made.unwrap().data),
+            ..Default::default()
+        };
+        let added = LedgerEvent::QualityAdded {
+            quality_id: "made".to_string(),
+            quality_name: "Made Man".to_string(),
+            karma_cost: 0,
+            quality: Some(Box::new(quality)),
+        };
+        apply_with_grants(&pool, &game, "ch1", &[added])
+            .await
+            .unwrap();
+        let contacts = async || get_character_db(&pool, "ch1").await.unwrap().base.contacts;
+        let brought = contacts().await;
+        assert_eq!((brought.len(), brought[0].loyalty), (1, 3));
+        assert!(brought[0].group && brought[0].free);
+        let check = async |event| check_events_db(&pool, Some(&game), "ch1", &[event]).await;
+        let lost = LedgerEvent::ContactLost {
+            contact_id: brought[0].id.clone(),
+            reason: String::new(),
+        };
+        assert!(check(lost).await.is_err());
+        let removed = LedgerEvent::QualityRemoved {
+            quality_id: "made".to_string(),
+            quality_name: "Made Man".to_string(),
+            karma_cost: 0,
+        };
+        apply_event_db(&pool, "ch1", &removed).await.unwrap();
+        assert!(contacts().await.is_empty());
     }
 
     #[tokio::test]

@@ -3,7 +3,12 @@
 use sqlx::SqlitePool;
 use tauri::State;
 
-use personafix_core::engine::{sr6, sr6_learning, sr6_magic::spells, sr6_matrix};
+use personafix_core::engine::{
+    people::{contacts, reputation},
+    sr6, sr6_learning,
+    sr6_magic::spells,
+    sr6_matrix,
+};
 use personafix_core::model::{
     character::{CharacterDraft, ComputedCharacter},
     edition::Edition,
@@ -115,6 +120,8 @@ pub async fn review(
     let mut unapplied = now.unapplied;
     unapplied.extend(notes);
     Ok(DraftReview {
+        contact_costs: contacts::costs(&draft),
+        contacts: draft.contacts.clone(),
         errors: SR6Rules.validate_creation(&draft),
         budget: SR6Rules.budget(&draft),
         essence: draft.essence().essence.0,
@@ -151,7 +158,7 @@ pub async fn list_sr6_path_steps(
 ) -> Result<Vec<StepOffer>, AppError> {
     let now = show_character(&state, &character_id).await?;
     let pool = get_game_pool(&state).await?;
-    Ok(steps(&pool, &now.base).await?)
+    Ok(steps(&pool, &now.base, reputation::heat(&now)).await?)
 }
 
 /// The modules that a life path is made of.

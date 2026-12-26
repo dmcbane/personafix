@@ -210,7 +210,7 @@ pub async fn alter(
             false => vec![],
         },
         comes_out: movable && own_thing && holder.is_some(),
-        can_store: movable && own_thing && holder.is_none(),
+        can_store: movable && own_thing && holder.is_none() && item.file() != "lifestyles",
         rating,
         grade,
         cost: (cost - before).max(0.0),

@@ -199,6 +199,7 @@ pub(crate) async fn picks(
         options,
         open,
         parts: Default::default(),
+        ..Default::default()
     };
     Ok((pick, entries))
 }
@@ -341,6 +342,7 @@ async fn mentor(
         options,
         open: false,
         parts: Default::default(),
+        ..Default::default()
     }))
 }
 
@@ -585,7 +587,7 @@ pub async fn alter(
             false => vec![],
         },
         comes_out: loose && holder.is_some(),
-        can_store: loose && holder.is_none(),
+        can_store: loose && holder.is_none() && item.file() != "lifestyles",
         rating,
         grade: new_grade,
         cost: added_cost(draft, &after)?.max(0.0),

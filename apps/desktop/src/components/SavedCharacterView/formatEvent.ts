@@ -21,6 +21,25 @@ export function formatEvent(evt: LedgerEvent): { label: string; detail: string; 
   if ("ContactChanged" in evt) return { label: `Contact updated`, detail: `C${evt.ContactChanged.new_connection}/L${evt.ContactChanged.new_loyalty}`, color: "text-cyber-blue" };
   if ("ContactAdded" in evt) return { label: `Contact: ${evt.ContactAdded.name}`, detail: `C${evt.ContactAdded.connection}/L${evt.ContactAdded.loyalty}`, color: "text-cyber-green" };
   if ("ContactLost" in evt) return { label: `Contact lost`, detail: evt.ContactLost.reason, color: "text-cyber-red" };
+  if ("ContactSaved" in evt) {
+    const { contact, karma, reason } = evt.ContactSaved;
+    const paid = karma ? ` (${karma}k)` : "";
+    return { label: `${reason || "Contact"}: ${contact.name || contact.archetype}`, detail: `C${contact.connection}/L${contact.loyalty}${paid}`, color: "text-cyber-green" };
+  }
+  if ("EntryRecorded" in evt) {
+    const { date, reason, karma, nuyen } = evt.EntryRecorded.entry;
+    const amounts = [karma && `${plus(karma)} Karma`, nuyen && `${plus(nuyen)}¥`].filter(Boolean).join(", ");
+    return { label: amounts, detail: [date.slice(0, 10), reason].filter(Boolean).join(" "), color: karma + nuyen < 0 ? "text-cyber-red" : "text-cyber-green" };
+  }
+  if ("ReputationChanged" in evt) {
+    const { what, by, faction, reason } = evt.ReputationChanged;
+    const name = what.replace(/([a-z])([A-Z])/g, "$1 $2");
+    return { label: `${named(name, faction)} ${plus(by)}`, detail: reason, color: "text-cyber-blue" };
+  }
+  if ("StreetCredBurned" in evt) return { label: "Burned street cred", detail: `${evt.StreetCredBurned.points}`, color: "text-cyber-red" };
+  if ("WeekSaved" in evt) return { label: `Week ${evt.WeekSaved.week.week} of ${evt.WeekSaved.week.year}`, detail: evt.WeekSaved.week.notes, color: "text-cyber-blue" };
+  if ("WeekRemoved" in evt) return { label: `− Week ${evt.WeekRemoved.week} of ${evt.WeekRemoved.year}`, detail: "", color: "text-cyber-red" };
+  if ("Undone" in evt) return { label: "Taken back", detail: evt.Undone.what, color: "text-cyber-red" };
   if ("SpellLearned" in evt) return { label: `Learned ${evt.SpellLearned.spell.name}`, detail: `${evt.SpellLearned.karma_cost}k`, color: "text-cyber-purple" };
   if ("PowerChanged" in evt) return { label: evt.PowerChanged.power.name, detail: evt.PowerChanged.power.granted ? "Comes with something else" : evt.PowerChanged.power.levels ? `level ${evt.PowerChanged.power.rating}` : "learned", color: "text-cyber-purple" };
   if ("PowerRemoved" in evt) return { label: `− ${evt.PowerRemoved.power_name}`, detail: "", color: "text-cyber-red" };
@@ -53,6 +72,8 @@ export function formatEvent(evt: LedgerEvent): { label: string; detail: string; 
   return { label: "Event", detail: JSON.stringify(evt), color: "text-cyber-text-dim" };
 }
 
+const plus = (n: number) => (n > 0 ? "+" : "−") + Math.abs(n).toLocaleString();
+
 const named = (name: string, subject?: string) => (subject ? `${name} (${subject})` : name);
 
 function describeChange(change: object): string {
@@ -63,6 +84,7 @@ function describeChange(change: object): string {
       if (key === "loaded") return v ? "loaded" : "unloaded";
       if (key === "active") return v ? "in use" : "no longer in use";
       if (key === "stored") return v ? `left at ${v}` : "carried again";
+      if (key === "months") return `paid for ${v} months ahead`;
       if (key === "array") return "attributes swapped";
       if (key === "overclocked") return v ? `${v} overclocked` : "not overclocked";
       if (typeof v === "boolean") return v ? key : `not ${key}`;

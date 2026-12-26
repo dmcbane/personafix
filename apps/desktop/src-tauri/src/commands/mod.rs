@@ -7,6 +7,7 @@ pub mod life_modules;
 pub mod magic;
 pub mod metatypes;
 pub mod paths;
+pub mod people;
 pub mod shop;
 pub mod sr6;
 #[cfg(test)]

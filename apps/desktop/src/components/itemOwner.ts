@@ -20,6 +20,10 @@ export interface ItemOwner {
   /** Puts it in another item, or on its own. */
   move: (item: OwnedItem, holderId: string | null) => void;
   remove: (item: OwnedItem) => void;
+  /** Takes the place of the item with its id; `more` is what that adds to the price. */
+  replace: (item: OwnedItem, more: number) => void;
+  /** Sets the months a lifestyle is paid for. */
+  pay: (item: OwnedItem, months: number, cost: number) => void;
 }
 
 export const ItemOwnerContext = createContext<ItemOwner | null>(null);

@@ -1,11 +1,14 @@
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use ts_rs::TS;
 
 use crate::engine::sr6_arts::paths::StepTaken;
 use crate::model::{
     condition::Condition,
+    contacts::Contact,
     items::{Grade, OwnedItem},
     magic::{AdeptPower, ComplexForm, GradeStep, Spell},
+    people::{Entry, Standing, Week},
     qualities::Quality,
     skills::{KnowledgeSkill, Skill},
 };
@@ -29,7 +32,10 @@ pub enum LedgerEvent {
         run_id: Option<String>,
     },
     /// Karma spent on an improvement.
-    KarmaSpent { amount: i32, description: String },
+    KarmaSpent {
+        amount: i32,
+        description: String,
+    },
     /// Nuyen received.
     NuyenReceived {
         amount: i64,
@@ -37,7 +43,10 @@ pub enum LedgerEvent {
         run_id: Option<String>,
     },
     /// Nuyen spent.
-    NuyenSpent { amount: i64, description: String },
+    NuyenSpent {
+        amount: i64,
+        description: String,
+    },
     /// Gear acquired.
     GearAcquired {
         item_id: String,
@@ -45,7 +54,10 @@ pub enum LedgerEvent {
         cost: i64,
     },
     /// Gear lost or sold.
-    GearLost { item_id: String, item_name: String },
+    GearLost {
+        item_id: String,
+        item_name: String,
+    },
     /// Contact added.
     ContactAdded {
         contact_id: String,
@@ -60,7 +72,10 @@ pub enum LedgerEvent {
         new_loyalty: u8,
     },
     /// Contact lost (burned, killed, etc.).
-    ContactLost { contact_id: String, reason: String },
+    ContactLost {
+        contact_id: String,
+        reason: String,
+    },
     /// Skill improved via karma.
     SkillImproved {
         skill_name: String,
@@ -75,7 +90,10 @@ pub enum LedgerEvent {
         subject: String,
     },
     /// A new active skill.
-    SkillLearned { skill: Box<Skill>, karma_cost: i32 },
+    SkillLearned {
+        skill: Box<Skill>,
+        karma_cost: i32,
+    },
     /// All skills of a group improved together, or learned.
     SkillGroupImproved {
         group_name: String,
@@ -127,16 +145,24 @@ pub enum LedgerEvent {
         nuyen: i64,
     },
     /// A spell, ritual or preparation learned.
-    SpellLearned { spell: Box<Spell>, karma_cost: i32 },
+    SpellLearned {
+        spell: Box<Spell>,
+        karma_cost: i32,
+    },
     /// An adept power taken, or another level of one the character has, by its id.
-    PowerChanged { power: Box<AdeptPower> },
+    PowerChanged {
+        power: Box<AdeptPower>,
+    },
     /// An adept power given up.
     PowerRemoved {
         power_id: String,
         power_name: String,
     },
     /// A mystic adept has this many power points now.
-    PowerPointsChanged { points: u8, karma_cost: i32 },
+    PowerPointsChanged {
+        points: u8,
+        karma_cost: i32,
+    },
     /// Submersion grade increased (technomancers).
     Submerged {
         new_grade: u8,
@@ -168,10 +194,16 @@ pub enum LedgerEvent {
         karma_cost: i32,
     },
     /// SR6: a step on a quality path.
-    PathStepped { step: Box<StepTaken> },
+    PathStepped {
+        step: Box<StepTaken>,
+    },
     /// SR6: one of the Infected has this much Essence now, in hundredths.
-    EssenceDrained { now: i32, reason: String },
+    EssenceDrained {
+        now: i32,
+        reason: String,
+    },
     /// An item bought, found or made, with what is in it.
+    /// An item, instead of the one with its id if there is one.
     ItemAcquired {
         item: Box<OwnedItem>,
         /// Id of the item it was fitted in. None: carried.
@@ -210,7 +242,53 @@ pub enum LedgerEvent {
         reason: String,
     },
     /// Damage and spent Edge as they are now, all of them, so only the last one counts.
-    ConditionChanged { now: Condition },
+    ConditionChanged {
+        now: Condition,
+    },
+    /// A new contact, or one that changed, as it is now.
+    ContactSaved {
+        contact: Box<Contact>,
+        karma: i32,
+        nuyen: i64,
+        reason: String,
+    },
+    /// Karma or nuyen with the day it was gained or spent, such as in a Chummer file.
+    EntryRecorded {
+        entry: Entry,
+    },
+    ReputationChanged {
+        what: Standing,
+        by: i32,
+        /// SR6: whom it is with. Empty: everyone.
+        faction: String,
+        reason: String,
+        /// What it cost.
+        #[serde(default)]
+        karma: i32,
+        #[serde(default)]
+        nuyen: i64,
+        /// SR6: id of a contact who helped, for a point of Loyalty.
+        #[serde(default)]
+        helper: String,
+    },
+    /// SR4 and SR5: street cred given up to be less notorious.
+    StreetCredBurned {
+        points: i32,
+    },
+    /// A week of the calendar in the game, as it is now.
+    WeekSaved {
+        week: Week,
+    },
+    WeekRemoved {
+        year: i32,
+        week: u8,
+    },
+    /// An earlier event no longer counts. Events are never taken out.
+    Undone {
+        /// How many events came before it.
+        position: usize,
+        what: String,
+    },
 }
 
 /// The parts of an item that changed.
@@ -231,6 +309,8 @@ pub struct ItemChange {
     pub stored: Option<String>,
     pub array: Option<Vec<usize>>,
     pub overclocked: Option<String>,
+    /// Months a lifestyle is paid for.
+    pub months: Option<u32>,
 }
 
 impl ItemChange {
@@ -252,6 +332,9 @@ impl ItemChange {
         set(&mut item.stored, &self.stored);
         set(&mut item.array, &self.array);
         set(&mut item.overclocked, &self.overclocked);
+        if let (Some(months), Value::Object(data)) = (self.months, &mut item.data) {
+            data.insert("months".to_string(), Value::String(months.to_string()));
+        }
         if let Some(grade) = &self.grade {
             regrade(item, grade);
         }

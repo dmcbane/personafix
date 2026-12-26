@@ -79,8 +79,6 @@ pub struct Chum5Character {
     #[serde(default)]
     pub complexforms: Chum5ComplexFormList,
     #[serde(default)]
-    pub contacts: Chum5ContactList,
-    #[serde(default)]
     pub weapons: Chum5WeaponList,
     #[serde(default)]
     pub armors: Chum5ArmorList,
@@ -490,36 +488,6 @@ pub struct Chum5ComplexForm {
     pub source: String,
     #[serde(default)]
     pub page: String,
-}
-
-// -- Contacts --
-
-#[derive(Debug, Default, Deserialize)]
-pub struct Chum5ContactList {
-    #[serde(rename = "contact", default)]
-    pub items: Vec<Chum5Contact>,
-}
-
-#[derive(Debug, Default, Deserialize)]
-pub struct Chum5Contact {
-    #[serde(default)]
-    pub name: String,
-    #[serde(default)]
-    pub guid: String,
-    #[serde(default)]
-    pub role: String,
-    #[serde(default)]
-    pub connection: String,
-    #[serde(default)]
-    pub loyalty: String,
-    #[serde(default)]
-    pub free: String,
-    #[serde(default)]
-    pub family: String,
-    #[serde(default)]
-    pub blackmail: String,
-    #[serde(default)]
-    pub group: String,
 }
 
 // -- Weapons --

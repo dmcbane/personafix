@@ -13,6 +13,7 @@ use super::effects::{
 use super::limbs::{self, LimbAttribute};
 use super::magic::{self, FETTER, SPIRIT};
 use super::pairs;
+use super::people;
 use super::qualities;
 use super::resonance::{ECHO, SPRITE};
 use crate::model::{
@@ -566,6 +567,7 @@ pub fn compute(base: &CharacterBase, limits: Option<&RacialLimits>) -> Sheet {
     unapplied.extend(switched_off(base));
     unapplied.extend(armor::problems(base));
     unapplied.extend(drugs::problems(base));
+    unapplied.extend(people::problems(base));
     unapplied.dedup();
 
     let get = |code: &str| {

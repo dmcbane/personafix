@@ -10,7 +10,7 @@ use crate::engine::{
     resonance,
 };
 use crate::model::{
-    attributes::RacialLimits, build::BuildMethod, character::CharacterDraft,
+    attributes::RacialLimits, build::BuildMethod, character::CharacterDraft, contacts::Contact,
     qualities::QualityType, skills::KnowledgeSkill,
 };
 
@@ -198,14 +198,19 @@ pub fn cost_qualities(draft: &CharacterDraft) -> i32 {
         - quality_points(draft, QualityType::Negative, false)
 }
 
+/// Negative for an enemy.
+pub fn cost_contact(draft: &CharacterDraft, contact: &Contact) -> i32 {
+    if contact.free || contact.pet {
+        return 0;
+    }
+    let ratings = [contact.connection, contact.loyalty, contact.group_rating];
+    let points: i32 = ratings.into_iter().map(i32::from).sum();
+    points * method(draft).point * if contact.enemy { -1 } else { 1 }
+}
+
 fn contact_points(draft: &CharacterDraft, enemies: bool) -> i32 {
-    let points: i32 = draft
-        .contacts
-        .iter()
-        .filter(|c| c.enemy == enemies && !c.free)
-        .map(|c| i32::from(c.connection) + i32::from(c.loyalty) + i32::from(c.group_rating))
-        .sum();
-    points * method(draft).point
+    let all = draft.contacts.iter().filter(|c| c.enemy == enemies);
+    all.map(|c| cost_contact(draft, c).abs()).sum()
 }
 
 pub fn cost_contacts(draft: &CharacterDraft) -> i32 {

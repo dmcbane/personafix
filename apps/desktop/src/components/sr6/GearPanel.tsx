@@ -1,6 +1,7 @@
 import { useCharacterStore } from "../../store/characterStore";
 import DraftItems from "../DraftItems";
 import ItemShop from "../ItemShop";
+import Homes from "../people/Homes";
 import { change, Stepper } from "./ui";
 
 const KINDS = [
@@ -40,6 +41,7 @@ export default function GearPanel() {
       </div>
       <DraftItems>
         <ItemShop title="Gear" kinds={KINDS} />
+        <Homes />
       </DraftItems>
     </div>
   );

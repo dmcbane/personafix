@@ -3,27 +3,17 @@ import { type ComputedCharacter, type LedgerEvent } from "../../store/characterS
 import LearningSection from "./LearningSection";
 
 export default function ImprovementsSection({
-  base,
   saved,
   applying,
   showImprove,
   setShowImprove,
   apply,
-  handleContactImprove,
 }: {
-  base: ComputedCharacter["base"];
   saved: ComputedCharacter;
   applying: boolean;
   showImprove: boolean;
   setShowImprove: Dispatch<SetStateAction<boolean>>;
   apply: (event: LedgerEvent) => Promise<void>;
-  handleContactImprove: (
-    contactId: string,
-    contactName: string,
-    currentConnection: number,
-    currentLoyalty: number,
-    field: "connection" | "loyalty",
-  ) => Promise<void>;
 }) {
   return (
     <div className="bg-cyber-card border border-cyber-border rounded-lg p-4">
@@ -39,49 +29,6 @@ export default function ImprovementsSection({
       {showImprove && (
         <>
           <LearningSection saved={saved} applying={applying} apply={apply} />
-
-          {base.edition !== "SR6" && base.contacts.length > 0 && (
-            <>
-              <h3 className="text-xs font-mono text-cyber-text-dim mb-2 mt-4">
-                Contacts (cost = new rating in karma)
-              </h3>
-              <div className="space-y-1 max-h-48 overflow-y-auto">
-                {base.contacts.map((c) => {
-                  const connCost = c.connection + 1;
-                  const loyalCost = c.loyalty + 1;
-                  const available = saved.total_karma_earned - saved.total_karma_spent;
-                  const canConn = available >= connCost && c.connection < 6;
-                  const canLoyal = available >= loyalCost && c.loyalty < 6;
-                  return (
-                    <div key={c.id} className="bg-cyber-surface border border-cyber-border rounded px-2 py-1.5 flex items-center justify-between">
-                      <div className="flex-1 min-w-0">
-                        <span className="text-sm text-cyber-text">{c.name}</span>
-                        {c.archetype && <span className="text-cyber-text-dim font-mono text-xs ml-2">{c.archetype}</span>}
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span className="text-xs font-mono text-cyber-text-dim">C{c.connection}</span>
-                        <button
-                          onClick={() => handleContactImprove(c.id, c.name, c.connection, c.loyalty, "connection")}
-                          disabled={applying || !canConn}
-                          title={`${connCost}k → Connection ${c.connection + 1}`}
-                          className="text-xs px-1.5 py-0.5 border border-cyber-border hover:border-cyber-green text-cyber-text hover:text-cyber-green rounded transition-colors disabled:opacity-30">
-                          +C{connCost}k
-                        </button>
-                        <span className="text-xs font-mono text-cyber-text-dim">L{c.loyalty}</span>
-                        <button
-                          onClick={() => handleContactImprove(c.id, c.name, c.connection, c.loyalty, "loyalty")}
-                          disabled={applying || !canLoyal}
-                          title={`${loyalCost}k → Loyalty ${c.loyalty + 1}`}
-                          className="text-xs px-1.5 py-0.5 border border-cyber-border hover:border-cyber-green text-cyber-text hover:text-cyber-green rounded transition-colors disabled:opacity-30">
-                          +L{loyalCost}k
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </>
-          )}
         </>
       )}
     </div>

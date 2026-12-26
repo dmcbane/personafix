@@ -191,7 +191,7 @@ export default function PrintSheet({
       {base.contacts.length > 0 && (<>
         <h2>Contacts</h2>
         {base.contacts.map((c) => (
-          <div key={c.id} className="item-row"><span>{c.name} {c.archetype ? `(${c.archetype})` : ""}</span><span>C{c.connection}/L{c.loyalty}</span></div>
+          <div key={c.id} className="item-row"><span>{c.name || "Contact"} {c.archetype ? `(${c.archetype})` : ""}</span><span>C{c.connection}/L{c.loyalty}</span></div>
         ))}
       </>)}
 
