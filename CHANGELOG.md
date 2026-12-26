@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.76.2] - 2026-12-25
+
+### Fixed
+- SR6: a grade of initiation or submersion that is lost because Magic or Resonance fell has to be
+  bought again. It came back free when the attribute rose. Characters that lost one this way show a
+  lower grade now, and the metamagic or echo of that grade rests until then.
+
 ## [0.76.1] - 2026-12-25
 
 ### Fixed

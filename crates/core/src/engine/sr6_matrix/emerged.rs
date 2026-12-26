@@ -314,7 +314,16 @@ pub fn of(
     let own: Vec<i32> = base.iter().zip(&bonus).map(|(a, b)| a + b).collect();
 
     let mut setup = Setup::default();
-    for echo in echoes(c) {
+    // Each came with a grade, and the last ones go with it.
+    let grades = grade(c).max(0) as usize;
+    for (i, echo) in echoes(c).enumerate().skip(grades) {
+        let needed = i + 1;
+        notes.push(format!(
+            "{}: not there until grade {needed} of submersion is bought again",
+            echo.name
+        ));
+    }
+    for echo in echoes(c).take(grades) {
         match effect(&echo.data, &echo.name) {
             Ok(Some(mut e)) => {
                 if e.chosen_attribute != 0 {
@@ -623,6 +632,21 @@ pub(super) mod tests {
         let c = shown(|c| c.base.items = vec![link(true)]);
         assert_eq!(values(&c), [0, 0, 1, 0]);
         assert!(!matrix(&c).resonance.as_ref().unwrap().in_use);
+    }
+
+    #[test]
+    fn an_echo_goes_with_its_grade() {
+        let c = shown(|c| {
+            c.base.purchases.submersions = vec![Default::default()];
+            c.base.items = vec![
+                echo("a", "Sleaze", json!({"chosenAttribute": 1})),
+                echo("b", "Attack", json!({"chosenAttribute": 1})),
+            ];
+        });
+        let mut wanted = values(&shown(|_| {}));
+        wanted[1] += 1;
+        assert_eq!(values(&c), wanted);
+        assert!(c.unapplied.iter().any(|n| n.contains("grade 2")));
     }
 
     #[test]

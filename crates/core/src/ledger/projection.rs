@@ -4,7 +4,7 @@
 //! This is the core of the append-only ledger model: the character's current
 //! sheet is always a projection of the creation base + all career events.
 
-use crate::engine::{magic, resonance};
+use crate::engine::{magic, resonance, sr6_magic};
 use crate::model::{
     character::{CharacterBase, ComputedCharacter},
     condition::Condition,
@@ -394,6 +394,9 @@ pub fn project(
                 forget_magic(&mut working, quality_id);
                 karma_spent += karma_cost;
             }
+        }
+        if base.edition == Edition::SR6 {
+            sr6_magic::grades::lose(&mut working);
         }
     }
 

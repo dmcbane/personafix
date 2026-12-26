@@ -43,6 +43,16 @@ pub fn more_magic(base: &CharacterBase) -> i32 {
     i32::from(grade(base)) - gone / 100 + i32::from(essence.magic_loss)
 }
 
+/// A grade above Magic or Resonance is lost, and has to be bought again when that has risen
+/// (p. 167, 195).
+pub fn lose(base: &mut CharacterBase) {
+    let most = usize::from(magic(base));
+    base.purchases.initiations.truncate(most);
+    let resonance = base.attributes.resonance.unwrap_or(0);
+    let most = resonance.saturating_sub(base.essence().resonance_loss);
+    base.purchases.submersions.truncate(most.into());
+}
+
 pub fn next(base: &CharacterBase) -> NextGrade {
     let grade = taken(base).saturating_add(1);
     let magic = magic(base);
@@ -73,11 +83,9 @@ pub fn problems(base: &CharacterBase) -> Vec<String> {
     let mut out = vec![];
     let all: Vec<&OwnedItem> = base.items.iter().filter(|i| i.kind == METAMAGIC).collect();
     let grades = usize::from(taken(base));
-    if all.len() > grades {
-        let known = all.len();
-        out.push(format!(
-            "{known} metamagics for {grades} grades of initiation"
-        ));
+    for (i, item) in all.iter().enumerate().skip(grades) {
+        let (name, needed) = (&item.name, i + 1);
+        out.push(format!("{name} needs grade {needed} of initiation"));
     }
     for (i, item) in all.iter().enumerate() {
         let name = &item.name;
@@ -114,6 +122,7 @@ pub fn at_creation(draft: &CharacterDraft) -> Option<String> {
 pub(crate) mod tests {
     use super::*;
     use crate::engine::sheet::tests::base;
+    use crate::ledger::{events::LedgerEvent, projection::project};
     use crate::model::{edition::Edition, magic::MagicTradition, qualities::Quality};
     use serde_json::{Value, json};
 
@@ -147,6 +156,65 @@ pub(crate) mod tests {
         c.items = vec![lesson("a", json!({})), lesson("b", json!({}))];
         assert_eq!(metamagics(&c).count(), 1);
         assert!(problems(&c).is_empty());
+    }
+
+    /// p. 167 and 195
+    #[test]
+    fn a_lost_grade_has_to_be_bought_again() {
+        let grade = |new_grade, resonance: bool| {
+            let (karma_cost, step, nuyen) = (0, Default::default(), 0);
+            match resonance {
+                false => LedgerEvent::Initiated {
+                    new_grade,
+                    karma_cost,
+                    step,
+                    nuyen,
+                },
+                true => LedgerEvent::Submerged {
+                    new_grade,
+                    karma_cost,
+                    step,
+                    nuyen,
+                },
+            }
+        };
+        let raise = |attribute: &str| LedgerEvent::AttributeImproved {
+            attribute: attribute.to_string(),
+            from: 2,
+            to: 3,
+            karma_cost: 0,
+        };
+        let plate = OwnedItem {
+            id: "plate".to_string(),
+            kind: "cyberware/cyberwares".to_string(),
+            data: json!({"ess": 1}),
+            ..Default::default()
+        };
+        let plate = LedgerEvent::ItemAcquired {
+            item: Box::new(plate),
+            parent_id: None,
+            nuyen: 0,
+            karma: 0,
+        };
+        for (name, resonance) in [("magic", false), ("resonance", true)] {
+            let mut c = initiate(2, 0);
+            if resonance {
+                c.magic_tradition = Some(MagicTradition::Technomancer);
+                c.attributes.resonance = c.attributes.magic.take();
+            }
+            let mut events = vec![grade(1, resonance), grade(2, resonance)];
+            let now = |events: &[LedgerEvent]| {
+                let c = project(&c, events, &SR6Rules);
+                c.initiation_grade.max(c.submersion_grade)
+            };
+            assert_eq!(now(&events), 2);
+            events.push(plate.clone());
+            assert_eq!(now(&events), 1, "{name}");
+            events.push(raise(name));
+            assert_eq!(now(&events), 1, "{name}");
+            events.push(grade(2, resonance));
+            assert_eq!(now(&events), 2, "{name}");
+        }
     }
 
     #[test]
