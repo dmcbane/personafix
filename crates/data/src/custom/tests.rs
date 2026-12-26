@@ -68,6 +68,99 @@ fn named(all: &[CatalogItem]) -> Vec<(&str, &str)> {
         .collect()
 }
 
+#[test]
+fn many_entries_of_one_name_get_their_ids_quickly() {
+    let row = |_| Row {
+        kind: "gear/gears".to_string(),
+        old: None,
+        data: json!({"name": "Rope"}),
+    };
+    let table = || Table {
+        before: vec![],
+        rows: (0..1_000).map(row).collect(),
+    };
+    let changes = table().changes(&mut Work(20_000)).unwrap();
+    let ids: HashSet<&str> = changes
+        .iter()
+        .map(|c| match c {
+            Change::Put(item) => item.id.as_str(),
+            Change::Remove { id, .. } => id,
+        })
+        .collect();
+    assert_eq!(ids.len(), 1_000);
+    assert!(ids.contains("rope~1000"));
+    assert!(table().changes(&mut Work(500)).is_err());
+}
+
+#[test]
+fn rebuilding_a_file_costs_what_is_in_it() {
+    let costs = |data: Value, work: usize| {
+        let mut table = Table {
+            before: vec![],
+            rows: vec![Row {
+                kind: "gear/gears".to_string(),
+                old: None,
+                data,
+            }],
+        };
+        let changes = parse_xml("<chummer/>").unwrap();
+        let (mut work, mut room) = (Work(work), Work(0));
+        let report = &mut Report::default();
+        table.amend("gear", &changes, &mut work, &mut room, report)
+    };
+    assert!(costs(json!({"name": "A"}), 5_000).is_ok());
+    assert!(costs(json!({"name": "A".repeat(10_000)}), 5_000).is_err());
+    let attributes = (0..100).map(|n| (format!("@a{n}"), json!("")));
+    assert!(costs(Value::Object(attributes.collect()), 5_000).is_err());
+}
+
+#[test]
+fn many_folders_share_one_limit() {
+    let all = tempfile::tempdir().unwrap();
+    for n in 0..3 {
+        let inside = all.path().join(format!("{n}"));
+        std::fs::create_dir(&inside).unwrap();
+        let content = format!("<chummer>{}</chummer>", "<a/>".repeat(200_000));
+        std::fs::write(inside.join("custom_gear.xml"), content).unwrap();
+        assert_eq!(read(&inside).unwrap().problems, Vec::<String>::new());
+    }
+    let told = find(all.path()).unwrap_err().to_string();
+    assert!(told.contains("one by one"), "{told}");
+
+    let all = tempfile::tempdir().unwrap();
+    for n in 0..201 {
+        std::fs::create_dir(all.path().join(format!("{n}"))).unwrap();
+        std::fs::write(all.path().join(format!("{n}/custom_gear.xml")), "<c/>").unwrap();
+    }
+    let told = find(all.path()).unwrap_err().to_string();
+    assert!(told.contains("one by one"), "{told}");
+}
+
+#[tokio::test]
+async fn long_names_of_groups_and_too_many_elements_are_refused() {
+    let (_file, pool) = data().await;
+    let tag = "g".repeat(10_000);
+    let xml = format!("<chummer><{tag}><x><name>A</name></x></{tag}></chummer>");
+    let json = format!("{{\"{tag}\": [{{\"name\": \"A\"}}]}}");
+    let (_dir, folder) = folder("Long", &[("custom_gear.json", &json)]);
+    let (changes, reports) = changes(&pool, Edition::SR5, &[folder]).await.unwrap();
+    assert_eq!(changes.len(), 0);
+    assert!(reports[0].problems[0].len() < 1_000);
+
+    let many = format!("<chummer>{}</chummer>", "<a/>".repeat(600_000));
+    let attributes: String = (0..2_000).map(|n| format!("a{n}='>' ")).collect();
+    for content in [many, format!("<chummer><a {attributes}/></chummer>")] {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("custom_gear.xml"), content).unwrap();
+        let problems = read(dir.path()).unwrap().problems;
+        assert!(problems[0].contains("too many"), "{problems:?}");
+    }
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("custom_gear.xml"), &xml).unwrap();
+    let problems = read(dir.path()).unwrap().problems;
+    assert!(problems[0].contains("name of an element"), "{problems:?}");
+}
+
 #[tokio::test]
 async fn files_replace_add_and_amend_in_this_order() {
     let (_file, pool) = data().await;

@@ -111,6 +111,7 @@ fn tokens(source: &str) -> Result<Vec<Token>, String> {
 struct Parser {
     tokens: std::iter::Peekable<std::vec::IntoIter<Token>>,
     depth: usize,
+    operators: usize,
 }
 
 /// Least binding first.
@@ -129,6 +130,10 @@ const LEVELS: [&[(&str, Op)]; 5] = [
 
 /// How many brackets may be inside each other.
 const DEEPEST: usize = 20;
+/// Each operator makes the condition one level deeper, and following it recurses.
+const MOST_OPERATORS: usize = 200;
+/// Characters of a condition.
+const LONGEST: usize = 10_000;
 
 impl Parser {
     fn take(&mut self, sign: &str) -> bool {
@@ -148,6 +153,10 @@ impl Parser {
         };
         let mut left = self.level(at + 1)?;
         while let Some((_, op)) = operators.iter().find(|(sign, _)| self.take(sign)) {
+            self.operators += 1;
+            if self.operators > MOST_OPERATORS {
+                return Err(format!("more than {MOST_OPERATORS} operators"));
+            }
             let right = self.level(at + 1)?;
             left = Expr::Two(*op, Box::new(left), Box::new(right));
         }
@@ -248,17 +257,37 @@ fn is(token: &Token, sign: &str) -> bool {
     }
 }
 
+/// The start of a text, for messages.
+pub fn short(text: &str) -> String {
+    cut(text, 100)
+}
+
+pub fn cut(text: &str, characters: usize) -> String {
+    match text.char_indices().nth(characters) {
+        Some((end, _)) => format!("{}…", &text[..end]),
+        None => text.to_string(),
+    }
+}
+
 pub fn parse(source: &str) -> Result<Expr, String> {
+    if source.len() > LONGEST {
+        let start = short(source);
+        return Err(format!("the condition {start} is too long"));
+    }
     let read = || {
         let tokens = tokens(source)?.into_iter().peekable();
-        let mut parser = Parser { tokens, depth: 0 };
+        let mut parser = Parser {
+            tokens,
+            depth: 0,
+            operators: 0,
+        };
         let expr = parser.level(0)?;
         match parser.tokens.next() {
             None => Ok(expr),
             Some(_) => Err("there is something after its end".to_string()),
         }
     };
-    read().map_err(|e: String| format!("can't read the condition {source}: {e}"))
+    read().map_err(|e: String| format!("can't read the condition {}: {e}", short(source)))
 }
 
 #[derive(Clone, Copy)]
@@ -280,7 +309,20 @@ fn content(node: &Node, out: &mut String) {
     node.children.iter().for_each(|(_, c)| content(c, out));
 }
 
+/// Elements and bytes that [`content`] goes through.
+fn weight(node: &Node) -> usize {
+    let children = node.children.iter().map(|(_, c)| weight(c));
+    1 + node.text.len() + children.sum::<usize>()
+}
+
 impl At<'_> {
+    fn weight(&self) -> usize {
+        match self {
+            At::Node(node) => weight(node),
+            At::Text(text) => 1 + text.len(),
+        }
+    }
+
     fn text(&self) -> String {
         match self {
             At::Node(node) => {
@@ -298,6 +340,15 @@ fn number(text: &str) -> f64 {
 }
 
 impl Value<'_> {
+    /// How many there are to compare, and what reading them costs.
+    fn size(&self) -> (usize, usize) {
+        match self {
+            Value::Found(all) => (all.len(), all.iter().map(At::weight).sum()),
+            Value::Text(t) => (1, 1 + t.len()),
+            Value::Number(_) | Value::Truth(_) => (1, 1),
+        }
+    }
+
     fn truth(&self) -> bool {
         match self {
             Value::Found(all) => !all.is_empty(),
@@ -358,16 +409,17 @@ fn compare(op: Op, left: &Value, right: &Value) -> bool {
 fn value<'a>(expr: &Expr, here: At<'a>, work: &mut Work) -> Result<Value<'a>, String> {
     work.spend(1)?;
     Ok(match expr {
-        Expr::Text(t) => Value::Text(t.clone()),
+        Expr::Text(t) => {
+            work.spend(t.len())?;
+            Value::Text(t.clone())
+        }
         Expr::Number(n) => Value::Number(*n),
         Expr::Minus(of) => Value::Number(-value(of, here, work)?.number()),
         Expr::Path(steps) => {
             let found = follow(steps, here, work)?;
-            // Comparing reads all that is inside.
+            // Whatever is done with them reads all that is inside.
             for at in &found {
-                if let At::Node(node) = at {
-                    work.spend(node.size())?;
-                }
+                work.spend(at.weight())?;
             }
             Value::Found(found)
         }
@@ -382,7 +434,13 @@ fn value<'a>(expr: &Expr, here: At<'a>, work: &mut Work) -> Result<Value<'a>, St
             match op {
                 Op::Add => Value::Number(a.number() + b.number()),
                 Op::Subtract => Value::Number(a.number() - b.number()),
-                _ => Value::Truth(compare(*op, &a, &b)),
+                _ => {
+                    // Each on one side is held against each on the other.
+                    let ((many_a, cost_a), (many_b, cost_b)) = (a.size(), b.size());
+                    work.spend(many_a.saturating_mul(cost_b))?;
+                    work.spend(many_b.saturating_mul(cost_a))?;
+                    Value::Truth(compare(*op, &a, &b))
+                }
             }
         }
         Expr::Call(name, arguments) => {
@@ -390,6 +448,9 @@ fn value<'a>(expr: &Expr, here: At<'a>, work: &mut Work) -> Result<Value<'a>, St
                 .iter()
                 .map(|a| value(a, here, work))
                 .collect::<Result<_, _>>()?;
+            if given.is_empty() {
+                work.spend(here.weight())?;
+            }
             let text = |at: usize| given.get(at).map_or_else(|| here.text(), Value::text);
             match name.as_str() {
                 "true" => Value::Truth(true),
@@ -430,6 +491,7 @@ fn follow<'a>(steps: &[Step], from: At<'a>, work: &mut Work) -> Result<Vec<At<'a
     let mut found = vec![from];
     for step in steps {
         let mut next = vec![];
+        work.spend(found.len())?;
         for at in found {
             let candidates: Vec<At> = match (&step.test, at) {
                 (Test::Myself, at) => vec![at],
@@ -543,6 +605,47 @@ mod tests {
         }
         assert!(holds(&"(".repeat(5000)).is_err());
         assert!(holds(&"-".repeat(5000)).is_err());
+    }
+
+    #[test]
+    fn long_conditions_are_refused() {
+        for (first, more) in [("1", "+1"), ("a", " or a"), ("a", "/a"), ("a", "[1]")] {
+            assert!(
+                parse(&format!("{first}{}", more.repeat(20))).is_ok(),
+                "{more}"
+            );
+            // Deep enough to be dangerous to follow, and to drop.
+            assert!(
+                parse(&format!("{first}{}", more.repeat(50_000))).is_err(),
+                "{more}"
+            );
+        }
+        // Told in a few words.
+        assert!(parse(&"a ".repeat(50_000)).unwrap_err().len() < 500);
+    }
+
+    #[test]
+    fn comparing_and_reading_costs_work() {
+        let many = format!("<a>{}</a>", "<b>x</b>".repeat(100));
+        let long = format!("<a><n>{}</n></a>", "x".repeat(10_000));
+        let quoted = format!("'{}' = 'y'", "x".repeat(2_000));
+        for (xml, condition) in [
+            (&many, "b != b"),
+            (&many, "b > b"),
+            (&long, "contains(n, 'y')"),
+            (&long, "contains(n/text(), 'y')"),
+            (&long, "substring(n, 1, 2) = 'y'"),
+            (&long, "string-length() = 1"),
+            (&many, quoted.as_str()),
+        ] {
+            let node = parse_xml(xml).unwrap();
+            let expr = parse(condition).unwrap();
+            assert!(meets(&expr, &node, &mut Work(1900)).is_err(), "{condition}");
+            assert!(
+                meets(&expr, &node, &mut Work(200_000)).is_ok(),
+                "{condition}"
+            );
+        }
     }
 
     #[test]

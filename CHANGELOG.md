@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.84.1] - 2026-12-26
+
+### Security
+- A folder with custom data that is made to cause trouble can no longer crash the app or keep it
+  busy without end. Folders have limits on elements, filters, patterns and work, and those added
+  together share one limit on files and size.
+
 ## [0.84.0] - 2026-12-26
 
 ### Added

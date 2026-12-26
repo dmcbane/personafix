@@ -68,11 +68,6 @@ impl Node {
         node
     }
 
-    /// How many elements it is made of.
-    pub fn size(&self) -> usize {
-        1 + self.children.iter().map(|(_, c)| c.size()).sum::<usize>()
-    }
-
     pub fn child(&self, tag: &str) -> Option<&Node> {
         self.children.iter().find(|(t, _)| t == tag).map(|(_, n)| n)
     }

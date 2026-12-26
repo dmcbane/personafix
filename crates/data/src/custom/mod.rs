@@ -1,7 +1,7 @@
 //! A table's own data: folders with files in the formats of both Chummers, and entries as JSON.
 //! They become [`Change`]s for a [`crate::layer::Layer`]. See `docs/parity/custom-data.md`.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use personafix_core::engine::requirements::Facts;
 use personafix_core::model::{edition::Edition, house_rules::HouseRules};
@@ -26,11 +26,17 @@ use crate::{
 };
 use amend::{Amending, is_true, stripped};
 use folder::{Content, Does, File};
-use path::Work;
+use path::{Work, short};
 
 /// Steps and bytes that the files of one folder may cost.
 const WORK: usize = 400_000_000;
 const ROOM: usize = 100_000_000;
+/// Steps that reading a value from the game data for a file, and writing it back, count for.
+const REBUILD: usize = 60;
+/// The same for comparing an entry with another.
+const COMPARE: usize = 5;
+/// Bytes in the name of a group of entries, which each of them has.
+const LONGEST_NAME: usize = 100;
 /// More are only counted.
 const MOST_TOLD: usize = 100;
 
@@ -88,10 +94,10 @@ impl Table {
     }
 
     /// The one of this kind that an entry of a file is about.
-    fn find(&self, kind: &str, data: &Value) -> Option<usize> {
+    fn find(&self, kind: &str, data: &Value, work: &mut Work) -> Result<Option<usize>, String> {
         let mut rows = self.rows.iter().enumerate().filter(|(_, r)| r.kind == kind);
         let same = |field: &str, wanted: &str, other: &Value| {
-            text(other, field).eq_ignore_ascii_case(wanted)
+            said(other, field).eq_ignore_ascii_case(wanted)
         };
         let id = text(data, "id");
         let marked: Vec<(&str, String)> = data
@@ -104,6 +110,8 @@ impl Table {
             })
             .map(|(field, _)| (field.as_str(), text(data, field)))
             .collect();
+        let each = COMPARE * (1 + marked.len());
+        work.spend(self.rows.len().saturating_mul(each))?;
         let found = if data.is_string() {
             rows.find(|(_, r)| r.data == *data)
         } else if !id.is_empty() {
@@ -111,14 +119,14 @@ impl Table {
         } else {
             let name = text(data, "name");
             if name.is_empty() && marked.is_empty() {
-                return None;
+                return Ok(None);
             }
             rows.find(|(_, r)| {
-                (name.is_empty() || text(&r.data, "name") == name)
-                    && marked.iter().all(|(f, v)| text(&r.data, f) == *v)
+                (name.is_empty() || said(&r.data, "name") == name)
+                    && marked.iter().all(|(f, v)| said(&r.data, f) == v)
             })
         };
-        found.map(|(i, _)| i)
+        Ok(found.map(|(i, _)| i))
     }
 
     /// An entry of a file that adds or replaces.
@@ -128,14 +136,16 @@ impl Table {
         container: &str,
         about: &str,
         mut data: Value,
+        work: &mut Work,
         report: &mut Report,
-    ) {
+    ) -> Result<(), String> {
         let kind = format!("{about}/{container}");
         let Some((name, _)) = identify(&kind, &data) else {
             report.problem(format!("{container}: an entry has no name"));
-            return;
+            return Ok(());
         };
-        let found = self.find(&kind, &data);
+        let name = short(&name);
+        let found = self.find(&kind, &data, work)?;
         unmarked(&mut data);
         match (does, found) {
             (Does::Add, Some(_)) => {
@@ -160,6 +170,7 @@ impl Table {
                 report.idle.push(told);
             }
         }
+        Ok(())
     }
 
     fn amend(
@@ -171,13 +182,14 @@ impl Table {
         report: &mut Report,
     ) -> Result<(), String> {
         let mut containers: Vec<(String, Node)> = vec![];
+        let mut places: HashMap<&str, usize> = HashMap::new();
         for (i, row) in self.rows.iter().enumerate() {
             let tag = &row.kind[about.len() + 1..];
-            let at = containers.iter().position(|(t, _)| t == tag);
-            let at = at.unwrap_or_else(|| {
+            let at = *places.entry(tag).or_insert_with(|| {
                 containers.push((tag.to_string(), Node::default()));
                 containers.len() - 1
             });
+            work.spend(weight(&row.data))?;
             let mut node = Node::from_json(&row.data);
             node.row = Some(i);
             containers[at].1.children.push((String::new(), node));
@@ -191,6 +203,9 @@ impl Table {
         report.applied += amending.applied;
         report.problems.append(&mut amending.problems);
         report.idle.append(&mut amending.idle);
+        for (tag, _) in &root.children {
+            allowed(tag)?;
+        }
         let old = |node: &Node| node.row.and_then(|i| self.rows[i].old);
         self.rows = root
             .children
@@ -207,11 +222,13 @@ impl Table {
         Ok(())
     }
 
-    fn changes(self) -> Vec<Change> {
+    fn changes(self, work: &mut Work) -> Result<Vec<Change>, String> {
         let mut out = vec![];
         let mut kept = HashSet::new();
         let ids = self.before.iter().map(|i| (i.kind.clone(), i.id.clone()));
         let mut used: HashSet<(String, String)> = ids.collect();
+        // Up to where the numbers after an id are taken.
+        let mut numbers: HashMap<(String, String), usize> = HashMap::new();
         for row in self.rows {
             let old = row.old.map(|i| (i, &self.before[i]));
             if let Some((i, old)) = old
@@ -232,10 +249,15 @@ impl Table {
                 }
                 None => {
                     let mut id = base.clone();
-                    let mut n = 1;
-                    while !used.insert((row.kind.clone(), id.clone())) {
-                        n += 1;
+                    let n = numbers.entry((row.kind.clone(), base.clone())).or_insert(1);
+                    if *n > 1 {
                         id = format!("{base}~{n}");
+                    }
+                    work.spend(1 + id.len())?;
+                    while !used.insert((row.kind.clone(), id.clone())) {
+                        *n += 1;
+                        id = format!("{base}~{n}");
+                        work.spend(1 + id.len())?;
                     }
                     id
                 }
@@ -248,7 +270,36 @@ impl Table {
             kind: item.kind,
             id: item.id,
         }));
-        out
+        Ok(out)
+    }
+}
+
+/// Steps that making an element of it, and this of the element again, count for.
+fn weight(data: &Value) -> usize {
+    REBUILD
+        + match data {
+            Value::String(text) => text.len(),
+            Value::Array(all) => all.iter().map(weight).sum(),
+            Value::Object(all) => all.iter().map(|(k, v)| k.len() + weight(v)).sum(),
+            _ => 0,
+        }
+}
+
+/// The same as [`text`], without a copy.
+fn said<'a>(data: &'a Value, field: &str) -> &'a str {
+    let value = &data[field];
+    let value = if value.is_object() {
+        &value["$text"]
+    } else {
+        value
+    };
+    value.as_str().unwrap_or_default()
+}
+
+fn allowed(container: &str) -> Result<(), String> {
+    match container.len() > LONGEST_NAME {
+        true => Err(format!("{} is too long for a name", short(container))),
+        false => Ok(()),
     }
 }
 
@@ -307,12 +358,14 @@ fn entries(file: &File) -> Result<Vec<(String, Value)>, String> {
     match &file.content {
         Content::Xml(root) => {
             for (container, node) in &root.children {
+                allowed(container)?;
                 let all = node.children.iter();
                 out.extend(all.map(|(_, n)| (container.clone(), plain(n, file.does))));
             }
         }
         Content::Json(Value::Object(containers)) => {
             for (container, all) in containers {
+                allowed(container)?;
                 let Value::Array(all) = all else {
                     return Err(format!("{container} has to be a list of entries"));
                 };
@@ -368,8 +421,8 @@ pub async fn changes(
                 }
                 _ => entries(file).and_then(|all| {
                     for (container, data) in all {
-                        work.spend(table.rows.len())?;
-                        table.take(file.does, &container, &file.about, data, &mut of_file);
+                        let to = &mut of_file;
+                        table.take(file.does, &container, &file.about, data, &mut work, to)?;
                     }
                     Ok(())
                 }),
@@ -382,7 +435,11 @@ pub async fn changes(
         report.shorten();
         reports.push(report);
     }
-    let out = tables.into_values().flat_map(Table::changes).collect();
+    let mut out = vec![];
+    let mut work = Work(WORK);
+    for table in tables.into_values() {
+        out.extend(table.changes(&mut work).map_err(DataError::Invalid)?);
+    }
     Ok((out, reports))
 }
 
@@ -402,9 +459,12 @@ pub async fn check(pool: &SqlitePool, edition: Edition, folder: &Folder) -> Data
         _ => None,
     });
     let unknown: BTreeSet<&str> = cited.filter(|c| !books.contains(*c)).collect();
-    report.problems.extend(unknown.iter().map(|code| {
-        format!("no book is called {code}: when books are chosen, its entries are left out")
-    }));
+    report
+        .problems
+        .extend(unknown.iter().take(MOST_TOLD).map(|code| {
+            let code = short(code);
+            format!("no book is called {code}: when books are chosen, its entries are left out")
+        }));
     report.refused = match read_all(&layer.pool, edition).await {
         Ok(()) => None,
         Err(DataError::Invalid(problem)) => Some(problem),

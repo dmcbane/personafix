@@ -1,9 +1,11 @@
 //! Files that change entries in place. Each element of such a file stands for the elements of the
 //! same name in the game data, and may say in its attributes which of them and what to do.
 
-use regex::RegexBuilder;
+use std::collections::HashMap;
 
-use super::path::{self, Expr, Op, Work};
+use regex::{Regex, RegexBuilder};
+
+use super::path::{self, Expr, Op, Work, cut, short};
 use crate::xml::Node;
 
 const OPERATION: &str = "amendoperation";
@@ -16,6 +18,26 @@ const INSTRUCTIONS: [&str; 5] = [OPERATION, FILTER, ADD, PATTERN, IS_ID];
 
 /// No field is longer than this after a replacement.
 const LONGEST: usize = 100_000;
+/// Fields that say together which entry is meant.
+const MOST_IDS: usize = 20;
+/// Messages kept of a file. More are only counted.
+const MOST_TOLD: usize = 100;
+
+/// Characters of the way to an entry in a message.
+const LONGEST_PATH: usize = 300;
+
+const LONGEST_PATTERN: usize = 1_000;
+/// Bytes a pattern may take once it is compiled.
+const PATTERN_SIZE: usize = 1 << 17;
+/// Steps that compiling a pattern counts for, and going through a byte with it.
+const COMPILE: usize = 200_000;
+const SEARCH: usize = 100;
+/// Bytes that an attribute takes beside its name and text.
+const ATTRIBUTE: usize = 150;
+/// Bytes that a replacement could write in the worst case.
+const MOST_WRITTEN: usize = 10_000_000;
+/// Compiled patterns that are kept.
+const MOST_PATTERNS: usize = 50;
 
 /// One element on the way from the root, and which of those with its name.
 #[derive(Clone)]
@@ -53,6 +75,8 @@ pub struct Amending<'a> {
     /// Elements on the way that the game data doesn't have, with their depth. They are made when
     /// something is put into them.
     missing: Vec<(String, Node, usize)>,
+    /// None: it can't be read.
+    patterns: HashMap<String, Option<Regex>>,
 }
 
 pub fn is_true(text: &str) -> bool {
@@ -74,10 +98,14 @@ pub(super) fn stripped(node: &Node) -> Node {
     }
 }
 
+/// About the memory it takes, here and in the lists made from it.
 fn weight(node: &Node) -> usize {
-    let attrs = node.attrs.iter().map(|(k, v)| k.len() + v.len());
+    let attrs = node
+        .attrs
+        .iter()
+        .map(|(k, v)| ATTRIBUTE + k.len() + v.len());
     let children = node.children.iter().map(|(t, c)| t.len() + weight(c));
-    64 + node.text.len() + attrs.sum::<usize>() + children.sum::<usize>()
+    200 + node.text.len() + attrs.sum::<usize>() + children.sum::<usize>()
 }
 
 fn at<'n>(root: &'n Node, place: &[usize]) -> &'n Node {
@@ -126,7 +154,25 @@ impl<'a> Amending<'a> {
             idle: vec![],
             path: vec![],
             missing: vec![],
+            patterns: HashMap::new(),
         }
+    }
+
+    fn pattern(&mut self, pattern: &str) -> Result<Option<Regex>, String> {
+        if let Some(known) = self.patterns.get(pattern) {
+            return Ok(known.clone());
+        }
+        if pattern.len() > LONGEST_PATTERN {
+            return Ok(None);
+        }
+        self.work.spend(COMPILE)?;
+        let mut builder = RegexBuilder::new(pattern);
+        let compiled = builder.size_limit(PATTERN_SIZE).build().ok();
+        if self.patterns.len() >= MOST_PATTERNS {
+            self.patterns.clear();
+        }
+        self.patterns.insert(pattern.to_string(), compiled.clone());
+        Ok(compiled)
     }
 
     /// Err: the file asks for more than it may.
@@ -143,7 +189,7 @@ impl<'a> Amending<'a> {
             let mut next = vec![];
             for place in found {
                 let children = &at(self.root, &place).children;
-                self.work.spend(children.len())?;
+                self.work.spend(1 + children.len())?;
                 for (i, (tag, child)) in children.iter().enumerate() {
                     let named = tag.is_empty() || *tag == level.tag;
                     let fits = named
@@ -161,13 +207,23 @@ impl<'a> Amending<'a> {
         Ok(found)
     }
 
-    fn here(&self, what: &str) -> String {
+    /// A message, or nothing when enough are kept: then it only counts.
+    fn here(&self, told: usize, what: impl Fn() -> String) -> String {
+        if told >= MOST_TOLD {
+            return String::new();
+        }
         let path: Vec<&str> = self.path.iter().map(|l| l.shown.as_str()).collect();
-        format!("{}: {what}", path.join("/"))
+        format!("{}: {}", cut(&path.join("/"), LONGEST_PATH), what())
     }
 
-    fn problem(&mut self, what: &str) {
-        self.problems.push(self.here(what));
+    fn problem(&mut self, what: impl Fn() -> String) {
+        let text = self.here(self.problems.len(), what);
+        self.problems.push(text);
+    }
+
+    fn found_nothing(&mut self, what: &str) {
+        let text = self.here(self.idle.len(), || what.to_string());
+        self.idle.push(text);
     }
 
     /// Which elements of its name it is about.
@@ -179,12 +235,15 @@ impl<'a> Amending<'a> {
         };
         if let Some(filter) = change.attr(FILTER) {
             if filter.trim().is_empty() {
-                return Ok(level(None, tag.to_string()));
+                return Ok(level(None, short(tag)));
             }
-            let shown = format!("{tag}[{filter}]");
+            let shown = format!("{}[{}]", short(tag), short(filter));
             return Ok(level(Some(path::parse(filter)?), shown));
         }
         let ids = Self::ids(change, removes);
+        if ids.len() > MOST_IDS {
+            return Err(format!("there are more than {MOST_IDS} fields to look for"));
+        }
         let only = ids.iter().map(|(tag, node)| {
             let field = path::field(tag);
             let text = Expr::Text(node.text.trim().to_string());
@@ -192,8 +251,8 @@ impl<'a> Amending<'a> {
         });
         let only = only.reduce(|a, b| Expr::Two(Op::And, Box::new(a), Box::new(b)));
         let shown = match ids.first() {
-            Some((_, node)) => format!("{tag}[{}]", node.text.trim()),
-            None => tag.to_string(),
+            Some((_, node)) => format!("{}[{}]", short(tag), short(node.text.trim())),
+            None => short(tag),
         };
         Ok(level(only, shown))
     }
@@ -217,7 +276,7 @@ impl<'a> Amending<'a> {
         let level = match Self::only(tag, change, asked == "remove") {
             Ok(found) => found,
             Err(e) => {
-                self.problem(&format!("{tag}: {e}"));
+                self.problem(|| format!("{}: {e}", short(tag)));
                 return Ok(());
             }
         };
@@ -254,7 +313,7 @@ impl<'a> Amending<'a> {
                 Operation::Replace
             }
             other => {
-                self.problem(&format!("there is no operation {other}"));
+                self.problem(|| format!("there is no operation {}", short(other)));
                 return Ok(());
             }
         };
@@ -279,7 +338,7 @@ impl<'a> Amending<'a> {
             let adds = operation == Operation::Append
                 || (adds && matches!(operation, Operation::Inside | Operation::Replace));
             if !adds {
-                self.idle.push(self.here("there is no such entry or field"));
+                self.found_nothing("there is no such entry or field");
                 return Ok(());
             }
             // New elements wouldn't meet a condition.
@@ -298,7 +357,10 @@ impl<'a> Amending<'a> {
                 // From the end, so that the places of the others stay right.
                 for place in targets.iter().rev() {
                     let (last, parent) = place.split_last().expect("a target is inside the root");
-                    at_mut(self.root, parent).children.remove(*last);
+                    let from = &mut at_mut(self.root, parent).children;
+                    // The ones behind it move up.
+                    self.work.spend(1 + from.len() - last)?;
+                    from.remove(*last);
                 }
             }
             Operation::Replace | Operation::Inside => {
@@ -330,17 +392,34 @@ impl<'a> Amending<'a> {
             }
             Operation::Search => {
                 let pattern = pattern.unwrap_or_default();
-                let regex = RegexBuilder::new(pattern).size_limit(1 << 20).build();
-                let Ok(regex) = regex else {
-                    self.problem(&format!("can't read the pattern {pattern}"));
+                let Some(regex) = self.pattern(pattern)? else {
+                    self.problem(|| format!("can't read the pattern {}", short(pattern)));
                     return Ok(());
                 };
                 let by = replacement(&new.text);
                 for place in &targets {
                     let old = at_mut(self.root, place);
-                    self.work
-                        .spend(old.text.len() * (1 + by.len() + pattern.len()))?;
-                    let text = regex.replace_all(&old.text, by.as_str()).into_owned();
+                    if old.text.len() > LONGEST {
+                        return Err("a field is too long to search".to_string());
+                    }
+                    // The replacement can be written at every place, and refer to all of it.
+                    let most = (1 + old.text.len()).saturating_mul(1 + by.len());
+                    if most > MOST_WRITTEN {
+                        return Err("a field gets too long".to_string());
+                    }
+                    self.work.spend(most + SEARCH * (1 + old.text.len()))?;
+                    let mut text = String::new();
+                    let mut from = 0;
+                    for found in regex.captures_iter(&old.text) {
+                        let whole = found.get_match();
+                        // To find the next one, all that is left may be looked through.
+                        self.work
+                            .spend(SEARCH * (1 + old.text.len() - whole.end()))?;
+                        text.push_str(&old.text[from..whole.start()]);
+                        found.expand(&by, &mut text);
+                        from = whole.end();
+                    }
+                    text.push_str(&old.text[from..]);
                     self.room.spend(text.len())?;
                     if text.len() > LONGEST {
                         return Err("a field gets too long".to_string());
@@ -364,8 +443,7 @@ impl<'a> Amending<'a> {
     fn add(&mut self, tag: &str, change: &Node, depth: usize) -> Result<(), String> {
         let parents = self.select(depth)?;
         if parents.is_empty() {
-            self.idle
-                .push(self.here("there is no entry to put this into"));
+            self.found_nothing("there is no entry to put this into");
             return Ok(());
         }
         self.put_into(&parents, tag, &stripped(change))?;
@@ -399,7 +477,7 @@ mod tests {
             guns.children.iter_mut().for_each(|(tag, _)| tag.clear());
         }
         let changes = parse_xml(&format!("<c><guns>{changes}</guns></c>")).unwrap();
-        let (mut work, mut room) = (Work(100_000), Work(100_000));
+        let (mut work, mut room) = (Work(1_000_000), Work(100_000));
         let mut amending = Amending::new(&mut root, &mut work, &mut room);
         amending.file(&changes).unwrap();
         let applied = amending.applied;
@@ -534,6 +612,86 @@ mod tests {
             assert_eq!(applied, 0, "{change}");
             assert_eq!(guns.as_array().unwrap().len(), 2);
         }
+    }
+
+    /// How a file goes with this much work.
+    fn with_work(changes: &str, work: usize) -> Result<Vec<String>, String> {
+        let mut root = parse_xml(GUNS).unwrap();
+        let changes = parse_xml(&format!("<c><guns>{changes}</guns></c>")).unwrap();
+        let (mut work, mut room) = (Work(work), Work(10_000_000));
+        let mut amending = Amending::new(&mut root, &mut work, &mut room);
+        amending.file(&changes)?;
+        Ok([amending.problems, amending.idle].concat())
+    }
+
+    #[test]
+    fn patterns_cost_work_even_without_text() {
+        let search = |pattern: &str| {
+            format!("<cost amendoperation='regexreplace' regexpattern='{pattern}'>1</cost>")
+        };
+        let on_all = |inside: String| format!("<gun>{inside}</gun>");
+        let different: String = (0..200).map(|n| search(&format!("a{n}"))).collect();
+        assert!(with_work(&on_all(different.clone()), 1_000_000).is_err());
+        assert!(with_work(&on_all(different), 100_000_000).is_ok());
+        // One that is known by now costs less.
+        assert!(with_work(&on_all(search("a").repeat(200)), 1_000_000).is_ok());
+        let long = on_all(search(&"a".repeat(5_000)));
+        assert!(with_work(&long, 10_000_000).unwrap()[0].contains("pattern"));
+        assert!(
+            with_work(&on_all(search("(a{99}){99}")), 10_000_000).unwrap()[0].contains("pattern")
+        );
+    }
+
+    #[test]
+    fn each_place_a_pattern_finds_costs_work() {
+        // Every place is held against all that follows it.
+        let long = format!("<use>{}</use>", "x".repeat(5_000));
+        let search = "<use amendoperation='regexreplace' regexpattern='x(x*y)?'>x</use>";
+        let changes = format!("<gun><name>A</name>{long}{search}</gun>");
+        assert!(with_work(&changes, 20_000_000).is_err());
+        let once = changes.replace("x(x*y)?", "^x");
+        assert_eq!(with_work(&once, 20_000_000), Ok(vec![]));
+    }
+
+    #[test]
+    fn attributes_and_long_names_count() {
+        let attributes: String = (0..500).map(|n| format!("a{n}='' ")).collect();
+        let node = parse_xml(&format!("<x {attributes}/>")).unwrap();
+        assert!(weight(&node) > 500 * 100);
+        let changes = format!("<{0} amendoperation='x'>1</{0}>", "g".repeat(5_000));
+        let told = with_work(&changes, 100_000_000).unwrap();
+        assert!(told[0].len() < 500, "{told:?}");
+    }
+
+    #[test]
+    fn an_entry_is_looked_for_by_a_few_fields() {
+        let marks = "<use isidnode='True'>x</use>".repeat(50_000);
+        let problems = with_work(&format!("<gun>{marks}</gun>"), 100_000_000).unwrap();
+        assert!(
+            problems[0].contains("fields to look for"),
+            "{}",
+            problems[0]
+        );
+    }
+
+    #[test]
+    fn removing_and_telling_have_limits() {
+        // Taking many out of one list, one after the other.
+        let mut root = parse_xml(&format!("<c><g>{}</g></c>", "<x/>".repeat(2_000))).unwrap();
+        let changes = parse_xml("<c><g><x amendoperation='remove'/></g></c>").unwrap();
+        let mut run = |work| {
+            let (mut work, mut room) = (Work(work), Work(1_000));
+            Amending::new(&mut root, &mut work, &mut room).file(&changes)
+        };
+        assert!(run(100_000).is_ok());
+        assert!(root.children[0].1.children.is_empty());
+
+        let long = "x".repeat(9_000);
+        let nothing = "<cost amendoperation='replace'>1</cost>".repeat(500);
+        let changes = format!("<gun xpathfilter=\"name = '{long}'\">{nothing}</gun>");
+        let told = with_work(&changes, 100_000_000).unwrap();
+        assert_eq!(told.len(), 500);
+        assert!(told.iter().map(String::len).sum::<usize>() < 100_000);
     }
 
     #[test]

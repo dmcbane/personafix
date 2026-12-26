@@ -14,6 +14,58 @@ const BIGGEST_FOLDER: u64 = 32 << 20;
 /// Files and folders that are looked at.
 const MOST_FILES: usize = 1000;
 const DEEPEST: usize = 6;
+/// Elements and values in all files of a folder. Each takes much more memory than on the disk.
+const MOST_PARTS: usize = 500_000;
+/// Attributes of one element. Each is compared with those before it.
+const MOST_ATTRIBUTES: usize = 1_000;
+const LONGEST_NAME: usize = 100;
+/// Folders that are added together. Each is checked against all game data.
+const MOST_FOLDERS: usize = 200;
+
+/// What may still be read.
+struct Left {
+    files: usize,
+    bytes: u64,
+    parts: usize,
+    /// Something wasn't read because of these.
+    over: bool,
+}
+
+impl Left {
+    fn new() -> Left {
+        Left {
+            files: MOST_FILES,
+            bytes: BIGGEST_FOLDER,
+            parts: MOST_PARTS,
+            over: false,
+        }
+    }
+
+    fn file(&mut self, folder: &Path) -> DataResult<()> {
+        let left = self.files.checked_sub(1).ok_or_else(|| {
+            let folder = folder.display();
+            DataError::Invalid(format!("{folder} has more than {MOST_FILES} files"))
+        })?;
+        self.files = left;
+        Ok(())
+    }
+
+    fn bytes(&mut self, path: &Path) -> Result<Vec<u8>, String> {
+        let few = self.bytes < BIGGEST_FILE;
+        let read = read_limited(path, &mut self.bytes);
+        self.over |= few && read.is_err();
+        read
+    }
+
+    fn parts(&mut self, text: &str, json: bool) -> Result<(), String> {
+        let opens = |b: &&u8| matches!((json, **b), (false, b'<') | (true, b',' | b'[' | b'{'));
+        let more = text.as_bytes().iter().filter(opens).count();
+        let left = self.parts.checked_sub(more);
+        self.over |= left.is_none();
+        self.parts = left.ok_or("the folder has too many elements")?;
+        Ok(())
+    }
+}
 
 /// What a file does, in the order in which files are used.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -128,18 +180,12 @@ fn purpose(name: &str) -> Option<(Does, String)> {
 }
 
 /// The files inside, without following links. Told are those that can't be looked at.
-fn files_in(path: &Path, problems: &mut Vec<String>) -> DataResult<Vec<PathBuf>> {
-    let (mut open, mut found, mut seen) = (vec![(path.to_path_buf(), 0)], vec![], 0);
+fn files_in(path: &Path, left: &mut Left, problems: &mut Vec<String>) -> DataResult<Vec<PathBuf>> {
+    let (mut open, mut found) = (vec![(path.to_path_buf(), 0)], vec![]);
     while let Some((folder, depth)) = open.pop() {
         for entry in std::fs::read_dir(&folder)? {
             let entry = entry?;
-            seen += 1;
-            if seen > MOST_FILES {
-                return Err(DataError::Invalid(format!(
-                    "{} has more than {MOST_FILES} files",
-                    path.display()
-                )));
-            }
+            left.file(path)?;
             let kind = entry.file_type()?;
             let name = entry.file_name().to_string_lossy().to_string();
             if kind.is_symlink() {
@@ -155,6 +201,26 @@ fn files_in(path: &Path, problems: &mut Vec<String>) -> DataResult<Vec<PathBuf>>
     }
     found.sort();
     Ok(found)
+}
+
+fn is_moderate(xml: &str) -> Result<(), String> {
+    use quick_xml::{Reader, events::Event};
+    let mut reader = Reader::from_str(xml);
+    loop {
+        let element = match reader.read_event() {
+            Ok(Event::Start(element) | Event::Empty(element)) => element,
+            // What is wrong with it is told when it is parsed.
+            Ok(Event::Eof) | Err(_) => return Ok(()),
+            Ok(_) => continue,
+        };
+        if element.name().as_ref().len() > LONGEST_NAME {
+            return Err("the name of an element is too long".to_string());
+        }
+        let mut attributes = element.attributes();
+        if attributes.with_checks(false).nth(MOST_ATTRIBUTES).is_some() {
+            return Err("an element has too many attributes".to_string());
+        }
+    }
 }
 
 fn read_limited(path: &Path, left: &mut u64) -> Result<Vec<u8>, String> {
@@ -181,6 +247,10 @@ fn mix(print: &mut u64, bytes: &[u8]) {
 }
 
 pub fn read(path: &Path) -> DataResult<Folder> {
+    read_within(path, &mut Left::new())
+}
+
+fn read_within(path: &Path, left: &mut Left) -> DataResult<Folder> {
     let path = path.canonicalize()?;
     let name = path.file_name().unwrap_or_default().to_string_lossy();
     let mut problems = vec![];
@@ -196,9 +266,8 @@ pub fn read(path: &Path) -> DataResult<Folder> {
         problems: vec![],
         path: path.clone(),
     };
-    let mut left = BIGGEST_FOLDER;
     let mut print = 0xcbf2_9ce4_8422_2325;
-    for file in files_in(&path, &mut problems)? {
+    for file in files_in(&path, left, &mut problems)? {
         let shown = file.strip_prefix(&path).unwrap_or(&file);
         let shown = shown.to_string_lossy().replace('\\', "/");
         let name = file.file_name().unwrap_or_default().to_string_lossy();
@@ -216,15 +285,19 @@ pub fn read(path: &Path) -> DataResult<Folder> {
             ));
             continue;
         }
-        let content = read_limited(&file, &mut left).and_then(|bytes| {
+        let content = left.bytes(&file).and_then(|bytes| {
             if !manifest {
                 mix(&mut print, shown.as_bytes());
                 mix(&mut print, &bytes);
             }
             let text = decode(&bytes)?;
+            left.parts(&text, json)?;
             Ok(match json {
                 true => Content::Json(serde_json::from_str(&text).map_err(|e| e.to_string())?),
-                false => Content::Xml(parse_xml(&text)?),
+                false => {
+                    is_moderate(&text)?;
+                    Content::Xml(parse_xml(&text)?)
+                }
             })
         });
         match (content, purpose) {
@@ -274,8 +347,10 @@ impl Folder {
 
 /// The folders with custom data at a path: it, or those directly inside it.
 pub fn find(path: &Path) -> DataResult<Vec<Folder>> {
-    let is_one = |path: &Path| -> DataResult<bool> {
-        for entry in std::fs::read_dir(path)?.take(MOST_FILES) {
+    let mut looked = Left::new();
+    let mut is_one = |path: &Path| -> DataResult<bool> {
+        for entry in std::fs::read_dir(path)? {
+            looked.file(path)?;
             let name = entry?.file_name().to_string_lossy().to_lowercase();
             let used = name.ends_with(".xml") || name.ends_with(".json");
             if name == "manifest.xml" || (used && purpose(&name).is_some()) {
@@ -301,7 +376,24 @@ pub fn find(path: &Path) -> DataResult<Vec<Folder>> {
             path.display()
         )));
     }
-    inside.iter().map(|p| read(p)).collect()
+    let too_much = || {
+        let path = path.display();
+        DataError::Invalid(format!(
+            "the folders in {path} are too much together: add them one by one"
+        ))
+    };
+    if inside.len() > MOST_FOLDERS {
+        return Err(too_much());
+    }
+    let mut left = Left::new();
+    let mut all = vec![];
+    for one in &inside {
+        all.push(read_within(one, &mut left)?);
+        if left.over {
+            return Err(too_much());
+        }
+    }
+    Ok(all)
 }
 
 #[cfg(test)]
