@@ -5,7 +5,8 @@ use serde_json::Value;
 use ts_rs::TS;
 
 use super::{
-    data::{ATTRIBUTES, MatrixEffect, effect},
+    Facts,
+    data::{ATTRIBUTES, DATA_PROCESSING, MatrixEffect, effect},
     devices::{Setup, persona},
 };
 use crate::engine::{pools::SkillFacts, sr6_gear::data::text, sr6_magic};
@@ -21,6 +22,8 @@ pub const SPRITE: &str = "streams/spirits";
 pub const ECHO: &str = "echoes/echoes";
 /// Karma for a complex form in play (p. 69).
 pub const FORM: i32 = 5;
+/// A form learned for an autosoft has this before its name: programs have the same names.
+pub const AUTOSOFT: &str = "Autosoft: ";
 /// Dice that sustaining a form takes (p. 189).
 const SUSTAINING: i32 = 2;
 /// Nothing in the rules is near this level or number of hits.
@@ -65,6 +68,9 @@ pub struct Sr6Resonance {
     pub specializations: Vec<Specialization>,
     pub forms: Vec<Sr6Form>,
     pub sprites: Vec<Sr6Sprite>,
+    /// Autosofts that a form runs, and their rating (p. 190).
+    pub autosofts: Vec<String>,
+    pub autosoft_rating: i32,
     /// Dice that sustaining takes from every other test.
     pub sustaining: i32,
     /// Karma for the next grade.
@@ -238,7 +244,7 @@ fn sustained(
     form: &ComplexForm,
     hits: i32,
     base: &[i32],
-    programs: &[(String, MatrixEffect)],
+    known: &Facts,
 ) -> Result<Option<(String, MatrixEffect)>, String> {
     let facts = form_facts(form)?;
     let mut out = MatrixEffect::default();
@@ -253,7 +259,15 @@ fn sustained(
         out.noise = hits;
     }
     if facts.program {
-        let known = programs.iter().find(|(name, _)| *name == form.choice);
+        if let Some(soft) = form.choice.strip_prefix(AUTOSOFT) {
+            let name = soft.split(':').next().unwrap_or(soft);
+            return match known.autosofts.iter().any(|(n, _)| n == name) {
+                // It does something for drones, and nothing for the persona.
+                true => Ok(None),
+                false => Err(format!("{}: no autosoft '{name}'", form.name)),
+            };
+        }
+        let known = known.programs.iter().find(|(name, _)| *name == form.choice);
         return match known {
             Some((_, effect)) => Ok(Some((form.choice.clone(), effect.clone()))),
             None => Err(format!(
@@ -294,7 +308,7 @@ pub fn of(
     c: &ComputedCharacter,
     skills: &[SkillFacts],
     in_use: bool,
-    programs: &[(String, MatrixEffect)],
+    facts: &Facts,
     notes: &mut Vec<String>,
 ) -> Option<(Sr6Resonance, Setup)> {
     let resonance = i32::from(c.computed_attributes.resonance?);
@@ -345,7 +359,7 @@ pub fn of(
     for one in &lasting {
         let hits = one.hits.min(MOST as u32) as i32;
         for form in forms.iter().filter(|f| f.id == one.form) {
-            match sustained(form, hits, &own, programs) {
+            match sustained(form, hits, &own, facts) {
                 Ok(effect) => {
                     if let Some((name, _)) = effect.as_ref().filter(|(_, e)| e.partly) {
                         notes.push(format!("{name}: only partly applied, see the program"));
@@ -360,7 +374,15 @@ pub fn of(
     let gives = gives.iter().chain(&["Matrix Edge", "Resonance"]);
     setup.gives.extend(gives.map(|g| g.to_string()));
     let name = "Living persona".to_string();
-    setup.persona = Some(persona(name, vec![], &own, &setup.effects));
+    let living = persona(name, vec![], &own, &setup.effects);
+    let running = forms
+        .iter()
+        .filter(|f| lasting.iter().any(|s| s.form == f.id));
+    let autosofts = running.filter_map(|f| f.choice.strip_prefix(AUTOSOFT));
+    let autosofts = autosofts.map(str::to_string).collect();
+    let autosoft_rating = living.attributes[DATA_PROCESSING].value;
+    setup.persona = Some(living);
+    setup.device_rating = resonance;
 
     let mut sprites = vec![];
     for item in c.base.items.iter().filter(|i| i.kind == SPRITE) {
@@ -384,10 +406,15 @@ pub fn of(
             "Submersion grade {grades}: only {resonance} count, because Resonance is lower"
         ));
     }
-    // p. 71
-    let free = sr6_magic::sustains(&c.base).0;
-    let mine = lasting.iter().filter(|s| !s.by_sprite).count();
-    let mine = mine.min(MOST as usize) as i32;
+    // p. 71: the limit is that of spells, with fading in place of drain.
+    let (free, most) = sr6_magic::sustains(&c.base);
+    let mine = lasting.iter().filter(|s| !s.by_sprite);
+    let light = mine.clone().filter(|s| {
+        let form = all.iter().find(|f| f.id == s.form);
+        form.is_some_and(|f| f.fade.unwrap_or(0) <= most)
+    });
+    let free = free.min(count(light.count()));
+    let mine = count(mine.count());
     let tasking = skill("Tasking");
     Some((
         Sr6Resonance {
@@ -420,6 +447,8 @@ pub fn of(
                 .unwrap_or_default(),
             forms: all,
             sprites,
+            autosofts,
+            autosoft_rating,
             sustaining: (mine - free).max(0) * SUSTAINING,
             next_grade: 10 + grades + 1,
             blocked: match grades < resonance {
@@ -521,6 +550,7 @@ pub(super) mod tests {
         };
         Facts {
             programs: vec![("Hush".to_string(), quiet)],
+            autosofts: vec![("Hush".to_string(), Default::default())],
             ..Default::default()
         }
     }
@@ -835,5 +865,38 @@ pub(super) mod tests {
             state(json!({"sustained": [{"form": "a"}, {"form": "b"}, {"form": "c"}]}))(c);
         });
         assert_eq!(matrix(&c).resonance.as_ref().unwrap().sustaining, 2);
+        // A form that is harder than the quality allows costs dice whatever else is free.
+        let c = shown(|c| {
+            let mut hard = form("a", "", json!({"noise": true}));
+            hard.data.as_mut().unwrap()["fadeValue"] = json!(5);
+            c.base.complex_forms = vec![hard, form("b", "", json!({"noise": true}))];
+            c.base.qualities = vec![Quality {
+                level: 2,
+                data: Some(json!({"magic": {"sustains": 1, "sustainsDrain": 4}})),
+                ..Default::default()
+            }];
+            state(json!({"sustained": [{"form": "a"}, {"form": "b"}]}))(c);
+        });
+        assert_eq!(matrix(&c).resonance.as_ref().unwrap().sustaining, 2);
+    }
+
+    #[test]
+    fn a_form_can_run_an_autosoft() {
+        let c = shown(|c| {
+            c.base.complex_forms = vec![
+                form("one", "Autosoft: Hush: teapot", json!({"program": true})),
+                form("two", "Autosoft: Unheard", json!({"program": true})),
+                form("idle", "Autosoft: Hush", json!({"program": true})),
+            ];
+            state(json!({"sustained": [{"form": "one"}, {"form": "two"}]}))(c);
+        });
+        let m = matrix(&c);
+        // The program of that name isn't running.
+        assert_eq!(m.persona.as_ref().unwrap().noise_reduction, 0);
+        let r = m.resonance.as_ref().unwrap();
+        assert_eq!(r.autosofts, ["Hush: teapot", "Unheard"]);
+        assert_eq!(r.autosoft_rating, 5);
+        assert_eq!(c.unapplied.len(), 1, "{:?}", c.unapplied);
+        assert!(c.unapplied[0].contains("no autosoft 'Unheard'"));
     }
 }

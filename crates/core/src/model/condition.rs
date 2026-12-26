@@ -15,6 +15,8 @@ pub struct Condition {
     pub edge_spent: u32,
     /// SR6: Edge above the attribute.
     pub edge_gained: u32,
+    /// SR6: Edge gained in this combat round.
+    pub edge_round: u32,
     /// Boxes of Matrix damage, by the device's id.
     pub matrix: BTreeMap<String, u32>,
     /// Boxes of damage, by the vehicle's id.
@@ -22,6 +24,8 @@ pub struct Condition {
     pub sr6_matrix: Sr6MatrixState,
     /// SR6: spells that are kept up now.
     pub sustained: Vec<Sustained>,
+    /// SR6: boxes of damage, by the spirit's id.
+    pub spirits: BTreeMap<String, u32>,
 }
 
 /// How an SR6 character is in the Matrix now.

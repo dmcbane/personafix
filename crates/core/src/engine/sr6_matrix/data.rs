@@ -52,10 +52,33 @@ pub struct MatrixEffect {
     pub biofeedback: i32,
     /// Initiative dice in hot sim, each with a Minor action.
     pub hot_sim_dice: i32,
+    /// Dice for whatever action it is used with.
+    pub any_dice: i32,
+    /// The actions it can be used with, besides those it has dice or Edge for.
+    pub offered: Offered,
+    /// A kind of damage against which Device Rating or Body can be rolled with it.
+    pub resists: String,
+    /// Dice against damage for someone who rigs in hot sim (p. 198).
+    pub rigger_dice: i32,
+    /// Boxes more, which can't be resisted, from each attack that hits.
+    pub more_damage: i32,
     /// In a few words, for whoever plays.
     pub summary: String,
     /// The numbers here aren't all of what the text says.
     pub partly: bool,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Offered {
+    #[default]
+    None,
+    /// With a test.
+    Any,
+    /// Against someone or something.
+    Illegal,
+    /// Those that do Matrix damage.
+    Damage,
 }
 
 /// An entry's `autosoft`: a skill for drones (p. 201).
@@ -110,6 +133,9 @@ pub fn effect(data: &Value, name: &str) -> Result<Option<MatrixEffect>, String> 
         &effect.chosen_attribute,
         &effect.biofeedback,
         &effect.hot_sim_dice,
+        &effect.any_dice,
+        &effect.rigger_dice,
+        &effect.more_damage,
     ]);
     let odd = { numbers }.find(|n| !(-MOST..=MOST).contains(*n)).copied();
     match odd {

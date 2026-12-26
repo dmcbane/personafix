@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.77.0] - 2026-12-25
+
+### Added
+- SR6 Edge in play: gaining it with the limits of a round and of a confrontation, what it can be
+  spent on, and burning it.
+- SR6 programs and echoes apply in full. Drones run their own programs, and a complex form can stand
+  in for an autosoft.
+- SR6 reagents can be spent, foci can be made by enchanting, ritual foci count, and spirits take
+  damage.
+- Tests with a single cyberlimb.
+- `vendor/sr6-book/corrections/sr6net-effects.json` has what Edge can be spent on, and the rest of
+  what programs do.
+
+### Changed
+- SR6 dice pools with Agility or Strength use the lowest value of all limbs (core p. 288). Characters
+  with a weak cyberlimb roll fewer dice, unless one limb does the test alone.
+- An autosoft's rating isn't limited by the drone's Pilot any more; the book has no such rule.
+- Importing a Chummer file into an SR6 campaign says why that can't be done.
+
 ## [0.76.2] - 2026-12-25
 
 ### Fixed

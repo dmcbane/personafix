@@ -46,6 +46,20 @@ struct Expected {
     /// The book's examples of using magic.
     #[serde(rename = "magicExamples")]
     magic: Vec<MagicExample>,
+    /// The book's examples of drones that act by themselves.
+    #[serde(rename = "droneExamples")]
+    drones: Vec<DroneExample>,
+}
+
+/// A drone with everything on it running, and the dice it rolls by itself.
+#[derive(Deserialize)]
+struct DroneExample {
+    name: String,
+    drone: Thing,
+    tests: BTreeMap<String, i32>,
+    /// Of its weapon.
+    #[serde(rename = "mediumAttackRating")]
+    attack_rating: i32,
 }
 
 /// Someone who does something magical, and the numbers that the book works out.
@@ -778,5 +792,33 @@ async fn every_metatype_and_quality_can_be_read() {
     }
     for offer in &game.qualities.offers {
         assert!(!offer.prices.is_empty(), "{}", offer.quality.name);
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs game_data.db and the user's own SR6 book"]
+async fn the_examples_of_drones_work() {
+    let expected: Expected = read("characters.json");
+    assert!(!expected.drones.is_empty());
+    let game = game().await;
+    for example in &expected.drones {
+        let name = &example.name;
+        let mut draft = game.draft("Human", &expected.examples[0].priorities);
+        game.buy(&mut draft, &example.drone, &mut 0).await;
+        for part in &mut draft.items[0].children {
+            part.active = true;
+        }
+        let mut c = SR6Rules.apply_improvements(&draft.as_base(), &[]);
+        c.pools = sr6::pools(&c, &game.skills);
+        sr6::arm(&mut c);
+        sr6_matrix::connect(&mut c, &game.skills, &game.matrix);
+        let drone = &c.sr6.as_ref().unwrap().vehicles[0];
+        let itself = drone.drivers.iter().find(|d| d.itself).unwrap();
+        for (test, dice) in &example.tests {
+            let ours = itself.tests.iter().find(|t| t.name == *test).unwrap();
+            assert_eq!(ours.dice, *dice, "{name}: {test}");
+        }
+        let medium = drone.weapons[0].attack_ratings[2];
+        assert_eq!(medium, Some(example.attack_rating), "{name}");
     }
 }

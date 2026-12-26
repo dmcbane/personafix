@@ -196,6 +196,18 @@ drone it goes with, which `test` it is for, and whether it is `specific` to one 
 player's choice then names that after a colon. A console has `matrix.console`, and a vehicle that can
 be jumped into has a part whose `matrix.gives` has `jump in`.
 
+A help of a program has a few more fields: `offered` (the actions it can be picked for: `any`,
+`illegal` or `damage`), `anyDice`, `resists`, `riggerDice` and `moreDamage`. The choice of a complex
+form that stands in for an autosoft starts with `Autosoft: `.
+
+### What Edge buys
+
+`corrections/sr6net-effects.json` adds the kind `edge/uses`. Its `category` is the heading, and its
+`edge` has `cost`, `when` (`before` or `after` the roll, or `any`), `with` (the action it goes with),
+`needs` (`Matrix Edge`, `Resonance`), `many` (can be paid for several times), `burn` (costs a point of
+the attribute), `does` with `amount` (what the app does itself: `stun`, `physical`, `initiative`) and
+`summary`. What can be written is in `crates/data/src/sr6_edge.rs`.
+
 ## Combat
 
 `weapons/weapons`:
@@ -274,6 +286,9 @@ A field that isn't listed here is an error.
 The app adds two of its own when something is chosen: `given`, the power in a focus, and `powers`,
 those that a mentor spirit can give. A preparation keeps the data of its spell, with `ampUp` and
 `moreArea` in `magic`.
+
+A ritual that uses a spell has `magic.ritualOf`, the category of that spell. What is spent by the dram
+has `magic.reagents`.
 
 ## Everyday life
 

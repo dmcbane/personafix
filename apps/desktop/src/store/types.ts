@@ -370,7 +370,7 @@ export interface Sr6Matrix {
   modes: Sr6MatrixMode[];
   actions: Sr6Action[];
   /** Dice that the persona defends itself with, and against which actions. */
-  defenses: { name: string; value: number; against: string[] }[];
+  defenses: { name: string; value: number; against: string[]; note: string }[];
   /** Edge actions of the Matrix can be used. */
   edge_actions: boolean;
   /** null: no technomancer. */
@@ -395,6 +395,9 @@ export interface Sr6Resonance {
   sprites: Sr6Sprite[];
   /** Dice that sustaining takes from every other test. */
   sustaining: number;
+  /** Those that a form stands in for, and their rating. */
+  autosofts: string[];
+  autosoft_rating: number;
   next_grade: number;
   /** Why the next grade can't be had. */
   blocked: string;
@@ -470,7 +473,8 @@ export interface Sr6Action {
   /** Dice lost to the link with the lower of Attack and Sleaze. `pool` counts them. */
   less: number;
   specializations: Specialization[];
-  helps: { name: string; dice: number; edge: boolean; hacking: boolean }[];
+  /** `less`: dice lost to its link, only once however many are used. */
+  helps: { name: string; dice: number; less: number; edge: boolean; hacking: boolean; note: string }[];
   threshold: number | null;
   defense: string;
   other_defense: string;
@@ -567,6 +571,7 @@ export interface Sr6Magic {
   foci: Sr6Focus[];
   preparations: Sr6Preparation[];
   spirits: Sr6Spirit[];
+  reagents: { id: string; name: string; drams: number }[];
   /** null: the character can't summon. */
   spirit_force: Sr6Points | null;
   /** Only while the character is made. */
@@ -699,6 +704,20 @@ export interface Sr6Vehicle {
   /** Autosofts in the drone itself, and room for them. null: it runs none. */
   programs: Sr6Program[];
   slots: number | null;
+  /** null: it is protected by something else, or no drone. */
+  matrix: Sr6DroneMatrix | null;
+}
+
+/** A drone that hackers can get at directly. */
+export interface Sr6DroneMatrix {
+  device_rating: number;
+  condition_monitor: number;
+  /** Dice against Matrix actions. */
+  defense: number;
+  defense_rating: number;
+  noise_reduction: number;
+  /** Boxes more from each attack that hits. */
+  more_damage: number;
 }
 
 /** The character, or the drone itself. */
@@ -1097,11 +1116,35 @@ export interface Condition {
   edge_spent: number;
   /** SR6: Edge above the attribute. */
   edge_gained?: number;
+  /** SR6: Edge gained in this combat round. */
+  edge_round?: number;
   matrix: Record<string, number>;
   vehicles: Record<string, number>;
   sr6_matrix: Sr6MatrixState;
   /** SR6: spells kept up now. */
   sustained?: Sustained[];
+  /** SR6: boxes of damage, by the spirit's id. */
+  spirits?: Record<string, number>;
+}
+
+/** Something that Edge can be spent on in SR6. */
+export interface Sr6EdgeUse {
+  name: string;
+  group: string;
+  page: string;
+  cost: number;
+  /** It takes a point of the attribute for good, and all Edge there is. */
+  burn: boolean;
+  when: "before" | "after" | "any";
+  /** The action it goes with. "": any. */
+  with: string;
+  needs: string[];
+  /** It can be paid for several times at once. */
+  many: boolean;
+  does: "stun" | "physical" | "initiative" | null;
+  /** Boxes, or points of the score. */
+  amount: number;
+  summary: string;
 }
 
 /** How fast a character is one way, in metres per combat turn. */

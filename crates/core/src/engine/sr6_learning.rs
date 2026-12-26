@@ -137,6 +137,19 @@ fn price(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<(i32, i32)
     }
     let unavailable = |what: &str| Err(format!("{what} isn't available for SR6 yet"));
     let paid = match event {
+        // Burned for good (p. 48).
+        LedgerEvent::AttributeImproved {
+            attribute,
+            from,
+            to,
+            karma_cost,
+        } if attribute == "edge" && to < from => {
+            let now = c.base.attributes.edge;
+            if *from != now || *to + 1 != now {
+                return Err(format!("Burning Edge takes one point of {now}"));
+            }
+            (0, *karma_cost)
+        }
         LedgerEvent::AttributeImproved {
             attribute,
             from,
@@ -425,6 +438,27 @@ mod tests {
         assert_eq!(c.total_karma_spent, 15);
         let dig = &c.learning.skills[0];
         assert_eq!((dig.specialization, dig.expertise), (None, None));
+    }
+
+    #[test]
+    fn burned_edge_is_gone_and_can_be_bought_again() {
+        let mut c = miner(1);
+        c.attributes.edge = 2;
+        let burn = |from: u8, to, karma_cost| LedgerEvent::AttributeImproved {
+            attribute: "edge".to_string(),
+            from,
+            to,
+            karma_cost,
+        };
+        let after = play(&c, &[burn(2, 1, 0), burn(1, 0, 0)]).unwrap();
+        assert_eq!(after.base.attributes.edge, 0);
+        assert_eq!(after.total_karma_spent, 0);
+        assert!(play(&c, &[burn(2, 1, 0), burn(1, 2, 10)]).is_ok());
+        for wrong in [burn(2, 0, 0), burn(3, 2, 0), burn(2, 1, -5)] {
+            assert!(play(&c, &[wrong]).is_err());
+        }
+        c.attributes.edge = 0;
+        assert!(play(&c, &[burn(1, 0, 0)]).is_err());
     }
 
     #[test]

@@ -6,7 +6,7 @@ use personafix_core::{
         sr6_matrix::{
             Facts,
             actions::ActionFacts,
-            data::{MatrixEffect, effect},
+            data::{AutosoftFacts, MatrixEffect, autosoft, effect},
             emerged::{ECHO, SPRITE},
         },
     },
@@ -21,13 +21,24 @@ use crate::{DataError, DataResult, choices::Pick, shop};
 const SR6: Edition = Edition::SR6;
 const FORM: &str = "complexforms/complexforms";
 const PROGRAM: &str = "programs/programs";
+const AUTOSOFT: &str = "programs/autosofts";
 
 /// Every Matrix action and program. No action at all: the data was made without them.
 pub async fn facts(pool: &SqlitePool) -> DataResult<Facts> {
     Ok(Facts {
         actions: actions(pool).await?,
         programs: programs(pool).await?,
+        autosofts: autosofts(pool).await?,
     })
+}
+
+async fn autosofts(pool: &SqlitePool) -> DataResult<Vec<(String, AutosoftFacts)>> {
+    let mut out = vec![];
+    for (listing, data) in shop::catalogue(pool, SR6, AUTOSOFT).await? {
+        let facts = autosoft(&data, &listing.name).map_err(DataError::Invalid)?;
+        out.extend(facts.map(|f| (listing.name, f)));
+    }
+    Ok(out)
 }
 
 async fn programs(pool: &SqlitePool) -> DataResult<Vec<(String, MatrixEffect)>> {

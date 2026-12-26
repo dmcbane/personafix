@@ -31,6 +31,22 @@ pub struct Sr6Vehicle {
     /// Autosofts and programs in the drone itself, and room for them. None: it runs none.
     pub programs: Vec<Sr6Program>,
     pub slots: Option<i32>,
+    /// None: it isn't a drone, or it is slaved to something.
+    pub matrix: Option<Sr6DroneMatrix>,
+}
+
+/// A drone that hackers can get at directly.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Sr6DroneMatrix {
+    pub device_rating: i32,
+    pub condition_monitor: i32,
+    /// Dice against Matrix actions.
+    pub defense: i32,
+    pub defense_rating: i32,
+    pub noise_reduction: i32,
+    /// Boxes more from each attack that hits.
+    pub more_damage: i32,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]

@@ -13,12 +13,16 @@ interface Damage {
 /** What its roll is called. */
 const named = (test: string, d: Sr6Driver) => (d.vr ? `${test}, ${d.vr}` : test);
 
+/** What a living persona is called among the things to be slaved to. */
+const LIVING = "living persona";
+
 const WAYS: Record<string, string> = { "": "You drive", remote: "By remote, in VR", "jumped in": "Jumped in" };
 
 /** What it is slaved to: a drone then uses the console's autosofts. */
 function Slaving({ vehicle: v, saved, busy, apply }: Pick<Props, "busy" | "apply"> & { saved: ComputedCharacter; vehicle: Sr6Vehicle }) {
   const consoles = saved.sr6!.matrix.devices.filter((d) => d.console);
-  if (consoles.length === 0) return null;
+  const emerged = saved.sr6!.matrix.resonance !== null;
+  if (consoles.length === 0 && !emerged) return null;
   const state = saved.condition.sr6_matrix;
   const slave = (id: string) => {
     const { [v.id]: _, ...slaved } = state.slaved;
@@ -30,6 +34,7 @@ function Slaving({ vehicle: v, saved, busy, apply }: Pick<Props, "busy" | "apply
       Slaved to
       <select aria-label={`Console of ${v.name}`} value={v.console} disabled={busy} onChange={(e) => slave(e.target.value)} className={field}>
         <option value="">nothing</option>
+        {emerged && <option value={LIVING}>your living persona</option>}
         {consoles.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
       </select>
     </label>
@@ -88,9 +93,19 @@ function Vehicle({ vehicle: v, saved, damage = {}, onDamage, ...props }: Props &
           {d.needs.length > 0 && <span className="text-cyber-yellow">needs {d.needs.join(", ")}</span>}
         </div>
       ))}
+      {v.matrix && (
+        <p className="text-xs font-mono text-cyber-text-dim">
+          {[
+            "In the Matrix, by itself", `Device Rating ${v.matrix.device_rating}`, `Defense Rating ${v.matrix.defense_rating}`,
+            `${v.matrix.condition_monitor} boxes`, v.matrix.noise_reduction > 0 && `noise reduction ${v.matrix.noise_reduction}`,
+            v.matrix.more_damage > 0 && `${v.matrix.more_damage} more damage from each hit`,
+          ].filter(Boolean).join(" · ")}
+          {" · "}{roll("Matrix defense", v.matrix.defense)}
+        </p>
+      )}
       {(v.programs.length > 0 || v.console) && (
         v.console
-          ? <p className="text-xs font-mono text-cyber-text-dim">It uses what runs on the console.</p>
+          ? <p className="text-xs font-mono text-cyber-text-dim">It uses what runs on {v.console === LIVING ? "your living persona" : "the console"}.</p>
           : <Programs programs={v.programs} slots={v.slots ?? 0} busy={props.busy} apply={props.apply} />
       )}
       <Slaving vehicle={v} saved={saved} busy={props.busy} apply={props.apply} />

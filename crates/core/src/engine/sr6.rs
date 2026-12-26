@@ -230,6 +230,13 @@ pub fn knowledge_level(k: &KnowledgeSkill) -> &'static str {
 fn skill_pool(c: &ComputedCharacter, fact: &SkillFacts, own: Option<&Skill>) -> SkillPool {
     let rating = own.map_or(0, |s| i32::from(s.rating));
     let value = attribute(&c.computed_attributes, &fact.attribute).map(i32::from);
+    // The lowest of all limbs counts, unless one does it alone (p. 288).
+    let limbs = c.sr6.iter().flat_map(|s| &s.limbs);
+    let value = value.map(|own| match fact.attribute.as_str() {
+        "AGI" => limbs.map(|l| l.agility).fold(own, i32::min),
+        "STR" => limbs.map(|l| l.strength).fold(own, i32::min),
+        _ => own,
+    });
     let pool = match (value, own) {
         (None, _) => None,
         // One kind of weapon at a time (p. 95).
@@ -362,4 +369,37 @@ pub fn unapplied(base: &CharacterBase) -> Vec<String> {
         }
     }
     notes
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::items::OwnedItem;
+    use crate::rules::{sr6::SR6Rules, traits::CharacterRules};
+
+    /// p. 288
+    #[test]
+    fn the_lowest_limb_makes_the_pool() {
+        let mut base = crate::engine::sheet::tests::base(crate::model::edition::Edition::SR6);
+        (base.attributes.agility, base.attributes.strength) = (4, 1);
+        let tail = OwnedItem {
+            kind: "cyberware/cyberwares".to_string(),
+            data: serde_json::json!({"rules": {"limb": true}}),
+            ..Default::default()
+        };
+        let fact = |attribute: &str| SkillFacts {
+            name: attribute.to_string(),
+            attribute: attribute.to_string(),
+            defaults: true,
+            ..Default::default()
+        };
+        let mut pools = |items| {
+            base.items = items;
+            let c = SR6Rules.apply_improvements(&base, &[]);
+            let of = super::pools(&c, &[fact("AGI"), fact("STR")]);
+            of.skills.iter().map(|s| s.pool).collect::<Vec<_>>()
+        };
+        assert_eq!(pools(vec![]), [Some(3), None]);
+        assert_eq!(pools(vec![tail]), [Some(1), None]);
+    }
 }

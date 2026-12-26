@@ -17,8 +17,8 @@ function Ratings({ of }: { of: AttackRatings }) {
   );
 }
 
-function Weapon({ weapon: w, wounds, busy, apply, onRoll, playing }: Props & { weapon: Sr6Weapon }) {
-  const pool = w.pool === null ? null : Math.max(0, w.pool + (wounds ?? 0));
+function Weapon({ weapon: w, wounds, shift, busy, apply, onRoll, playing }: Props & { weapon: Sr6Weapon }) {
+  const pool = w.pool === null ? null : Math.max(0, w.pool + (wounds ?? 0) + (shift?.(w.skill) ?? 0));
   const inside = w.ammunition.find((a) => a.id === w.loaded);
   const modes = [{ name: "", rounds: 1, attack_ratings: w.attack_ratings, damage: w.damage }, ...w.modes];
   // Rounds count as used once they are fired, not when they are loaded.
@@ -137,6 +137,8 @@ function Weapon({ weapon: w, wounds, busy, apply, onRoll, playing }: Props & { w
 
 export interface Props {
   wounds?: number;
+  /** Dice more or fewer for the skill, by the limb that is used. */
+  shift?: (skill: string) => number;
   busy: boolean;
   apply: (events: LedgerEvent[]) => void;
   onRoll: (pool: number, label: string) => void;

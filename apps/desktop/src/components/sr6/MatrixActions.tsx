@@ -9,16 +9,17 @@ const small = "text-xs font-mono text-cyber-text-dim";
 function Action({ action: a, less, onRoll }: { action: Sr6Action; less: number; onRoll: Roll }) {
   const [picked, setPicked] = useState<string[]>([]);
   const extras = [
-    ...a.specializations.map((s) => ({ name: s.name, dice: s.bonus, notes: "" })),
+    ...a.specializations.map((s) => ({ name: s.name, dice: s.bonus, less: 0, notes: "" })),
     ...a.helps.map((h) => ({
       name: h.name,
       dice: h.dice,
-      notes: [h.edge && "1 Edge", h.hacking && "Overwatch +1"].filter(Boolean).join(", "),
+      less: h.less,
+      notes: [h.less > 0 && `link -${h.less}`, h.note, h.edge && "1 Edge", h.hacking && "Overwatch +1"].filter(Boolean).join(", "),
     })),
   ];
   // A program that was stopped can't be picked any more.
   const on = extras.filter((e) => picked.includes(e.name));
-  const pool = a.pool === null ? null : Math.max(0, a.pool + on.reduce((sum, e) => sum + e.dice, 0) - less);
+  const pool = a.pool === null ? null : Math.max(0, a.pool + on.reduce((sum, e) => sum + e.dice, 0) - Math.max(0, ...on.map((e) => e.less)) - less);
   const defense = [a.defense, a.other_defense].filter(Boolean).join(" or ");
   return (
     <div className="border-t border-cyber-border py-1.5" data-action={a.name}>
@@ -82,7 +83,7 @@ export default function MatrixActions({ matrix, less, onRoll }: { matrix: Sr6Mat
             <button
               key={d.name}
               disabled={dice === 0}
-              title={d.against.length > 0 ? `Against ${d.against.join(", ")}` : undefined}
+              title={d.against.length > 0 ? `Against ${d.against.join(", ")}` : d.note || undefined}
               onClick={() => onRoll(dice, `${d.name} (${dice})`)}
               className="hover:text-cyber-green disabled:opacity-40"
             >

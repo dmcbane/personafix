@@ -32,6 +32,9 @@ pub struct MagicRules {
     pub drain_per_hit: i32,
     /// Added to Magic for the attack rating at each range. None: it doesn't reach that far.
     pub attack_ratings: Vec<Option<i32>>,
+    /// Of a ritual: the category of the spells it is used with. "": any, or none.
+    pub ritual_of: String,
+
     // -- Preparations of spells --
     /// Points of damage added when it was made.
     pub amp_up: i32,
@@ -49,6 +52,9 @@ pub struct MagicRules {
     /// What each type of it helps with. The choice is written "type: kind of spell or spirit".
     /// "": there is only one type.
     pub focus: BTreeMap<String, Use>,
+    /// It is spent, by the dram, on other magic (p. 153).
+    pub reagents: bool,
+
     // -- Qualities --
     /// Ids of the metamagics that it rules out.
     pub forbids: Vec<String>,

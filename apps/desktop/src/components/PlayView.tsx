@@ -9,7 +9,8 @@ import { PowerLines } from "./CritterPowers";
 import MovementLines from "./MovementLines";
 import Threading from "./resonance/Threading";
 import { initiativeLine } from "./resonance/text";
-import { EdgeCounter, PlayCard } from "./sr6/Sheet";
+import Edge from "./sr6/Edge";
+import { PlayCard } from "./sr6/Sheet";
 import VehicleCard from "./VehicleCard";
 import { rollPool, DieIcon, type RollResult } from "./DiceRoller";
 import WeaponList from "./WeaponList";
@@ -250,7 +251,7 @@ export default function PlayView({ onBack }: Props) {
           </div>
 
           {/* Edge */}
-          {sr6 ? <EdgeCounter attribute={edgeMax} condition={condition} change={change} /> : <div className="bg-cyber-card border border-cyber-border rounded-lg p-4">
+          {sr6 ? <Edge saved={saved} busy={loading} change={change} apply={apply} addInitiative={initScore === null ? null : (by) => setInitScore((s) => (s ?? 0) + by)} /> : <div className="bg-cyber-card border border-cyber-border rounded-lg p-4">
             <div className="flex items-center justify-between mb-3">
               <h2 className="text-sm font-semibold text-cyber-heading font-mono">// Edge</h2>
               <span className="text-xs font-mono text-cyber-text-dim">

@@ -5,13 +5,13 @@ use std::collections::BTreeSet;
 use serde_json::Value;
 
 use super::{
-    Sr6Matrix,
-    data::{autosoft, effect},
+    Facts, Sr6Matrix,
+    data::{ATTRIBUTES, AutosoftFacts, DATA_PROCESSING, FIREWALL, MatrixEffect, autosoft, effect},
     devices::{autosoft_line, is_autosoft, is_program, program_line},
 };
 use crate::engine::sr6_gear::{
     data::number,
-    rides::{Sr6Driver, Sr6DroneTest, Sr6Vehicle},
+    rides::{Sr6Driver, Sr6DroneMatrix, Sr6DroneTest, Sr6Vehicle},
 };
 use crate::model::{
     character::{CharacterDraft, ComputedCharacter},
@@ -22,6 +22,8 @@ use crate::model::{
 const INTERFACE: &str = "jump in";
 pub const RIG: &str = "control rig";
 const JUMPED: &str = "jumped in";
+/// What a drone is slaved to when that is the living persona and no console.
+pub const LIVING: &str = "living persona";
 /// No rating in the books is near this.
 const MOST: i32 = 100;
 
@@ -111,12 +113,33 @@ pub fn names(draft: &CharacterDraft, name: &str, data: &Value) -> Result<Vec<Str
     Ok(out)
 }
 
-/// What a drone can do by itself with these autosofts, none of them better than `most`.
+/// An autosoft that runs for a drone.
+struct Soft {
+    label: String,
+    /// With what it is for after a colon.
+    choice: String,
+    rating: i32,
+    facts: AutosoftFacts,
+}
+
+impl Soft {
+    fn of(item: &OwnedItem) -> Result<Soft, String> {
+        let facts = autosoft(&item.data, &item.name)?;
+        Ok(Soft {
+            label: item.label(),
+            choice: item.choice.clone(),
+            rating: item.rating.clamp(0, MOST),
+            facts: facts
+                .ok_or_else(|| format!("{}: the game data has no such autosoft", item.label()))?,
+        })
+    }
+}
+
+/// What a drone can do by itself with these autosofts.
 fn tests(
     vehicle: &Sr6Vehicle,
     (pilot, sensor): (i32, i32),
-    softs: &[&OwnedItem],
-    most: i32,
+    softs: &[Soft],
     notes: &mut Vec<String>,
 ) -> Vec<Sr6DroneTest> {
     let test = |name: String, dice: i32| Sr6DroneTest {
@@ -133,31 +156,16 @@ fn tests(
         out.push(test(shoot(&weapon.name), sensor - 1));
     }
     for soft in softs {
-        let facts = match autosoft(&soft.data, &soft.name) {
-            Ok(Some(facts)) => facts,
-            Ok(None) => {
-                notes.push(format!(
-                    "{}: the game data has no such autosoft",
-                    soft.label()
-                ));
-                continue;
-            }
-            Err(e) => {
-                notes.push(e);
-                continue;
-            }
-        };
+        let facts = &soft.facts;
         if !facts.specific.is_empty() && !soft.choice.contains(':') {
-            let label = soft.label();
+            let label = &soft.label;
             notes.push(format!("{label}: say which {} it is for", facts.specific));
             continue;
         }
-        let rating = soft.rating.clamp(0, MOST).min(most);
-        let dice = rating
-            + if facts.attribute == "pilot" {
-                pilot
-            } else {
-                sensor
+        let dice = soft.rating
+            + match facts.attribute.as_str() {
+                "pilot" => pilot,
+                _ => sensor,
             };
         let names: Vec<String> = match facts.specific.as_str() {
             "weapon" => {
@@ -167,7 +175,7 @@ fn tests(
                     .collect()
             }
             "drone" if !is_for(&soft.choice, &vehicle.name) => vec![],
-            _ => vec![facts.test],
+            _ => vec![facts.test.clone()],
         };
         for name in names {
             match out.iter_mut().find(|t| t.name == name) {
@@ -179,9 +187,57 @@ fn tests(
     out
 }
 
-fn autosofts(item: &OwnedItem) -> Vec<&OwnedItem> {
+fn autosofts(item: &OwnedItem, notes: &mut Vec<String>) -> Vec<Soft> {
     let own = item.children.iter().filter(|p| is_autosoft(p));
-    own.filter(|p| p.in_use() && p.active).collect()
+    let mut out = vec![];
+    for part in own.filter(|p| p.in_use() && p.active) {
+        match Soft::of(part) {
+            Ok(soft) => out.push(soft),
+            Err(e) => notes.push(e),
+        }
+    }
+    out
+}
+
+/// Those that complex forms run (p. 190).
+fn emulated(matrix: &Sr6Matrix, known: &[(String, AutosoftFacts)]) -> Vec<Soft> {
+    let resonance = matrix.resonance.iter().filter(|r| r.in_use);
+    let all = resonance.flat_map(|r| r.autosofts.iter().map(|soft| (soft, r.autosoft_rating)));
+    let read = all.filter_map(|(soft, rating)| {
+        let name = soft.split(':').next().unwrap_or(soft);
+        // Those that aren't known are noted with the form.
+        let (_, facts) = known.iter().find(|(n, _)| n == name)?;
+        Some(Soft {
+            label: soft.clone(),
+            choice: soft.clone(),
+            rating: rating.clamp(0, MOST),
+            facts: facts.clone(),
+        })
+    });
+    read.collect()
+}
+
+/// What a drone is in the Matrix when nothing stands between it and hackers. Its Sensor is its
+/// Device Rating, and its Pilot what others have a mind for (p. 179, 201). It has no Matrix
+/// attributes but what programs give.
+fn alone(pilot: i32, sensor: i32, programs: &[(String, MatrixEffect)]) -> Sr6DroneMatrix {
+    let sum = |of: &dyn Fn(&MatrixEffect) -> i32| programs.iter().map(|(_, e)| of(e)).sum::<i32>();
+    let mut attributes: Vec<i32> = ATTRIBUTES
+        .iter()
+        .map(|(field, _)| sum(&|e| e.attributes.get(*field).copied().unwrap_or(0)))
+        .collect();
+    // p. 198: programs do for riggers what they do on a console.
+    attributes[FIREWALL] += sum(&|e| e.console_firewall);
+    Sr6DroneMatrix {
+        device_rating: sensor,
+        condition_monitor: 8 + (sensor + 1) / 2,
+        defense: pilot + attributes[FIREWALL],
+        defense_rating: attributes[DATA_PROCESSING]
+            + attributes[FIREWALL]
+            + sum(&|e| e.defense_rating),
+        noise_reduction: sum(&|e| e.noise),
+        more_damage: sum(&|e| e.more_damage),
+    }
 }
 
 /// Adds what the Matrix and autosofts do to the vehicles.
@@ -189,9 +245,11 @@ pub fn fill(
     c: &ComputedCharacter,
     matrix: &Sr6Matrix,
     gives: &BTreeSet<String>,
+    facts: &Facts,
     vehicles: &mut [Sr6Vehicle],
     notes: &mut Vec<String>,
 ) {
+    let living = matrix.resonance.as_ref().is_some_and(|r| r.in_use);
     let rigger = Rigger { c, matrix, gives };
     let slaved = &c.condition.sr6_matrix.slaved;
     for vehicle in vehicles.iter_mut() {
@@ -204,12 +262,18 @@ pub fn fill(
         };
         let (pilot, sensor) = (whole("pilotRating"), whole("sensorRating"));
         let console = slaved.get(&vehicle.id);
+        let to_persona = living && console.is_some_and(|id| id == LIVING);
         let console = console.and_then(|id| {
             let used = matrix.devices.iter().find(|d| d.console && d.id == *id)?;
             find(&c.base.items, &used.id)
         });
-        vehicle.console = console.map(|c| c.id.clone()).unwrap_or_default();
-        if let Some(alone) = vehicle.drivers.iter().position(|d| d.itself) {
+        vehicle.console = match to_persona {
+            true => LIVING.to_string(),
+            false => console.map(|c| c.id.clone()).unwrap_or_default(),
+        };
+        let by_itself = vehicle.console.is_empty();
+        if let Some(at) = vehicle.drivers.iter().position(|d| d.itself) {
+            let mut effects: Vec<(String, MatrixEffect)> = vec![];
             for part in item.children.iter().filter(|p| is_program(p)) {
                 if is_autosoft(part) {
                     vehicle.programs.push(autosoft_line(part));
@@ -220,28 +284,39 @@ pub fn fill(
                     None
                 });
                 let line = program_line(part, does.as_ref());
-                if line.running && console.is_none() {
+                if line.running && by_itself {
                     let (name, program) = (&vehicle.name, &line.name);
-                    notes.push(format!("{name}: what {program} does for it isn't applied"));
+                    match does {
+                        _ if effects.iter().any(|(n, _)| n == program) => notes.push(format!(
+                            "{name}: {program} runs twice, which does nothing more"
+                        )),
+                        Some(does) => effects.push((program.clone(), does)),
+                        None => notes.push(format!(
+                            "{name}: the game data doesn't say what {program} does"
+                        )),
+                    }
                 }
                 vehicle.programs.push(line);
             }
-            let slots = (pilot + 1) / 2;
+            let more: i32 = effects.iter().map(|(_, e)| e.slots).sum();
+            let slots = (pilot + 1) / 2 + more;
             vehicle.slots = Some(slots);
-            // A slaved drone uses what runs on the console, whatever its Pilot is.
-            let (softs, most) = match console {
-                Some(console) => (autosofts(console), MOST),
-                None => (autosofts(item), pilot),
+            // A slaved drone uses what runs on the console, and that can be more.
+            let softs = match console {
+                _ if to_persona => emulated(matrix, &facts.autosofts),
+                Some(console) => autosofts(console, notes),
+                None => autosofts(item, notes),
             };
+            vehicle.matrix = by_itself.then(|| alone(pilot, sensor, &effects));
             let running = vehicle.programs.iter().filter(|p| p.running).count();
-            if console.is_none() && running > slots.max(0) as usize {
+            if by_itself && running > slots.max(0) as usize {
                 let name = &vehicle.name;
                 notes.push(format!(
                     "{name}: {running} programs run, and it has room for {slots}"
                 ));
             }
-            let tests = tests(vehicle, (pilot, sensor), &softs, most, notes);
-            vehicle.drivers[alone].tests = tests;
+            let tests = tests(vehicle, (pilot, sensor), &softs, notes);
+            vehicle.drivers[at].tests = tests;
         }
         let mut interface = false;
         for part in item.children.iter().filter(|p| p.in_use()) {
@@ -253,6 +328,16 @@ pub fn fill(
         if let Some(own) = vehicle.drivers.iter().find(|d| !d.itself).cloned() {
             let more = [false, true].map(|jumped| rigger.driver(&own, jumped, interface));
             vehicle.drivers.extend(more);
+        }
+    }
+    if let Some(persona) = matrix.persona.as_ref().filter(|_| living) {
+        // p. 174
+        let most = persona.attributes[DATA_PROCESSING].value;
+        let slaves = vehicles.iter().filter(|v| v.console == LIVING).count();
+        if slaves > most.max(0) as usize {
+            notes.push(format!(
+                "Living persona: {slaves} vehicles slaved, of {most}"
+            ));
         }
     }
     for device in matrix.devices.iter().filter(|d| d.console) {
@@ -270,7 +355,10 @@ pub fn fill(
 mod tests {
     use super::*;
     use crate::engine::{pools::SkillFacts, sheet::tests::base, sr6, sr6_matrix};
-    use crate::model::{edition::Edition, magic::MagicTradition};
+    use crate::model::{
+        edition::Edition,
+        magic::{ComplexForm, MagicTradition},
+    };
     use crate::rules::{sr6::SR6Rules, traits::CharacterRules};
     use serde_json::json;
 
@@ -412,13 +500,12 @@ mod tests {
             soft(2, "Steer", "pilot", "Handling", "drone"),
         ];
         let own = shown(things(all.clone(), vec![]), &[]);
-        // Pilot 3 limits them, and has room for 2.
-        let better = [usual[0], usual[1], ("Shoot Teapot", 8), ("Perception", 7)];
+        // Pilot 3 has room for 2, whatever their rating (p. 201).
+        let better = [usual[0], usual[1], ("Shoot Teapot", 11), ("Perception", 7)];
         assert_eq!(dice(&own), better);
         let notes = own.unapplied.join("; ");
         assert!(notes.contains("4 programs run") && notes.contains("say which drone"));
 
-        // From the console the rating counts in full.
         let shared = shown(things(vec![], all.clone()), &["Bumblebee"]);
         assert_eq!(dice(&shared)[2], ("Shoot Teapot", 11));
         let loose = shown(things(vec![], all), &[]);
@@ -490,33 +577,97 @@ mod tests {
 
     #[test]
     fn programs_take_room_in_a_drone() {
-        let program = |id: &str| OwnedItem {
+        let program = |id: &str, matrix: Value| OwnedItem {
             choice: id.to_string(),
             active: true,
             ..item(
                 id,
                 "gear/gears",
-                json!({"rules": {"pick": {"kind": "programs/programs"}}}),
+                json!({"rules": {"pick": {"kind": "programs/programs"}}, "matrix": matrix}),
                 vec![],
             )
         };
-        let c = shown(
-            things(
-                vec![program("Hum"), program("Hiss"), program("Tick")],
-                vec![],
-            ),
-            &[],
-        );
+        let hum = json!({"consoleFirewall": 1, "attributes": {"dataProcessing": 2}, "noise": 3});
+        let hiss = json!({"defenseRating": 4, "moreDamage": 1});
+        let all = vec![
+            program("Hum", hum),
+            program("Hiss", hiss),
+            program("Tick", json!({"slots": 0})),
+        ];
+        let c = shown(things(all.clone(), vec![]), &[]);
         let drone = &vehicles(&c)[0];
         assert_eq!((drone.programs.len(), drone.slots), (3, Some(2)));
+        let expected = Sr6DroneMatrix {
+            device_rating: 5,
+            condition_monitor: 11,
+            // Pilot 3 and Firewall 1.
+            defense: 4,
+            defense_rating: 7,
+            noise_reduction: 3,
+            more_damage: 1,
+        };
+        assert_eq!(drone.matrix, Some(expected));
         let notes = c.unapplied.join("; ");
         assert!(
             notes.contains("3 programs run, and it has room for 2"),
             "{notes}"
         );
-        assert!(
-            notes.contains("Bumblebee: what Hum does for it isn't applied"),
-            "{notes}"
-        );
+        // Behind a console hackers have to get past that first.
+        let c = shown(things(all, vec![]), &["Bumblebee"]);
+        assert_eq!(vehicles(&c)[0].matrix, None);
+        assert!(c.unapplied.is_empty(), "{:?}", c.unapplied);
+
+        let twice = vec![
+            program("Room", json!({"slots": 2})),
+            program("Hum", json!({"noise": 1})),
+            program("Hum", json!({"noise": 1})),
+        ];
+        let c = shown(things(twice, vec![]), &[]);
+        let drone = &vehicles(&c)[0];
+        assert_eq!(drone.slots, Some(4));
+        assert_eq!(drone.matrix.as_ref().unwrap().noise_reduction, 1);
+        assert_eq!(c.unapplied.len(), 1, "{:?}", c.unapplied);
+    }
+
+    #[test]
+    fn a_form_runs_autosofts_for_drones_of_the_living_persona() {
+        let mut base = base(Edition::SR6);
+        base.attributes.resonance = Some(4);
+        base.attributes.logic = 5;
+        base.magic_tradition = Some(MagicTradition::Technomancer);
+        base.items = things(vec![], vec![]);
+        let copy = json!({"name": "Copy (Thing)", "form": {"program": true}});
+        base.complex_forms = vec![ComplexForm {
+            choice: "Autosoft: Aim: teapot".to_string(),
+            ..ComplexForm::sr6("f".to_string(), copy).unwrap()
+        }];
+        let known = Facts {
+            autosofts: vec![(
+                "Aim".to_string(),
+                AutosoftFacts {
+                    attribute: "sensor".to_string(),
+                    test: "Shoot".to_string(),
+                    specific: "weapon".to_string(),
+                },
+            )],
+            ..Default::default()
+        };
+        let shoots = |slaved: &str, lasts: bool| {
+            let mut c = SR6Rules.apply_improvements(&base, &[]);
+            let state = &mut c.condition.sr6_matrix;
+            state.slaved = [("Bumblebee".to_string(), slaved.to_string())].into();
+            if lasts {
+                state.sustained = vec![serde_json::from_value(json!({"form": "f"})).unwrap()];
+            }
+            c.pools = sr6::pools(&c, &[]);
+            sr6::arm(&mut c);
+            sr6_matrix::connect(&mut c, &[], &known);
+            assert!(c.unapplied.is_empty(), "{:?}", c.unapplied);
+            dice(&c)[2].1
+        };
+        // Sensor 5 and Data Processing 5.
+        assert_eq!(shoots(LIVING, true), 10);
+        assert_eq!(shoots(LIVING, false), 4);
+        assert_eq!(shoots("", true), 4);
     }
 }

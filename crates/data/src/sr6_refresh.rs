@@ -3,7 +3,7 @@
 //! the character is shown; prices and what was picked stay.
 
 use personafix_core::engine::sr6_gear::data::rules_of;
-use personafix_core::model::{items::OwnedItem, qualities::Quality};
+use personafix_core::model::{items::OwnedItem, magic::Spell, qualities::Quality};
 use serde_json::Value;
 use sqlx::SqlitePool;
 
@@ -16,12 +16,17 @@ const MISSING: [&str; 3] = ["matrix", "magic", "autosoft"];
 
 /// Returns whether anything changed.
 fn fill(own: &mut Value, now: &Value, fields: &[&str]) -> bool {
+    fill_or_replace(own, now, fields, &NEWEST)
+}
+
+/// Those in `replaced` change even if there is something already.
+fn fill_or_replace(own: &mut Value, now: &Value, fields: &[&str], replaced: &[&str]) -> bool {
     let Some(own) = own.as_object_mut() else {
         return false;
     };
     let mut changed = false;
     for field in fields {
-        let newest = NEWEST.contains(field);
+        let newest = replaced.contains(field);
         let Some(value) = now.get(field) else {
             continue;
         };
@@ -52,17 +57,23 @@ async fn refresh_item(pool: &SqlitePool, item: &mut OwnedItem) -> DataResult<boo
         return Ok(false);
     };
     let mut changed = fill(&mut item.data, &now, &NEWEST) | fill(&mut item.data, &now, &MISSING);
+    let silent = |data: &Value| data.get("effectInProse").is_none();
+    // What was picked can have brought the mark with it.
+    let mut works = silent(&now);
     if !item.choice.is_empty() {
         let rules = rules_of(&item.data, &item.name).map_err(DataError::Invalid)?;
+        let kind = rules.pick.as_ref().map_or("", |p| p.kind.as_str());
+        works &= kind.is_empty() || kind.starts_with("programs/");
         if let Some(wanted) = rules.pick.filter(|w| w.kind.starts_with("programs/")) {
             let (_, entries) = sr6_shop::picks(pool, &[], &wanted).await?;
             if let Some((_, data)) = sr6_shop::picked(&entries, &item.choice) {
-                changed |= fill(&mut item.data, data, &MISSING);
+                // Nothing else says what a program does.
+                changed |= fill_or_replace(&mut item.data, data, &MISSING, &MISSING);
+                works &= silent(data);
             }
         }
-    } else if now.get("effectInProse").is_none()
-        && let Some(own) = item.data.as_object_mut()
-    {
+    }
+    if works && let Some(own) = item.data.as_object_mut() {
         changed |= own.remove("effectInProse").is_some();
     }
     Ok(changed)
@@ -87,6 +98,18 @@ pub async fn refresh(
         let id = data["id"].as_str().unwrap_or_default().to_string();
         if let Some(now) = entry(pool, "qualities/qualities", &id).await? {
             changed |= fill(data, &now, &["effects", "matrix", "magic"]);
+        }
+    }
+    Ok(changed)
+}
+
+/// The same for spells and rituals.
+pub async fn refresh_spells(pool: &SqlitePool, spells: &mut [Spell]) -> DataResult<bool> {
+    let mut changed = false;
+    for data in spells.iter_mut().filter_map(|s| s.data.as_mut()) {
+        let id = data["id"].as_str().unwrap_or_default().to_string();
+        if let Some(now) = entry(pool, "spells/spells", &id).await? {
+            changed |= fill(data, &now, &["magic"]);
         }
     }
     Ok(changed)
@@ -142,6 +165,71 @@ mod tests {
         );
         let item = later(own.clone(), own, "Hum", &[hum]).await;
         assert_eq!(item.data["matrix"]["noise"], 2);
+    }
+
+    #[tokio::test]
+    async fn what_works_now_no_longer_says_that_it_does_not() {
+        let own = |prose: bool| {
+            let mut own = json!({"name": "Box", "cost": 9,
+                "rules": {"pick": {"options": ["Red"], "open": true}}});
+            if prose {
+                own["effectInProse"] = json!(true);
+            }
+            [("gear/gears", own)]
+        };
+        let mut wanted = order("gear/gears", "Box", 0);
+        wanted.choice = "Blue".to_string();
+        let old = shop(&own(true)).await;
+        let item = ask(&old, &runner(), &wanted, None).await.unwrap().item;
+        assert_eq!(item.data["effectInProse"], true);
+        let mut items = [item];
+        assert!(!refresh(&old, &mut items, &mut []).await.unwrap());
+        let now = shop(&own(false)).await;
+        assert!(refresh(&now, &mut items, &mut []).await.unwrap());
+        assert!(items[0].data.get("effectInProse").is_none());
+    }
+
+    #[tokio::test]
+    async fn a_program_does_what_the_newest_data_says() {
+        let own =
+            json!({"name": "Box", "cost": 9, "rules": {"pick": {"kind": "programs/programs"}}});
+        let hum = |noise| json!({"name": "Hum", "matrix": {"noise": noise}});
+        let both = |noise| {
+            [
+                ("gear/gears", own.clone()),
+                ("programs/programs", hum(noise)),
+            ]
+        };
+        let mut wanted = order("gear/gears", "Box", 0);
+        wanted.choice = "Hum".to_string();
+        let old = shop(&both(1)).await;
+        let item = ask(&old, &runner(), &wanted, None).await.unwrap().item;
+        assert_eq!(item.data["matrix"]["noise"], 1);
+        let mut items = [item];
+        let now = shop(&both(2)).await;
+        assert!(refresh(&now, &mut items, &mut []).await.unwrap());
+        assert_eq!(items[0].data["matrix"]["noise"], 2);
+    }
+
+    #[tokio::test]
+    async fn a_ritual_learned_earlier_knows_its_spells() {
+        let now = json!({"id": "r", "name": "Dance", "magic": {"ritualOf": "Noise"}});
+        let now = shop(&[("spells/spells", now)]).await;
+        let known: (String,) =
+            sqlx::query_as("SELECT id FROM catalog WHERE kind = 'spells/spells'")
+                .fetch_one(&now)
+                .await
+                .unwrap();
+        let mut spells = [Spell {
+            data: Some(json!({"id": known.0, "name": "Dance"})),
+            ..Default::default()
+        }];
+        assert!(refresh_spells(&now, &mut spells).await.unwrap());
+        assert!(!refresh_spells(&now, &mut spells).await.unwrap());
+        assert_eq!(
+            spells[0].data.as_ref().unwrap()["magic"]["ritualOf"],
+            "Noise"
+        );
     }
 
     #[tokio::test]

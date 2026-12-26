@@ -275,6 +275,8 @@ pub struct Setup {
     pub gives: BTreeSet<String>,
     /// Initiative dice that implants add in VR.
     pub vr_dice: i32,
+    /// Of the best device in the persona, or the Resonance of a living one (p. 189).
+    pub device_rating: i32,
 }
 
 pub fn of(
@@ -340,6 +342,7 @@ pub fn of(
                 };
                 effects.push((device.name.clone(), less_noise));
             }
+            out.device_rating = out.device_rating.max(device.device_rating);
             name.push(device.name.clone());
             used.push(device.id.clone());
         }

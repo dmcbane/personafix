@@ -21,6 +21,7 @@ use ts_rs::TS;
 use crate::engine::sr6_gear::bonuses::Bonuses;
 use crate::model::{
     character::{CharacterBase, ComputedCharacter},
+    items::OwnedItem,
     magic::MagicTradition,
 };
 use astral::Astral;
@@ -74,6 +75,7 @@ pub struct Sr6Magic {
     pub spirits: Vec<SpiritSheet>,
     /// None: the character can't summon any.
     pub spirit_force: Option<Points>,
+    pub reagents: Vec<Reagents>,
     /// Only while the character is made.
     pub start: Option<MagicStart>,
     /// For adepts, in hundredths.
@@ -84,6 +86,32 @@ pub struct Sr6Magic {
     pub power_drain: Option<i32>,
     /// What isn't as the rules have it.
     pub problems: Vec<String>,
+}
+
+/// Drams that someone has along.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Reagents {
+    pub id: String,
+    pub name: String,
+    pub drams: i32,
+}
+
+/// Those that are in use, wherever they are kept.
+fn reagents(items: &[OwnedItem]) -> Vec<Reagents> {
+    let mut out = vec![];
+    for item in items.iter().filter(|i| i.in_use()) {
+        // What can't be read is reported with the gear.
+        if rules(Some(&item.data), &item.name).is_ok_and(|r| r.reagents) {
+            out.push(Reagents {
+                id: item.id.clone(),
+                name: item.name.clone(),
+                drams: item.quantity.clamp(0.0, 1e6) as i32,
+            });
+        }
+        out.extend(reagents(&item.children));
+    }
+    out
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -189,6 +217,7 @@ pub fn of(c: &ComputedCharacter) -> Option<Sr6Magic> {
         foci: foci::lines(&c.base),
         preparations: preparations::all(&c.base, &caster),
         spirits: spirits::all(&c.base, &c.pools),
+        reagents: reagents(&c.base.items),
         spirit_force: spirits::summons(talent).then(|| spirits::force(&c.base)),
         drain: tradition.as_ref().map(Tradition::drain),
         mentor: mentors::line(&c.base, a),
@@ -210,7 +239,7 @@ pub fn of(c: &ComputedCharacter) -> Option<Sr6Magic> {
 mod tests {
     use super::*;
     use crate::engine::sr6::pools;
-    use crate::model::{items::OwnedItem, qualities::Quality};
+    use crate::model::qualities::Quality;
     use crate::rules::{sr6::SR6Rules, traits::CharacterRules};
     use foci::tests::focus;
     use grades::tests::initiate;
@@ -252,6 +281,31 @@ mod tests {
         // What was learned stays, but the focus is too strong now.
         assert_eq!((after.spells.len(), after.rituals.len()), (1, 1));
         assert_eq!(after.problems.len(), 1);
+    }
+
+    #[test]
+    fn reagents_are_counted_wherever_they_are() {
+        let dust = |id: &str, quantity, children| OwnedItem {
+            id: id.to_string(),
+            quantity,
+            data: json!({"magic": {"reagents": true}}),
+            children,
+            ..Default::default()
+        };
+        let mut c = initiate(5, 0);
+        let bag = OwnedItem {
+            quantity: 7.0,
+            children: vec![dust("b", 3.0, vec![])],
+            ..Default::default()
+        };
+        let home = OwnedItem {
+            stored: "home".to_string(),
+            ..dust("c", 9.0, vec![])
+        };
+        c.items = vec![dust("a", 2.0, vec![]), bag, home];
+        let all = now(&c).reagents;
+        let all: Vec<_> = all.iter().map(|r| (r.id.as_str(), r.drams)).collect();
+        assert_eq!(all, [("a", 2), ("b", 3)]);
     }
 
     #[test]

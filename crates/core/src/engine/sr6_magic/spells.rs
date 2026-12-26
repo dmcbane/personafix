@@ -19,7 +19,7 @@ use crate::model::{
 
 /// Karma for a spell, a ritual or a formula in play (p. 68).
 pub const LEARN: i32 = 5;
-const RITUALS: &str = "Rituals";
+pub(super) const RITUALS: &str = "Rituals";
 /// The radius of a spell that affects an area, in metres.
 const RADIUS: i32 = 2;
 
@@ -256,6 +256,13 @@ impl Caster<'_> {
 
     fn ritual(&self, spell: &Spell) -> Result<Sr6Ritual, String> {
         let threshold = drain(spell)?;
+        let of = rules(spell.data.as_ref(), &spell.name)?.ritual_of;
+        let used = match keywords(spell).contains(&"Spell") {
+            // Not known which: no focus for one category counts.
+            true if of.is_empty() => RITUALS,
+            true => &of,
+            false => "",
+        };
         Ok(Sr6Ritual {
             id: spell.id.clone(),
             name: spell.name.clone(),
@@ -263,9 +270,8 @@ impl Caster<'_> {
             threshold,
             reagents: threshold,
             pool: match casts(self.talent) {
-                // For a ritual around a spell it depends on that spell.
                 true => pool(self.pools, "Sorcery", "Ritual Spellcasting")
-                    .map(|p| p + self.foci.dice(Use::Rituals, RITUALS)),
+                    .map(|p| p + self.foci.ritual(used)),
                 false => None,
             },
             drain_dice: threshold * 2,
@@ -427,6 +433,25 @@ pub(crate) mod tests {
             (dance.pool, dance.reagents, dance.drain_dice),
             (Some(9), 4, 8)
         );
+        // Its spells are of one category, and so must be the focus.
+        let foci = [
+            focus(3, "Rite: Noise", json!({"Rite": "rituals"})),
+            focus(2, "Rite: Light", json!({"Rite": "rituals"})),
+        ];
+        let foci = Awake::of(&foci);
+        let caster = Caster {
+            foci: &foci,
+            ..caster
+        };
+        let rite = |keywords: Value, magic: Value| {
+            let data = json!({"category": RITUALS, "threshold": 4, "keywords": keywords,
+                "magic": magic});
+            caster.ritual(&spell("Rite", data)).unwrap().pool
+        };
+        assert_eq!(rite(json!([]), json!({})), Some(12));
+        let light = json!({"ritualOf": "Light"});
+        assert_eq!(rite(json!(["Spell"]), light), Some(11));
+        assert_eq!(rite(json!(["Spell"]), json!({})), Some(9));
         let enchanter = Caster {
             talent: Some(AspectedEnchanting),
             ..caster

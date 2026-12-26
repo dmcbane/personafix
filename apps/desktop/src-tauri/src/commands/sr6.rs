@@ -12,8 +12,9 @@ use personafix_core::rules::{sr6::SR6Rules, traits::CharacterRules};
 use personafix_data::{
     skills,
     sr6::{QualityList, qualities, settle},
+    sr6_edge::{self, EdgeUse},
     sr6_matrix as sr6_matrix_data,
-    sr6_refresh::refresh,
+    sr6_refresh::{refresh, refresh_spells},
 };
 
 use super::{character::DraftReview, get_game_pool};
@@ -72,10 +73,11 @@ pub async fn with_pools(
     mut c: ComputedCharacter,
     game: Option<&SqlitePool>,
 ) -> Result<ComputedCharacter, AppError> {
-    if let Some(game) = game
-        && refresh(game, &mut c.base.items, &mut c.base.qualities).await?
-    {
-        c = recalculated(c);
+    if let Some(game) = game {
+        let spells = refresh_spells(game, &mut c.base.spells).await?;
+        if refresh(game, &mut c.base.items, &mut c.base.qualities).await? || spells {
+            c = recalculated(c);
+        }
     }
     with_learning(c, game, false).await
 }
@@ -89,6 +91,7 @@ pub async fn review(
         Some(game) => {
             let notes = settle(game, &mut draft).await?;
             refresh(game, &mut draft.items, &mut draft.qualities).await?;
+            refresh_spells(game, &mut draft.spells).await?;
             notes
         }
         None => vec![],
@@ -136,6 +139,13 @@ pub async fn list_sr6_resonance(
 ) -> Result<sr6_matrix_data::ResonanceList, AppError> {
     let pool = get_game_pool(&state).await?;
     Ok(sr6_matrix_data::resonance(&pool).await?)
+}
+
+/// What Edge can be spent on.
+#[tauri::command]
+pub async fn list_sr6_edge(state: State<'_, AppState>) -> Result<Vec<EdgeUse>, AppError> {
+    let pool = get_game_pool(&state).await?;
+    Ok(sr6_edge::uses(&pool).await?)
 }
 
 #[cfg(test)]

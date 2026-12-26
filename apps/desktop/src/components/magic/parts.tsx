@@ -89,6 +89,17 @@ export function Stepper(props: { name: string; value: number; min: number; max: 
   );
 }
 
+export const Text = ({ children }: { children: ReactNode }) => <span className="text-xs font-mono text-cyber-text-dim">{children}</span>;
+
+export function Count({ label, value, min = 0, max, onChange }: { label: string; value: number; min?: number; max: number; onChange: (n: number) => void }) {
+  return (
+    <label className="flex items-center gap-1 text-xs font-mono text-cyber-text-dim">
+      {label}
+      <Stepper name={label} value={value} min={min} max={max} onChange={onChange} />
+    </label>
+  );
+}
+
 export interface Option {
   /** What tells it from others of that name. */
   value?: string;

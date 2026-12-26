@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use self::actions::{ActionFacts, Sr6Action, Sr6MatrixDefense, Sr6MatrixMode, Surfer};
-use self::data::MatrixEffect;
+use self::data::{AutosoftFacts, MatrixEffect};
 use self::devices::{Sr6Device, Sr6Persona};
 use self::emerged::Sr6Resonance;
 use super::pools::SkillFacts;
@@ -24,6 +24,8 @@ pub struct Facts {
     pub actions: Vec<ActionFacts>,
     /// What programs do, by name.
     pub programs: Vec<(String, MatrixEffect)>,
+    /// The same for autosofts.
+    pub autosofts: Vec<(String, AutosoftFacts)>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
@@ -54,7 +56,7 @@ pub fn connect(c: &mut ComputedCharacter, skills: &[SkillFacts], facts: &Facts) 
     // A living persona is used unless the player chose a device.
     let chosen = |d: &Sr6Device| find(&c.base.items, &d.id).is_some_and(|i| i.active);
     let living = !setup.devices.iter().any(|d| d.used && chosen(d));
-    let emerged = emerged::of(c, skills, living, &facts.programs, &mut notes);
+    let emerged = emerged::of(c, skills, living, facts, &mut notes);
     let resonance = emerged.map(|(resonance, mut own)| {
         // A rig in the head or an echo works with either persona.
         if own.gives.contains(rigging::RIG) || setup.gives.contains(rigging::RIG) {
@@ -82,6 +84,7 @@ pub fn connect(c: &mut ComputedCharacter, skills: &[SkillFacts], facts: &Facts) 
             effects: &setup.effects,
             gives: &setup.gives,
             vr_dice: setup.vr_dice,
+            device_rating: setup.device_rating,
         };
         matrix.modes = match matrix.resonance.as_ref().filter(|r| r.in_use) {
             // p. 189: without the bonus points
@@ -93,7 +96,7 @@ pub fn connect(c: &mut ComputedCharacter, skills: &[SkillFacts], facts: &Facts) 
     }
     let vehicles = c.sr6.as_ref().map(|s| s.vehicles.clone());
     let mut vehicles = vehicles.unwrap_or_default();
-    rigging::fill(c, &matrix, &setup.gives, &mut vehicles, &mut notes);
+    rigging::fill(c, &matrix, &setup.gives, facts, &mut vehicles, &mut notes);
     c.unapplied.extend(notes);
     if let Some(sheet) = &mut c.sr6 {
         (sheet.matrix, sheet.vehicles) = (matrix, vehicles);

@@ -1,9 +1,13 @@
 import { useState, type ReactNode } from "react";
-import type { ComputedCharacter, Condition, LedgerEvent, OwnedItem, Sr6Magic, Sustained } from "../../store/types";
+import type { ComputedCharacter, Condition, LedgerEvent, OwnedItem, Sr6Magic, Sr6Ritual, Sustained } from "../../store/types";
 import type { RollResult } from "../DiceRoller";
 import { newItem, PREPARATION, SPIRIT } from "../magic/owner";
-import { Button, Check, FIELD, Line, Problem, Stepper, useAnswer, useNames } from "../magic/parts";
+import { Button, Check, Count, FIELD, Line, Problem, Stepper, Text, useAnswer, useNames } from "../magic/parts";
+import { lacking, spendReagents } from "./drams";
+import { gainEdge, noMoreEdge } from "./edgeRules";
+import Enchant from "./Enchant";
 import { canSustain, powerDetails, ritualDetails, spellDetails, sustainPenalty } from "./magicText";
+import Reagents from "./Reagents";
 
 /** What sets a preparation off, with the drain it adds (p. 150). */
 const TRIGGERS: Record<string, number> = { Command: 2, Contact: 1, Time: 2 };
@@ -38,17 +42,6 @@ const Part = ({ title, children }: { title: string; children: ReactNode }) => (
   </div>
 );
 
-const Text = ({ children }: { children: ReactNode }) => <span className="text-xs font-mono text-cyber-text-dim">{children}</span>;
-
-function Count({ label, value, max, onChange }: { label: string; value: number; max: number; onChange: (n: number) => void }) {
-  return (
-    <label className="flex items-center gap-1 text-xs font-mono text-cyber-text-dim">
-      {label}
-      <Stepper name={label} value={value} min={0} max={max} onChange={onChange} />
-    </label>
-  );
-}
-
 export default function MagicPlay(props: Props) {
   const { saved, magic, wounds, busy, apply, change, roll } = props;
   const [drain, setDrain] = useState<Drain | null>(null);
@@ -58,8 +51,6 @@ export default function MagicPlay(props: Props) {
   const act = (pool: number, label: string) => roll(Math.max(0, pool + wounds + penalty), label);
   const resist = (what: string, value: number, dice = magic.drain ?? 0, physical: boolean | null = null) =>
     setDrain((last) => ({ what, value, dice, physical, key: (last?.key ?? 0) + 1 }));
-  /** Hits of the leader of a ritual, by its id. */
-  const [sealed, setSealed] = useState<Record<string, number>>({});
   const own = { ...props, act, resist, sustained };
   const drainOfPower = magic.powers.filter((p) => p.roll !== null || p.drain > 0);
   return (
@@ -84,19 +75,7 @@ export default function MagicPlay(props: Props) {
       )}
       {magic.rituals.some((r) => r.pool !== null) && (
         <Part title="Rituals">
-          {magic.rituals.map((r) => (
-            <Line key={r.id} name={r.name} details={ritualDetails(r)}>
-              {r.pool !== null && <Button label={`Lead ${r.name}`} onClick={() => setSealed({ ...sealed, [r.id]: act(r.pool!, r.name).hits })}>Lead</Button>}
-              <Button
-                label={`Drain of ${r.name}`}
-                // The hits that sealed it decide between Stun and Physical (p. 144).
-                onClick={() =>
-                  resist(r.name, Math.max(2, roll(r.drain_dice, `Drain of ${r.name}`).hits), undefined, (sealed[r.id] ?? 0) > magic.magic)}
-              >
-                Drain
-              </Button>
-            </Line>
-          ))}
+          {magic.rituals.map((r) => <Ritual key={r.id} ritual={r} {...own} />)}
         </Part>
       )}
       {magic.rolls.length > 0 && (
@@ -104,6 +83,7 @@ export default function MagicPlay(props: Props) {
           {magic.rolls.map((r) => (
             <Line key={r.name} name={r.name} details={r.notes.join(" · ")}>
               <Button onClick={() => act(r.pool, r.name)}>Roll {r.pool}</Button>
+              {r.name === "Banish" && magic.reagents.length > 0 && <Banishing {...own} />}
               {r.name === "Banish" && <Button label="Drain of banishing" onClick={() => resist("banishing", 0)}>Drain</Button>}
             </Line>
           ))}
@@ -112,6 +92,8 @@ export default function MagicPlay(props: Props) {
       {magic.spirit_force && <Summon {...own} />}
       {magic.spirits.length > 0 && <Spirits {...own} />}
       {magic.rolls.some((r) => r.name === "Make a preparation") && <Prepare {...own} />}
+      {magic.rolls.some((r) => r.name === "Make a focus") && <Enchant {...own} />}
+      {magic.reagents.length > 0 && <Reagents magic={magic} busy={busy} apply={apply} />}
       {drainOfPower.length > 0 && (
         <Part title="Adept powers">
           {drainOfPower.map((p) => (
@@ -149,6 +131,42 @@ type Own = Props & {
   resist: (what: string, value: number, dice?: number, physical?: boolean | null) => void;
   sustained: Sustained[];
 };
+
+/** The leader's roll, the reagents it takes, and the drain they lower (p. 143). */
+function Ritual({ ritual: r, magic, busy, apply, act, roll, resist }: Own & { ritual: Sr6Ritual }) {
+  const [hits, setHits] = useState(0);
+  const [more, setMore] = useState(0);
+  const drams = r.reagents + more;
+  const lead = () => {
+    setHits(act(r.pool!, r.name).hits);
+    apply(spendReagents(magic, drams));
+  };
+  // The hits that sealed it decide between Stun and Physical (p. 144).
+  const drain = () =>
+    resist(r.name, Math.max(2, roll(r.drain_dice, `Drain of ${r.name}`).hits - more), undefined, hits > magic.magic);
+  const short = lacking(magic, drams);
+  return (
+    <Line name={r.name} details={ritualDetails(r)}>
+      {r.pool !== null && <Count label={`More reagents for ${r.name}`} value={more} max={20} onChange={setMore} />}
+      {r.pool !== null && <Button label={`Lead ${r.name}`} disabled={busy} onClick={lead}>Lead</Button>}
+      <Button label={`Drain of ${r.name}`} onClick={drain}>Drain</Button>
+      {r.pool !== null && short && <span className="w-full text-xs text-cyber-yellow">{short}</span>}
+    </Line>
+  );
+}
+
+/** A dram for each point of Force earns 1 Edge for calling or banishing a spirit (p. 147). */
+function Drams({ saved, magic, force, busy, change, apply, what }: Own & { force: number; what: string }) {
+  const edge = saved.computed_attributes.edge;
+  const spend = () => {
+    change(gainEdge(edge, saved.condition));
+    apply(spendReagents(magic, force));
+  };
+  const none = lacking(magic, force) || noMoreEdge(edge, saved.condition);
+  return (
+    <Button label={`Reagents for ${what}`} disabled={busy || none !== ""} onClick={spend}>{force} {force === 1 ? "dram" : "drams"} for 1 Edge</Button>
+  );
+}
 
 /** Rolls against drain, and fills the boxes that are left. */
 function Resist({ saved, magic, wounds, change, roll, drain, done }: Props & { drain: Drain; done: () => void }) {
@@ -265,7 +283,8 @@ function Cast(props: Own) {
   );
 }
 
-function Summon({ saved, magic, busy, apply, act, roll, resist }: Own) {
+function Summon(props: Own) {
+  const { saved, magic, busy, apply, act, roll, resist } = props;
   const [name, setName] = useState("");
   const [force, setForce] = useState(1);
   const [powers, setPowers] = useState<string[]>([]);
@@ -310,6 +329,7 @@ function Summon({ saved, magic, busy, apply, act, roll, resist }: Own) {
           Force
           <Stepper name="Force" value={force} min={1} max={12} onChange={(n) => { setForce(n); setPowers([]); }} />
         </label>
+        {magic.reagents.length > 0 && <Drams {...props} force={force} what="summoning" />}
         <Button label="Roll to summon" disabled={!name || pool === undefined} onClick={summon}>Summon ({pool ?? 0} dice)</Button>
         <Count label="Services" value={services} max={99} onChange={setServices} />
         <Button disabled={busy || !item || services < 1} onClick={arrive}>It arrives</Button>
@@ -335,7 +355,18 @@ function Summon({ saved, magic, busy, apply, act, roll, resist }: Own) {
   );
 }
 
-function Spirits({ magic, busy, apply, roll }: Own) {
+function Banishing(props: Own) {
+  const [force, setForce] = useState(1);
+  return (
+    <>
+      <Count label="Force of the spirit" value={force} min={1} max={12} onChange={setForce} />
+      <Drams {...props} force={force} what="banishing" />
+    </>
+  );
+}
+
+function Spirits({ saved, magic, busy, apply, change, roll }: Own) {
+  const damage = saved.condition.spirits ?? {};
   return (
     <Part title="Spirits">
       {magic.spirits.map((s) => {
@@ -364,6 +395,20 @@ function Spirits({ magic, busy, apply, roll }: Own) {
               Initiative {s.initiative} + {s.initiative_dice}D6 · astral {s.astral_initiative} + {s.astral_initiative_dice}D6
               {" · "}Defense Rating {s.defense_rating} · {s.monitor} boxes
             </p>
+            <div className="flex flex-wrap items-center gap-1">
+              {Array.from({ length: s.monitor }).map((_, i) => {
+                const filled = i < (damage[s.id] ?? 0);
+                return (
+                  <button
+                    key={i}
+                    aria-label={`${s.name} damage ${i + 1}`}
+                    onClick={() => change({ spirits: { ...damage, [s.id]: filled ? i : i + 1 } })}
+                    className={`w-5 h-5 rounded border ${filled ? "bg-cyber-red/40 border-cyber-red" : "border-cyber-border"}`}
+                  />
+                );
+              })}
+              {(damage[s.id] ?? 0) >= s.monitor && <span className="text-xs text-cyber-yellow">Disrupted: it goes back to where it came from.</span>}
+            </div>
             {s.attacks.map((a) => (
               <p key={a.name} className="text-xs font-mono text-cyber-text-dim">
                 {a.name}: {a.damage}, AR {a.attack_ratings.map((r) => r ?? "—").join("/")}
@@ -397,6 +442,7 @@ function Prepare(props: Own) {
   const value = Math.max(0, hours - reagents);
   const make = () => {
     if (!spell) return;
+    if (reagents > 0) apply(spendReagents(magic, reagents));
     setPotency(Math.max(0, act(pool, `Prepare ${spell.name}`).hits - roll(value, "Against the preparation").hits));
     resist(`preparing ${spell.name}`, value);
   };
@@ -422,6 +468,7 @@ function Prepare(props: Own) {
         <Count label="Potency" value={potency} max={99} onChange={setPotency} />
         <Button label="Keep the preparation" disabled={busy || !spell || potency < 1} onClick={keep}>Keep it</Button>
       </div>
+      {reagents > 0 && <Problem text={lacking(magic, reagents)} />}
       {magic.preparations.map((p) => (
         <Line
           key={p.id}

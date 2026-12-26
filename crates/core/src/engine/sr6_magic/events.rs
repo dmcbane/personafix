@@ -2,7 +2,7 @@
 
 use super::{
     foci, grades,
-    spells::LEARN,
+    spells::{LEARN, enchants},
     tradition::{PREPARATION, SPIRIT, is_magical},
 };
 use crate::ledger::events::LedgerEvent;
@@ -44,6 +44,29 @@ pub fn price(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Price, String
             }
             after.items.push(item.as_ref().clone());
             allowed(&after, 0, *karma)
+        }
+        // A focus made by enchanting takes karma equal to its Force (p. 152).
+        LedgerEvent::ItemAcquired {
+            item, karma, nuyen, ..
+        } if *karma != 0 && foci::is_focus(item) => {
+            if !enchants(talent) {
+                return Err("This kind of character doesn't make foci".to_string());
+            }
+            if *nuyen != 0 || item.bonded {
+                return Err(format!(
+                    "{} takes only karma to make, and more to bond",
+                    item.name
+                ));
+            }
+            let most = i32::from(grades::magic(&c.base));
+            if !(1..=most).contains(&item.rating) {
+                return Err(format!(
+                    "The Force of a focus that you make is 1 to {most}, not {}",
+                    item.rating
+                ));
+            }
+            after.items.push(item.as_ref().clone());
+            allowed(&after, item.rating, *karma)
         }
         // What was learned or chosen stays. Spirits leave, and preparations are used up.
         LedgerEvent::ItemRemoved { item_id, .. } => {
@@ -209,6 +232,34 @@ mod tests {
         );
         c.magic_tradition = Some(MagicTradition::Adept);
         assert!(check(&c, learn("Buzz", 5)).is_err());
+    }
+
+    #[test]
+    fn a_focus_that_someone_makes_takes_karma_for_its_force() {
+        let mut c = base(Edition::SR6);
+        (c.magic_tradition, c.attributes.magic) = (Some(MagicTradition::Magician), Some(3));
+        let make = |force, karma, nuyen, bonded| LedgerEvent::ItemAcquired {
+            item: Box::new(OwnedItem {
+                bonded,
+                ..focus(force, "", json!({"": "magic"}))
+            }),
+            parent_id: None,
+            nuyen,
+            karma,
+        };
+        assert_eq!(check(&c, make(2, 2, 0, false)), Ok(Some((2, 2))));
+        assert_eq!(check(&c, make(3, 2, 0, false)), Ok(Some((3, 2))));
+        for wrong in [
+            make(4, 4, 0, false),
+            make(2, 2, 50, false),
+            make(2, 2, 0, true),
+        ] {
+            assert!(check(&c, wrong).is_err());
+        }
+        // Found or bought.
+        assert_eq!(check(&c, make(4, 0, 0, false)), Ok(None));
+        c.magic_tradition = Some(MagicTradition::Adept);
+        assert!(check(&c, make(2, 2, 0, false)).is_err());
     }
 
     #[test]

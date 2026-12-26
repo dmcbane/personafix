@@ -6,8 +6,9 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::{
-    data::{ATTACK, ATTRIBUTES, DATA_PROCESSING, FIREWALL, MatrixEffect},
+    data::{ATTACK, ATTRIBUTES, DATA_PROCESSING, FIREWALL, MatrixEffect, Offered},
     devices::{Sr6Persona, less},
+    rigging::RIG,
 };
 use crate::engine::{
     pools::{SkillFacts, SkillPool},
@@ -83,9 +84,13 @@ pub struct Sr6Action {
 #[ts(export)]
 pub struct Sr6Help {
     pub name: String,
-    /// More or fewer.
     pub dice: i32,
+    /// Dice lost to its link with the lower of Attack and Sleaze. They are lost only once, however
+    /// many programs are used (p. 178).
+    pub less: i32,
     pub edge: bool,
+    /// What else it does. "": nothing.
+    pub note: String,
     /// Using it raises the Overwatch Score by 1.
     pub hacking: bool,
 }
@@ -97,6 +102,7 @@ pub struct Sr6MatrixDefense {
     pub name: String,
     pub value: i32,
     pub against: Vec<String>,
+    pub note: String,
 }
 
 /// A way of being in the Matrix.
@@ -120,6 +126,19 @@ pub struct Surfer<'a> {
     pub gives: &'a BTreeSet<String>,
     /// Initiative dice that implants add in VR.
     pub vr_dice: i32,
+    /// Of the best device it goes in with, or what a living persona has instead.
+    pub device_rating: i32,
+}
+
+/// Whether a program that is `offered` can be used with it.
+fn suits(offered: Offered, fact: &ActionFacts) -> bool {
+    let defended = [&fact.defense, &fact.other_defense, &fact.against];
+    match offered {
+        Offered::None => false,
+        Offered::Any => !fact.skill.is_empty(),
+        Offered::Illegal => !fact.legal && defended.iter().any(|d| !d.is_empty()),
+        Offered::Damage => !fact.damage.is_empty(),
+    }
 }
 
 impl Surfer<'_> {
@@ -192,18 +211,33 @@ impl Surfer<'_> {
 
     fn action(&self, fact: &ActionFacts) -> Result<Sr6Action, String> {
         let less = less(self.persona, &fact.link);
-        let used = |e: &MatrixEffect| e.dice.get(&fact.name).copied().unwrap_or(0);
+        let any = !fact.skill.is_empty();
+        let used = |e: &MatrixEffect| {
+            let any = if any { e.any_dice } else { 0 };
+            e.dice.get(&fact.name).copied().unwrap_or(0) + any
+        };
         // The others always count.
         let (hacking, always): (Vec<_>, Vec<_>) = self.effects.iter().partition(|(_, e)| e.hacking);
         let always_dice: i32 = always.iter().map(|(_, e)| used(e)).sum();
         let hacking = hacking.into_iter().map(|(name, e)| (name, e, used(e)));
         let helps = hacking.chain(always.iter().map(|(name, e)| (name, e, 0)));
-        let helps = helps.filter(|(_, e, dice)| *dice != 0 || e.edge.contains(&fact.name));
+        let helps = helps.filter(|(_, e, dice)| {
+            *dice != 0 || e.edge.contains(&fact.name) || suits(e.offered, fact)
+        });
         let helps = helps.map(|(name, e, dice)| Sr6Help {
             name: name.clone(),
-            dice: dice - self::less(self.persona, &e.link),
+            dice,
+            // The action itself takes them already.
+            less: match e.link == fact.link {
+                true => 0,
+                false => self::less(self.persona, &e.link),
+            },
             edge: e.edge.contains(&fact.name),
             hacking: e.hacking,
+            note: match suits(e.offered, fact) || e.any_dice != 0 {
+                true => e.summary.clone(),
+                false => String::new(),
+            },
         });
         let helps = helps.collect();
         let (mut test, mut pool, mut specializations) = (String::new(), None, vec![]);
@@ -272,6 +306,7 @@ impl Surfer<'_> {
                     name: fact.defense.clone(),
                     value,
                     against: vec![fact.name.clone()],
+                    ..Default::default()
                 }),
                 Err(e) => notes.push(format!("{}: {e}", fact.name)),
             }
@@ -279,15 +314,30 @@ impl Surfer<'_> {
         // p. 179
         let filters: i32 = self.effects.iter().map(|(_, e)| e.biofeedback).sum();
         let willpower = i32::from(self.attributes().willpower) + filters;
-        for (name, value) in [
-            ("Matrix damage", self.matrix(FIREWALL)),
-            ("biofeedback", willpower),
-        ] {
-            defenses.push(Sr6MatrixDefense {
-                name: format!("Resist {name}"),
-                value,
-                against: vec![],
-            });
+        let more: i32 = self.effects.iter().map(|(_, e)| e.more_damage).sum();
+        let resist = |name: &str, value: i32, note: String| Sr6MatrixDefense {
+            name: format!("Resist {name}"),
+            value,
+            against: vec![],
+            note,
+        };
+        let note = match more {
+            0 => String::new(),
+            more => format!("and {more} more that can't be resisted"),
+        };
+        defenses.push(resist("Matrix damage", self.matrix(FIREWALL), note));
+        defenses.push(resist("biofeedback", willpower, String::new()));
+        // p. 198
+        let rigger: i32 = self.effects.iter().map(|(_, e)| e.rigger_dice).sum();
+        if rigger > 0 && self.gives.contains(RIG) {
+            let name = "biofeedback, rigging in hot sim";
+            defenses.push(resist(name, willpower + rigger, String::new()));
+        }
+        // p. 184
+        let tough = self.device_rating.max(i32::from(self.attributes().body));
+        for (program, effect) in self.effects.iter().filter(|(_, e)| !e.resists.is_empty()) {
+            let name = format!("{} with {program}", effect.resists);
+            defenses.push(resist(&name, tough, String::new()));
         }
         (actions, defenses)
     }
@@ -349,6 +399,7 @@ mod tests {
             effects: &effects,
             gives: &gives.iter().map(|g| g.to_string()).collect(),
             vr_dice: 1,
+            device_rating: 4,
         })
     }
 
@@ -413,11 +464,106 @@ mod tests {
         let helps = helped
             .helps
             .iter()
-            .map(|h| (h.name.as_str(), h.dice, h.edge));
+            .map(|h| (h.name.as_str(), h.dice, h.less, h.edge));
         assert_eq!(
             helps.collect::<Vec<_>>(),
-            [("Rude", 2, false), ("Sly", -2, true)]
+            [("Rude", 2, 0, false), ("Sly", 0, 2, true)]
         );
+        // The action is linked to the same attribute, which counts once.
+        let both = ActionFacts {
+            link: "sleaze".to_string(),
+            ..poke()
+        };
+        let both = act(3, &both, &all, &[]);
+        assert_eq!((both.less, both.helps[1].less), (2, 0));
+    }
+
+    #[test]
+    fn programs_are_offered_for_what_they_help_with() {
+        let program = |offered, any_dice| MatrixEffect {
+            offered,
+            any_dice,
+            hacking: true,
+            summary: "more".to_string(),
+            ..Default::default()
+        };
+        let all = [
+            ("Every", program(Offered::Any, 0)),
+            ("Rude", program(Offered::Illegal, 0)),
+            ("Hurt", program(Offered::Damage, 0)),
+            ("Fast", program(Offered::None, 2)),
+        ];
+        let names = |fact: &ActionFacts| {
+            let action = surf(3, &all, &[], |s| s.action(fact).unwrap());
+            assert!(action.helps.iter().all(|h| h.note == "more"));
+            let names = action.helps.into_iter().map(|h| (h.name, h.dice));
+            names.collect::<Vec<_>>()
+        };
+        let own = |names: &[(&str, i32)]| -> Vec<_> {
+            names.iter().map(|(n, d)| (n.to_string(), *d)).collect()
+        };
+        assert_eq!(names(&poke()), own(&[("Every", 0), ("Fast", 2)]));
+        let slap = ActionFacts {
+            defense: "Willpower + Firewall".to_string(),
+            damage: "flat".to_string(),
+            ..poke()
+        };
+        let every = own(&[("Every", 0), ("Rude", 0), ("Hurt", 0), ("Fast", 2)]);
+        assert_eq!(names(&slap), every);
+        let legal = ActionFacts {
+            legal: true,
+            ..slap
+        };
+        assert_eq!(names(&legal).len(), 3);
+        // Nothing is rolled.
+        let quiet = ActionFacts {
+            skill: String::new(),
+            ..poke()
+        };
+        assert!(names(&quiet).is_empty());
+    }
+
+    #[test]
+    fn programs_help_against_damage() {
+        let effects = [
+            (
+                "Pillow",
+                MatrixEffect {
+                    resists: "falls".to_string(),
+                    ..Default::default()
+                },
+            ),
+            (
+                "Double",
+                MatrixEffect {
+                    more_damage: 1,
+                    rigger_dice: 2,
+                    ..Default::default()
+                },
+            ),
+        ];
+        let defenses = |gives: &[&str]| {
+            surf(1, &effects, gives, |s| s.actions(&[], &mut vec![]).1)
+                .into_iter()
+                .map(|d| (d.name, d.value, d.note))
+                .collect::<Vec<_>>()
+        };
+        let line = |name: &str, value, note: &str| (name.to_string(), value, note.to_string());
+        let usual = [
+            line(
+                "Resist Matrix damage",
+                1,
+                "and 1 more that can't be resisted",
+            ),
+            line("Resist biofeedback", 2, ""),
+        ];
+        let pillow = line("Resist falls with Pillow", 4, "");
+        assert_eq!(
+            defenses(&[]),
+            [&usual[..], std::slice::from_ref(&pillow)].concat()
+        );
+        let rig = line("Resist biofeedback, rigging in hot sim", 4, "");
+        assert_eq!(defenses(&[RIG]), [&usual[..], &[rig, pillow]].concat());
     }
 
     #[test]

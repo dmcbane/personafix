@@ -9,6 +9,7 @@ import { sustainPenalty } from "./magicText";
 import Matrix from "./Matrix";
 import QualityPicker from "./QualityPicker";
 import { RemoveButton, row } from "./ui";
+import { byLimb, LimbSkills, useLimb } from "./Limbs";
 import Vehicles from "./Vehicles";
 import Weapons from "./Weapons";
 
@@ -43,6 +44,7 @@ export function PlayCard({
   change: (part: Partial<Condition>) => void;
 }) {
   const magic = saved.sr6?.magic ?? null;
+  const { limb, list } = useLimb(saved);
   const hindered = wounds + sustainPenalty(magic, saved.condition.sustained ?? []);
   return (
     <>
@@ -51,7 +53,9 @@ export function PlayCard({
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
         {sr6Stats(saved).map(([label, value]) => <StatBox key={label} label={label} value={value} />)}
       </div>
-      <Weapons weapons={saved.sr6?.weapons ?? []} wounds={hindered} busy={busy} apply={apply} onRoll={onRoll} playing />
+      {list}
+      {limb && <LimbSkills saved={saved} limb={limb} wounds={hindered} onRoll={onRoll} />}
+      <Weapons weapons={saved.sr6?.weapons ?? []} shift={byLimb(saved, limb)} wounds={hindered} busy={busy} apply={apply} onRoll={onRoll} playing />
       <Vehicles saved={saved} wounds={hindered} busy={busy} apply={apply} onRoll={onRoll} damage={saved.condition.vehicles} onDamage={onDamage} playing />
     </div>
     <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4">
@@ -60,31 +64,6 @@ export function PlayCard({
     </div>
     {magic && <MagicPlay saved={saved} magic={magic} wounds={wounds} busy={busy} apply={apply} change={change} roll={onRoll} />}
     </>
-  );
-}
-
-/** Edge rises and falls in play. It starts at the attribute, and can't go above 7. */
-export function EdgeCounter({ attribute, condition, change }: {
-  attribute: number;
-  condition: Condition;
-  change: (part: Partial<Condition>) => void;
-}) {
-  const edge = Math.max(0, attribute - condition.edge_spent + (condition.edge_gained ?? 0));
-  const setEdge = (now: number) =>
-    change({ edge_spent: Math.max(0, attribute - now), edge_gained: Math.max(0, now - attribute) });
-  const small = "w-8 h-8 border border-cyber-border rounded text-cyber-text hover:border-cyber-green disabled:opacity-30";
-  return (
-    <div className="bg-cyber-card border border-cyber-border rounded-lg p-4">
-      <h2 className="text-sm font-semibold text-cyber-heading font-mono mb-3">// Edge</h2>
-      <div className="flex items-center gap-4">
-        <button aria-label="Spend Edge" disabled={edge <= 0} onClick={() => setEdge(edge - 1)} className={small}>−</button>
-        <span className="text-2xl font-bold font-mono text-cyber-green">{edge}</span>
-        <button aria-label="Gain Edge" disabled={edge >= 7} onClick={() => setEdge(edge + 1)} className={small}>+</button>
-        <button onClick={() => setEdge(attribute)} className="text-xs font-mono text-cyber-text-dim hover:text-cyber-text">
-          Back to {attribute}
-        </button>
-      </div>
-    </div>
   );
 }
 

@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use super::{data::rules, powers};
+use super::{data::rules, powers, spells::RITUALS};
 use crate::engine::sr6_gear::data::number;
 use crate::model::{character::CharacterBase, items::OwnedItem};
 
@@ -183,6 +183,17 @@ impl<'a> Awake<'a> {
     pub fn dice(&self, what: Use, category: &str) -> i32 {
         let counts = |f: &&(Use, &str, i32)| {
             f.0 == Use::Magic || (f.0 == what && (f.1.is_empty() || f.1 == category))
+        };
+        self.0.iter().filter(counts).map(|f| f.2).max().unwrap_or(0)
+    }
+
+    /// Dice for a ritual, given the category of its spell. Any ritual focus helps with a ritual that
+    /// uses no spell, and one for rituals in general with all of them (p. 155).
+    pub fn ritual(&self, spell: &str) -> i32 {
+        let counts = |f: &&(Use, &str, i32)| match f.0 {
+            Use::Magic => true,
+            Use::Rituals => spell.is_empty() || ["", RITUALS, spell].contains(&f.1),
+            _ => false,
         };
         self.0.iter().filter(counts).map(|f| f.2).max().unwrap_or(0)
     }
