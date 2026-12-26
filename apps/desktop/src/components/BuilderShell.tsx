@@ -23,6 +23,9 @@ type Tab =
   | "contacts"
   | "life";
 
+/** The first tab, where the SR6 method isn't about priorities. */
+const SR6_START: Record<string, string> = { PointBuy: "Points", LifeModules: "Life" };
+
 export default function BuilderShell({
   campaignId,
   onSettingsOpen,
@@ -50,7 +53,7 @@ export default function BuilderShell({
   const lifeModules = draft.edition === "SR5" && draft.build?.method === "LifeModules";
 
   const tabs: { key: Tab; label: string }[] = [
-    ...(isSR5 || isSR6 ? [{ key: "priority" as Tab, label: "Priority" }] : []),
+    ...(isSR5 || isSR6 ? [{ key: "priority" as Tab, label: SR6_START[draft.build?.method ?? ""] ?? "Priority" }] : []),
     ...(lifeModules ? [{ key: "life" as Tab, label: "Life" }] : []),
     { key: "attributes", label: "Attributes" },
     { key: "skills", label: "Skills" },

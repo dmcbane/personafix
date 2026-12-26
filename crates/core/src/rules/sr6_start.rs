@@ -1,0 +1,175 @@
+//! What a new SR6 character starts with. Every way to make one fills in the same numbers, and the
+//! rules read nothing else. Page numbers are those of the core rulebook.
+
+use crate::engine::sr6::attribute;
+use crate::model::{
+    attributes::PriorityGrant,
+    build::BuildSettings,
+    character::CharacterDraft,
+    magic::MagicTradition,
+    priority::PrioritySelection,
+    sr6::Sr6Priorities,
+    sr6_methods::{Sr6Method, Sr6Pool},
+};
+
+use super::{
+    sr5_priority::validate_priority_selection,
+    sr6_life_path::{self, Given},
+    sr6_point_buy,
+};
+
+/// Spells, rituals or complex forms for each point of Magic or Resonance (p. 65-66).
+pub const LEARNED_PER_POINT: i32 = 2;
+
+/// Spells and rituals, or complex forms.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Learning {
+    /// How many cost no karma.
+    pub free: i32,
+    /// How many there can be. Those that aren't free cost karma.
+    pub most: i32,
+}
+
+/// Character points, and those spent on what isn't a pool of its own.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct CharacterPoints {
+    pub total: i32,
+    pub spent: i32,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Start {
+    pub attributes: Sr6Pool,
+    pub adjustment: Sr6Pool,
+    pub skills: Sr6Pool,
+    /// None: the method has none.
+    pub character_points: Option<CharacterPoints>,
+    pub nuyen: i64,
+    /// What the metatype costs.
+    pub metatype_karma: i32,
+    /// Magic or Resonance before anything raises it. None: this talent isn't to be had.
+    pub talent: Option<i32>,
+    pub learning: Learning,
+    /// How many power points can be chosen. 0: they aren't, there are as many as Magic.
+    pub most_for_powers: i32,
+    /// Where something about the method is wrong, and what.
+    pub problems: Vec<(&'static str, String)>,
+    /// What a life path gave.
+    pub life: Option<Given>,
+}
+
+impl Start {
+    /// None: the character was made without the books' numbers.
+    pub fn of(draft: &CharacterDraft) -> Option<Self> {
+        let build = draft.build.as_ref()?;
+        match &build.sr6_method {
+            Some(Sr6Method::PointBuy(rules)) => Some(sr6_point_buy::start(draft, rules)),
+            Some(Sr6Method::LifePath(rules)) => sr6_life_path::start(draft, rules),
+            None => Some(by_priority(draft, build, build.sr6.as_ref()?)),
+        }
+    }
+}
+
+/// Who learns spells, rituals, formulas or complex forms.
+pub fn learns(talent: Option<MagicTradition>) -> bool {
+    use MagicTradition::*;
+    matches!(
+        talent,
+        Some(Magician | MysticAdept | AspectedSorcery | AspectedEnchanting | Technomancer)
+    )
+}
+
+/// Magic or Resonance with everything that raised it before play, and what Essence takes of it.
+pub fn raised(draft: &CharacterDraft) -> (i32, i32) {
+    let essence = draft.essence();
+    let (field, lost) = match draft.magic_tradition {
+        Some(MagicTradition::Technomancer) => ("resonance", essence.resonance_loss),
+        _ => ("magic", essence.magic_loss),
+    };
+    let value = attribute(&draft.attributes, field).unwrap_or(0);
+    (value.into(), lost.into())
+}
+
+/// It counts from the rating in the priority table, whatever was added to it (p. 65-66).
+fn by_priority(draft: &CharacterDraft, build: &BuildSettings, table: &Sr6Priorities) -> Start {
+    use MagicTradition::*;
+    let Some(chosen) = &draft.priority_selection else {
+        return Start {
+            problems: vec![("priority", "Choose the priorities".to_string())],
+            ..Default::default()
+        };
+    };
+    let grant = grant(draft, chosen);
+    let level = chosen.magic_or_resonance;
+    let talent = draft.magic_tradition.and_then(|t| table.talent(level, t));
+    let talent = talent.map(i32::from);
+    let start = talent.unwrap_or(0);
+    let mystic = draft.magic_tradition == Some(MysticAdept);
+    let left = match draft.magic_tradition {
+        Some(Magician | AspectedSorcery | AspectedEnchanting | Technomancer) => start,
+        // Only here does the book take off what Essence costs; a power point goes first (p. 158).
+        Some(MysticAdept) => {
+            let lost = i32::from(draft.essence().magic_loss);
+            let share: i32 = draft.purchases.power_points.unwrap_or(0).into();
+            start - share.max(lost)
+        }
+        _ => 0,
+    };
+    let learned = LEARNED_PER_POINT * left.max(0);
+    let points = |points: Option<&i32>| Sr6Pool::free(points.copied().unwrap_or(0));
+    Start {
+        attributes: points(table.attribute_points.get(&chosen.attributes)),
+        adjustment: Sr6Pool::free(grant.map_or(0, |g| g.special_points)),
+        skills: points(table.skill_points.get(&chosen.skills)),
+        character_points: None,
+        nuyen: build.resources.get(&chosen.resources).copied().unwrap_or(0),
+        metatype_karma: grant.map_or(0, |g| g.karma),
+        talent,
+        // They can't be bought before play, not even with karma (p. 68).
+        learning: Learning {
+            free: learned,
+            most: learned,
+        },
+        most_for_powers: if mystic { start } else { 0 },
+        problems: priority_problems(draft, build, table, chosen),
+        life: None,
+    }
+}
+
+fn grant(draft: &CharacterDraft, chosen: &PrioritySelection) -> Option<PriorityGrant> {
+    let mut all = draft.racial_limits.as_ref()?.priority.iter();
+    all.find(|g| g.level == chosen.metatype).copied()
+}
+
+fn priority_problems(
+    draft: &CharacterDraft,
+    build: &BuildSettings,
+    table: &Sr6Priorities,
+    chosen: &PrioritySelection,
+) -> Vec<(&'static str, String)> {
+    let wrong = validate_priority_selection(chosen, build).into_iter();
+    let mut out: Vec<(&str, String)> = wrong.map(|p| ("priority", p)).collect();
+    if grant(draft, chosen).is_none() {
+        let limits = draft.racial_limits.as_ref();
+        let name = limits.and_then(|l| l.metavariant.as_deref());
+        let name = name.unwrap_or(draft.metatype.name());
+        let level = chosen.metatype;
+        out.push((
+            "priority.metatype",
+            format!("{name} isn't available at metatype priority {level:?}"),
+        ));
+    }
+    let level = chosen.magic_or_resonance;
+    let mundane = table.talents.get(&level).is_none_or(|t| t.is_empty());
+    let problem = match draft.magic_tradition {
+        None if !mundane => {
+            format!("Magic or Resonance priority {level:?} isn't for the mundane: choose a talent")
+        }
+        Some(t) if table.talent(level, t).is_none() => {
+            format!("This talent isn't available at Magic or Resonance priority {level:?}")
+        }
+        _ => return out,
+    };
+    out.push(("magic_tradition", problem));
+    out
+}

@@ -28,7 +28,10 @@ use personafix_core::model::{
     qualities::Quality,
     validation::ValidationError,
 };
-use personafix_core::rules::career::{StartingBalance, starting_balance};
+use personafix_core::rules::{
+    career::{StartingBalance, starting_balance},
+    sr6_life_path::LifeResult,
+};
 use personafix_data::{DataError, grants, metatypes, skills};
 
 use super::ledger::{append_event, get_ledger_db};
@@ -361,6 +364,8 @@ pub struct DraftReview {
     pub uncounted: Uncounted,
     /// SR6 only. None: not Awakened.
     pub sr6_magic: Option<Sr6Magic>,
+    /// SR6: what follows from a life path.
+    pub life: Option<LifeResult>,
 }
 
 /// Check a character draft with its edition's rules, and total up what it has spent.
@@ -395,6 +400,7 @@ pub fn review_draft_with_rules(draft: &CharacterDraft) -> Result<DraftReview, Ap
         critter: CritterPowers::default(),
         uncounted: uncounted(draft),
         sr6_magic: None,
+        life: None,
     })
 }
 

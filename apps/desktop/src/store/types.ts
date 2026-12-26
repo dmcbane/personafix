@@ -195,7 +195,7 @@ export interface PrioritySelection {
   resources: PriorityLevel;
 }
 
-export type BuildMethod = "BuildPoints" | "Priority" | "SumToTen" | "Karma" | "LifeModules";
+export type BuildMethod = "BuildPoints" | "Priority" | "SumToTen" | "Karma" | "LifeModules" | "PointBuy";
 
 /** The creation rules a character is made under; kept with the character. */
 export interface Purchases {
@@ -213,6 +213,16 @@ export interface Purchases {
   submersions?: GradeStep[];
   /** A mystic adept's Magic for powers, or SR5 power points bought. null: as many as needed. */
   power_points?: number | null;
+  /** SR6: what the Companion's ways to make a character need. */
+  sr6?: Sr6Purchases;
+}
+
+export interface Sr6Purchases {
+  /** Character points turned into nuyen. */
+  nuyen: number;
+  /** Spells, rituals or complex forms paid with character points. */
+  learned: number;
+  life?: Sr6Life | null;
 }
 
 /** How a grade of initiation was taken. */
@@ -340,12 +350,161 @@ export interface BuildSettings {
   resources: Partial<Record<PriorityLevel, number>>;
   /** SR6: the rest of the priority table. */
   sr6?: Sr6Priorities | null;
+  /** SR6: how else than with priorities the character is made. */
+  sr6_method?: Sr6Method | null;
+}
+
+export interface Sr6Talent {
+  tradition: MagicTradition;
+  rating: number;
+}
+
+/** How many are free, how many more can be bought, and what each of those costs. */
+export interface Sr6Pool {
+  free: number;
+  more: number;
+  cost: number;
+}
+
+export interface Sr6PointBuy {
+  points: number;
+  talent_cost: number;
+  talents: Sr6Talent[];
+  attributes: Sr6Pool;
+  adjustment: Sr6Pool;
+  skills: Sr6Pool;
+  nuyen: Sr6Pool;
+  free_nuyen: number;
+  nuyen_step: number;
+  power_cost: number;
+  mystic_power_cost: number;
+  learned_cost: number;
+}
+
+/** The numbers of a life path. */
+export interface Sr6LifePath {
+  talents: Sr6Talent[];
+  attribute_start: number;
+  high_attribute_start: number;
+  mundane_edge: number;
+  childhood_skills: string[];
+  childhood_picks: number;
+  childhood_rank: number;
+  strongest_rank: number;
+  strongest_childhood_rank: number;
+  best_attribute: number;
+  nuyen: number;
+  contact_types: string[];
+  contact_points: number;
+  modules: number;
+}
+
+export type Sr6Method = { PointBuy: Sr6PointBuy } | { LifePath: Sr6LifePath };
+
+/** Something that a module raises. */
+export type LifePick = { attribute: string } | { skill: string } | { nuyen: number };
+export type LifeAny = "skill" | "attribute" | "physical" | "mental" | "special" | "drain";
+
+export interface LifeChoice {
+  choose: number;
+  bonus: number;
+  options: (LifePick | LifeAny)[];
+  other: boolean;
+}
+
+export interface LifePathModule {
+  id: string;
+  name: string;
+  source: string;
+  page: string;
+  event: boolean;
+  requires: "Awakened" | "Emerged" | "Adept" | null;
+  preceded_by: string[];
+  choices: LifeChoice[];
+  nuyen: number;
+  contact_points: number;
+  /** "Any" stands for all. */
+  contact_types: string[];
+  knowledge: number;
+  languages: number;
+  knowledge_optional: boolean;
+  knowledge_suggestions: string[];
+  alignments: string[];
+  quality_types: ("Positive" | "Negative")[];
+  quality_needed: boolean;
+  martial_arts: boolean;
+  quality_path: string;
+}
+
+export interface LifeKnowledge {
+  name: string;
+  language: boolean;
+}
+
+/** Contact points for one contact. */
+export interface ContactShare {
+  contact: string;
+  connection: number;
+  loyalty: number;
+  kind: string;
+}
+
+export interface LifeContact {
+  id: string;
+  name: string;
+  connection_karma: number;
+  loyalty_karma: number;
+}
+
+export interface LifeStep {
+  module: LifePathModule;
+  picks: LifePick[][];
+  knowledge: LifeKnowledge[];
+  contacts: ContactShare[];
+  alignment: string;
+  qualities: string[];
+  martial_arts: string;
+  quality_path: string;
+}
+
+export interface LifeMove {
+  from: string;
+  to: string;
+}
+
+export interface Sr6Life {
+  nationality: string;
+  native_language: string;
+  childhood_skills: string[];
+  home: string;
+  strongest_skill: string;
+  best_attribute: string;
+  second_attribute: string;
+  /** Of birth, childhood and coming of age. */
+  early_qualities: string[][];
+  contacts: LifeContact[];
+  first_contact: ContactShare[];
+  steps: LifeStep[];
+  attribute_moved: LifeMove | null;
+  skill_moved: LifeMove | null;
+}
+
+/** What follows from a life path. */
+export interface LifeResult {
+  attributes: Attributes;
+  skills: Skill[];
+  knowledge_skills: KnowledgeSkill[];
+  contacts: Contact[];
+  life: Sr6Life;
+  drain_attribute: string | null;
+  moves_attribute: boolean;
+  moves_skill: boolean;
 }
 
 export interface Sr6Priorities {
   attribute_points: Partial<Record<PriorityLevel, number>>;
   skill_points: Partial<Record<PriorityLevel, number>>;
-  talents: Partial<Record<PriorityLevel, { tradition: MagicTradition; rating: number }[]>>;
+  talents: Partial<Record<PriorityLevel, Sr6Talent[]>>;
 }
 
 /** What only SR6 has on its sheet. */
@@ -624,7 +783,7 @@ export interface Sr6Magic {
   /** null: the character can't summon. */
   spirit_force: Sr6Points | null;
   /** Only while the character is made. */
-  start: { spells: Sr6Points; most_for_powers: number } | null;
+  start: { spells: Sr6Points; free: number; most_for_powers: number } | null;
   /** In hundredths; null for those without powers. */
   power_points: Sr6Points | null;
   powers: Sr6Power[];

@@ -6,27 +6,31 @@ use personafix_core::{
     engine::{pools::SkillFacts, sr6::ATTRIBUTES, sr6_gear::data::rules_of},
     model::{
         attributes::{Metatype, PriorityGrant, RacialLimits},
-        build::BuildSettings,
+        build::{BuildMethod, BuildSettings},
         character::CharacterDraft,
         edition::Edition,
         magic::MagicTradition,
         priority::PriorityLevel,
         qualities::{GRANTED, Quality, QualityType},
         sr6::{Sr6Priorities, Sr6Talent},
+        sr6_methods::Sr6Method,
     },
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
 
-use crate::{DataError, DataResult, build::BuildPreset, metatypes::MetatypeOption};
+use crate::{
+    DataError, DataResult, build::BuildPreset, metatypes::MetatypeOption, sr6_life::life_path,
+    sr6_methods::point_buy,
+};
 
 const QUALITIES: &str = "qualities/qualities";
 const METATYPES: &str = "metatypes/metatypes";
 /// Offered when the book gives no highest level.
 const LEVELS: i64 = 10;
 
-async fn load(pool: &SqlitePool, kind: &str) -> DataResult<Vec<Value>> {
+pub(crate) async fn load(pool: &SqlitePool, kind: &str) -> DataResult<Vec<Value>> {
     let rows: Vec<(String,)> = sqlx::query_as(
         "SELECT data_json FROM catalog WHERE edition = 'SR6' AND kind = ? ORDER BY rowid",
     )
@@ -39,17 +43,17 @@ async fn load(pool: &SqlitePool, kind: &str) -> DataResult<Vec<Value>> {
     rows.iter().map(read).collect()
 }
 
-fn text<'a>(item: &'a Value, field: &str) -> &'a str {
+pub(crate) fn text<'a>(item: &'a Value, field: &str) -> &'a str {
     item[field].as_str().unwrap_or_default()
 }
 
-fn wrong(item: &Value, field: &str) -> DataError {
+pub(crate) fn wrong(item: &Value, field: &str) -> DataError {
     let (name, value) = (text(item, "name"), &item[field]);
     DataError::Invalid(format!("{name}: {field} is {value}"))
 }
 
 /// A number, or text that is one.
-fn number<T: TryFrom<i64>>(item: &Value, field: &str) -> DataResult<T> {
+pub(crate) fn number<T: TryFrom<i64>>(item: &Value, field: &str) -> DataResult<T> {
     let value = &item[field];
     let value = value.as_i64().or_else(|| value.as_str()?.parse().ok());
     let value = value.and_then(|v| T::try_from(v).ok());
@@ -75,7 +79,7 @@ fn traditions(name: &str) -> Option<Vec<MagicTradition>> {
     }
 }
 
-fn talents(row: &Value) -> DataResult<Vec<Sr6Talent>> {
+pub(crate) fn talents(row: &Value) -> DataResult<Vec<Sr6Talent>> {
     let options = row["talentOptions"].as_array();
     let mut talents = vec![];
     for option in options.ok_or_else(|| wrong(row, "talentOptions"))? {
@@ -87,7 +91,8 @@ fn talents(row: &Value) -> DataResult<Vec<Sr6Talent>> {
     Ok(talents)
 }
 
-/// Building with priorities. Empty: the books' tables aren't in the game data.
+/// The ways to build a character, with priorities first. Empty: the books' tables aren't in the
+/// game data.
 pub async fn presets(pool: &SqlitePool) -> DataResult<Vec<BuildPreset>> {
     let rows = load(pool, "priorities/priorities").await?;
     let mut table = Sr6Priorities::default();
@@ -133,10 +138,57 @@ pub async fn presets(pool: &SqlitePool) -> DataResult<Vec<BuildPreset>> {
         sr6: Some(table),
         ..BuildSettings::standard(Edition::SR6)
     };
-    Ok(vec![BuildPreset {
+    let mut all = vec![settings];
+    for item in &load(pool, "creation/methods").await? {
+        all.extend(method(item, &all[0])?);
+    }
+    let preset = |settings| BuildPreset {
         settings,
         ignored: vec![],
-    }])
+    };
+    Ok(all.into_iter().map(preset).collect())
+}
+
+/// None: this game data doesn't have what the app needs for it yet.
+fn method(item: &Value, priority: &BuildSettings) -> DataResult<Option<BuildSettings>> {
+    let name = text(item, "name").to_string();
+    if let Some(values) = item.get("pointsByPriority") {
+        for level in PriorityLevel::ALL {
+            if values[format!("{level:?}")] != level.value() {
+                return Err(wrong(item, "pointsByPriority"));
+            }
+        }
+        return Ok(Some(BuildSettings {
+            name,
+            method: BuildMethod::SumToTen,
+            sum_to_ten: number(item, "points")?,
+            ..priority.clone()
+        }));
+    }
+    if item.get("talentOptions").is_none() {
+        return Ok(None);
+    }
+    let (method, rules, points) = match item.get("lifePath") {
+        Some(_) => {
+            let rules = Sr6Method::LifePath(life_path(item)?);
+            (BuildMethod::LifeModules, rules, priority.points)
+        }
+        None => {
+            let rules = Sr6Method::PointBuy(point_buy(item)?);
+            let points = number(item, "customizationKarma")?;
+            (BuildMethod::PointBuy, rules, points)
+        }
+    };
+    Ok(Some(BuildSettings {
+        name,
+        method,
+        points,
+        priority_array: vec![],
+        resources: BTreeMap::new(),
+        sr6: None,
+        sr6_method: Some(rules),
+        ..priority.clone()
+    }))
 }
 
 // -- Metatypes --
@@ -648,6 +700,23 @@ mod tests {
         assert_eq!(talent(MagicTradition::AspectedConjuring), Some(4));
         assert_eq!(talent(MagicTradition::Adept), None);
         assert!(table.talents[&PriorityLevel::E].is_empty());
+    }
+
+    #[tokio::test]
+    async fn other_methods_change_what_differs_from_priorities() {
+        let priority = presets(&game().await).await.unwrap().remove(0).settings;
+        let values = json!({"A": 4, "B": 3, "C": 2, "D": 1, "E": 0});
+        let mut item = json!({"name": "Sums", "points": 7, "pointsByPriority": values});
+        let sums = method(&item, &priority).unwrap().unwrap();
+        assert_eq!((sums.method, sums.sum_to_ten), (BuildMethod::SumToTen, 7));
+        assert_eq!(sums.sr6, priority.sr6);
+        item["pointsByPriority"]["B"] = json!(5);
+        assert!(method(&item, &priority).is_err());
+        let broken = json!({"name": "Lives", "lifePath": {"modules": 3}, "talentOptions": []});
+        assert!(method(&broken, &priority).is_err());
+        // Read from the book, but without what a correction adds.
+        let old = json!({"name": "Barter", "characterPoints": 7});
+        assert_eq!(method(&old, &priority).unwrap(), None);
     }
 
     #[tokio::test]

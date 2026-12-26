@@ -547,10 +547,10 @@ mod tests {
             skill_name: "Badger".to_string(),
             from,
             to,
-            karma_cost: 3,
+            karma_cost: 2,
         };
         let all = [learn(LANGUAGE), next(1, 2), next(2, 3)];
-        assert_eq!(play(&miner(1), &all).unwrap().total_karma_spent, 9);
+        assert_eq!(play(&miner(1), &all).unwrap().total_karma_spent, 7);
         assert!(play(&miner(1), &[learn("Knowledge"), next(1, 2)]).is_err());
         let all = [learn(LANGUAGE), next(1, 2), next(2, 3), next(3, 4)];
         assert!(play(&miner(1), &all).is_err());

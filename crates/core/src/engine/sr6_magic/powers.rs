@@ -11,6 +11,7 @@ use crate::model::{
     items::OwnedItem,
     magic::{AdeptPower, MagicTradition, power_key},
 };
+use crate::rules::sr6_point_buy::powers_not_bought;
 
 const POWER: &str = "powers/powers";
 /// More levels than any power can have. What a file says isn't trusted.
@@ -186,12 +187,13 @@ pub fn of(base: &CharacterBase, magic: i32, focus: i32) -> Vec<Sr6Power> {
 }
 
 /// Power points in hundredths. Adepts have as many as Magic. Mystic adepts set some of the Magic
-/// they start with aside for them, and lose one with each point of Magic (p. 66, 156, 158).
+/// they start with aside for them, and lose one with each point of Magic (p. 66, 156, 158). Adepts
+/// made with character points can start with fewer.
 pub fn points(base: &CharacterBase) -> Points {
     let lost = i32::from(base.essence().magic_loss);
     let own = match base.magic_tradition {
         Some(MagicTradition::MysticAdept) => base.purchases.power_points.unwrap_or(0).into(),
-        _ => base.attributes.magic.map_or(0, i32::from),
+        _ => base.attributes.magic.map_or(0, i32::from) - powers_not_bought(base),
     };
     // Taken instead of a metamagic (p. 168).
     let taught = grades::count(base, |r| r.power_points > 0);

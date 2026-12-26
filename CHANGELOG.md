@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.79.0] - 2026-12-25
+
+### Added
+- Three more ways to create an SR6 character, chosen when it is started: Sum-to-Ten, Point Buy and
+  Life Path with all its modules (Companion p. 27-50).
+- `vendor/sr6-book/corrections/sr6create-effects.json` has what they need. Without it only the
+  priority system and Sum-to-Ten are offered.
+
+### Fixed
+- SR6: raising a language costs 2 karma for each level after the first, not 3 (Companion p. 31, for
+  all characters). Karma that was already spent in play stays as it was logged.
+
 ## [0.78.0] - 2026-12-25
 
 ### Added

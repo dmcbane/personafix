@@ -1,4 +1,5 @@
 import { useCharacterStore } from "../../store/characterStore";
+import { lifePath, talents } from "../../store/sr6Draft";
 import type { CharacterDraft, Raise } from "../../store/types";
 import { change, row, Stepper, Title } from "./ui";
 
@@ -22,8 +23,8 @@ export default function AttributePanel() {
   const draft = useCharacterStore((s) => s.draft);
   const learning = useCharacterStore((s) => s.learning);
   if (!draft) return null;
-  const talent = draft.build?.sr6?.talents[draft.priority_selection?.magic_or_resonance ?? "E"]
-    ?.find((t) => t.tradition === draft.magic_tradition);
+  const life = !!lifePath(draft.build);
+  const talent = talents(draft).find((t) => t.tradition === draft.magic_tradition);
 
   const line = ({ name, attribute, most }: Raise) => {
     const special = SPECIAL.includes(name);
@@ -41,10 +42,11 @@ export default function AttributePanel() {
           <span className="font-bold text-cyber-blue">{value}</span>
           <span className="text-cyber-text-dim">/{most}</span>
         </span>
-        {!special && (
+        {life && <span className="w-32 text-xs font-mono text-cyber-text-dim">{value - karma} from the life path</span>}
+        {!life && !special && (
           <Stepper {...shared} unit="points" value={value - lowest - adjusted - karma} onChange={(by) => raise(name, "points", by)} />
         )}
-        {(special || (draft.racial_limits?.[name as "body"][1] ?? 0) > 6) && (
+        {!life && (special || (draft.racial_limits?.[name as "body"][1] ?? 0) > 6) && (
           <Stepper {...shared} unit="adjustment" value={adjusted} onChange={(by) => raise(name, "attribute_adjusted", by)} />
         )}
         <Stepper {...shared} unit="karma levels" value={karma} onChange={(by) => raise(name, "attribute_karma", by)} />
@@ -57,8 +59,10 @@ export default function AttributePanel() {
     <div>
       <Title>Attributes</Title>
       <p className="text-sm text-cyber-text-dim mb-4">
-        Adjustment points raise Edge, Magic or Resonance, and attributes that your metatype can take
-        above 6. A level bought with karma costs 5 times the new rating.
+        {life
+          ? "The life path gives them. "
+          : "Adjustment points raise Edge, Magic or Resonance, and attributes that your metatype can take above 6. "}
+        A level bought with karma costs 5 times the new rating.
       </p>
       <div className="space-y-1">{learning?.attributes.map(line)}</div>
     </div>

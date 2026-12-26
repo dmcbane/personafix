@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useCharacterStore } from "../../store/characterStore";
+import { lifePath } from "../../store/sr6Draft";
 import type { KnowledgeSkill, Raise, Skill } from "../../store/types";
 import Suggest from "../Suggest";
 import { button, change, field, RemoveButton, row, Stepper, Title } from "./ui";
@@ -10,9 +11,9 @@ function changeSkill(name: string, next: (skill: Skill) => Skill) {
   change((d) => ({ ...d, skills: d.skills.map((s) => (s.name === name ? next(s) : s)) }));
 }
 
-function SkillRow({ skill, raise }: { skill: Skill; raise: Raise | undefined }) {
+function SkillRow({ skill, raise, life }: { skill: Skill; raise: Raise | undefined; life: boolean }) {
   const [name, setName] = useState("");
-  const [paid, setPaid] = useState(false);
+  const [paid, setPaid] = useState(life);
   const karma = skill.karma ?? 0;
   const canRaise = skill.rating < (raise?.most ?? 0);
   const room = skill.specializations.length === 0 || skill.exotic;
@@ -29,8 +30,10 @@ function SkillRow({ skill, raise }: { skill: Skill; raise: Raise | undefined }) 
       <span className="w-14 font-mono text-xs text-cyber-text-dim">
         {skill.linked_attribute} <span className="text-sm font-bold text-cyber-blue">{skill.rating}</span>
       </span>
-      <Stepper name={skill.name} unit="points" value={skill.rating - karma} canRaise={canRaise}
-        least={karma > 0 ? 0 : 1} onChange={(by) => step(by, 0)} />
+      {life ? (
+        <span className="text-xs font-mono text-cyber-text-dim">{skill.rating - karma} from the life path</span>
+      ) : <Stepper name={skill.name} unit="points" value={skill.rating - karma} canRaise={canRaise}
+        least={karma > 0 ? 0 : 1} onChange={(by) => step(by, 0)} />}
       <Stepper name={skill.name} unit="karma levels" value={karma} canRaise={canRaise}
         least={skill.rating > karma ? 0 : 1} onChange={(by) => step(by, by)} />
       {skill.specializations.map((s) => (
@@ -51,7 +54,7 @@ function SkillRow({ skill, raise }: { skill: Skill; raise: Raise | undefined }) 
           <Suggest value={name} onChange={setName} options={raise?.suggestions ?? []}
             placeholder={skill.exotic ? `Weapon for ${skill.name}` : `Specialization of ${skill.name}`} />
           <label className="flex items-center gap-1 text-xs text-cyber-text-dim">
-            <input type="checkbox" checked={paid} onChange={(e) => setPaid(e.target.checked)} />
+            <input type="checkbox" checked={paid} disabled={life} onChange={(e) => setPaid(e.target.checked)} />
             for {raise?.specialization ?? 5} karma
           </label>
           <button
@@ -65,16 +68,16 @@ function SkillRow({ skill, raise }: { skill: Skill; raise: Raise | undefined }) 
         </span>
       )}
       <span className="ml-auto">
-        <RemoveButton
+        {!(life && skill.rating > karma) && <RemoveButton
           name={skill.name}
           onClick={() => change((d) => ({ ...d, skills: d.skills.filter((s) => s.name !== skill.name) }))}
-        />
+        />}
       </span>
     </div>
   );
 }
 
-function Knowledge({ known }: { known: KnowledgeSkill[] }) {
+function Knowledge({ known, life }: { known: KnowledgeSkill[]; life: boolean }) {
   const [name, setName] = useState("");
   const [kind, setKind] = useState("Knowledge");
   const taken = known.some((k) => k.name.toLowerCase() === name.trim().toLowerCase());
@@ -97,8 +100,9 @@ function Knowledge({ known }: { known: KnowledgeSkill[] }) {
     <>
       <h3 className="text-base font-semibold text-cyber-heading font-mono mt-6 mb-2">// Knowledge and languages</h3>
       <p className="text-sm text-cyber-text-dim mb-2">
-        As many as your Logic are free, and one native language. Each other costs 3 karma, and so
-        does each further level of a language.
+        {life
+          ? "Some come with the life path. Each other costs 3 karma, and each further level of a language 2."
+          : "As many as your Logic are free, and one native language. Each other costs 3 karma, and each further level of a language 2."}
       </p>
       <div className="space-y-1">
         {known.map((k) => (
@@ -112,15 +116,15 @@ function Knowledge({ known }: { known: KnowledgeSkill[] }) {
                 onChange={(e) => update(k.name, { rating: Number(e.target.value) })}
                 className={field}
               >
-                {LEVELS.map((level, i) => <option key={level} value={i + 1}>{level}</option>)}
+                {LEVELS.map((level, i) => <option key={level} value={i + 1} disabled={i + 1 < (k.free ?? 0)}>{level}</option>)}
               </select>
             )}
-            <RemoveButton
+            {!k.granted && <RemoveButton
               name={k.name}
               onClick={() =>
                 change((d) => ({ ...d, knowledge_skills: d.knowledge_skills.filter((x) => x.name !== k.name) }))
               }
-            />
+            />}
           </div>
         ))}
       </div>
@@ -129,7 +133,7 @@ function Knowledge({ known }: { known: KnowledgeSkill[] }) {
         <select aria-label="Kind of knowledge" value={kind} onChange={(e) => setKind(e.target.value)} className={field}>
           <option value="Knowledge">Knowledge</option>
           <option value="Language">Language</option>
-          <option value="Native">Native language</option>
+          {!life && <option value="Native">Native language</option>}
         </select>
         <button aria-label="Add knowledge" disabled={!name.trim() || taken} onClick={add} className={button}>Add</button>
       </div>
@@ -142,6 +146,7 @@ export default function SkillPanel() {
   const learning = useCharacterStore((s) => s.learning);
   const [name, setName] = useState("");
   if (!draft) return null;
+  const life = !!lifePath(draft.build);
   const all = learning?.skills ?? [];
   const others = all.filter((r) => !draft.skills.some((s) => s.name === r.name));
   const picked = others.find((r) => r.name === name);
@@ -149,7 +154,7 @@ export default function SkillPanel() {
     if (!picked) return;
     const skill: Skill = {
       id: picked.name, name: picked.name, linked_attribute: picked.attribute, group: null, rating: 1,
-      specializations: [], category: picked.category, exotic: picked.exotic,
+      specializations: [], category: picked.category, exotic: picked.exotic, karma: life ? 1 : 0,
     };
     change((d) => ({ ...d, skills: [...d.skills, skill] }));
     setName("");
@@ -158,11 +163,12 @@ export default function SkillPanel() {
     <div>
       <Title>Skills</Title>
       <p className="text-sm text-cyber-text-dim mb-4">
-        A rank or a specialization costs a skill point. With karma, a rank costs 5 times the new rank.
+        {life ? "The life path gives ranks. A specialization costs 5 karma. " : "A rank or a specialization costs a skill point. "}
+        With karma, a rank costs 5 times the new rank.
       </p>
       <div className="space-y-1">
         {draft.skills.map((s) => (
-          <SkillRow key={s.name} skill={s} raise={all.find((r) => r.name === s.name)} />
+          <SkillRow key={s.name} skill={s} raise={all.find((r) => r.name === s.name)} life={life} />
         ))}
       </div>
       <div className="flex gap-2 mt-2">
@@ -176,7 +182,7 @@ export default function SkillPanel() {
         </select>
         <button aria-label="Add skill" disabled={!picked} onClick={add} className={button}>Add</button>
       </div>
-      <Knowledge known={draft.knowledge_skills} />
+      <Knowledge known={draft.knowledge_skills} life={life} />
     </div>
   );
 }

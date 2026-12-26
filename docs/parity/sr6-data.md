@@ -333,7 +333,15 @@ has `magic.reagents`.
 
 ## Other ways to build a character
 
-- `creation/methods`: the numbers of each method, named after what they count.
+- `creation/methods`: the numbers of each method, named after what they count. The hand-written
+  `corrections/sr6create-effects.json` adds what the extractor can't read: `talentOptions` (as in the
+  priority table), `learnedCost`, and for the life path `lifePath`: the numbers of the first three
+  modules, the types of contacts and how many modules an adult life has. A method without them isn't
+  offered.
+- The same file adds to `lifemodules/modules`: `needsQuality` (the quality that comes with it isn't
+  optional), `knowledgeOptional`, `martialArts`, and `qualityPath`, the name of the path that can
+  start with it. The option `tradition attribute` stands for the one that a tradition adds to
+  Willpower. `crates/data/src/sr6_life.rs` reads them; an option it doesn't know is an error.
 - `lifemodules/modules`: `choices` (`{choose, bonus, options}`; an option may be an amount of
   nuyen), `nuyen`, `contactPoints`, `contactTypes`, `knowledgeSkills`,
   `knowledgeSkillSuggestions`, `languageRanks`, `requires`, `precededBy` (modules that should come

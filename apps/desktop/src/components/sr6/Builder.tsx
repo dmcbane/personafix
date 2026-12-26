@@ -1,10 +1,13 @@
 import AugmentationPanel from "../AugmentationPanel";
 import ContactPanel from "../ContactPanel";
 import { useCharacterStore } from "../../store/characterStore";
+import { lifePath } from "../../store/sr6Draft";
 import DraftMagic from "../magic/DraftMagic";
 import AttributePanel from "./AttributePanel";
 import GearPanel from "./GearPanel";
 import PriorityPanel from "./PriorityPanel";
+import LifeContacts from "./LifeContacts";
+import LifePanel from "./LifePanel";
 import { DraftForms } from "./Resonance";
 import QualityPanel from "./QualityPanel";
 import SkillPanel from "./SkillPanel";
@@ -16,16 +19,17 @@ function MagicTab() {
   return (
     <div>
       <Title>Magic</Title>
-      {talent ? <DraftMagic /> : <p className="text-sm text-cyber-text-dim">Choose a talent with the magic priority first.</p>}
+      {talent ? <DraftMagic /> : <p className="text-sm text-cyber-text-dim">Choose a talent on the first tab.</p>}
     </div>
   );
 }
 
 /** What a tab of the builder shows for an SR6 character. */
 export default function Builder({ tab }: { tab: string }) {
+  const life = useCharacterStore((s) => !!lifePath(s.draft?.build ?? null));
   switch (tab) {
     case "priority":
-      return <PriorityPanel />;
+      return life ? <LifePanel /> : <PriorityPanel />;
     case "attributes":
       return <AttributePanel />;
     case "skills":
@@ -33,7 +37,7 @@ export default function Builder({ tab }: { tab: string }) {
     case "qualities":
       return <QualityPanel />;
     case "contacts":
-      return <ContactPanel />;
+      return life ? <LifeContacts /> : <ContactPanel />;
     case "gear":
       return <GearPanel />;
     case "augmentations":

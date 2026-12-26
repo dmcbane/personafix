@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { useCharacterStore } from "../../store/characterStore";
+import { bought, lifePath } from "../../store/sr6Draft";
 import type {
   ComputedCharacter, DraftComplexForm, LedgerEvent, OwnedItem, Sr6Pick, Sr6ResonanceList,
 } from "../../store/types";
@@ -64,14 +65,18 @@ const known = (forms: DraftComplexForm[], form: DraftComplexForm) =>
 export function DraftForms() {
   const forms = useCharacterStore((s) => s.draft?.complex_forms) ?? [];
   const budget = useCharacterStore((s) => s.budget.find((b) => b.key === "forms"));
+  const draft = useCharacterStore((s) => s.draft);
+  const byPriority = !!draft?.priority_selection;
   const { list, error } = useResonanceList();
   const full = !!budget && forms.length >= (budget.available ?? 0);
+  // A life path gives half of what there can be; character points give what they paid for.
+  const free = !draft || byPriority ? null : lifePath(draft.build) ? (budget?.available ?? 0) / 2 : bought(draft).learned;
   return (
     <div>
       <Title>Complex Forms</Title>
       <p className="text-sm text-cyber-text-dim mb-3">
-        {forms.length} of {budget?.available ?? 0}: two for each point of Resonance in the priority table. More of them, echoes and
-        sprites come in play.
+        {forms.length} of {budget?.available ?? 0}: two for each point of Resonance{byPriority ? " in the priority table" : ""}.
+        {free !== null && ` ${free} of them cost no karma, each other costs 5.`} More of them, echoes and sprites come in play.
       </p>
       {error && <p className="text-cyber-red text-xs font-mono mb-3">{error}</p>}
       <Learn

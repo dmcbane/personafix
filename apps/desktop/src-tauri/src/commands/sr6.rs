@@ -7,13 +7,14 @@ use personafix_core::engine::{sr6, sr6_learning, sr6_magic::spells, sr6_matrix};
 use personafix_core::model::{
     character::{CharacterDraft, ComputedCharacter},
     edition::Edition,
+    sr6_life::LifePathModule,
 };
-use personafix_core::rules::{sr6::SR6Rules, traits::CharacterRules};
+use personafix_core::rules::{sr6::SR6Rules, sr6_life_path, traits::CharacterRules};
 use personafix_data::{
     skills,
     sr6::{QualityList, qualities, settle},
     sr6_edge::{self, EdgeUse},
-    sr6_matrix as sr6_matrix_data,
+    sr6_life, sr6_matrix as sr6_matrix_data,
     sr6_refresh::{refresh, refresh_spells},
 };
 
@@ -96,6 +97,11 @@ pub async fn review(
         }
         None => vec![],
     };
+    let facts = match game {
+        Some(game) => skills::facts(game, Edition::SR6).await?,
+        None => vec![],
+    };
+    let life = sr6_life_path::apply(&mut draft, &facts);
     let now = SR6Rules.apply_improvements(&draft.as_base(), &[]);
     let now = with_learning(now, game, true).await?;
     let mut sr6_magic = now.sr6.and_then(|s| s.magic);
@@ -122,6 +128,7 @@ pub async fn review(
         critter: Default::default(),
         uncounted: Default::default(),
         sr6_magic,
+        life,
     })
 }
 
@@ -130,6 +137,15 @@ pub async fn review(
 pub async fn list_sr6_qualities(state: State<'_, AppState>) -> Result<QualityList, AppError> {
     let pool = get_game_pool(&state).await?;
     Ok(qualities(&pool).await?)
+}
+
+/// The modules that a life path is made of.
+#[tauri::command]
+pub async fn list_sr6_life_modules(
+    state: State<'_, AppState>,
+) -> Result<Vec<LifePathModule>, AppError> {
+    let pool = get_game_pool(&state).await?;
+    Ok(sr6_life::modules(&pool).await?)
 }
 
 /// The complex forms, echoes and sprites there are.
@@ -354,6 +370,80 @@ mod tests {
         (after.base.id, after.base.campaign_id) = ("ch1".to_string(), "c1".to_string());
         let json = |c| serde_json::to_value(c).unwrap();
         assert_eq!(json(after), json(before));
+    }
+
+    #[tokio::test]
+    async fn a_life_path_survives_saving() {
+        let game = setup_test_db().await;
+        for (kind, data) in [
+            ("metatypes/metatypes", json!({"name": "Mole"})),
+            (
+                "skills/skills",
+                json!({"name": "Dig", "attribute": "BOD", "untrained": true}),
+            ),
+        ] {
+            sqlx::query(
+                "INSERT INTO catalog (edition, kind, id, name, category, source, page, data_json) \
+                 VALUES ('SR6', ?, ?, ?, '', '', '', ?)",
+            )
+            .bind(kind)
+            .bind(kind)
+            .bind(data["name"].as_str())
+            .bind(data.to_string())
+            .execute(&game)
+            .await
+            .unwrap();
+        }
+        let mut data = serde_json::to_value(draft()).unwrap();
+        data["skills"] = json!([]);
+        data["priority_selection"] = json!(null);
+        data["build"]["method"] = json!("LifeModules");
+        data["build"]["sr6"] = json!(null);
+        data["build"]["sr6_method"] = json!({"LifePath": {
+            "talents": [], "attribute_start": 1, "high_attribute_start": 2, "mundane_edge": 1,
+            "childhood_skills": ["Dig"], "childhood_picks": 1, "childhood_rank": 1,
+            "strongest_rank": 2, "strongest_childhood_rank": 3, "best_attribute": 4,
+            "nuyen": 900, "contact_types": ["Miner"], "contact_points": 2, "modules": 1,
+        }});
+        let step = json!({
+            "module": {"name": "Miner", "choices": [
+                {"choose": 1, "bonus": 1, "options": [{"skill": "Dig"}, "attribute"]},
+            ]},
+            "picks": [[{"skill": "Dig"}]],
+        });
+        data["purchases"] = json!({"sr6": {"life": {
+            "native_language": "Molish", "home": "Shaft 9", "childhood_skills": ["Dig"],
+            "strongest_skill": "Dig", "best_attribute": "body",
+            "contacts": [{"id": "1", "name": "Bo"}],
+            "first_contact": [{"contact": "1", "connection": 1, "loyalty": 1, "kind": "Miner"}],
+            "steps": [step],
+        }}});
+        let mut draft: CharacterDraft = serde_json::from_value(data).unwrap();
+        let review = review_draft_db(Some(&game), draft.clone()).await.unwrap();
+        let fatal = review.errors.iter();
+        let fatal = fatal.filter(|e| format!("{:?}", e.severity) == "Error");
+        assert_eq!(fatal.count(), 0, "{:?}", review.errors);
+        // The screen takes over what follows from the life.
+        let life = review.life.unwrap();
+        assert_eq!((life.attributes.body, life.skills[0].rating), (6, 4));
+        draft.attributes = life.attributes;
+        draft.skills = life.skills;
+        draft.knowledge_skills = life.knowledge_skills;
+        draft.contacts = life.contacts;
+        draft.purchases.sr6.life = Some(life.life);
+
+        let pool = setup_test_db().await;
+        create_campaign_db(&pool, "c1", "Campaign", "SR6")
+            .await
+            .unwrap();
+        let mut base = draft.as_base();
+        (base.id, base.campaign_id) = ("ch1".to_string(), "c1".to_string());
+        add_character_db(&pool, &base, &[]).await.unwrap();
+        let c = get_character_db(&pool, "ch1").await.unwrap();
+        assert_eq!(c.base.purchases, base.purchases);
+        assert_eq!(c.base.contacts, base.contacts);
+        assert_eq!(c.base.build, base.build);
+        assert_eq!(c.base.attributes.body, 6);
     }
 
     #[tokio::test]

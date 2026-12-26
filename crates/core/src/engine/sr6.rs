@@ -27,7 +27,7 @@ use crate::model::{
     skills::{KnowledgeSkill, Skill},
     sr6::{Sr6Effects, effects},
 };
-use crate::rules::sr6_creation::KNOWLEDGE;
+use crate::rules::{sr6_creation::KNOWLEDGE, sr6_life_path};
 
 pub const LANGUAGE: &str = "Language";
 /// Levels of a language: known, specialist, expert.
@@ -100,7 +100,7 @@ pub fn attribute(a: &Attributes, which: &str) -> Option<u8> {
 }
 
 /// Lowest and highest natural rating. Magic and Resonance go to 6 for everyone (p. 65).
-fn range(limits: &RacialLimits, field: &str) -> (u8, u8) {
+pub fn range(limits: &RacialLimits, field: &str) -> (u8, u8) {
     match field {
         "body" => limits.body,
         "agility" => limits.agility,
@@ -221,7 +221,8 @@ impl Traits {
     pub fn languages(&self) -> ((i32, i32), u8) {
         let price = self.all().filter_map(|e| e.language_karma).min();
         let levels = self.all().filter_map(|e| e.language_levels).max();
-        let usual = (KNOWLEDGE, KNOWLEDGE);
+        // For everyone, however they were created (Companion p. 31).
+        let usual = (KNOWLEDGE, 2);
         (price.unwrap_or(usual), levels.unwrap_or(LANGUAGE_LEVELS))
     }
 }
@@ -425,6 +426,7 @@ pub fn unapplied(base: &CharacterBase) -> Vec<String> {
     let extras = sr6_traits::extras(base);
     notes.extend(Bonuses::of(&base.items).with(&extras).notes);
     notes.extend(without_rules(&base.items));
+    notes.extend(sr6_life_path::unapplied(base));
     let unknown = base.qualities.iter().filter(|q| q.data.is_none());
     notes.extend(unknown.map(|q| format!("{}: the game data doesn't have it", q.label())));
     notes

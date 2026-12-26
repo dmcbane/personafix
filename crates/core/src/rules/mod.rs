@@ -8,4 +8,7 @@ pub mod sr5_karma;
 pub mod sr5_priority;
 pub mod sr6;
 pub mod sr6_creation;
+pub mod sr6_life_path;
+pub mod sr6_point_buy;
+pub mod sr6_start;
 pub mod traits;

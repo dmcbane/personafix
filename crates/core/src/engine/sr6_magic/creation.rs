@@ -33,12 +33,11 @@ pub fn check(draft: &CharacterDraft) -> Findings {
     let start = spells::start(draft);
     let (used, available) = (start.spells.used, start.spells.available);
     if start.spells.is_over() {
-        // They can't be bought before play, not even with karma (p. 68).
         let problem = format!("{used} spells and rituals to start with, of {available}");
         out.errors.push(("spells", problem));
     }
-    if used < available {
-        let left = available - used;
+    if used < start.free {
+        let left = start.free - used;
         out.warnings
             .push(("spells", format!("Free spells or rituals left: {left}")));
     }
@@ -47,7 +46,7 @@ pub fn check(draft: &CharacterDraft) -> Findings {
         let most = start.most_for_powers;
         out.errors.push((
             "adept_powers",
-            format!("Only {most} points of Magic can be used for powers, not {share}"),
+            format!("Only {most} power points can be chosen, not {share}"),
         ));
     }
     out

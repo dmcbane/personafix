@@ -163,6 +163,7 @@ fn from_item(
             .cloned()
             .ok_or_else(|| DataError::Invalid(format!("{name}: no priority table '{table}'")))?,
         sr6: None,
+        sr6_method: None,
     };
     let ignored = match (item.as_object(), standard) {
         (Some(fields), Some(standard)) => fields

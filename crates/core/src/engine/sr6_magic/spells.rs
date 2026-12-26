@@ -16,6 +16,7 @@ use crate::model::{
     character::CharacterDraft,
     magic::{MagicTradition, Spell},
 };
+use crate::rules::sr6_start::Start;
 
 /// Karma for a spell, a ritual or a formula in play (p. 68).
 pub const LEARN: i32 = 5;
@@ -56,42 +57,32 @@ pub fn blocked(talent: Option<MagicTradition>, spell: &Spell) -> Option<String> 
     }
 }
 
-/// What someone starts with from the magic priority.
+/// What someone starts with before play.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct MagicStart {
-    /// Spells and rituals together.
+    /// Spells and rituals together, and how many there can be.
     pub spells: Points,
-    /// How much of its Magic a mystic adept can use for powers. 0: no one else splits it.
+    /// How many of them cost no karma.
+    #[serde(default)]
+    pub free: i32,
+    /// How many power points can be chosen. 0: they aren't, there are as many as Magic.
     pub most_for_powers: i32,
 }
 
-/// It counts from the rating in the priority table, whatever was added to it (p. 65-66).
 pub fn start(draft: &CharacterDraft) -> MagicStart {
-    use MagicTradition::*;
-    let level = draft.priority_selection.as_ref();
-    let table = draft.build.as_ref().and_then(|b| b.sr6.as_ref());
-    let talent = draft.magic_tradition;
-    let rating = level.zip(table).zip(talent);
-    let rating = rating.and_then(|((level, table), t)| table.talent(level.magic_or_resonance, t));
-    let rating = rating.map_or(0, i32::from);
-    let mystic = talent == Some(MysticAdept);
-    let left = match talent {
-        Some(Magician | AspectedSorcery | AspectedEnchanting) => rating,
-        // Only here does the book take off what Essence costs; a power point goes first (p. 158).
-        Some(MysticAdept) => {
-            let lost = i32::from(draft.essence().magic_loss);
-            let share: i32 = draft.purchases.power_points.unwrap_or(0).into();
-            rating - share.max(lost)
-        }
-        _ => 0,
+    let start = Start::of(draft).unwrap_or_default();
+    let learning = match casts(draft.magic_tradition) || enchants(draft.magic_tradition) {
+        true => start.learning,
+        false => Default::default(),
     };
     MagicStart {
         spells: Points {
             used: draft.spells.len().min(10_000) as i32,
-            available: 2 * left.max(0),
+            available: learning.most,
         },
-        most_for_powers: if mystic { rating } else { 0 },
+        free: learning.free,
+        most_for_powers: start.most_for_powers,
     }
 }
 

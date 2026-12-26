@@ -4,17 +4,14 @@ import {
   type PriorityCategory,
   useCharacterStore,
 } from "../../store/characterStore";
-import { traditionLabel } from "../../store/helpers";
-import { withPriority, withTalent } from "../../store/sr6Draft";
+import { pointBuy, talents, withPriority } from "../../store/sr6Draft";
 import type { CharacterDraft, PriorityLevel } from "../../store/types";
-import { change, Title } from "./ui";
+import PointBuyPanel from "./PointBuyPanel";
+import TalentPicker from "./TalentPicker";
+import { box, change, Title } from "./ui";
 
-const box = (chosen: boolean) =>
-  `px-2 py-1.5 rounded text-xs font-mono border transition-all ${
-    chosen
-      ? "bg-cyber-green-dim border-cyber-green text-cyber-green font-semibold"
-      : "bg-cyber-card border-cyber-border text-cyber-text-dim hover:border-cyber-border-bright"
-  }`;
+/** What a level is worth where the levels only have to add up. */
+const VALUES: Record<PriorityLevel, number> = { A: 4, B: 3, C: 2, D: 1, E: 0 };
 
 /** What a level gives; null if it can't be chosen. */
 function gives(draft: CharacterDraft, category: PriorityCategory, level: PriorityLevel): string | null {
@@ -40,15 +37,19 @@ function gives(draft: CharacterDraft, category: PriorityCategory, level: Priorit
 
 export default function PriorityPanel() {
   const draft = useCharacterStore((s) => s.draft);
+  const rules = pointBuy(draft?.build ?? null);
+  if (rules) return <PointBuyPanel rules={rules} />;
   if (!draft?.priority_selection) return null;
   const chosen = draft.priority_selection;
-  const talents = draft.build?.sr6?.talents[chosen.magic_or_resonance] ?? [];
+  const target = draft.build?.method === "SumToTen" ? draft.build.sum_to_ten : null;
+  const total = PRIORITY_CATEGORIES.reduce((sum, { key }) => sum + VALUES[chosen[key]], 0);
   return (
     <div>
       <Title>Priorities</Title>
       <p className="text-sm text-cyber-text-dim mb-4">
-        Each letter is used once. Choosing one that is taken swaps the two. The other ways to build
-        an SR6 character aren't available yet.
+        {target === null
+          ? "Each letter is used once. Choosing one that is taken swaps the two."
+          : `Any letters whose values add up to ${target}: A is 4, B 3, C 2, D 1 and E 0. Now they add up to ${total}.`}
       </p>
       <table className="w-full text-sm">
         <thead>
@@ -82,22 +83,7 @@ export default function PriorityPanel() {
           ))}
         </tbody>
       </table>
-      {talents.length > 0 && (
-        <>
-          <h3 className="text-base font-semibold text-cyber-heading font-mono mt-6 mb-2">// Talent</h3>
-          <div className="flex flex-wrap gap-2">
-            {talents.map((t) => (
-              <button
-                key={t.tradition}
-                onClick={() => change((d) => withTalent(d, t.tradition))}
-                className={box(draft.magic_tradition === t.tradition)}
-              >
-                {traditionLabel(t.tradition)} ({t.rating})
-              </button>
-            ))}
-          </div>
-        </>
-      )}
+      {talents(draft).length > 0 && <TalentPicker />}
     </div>
   );
 }

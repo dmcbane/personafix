@@ -31,6 +31,7 @@ import type {
   Magic,
   Resonance,
   Sr6Magic,
+  LifeResult,
 } from "./types";
 import type {
   AttributeName,
@@ -40,7 +41,7 @@ import {
   sr5StartingMagic,
 } from "./rulesTables";
 
-import { startSr6 } from "./sr6Draft";
+import { startSr6, withResult } from "./sr6Draft";
 
 export * from "./types";
 export * from "./rulesTables";
@@ -65,6 +66,8 @@ interface CharacterState {
   magic: Magic | null;
   /** SR6. null: not Awakened, or not checked yet. */
   sr6Magic: Sr6Magic | null;
+  /** SR6: what follows from the draft's life path. */
+  life: LifeResult | null;
   /** The same for a technomancer. */
   resonance: Resonance | null;
   critter: CritterPowers | null;
@@ -273,6 +276,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
   unapplied: [],
   magic: null,
   sr6Magic: null,
+  life: null,
   resonance: null,
   critter: null,
   uncounted: { ids: [], points: [0, 0] },
@@ -798,6 +802,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
         items: OwnedItem[];
         magic: Magic;
         sr6_magic: Sr6Magic | null;
+        life: LifeResult | null;
         resonance: Resonance;
         critter: CritterPowers;
         uncounted: Uncounted;
@@ -806,12 +811,13 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
       });
       // A newer draft has its own check on the way.
       if (get().draft !== draft) return;
-      set({ validationErrors: review.errors, budget: review.budget, essence: review.essence, freeSkillRating: review.free_skill_rating, learning: review.learning, nativeLanguages: review.native_languages, itemCosts: review.item_costs, unapplied: review.unapplied, magic: review.magic, sr6Magic: review.sr6_magic, resonance: review.resonance, critter: review.critter, uncounted: review.uncounted });
+      set({ validationErrors: review.errors, budget: review.budget, essence: review.essence, freeSkillRating: review.free_skill_rating, learning: review.learning, nativeLanguages: review.native_languages, itemCosts: review.item_costs, unapplied: review.unapplied, magic: review.magic, sr6Magic: review.sr6_magic, life: review.life, resonance: review.resonance, critter: review.critter, uncounted: review.uncounted });
       // Those that come with its metatype and belongings may have changed.
       const { qualities, adept_powers, spells, items } = review;
       const settled = { qualities, adept_powers, spells, items };
       const own = { qualities: draft.qualities, adept_powers: draft.adept_powers, spells: draft.spells, items: draft.items };
       if (JSON.stringify(settled) !== JSON.stringify(own)) set({ draft: { ...draft, ...settled } });
+      if (review.life) set({ draft: withResult(get().draft!, review.life) });
     } catch (err) {
       if (get().draft !== draft) return;
       set({

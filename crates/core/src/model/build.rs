@@ -4,8 +4,12 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::{
-    edition::Edition, life_modules::LifeModule, magic::GradeStep, priority::PriorityLevel,
+    edition::Edition,
+    life_modules::LifeModule,
+    magic::GradeStep,
+    priority::PriorityLevel,
     sr6::Sr6Priorities,
+    sr6_methods::{Sr6Method, Sr6Purchases},
 };
 
 /// How a new character is paid for.
@@ -19,6 +23,8 @@ pub enum BuildMethod {
     SumToTen,
     Karma,
     LifeModules,
+    /// SR6, with character points.
+    PointBuy,
 }
 
 /// The creation rules a character was made under. Stored with the character, so it stays valid
@@ -52,6 +58,9 @@ pub struct BuildSettings {
     /// SR6: what the priorities give.
     #[serde(default)]
     pub sr6: Option<Sr6Priorities>,
+    /// SR6: how else it was made. None: with priorities.
+    #[serde(default)]
+    pub sr6_method: Option<Sr6Method>,
 }
 
 fn default_max_availability() -> i32 {
@@ -101,6 +110,7 @@ impl BuildSettings {
             max_availability: default_max_availability(),
             limb_count: default_limb_count(),
             sr6: None,
+            sr6_method: None,
         };
         match edition {
             Edition::SR4 => BuildSettings {
@@ -165,6 +175,9 @@ pub struct Purchases {
     /// SR5: the stages of life the character was built from.
     #[serde(default)]
     pub life_modules: Vec<LifeModule>,
+    /// SR6: what the Companion's methods need.
+    #[serde(default)]
+    pub sr6: Sr6Purchases,
     /// SR5: anything else karma was spent on, such as bonding a focus.
     #[serde(default)]
     pub other: Vec<OtherPurchase>,

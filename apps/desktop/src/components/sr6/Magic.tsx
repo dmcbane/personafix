@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { lifePath } from "../../store/sr6Draft";
 import type { DraftAdeptPower, DraftSpell, OwnedItem, Sr6Magic } from "../../store/types";
 import ChoiceField, { undecided, type Pick } from "../ChoiceField";
 import { MENTOR, METAMAGIC, TRADITION, useMagicOwner } from "../magic/owner";
@@ -127,6 +128,7 @@ function Spells({ sr6 }: { sr6: Sr6Magic }) {
     .filter((s) => (!category || s.category === category) && !character.spells.some((own) => own.name === s.name))
     .map((s) => ({ name: s.name, details: s.category }));
   const start = sr6.start?.spells;
+  const free = sr6.start?.free ?? 0;
   const full = karma === null && !!start && start.used >= start.available;
   const add = () => {
     if (!found.answer) return;
@@ -138,7 +140,11 @@ function Spells({ sr6 }: { sr6: Sr6Magic }) {
   return (
     <Block
       title="Spells and Rituals"
-      note={start && <span className={start.used > start.available ? "text-cyber-red" : ""}>{start.used} of {start.available} to start with</span>}
+      note={start && (
+        <span className={start.used > start.available ? "text-cyber-red" : ""}>
+          {start.used} of {start.available} to start with{free < start.available && `, ${free} without karma`}
+        </span>
+      )}
     >
       {full
         ? <p className="text-xs text-cyber-text-dim mb-2">More can be learned in play, for {LEARN} karma each.</p>
@@ -186,12 +192,18 @@ function Powers({ sr6 }: { sr6: Sr6Magic }) {
     >
       {sr6.start && sr6.start.most_for_powers > 0 && (
         <div className="flex items-center gap-4 mb-3 text-xs font-mono text-cyber-text-dim">
-          <span>Magic used for powers</span>
+          <span>Power points</span>
           <Stepper
             name="power points" value={character.purchases.power_points ?? 0} min={0} max={sr6.start.most_for_powers}
             onChange={setPowerPoints}
           />
-          <span>The rest gives two spells a point.</span>
+          {character.magic_tradition === "MysticAdept" && (
+            <span>
+              {lifePath(character.build)
+                ? "Each other point of Magic gives a spell without karma."
+                : "The rest of your Magic allows two spells a point."}
+            </span>
+          )}
         </div>
       )}
       <Finder what="powers" options={options} value={name} onChange={(n) => { setName(n); setChoice(""); }}>

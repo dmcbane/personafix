@@ -40,6 +40,7 @@ pub fn configure<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builde
             commands::shop::list_martial_arts,
             commands::sr6::list_sr6_qualities,
             commands::sr6::list_sr6_resonance,
+            commands::sr6::list_sr6_life_modules,
             commands::sr6::list_sr6_edge,
             commands::character::save_new_character,
             commands::game_data::load_game_data,

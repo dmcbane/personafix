@@ -56,6 +56,8 @@ fn method_str(method: BuildMethod) -> &'static str {
         BuildMethod::SumToTen => "SumtoTen",
         BuildMethod::Karma => "Karma",
         BuildMethod::LifeModules => "LifeModule",
+        // SR6 only, which Chummer5a doesn't know.
+        BuildMethod::PointBuy => "PointBuy",
     }
 }
 

@@ -346,7 +346,7 @@ pub(crate) mod tests {
     #[test]
     fn languages_can_be_cheap_and_friends_distant() {
         let of = |data: Value| sr6::Traits::of(&[quality("Hum", 0, "", data)]);
-        assert_eq!(of(json!({})).languages(), ((3, 3), 3));
+        assert_eq!(of(json!({})).languages(), ((3, 2), 3));
         let easy = of(json!({"effects": {"languageKarma": [4, 1], "languageLevels": 5}}));
         assert_eq!(easy.languages(), ((4, 1), 5));
         assert_eq!(easy.loyalty_maximum(), None);

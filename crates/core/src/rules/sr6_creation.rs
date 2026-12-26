@@ -15,7 +15,7 @@ use crate::engine::sr6_matrix::{
 };
 use crate::engine::sr6_traits;
 use crate::model::{
-    attributes::{PriorityGrant, RacialLimits},
+    attributes::RacialLimits,
     build::{Budget, BuildSettings},
     character::CharacterDraft,
     contacts::Contact,
@@ -23,24 +23,27 @@ use crate::model::{
     magic::MagicTradition,
     qualities::Quality,
     skills::{KnowledgeSkill, Skill},
-    sr6::Sr6Priorities,
     validation::{ValidationError, ValidationSeverity},
 };
 
-use super::sr5_priority::validate_priority_selection;
+use super::{
+    sr6_life_path::{Given, knowledge_karma},
+    sr6_start::Start,
+};
 
 /// Highest rank a skill can start at (p. 65).
 pub const MOST_AT_CREATION: i32 = 6;
 pub const SPECIALIZATION: i32 = 5;
 pub const EXPERTISE: i32 = 5;
 pub const KNOWLEDGE: i32 = 3;
-/// Complex forms for each point of Resonance (p. 189).
-const FORMS_PER_POINT: i32 = 2;
 /// Most qualities (p. 66).
 const QUALITIES: usize = 6;
 /// Most karma and nuyen taken into play (p. 66 and 68).
 pub const KARMA_KEPT: i64 = 5;
 pub const NUYEN_KEPT: i64 = 5_000;
+
+/// A spell, ritual or complex form where the method lets them be bought (Companion p. 29 and 31).
+const LEARNED: i32 = 5;
 
 /// Karma to go from one rating to another (p. 69).
 pub fn levels(from: i32, to: i32) -> i32 {
@@ -62,7 +65,7 @@ struct Creation<'a> {
     draft: &'a CharacterDraft,
     limits: &'a RacialLimits,
     build: BuildSettings,
-    table: Sr6Priorities,
+    start: Start,
     traits: Traits,
 }
 
@@ -73,7 +76,7 @@ fn creation(draft: &CharacterDraft) -> Option<Creation<'_>> {
     Some(Creation {
         draft,
         limits: draft.racial_limits.as_ref()?,
-        table: build.sr6.clone()?,
+        start: Start::of(draft)?,
         build,
         traits: Traits::of(&draft.qualities),
     })
@@ -112,21 +115,13 @@ fn at_highest(allowed: usize, what: &str, names: &str) -> String {
 }
 
 impl Creation<'_> {
-    fn grant(&self) -> Option<PriorityGrant> {
-        let level = self.draft.priority_selection.as_ref()?.metatype;
-        let mut all = self.limits.priority.iter();
-        all.find(|g| g.level == level).copied()
-    }
-
-    /// Where an attribute starts: at the metatype's lowest, or at what the talent gives.
+    /// Where an attribute starts: at the metatype's lowest, or at what the talent or a life gives.
     fn start(&self, field: &str) -> i32 {
-        let talent = || {
-            let level = self.draft.priority_selection.as_ref()?.magic_or_resonance;
-            let tradition = self.draft.magic_tradition?;
-            self.table.talent(level, tradition).map(i32::from)
-        };
+        if let Some(life) = &self.start.life {
+            return life.attribute(field);
+        }
         match field {
-            "magic" | "resonance" => talent().unwrap_or(0),
+            "magic" | "resonance" => self.start.talent.unwrap_or(0),
             _ => self.traits.attribute_range(self.limits, field).0,
         }
     }
@@ -154,6 +149,19 @@ impl Creation<'_> {
         self.draft.qualities.iter().filter(|q| !q.free)
     }
 
+    fn life(&self) -> Option<&Given> {
+        self.start.life.as_ref()
+    }
+
+    /// What qualities cost. A life can give more than counts (Companion p. 31).
+    fn quality_karma(&self) -> i32 {
+        let cost = self.paid_qualities().map(|q| q.cost).sum::<i32>();
+        match self.life() {
+            Some(_) => cost.max(-self.build.quality_limit),
+            None => cost,
+        }
+    }
+
     fn accounts(&self) -> Accounts {
         let draft = self.draft;
         let fields = || ATTRIBUTES.iter().chain(&SPECIAL).map(|a| a.0);
@@ -161,23 +169,35 @@ impl Creation<'_> {
             let value = i32::from(attribute(&draft.attributes, field)?);
             Some(levels(value - self.karma(field), value))
         });
-        let knowledge = draft.knowledge_skills.iter().map(knowledge_picks);
+        let own = |k: &&KnowledgeSkill| self.life().is_none() || !k.granted;
+        let knowledge = draft.knowledge_skills.iter().filter(own);
+        let knowledge = knowledge.map(knowledge_picks);
         let knowledge = knowledge.sum::<i32>();
         let contacts = draft.contacts.iter();
         let contacts = contacts.map(|c| i32::from(c.connection) + i32::from(c.loyalty));
+        let life_skill = |s: &Skill| self.life().map_or(0, |life| life.skill(&s.name));
         let karma = attribute_karma.sum::<i32>()
             + draft.skills.iter().map(skill_karma).sum::<i32>()
-            + self.paid_qualities().map(|q| q.cost).sum::<i32>()
+            + self.quality_karma()
             + self.knowledge_karma()
-            + self.grant().map_or(0, |g| g.karma)
+            + self.start.metatype_karma
+            + self.learned_karma()
+            + self.life().map_or(0, |life| life.contact_karma)
             + sr6_magic::foci::karma(&draft.items)
             + draft.purchases.nuyen_points.unwrap_or(0);
         Accounts {
             attribute_points: ATTRIBUTES.iter().map(|a| self.points(a.0)).sum(),
             adjustment_points: fields().map(|f| self.adjusted(f)).sum(),
-            skill_points: draft.skills.iter().map(skill_points).sum(),
+            skill_points: draft
+                .skills
+                .iter()
+                .map(|s| skill_points(s) - life_skill(s))
+                .sum(),
             knowledge,
-            contact_points: contacts.sum(),
+            contact_points: match self.life() {
+                Some(_) => 0,
+                None => contacts.sum(),
+            },
             karma,
         }
     }
@@ -185,6 +205,11 @@ impl Creation<'_> {
     /// For what is beyond the free picks. Those go to the dearest.
     fn knowledge_karma(&self) -> i32 {
         let ((new, level), _) = self.traits.languages();
+        if self.life().is_some() {
+            let known = self.draft.knowledge_skills.iter();
+            let all = known.map(|k| knowledge_karma(k, (new, level))).sum::<i32>();
+            return (all - self.free_knowledge() * KNOWLEDGE).max(0);
+        }
         let mut prices = vec![];
         for k in &self.draft.knowledge_skills {
             let picks = knowledge_picks(k);
@@ -202,32 +227,49 @@ impl Creation<'_> {
     }
 
     fn free_knowledge(&self) -> i32 {
-        i32::from(self.draft.attributes.logic) + sr6_magic::mentors::knowledge(&self.draft.items)
+        let logic = match self.life() {
+            Some(_) => 0,
+            None => self.draft.attributes.logic,
+        };
+        i32::from(logic) + sr6_magic::mentors::knowledge(&self.draft.items)
     }
 
     fn nuyen(&self) -> i64 {
-        let level = self.draft.priority_selection.as_ref().map(|p| p.resources);
-        let given = level.and_then(|l| self.build.resources.get(&l));
         let karma = i64::from(self.draft.purchases.nuyen_points.unwrap_or(0));
-        given.copied().unwrap_or(0) + karma * self.traits.nuyen_per_karma()
+        self.start.nuyen + karma * self.traits.nuyen_per_karma()
     }
 
     fn budget(&self) -> Vec<Budget> {
         let spent = self.accounts();
-        let priority = self.draft.priority_selection.as_ref();
-        let attributes = priority.and_then(|p| self.table.attribute_points.get(&p.attributes));
-        let skills = priority.and_then(|p| self.table.skill_points.get(&p.skills));
-        let adjustment = self.grant().map_or(0, |g| g.special_points);
+        let start = &self.start;
         let charisma = i32::from(self.draft.attributes.charisma);
         let line = |key, label, spent: i32, most: i32| Budget::new(key, label, spent, most);
-        let of = |points: Option<&i32>| points.copied().unwrap_or(0);
+        let points = start.character_points.map(|points| {
+            let pools = start.attributes.price(spent.attribute_points)
+                + start.adjustment.price(spent.adjustment_points)
+                + start.skills.price(spent.skill_points);
+            line("points", "CP", points.spent + pools, points.total)
+        });
         let knowledge = self.free_knowledge();
-        let contacts = charisma * self.build.contact_multiplier;
-        vec![
+        let contacts = match self.life() {
+            Some(_) => 0,
+            None => charisma * self.build.contact_multiplier,
+        };
+        let rest = vec![
             line("karma", "Karma", spent.karma, self.build.points),
-            line("attributes", "Attr", spent.attribute_points, of(attributes)),
-            line("adjustment", "Adjust", spent.adjustment_points, adjustment),
-            line("skills", "Skills", spent.skill_points, of(skills)),
+            line(
+                "attributes",
+                "Attr",
+                spent.attribute_points,
+                start.attributes.most(),
+            ),
+            line(
+                "adjustment",
+                "Adjust",
+                spent.adjustment_points,
+                start.adjustment.most(),
+            ),
+            line("skills", "Skills", spent.skill_points, start.skills.most()),
             line("knowledge", "Knowledge", spent.knowledge, knowledge).soft(),
             line("contacts", "Contacts", spent.contact_points, contacts),
             Budget::new(
@@ -236,19 +278,27 @@ impl Creation<'_> {
                 self.draft.gear_account().cost,
                 self.nuyen(),
             ),
-        ]
-        .into_iter()
-        .chain(self.forms())
-        .collect()
+        ];
+        let lines = points.into_iter().chain(rest).chain(self.forms());
+        // A life path has no points of these kinds, unless something is wrong.
+        let empty = |b: &Budget| b.key != "resources" && b.available == Some(0) && b.spent == 0;
+        let shown = |b: &Budget| self.life().is_none() || !empty(b);
+        lines.filter(shown).collect()
     }
 
-    /// Complex forms go by the priority table, not by Resonance as it was raised (p. 67). None: not
-    /// a technomancer.
+    /// For spells and rituals, or complex forms, beyond those that cost none.
+    fn learned_karma(&self) -> i32 {
+        let known = self.draft.spells.len() + self.draft.complex_forms.len();
+        // More than there can be is an error of its own.
+        let known = count(known).min(self.start.learning.most);
+        LEARNED * (known - self.start.learning.free).max(0)
+    }
+
+    /// None: not a technomancer.
     fn forms(&self) -> Option<Budget> {
         let emerged = self.draft.magic_tradition == Some(MagicTradition::Technomancer);
         let known = count(self.draft.complex_forms.len());
-        let most = FORMS_PER_POINT * self.start("resonance");
-        emerged.then(|| Budget::new("forms", "Forms", known, most))
+        emerged.then(|| Budget::new("forms", "Forms", known, self.start.learning.most))
     }
 
     fn check_resonance(&self, out: &mut Report) {
@@ -277,40 +327,6 @@ impl Creation<'_> {
 
     // -- Checks --
 
-    fn check_priorities(&self, out: &mut Report) {
-        let Some(chosen) = &self.draft.priority_selection else {
-            return out.error("priority", "Choose the priorities");
-        };
-        for problem in validate_priority_selection(chosen, &self.build) {
-            out.error("priority", problem);
-        }
-        if self.grant().is_none() {
-            let name = self.draft.metatype.name();
-            let name = self.limits.metavariant.as_deref().unwrap_or(name);
-            let level = chosen.metatype;
-            out.error(
-                "priority.metatype",
-                format!("{name} isn't available at metatype priority {level:?}"),
-            );
-        }
-        let level = chosen.magic_or_resonance;
-        let talents = self.table.talents.get(&level);
-        let mundane = talents.is_none_or(|t| t.is_empty());
-        match self.draft.magic_tradition {
-            None if !mundane => out.error(
-                "magic_tradition",
-                format!(
-                    "Magic or Resonance priority {level:?} isn't for the mundane: choose a talent"
-                ),
-            ),
-            Some(t) if self.table.talent(level, t).is_none() => out.error(
-                "magic_tradition",
-                format!("This talent isn't available at Magic or Resonance priority {level:?}"),
-            ),
-            _ => {}
-        }
-    }
-
     fn check_attributes(&self, out: &mut Report) {
         let mut highest = vec![];
         for (i, (field, _, name)) in ATTRIBUTES.iter().chain(&SPECIAL).enumerate() {
@@ -327,8 +343,15 @@ impl Creation<'_> {
             };
             let value = i32::from(value);
             let (least, most) = self.traits.attribute_range(self.limits, field);
-            let least = least.max(self.start(field));
-            if value < least || value > most {
+            let least = match self.life() {
+                Some(_) => least,
+                None => least.max(self.start(field)),
+            };
+            if self.life().is_some() && self.start(field) > most {
+                let given = self.start(field);
+                let note = format!("the life path raises it to {given}, but {most} is the most");
+                out.error(&place, format!("{name}: {note}"));
+            } else if value < least || value > most {
                 out.error(&place, format!("{name} must be from {least} to {most}"));
             }
             if self.adjusted(field) > 0 && !adjustable(self.limits, field) {
@@ -387,6 +410,11 @@ impl Creation<'_> {
                 error(reason);
             }
             let rating = i32::from(s.rating);
+            if let Some(life) = &self.start.life
+                && rating - i32::from(s.karma) != life.skill(name)
+            {
+                error("the rank doesn't follow from the life path".to_string());
+            }
             let most = self.traits.skill_maximum(name, MOST_AT_CREATION);
             if rating < 1 || rating > most {
                 error(format!("the rank must be from 1 to {most}"));
@@ -401,9 +429,15 @@ impl Creation<'_> {
             if s.specializations.len() > 1 && !s.exotic {
                 error("only one specialization to start with".to_string());
             }
-            if s.exotic && s.specializations.is_empty() {
+            let unnamed = s.exotic && s.specializations.is_empty();
+            // Only karma can add one there.
+            if unnamed && self.start.life.is_none() {
                 error("say which weapon it is for".to_string());
+            } else if unnamed {
+                let note = "say which weapon it is for, as a specialization";
+                out.warning(&place, format!("{name}: {note}"));
             }
+            let mut error = |message: String| out.error(&place, format!("{name}: {message}"));
             if s.specializations.iter().any(|s| s.bonus >= EXPERT) {
                 error("nobody starts as an expert".to_string());
             }
@@ -443,7 +477,11 @@ impl Creation<'_> {
         }
         let gained = -self.paid_qualities().map(|q| q.cost).sum::<i32>();
         let limit = self.build.quality_limit;
-        if gained > limit {
+        if gained > limit && self.life().is_some() {
+            let lost = gained - limit;
+            let note = format!("Qualities can give {limit} karma: {lost} more don't count");
+            out.warning("qualities", note);
+        } else if gained > limit {
             out.error(
                 "qualities",
                 format!("Qualities can give {limit} karma more than they cost, not {gained}"),
@@ -463,8 +501,31 @@ impl Creation<'_> {
         }
     }
 
+    /// What the modules gave has to be there.
+    fn check_life(&self, life: &Given, out: &mut Report) {
+        for (field, note) in &life.warnings {
+            out.warning(field, note.clone());
+        }
+        for (name, rank) in &life.skills {
+            if *rank > 0 && !self.draft.skills.iter().any(|s| s.name == *name) {
+                out.error("skills", format!("{name}: the game data has no such skill"));
+            }
+        }
+        let known = |k: &KnowledgeSkill| (k.name.clone(), k.native, k.free);
+        let given = |k: &&KnowledgeSkill| k.granted;
+        let have = self.draft.knowledge_skills.iter().filter(given);
+        let same = have.map(known).eq(life.knowledge.iter().map(known));
+        let person = |c: &Contact| (c.id.clone(), c.connection, c.loyalty);
+        let mut people = self.draft.contacts.iter().map(person);
+        if !same || !people.by_ref().eq(life.contacts.iter().map(person)) {
+            out.error(
+                "life",
+                "Knowledge or contacts don't follow from the life path",
+            );
+        }
+    }
+
     fn check_contacts(&self, out: &mut Report) {
-        let most = self.draft.attributes.charisma;
         let loyalty = self.traits.loyalty_maximum();
         let loyal = |c: &&Contact| loyalty.is_some_and(|most| c.loyalty > most);
         for c in self.draft.contacts.iter().filter(loyal) {
@@ -472,6 +533,11 @@ impl Creation<'_> {
             let message = format!("{}: a quality keeps Loyalty at {most} or less", c.name);
             out.error("contacts", message);
         }
+        // The life path has its own points and limits.
+        if self.life().is_some() {
+            return;
+        }
+        let most = self.draft.attributes.charisma;
         for c in &self.draft.contacts {
             // p. 67
             for (what, value) in [("Connection", c.connection), ("Loyalty", c.loyalty)] {
@@ -519,13 +585,22 @@ impl Creation<'_> {
                     "contacts" => "contact points",
                     "resources" => "nuyen",
                     "forms" => "complex forms",
+                    "points" => "character points",
                     _ => "karma",
                 };
                 let place = &line.key;
                 out.error(place, format!("{spent} {what} used, of {available}"));
                 continue;
             }
-            let left = available - spent;
+            // What can be bought beyond them doesn't have to be.
+            let free = match line.key.as_str() {
+                "attributes" => self.start.attributes.free.into(),
+                "adjustment" => self.start.adjustment.free.into(),
+                "skills" => self.start.skills.free.into(),
+                "forms" => self.start.learning.free.into(),
+                _ => available,
+            };
+            let left = free - spent;
             match line.key.as_str() {
                 "attributes" | "adjustment" | "skills" | "contacts" | "forms" if left > 0 => {
                     let what = match line.key.as_str() {
@@ -537,6 +612,10 @@ impl Creation<'_> {
                     };
                     out.warning(&line.key, format!("{what} left: {left}. They will be lost"));
                 }
+                "points" if left > 0 => out.error(
+                    "points",
+                    format!("{left} character points left: all of them have to be used"),
+                ),
                 "karma" if left > KARMA_KEPT => out.warning(
                     "karma",
                     format!("{left} karma left: only {KARMA_KEPT} can be kept"),
@@ -587,7 +666,12 @@ pub fn validate(draft: &CharacterDraft) -> Vec<ValidationError> {
             "SR6 characters need game data made from your own books",
         ),
         Some(c) => {
-            c.check_priorities(&mut out);
+            for (field, problem) in &c.start.problems {
+                out.error(field, problem.clone());
+            }
+            if let Some(life) = c.life() {
+                c.check_life(life, &mut out);
+            }
             c.check_attributes(&mut out);
             c.check_skills(&mut out);
             c.check_qualities(&mut out);
@@ -613,14 +697,13 @@ pub(crate) mod tests {
     use crate::engine::sheet::tests::base;
     use crate::engine::sr6_magic::tradition::tests::belief;
     use crate::model::{
-        attributes::Metatype,
-        contacts::Contact,
+        attributes::{Metatype, PriorityGrant},
         items::OwnedItem,
         magic::MagicTradition,
         priority::{PriorityLevel, PrioritySelection},
         qualities::QualityType,
         skills::Specialization,
-        sr6::Sr6Talent,
+        sr6::{Sr6Priorities, Sr6Talent},
     };
     use PriorityLevel::{A, B, C, D, E};
     use serde_json::json;
@@ -912,7 +995,7 @@ pub(crate) mod tests {
             know("Knowledge", "Worms", 1, false),
         ];
         assert_eq!(line(&draft, "knowledge"), (4, 1));
-        assert_eq!(line(&draft, "karma").0, 9);
+        assert_eq!(line(&draft, "karma").0, 7);
         assert!(errors(&draft).is_empty());
         draft.attributes.charisma = 2;
         let contact = |connection, loyalty| Contact {

@@ -69,7 +69,7 @@ pub struct SkillGroup {
 
 /// A player-defined knowledge or language skill.
 /// Not drawn from a fixed game-data list — the player names it freely.
-#[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct KnowledgeSkill {
     pub name: String,

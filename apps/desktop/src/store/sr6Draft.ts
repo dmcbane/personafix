@@ -1,20 +1,78 @@
 import type {
   BuildSettings,
   CharacterDraft,
+  LifeResult,
   MagicTradition,
   PriorityLevel,
   PrioritySelection,
+  Quality,
   RacialLimits,
+  Raise,
+  Sr6Life,
+  Sr6LifePath,
+  Sr6Pool,
+  Sr6PointBuy,
+  Sr6Purchases,
+  Sr6Talent,
 } from "./types";
 
-const talents = (build: BuildSettings | null, level: PriorityLevel) => build?.sr6?.talents[level] ?? [];
+export function pointBuy(build: BuildSettings | null): Sr6PointBuy | null {
+  const method = build?.sr6_method;
+  return method && "PointBuy" in method ? method.PointBuy : null;
+}
 
-/** With this talent, or the first that the level offers; what was bought for Magic or Resonance
+export function lifePath(build: BuildSettings | null): Sr6LifePath | null {
+  const method = build?.sr6_method;
+  return method && "LifePath" in method ? method.LifePath : null;
+}
+
+/** What the character can be, besides mundane. */
+export function talents({ build, priority_selection }: CharacterDraft): Sr6Talent[] {
+  return pointBuy(build)?.talents ?? lifePath(build)?.talents ?? build?.sr6?.talents[priority_selection?.magic_or_resonance ?? "E"] ?? [];
+}
+
+const NOTHING: Sr6Purchases = { nuyen: 0, learned: 0 };
+export const bought = (draft: CharacterDraft) => draft.purchases.sr6 ?? NOTHING;
+
+export const withBought = (draft: CharacterDraft, change: Partial<Sr6Purchases>): CharacterDraft => ({
+  ...draft, purchases: { ...draft.purchases, sr6: { ...bought(draft), ...change } },
+});
+
+export const NO_LIFE: Sr6Life = {
+  nationality: "", native_language: "", childhood_skills: [], home: "", strongest_skill: "", best_attribute: "",
+  second_attribute: "", early_qualities: [[], [], []], contacts: [], first_contact: [], steps: [],
+  attribute_moved: null, skill_moved: null,
+};
+
+export const withLife = (draft: CharacterDraft, next: (life: Sr6Life) => Partial<Sr6Life>): CharacterDraft => {
+  const life = bought(draft).life ?? NO_LIFE;
+  return withBought(draft, { life: { ...life, ...next(life) } });
+};
+
+/** The draft with what follows from its life; itself if nothing changes. */
+export function withResult(draft: CharacterDraft, result: LifeResult): CharacterDraft {
+  const { attributes, skills, knowledge_skills, contacts, life } = result;
+  const has = (d: CharacterDraft) => JSON.stringify([d.attributes, d.skills, d.knowledge_skills, d.contacts, bought(d).life]);
+  const next = { ...withBought(draft, { life }), attributes, skills, knowledge_skills, contacts };
+  return has(next) === has(draft) ? draft : next;
+}
+
+/** Whether a character like this can learn the skill at all; one at its highest was learned. */
+export const learnable = (s: Raise) => !s.blocked || s.from >= s.most;
+
+/** How a life refers to a quality. */
+export const lifeQuality = (q: Quality) => (q.choice ? `${q.name} (${q.choice})` : q.name);
+
+/** Character points for as many as were used. */
+export const price = (pool: Sr6Pool, used: number) => Math.max(0, used - pool.free) * pool.cost;
+
+/** With this talent, or the first that a priority offers; what was bought for Magic or Resonance
  *  is given back. */
 export function withTalent(draft: CharacterDraft, wanted: MagicTradition | null): CharacterDraft {
-  const level = draft.priority_selection?.magic_or_resonance ?? "E";
-  const offered = talents(draft.build, level);
-  const talent = offered.find((t) => t.tradition === wanted) ?? offered[0];
+  const offered = talents(draft);
+  const chosen = offered.find((t) => t.tradition === wanted);
+  // Only a priority decides whether someone can be mundane.
+  const talent = chosen ?? (draft.priority_selection ? offered[0] : undefined);
   const emerged = talent?.tradition === "Technomancer";
   const refund = (bought: Record<string, number> = {}) => ({ ...bought, magic: 0, resonance: 0 });
   return {
@@ -30,11 +88,14 @@ export function withTalent(draft: CharacterDraft, wanted: MagicTradition | null)
       ...draft.purchases,
       attribute_adjusted: refund(draft.purchases.attribute_adjusted),
       attribute_karma: refund(draft.purchases.attribute_karma),
+      power_points: talent?.tradition === draft.magic_tradition ? draft.purchases.power_points : null,
+      sr6: { ...bought(draft), learned: 0 },
     },
   };
 }
 
-/** Gives a category this level; the category that had it takes the old one. */
+/** Gives a category this level; the category that had it takes the old one, unless the levels only
+ *  have to add up. */
 export function withPriority(
   draft: CharacterDraft,
   category: keyof PrioritySelection,
@@ -42,15 +103,17 @@ export function withPriority(
 ): CharacterDraft {
   const old = draft.priority_selection;
   if (!old || old[category] === level) return draft;
-  const other = (Object.keys(old) as (keyof PrioritySelection)[]).find((c) => old[c] === level);
+  const free = draft.build?.method === "SumToTen";
+  const other = !free && (Object.keys(old) as (keyof PrioritySelection)[]).find((c) => old[c] === level);
   const chosen = { ...old, ...(other && { [other]: old[category] }), [category]: level };
   const next = { ...draft, priority_selection: chosen };
   const same = chosen.magic_or_resonance === old.magic_or_resonance;
   return same ? next : withTalent(next, draft.magic_tradition);
 }
 
-/** Mundane where the metatype allows it. */
+/** With priorities, mundane where the metatype allows it. */
 export function startSr6(draft: CharacterDraft, limits: RacialLimits, build: BuildSettings): void {
+  if (build.sr6_method) return;
   const allowed = limits.priority.map((g) => g.level);
   const metatype = allowed.find((l) => l !== "E") ?? "E";
   const left = build.priority_array.filter((l) => l !== metatype);

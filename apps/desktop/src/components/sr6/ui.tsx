@@ -14,6 +14,14 @@ export const button =
 export const row =
   "flex flex-wrap items-center gap-3 bg-cyber-card border border-cyber-border rounded px-3 py-2 text-sm";
 
+/** A button that is one of several to choose from. */
+export const box = (chosen: boolean) =>
+  `px-2 py-1.5 rounded text-xs font-mono border transition-all ${
+    chosen
+      ? "bg-cyber-green-dim border-cyber-green text-cyber-green font-semibold"
+      : "bg-cyber-card border-cyber-border text-cyber-text-dim hover:border-cyber-border-bright"
+  }`;
+
 export function Title({ children }: { children: string }) {
   return <h2 className="text-xl font-semibold mb-4 text-cyber-heading">// {children}</h2>;
 }

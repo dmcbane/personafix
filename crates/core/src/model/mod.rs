@@ -15,4 +15,6 @@ pub mod priority;
 pub mod qualities;
 pub mod skills;
 pub mod sr6;
+pub mod sr6_life;
+pub mod sr6_methods;
 pub mod validation;
