@@ -79,7 +79,7 @@ For more details, see [CLAUDE.md](CLAUDE.md) (development guide) or the [design 
 |-------|--------|--------|
 | Phase 1 | Desktop app (Tauri + React) | In progress |
 | Phase 2 | Web app (Next.js + Axum + WASM) | Planned |
-| Phase 3 | Mobile companion (Tauri Mobile) | Planned |
+| Phase 3 | Mobile companion for Android and iOS (Tauri Mobile) | [Planned](docs/mobile-plan.md) |
 
 See the [CHANGELOG](CHANGELOG.md) for version history.
 

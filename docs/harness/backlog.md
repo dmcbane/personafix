@@ -353,3 +353,13 @@ Ground rules for every item and every agent brief:
 - id: PD-2  status: done   deps: [PC-14] desc: Translations. **0.89.0:** foundation, names and part of German. **0.90.0:** all of German. **0.91.0:** fr, ja, pt-BR, zh-CN. No native speaker has read them.
 - id: PD-3  status: done   deps: [PC-14] desc: Plugin system. **0.86.0.** Left: proposals for gear, qualities, spells, damage and new skills; plugins during creation; `make test-plugins` in CI.
 - id: PD-4  status: todo   deps: [PC-14] desc: Online character hub. HUMAN CHECKPOINT: hosting, accounts, privacy. Must stay optional.
+
+## PE — Phones and tablets (plan: `docs/mobile-plan.md`)
+- id: PE-1  status: todo   deps: [PD-4] desc: Trial on Android: one character on a real phone. HUMAN CHECKPOINT first: discuss the six questions in `docs/mobile-plan.md` with Dale; nothing starts before that.
+- id: PE-2  status: todo   deps: [PE-1] desc: Files on phones: copy in, export, open from other apps, own folder, game data.
+- id: PE-3  status: todo   deps: [PE-2] desc: Reading characters of all three editions on a phone and tablet.
+- id: PE-4  status: todo   deps: [PE-3] desc: Tracking play: damage, Edge, ammunition, karma, nuyen.
+- id: PE-5  status: todo   deps: [PE-4] desc: Handing a character over between devices.
+- id: PE-6  status: todo   deps: [PE-5] desc: iOS. Needs a Mac and Apple's paid developer programme.
+- id: PE-7  status: todo   deps: [PE-5] desc: Hub on phones.
+- id: PE-8  status: todo   deps: [PE-5] desc: Release: CI, signing, guide; stores only if decided.
