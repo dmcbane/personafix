@@ -6,7 +6,7 @@ mod sr5;
 
 use super::effects::{Effect, EffectKind, total as total_effect};
 use super::expr::{self, Cost};
-use super::sr6_gear::price::{self as sr6, Size};
+use super::sr6_gear::price::{self as sr6, Buyer};
 use crate::model::{edition::Edition, items::OwnedItem};
 
 /// A percentage added to the price of lifestyles.
@@ -39,8 +39,8 @@ pub struct Modifiers {
     pub nuyen_maximum: f64,
     /// SR5: the level of trust fund, and once [`prepare`]d the lifestyle it pays for.
     pub trust_fund: Option<(i32, String)>,
-    /// SR6: whether things have to be made to size.
-    pub size: Size,
+    /// SR6: what the character pays more for.
+    pub buyer: Buyer,
 }
 
 impl Modifiers {
@@ -63,7 +63,7 @@ impl Modifiers {
             extra_nuyen: total_effect(effects, EffectKind::Nuyen, edition),
             stolen_nuyen: stolen.map(|e| e.value).sum(),
             limb_max: None,
-            size: Size::default(),
+            buyer: Buyer::default(),
             nuyen_maximum: total_effect(effects, EffectKind::NuyenMaximum, edition),
             trust_fund: of(EffectKind::TrustFund)
                 .next()
@@ -89,7 +89,7 @@ pub fn prepare(items: &[OwnedItem], modifiers: &Modifiers) -> Modifiers {
 pub fn total(item: &OwnedItem, modifiers: &Modifiers, edition: Edition) -> Price {
     match edition {
         Edition::SR4 => sr4::total(item, modifiers),
-        Edition::SR6 => sr6::total(item, modifiers.size),
+        Edition::SR6 => sr6::total(item, modifiers.buyer),
         _ => sr5::total(item, modifiers),
     }
 }

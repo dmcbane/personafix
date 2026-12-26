@@ -1,0 +1,247 @@
+//! Counts what the app only refers to the book for, over the user's own data. The numbers may only
+//! go down.
+
+use std::collections::BTreeMap;
+
+use personafix_core::{
+    engine::{pools::SkillFacts, sr6, sr6_matrix, sr6_traits::weapon_notes},
+    model::{character::CharacterDraft, items::OwnedItem, magic::AdeptPower, qualities::Quality},
+    rules::{sr6::SR6Rules, traits::CharacterRules},
+};
+use personafix_data::sr6::{qualities, skills};
+use serde_json::{Value, json};
+use sqlx::SqlitePool;
+
+/// Kinds of things, and how many of each still aren't applied, or only partly.
+const LEFT: [(&str, usize); 9] = [
+    ("bioware/biowares", 0),
+    ("cyberware/cyberwares", 0),
+    ("drugs/drugs", 0),
+    ("gear/gears", 0),
+    ("mentors/mentors", 0),
+    ("metamagic/metamagics", 0),
+    ("powers/powers", 0),
+    ("qualities/qualities", 0),
+    ("weapons", 0),
+];
+
+async fn entries(pool: &SqlitePool, kind: &str) -> Vec<Value> {
+    let rows: Vec<(String,)> = sqlx::query_as(
+        "SELECT data_json FROM catalog WHERE edition = 'SR6' AND kind = ? ORDER BY rowid",
+    )
+    .bind(kind)
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    let all = rows
+        .iter()
+        .map(|(json,)| serde_json::from_str(json).unwrap());
+    let all = all.filter(|e: &Value| e["notInBook"] != true && e["isGroup"] != true);
+    all.collect()
+}
+
+/// The first thing that can be picked for an entry.
+fn choice(data: &Value, skills: &[SkillFacts]) -> String {
+    let pick = &data["rules"]["pick"];
+    let name = data["name"].as_str().unwrap_or_default();
+    match pick["options"][0].as_str() {
+        Some(first) => first.to_string(),
+        None if pick["what"] == "skill" || name.contains("(Skill)") => skills[0].name.clone(),
+        None if pick["what"] == "attribute" || name.contains("(Attribute)") => "Body".to_string(),
+        None => "Anything".to_string(),
+    }
+}
+
+/// What the sheet says that it doesn't do for someone who has one thing.
+fn notes(draft: &CharacterDraft, skills: &[SkillFacts]) -> Vec<String> {
+    let mut c = SR6Rules.apply_improvements(&draft.as_base(), &[]);
+    c.pools = sr6::pools(&c, skills);
+    sr6::arm(&mut c);
+    sr6_matrix::connect(&mut c, skills, &Default::default());
+    c.unapplied
+}
+
+fn blank() -> CharacterDraft {
+    serde_json::from_value(json!({
+        "name": "", "edition": "SR6", "metatype": "Human", "magic_tradition": "Adept",
+        "attributes": {
+            "body": 3, "agility": 3, "reaction": 3, "strength": 3, "willpower": 3, "logic": 3,
+            "intuition": 3, "charisma": 3, "edge": 3, "essence": 600,
+            "magic": 6, "resonance": null,
+        },
+        "skills": [], "skill_groups": [], "qualities": [], "augmentations": [], "spells": [],
+        "adept_powers": [], "complex_forms": [], "contacts": [], "weapons": [], "armor": [],
+        "gear": [], "vehicles": [], "creation_points_spent": 0, "nuyen_spent": 0,
+    }))
+    .unwrap()
+}
+
+fn number(value: &Value) -> i32 {
+    let text = value.as_str().and_then(|t| t.parse().ok());
+    value.as_i64().map(|n| n as i32).or(text).unwrap_or(1)
+}
+
+#[tokio::test]
+#[ignore = "needs game_data.db and the user's own SR6 book"]
+async fn what_is_not_applied_only_gets_less() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../game_data.db");
+    let pool = SqlitePool::connect(&format!("sqlite:{path}?mode=ro"))
+        .await
+        .unwrap();
+    let skills = skills(&pool).await.unwrap();
+    let usual = notes(&blank(), &skills);
+    let mut found: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+    let mut seen = 0;
+    for (kind, _) in LEFT {
+        let kinds = match kind {
+            "weapons" => vec!["weapons/accessories", "weapons/ammunition"],
+            kind => vec![kind],
+        };
+        for part in kinds {
+            for data in entries(&pool, part).await {
+                // Those belong to rules that the app has no place for yet.
+                if data["infected"] == true || data.get("qualityPath").is_some() {
+                    continue;
+                }
+                seen += 1;
+                let of = |field: &str| data[field].as_str().unwrap_or_default().to_string();
+                let picked = choice(&data, &skills);
+                let mut draft = blank();
+                let item = OwnedItem {
+                    id: of("id"),
+                    kind: part.to_string(),
+                    catalog_id: of("id"),
+                    name: of("name"),
+                    rating: number(&data["minrating"]),
+                    choice: picked.clone(),
+                    wireless: true,
+                    active: true,
+                    bonded: true,
+                    data: data.clone(),
+                    ..Default::default()
+                };
+                let own = match part {
+                    "weapons/accessories" | "weapons/ammunition" => {
+                        // The other lines are about using it.
+                        let mut lines = weapon_notes(&item).unwrap();
+                        lines.retain(|l| l.contains("applied, see"));
+                        lines
+                    }
+                    "powers/powers" => {
+                        draft.adept_powers = vec![AdeptPower {
+                            id: of("id"),
+                            name: of("name"),
+                            rating: 1,
+                            choice: picked,
+                            data: Some(data.clone()),
+                            ..Default::default()
+                        }];
+                        notes(&draft, &skills)
+                    }
+                    "qualities/qualities" => {
+                        // Each level and kind of it can say something else.
+                        let mut kinds: Vec<(u8, String)> = match data["perLevel"] == true {
+                            true => (1..=6).map(|level| (level, String::new())).collect(),
+                            false => vec![(0, String::new())],
+                        };
+                        let severities = data["severityKarmaModifier"].as_object();
+                        kinds.extend(severities.into_iter().flatten().map(|s| (0, s.0.clone())));
+                        let prices = data["prices"].as_array().into_iter().flatten();
+                        kinds.extend(prices.map(|p| (0, p["label"].as_str().unwrap().into())));
+                        // One of several kinds: the player had to choose.
+                        if kinds.len() > 1 {
+                            kinds.retain(|(level, kind)| *level > 0 || !kind.is_empty());
+                        }
+                        let mut all = vec![];
+                        for (level, option) in kinds {
+                            draft.qualities = vec![Quality {
+                                id: of("id"),
+                                name: of("name"),
+                                level,
+                                option,
+                                choice: picked.clone(),
+                                source: of("source"),
+                                page: of("page"),
+                                data: Some(data.clone()),
+                                ..Default::default()
+                            }];
+                            all.extend(notes(&draft, &skills));
+                        }
+                        all.sort();
+                        all.dedup();
+                        all
+                    }
+                    _ => {
+                        draft.items = vec![item];
+                        notes(&draft, &skills)
+                    }
+                };
+                let own = own.into_iter().filter(|n| !usual.contains(n));
+                found.entry(kind).or_default().extend(own);
+            }
+        }
+    }
+    assert!(seen > 500, "{seen}");
+    let mut wrong = vec![];
+    for (kind, most) in LEFT {
+        let left = found.remove(kind).unwrap_or_default();
+        println!("{kind}: {}", left.len());
+        if left.len() > most {
+            wrong.push(format!("{kind}: {}\n{}", left.len(), left.join("\n")));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Examples that the books work out, in `expected/qualities.json`.
+#[tokio::test]
+#[ignore = "needs game_data.db and the user's own SR6 book"]
+async fn the_worked_examples_come_out() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+    let url = format!("sqlite:{root}/game_data.db?mode=ro");
+    let pool = SqlitePool::connect(&url).await.unwrap();
+    let file = format!("{root}/vendor/sr6-book/expected/qualities.json");
+    let expected: Value = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+    let offers = qualities(&pool).await.unwrap().offers;
+    let all = entries(&pool, "qualities/qualities").await;
+    let entry = |id: &Value| all.iter().find(|e| e["id"] == *id).unwrap();
+    let examples = expected["prices"].as_array().unwrap();
+    assert!(!examples.is_empty());
+    for e in examples {
+        let label = e["label"].as_str().unwrap();
+        let offer = offers.iter().find(|o| e["id"] == o.quality.id.as_str());
+        let karma = match offer {
+            Some(offer) => {
+                offer
+                    .prices
+                    .iter()
+                    .find(|p| p.label == label)
+                    .unwrap()
+                    .karma
+            }
+            // Not everybody can have it.
+            None => {
+                let mut prices = entry(&e["id"])["prices"].as_array().unwrap().iter();
+                number(&prices.find(|p| p["label"] == label).unwrap()["karma"])
+            }
+        };
+        assert_eq!(karma, number(&e["karma"]), "{label}");
+    }
+    let skills = skills(&pool).await.unwrap();
+    for e in expected["debts"].as_array().unwrap() {
+        let mut draft = blank();
+        draft.purchases.nuyen_points = Some(number(&e["karma"]));
+        draft.qualities = vec![Quality {
+            data: Some(entry(&e["id"]).clone()),
+            ..Default::default()
+        }];
+        let mut c = SR6Rules.apply_improvements(&draft.as_base(), &[]);
+        c.pools = sr6::pools(&c, &skills);
+        sr6::arm(&mut c);
+        let said = &c.sr6.unwrap().play.reminders[0].text;
+        for number in e["says"].as_array().unwrap() {
+            let words: Vec<&str> = said.split([' ', ';']).collect();
+            assert!(words.contains(&number.as_str().unwrap()), "{said}");
+        }
+    }
+}

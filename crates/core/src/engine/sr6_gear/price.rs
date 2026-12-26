@@ -20,6 +20,35 @@ pub enum Size {
 
 const MARKUP: f64 = 1.1;
 
+/// What a character pays more for.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Buyer {
+    pub size: Size,
+    /// Percent added to armor, and to lifestyles.
+    pub armor: i32,
+    pub lifestyle: i32,
+}
+
+impl From<Size> for Buyer {
+    fn from(size: Size) -> Self {
+        Buyer {
+            size,
+            ..Default::default()
+        }
+    }
+}
+
+impl Buyer {
+    fn markup(self, item: &OwnedItem) -> f64 {
+        let percent = match item.file() {
+            "armor" => self.armor,
+            "lifestyles" => self.lifestyle,
+            _ => 0,
+        };
+        self.size.markup(item) * f64::from(100 + percent) / 100.0
+    }
+}
+
 impl Size {
     pub fn of(metatype: &Metatype) -> Self {
         match metatype {
@@ -40,12 +69,12 @@ impl Size {
 }
 
 /// The error says what has no price.
-pub fn total(item: &OwnedItem, size: Size) -> Result<f64, String> {
-    within(item, size, None)
+pub fn total(item: &OwnedItem, buyer: impl Into<Buyer>) -> Result<f64, String> {
+    within(item, buyer.into(), None)
 }
 
 /// Implants in an implant are of its grade (p. 282).
-fn within(item: &OwnedItem, size: Size, grade: Option<&Grade>) -> Result<f64, String> {
+fn within(item: &OwnedItem, buyer: Buyer, grade: Option<&Grade>) -> Result<f64, String> {
     let grade = item.grade.as_ref().or(grade).filter(|_| item.is_ware());
     let quantity = quantity(item)?;
     let own = match item.included {
@@ -56,10 +85,10 @@ fn within(item: &OwnedItem, size: Size, grade: Option<&Grade>) -> Result<f64, St
             let cost = cost.ok_or_else(|| format!("{}: the data has no price", item.name))?;
             let each = cost / number(item, "costPer")?.unwrap_or(1.0).max(1.0);
             let grade = grade.map_or(1.0, |g| g.cost);
-            each * grade * size.markup(item)
+            each * grade * buyer.markup(item)
         }
     };
-    let parts = item.children.iter().map(|part| within(part, size, grade));
+    let parts = item.children.iter().map(|part| within(part, buyer, grade));
     let price = (own + parts.sum::<Result<f64, _>>()?) * quantity;
     match price.is_finite() && price >= 0.0 {
         true => Ok(price),
@@ -117,6 +146,16 @@ mod tests {
         near(total(&coat, Size::Small), 220.0);
         near(total(&hammer, Size::Small), 200.0);
         near(total(&hammer, Size::Large), 220.0);
+        near(
+            total(
+                &item("lifestyles/lifestyles", json!(200)),
+                Buyer {
+                    lifestyle: 35,
+                    ..Size::Large.into()
+                },
+            ),
+            270.0,
+        );
         near(
             total(&item("lifestyles/lifestyles", json!(200)), Size::Large),
             200.0,

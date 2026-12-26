@@ -12,7 +12,11 @@ use crate::engine::{
     effects::{Effect, Limits, effective_limits},
     prices::{self, Modifiers},
     sheet,
-    sr6_gear::price::Size,
+    sr6_gear::{
+        bonuses::Bonuses,
+        price::{Buyer, Size},
+    },
+    sr6_traits,
 };
 
 use super::{
@@ -155,8 +159,14 @@ impl CharacterDraft {
     pub fn price_modifiers(&self) -> Modifiers {
         let limits = self.racial_limits.as_ref();
         if self.edition == Edition::SR6 {
+            let extras = sr6_traits::extras(&self.as_base());
+            let (armor, lifestyle) = Bonuses::of(&self.items).with(&extras).prices();
             return Modifiers {
-                size: Size::of(&self.metatype),
+                buyer: Buyer {
+                    size: Size::of(&self.metatype),
+                    armor,
+                    lifestyle,
+                },
                 ..Default::default()
             };
         }

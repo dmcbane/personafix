@@ -299,6 +299,7 @@ pub fn project(
                 karma_cost,
                 quality,
             } => {
+                let before = essence_left(&working);
                 let known = quality.as_deref().cloned();
                 working.qualities.push(known.unwrap_or_else(|| Quality {
                     id: quality_id.clone(),
@@ -311,6 +312,10 @@ pub fn project(
                     incompatible_with: vec![],
                     ..Default::default()
                 }));
+                // Even one that makes room for augmentations gives nothing back.
+                if working.edition == Edition::SR6 {
+                    keep_essence_loss(&mut working, before);
+                }
                 karma_spent += karma_cost;
             }
 

@@ -84,6 +84,8 @@ pub struct Picked {
     pub skills_of: Vec<String>,
     /// Anything can be written.
     pub open: bool,
+    /// Of a quality: what the player is asked for.
+    pub what: String,
 }
 
 /// What the book's text says about how an item is used: its data's `rules`.
@@ -107,7 +109,7 @@ pub struct ItemRules {
     pub ammunition: Vec<String>,
     /// It is thrown, so the thrower's strength and speed count.
     pub thrown: bool,
-    /// Attribute added to a melee weapon's attack rating.
+    /// Attribute added to a melee weapon's attack rating, or more than one, with "+" between.
     pub attack_attribute: String,
     /// Weapon mounts it takes up in a vehicle.
     pub mount_slots: i32,
@@ -124,6 +126,10 @@ pub struct ItemRules {
     /// Lowest Strength to use it: a formula.
     pub least_strength: String,
     pub pick: Option<Picked>,
+    /// Of a quality: how many times it can be had, each for something else.
+    pub times: Option<usize>,
+    /// Of a quality: the brackets in its name say which kind it is. They ask nothing.
+    pub variant: bool,
     pub highest_rating: Option<u8>,
     /// Nothing in its text changes a number of the character.
     pub plain: bool,
@@ -188,6 +194,10 @@ pub struct Effect {
     pub included_in_rating: bool,
     pub attributes: BTreeMap<String, i32>,
     pub initiative_dice: i32,
+    pub initiative: i32,
+    /// Added to the price of armor and clothing, and of lifestyles.
+    pub armor_percent: i32,
+    pub lifestyle_percent: i32,
     pub defense_rating: i32,
     /// On the astral plane (p. 157).
     pub astral_defense_rating: i32,
@@ -213,6 +223,17 @@ pub struct Effect {
     pub chosen_weapon: i32,
     /// Added to the attack rating of attacks without a weapon.
     pub unarmed_attack_rating: i32,
+    pub stun_boxes: i32,
+    /// Boxes beyond the physical monitor before death.
+    pub overflow: i32,
+    pub minor_actions: i32,
+    /// Damage takes this many dice fewer.
+    pub wound_less: i32,
+    /// Boxes that take no dice, shared between the monitors.
+    pub wound_boxes: i32,
+    /// Damage takes twice as many dice.
+    pub double_wounds: bool,
+    pub ignores_wounds: bool,
     /// What weapons can use, such as "smartlink".
     pub gives: Vec<String>,
     // -- On a weapon, or for all of someone's weapons --
@@ -244,6 +265,9 @@ pub fn effects(item: &OwnedItem) -> Result<Vec<Effect>, String> {
     for e in all.iter_mut().filter(|e| e.per_rating) {
         for value in [
             &mut e.initiative_dice,
+            &mut e.initiative,
+            &mut e.armor_percent,
+            &mut e.lifestyle_percent,
             &mut e.defense_rating,
             &mut e.astral_defense_rating,
             &mut e.physical_boxes,
@@ -251,6 +275,11 @@ pub fn effects(item: &OwnedItem) -> Result<Vec<Effect>, String> {
             &mut e.chosen_attribute,
             &mut e.wound_offset,
             &mut e.melee_damage,
+            &mut e.stun_boxes,
+            &mut e.overflow,
+            &mut e.minor_actions,
+            &mut e.wound_less,
+            &mut e.wound_boxes,
             &mut e.wielded_attack_rating,
             &mut e.chosen_weapon,
             &mut e.unarmed_attack_rating,

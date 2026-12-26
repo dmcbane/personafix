@@ -20,7 +20,9 @@ export default function QualityPanel() {
       <div className="space-y-1">
         {draft.qualities.map((q) => (
           <div key={q.id} className={row}>
-            <span className="flex-1 text-cyber-text">{qualityLabel(q)}</span>
+            <span className="flex-1 text-cyber-text">
+              {qualityLabel(q)} {q.option && <span className="text-xs text-cyber-text-dim">{q.option}</span>}
+            </span>
             <span className="text-xs font-mono text-cyber-text-dim">
               {q.free ? "from the metatype" : `${q.cost} karma`}
             </span>

@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use personafix_core::{
-    engine::{pools::SkillFacts, sr6::ATTRIBUTES},
+    engine::{pools::SkillFacts, sr6::ATTRIBUTES, sr6_gear::data::rules_of},
     model::{
         attributes::{Metatype, PriorityGrant, RacialLimits},
         build::BuildSettings,
@@ -319,9 +319,14 @@ pub(crate) fn split_name(printed: &str) -> (String, Option<String>) {
 }
 
 fn quality(item: &Value) -> Quality {
+    let printed = text(item, "name");
+    let name = match item["rules"]["variant"] == true {
+        true => printed.to_string(),
+        false => split_name(printed).0,
+    };
     Quality {
         id: text(item, "id").to_string(),
-        name: split_name(text(item, "name")).0,
+        name,
         quality_type: match text(item, "category") {
             "Negative" => QualityType::Negative,
             _ => QualityType::Positive,
@@ -360,9 +365,21 @@ fn combined_prices(item: &Value) -> DataResult<Vec<QualityPrice>> {
 }
 
 /// None: the book gives no fixed price.
-fn prices(item: &Value) -> DataResult<Option<Vec<QualityPrice>>> {
+pub(crate) fn prices(item: &Value) -> DataResult<Option<Vec<QualityPrice>>> {
     if item.get("severityKarmaModifier").is_some() {
         return combined_prices(item).map(Some);
+    }
+    // The corrections can list prices for each way to have it.
+    if let Some(all) = item.get("prices") {
+        let price = |p: &Value| {
+            Ok(QualityPrice {
+                label: text(p, "label").to_string(),
+                karma: number(p, "karma")?,
+                level: 0,
+            })
+        };
+        let all = all.as_array().ok_or_else(|| wrong(item, "prices"))?;
+        return all.iter().map(price).collect::<DataResult<_>>().map(Some);
     }
     if item.get("karma").is_none() || item.get("karmaVaries").is_some() {
         return Ok(None);
@@ -419,14 +436,27 @@ pub async fn qualities(pool: &SqlitePool) -> DataResult<QualityList> {
             });
             continue;
         };
-        let ask = split_name(text(item, "name")).1.map(|what| Ask {
-            options: match what.to_lowercase().as_str() {
-                "skill" => skills.clone(),
-                "attribute" => attributes.clone(),
-                _ => vec![],
-            },
-            what,
-        });
+        let name = text(item, "name");
+        let rules = rules_of(item, name).map_err(DataError::Invalid)?;
+        let asked = split_name(name).1.filter(|_| !rules.variant);
+        let usual = |what: &str| match what.to_lowercase().as_str() {
+            "skill" => skills.clone(),
+            "attribute" => attributes.clone(),
+            _ => vec![],
+        };
+        let ask = match rules.pick {
+            Some(pick) => Some(Ask {
+                options: match pick.options.is_empty() {
+                    true => usual(&pick.what),
+                    false => pick.options,
+                },
+                what: pick.what,
+            }),
+            None => asked.map(|what| Ask {
+                options: usual(&what),
+                what,
+            }),
+        };
         list.offers.push(QualityOffer {
             quality: quality(item),
             prices,
@@ -679,6 +709,55 @@ mod tests {
         assert_eq!(missing, ["Odd", "Horns"]);
         assert!(list.unavailable[0].reason.contains("XX p. 8"));
         assert_eq!(list.offers.len(), 3);
+    }
+
+    #[tokio::test]
+    async fn the_corrections_say_what_to_pick_and_pay() {
+        let game = game().await;
+        let entry = |id: &str, name: &str, more: Value| {
+            let mut entry = json!({"id": id, "name": name, "category": "Positive",
+                "source": "XX", "page": "4", "karma": "7"});
+            let more = more.as_object().unwrap().clone();
+            entry.as_object_mut().unwrap().extend(more);
+            entry
+        };
+        for data in [
+            entry("a", "Tunnel (Wet)", json!({"rules": {"variant": true}})),
+            entry(
+                "b",
+                "Fond of",
+                json!({"rules": {"pick": {"what": "food", "options": ["Worms", "Roots"]}}}),
+            ),
+            entry(
+                "c",
+                "Best",
+                json!({"rules": {"pick": {"what": "attribute"}}}),
+            ),
+            entry(
+                "d",
+                "Spines",
+                json!({"prices": [{"label": "soft", "karma": 2}, {"label": "hard", "karma": 9}]}),
+            ),
+        ] {
+            sqlx::query(
+                "INSERT INTO catalog (edition, kind, id, name, category, source, page, data_json) \
+                 VALUES ('SR6', 'qualities/qualities', ?, ?, '', '', '', ?)",
+            )
+            .bind(data["id"].as_str())
+            .bind(data["name"].as_str())
+            .bind(data.to_string())
+            .execute(&game)
+            .await
+            .unwrap();
+        }
+        let list = qualities(&game).await.unwrap();
+        let find = |name: &str| list.offers.iter().find(|o| o.quality.name == name).unwrap();
+        assert_eq!(find("Tunnel (Wet)").ask, None);
+        let food = find("Fond of").ask.clone().unwrap();
+        assert_eq!((food.what.as_str(), food.options.len()), ("food", 2));
+        assert_eq!(find("Best").ask.as_ref().unwrap().options.len(), 8);
+        let prices = &find("Spines").prices;
+        assert_eq!((prices[1].label.as_str(), prices[1].karma), ("hard", 9));
     }
 
     #[tokio::test]

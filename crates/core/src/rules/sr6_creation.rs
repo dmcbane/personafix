@@ -5,8 +5,7 @@
 
 use crate::engine::availability;
 use crate::engine::sr6::{
-    ATTRIBUTES, EXPERT, LANGUAGE, LANGUAGE_LEVELS, SPECIAL, Traits, adjustable, attribute,
-    skill_blocked,
+    ATTRIBUTES, EXPERT, LANGUAGE, SPECIAL, Traits, adjustable, attribute, skill_blocked,
 };
 use crate::engine::sr6_gear::{essence, fit};
 use crate::engine::sr6_magic;
@@ -14,10 +13,12 @@ use crate::engine::sr6_matrix::{
     emerged::{ECHO, SPRITE},
     learning::check_form,
 };
+use crate::engine::sr6_traits;
 use crate::model::{
     attributes::{PriorityGrant, RacialLimits},
     build::{Budget, BuildSettings},
     character::CharacterDraft,
+    contacts::Contact,
     edition::Edition,
     magic::MagicTradition,
     qualities::Quality,
@@ -164,11 +165,10 @@ impl Creation<'_> {
         let knowledge = knowledge.sum::<i32>();
         let contacts = draft.contacts.iter();
         let contacts = contacts.map(|c| i32::from(c.connection) + i32::from(c.loyalty));
-        let more_knowledge = (knowledge - self.free_knowledge()).max(0);
         let karma = attribute_karma.sum::<i32>()
             + draft.skills.iter().map(skill_karma).sum::<i32>()
             + self.paid_qualities().map(|q| q.cost).sum::<i32>()
-            + more_knowledge * KNOWLEDGE
+            + self.knowledge_karma()
             + self.grant().map_or(0, |g| g.karma)
             + sr6_magic::foci::karma(&draft.items)
             + draft.purchases.nuyen_points.unwrap_or(0);
@@ -180,6 +180,25 @@ impl Creation<'_> {
             contact_points: contacts.sum(),
             karma,
         }
+    }
+
+    /// For what is beyond the free picks. Those go to the dearest.
+    fn knowledge_karma(&self) -> i32 {
+        let ((new, level), _) = self.traits.languages();
+        let mut prices = vec![];
+        for k in &self.draft.knowledge_skills {
+            let picks = knowledge_picks(k);
+            let first = match k.category == LANGUAGE {
+                true => new,
+                false => KNOWLEDGE,
+            };
+            prices.extend((0..picks).map(|i| if i == 0 { first } else { level }));
+        }
+        prices.sort_by_key(|p| -p);
+        prices
+            .iter()
+            .skip(self.free_knowledge().max(0) as usize)
+            .sum()
     }
 
     fn free_knowledge(&self) -> i32 {
@@ -402,7 +421,7 @@ impl Creation<'_> {
             );
         }
         for k in &self.draft.knowledge_skills {
-            if k.category == LANGUAGE && k.rating > LANGUAGE_LEVELS {
+            if k.category == LANGUAGE && k.rating > self.traits.languages().1 {
                 out.error(
                     "knowledge_skills",
                     format!("{}: there is no such level", k.name),
@@ -430,6 +449,9 @@ impl Creation<'_> {
                 format!("Qualities can give {limit} karma more than they cost, not {gained}"),
             );
         }
+        for problem in sr6_traits::picks(&self.draft.qualities) {
+            out.error("qualities", problem);
+        }
         // Racial qualities can clash too.
         let chosen = |q: &Quality| q.data.as_ref().map(|d| (d["id"].clone(), q.choice.clone()));
         let all = &self.draft.qualities;
@@ -443,6 +465,13 @@ impl Creation<'_> {
 
     fn check_contacts(&self, out: &mut Report) {
         let most = self.draft.attributes.charisma;
+        let loyalty = self.traits.loyalty_maximum();
+        let loyal = |c: &&Contact| loyalty.is_some_and(|most| c.loyalty > most);
+        for c in self.draft.contacts.iter().filter(loyal) {
+            let most = loyalty.unwrap_or_default();
+            let message = format!("{}: a quality keeps Loyalty at {most} or less", c.name);
+            out.error("contacts", message);
+        }
         for c in &self.draft.contacts {
             // p. 67
             for (what, value) in [("Connection", c.connection), ("Loyalty", c.loyalty)] {

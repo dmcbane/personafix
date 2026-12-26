@@ -24,6 +24,8 @@ pub struct Condition {
     pub sr6_matrix: Sr6MatrixState,
     /// SR6: spells that are kept up now.
     pub sustained: Vec<Sustained>,
+    /// SR6: states such as being ill, by id, with their step.
+    pub states: BTreeMap<String, u32>,
     /// SR6: boxes of damage, by the spirit's id.
     pub spirits: BTreeMap<String, u32>,
 }

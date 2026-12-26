@@ -56,6 +56,20 @@ pub struct Sr6Effects {
     /// How many attributes, and skills, a new character may have at their highest. None: no change.
     pub attributes_at_maximum: Option<usize>,
     pub skills_at_maximum: Option<usize>,
+    /// Added to the highest rating of attributes, by their field.
+    pub maxima: BTreeMap<String, i32>,
+    /// The physical monitor has 6 boxes and half of Body, rounded down.
+    pub small_monitor: bool,
+    /// Augmentations take this many times the Essence.
+    pub essence_times: Option<i32>,
+    /// Hundredths of Essence that further augmentations don't take, once there is no more left
+    /// than the other says.
+    pub essence_free: i32,
+    pub essence_at_most: i32,
+    pub loyalty_maximum: Option<u8>,
+    /// Karma for a new language, and for each further level.
+    pub language_karma: Option<(i32, i32)>,
+    pub language_levels: Option<u8>,
 }
 
 /// Err: the data has effects that aren't known.
@@ -70,6 +84,8 @@ pub fn effects(quality: &Quality) -> Result<Sr6Effects, String> {
     e.attribute_maximum *= levels;
     e.physical_boxes *= levels;
     e.defense_rating *= levels;
+    e.essence_free *= levels;
+    e.maxima.values_mut().for_each(|by| *by *= levels);
     Ok(e)
 }
 

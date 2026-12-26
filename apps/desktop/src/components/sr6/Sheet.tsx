@@ -8,6 +8,7 @@ import MagicPlay from "./MagicPlay";
 import { sustainPenalty } from "./magicText";
 import Matrix from "./Matrix";
 import QualityPicker from "./QualityPicker";
+import { Remember, Reminders, stateDice, Tests } from "./Traits";
 import { RemoveButton, row } from "./ui";
 import { byLimb, LimbSkills, useLimb } from "./Limbs";
 import Vehicles from "./Vehicles";
@@ -45,24 +46,33 @@ export function PlayCard({
 }) {
   const magic = saved.sr6?.magic ?? null;
   const { limb, list } = useLimb(saved);
-  const hindered = wounds + sustainPenalty(magic, saved.condition.sustained ?? []);
+  const sustained = sustainPenalty(magic, saved.condition.sustained ?? []);
+  const hindered = wounds + sustained;
+  const state = (attribute: string) => stateDice(saved, [attribute]);
+  const elsewhere = ["Session", "Others", "Money", "Contacts"];
+  if (!magic) elsewhere.push("Magic", "Astral");
+  if (saved.drugs.length === 0) elsewhere.push("Drugs");
   return (
     <>
+    <Tests saved={saved} wounds={wounds} sustained={sustained} change={change} roll={onRoll} />
     <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4 space-y-3">
       <h2 className="text-sm font-semibold text-cyber-heading font-mono">// Combat</h2>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
         {sr6Stats(saved).map(([label, value]) => <StatBox key={label} label={label} value={value} />)}
       </div>
       {list}
-      {limb && <LimbSkills saved={saved} limb={limb} wounds={hindered} onRoll={onRoll} />}
-      <Weapons weapons={saved.sr6?.weapons ?? []} shift={byLimb(saved, limb)} wounds={hindered} busy={busy} apply={apply} onRoll={onRoll} playing />
-      <Vehicles saved={saved} wounds={hindered} busy={busy} apply={apply} onRoll={onRoll} damage={saved.condition.vehicles} onDamage={onDamage} playing />
+      {limb && <LimbSkills saved={saved} limb={limb} wounds={hindered + state("AGI")} onRoll={onRoll} />}
+      <Weapons weapons={saved.sr6?.weapons ?? []} shift={byLimb(saved, limb)} wounds={hindered + state("AGI")} busy={busy} apply={apply} onRoll={onRoll} playing />
+      <Vehicles saved={saved} wounds={hindered + state("REA")} busy={busy} apply={apply} onRoll={onRoll} damage={saved.condition.vehicles} onDamage={onDamage} playing />
+      <Reminders saved={saved} change={change} at={["Attacks", "Vehicles"]} />
     </div>
     <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4">
       <h2 className="text-sm font-semibold text-cyber-heading font-mono mb-3">// Matrix</h2>
-      <Matrix saved={saved} wounds={hindered} busy={busy} apply={apply} onRoll={onRoll} change={change} />
+      <Matrix saved={saved} wounds={hindered + state("LOG")} busy={busy} apply={apply} onRoll={onRoll} change={change} />
+      <Reminders saved={saved} change={change} at={["Matrix"]} />
     </div>
-    {magic && <MagicPlay saved={saved} magic={magic} wounds={wounds} busy={busy} apply={apply} change={change} roll={onRoll} />}
+    {magic && <MagicPlay saved={saved} magic={magic} wounds={wounds + state("MAG")} busy={busy} apply={apply} change={change} roll={onRoll} />}
+    <Remember saved={saved} change={change} places={elsewhere} />
     </>
   );
 }
@@ -139,7 +149,9 @@ export function Qualities({
           <div className="space-y-1">
             {qualities.map((q) => (
               <div key={q.id} className={row}>
-                <span className="flex-1 text-cyber-text">{qualityLabel(q)}</span>
+                <span className="flex-1 text-cyber-text">
+              {qualityLabel(q)} {q.option && <span className="text-xs text-cyber-text-dim">{q.option}</span>}
+            </span>
                 {q.free
                   ? <span className="text-xs font-mono text-cyber-text-dim">from the metatype</span>
                   : <RemoveButton name={q.name} onClick={() => setLeaving(q)} />}

@@ -285,10 +285,14 @@ pub fn of(
     state: &Sr6MatrixState,
     notes: &mut Vec<String>,
 ) -> Setup {
-    let mut cyberjack = 0;
+    let (mut cyberjack, mut slots) = (0, 0);
     for quality in qualities {
         match effect(quality.data.as_ref().unwrap_or(&Value::Null), &quality.name) {
-            Ok(found) => cyberjack += found.map_or(0, |e| e.cyberjack),
+            Ok(found) => {
+                let found = found.unwrap_or_default();
+                cyberjack += found.cyberjack;
+                slots += found.slots;
+            }
             Err(e) => notes.push(e),
         }
     }
@@ -296,7 +300,10 @@ pub fn of(
     let mut out = Setup::default();
     for item in carried(items) {
         match device(item, cyberjack) {
-            Ok(Some(device)) => all.push((item, device)),
+            Ok(Some(mut device)) => {
+                device.slots = device.slots.map(|s| s + slots);
+                all.push((item, device));
+            }
             Ok(None) => {}
             Err(e) => notes.push(e),
         }
@@ -556,6 +563,14 @@ mod tests {
         assert_eq!(values(&found.persona.unwrap()), [4, 2, 8, 8]);
         assert_eq!(found.vr_dice, 2);
         assert!(found.gives.contains("speed"));
+        let roomy = Quality {
+            data: Some(json!({"matrix": {"slots": 1}})),
+            ..Default::default()
+        };
+        let found = of(&[deck()], &[roomy], &Default::default(), &mut vec![]);
+        let usual = of(&[deck()], &[], &Default::default(), &mut vec![]);
+        let slots = |s: &Setup| s.devices[0].slots.unwrap();
+        assert_eq!(slots(&found), slots(&usual) + 1);
     }
 
     #[test]

@@ -5,7 +5,7 @@ use crate::engine::sr6_gear::{
     armor,
     bonuses::{Bonuses, MOST_DICE},
 };
-use crate::engine::sr6_magic::powers;
+use crate::engine::sr6_traits;
 use crate::model::{
     attributes::{Metatype, RacialLimits},
     belongings::Belongings,
@@ -49,8 +49,8 @@ impl CharacterRules for SR6Rules {
         base: &CharacterBase,
         improvements: &[Improvement],
     ) -> ComputedCharacter {
-        let powers = powers::as_items(base);
-        let bonuses = Bonuses::of(&base.items).with(&powers);
+        let extras = sr6_traits::extras(base);
+        let bonuses = Bonuses::of(&base.items).with(&extras);
         let mut attributes = bonuses.augmented(&base.attributes);
         let essence = base.essence();
         attributes.essence = essence.essence.0;
@@ -58,9 +58,16 @@ impl CharacterRules for SR6Rules {
         attributes.magic = less(attributes.magic, essence.magic_loss);
         attributes.resonance = less(attributes.resonance, essence.resonance_loss);
         let traits = Traits::of(&base.qualities);
-        let boxes = i32::from(self.physical_condition_monitor(attributes.body))
+        let boxes = match traits.small_monitor() {
+            true => 6 + i32::from(attributes.body / 2),
+            false => i32::from(self.physical_condition_monitor(attributes.body)),
+        };
+        let boxes = boxes
             .saturating_add(traits.physical_boxes())
             .saturating_add(bonuses.physical_boxes());
+        // p. 76: nothing takes it below 2.
+        let stun = i32::from(self.stun_condition_monitor(attributes.willpower));
+        let stun = stun.saturating_add(bonuses.stun_boxes()).clamp(2, 255);
         let dice = i32::from(self.initiative_dice()) + bonuses.initiative_dice();
         let dice = dice.clamp(1, MOST_DICE) as u8;
         let mut unapplied = sr6::unapplied(base);
@@ -69,8 +76,11 @@ impl CharacterRules for SR6Rules {
         let sheet = sr6::sheet(&attributes, &traits, &bonuses, armor, dice);
         ComputedCharacter {
             physical_condition_monitor: boxes.clamp(0, 255) as u8,
-            stun_condition_monitor: self.stun_condition_monitor(attributes.willpower),
-            initiative: self.initiative_score(attributes.reaction, attributes.intuition),
+            stun_condition_monitor: stun as u8,
+            initiative: self
+                .initiative_score(attributes.reaction, attributes.intuition)
+                .saturating_add(bonuses.initiative())
+                .max(0),
             initiative_dice: dice,
             sr6: Some(sheet),
             effective_armor: armor.max(0) as u32,

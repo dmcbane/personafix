@@ -10,12 +10,14 @@ use super::{
     data::{Effect, ItemRules, When, effects, number, quantity, read, rules, text},
     fit::listed,
 };
-use crate::engine::{expr, pools::Pools, sr6::attribute};
+use crate::engine::{expr, pools::Pools, sr6::attribute, sr6_traits::weapon_notes};
 use crate::model::{attributes::Attributes, items::OwnedItem};
 
 pub const RANGES: usize = 5;
 /// What lets someone choose between Stun and Physical damage without a weapon.
 const LETHAL_HANDS: &str = "lethal hands";
+/// What makes it always Physical.
+const HARD_HANDS: &str = "hard hands";
 
 /// None: it can't be used that far away.
 pub type AttackRatings = [Option<i32>; RANGES];
@@ -132,6 +134,9 @@ impl User<'_> {
                 out.value = out.value.max(Some(value.clamp(0, 100) as i32));
                 out.kind = "P".to_string();
             }
+        }
+        if self.bonuses.gives(HARD_HANDS) {
+            out.kind = "P".to_string();
         }
         if out.kind == "S" && self.bonuses.gives(LETHAL_HANDS) {
             out.kind = "S/P".to_string();
@@ -250,6 +255,12 @@ fn changes(
                 continue;
             }
         };
+        if part.in_use() {
+            match weapon_notes(part) {
+                Ok(own) => notes.extend(own),
+                Err(e) => notes.push(e),
+            }
+        }
         // Those that the weapon's own ratings count.
         for e in own.iter().filter(|e| part.included && e.included_in_rating) {
             for (range, rating) in out.ratings.iter_mut().enumerate() {
@@ -384,9 +395,10 @@ pub fn weapon(
         let own = user.unarmed_attack_rating();
         ratings = [Some(own), Some(own - 1), Some((own - 6).max(0)), None, None];
     }
-    if !rules.attack_attribute.is_empty() {
-        let more = attribute(user.attributes, &rules.attack_attribute);
-        let more = more.ok_or_else(|| format!("{}: {}?", item.name, rules.attack_attribute))?;
+    let attributes = rules.attack_attribute.split('+');
+    for name in attributes.filter(|a| !a.is_empty()) {
+        let more = attribute(user.attributes, name);
+        let more = more.ok_or_else(|| format!("{}: {name}?", item.name))?;
         ratings[0] = ratings[0].map(|r| r + i32::from(more));
     }
     let fitting = loadable(item, &rules, user.items);
@@ -420,10 +432,7 @@ pub fn weapon(
             }
         }
         damage.blast = blast(ammunition);
-        if ammunition.data["effectInProse"] == true {
-            let page = text(ammunition, "page");
-            notes.push(format!("{}: see p. {page} for more", one(ammunition)));
-        }
+        notes.extend(weapon_notes(ammunition)?);
     }
     for (range, rating) in ratings.iter_mut().enumerate() {
         // What a weapon can't reach, nothing makes it reach.

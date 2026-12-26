@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { ComputedCharacter, Condition, LedgerEvent, Sr6EdgeUse } from "../../store/types";
 import { fmtErr } from "../../utils";
@@ -15,6 +15,7 @@ interface Props {
   apply: (events: LedgerEvent[]) => void;
   /** null: initiative wasn't rolled yet. */
   addInitiative: ((by: number) => void) | null;
+  children?: ReactNode;
 }
 
 /** Edge rises and falls in play. It starts at the attribute. */
@@ -53,6 +54,7 @@ export default function Edge(props: Props) {
         {open ? "▲" : "▼"} What to spend it on
       </button>
       {open && <Uses {...props} attribute={attribute} edge={edge} />}
+      {props.children}
     </div>
   );
 }

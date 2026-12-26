@@ -2,14 +2,15 @@
 
 use std::collections::BTreeMap;
 
-use super::data::{Effect, When, effects, number, rules, text};
+use super::data::{Effect, When, effects, number, rules};
 use crate::engine::{
-    pools::{Pools, Situational},
+    pools::{Pool, Pools, Situational},
     sr6::ATTRIBUTES,
     sr6_magic::{
         foci,
         tradition::{PREPARATION, SPIRIT},
     },
+    sr6_traits::{note, play::Sr6Wounds},
 };
 use crate::model::{attributes::Attributes, items::OwnedItem};
 
@@ -44,24 +45,6 @@ fn drug(item: &OwnedItem) -> Result<Vec<Effect>, String> {
         }
     }
     Ok(vec![e])
-}
-
-fn note(item: &OwnedItem) -> Option<String> {
-    let rules = rules(item).ok()?;
-    let page = text(item, "page");
-    let source = match text(item, "source") {
-        "" => "the book",
-        source => source,
-    };
-    if rules.partly {
-        return Some(format!(
-            "{}: only partly applied, see {source} p. {page}",
-            item.name
-        ));
-    }
-    let known = (rules.plain && !foci::is_told(item)) || item.data.get("effects").is_some();
-    (item.data["effectInProse"] == true && !known)
-        .then(|| format!("{}: not applied, see {source} p. {page}", item.name))
 }
 
 /// Everything that works, of one kind of number. Things in a group don't add up, and nor do two of
@@ -115,10 +98,10 @@ impl<'a> Bonuses<'a> {
         out
     }
 
-    /// With powers, which are items too when it comes to what they do.
-    pub fn with(mut self, powers: &'a [OwnedItem]) -> Self {
-        for power in powers {
-            self.add(power);
+    /// With powers and qualities, which are items too when it comes to what they do.
+    pub fn with(mut self, extras: &'a [OwnedItem]) -> Self {
+        for extra in extras {
+            self.add(extra);
         }
         self
     }
@@ -140,7 +123,7 @@ impl<'a> Bonuses<'a> {
             return;
         }
         let own = match item.kind.as_str() {
-            DRUG => drug(item),
+            DRUG => drug(item).and_then(|own| Ok([own, effects(item)?].concat())),
             _ => effects(item),
         };
         self.notes.extend(note(item));
@@ -209,9 +192,48 @@ impl<'a> Bonuses<'a> {
         combine(self.effects().map(|(i, e)| (i, e, e.initiative_dice)))
     }
 
+    pub fn initiative(&self) -> i32 {
+        self.sum(|e| e.initiative)
+    }
+
+    /// Percent added to the price of armor, and of lifestyles.
+    pub fn prices(&self) -> (i32, i32) {
+        (
+            self.sum(|e| e.armor_percent),
+            self.sum(|e| e.lifestyle_percent),
+        )
+    }
+
     pub fn physical_boxes(&self) -> i32 {
-        let all = self.effects().map(|(_, e)| e.physical_boxes);
+        self.sum(|e| e.physical_boxes)
+    }
+
+    /// Everything in all effects adds up.
+    fn sum(&self, of: fn(&Effect) -> i32) -> i32 {
+        let all = self.effects().map(|(_, e)| of(e));
         all.fold(0, i32::saturating_add)
+    }
+
+    pub fn stun_boxes(&self) -> i32 {
+        self.sum(|e| e.stun_boxes)
+    }
+
+    pub fn overflow(&self) -> i32 {
+        self.sum(|e| e.overflow)
+    }
+
+    pub fn minor_actions(&self) -> i32 {
+        self.sum(|e| e.minor_actions)
+    }
+
+    pub fn wounds(&self) -> Sr6Wounds {
+        let any = |of: fn(&Effect) -> bool| self.effects().any(|(_, e)| of(e));
+        Sr6Wounds {
+            less: combine(self.effects().map(|(i, e)| (i, e, e.wound_less))),
+            double: any(|e| e.double_wounds),
+            ignored: any(|e| e.ignores_wounds),
+            boxes: combine(self.effects().map(|(i, e)| (i, e, e.wound_boxes))),
+        }
     }
 
     pub fn unarmed_attack_rating(&self) -> i32 {
@@ -351,21 +373,21 @@ impl<'a> Bonuses<'a> {
             }
         }
         for (name, always, other) in self.dice(|e| &e.tests) {
-            let at = match pools.tests.iter().position(|t| t.name == name) {
-                Some(at) => at,
-                None => {
-                    pools.tests.push(crate::engine::pools::Pool {
-                        name,
-                        ..Default::default()
-                    });
-                    pools.tests.len() - 1
+            // "Healing" is for all kinds of it: "Healing: Stun".
+            let part = format!("{name}:");
+            let fits = |t: &Pool| t.name == name || t.name.starts_with(&part);
+            if !pools.tests.iter().any(fits) {
+                pools.tests.push(Pool {
+                    name: name.clone(),
+                    ..Default::default()
+                });
+            }
+            for test in pools.tests.iter_mut().filter(|t| fits(t)) {
+                test.value += always;
+                test.bonus += always;
+                if other.value != 0 {
+                    test.situational.push(other.clone());
                 }
-            };
-            let test = &mut pools.tests[at];
-            test.value += always;
-            test.bonus += always;
-            if other.value != 0 {
-                test.situational.push(other);
             }
         }
     }

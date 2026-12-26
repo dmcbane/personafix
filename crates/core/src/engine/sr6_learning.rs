@@ -3,8 +3,7 @@
 use super::learning::{Learning, Raise};
 use super::pools::SkillFacts;
 use super::sr6::{
-    ATTRIBUTES, EXPERT, LANGUAGE, LANGUAGE_LEVELS, SPECIAL, SPECIALIZED, Traits, attribute,
-    skill_blocked,
+    ATTRIBUTES, EXPERT, LANGUAGE, SPECIAL, SPECIALIZED, Traits, attribute, skill_blocked,
 };
 use super::sr6_magic::{self, foci, grades, tradition::is_magical};
 use super::sr6_matrix::{emerged::raised_limit, learning as resonance};
@@ -70,13 +69,14 @@ fn skill(c: &ComputedCharacter, traits: &Traits, fact: &SkillFacts, creation: bo
     }
 }
 
-fn knowledge(c: &ComputedCharacter) -> Vec<Raise> {
+fn knowledge(c: &ComputedCharacter, traits: &Traits) -> Vec<Raise> {
+    let ((_, karma), levels) = traits.languages();
     let all = c.base.knowledge_skills.iter();
     let languages = all.filter(|k| k.category == LANGUAGE && !k.native);
     let raises = languages.map(|k| Raise {
         category: k.category.clone(),
-        karma: KNOWLEDGE,
-        ..raise(&k.name, k.rating.max(1), LANGUAGE_LEVELS.into(), None)
+        karma,
+        ..raise(&k.name, k.rating.max(1), levels.into(), None)
     });
     raises.collect()
 }
@@ -99,10 +99,10 @@ pub fn of(c: &ComputedCharacter, facts: &[SkillFacts], creation: bool) -> Learni
             ..raise(field, value, most, None)
         })
     });
-    let new = |category: &str| Raise {
+    let new = |category: &str, karma: i32| Raise {
         category: category.to_string(),
         most: 1,
-        karma: KNOWLEDGE,
+        karma,
         ..Default::default()
     };
     Learning {
@@ -112,8 +112,11 @@ pub fn of(c: &ComputedCharacter, facts: &[SkillFacts], creation: bool) -> Learni
             .filter(|f| !f.knowledge)
             .map(|f| skill(c, &traits, f, creation))
             .collect(),
-        knowledge: knowledge(c),
-        new_knowledge: vec![new("Knowledge"), new(LANGUAGE)],
+        knowledge: knowledge(c, &traits),
+        new_knowledge: vec![
+            new("Knowledge", KNOWLEDGE),
+            new(LANGUAGE, traits.languages().0.0),
+        ],
         ..Default::default()
     }
 }
@@ -197,7 +200,11 @@ fn price(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<(i32, i32)
             if skill.rating != 1 || !skill.specializations.is_empty() {
                 return Err(format!("{} starts at its first level", skill.name));
             }
-            (KNOWLEDGE, *karma_cost)
+            let new = l
+                .new_knowledge
+                .iter()
+                .find(|n| n.category == skill.category);
+            (new.map_or(KNOWLEDGE, |n| n.karma), *karma_cost)
         }
         LedgerEvent::SpecializationLearned {
             skill_name,
@@ -259,10 +266,19 @@ fn price(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<(i32, i32)
         | LedgerEvent::KarmaSpent { .. }
         | LedgerEvent::NuyenReceived { .. }
         | LedgerEvent::NuyenSpent { .. }
-        | LedgerEvent::ContactAdded { .. }
-        | LedgerEvent::ContactChanged { .. }
         | LedgerEvent::ContactLost { .. }
         | LedgerEvent::ConditionChanged { .. } => return Ok(None),
+        LedgerEvent::ContactAdded { loyalty, .. }
+        | LedgerEvent::ContactChanged {
+            new_loyalty: loyalty,
+            ..
+        } => {
+            let most = Traits::of(&c.base.qualities).loyalty_maximum();
+            return match most.filter(|most| loyalty > most) {
+                Some(most) => Err(format!("A quality keeps Loyalty at {most} or less")),
+                None => Ok(None),
+            };
+        }
         LedgerEvent::SkillGroupImproved { .. } => {
             return Err("SR6 has no skill groups".to_string());
         }

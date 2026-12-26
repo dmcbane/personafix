@@ -20,8 +20,9 @@ export function noMoreEdge(attribute: number, c: Condition): string {
   return "";
 }
 
-/** One point gained, if it can be. */
-export const gainEdge = (attribute: number, c: Condition): Partial<Condition> =>
-  noMoreEdge(attribute, c)
-    ? {}
-    : { ...withEdge(attribute, edgeNow(attribute, c) + 1), edge_round: (c.edge_round ?? 0) + 1 };
+/** So many points gained, as far as that can be. */
+export function gainEdge(attribute: number, c: Condition, points = 1): Partial<Condition> {
+  if (points < 1 || noMoreEdge(attribute, c)) return {};
+  const one = { ...withEdge(attribute, edgeNow(attribute, c) + 1), edge_round: (c.edge_round ?? 0) + 1 };
+  return { ...one, ...gainEdge(attribute, { ...c, ...one }, points - 1) };
+}

@@ -7,10 +7,10 @@ use personafix_core::model::{items::OwnedItem, magic::Spell, qualities::Quality}
 use serde_json::Value;
 use sqlx::SqlitePool;
 
-use crate::{DataError, DataResult, sr6_shop};
+use crate::{DataError, DataResult, sr6::prices, sr6_shop};
 
 /// Never changed by what is picked, so the newest counts.
-const NEWEST: [&str; 2] = ["rules", "effects"];
+const NEWEST: [&str; 5] = ["rules", "effects", "play", "bonuses", "weapon"];
 /// Can come from what was picked, so only a missing one is filled in.
 const MISSING: [&str; 3] = ["matrix", "magic", "autosoft"];
 
@@ -38,6 +38,31 @@ fn fill_or_replace(own: &mut Value, now: &Value, fields: &[&str], replaced: &[&s
     changed
 }
 
+/// The text no longer has more than the data. Returns whether that is new.
+fn settled(own: &mut Value, now: &Value) -> bool {
+    let own = own
+        .as_object_mut()
+        .filter(|_| now.get("effectInProse").is_none());
+    own.is_some_and(|own| own.remove("effectInProse").is_some())
+}
+
+/// Which kind it is wasn't always saved. When only one has the price that was paid, it is that one.
+fn name_kind(quality: &mut Quality, now: &Value) -> DataResult<bool> {
+    if !quality.option.is_empty() || quality.level > 0 {
+        return Ok(false);
+    }
+    let prices = prices(now)?.unwrap_or_default();
+    let mut same = prices.iter().filter(|p| p.karma == quality.cost);
+    let (Some(only), None) = (same.next(), same.next()) else {
+        return Ok(false);
+    };
+    if only.level > 0 || only.label.is_empty() {
+        return Ok(false);
+    }
+    quality.option = only.label.clone();
+    Ok(true)
+}
+
 async fn entry(pool: &SqlitePool, kind: &str, id: &str) -> DataResult<Option<Value>> {
     let row: Option<(String,)> = sqlx::query_as(
         "SELECT data_json FROM catalog WHERE edition = 'SR6' AND kind = ? AND id = ?",
@@ -63,18 +88,23 @@ async fn refresh_item(pool: &SqlitePool, item: &mut OwnedItem) -> DataResult<boo
     if !item.choice.is_empty() {
         let rules = rules_of(&item.data, &item.name).map_err(DataError::Invalid)?;
         let kind = rules.pick.as_ref().map_or("", |p| p.kind.as_str());
-        works &= kind.is_empty() || kind.starts_with("programs/");
-        if let Some(wanted) = rules.pick.filter(|w| w.kind.starts_with("programs/")) {
+        let ammunition = kind == "weapons/ammunition";
+        let program = kind.starts_with("programs/");
+        works &= kind.is_empty() || program || ammunition;
+        if let Some(wanted) = rules.pick.filter(|_| program || ammunition) {
             let (_, entries) = sr6_shop::picks(pool, &[], &wanted).await?;
             if let Some((_, data)) = sr6_shop::picked(&entries, &item.choice) {
-                // Nothing else says what a program does.
-                changed |= fill_or_replace(&mut item.data, data, &MISSING, &MISSING);
+                changed |= match ammunition {
+                    true => fill(&mut item.data, data, &["play"]),
+                    // Nothing else says what a program does.
+                    false => fill_or_replace(&mut item.data, data, &MISSING, &MISSING),
+                };
                 works &= silent(data);
             }
         }
     }
-    if works && let Some(own) = item.data.as_object_mut() {
-        changed |= own.remove("effectInProse").is_some();
+    if works {
+        changed |= settled(&mut item.data, &now);
     }
     Ok(changed)
 }
@@ -97,7 +127,8 @@ pub async fn refresh(
         };
         let id = data["id"].as_str().unwrap_or_default().to_string();
         if let Some(now) = entry(pool, "qualities/qualities", &id).await? {
-            changed |= fill(data, &now, &["effects", "matrix", "magic"]);
+            changed |= fill(data, &now, &NEWEST) | fill(data, &now, &["matrix", "magic"]);
+            changed |= name_kind(quality, &now)?;
         }
     }
     Ok(changed)
@@ -121,6 +152,20 @@ mod tests {
     use crate::shop::tests::{ask, game, order};
     use crate::sr6_shop::tests::{runner, shop};
     use serde_json::json;
+
+    #[test]
+    fn a_price_tells_which_kind_a_quality_is() {
+        let now = json!({"prices": [{"label": "Mild", "karma": 2}, {"label": "Bad", "karma": 5},
+            {"label": "Rare", "karma": 5}]});
+        for (cost, kind) in [(2, "Mild"), (5, ""), (9, "")] {
+            let mut own = Quality {
+                cost,
+                ..Default::default()
+            };
+            assert_eq!(name_kind(&mut own, &now).unwrap(), !kind.is_empty());
+            assert_eq!(own.option, kind);
+        }
+    }
 
     /// Bought from one catalogue, then shown with another.
     async fn later(before: Value, after: Value, choice: &str, more: &[(&str, Value)]) -> OwnedItem {
@@ -255,6 +300,48 @@ mod tests {
             item.data.as_object_mut().unwrap().remove(*field);
         }
         item.children.iter_mut().for_each(forget);
+    }
+
+    #[tokio::test]
+    async fn ammunition_learns_what_its_type_does() {
+        let kind = "weapons/ammunition";
+        let rounds = json!({"name": "Box", "cost": 5, "rules": {"pick": {"kind": kind}}});
+        let slug = |field: &str, value: Value| {
+            let mut data = json!({"name": "Slug", "costMultiplier": 3, "page": "7"});
+            data[field] = value;
+            [("gear/gears", rounds.clone()), (kind, data)]
+        };
+        let old = shop(&slug("effectInProse", json!(true))).await;
+        let mut wanted = order("gear/gears", "Box", 0);
+        wanted.choice = "Slug".to_string();
+        let item = ask(&old, &runner(), &wanted, None).await.unwrap().item;
+        assert_eq!(item.data["effectInProse"], true);
+        let play = json!({"lines": [{"at": ["Attacks"], "text": "sticks"}]});
+        let now = shop(&slug("play", play.clone())).await;
+        let mut items = [item];
+        assert!(refresh(&now, &mut items, &mut []).await.unwrap());
+        assert!(!refresh(&now, &mut items, &mut []).await.unwrap());
+        let [item] = items;
+        assert_eq!(item.data["play"], play);
+        assert_eq!(item.data.get("effectInProse"), None);
+    }
+
+    #[tokio::test]
+    async fn qualities_learn_what_they_do() {
+        let now = json!({"id": "qualities/qualities-Calm", "name": "Calm", "karma": "9",
+            "play": {"lines": [{"at": ["Edge"], "text": "when it rains"}]}});
+        let game = shop(&[("qualities/qualities", now.clone())]).await;
+        let mut old = now.clone();
+        old.as_object_mut().unwrap().remove("play");
+        old["karma"] = json!("5");
+        let mut own = [Quality {
+            data: Some(old),
+            ..Default::default()
+        }];
+        assert!(refresh(&game, &mut [], &mut own).await.unwrap());
+        assert!(!refresh(&game, &mut [], &mut own).await.unwrap());
+        let data = own[0].data.as_ref().unwrap();
+        assert_eq!((&data["play"], &data["karma"]), (&now["play"], &json!("5")));
     }
 
     #[tokio::test]

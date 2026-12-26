@@ -1,4 +1,4 @@
-import type { ComputedCharacter, KnowledgeSkill, MagicTradition, OwnedItem, Pools, Quality, Situational } from "./types";
+import type { ComputedCharacter, KnowledgeSkill, MagicTradition, OwnedItem, Pools, Quality, Situational, Sr6Wounds } from "./types";
 
 export function metatypeLabel(metatype: string, metavariant?: string | null): string {
   return metavariant ? `${metatype} (${metavariant})` : metatype;
@@ -40,9 +40,13 @@ export function situationalText(list: Situational[]): string {
 }
 
 /** Dice lost to damage. Each monitor counts on its own. */
-export function woundModifier({ wound_step, wound_offset }: Pools, physical: number, stun: number): number {
+export function woundModifier({ wound_step, wound_offset }: Pools, physical: number, stun: number, wounds?: Sr6Wounds): number {
+  if (wounds?.ignored) return 0;
   const lost = (filled: number) => Math.floor(Math.max(0, filled - wound_offset) / wound_step);
-  return -(lost(physical) + lost(stun)) || 0;
+  const { boxes = 0, double = false, less = 0 } = wounds ?? {};
+  // Boxes that don't count are taken where they help most.
+  const ways = Array.from({ length: Math.min(boxes, physical) + 1 }, (_, n) => lost(physical - n) + lost(stun - (boxes - n)));
+  return -Math.max(0, Math.min(...ways) * (double ? 2 : 1) - less) || 0;
 }
 
 /** Martial arts for the sheet: each art and SR4's maneuvers, with what each one teaches. */

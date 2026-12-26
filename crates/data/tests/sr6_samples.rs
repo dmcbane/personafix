@@ -308,6 +308,10 @@ impl Game {
         Quality {
             cost: price.karma,
             level: price.level,
+            option: match price.level {
+                0 => price.label.clone(),
+                _ => String::new(),
+            },
             choice: wanted.choice.clone(),
             ..offer.quality.clone()
         }

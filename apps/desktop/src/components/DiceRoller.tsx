@@ -7,12 +7,23 @@ export interface RollResult {
   label: string;
 }
 
-export function rollPool(count: number, label: string): RollResult {
+/** What makes glitches worse for a character. */
+export interface Glitches {
+  /** Twos count as ones, but not for critical glitches. */
+  twos: boolean;
+  /** Every glitch is critical and has no hits. */
+  critical: boolean;
+}
+
+export function rollPool(count: number, label: string, { twos, critical }: Glitches = { twos: false, critical: false }): RollResult {
   const dice = Array.from({ length: Math.max(0, count) }, () => Math.floor(Math.random() * 6) + 1);
-  const hits = dice.filter((d) => d >= 5).length;
+  const rolled = dice.filter((d) => d >= 5).length;
   const ones = dice.filter((d) => d === 1).length;
-  const isGlitch = ones > dice.length / 2;
-  return { dice, hits, ones, isGlitch, isCriticalGlitch: isGlitch && hits === 0, label };
+  const low = ones + (twos ? dice.filter((d) => d === 2).length : 0);
+  const isGlitch = low > dice.length / 2;
+  const hits = critical && isGlitch ? 0 : rolled;
+  const isCriticalGlitch = critical ? isGlitch : ones > dice.length / 2 && hits === 0;
+  return { dice, hits, ones, isGlitch, isCriticalGlitch, label };
 }
 
 export function DieIcon({ value }: { value: number }) {

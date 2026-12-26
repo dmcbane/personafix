@@ -149,10 +149,40 @@ hand, adds them to qualities, and the app applies them. A field the app doesn't 
 | `physicalBoxes`, `defenseRating` | Added to the physical monitor and the defense rating |
 | `nuyenPerKarma` | What a point of karma buys at creation |
 | `attributesAtMaximum`, `skillsAtMaximum` | How many can start at their highest; 0 forbids it |
+| `maxima` | Added to the highest rating of attributes, by field |
+| `smallMonitor` | The physical monitor has 6 boxes and half of Body |
+| `essenceTimes` | Augmentations take this many times the Essence |
+| `essenceFree`, `essenceAtMost` | Hundredths of Essence that further augmentations don't take, once no more is left than the other says |
+| `loyaltyMaximum` | No contact can be more loyal |
+| `languageKarma`, `languageLevels` | Karma for a new language and for each further level, and how many levels there are |
 
 If something in the text is still not applied, keep `effectInProse`: the sheet then points to the
 page. `vendor/sr6-book/expected/characters.json` holds the printed characters, and how to pay for them,
 that the ignored test `sr6_samples` compares with.
+
+### What things do in play
+
+`corrections/sr6traits-effects.json` adds these to qualities, powers, implants, gear, drugs, mentors,
+metamagics, accessories and ammunition. The types are in `crates/core/src/engine/sr6_traits/data.rs`.
+
+- `bonuses`, on a quality only: what `effects` are for gear (see below), for each level with
+  `perRating`.
+- `weapon`, on a quality only: a natural weapon with the fields of one from the shop.
+- `play.lines`: something to remember. `at` says where it is shown: names of skills and of other tests,
+  attributes, `choice` for what was picked, or a place such as `Edge` or `Damage` (`PLACES` in
+  `play.rs`). `edge` is Edge gained then; `noEdge` says that none can be used. With `dice` it is a switch
+  next to the test instead, or always counted with `always`.
+- `play.states`: a state that the player switches on, such as being ill, with its `dice`, the attributes
+  it is for (`only`), tests it isn't for (`except`), and more dice for each further `step`.
+- Lines and states can be for some `levels`, or for one `option` of a price such as how bad it is.
+  Texts stay under 90 characters. `{choice}`, `{option}` and formulas such as `{Rating * 2}` are
+  filled in.
+- `rules.pick` asks the player for something: `what`, and `options` to choose from. `rules.times` is how
+  often the quality can be had. `rules.variant` says that brackets in the name ask nothing.
+- `prices`: a list of `label` and `karma`, for a quality with several ways to have it.
+
+The ignored test `sr6_unapplied` counts what is still not applied, kind by kind. The numbers in it can
+only go down.
 
 ### What gear does
 

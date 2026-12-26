@@ -13,8 +13,12 @@ use super::sr6_gear::{
     limbs::{self, Sr6Limb},
     rides::{self, Sr6Vehicle},
 };
-use super::sr6_magic::{self, Sr6Magic, powers};
+use super::sr6_magic::{self, Sr6Magic};
 use super::sr6_matrix::Sr6Matrix;
+use super::sr6_traits::{
+    self,
+    play::{self, Sr6Play},
+};
 use crate::model::{
     attributes::{Attributes, RacialLimits},
     character::{CharacterBase, ComputedCharacter},
@@ -23,6 +27,7 @@ use crate::model::{
     skills::{KnowledgeSkill, Skill},
     sr6::{Sr6Effects, effects},
 };
+use crate::rules::sr6_creation::KNOWLEDGE;
 
 pub const LANGUAGE: &str = "Language";
 /// Levels of a language: known, specialist, expert.
@@ -72,6 +77,8 @@ pub struct Sr6Sheet {
     /// None: not Awakened.
     #[serde(default)]
     pub magic: Option<Sr6Magic>,
+    #[serde(default)]
+    pub play: Sr6Play,
 }
 
 /// An attribute by its field or code. None: the character has none.
@@ -180,8 +187,42 @@ impl Traits {
         let names = ATTRIBUTES.iter().chain(&SPECIAL);
         let names = names.filter(|a| a.0 == field).flat_map(|a| [a.0, a.1, a.2]);
         let names: Vec<&str> = names.collect();
-        let more: i32 = self.chosen(&names).map(|e| e.attribute_maximum).sum();
-        (i32::from(least), i32::from(most) + more)
+        let chosen: i32 = self.chosen(&names).map(|e| e.attribute_maximum).sum();
+        let own = self.all().filter_map(|e| e.maxima.get(field));
+        let most = i32::from(most);
+        // p. 76: a quality can't take it below 2.
+        let now = (most + chosen + own.sum::<i32>()).max(most.min(2));
+        (i32::from(least).min(now), now)
+    }
+
+    /// Hundredths of Essence that are gone, from what the augmentations cost.
+    pub fn essence_loss(&self, full: i32, ware: i32) -> i32 {
+        let times = self.all().filter_map(|e| e.essence_times).max();
+        let mut lost = ware.saturating_mul(times.unwrap_or(1).clamp(1, 10));
+        let mut free: Vec<&Sr6Effects> = self.all().filter(|e| e.essence_free > 0).collect();
+        free.sort_by_key(|e| -e.essence_at_most);
+        for e in free {
+            // What was lost before it could be had stays lost.
+            let before = lost.min(full - e.essence_at_most);
+            lost = before.max(lost - e.essence_free);
+        }
+        lost
+    }
+
+    pub fn small_monitor(&self) -> bool {
+        self.all().any(|e| e.small_monitor)
+    }
+
+    pub fn loyalty_maximum(&self) -> Option<u8> {
+        self.all().filter_map(|e| e.loyalty_maximum).min()
+    }
+
+    /// Karma for a new language and for each further level, and how many levels there are.
+    pub fn languages(&self) -> ((i32, i32), u8) {
+        let price = self.all().filter_map(|e| e.language_karma).min();
+        let levels = self.all().filter_map(|e| e.language_levels).max();
+        let usual = (KNOWLEDGE, KNOWLEDGE);
+        (price.unwrap_or(usual), levels.unwrap_or(LANGUAGE_LEVELS))
     }
 }
 
@@ -222,7 +263,8 @@ pub fn knowledge_level(k: &KnowledgeSkill) -> &'static str {
         (_, true, _) => "native",
         (LANGUAGE, _, 0 | 1) => "basic",
         (LANGUAGE, _, 2) => "specialist",
-        (LANGUAGE, _, _) => "expert",
+        (LANGUAGE, _, 3) => "expert",
+        (LANGUAGE, _, _) => "native",
         _ => "",
     }
 }
@@ -256,23 +298,39 @@ fn skill_pool(c: &ComputedCharacter, fact: &SkillFacts, own: Option<&Skill>) -> 
     }
 }
 
+/// Tests made with attributes alone, with their codes.
+const TESTS: [(&str, &[&str]); 10] = [
+    ("Defense", &["REA", "INT"]),
+    // p. 108
+    ("Surprise", &["REA", "INT"]),
+    ("Resist damage", &["BOD"]),
+    // p. 67-68
+    ("Composure", &["WIL", "CHA"]),
+    ("Judge intentions", &["WIL", "INT"]),
+    ("Memory", &["LOG", "INT"]),
+    ("Lift and carry", &["BOD", "WIL"]),
+    // p. 121
+    (TOXINS, &["BOD", "WIL"]),
+    // p. 120
+    ("Healing: Stun", &["BOD", "WIL"]),
+    ("Healing: Physical", &["BOD", "BOD"]),
+];
+const TOXINS: &str = "Toxin resistance";
+
+/// The tests that an attribute counts for, by its code.
+pub fn tests_with(code: &str) -> impl Iterator<Item = &'static str> {
+    let all = TESTS.iter().filter(move |t| t.1.contains(&code));
+    all.map(|t| t.0)
+}
+
 fn tests(a: &Attributes) -> Vec<Pool> {
-    let test = |name: &str, one: u8, two: u8| Pool {
+    let value = |code: &&str| attribute(a, code).map_or(0, i32::from);
+    let test = |(name, codes): &(&str, &[&str])| Pool {
         name: name.to_string(),
-        value: i32::from(one) + i32::from(two),
+        value: codes.iter().map(value).sum(),
         ..Default::default()
     };
-    vec![
-        test("Defense", a.reaction, a.intuition),
-        // p. 108
-        test("Surprise", a.reaction, a.intuition),
-        test("Resist damage", a.body, 0),
-        // p. 67-68
-        test("Composure", a.willpower, a.charisma),
-        test("Judge intentions", a.willpower, a.intuition),
-        test("Memory", a.logic, a.intuition),
-        test("Lift and carry", a.body, a.willpower),
-    ]
+    TESTS.iter().map(test).collect()
 }
 
 pub fn pools(c: &ComputedCharacter, facts: &[SkillFacts]) -> Pools {
@@ -302,26 +360,34 @@ pub fn pools(c: &ComputedCharacter, facts: &[SkillFacts]) -> Pools {
         wound_step: 3,
         wound_offset: 0,
     };
-    let powers = powers::as_items(&c.base);
-    Bonuses::of(&c.base.items).with(&powers).add_to(&mut pools);
+    let extras = sr6_traits::extras(&c.base);
+    let bonuses = Bonuses::of(&c.base.items).with(&extras);
+    bonuses.add_to(&mut pools);
+    play::add_to(&bonuses, &mut pools);
     pools
 }
 
 /// Fills in what needs the pools.
 pub fn arm(c: &mut ComputedCharacter) {
-    let powers = powers::as_items(&c.base);
+    let extras = sr6_traits::extras(&c.base);
+    let bonuses = Bonuses::of(&c.base.items).with(&extras);
+    let mut items = sr6_traits::weapons(&c.base);
+    items.extend(c.base.items.iter().cloned());
     let user = User {
         attributes: &c.computed_attributes,
         pools: &c.pools,
-        bonuses: &Bonuses::of(&c.base.items).with(&powers),
-        items: &c.base.items,
+        bonuses: &bonuses,
+        items: &items,
     };
+    let body = c.computed_attributes.body.into();
+    let play = play::of(&bonuses, &c.pools, body, &mut c.unapplied);
     c.drugs = drugs::of(&c.base.items);
     let weapons = arms::of(&user, &mut c.unapplied);
     let vehicles = rides::of(&user, &mut c.unapplied);
     let magic = sr6_magic::of(c);
     if let Some(sheet) = &mut c.sr6 {
         (sheet.weapons, sheet.vehicles) = (weapons, vehicles);
+        sheet.play = play;
         sheet.magic = magic;
     }
 }
@@ -340,7 +406,7 @@ pub fn sheet(
         unarmed_attack_rating: arms::unarmed_attack_rating(a, bonuses),
         major_actions: 1,
         // p. 40, and no more than 5 at the start of a turn (p. 107)
-        minor_actions: (1 + i32::from(initiative_dice)).min(5),
+        minor_actions: (1 + i32::from(initiative_dice) + bonuses.minor_actions()).clamp(0, 5),
         // p. 68
         lift_kg: strength * strength * 10,
         lift_overhead_kg: strength * strength * 5,
@@ -349,25 +415,18 @@ pub fn sheet(
         vehicles: vec![],
         matrix: Default::default(),
         magic: None,
+        play: Default::default(),
     }
 }
 
 /// Notes on what the app can't apply, with where to read about it.
 pub fn unapplied(base: &CharacterBase) -> Vec<String> {
     let mut notes = Traits::of(&base.qualities).problems;
-    let powers = powers::as_items(base);
-    notes.extend(Bonuses::of(&base.items).with(&powers).notes);
+    let extras = sr6_traits::extras(base);
+    notes.extend(Bonuses::of(&base.items).with(&extras).notes);
     notes.extend(without_rules(&base.items));
-    for q in &base.qualities {
-        let Some(data) = &q.data else {
-            notes.push(format!("{}: the game data doesn't have it", q.label()));
-            continue;
-        };
-        if data["effectInProse"] == true {
-            let place = format!("{} p. {}", q.source, q.page);
-            notes.push(format!("{}: not applied, see {place}", q.label()));
-        }
-    }
+    let unknown = base.qualities.iter().filter(|q| q.data.is_none());
+    notes.extend(unknown.map(|q| format!("{}: the game data doesn't have it", q.label())));
     notes
 }
 

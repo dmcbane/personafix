@@ -18,7 +18,7 @@ pub mod tradition;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::engine::sr6_gear::bonuses::Bonuses;
+use crate::engine::{sr6_gear::bonuses::Bonuses, sr6_traits};
 use crate::model::{
     character::{CharacterBase, ComputedCharacter},
     items::OwnedItem,
@@ -196,7 +196,7 @@ pub fn of(c: &ComputedCharacter) -> Option<Sr6Magic> {
         0 => 0,
         _ => i32::from(grade),
     };
-    let items = powers::as_items(&c.base);
+    let items = sr6_traits::extras(&c.base);
     let bonuses = Bonuses::of(&c.base.items).with(&items);
     let (sustains, sustains_drain) = sustains(&c.base);
     let grade_shield = by_grade(|r| r.shield_dice);

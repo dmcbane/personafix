@@ -43,6 +43,9 @@ pub struct Quality {
     /// What the player picked for it, such as an attribute.
     #[serde(default)]
     pub choice: String,
+    /// SR6: what its price was for, such as how bad an allergy is.
+    #[serde(default)]
+    pub option: String,
     /// SR6: 0 if it has no levels. `cost` is for all of them.
     #[serde(default)]
     pub level: u8,

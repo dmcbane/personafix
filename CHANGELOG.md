@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.78.0] - 2026-12-25
+
+### Added
+- SR6 qualities do what the book says. So do the implants, gear, drugs, powers, mentors, metamagics
+  and ammunition that only pointed to a page: they change numbers and prices, or show up in play.
+- Play mode for SR6 has every test on one card, with switches for dice that depend on the situation,
+  buttons for Edge and reminders. States such as being ill or exposed to an allergen are switched on
+  and saved.
+- Qualities ask for what they need: a kind, a skill, an attribute, a substance.
+- `vendor/sr6-book/corrections/sr6traits-effects.json` says what they do.
+
+### Changed
+- The effects count for characters made before, so their numbers can change. Allergies and similar
+  qualities whose kind can't be told from the price say so, and have to be added again.
+
 ## [0.77.0] - 2026-12-25
 
 ### Added

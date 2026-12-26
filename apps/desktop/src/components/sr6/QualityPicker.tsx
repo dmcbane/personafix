@@ -41,9 +41,13 @@ export default function QualityPicker({
         ...offer.quality,
         id: about ? `${offer.quality.id}:${about}` : offer.quality.id,
         cost: paid.karma, level: paid.level, choice: about,
+        // What isn't a level says how bad it is, or which kind.
+        option: paid.level ? "" : paid.label,
       }
     : null;
-  const reason = quality ? blocked(quality) : "";
+  const asks = offer?.ask;
+  const unknown = !!asks && !!about && /^(skill|attribute)$/i.test(asks.what) && !asks.options.includes(about);
+  const reason = unknown ? `Choose a listed ${asks.what.toLowerCase()}.` : quality ? blocked(quality) : "";
   const pick = (next: string) => {
     setId(next);
     setLevel(0);

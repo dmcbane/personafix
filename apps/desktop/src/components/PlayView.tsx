@@ -11,6 +11,7 @@ import Threading from "./resonance/Threading";
 import { initiativeLine } from "./resonance/text";
 import Edge from "./sr6/Edge";
 import { PlayCard } from "./sr6/Sheet";
+import { EdgeBlocked, Reminders, States } from "./sr6/Traits";
 import VehicleCard from "./VehicleCard";
 import { rollPool, DieIcon, type RollResult } from "./DiceRoller";
 import WeaponList from "./WeaponList";
@@ -61,7 +62,7 @@ export default function PlayView({ onBack }: Props) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  const woundMod = woundModifier(saved.pools, physFilled, stunFilled);
+  const woundMod = woundModifier(saved.pools, physFilled, stunFilled, saved.sr6?.play.wounds);
   const sr6 = saved.base.edition === "SR6";
   const sr4 = saved.base.edition === "SR4";
   // Another initiative counts in VR: a living persona's, or that of the device in use.
@@ -76,6 +77,8 @@ export default function PlayView({ onBack }: Props) {
   const setWhere = (mode: string) => (sr6 ? change({ sr6_matrix: { ...condition.sr6_matrix, mode } }) : setChosen(mode));
   const here = places.find((i) => i.name === where) ?? { name: "", score: saved.initiative, dice: saved.initiative_dice };
   const initiative = Math.max(0, here.score + (sr6 ? 0 : woundMod));
+  const play = saved.sr6?.play;
+  const glitches = { twos: !!play?.twos_glitch, critical: !!play?.glitches_critical };
   const edgeRemaining = edgeMax - edgeSpent;
 
   const rollInitiative = () => {
@@ -105,7 +108,7 @@ export default function PlayView({ onBack }: Props) {
     void apply([{ ItemChanged: { item_id: weapon.id, item_name: weapon.name, change: { loaded }, nuyen: 0, karma: 0 } }]);
 
   const rollDice = (label = `${dicePool}d6`, dice = dicePool) => {
-    const r = rollPool(dice, label);
+    const r = rollPool(dice, label, glitches);
     setRollResults((prev) => [...prev, r]);
     setTimeout(() => rollScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" }), 50);
     return r;
@@ -182,6 +185,11 @@ export default function PlayView({ onBack }: Props) {
             </button>
           </div>
 
+          {sr6 && <Reminders saved={saved} change={change} at={["Damage", "Healing"]} />}
+          {play && physFilled >= physBoxes && (
+            <p className="text-xs font-mono text-cyber-red">Dies at {play.overflow} boxes of Overflow</p>
+          )}
+
           {/* Wound modifier */}
           {woundMod < 0 && (
             <div className="bg-cyber-red-dim/20 border border-cyber-red/30 rounded p-3 text-center">
@@ -248,10 +256,14 @@ export default function PlayView({ onBack }: Props) {
                 </div></>}
               </div>
             )}
+            {sr6 && <Reminders saved={saved} change={change} at={["Initiative", "Movement"]} />}
           </div>
 
           {/* Edge */}
-          {sr6 ? <Edge saved={saved} busy={loading} change={change} apply={apply} addInitiative={initScore === null ? null : (by) => setInitScore((s) => (s ?? 0) + by)} /> : <div className="bg-cyber-card border border-cyber-border rounded-lg p-4">
+          {sr6 ? <Edge saved={saved} busy={loading} change={change} apply={apply} addInitiative={initScore === null ? null : (by) => setInitScore((s) => (s ?? 0) + by)}>
+            <EdgeBlocked saved={saved} />
+            <Reminders saved={saved} change={change} at={["Edge"]} />
+          </Edge> : <div className="bg-cyber-card border border-cyber-border rounded-lg p-4">
             <div className="flex items-center justify-between mb-3">
               <h2 className="text-sm font-semibold text-cyber-heading font-mono">// Edge</h2>
               <span className="text-xs font-mono text-cyber-text-dim">
@@ -329,6 +341,7 @@ export default function PlayView({ onBack }: Props) {
       </div>
 
       {sr6 && error && <p className="text-cyber-red text-xs font-mono mt-4">{error}</p>}
+      {sr6 && <States saved={saved} change={change} />}
       {sr6 ? <PlayCard
         saved={saved}
         wounds={woundMod - (saved.sr6?.matrix.resonance?.sustaining ?? 0)}
@@ -378,6 +391,7 @@ export default function PlayView({ onBack }: Props) {
         <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4">
           <h2 className="text-sm font-semibold text-cyber-heading font-mono mb-3">// Drugs</h2>
           <DrugList drugs={saved.drugs} busy={loading} apply={(events) => void apply(events)} />
+          {sr6 && <Reminders saved={saved} change={change} at={["Drugs"]} />}
         </div>
       )}
       {saved.vehicles.length > 0 && (

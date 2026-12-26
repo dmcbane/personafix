@@ -96,6 +96,8 @@ export interface Quality {
   choice?: string;
   /** SR6: for those that have levels. */
   level?: number;
+  /** SR6: the kind of it that was paid for, such as how bad it is. */
+  option?: string;
 }
 
 // Subset of Rust's LedgerEvent enum (externally tagged serde format)
@@ -360,6 +362,53 @@ export interface Sr6Sheet {
   matrix: Sr6Matrix;
   /** null: not Awakened. */
   magic: Sr6Magic | null;
+  play: Sr6Play;
+}
+
+/** What qualities and other things do in play. */
+export interface Sr6Play {
+  reminders: Sr6Reminder[];
+  states: Sr6State[];
+  wounds: Sr6Wounds;
+  /** Boxes beyond the physical monitor before death. */
+  overflow: number;
+  /** Twos count as ones when it comes to glitches. */
+  twos_glitch: boolean;
+  /** Every glitch is a critical one. */
+  glitches_critical: boolean;
+}
+
+export interface Sr6Reminder {
+  /** Names of skills and tests, codes of attributes, and places. */
+  at: string[];
+  source: string;
+  text: string;
+  edge: number;
+  no_edge: boolean;
+}
+
+/** What is on is in the condition, by id. */
+export interface Sr6State {
+  id: string;
+  source: string;
+  label: string;
+  dice: number;
+  /** Codes of attributes and names of tests. Empty: all. */
+  only: string[];
+  except: string[];
+  step: number;
+  most: number;
+  no_edge: boolean;
+  text: string;
+}
+
+/** How damage takes dice. */
+export interface Sr6Wounds {
+  less: number;
+  double: boolean;
+  ignored: boolean;
+  /** Boxes that don't count, shared between the monitors. */
+  boxes: number;
 }
 
 /** Attack, Sleaze, Data Processing and Firewall are always in this order. */
@@ -1123,6 +1172,8 @@ export interface Condition {
   sr6_matrix: Sr6MatrixState;
   /** SR6: spells kept up now. */
   sustained?: Sustained[];
+  /** SR6: states that are on, with their step. */
+  states?: Record<string, number>;
   /** SR6: boxes of damage, by the spirit's id. */
   spirits?: Record<string, number>;
 }

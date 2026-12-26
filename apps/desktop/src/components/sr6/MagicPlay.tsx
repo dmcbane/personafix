@@ -8,6 +8,7 @@ import { gainEdge, noMoreEdge } from "./edgeRules";
 import Enchant from "./Enchant";
 import { canSustain, powerDetails, ritualDetails, spellDetails, sustainPenalty } from "./magicText";
 import Reagents from "./Reagents";
+import { Reminders } from "./Traits";
 
 /** What sets a preparation off, with the drain it adds (p. 150). */
 const TRIGGERS: Record<string, number> = { Command: 2, Contact: 1, Time: 2 };
@@ -122,6 +123,7 @@ export default function MagicPlay(props: Props) {
         </Part>
       )}
       {magic.astral && <Astral {...own} />}
+      <Reminders saved={saved} change={change} at={["Magic", "Astral"]} />
     </div>
   );
 }

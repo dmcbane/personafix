@@ -1,7 +1,7 @@
 //! What augmentations take of an SR6 character's Essence, in hundredths.
 
 use super::data::number;
-use crate::engine::essence::Left;
+use crate::engine::{essence::Left, sr6::Traits};
 use crate::model::{augmentations::Essence, character::CharacterBase, items::OwnedItem};
 
 /// An augmentation's own Essence. What goes in another one's capacity takes none (p. 283).
@@ -24,7 +24,9 @@ pub fn of(base: &CharacterBase) -> Left {
     let used: i32 = ware.map(|i| cost(i).unwrap_or(0)).sum();
     let old: i32 = base.augmentations.iter().map(|a| a.essence_cost).sum();
     let full = base.attributes.essence;
-    let left = full - used - old - base.essence_hole;
+    let traits = Traits::of(&base.qualities);
+    let gone = traits.essence_loss(full, used.saturating_add(old));
+    let left = full - gone - base.essence_hole;
     // A point for each whole number that it goes below (p. 38).
     let lost = ((full - left).max(0) + 99) / 100;
     let lost = lost.min(255) as u8;

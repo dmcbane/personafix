@@ -263,6 +263,7 @@ fn merge(item: &mut OwnedItem, picked: &Value) -> DataResult<()> {
             "damageType",
             "damageElement",
             "effectInProse",
+            "play",
             "page",
         ] {
             if let Some(value) = picked.get(field) {
