@@ -8,6 +8,7 @@ use super::{
     skill::{self, WeaponSkill},
 };
 use crate::engine::{effects::EffectKind as K, expr, pools::SkillPool};
+use crate::model::rule_table::Rule;
 use crate::model::{edition::Edition, items::OwnedItem};
 
 /// Skills SR4's smartlinks help with.
@@ -420,6 +421,12 @@ impl Weapon<'_> {
             normal: grouped(normal) + if own_folded { 0 } else { base },
             deployed: grouped(deployed) + base,
         };
+        let rules = self.user.c.base.rules();
+        if rules.on(Rule::StrengthRecoil) {
+            let strong = ((self.strength - 2) / 4).clamp(0, 4);
+            out.normal += strong;
+            out.deployed += strong;
+        }
         if !self.sr4() {
             let body = 1 + away_from_zero(self.throwing(&[K::ThrowStrength]) / 3.0);
             out.normal += body;

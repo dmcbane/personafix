@@ -1,7 +1,10 @@
 pub mod campaign;
 pub mod character;
+pub mod custom_data;
 pub mod game_data;
+pub mod house_rules;
 pub mod import_export;
+pub mod kits;
 pub mod ledger;
 pub mod life_modules;
 pub mod magic;
@@ -55,12 +58,21 @@ pub fn parse_edition(s: &str) -> Result<Edition, AppError> {
         .map_err(|e: UnknownEdition| AppError::validation(e.to_string()))
 }
 
-async fn get_game_pool(state: &State<'_, AppState>) -> Result<SqlitePool, AppError> {
-    let guard = state.game_data_pool.read().await;
-    guard.clone().ok_or_else(|| AppError {
+fn no_game_data() -> AppError {
+    AppError {
         kind: "no_game_data".to_string(),
         message: "Game data not loaded. Run the migration tool first.".to_string(),
-    })
+    }
+}
+
+async fn get_game_pool(state: &State<'_, AppState>) -> Result<SqlitePool, AppError> {
+    let guard = state.game_data_pool.read().await;
+    guard.clone().ok_or_else(no_game_data)
+}
+
+/// For what isn't about one table's rules, such as files of other programs.
+async fn original_data(state: &State<'_, AppState>) -> Result<SqlitePool, AppError> {
+    state.original_data().await.ok_or_else(no_game_data)
 }
 #[cfg(test)]
 mod sr6_walk;

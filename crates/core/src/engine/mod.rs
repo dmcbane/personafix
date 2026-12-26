@@ -1,6 +1,7 @@
 pub mod armor;
 pub mod arms;
 pub mod availability;
+pub mod books;
 pub mod critter;
 pub mod drugs;
 pub mod effects;

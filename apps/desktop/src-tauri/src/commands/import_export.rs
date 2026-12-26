@@ -9,7 +9,7 @@ use super::character::{
     add_character_db, add_played_character, get_character_base_db, get_character_db,
 };
 use super::ledger::{get_ledger_db, written_db};
-use super::{get_game_pool, get_pool, parse_edition};
+use super::{get_pool, original_data, parse_edition};
 use crate::error::AppError;
 use crate::state::AppState;
 
@@ -268,7 +268,7 @@ pub async fn import_chummer_character(
     state: State<'_, AppState>,
 ) -> Result<String, AppError> {
     let pool = get_pool(&state).await?;
-    let game_pool = get_game_pool(&state).await?;
+    let game_pool = original_data(&state).await?;
     import_chummer_character_db(&pool, &game_pool, &campaign_id, &chum_path).await
 }
 
@@ -279,7 +279,7 @@ pub async fn export_chummer_character(
     state: State<'_, AppState>,
 ) -> Result<(), AppError> {
     let pool = get_pool(&state).await?;
-    let game_pool = get_game_pool(&state).await?;
+    let game_pool = original_data(&state).await?;
     export_chummer_character_db(&pool, &game_pool, &character_id, &out_path).await
 }
 

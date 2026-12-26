@@ -28,6 +28,7 @@ use personafix_core::engine::sr6_matrix::rigging as autosofts;
 use crate::{
     DataError, DataResult,
     alter::{Alteration, Place},
+    catalog::{is_offered, unmarked},
     choices::Pick,
     shop::{self, Listing, Offer, Order, text},
     sr6::split_name,
@@ -174,12 +175,21 @@ pub(crate) async fn picks(
     let mut options = wanted.options.clone();
     let mut entries = vec![];
     if !wanted.kind.is_empty() {
-        entries = shop::catalogue(pool, SR6, &wanted.kind).await?;
+        entries = shop::every(pool, SR6, &wanted.kind).await?;
         entries.retain(|(l, _)| wanted.category.is_empty() || l.category == wanted.category);
+        // What isn't offered can still be found, for those who have it.
+        let (mut offered, other) = entries.into_iter().partition(|(_, d)| is_offered(d));
         if wanted.kind == POWERS {
-            entries = Box::pin(each_power(pool, entries)).await?;
+            offered = Box::pin(each_power(pool, offered)).await?;
         }
-        options.extend(entries.iter().map(|(l, _)| l.name.clone()));
+        options.extend(
+            offered
+                .iter()
+                .map(|(l, _): &(Listing, Value)| l.name.clone()),
+        );
+        entries = offered;
+        let other: Vec<(Listing, Value)> = other;
+        entries.extend(other.into_iter().map(|(l, d)| (l, unmarked(d))));
     }
     if !wanted.skills_of.is_empty() {
         let own = known.iter().map(|s| &s.name);
@@ -331,7 +341,8 @@ async fn mentor(
 ) -> DataResult<Option<Pick>> {
     let rules = mentors::read(&item.data, &item.name).map_err(invalid)?;
     let mut powers = json!({});
-    for (listing, data) in shop::catalogue(pool, SR6, POWERS).await? {
+    for (listing, data) in shop::every(pool, SR6, POWERS).await? {
+        let data = unmarked(data);
         let name = split_name(&listing.name).0;
         // Those that take a choice are printed with it.
         for printed in [&listing.name, &name] {

@@ -5,9 +5,11 @@ use ts_rs::TS;
 
 use super::{
     edition::Edition,
+    house_rules::HouseRules,
     life_modules::LifeModule,
     magic::GradeStep,
     priority::PriorityLevel,
+    rule_table::Rule,
     sr6::Sr6Priorities,
     sr6_methods::{Sr6Method, Sr6Purchases},
 };
@@ -61,6 +63,11 @@ pub struct BuildSettings {
     /// SR6: how else it was made. None: with priorities.
     #[serde(default)]
     pub sr6_method: Option<Sr6Method>,
+    #[serde(default)]
+    pub house: HouseRules,
+    /// What this way of making a character changes by itself. The table's own rules go first.
+    #[serde(default)]
+    pub rules: BTreeMap<Rule, i32>,
     /// SR6: what playing at another level changes. None: a usual shadowrunner.
     #[serde(default)]
     pub sr6_level: Option<Sr6Level>,
@@ -139,6 +146,8 @@ impl BuildSettings {
             limb_count: default_limb_count(),
             sr6: None,
             sr6_method: None,
+            house: HouseRules::default(),
+            rules: BTreeMap::new(),
             sr6_level: None,
         };
         match edition {

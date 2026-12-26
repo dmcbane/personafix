@@ -14,20 +14,13 @@ use crate::model::{
     character::{CharacterDraft, ComputedCharacter},
     edition::Edition,
     items::{OwnedItem, find_mut},
+    rule_table::{Rule, Rules},
 };
 
 pub const ART: &str = "martialarts/martialarts";
 pub const MANEUVER: &str = "martialarts/maneuvers";
 /// Or an SR4 art's advantage.
 pub const TECHNIQUE: &str = "martialarts/techniques";
-
-/// SR5, unless the art has a price of its own.
-const SR5_ART: i32 = 7;
-const SR5_TECHNIQUE: i32 = 5;
-const SR5_TECHNIQUES_AT_CREATION: usize = 5;
-/// SR4, in build points. Karma is twice that.
-const SR4_RATING: i32 = 5;
-const SR4_MANEUVER: i32 = 2;
 
 /// What a player pays, in karma or build points.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
@@ -42,23 +35,24 @@ pub struct Prices {
     pub free: Vec<String>,
 }
 
-pub fn prices(effects: &[Effect], edition: Edition, karma: bool) -> Prices {
+/// What an art and a maneuver cost, before anything else changes it.
+fn each(rules: Rules, karma: bool) -> (i32, i32) {
+    use Rule::*;
+    match karma || rules.edition != Edition::SR4 {
+        true => (rules.get(ArtKarma), rules.get(ManeuverKarma)),
+        false => (rules.get(ArtPoints), rules.get(ManeuverPoints)),
+    }
+}
+
+pub fn prices(effects: &[Effect], rules: Rules, karma: bool) -> Prices {
     let given = effects.iter().filter(|e| e.kind == EffectKind::MartialArt);
     let free = given.map(|e| e.name.clone()).collect();
-    let times = if karma { 2 } else { 1 };
-    match edition {
-        Edition::SR4 => Prices {
-            art: SR4_RATING * times,
-            technique: 0,
-            maneuver: SR4_MANEUVER * times,
-            free,
-        },
-        _ => Prices {
-            art: SR5_ART,
-            technique: SR5_TECHNIQUE,
-            maneuver: 0,
-            free,
-        },
+    let (art, maneuver) = each(rules, karma);
+    Prices {
+        art,
+        technique: rules.get(Rule::TechniqueKarma),
+        maneuver,
+        free,
     }
 }
 
@@ -82,24 +76,31 @@ fn only_granted(art: &OwnedItem) -> bool {
 }
 
 /// Ratings of SR4 arts, which count against the limit on positive qualities.
-pub fn sr4_ratings(items: &[OwnedItem], karma: bool) -> i32 {
+pub fn sr4_ratings(items: &[OwnedItem], rules: Rules, karma: bool) -> i32 {
     let ratings: i32 = of_kind(items, ART).map(|a| a.rating.max(0)).sum();
-    ratings * SR4_RATING * if karma { 2 } else { 1 }
+    ratings * each(rules, karma).0
 }
 
 /// Everything together. `karma`: not build points.
-pub fn cost(items: &[OwnedItem], effects: &[Effect], edition: Edition, karma: bool) -> i32 {
-    if edition == Edition::SR4 {
+pub fn cost<'a>(
+    items: &[OwnedItem],
+    effects: &[Effect],
+    rules: impl Into<Rules<'a>>,
+    karma: bool,
+) -> i32 {
+    let rules = rules.into();
+    if rules.edition == Edition::SR4 {
         let maneuvers = of_kind(items, MANEUVER).count() as i32;
-        let each = SR4_MANEUVER * if karma { 2 } else { 1 };
-        return sr4_ratings(items, karma) + maneuvers * each;
+        return sr4_ratings(items, rules, karma) + maneuvers * each(rules, karma).1;
     }
+    let usual = rules.get(Rule::ArtKarma);
+    let technique = rules.get(Rule::TechniqueKarma);
     let art = |a: &OwnedItem| {
         let own = match granted(a, effects) {
             true => 0,
-            false => a.field("cost").parse().unwrap_or(SR5_ART),
+            false => a.field("cost").parse().unwrap_or(usual),
         };
-        own + SR5_TECHNIQUE * (techniques(a) as i32 - 1).max(0)
+        own + technique * (techniques(a) as i32 - 1).max(0)
     };
     of_kind(items, ART).map(art).sum()
 }
@@ -160,15 +161,23 @@ pub fn problems(draft: &CharacterDraft, effects: &[Effect], in_play: bool) -> Ve
     }
     if !in_play {
         let bought = arts.iter().filter(|a| !granted(a, effects)).count();
-        if bought > 1 {
+        let rule = |rule| usize::try_from(draft.rules().get(rule)).unwrap_or(0);
+        let most = rule(Rule::ArtsAtCreation);
+        if bought > most {
+            let most = if most == 1 {
+                "one is".to_string()
+            } else {
+                format!("{most} are")
+            };
             out.push(format!(
-                "{bought} martial arts learned; one is allowed at creation"
+                "{bought} martial arts learned; {most} allowed at creation"
             ));
         }
         let known: usize = arts.iter().map(|a| techniques(a)).sum();
-        if known > SR5_TECHNIQUES_AT_CREATION {
+        let most = rule(Rule::TechniquesAtCreation);
+        if known > most {
             out.push(format!(
-                "{known} martial arts techniques learned; {SR5_TECHNIQUES_AT_CREATION} are allowed at creation"
+                "{known} martial arts techniques learned; {most} are allowed at creation"
             ));
         }
     }
@@ -178,7 +187,7 @@ pub fn problems(draft: &CharacterDraft, effects: &[Effect], in_play: bool) -> Ve
 /// The price of an event that is about martial arts, if the rules allow it.
 pub fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<i32>, String> {
     let mut after = c.base.as_draft();
-    let edition = c.base.edition;
+    let rules = c.base.rules();
     let paid = match event {
         LedgerEvent::ItemAcquired {
             item,
@@ -218,7 +227,7 @@ pub fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<i32>, 
     if let Some(problem) = new.find(|p| !known.contains(p)) {
         return Err(problem);
     }
-    let total = |d: &CharacterDraft| cost(&d.items, &c.effects, edition, true);
+    let total = |d: &CharacterDraft| cost(&d.items, &c.effects, rules, true);
     let price = total(&after) - total(&before);
     match paid == price {
         true => Ok(Some(price)),
@@ -266,7 +275,7 @@ mod tests {
         let items = [art("Karate", 3, 3), maneuver(), maneuver()];
         assert_eq!(cost(&items, &[], Edition::SR4, false), 15 + 4);
         assert_eq!(cost(&items, &[], Edition::SR4, true), 30 + 8);
-        assert_eq!(sr4_ratings(&items, false), 15);
+        assert_eq!(sr4_ratings(&items, Edition::SR4.into(), false), 15);
         assert!(found(Edition::SR4, items.to_vec(), &[]).is_empty());
     }
 

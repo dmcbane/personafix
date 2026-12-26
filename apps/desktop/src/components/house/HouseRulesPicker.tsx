@@ -1,0 +1,107 @@
+import { useCallback, useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import type { Edition, HouseRules } from "../../store/types";
+import { BOOK_RULES, same, type RuleSet } from "../../store/houseRules";
+import { fmtErr } from "../../utils";
+import { button } from "../sr6/ui";
+import ChangedRules from "./ChangedRules";
+import DataNotes from "./DataNotes";
+import HouseRulesEditor from "./HouseRulesEditor";
+
+/** Chooses the house rules for a new character, and keeps the named sets. */
+export default function HouseRulesPicker({ edition, house, onChange }: {
+  edition: Edition;
+  house: HouseRules;
+  onChange: (house: HouseRules) => void;
+}) {
+  const [sets, setSets] = useState<RuleSet[]>([]);
+  const [campaign, setCampaign] = useState<HouseRules>(BOOK_RULES);
+  /** In the editor. null: it is closed. */
+  const [editing, setEditing] = useState<HouseRules | null>(null);
+  const [error, setError] = useState("");
+
+  const load = useCallback(async () => {
+    try {
+      setSets(await invoke<RuleSet[]>("list_rule_sets", { edition }));
+      setError("");
+    } catch (err) {
+      setError(fmtErr(err));
+    }
+  }, [edition]);
+  useEffect(() => void load(), [load]);
+  useEffect(() => {
+    invoke<HouseRules>("campaign_rules").then(setCampaign).catch((err) => setError(fmtErr(err)));
+  }, []);
+
+  const options = [
+    { label: "The rulebook's own rules", house: BOOK_RULES },
+    ...sets.map((s) => ({ label: s.name, house: s.house })),
+  ];
+  // A campaign keeps its own copy, which can differ from the set by now.
+  for (const own of [campaign, house]) {
+    if (!options.some((o) => same(o.house, own))) options.push({ label: `${own.name} (as this campaign has it)`, house: own });
+  }
+  const at = options.findIndex((o) => same(o.house, house));
+  const isSet = sets.some((s) => same(s.house, house));
+
+  const save = async (next: HouseRules) => {
+    await invoke("save_rule_set", { set: { name: next.name, edition, house: next } });
+    onChange(next);
+    setEditing(null);
+    await load();
+  };
+  const remove = async () => {
+    try {
+      await invoke("delete_rule_set", { edition, name: house.name });
+      onChange(BOOK_RULES);
+      setEditing(null);
+      await load();
+    } catch (err) {
+      setError(fmtErr(err));
+    }
+  };
+  const keep = async () => {
+    try {
+      await invoke("set_campaign_rules", { house });
+      setCampaign(house);
+      setError("");
+    } catch (err) {
+      setError(fmtErr(err));
+    }
+  };
+
+  return (
+    <div>
+      <label className="text-xs text-cyber-text-dim block mb-1 font-mono">House rules</label>
+      <select
+        aria-label="House rules"
+        value={at}
+        onChange={(e) => onChange(options[Number(e.target.value)].house)}
+        className="w-full bg-cyber-card border border-cyber-border rounded px-3 py-2 text-sm"
+      >
+        {options.map((o, i) => <option key={i} value={i}>{o.label}</option>)}
+      </select>
+      <div className="flex flex-wrap items-center gap-2 mt-2">
+        <button className={button} onClick={() => setEditing(BOOK_RULES)}>New rules…</button>
+        {isSet && <button className={button} onClick={() => setEditing(house)}>Edit rules…</button>}
+        {same(campaign, house)
+          ? <span className="text-xs text-cyber-text-dim">New characters of this campaign start with these.</span>
+          : <button className={button} onClick={keep}>Use for this campaign</button>}
+      </div>
+      <ChangedRules edition={edition} rules={house.rules} />
+      <DataNotes edition={edition} house={house} />
+      {error && <p className="text-xs text-cyber-red mt-1">{error}</p>}
+      {editing && (
+        <HouseRulesEditor
+          edition={edition}
+          start={editing}
+          save={save}
+          saveLabel="Save rules"
+          note="Characters keep a copy. Changing these rules later doesn't change the characters made with them."
+          more={isSet && editing === house && <button className={button} onClick={remove}>Delete</button>}
+          onClose={() => setEditing(null)}
+        />
+      )}
+    </div>
+  );
+}

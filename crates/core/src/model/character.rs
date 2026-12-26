@@ -1,9 +1,9 @@
 use std::collections::HashMap;
 
 use crate::engine::{
-    arms::Arms, critter::CritterPowers, drugs::DrugSheet, learning::Learning, magic::Magic,
-    matrix::Matrix, movement::Movement, people::People, pools::Pools, resonance::Resonance,
-    sr6::Sr6Sheet, vehicles::VehicleSheet,
+    arms::Arms, books::OtherBook, critter::CritterPowers, drugs::DrugSheet, learning::Learning,
+    magic::Magic, matrix::Matrix, movement::Movement, people::People, pools::Pools,
+    resonance::Resonance, sr6::Sr6Sheet, vehicles::VehicleSheet,
 };
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -33,6 +33,7 @@ use super::{
     magic::{AdeptPower, ComplexForm, MagicTradition, Spell},
     priority::PrioritySelection,
     qualities::Quality,
+    rule_table::Rule,
     skills::{KnowledgeSkill, Skill, SkillGroup},
     validation::ValidationError,
 };
@@ -172,6 +173,9 @@ impl CharacterDraft {
         }
         let effects = sheet::compute(&self.as_base(), limits).effects;
         let mut modifiers = Modifiers::from_effects(&effects, self.edition);
+        let rules = self.rules();
+        let illegal = [Rule::RestrictedPrice, Rule::ForbiddenPrice].map(|r| rules.get(r));
+        modifiers.illegal = (illegal != [100, 100]).then_some(illegal.into());
         modifiers.limb_max = limits.map(|l| {
             let highest = |code, (min, max): (u8, u8)| {
                 let (min, max) = (f64::from(min), f64::from(max));
@@ -337,6 +341,9 @@ pub struct ComputedCharacter {
     /// SR6: numbers the other editions don't have.
     #[serde(default)]
     pub sr6: Option<Sr6Sheet>,
+    /// What it has from books that aren't in use.
+    #[serde(default)]
+    pub other_books: Vec<OtherBook>,
     /// All resolved improvements (from qualities, augmentations, gear, etc.).
     pub active_improvements: Vec<Improvement>,
     /// Final computed attributes after all improvements.

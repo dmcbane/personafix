@@ -3,7 +3,9 @@
 
 use super::effects::{Context, Effect, EffectKind, compile, total};
 use super::expr;
-use crate::model::{character::CharacterBase, edition::Edition, items::OwnedItem};
+use crate::model::{
+    character::CharacterBase, edition::Edition, items::OwnedItem, rule_table::Rule,
+};
 
 /// Armor worn by a character, before bonuses from anything else.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -89,9 +91,16 @@ pub fn worn(
     eased: i32,
     soft: Option<(i32, i32)>,
 ) -> Worn {
+    let rules = base.rules();
+    let slows = rules.on(Rule::Encumbrance);
     if base.edition == Edition::SR4 {
-        let mut ballistic = sr4(&pieces(base, "b"), body);
-        let mut impact = sr4(&pieces(base, "i"), body);
+        let helps = rules.on(Rule::StrengthCarriesArmor);
+        let carries = Carries {
+            body,
+            strength: helps.then_some(strength),
+        };
+        let mut ballistic = sr4(&pieces(base, "b"), carries);
+        let mut impact = sr4(&pieces(base, "i"), carries);
         if let Some(bonus) = soft {
             let (b, i) = (ballistic.rating + bonus.0, impact.rating + bonus.1);
             // As Chummer has it, the ballistic rating decides for both.
@@ -99,10 +108,15 @@ pub fn worn(
             ballistic.load -= if strong { b } else { strength };
             impact.load -= if strong { i } else { strength };
         }
+        let slows = slows && (rules.on(Rule::SingleEncumbrance) || !is_one_piece(base));
         return Worn {
             rating: ballistic.rating,
             impact: impact.rating,
-            penalty: (ballistic.penalty() + eased).min(0) + (impact.penalty() + eased).min(0),
+            penalty: if !slows {
+                0
+            } else {
+                (ballistic.penalty() + eased).min(0) + (impact.penalty() + eased).min(0)
+            },
         };
     }
     let pieces = pieces(base, "armor");
@@ -112,7 +126,7 @@ pub fn worn(
     Worn {
         rating: sr5(&pieces, strength, |_| 0),
         impact: 0,
-        penalty: if load > strength + 1 {
+        penalty: if slows && load > strength + 1 {
             (strength - load) / 2
         } else {
             0
@@ -202,8 +216,23 @@ impl Load {
     }
 }
 
+/// What decides how much armor someone can carry.
+#[derive(Clone, Copy)]
+struct Carries {
+    body: i32,
+    /// None: it doesn't count.
+    strength: Option<i32>,
+}
+
+/// Helmets, shields and separate plates don't make it more than one piece.
+fn is_one_piece(base: &CharacterBase) -> bool {
+    const BESIDES: [&str; 2] = ["Helmets and Shields", "SecureTech PPP System"];
+    let worn = pieces_worn(base).filter(|i| !BESIDES.contains(&i.field("category")));
+    worn.count() == 1
+}
+
 /// Rating of the best combination, and what it all weighs.
-fn sr4(pieces: &[Piece], body: i32) -> Load {
+fn sr4(pieces: &[Piece], carries: Carries) -> Load {
     let form_fitting = |p: &Piece| p.item.name.starts_with("Form-Fitting");
     let clothing = |p: &Piece| p.item.field("category") == "Clothing";
     let best = pieces.iter().filter(|p| !p.adds && !form_fitting(p));
@@ -219,7 +248,11 @@ fn sr4(pieces: &[Piece], body: i32) -> Load {
     });
     let load = load.sum::<i32>();
     let military = |p: &Piece| p.item.field("category") == "Military Grade Armor";
-    let limit = body * if pieces.iter().any(military) { 3 } else { 2 };
+    let times = if pieces.iter().any(military) { 3 } else { 2 };
+    let limit = match carries.strength {
+        Some(strength) => carries.body * (times - 1) + strength,
+        None => carries.body * times,
+    };
     Load {
         rating,
         load,

@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::SqlitePool;
 
-use crate::{DataError, DataResult};
+use crate::{DataError, DataResult, catalog};
 
 /// A metatype or metavariant that can be chosen for a new character.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -26,30 +26,14 @@ pub async fn list(pool: &SqlitePool, edition: Edition) -> DataResult<Vec<Metatyp
     if edition == Edition::SR6 {
         return crate::sr6::metatypes(pool).await;
     }
-    let rows: Vec<(String, String)> = sqlx::query_as(
-        "SELECT name, data_json FROM catalog \
-         WHERE edition = ? AND kind = 'metatypes/metatypes' ORDER BY rowid",
-    )
-    .bind(edition.to_string())
-    .fetch_all(pool)
-    .await?;
-    let heritage: Vec<(String,)> = sqlx::query_as(
-        "SELECT data_json FROM catalog \
-         WHERE edition = ? AND kind = 'priorities/priorities' ORDER BY rowid",
-    )
-    .bind(edition.to_string())
-    .fetch_all(pool)
-    .await?;
-    let priorities: Vec<Value> = heritage
-        .iter()
-        .map(|(json,)| serde_json::from_str(json))
-        .collect::<Result<_, _>>()
-        .map_err(|e| DataError::Invalid(format!("priority table: {e}")))?;
+    let priorities = catalog::listed(pool, edition, "priorities/priorities").await?;
+    let priorities: Vec<Value> = priorities.into_iter().map(|p| p.data).collect();
     let mut options = Vec::new();
-    for (name, json) in rows {
-        let data: Value = serde_json::from_str(&json)
-            .map_err(|e| DataError::Invalid(format!("metatype '{name}': {e}")))?;
-        options.extend(from_item(&name, &data, &priorities, edition)?);
+    let shown = catalog::listed(pool, edition, "metatypes/metatypes").await?;
+    // Custom data has some that are only there for something else.
+    let shown = shown.iter().filter(|m| m.data.get("hide").is_none());
+    for item in shown {
+        options.extend(from_item(&item.name, &item.data, &priorities, edition)?);
     }
     Ok(options)
 }
@@ -62,7 +46,8 @@ pub fn from_item(
     edition: Edition,
 ) -> DataResult<Vec<MetatypeOption>> {
     let mut options = vec![option(name, None, data, data, edition)?];
-    for variant in many(data.pointer("/metavariants/metavariant")) {
+    let variants = many(data.pointer("/metavariants/metavariant")).into_iter();
+    for variant in variants.filter(|v| catalog::is_offered(v)) {
         let variant_name = field(variant, "name")
             .ok_or_else(|| DataError::Invalid(format!("unnamed metavariant of {name}")))?;
         options.push(option(name, Some(variant_name), variant, data, edition)?);
@@ -116,6 +101,17 @@ fn grants(
 
 fn bonus_of(data: &Value) -> Option<Value> {
     data.get("bonus").filter(|b| b.is_object()).cloned()
+}
+
+/// The code of the book that has it. None: it isn't in the game data.
+pub(crate) async fn source(
+    pool: &SqlitePool,
+    edition: Edition,
+    metatype: &str,
+    metavariant: Option<&str>,
+) -> DataResult<Option<String>> {
+    let found = find(pool, edition, metatype, metavariant).await?;
+    Ok(found.map(|data| field(&data, "source").unwrap_or_default().to_string()))
 }
 
 /// A metatype's entry, or its metavariant's. None: it isn't in the game data.

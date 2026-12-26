@@ -141,6 +141,8 @@ pub async fn review(
         critter: Default::default(),
         uncounted: Default::default(),
         sr6_magic,
+        other_books: vec![],
+        rules: Default::default(),
         life,
     })
 }

@@ -19,6 +19,7 @@ import TimelineSection from "./SavedCharacterView/TimelineSection";
 import ImprovementsSection from "./SavedCharacterView/ImprovementsSection";
 import { Submersion as Sr6Submersion } from "./sr6/Resonance";
 import { Qualities as Sr6Qualities } from "./sr6/Sheet";
+import HouseRulesSection from "./house/HouseRulesSection";
 import PeopleSection from "./SavedCharacterView/PeopleSection";
 import PrintSheet from "./SavedCharacterView/PrintSheet";
 
@@ -29,7 +30,9 @@ interface Props {
 export default function SavedCharacterView({ onPlayMode }: Props) {
   const saved = useCharacterStore((s) => s.savedCharacter);
   if (!saved) return null;
-  return <CharacterView key={saved.base.id} saved={saved} onPlayMode={onPlayMode} />;
+  // Other house rules offer other things, so the lists are asked for again.
+  const key = saved.base.id + JSON.stringify(saved.base.build?.house);
+  return <CharacterView key={key} saved={saved} onPlayMode={onPlayMode} />;
 }
 
 function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter }) {
@@ -271,6 +274,8 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
           updateNotes={updateNotes}
           characterId={characterId}
         />
+
+        <HouseRulesSection saved={saved} applying={applying} apply={applyWithReload} />
 
         {/* Career Timeline */}
         <TimelineSection

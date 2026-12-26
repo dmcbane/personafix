@@ -16,6 +16,7 @@ use super::pairs;
 use super::people;
 use super::qualities;
 use super::resonance::{ECHO, SPRITE};
+use crate::model::rule_table::Rule;
 use crate::model::{
     attributes::{Attributes, RacialLimits},
     character::CharacterBase,
@@ -326,13 +327,29 @@ fn limb(ware: &OwnedItem, edition: Edition) -> Option<(Option<u32>, &OwnedItem)>
     Some((slots, ware.children.iter().find(inner).unwrap_or(ware)))
 }
 
-fn limbs_with(base: &CharacterBase, attribute: &str, effects: &[Effect]) -> Vec<LimbAttribute> {
+/// Those that count for the character's attributes.
+fn averaged_limbs(base: &CharacterBase, attribute: &str, effects: &[Effect]) -> Vec<LimbAttribute> {
+    let rules = base.rules();
+    limbs_where(base, attribute, effects, |slot| match slot {
+        "skull" => rules.on(Rule::SkullCounts),
+        "torso" => rules.on(Rule::TorsoCounts),
+        _ => true,
+    })
+}
+
+fn limbs_where(
+    base: &CharacterBase,
+    attribute: &str,
+    effects: &[Effect],
+    counts: impl Fn(&str) -> bool,
+) -> Vec<LimbAttribute> {
     let all_of = |kind: &str| {
         let extra = effects.iter().filter(|e| e.name == kind).cloned();
         let extra: Vec<Effect> = extra.collect();
         2 + total(&extra, EffectKind::ExtraLimbs, base.edition).max(0.0) as u32
     };
     let installed = base.items.iter().filter(|i| i.in_use());
+    let installed = installed.filter(|i| counts(i.field("limbslot")));
     let installed = installed.filter_map(|i| Some((i, limb(i, base.edition)?)));
     installed
         .map(|(ware, (slots, limb))| {
@@ -361,7 +378,7 @@ pub(super) fn limb_strength_and_agility(
         limbs::from_parts(name, slots.unwrap_or(1), parts).value(
             range.max as i32,
             range.aug as i32,
-            edition,
+            base.rules(),
         )
     };
     Some((value("STR", "Strength"), value("AGI", "Agility")))
@@ -422,7 +439,8 @@ fn totals(
 ) -> Vec<(&'static str, i32)> {
     let edition = base.edition;
     let extra = total(effects, EffectKind::ExtraLimbs, edition) as i32;
-    let limb_count = base.build.as_ref().map_or(6, |b| b.limb_count);
+    let rules = base.rules();
+    let limb_count = rules.get(Rule::LimbCount).unsigned_abs();
     let limb_count = limb_count.saturating_add_signed(extra);
     let mut out = vec![];
     for (code, value) in natural(&base.attributes) {
@@ -439,11 +457,12 @@ fn totals(
             "BOD" if edition == Edition::SR4 => Some("Body"),
             _ => None,
         };
+        let limb_attribute = limb_attribute.filter(|_| !rules.on(Rule::IgnoreLimbs));
         if let Some(name) = limb_attribute {
             let range = effective_limits(effects, code, range);
             let (max, aug) = (range.max as i32, range.aug as i32);
-            let limbs = limbs_with(base, name, effects);
-            total = limbs::average(total, &limbs, limb_count, max, aug, edition);
+            let limbs = averaged_limbs(base, name, effects);
+            total = limbs::average(total, &limbs, limb_count, max, aug, rules);
         }
         out.push((code, total));
     }
@@ -460,6 +479,25 @@ pub(super) fn agility_without_limbs(
     let range = metatype_limits(limits, "AGI", own, base.edition);
     let points = f64::from(own) - range.min;
     attribute_total(effects, "AGI", points, range, base.edition)
+}
+
+/// The Agility of the worse cyberleg. None: fewer than two legs are cyberware.
+pub(super) fn agility_of_legs(
+    base: &CharacterBase,
+    limits: Option<&RacialLimits>,
+    effects: &[Effect],
+) -> Option<i32> {
+    let legs = base.items.iter().filter(|i| i.in_use());
+    let legs = legs.filter(|i| i.field("limbslot") == "leg");
+    let mut covered = 0;
+    let mut lowest = None;
+    for leg in legs {
+        // One that says "all" is a pair.
+        covered += limb(leg, base.edition).map_or(0, |(slots, _)| slots.unwrap_or(2));
+        let agility = limb_strength_and_agility(base, limits, effects, leg)?.1;
+        lowest = Some(lowest.map_or(agility, |l: i32| l.min(agility)));
+    }
+    lowest.filter(|_| covered >= 2)
 }
 
 pub struct Sheet {
@@ -536,7 +574,13 @@ pub fn compute(base: &CharacterBase, limits: Option<&RacialLimits>) -> Sheet {
         }
         drugs::strengthen(&mut effects, &from_drugs);
         effects.extend(super::effects::skills::by_name(&base.qualities));
-        let full = limbs_with(base, "Agility", &effects).len() as u32;
+        let rules = base.rules();
+        let full = limbs_where(base, "Agility", &effects, |slot| match slot {
+            "skull" => rules.on(Rule::SkullForSeekers),
+            "torso" => rules.on(Rule::TorsoForSeekers),
+            _ => true,
+        });
+        let full = full.iter().map(|l| l.slots).sum();
         effects.extend(limbs::seeker_effects(&effects, full));
         let value = |code: &str| values.iter().find(|(c, _)| *c == code).map_or(0, |v| v.1);
         let eased = -total(&effects, EffectKind::ArmorEncumbrance, edition) as i32;

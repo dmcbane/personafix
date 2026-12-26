@@ -12,6 +12,7 @@ use super::{
     pools::attribute,
 };
 use crate::ledger::events::LedgerEvent;
+use crate::model::rule_table::{Rule, Rules};
 use crate::model::{
     character::{CharacterBase, ComputedCharacter},
     edition::Edition,
@@ -23,12 +24,6 @@ pub const STREAM: &str = "streams/traditions";
 pub const PARAGON: &str = "paragons/mentors";
 pub const SPRITE: &str = "streams/spirits";
 pub const ECHO: &str = "echoes/echoes";
-
-/// Karma for an echo or complex form beyond one a grade.
-const LESSON_KARMA: i32 = 15;
-
-/// Karma for a complex form in SR5.
-pub const FORM_KARMA: i32 = 4;
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -114,10 +109,7 @@ pub fn of(c: &ComputedCharacter) -> Resonance {
         threading: threading(c, "", "Software"),
         forms: c.base.complex_forms.iter().map(|f| form(c, f)).collect(),
         form_limit: form_limit(c),
-        new_form: match c.base.edition {
-            Edition::SR4 => 2,
-            _ => FORM_KARMA,
-        },
+        new_form: c.base.rules().get(Rule::NewFormKarma),
         free_lessons: (c.base.purchases.submersions.len() as i32 - lessons(&c.base)).max(0),
         free_sustained: sum(EffectKind::FreeSustain),
         persona: Some(persona(c)),
@@ -259,8 +251,8 @@ fn form(c: &ComputedCharacter, form: &ComplexForm) -> FormDice {
             pool: pool.map(|p| (p + i32::from(form.rating)).max(0)),
             highest: highest(c, form),
             next_karma: match form.category.as_str() {
-                "Skillsofts" => 1,
-                _ => i32::from(form.rating) + 1,
+                "Skillsofts" => c.base.rules().get(Rule::SkillsoftFormKarma),
+                _ => c.base.rules().get(Rule::FormKarma) * (i32::from(form.rating) + 1),
             },
             ..Default::default()
         };
@@ -346,11 +338,15 @@ fn persona(c: &ComputedCharacter) -> Persona {
         of("Device Rating", a("RES")),
     ];
     let score = a("INT") + attributes[2].value + sum(EffectKind::MatrixInitiative);
-    let initiatives = [("Cold sim", 3), ("Hot sim", 4)];
+    let rules = c.base.rules();
+    let initiatives = [
+        ("Cold sim", rules.cold_sim(more_dice)),
+        ("Hot sim", rules.hot_sim(more_dice)),
+    ];
     let initiatives = initiatives.map(|(name, dice)| PersonaInitiative {
         name: name.to_string(),
         score,
-        dice: (dice + more_dice).min(5),
+        dice,
     });
     Persona {
         attributes,
@@ -362,7 +358,7 @@ fn persona(c: &ComputedCharacter) -> Persona {
 // -- Essence --
 
 /// Points of each lost with Essence.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct SpecialLoss {
     pub magic: u8,
     pub resonance: u8,
@@ -380,8 +376,9 @@ pub fn services(base: &CharacterBase) -> (i32, i32) {
 // -- Submersion --
 
 /// Karma for a grade of submersion, rounded up.
-pub fn grade_karma(edition: Edition, grade: u8, step: GradeStep) -> i32 {
-    let (group, task, schooling) = match edition {
+pub fn grade_karma<'a>(rules: impl Into<Rules<'a>>, grade: u8, step: GradeStep) -> i32 {
+    let rules = rules.into();
+    let (group, task, schooling) = match rules.edition {
         Edition::SR4 => (2, 2, 0),
         _ => (1, 2, 1),
     };
@@ -391,7 +388,7 @@ pub fn grade_karma(edition: Edition, grade: u8, step: GradeStep) -> i32 {
         (step.schooling, schooling),
     ];
     let less: i32 = less.into_iter().filter(|l| l.0).map(|l| l.1).sum();
-    ((10 + 3 * i32::from(grade)) * (10 - less) + 9) / 10
+    (rules.grade(grade) * (10 - less) + 9) / 10
 }
 
 fn next_grade(base: &CharacterBase) -> Vec<i32> {
@@ -401,15 +398,15 @@ fn next_grade(base: &CharacterBase) -> Vec<i32> {
         ordeal: n & 2 > 0,
         schooling: n & 4 > 0,
     });
-    steps.map(|s| grade_karma(base.edition, grade, s)).collect()
+    steps.map(|s| grade_karma(base.rules(), grade, s)).collect()
 }
 
 /// Karma for the grades a character starts play with, and the echoes beyond one a grade.
 pub fn submersion_karma(base: &CharacterBase) -> i32 {
     let steps = &base.purchases.submersions;
     let grades = steps.iter().zip(1..);
-    let grades: i32 = grades.map(|(s, g)| grade_karma(base.edition, g, *s)).sum();
-    grades + LESSON_KARMA * (lessons(base) - steps.len() as i32).max(0)
+    let grades: i32 = grades.map(|(s, g)| grade_karma(base.rules(), g, *s)).sum();
+    grades + base.rules().get(Rule::MetamagicKarma) * (lessons(base) - steps.len() as i32).max(0)
 }
 
 /// Echoes and complex forms learned with grades of submersion.
@@ -446,11 +443,14 @@ pub(super) fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option
                 "Resonance",
                 c.computed_attributes.resonance,
             )?;
-            let right = grade_karma(c.base.edition, *new_grade, *step);
+            let right = grade_karma(c.base.rules(), *new_grade, *step);
             priced(&format!("Grade {new_grade}"), right, *karma_cost)
         }
         LedgerEvent::ItemAcquired { item, karma, .. } if item.kind == ECHO => {
-            let right = if r.free_lessons > 0 { 0 } else { LESSON_KARMA };
+            let right = match r.free_lessons > 0 {
+                true => 0,
+                false => c.base.rules().get(Rule::MetamagicKarma),
+            };
             priced(&item.name, right, *karma)
         }
         LedgerEvent::FormChanged { form, karma_cost } => {
@@ -464,7 +464,9 @@ pub(super) fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option
                         return Err(format!("{name}: every grade has taught something already"));
                     }
                     true => 0,
-                    false if form.category == "Skillsofts" => 1,
+                    false if form.category == "Skillsofts" => {
+                        c.base.rules().get(Rule::SkillsoftFormKarma)
+                    }
                     false => r.new_form,
                 };
                 return priced(name, right, *karma_cost);

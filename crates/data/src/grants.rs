@@ -11,6 +11,7 @@ use personafix_core::model::{
     edition::Edition,
     items::OwnedItem,
     qualities::{GRANTED, Quality, QualityType},
+    rule_table::Rules,
 };
 use serde_json::Value;
 use sqlx::SqlitePool;
@@ -216,12 +217,12 @@ pub async fn settle(
 }
 
 /// Karma for a quality that came with something in play. Few of those aren't free.
-pub fn karma_in_play(quality: &Quality) -> i32 {
+pub fn karma_in_play(quality: &Quality, rules: Rules) -> i32 {
     let data = quality.data.as_ref();
     let single = data.is_some_and(|d| text(d, "doublecareer") == "False");
     match quality.free {
         true => 0,
-        false => quality.cost.max(0) * if single { 1 } else { 2 },
+        false => quality.cost.max(0) * rules.quality_in_play(single),
     }
 }
 

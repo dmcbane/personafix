@@ -14,3 +14,5 @@ thiserror = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 quick-xml = { workspace = true }
+regex = { workspace = true }
+tempfile = "3"

@@ -5,12 +5,13 @@
 use serde_json::Value;
 
 use super::effects::{Effect, EffectKind};
-use crate::model::edition::Edition;
+use crate::model::{
+    edition::Edition,
+    rule_table::{Rule, Rules},
+};
 
 /// Attribute value of a limb with no customization.
 pub const STANDARD_LIMB: i32 = 3;
-/// Default house-rule cap on enhancement of one limb attribute (SR5).
-pub const DEFAULT_ENHANCEMENT_CAP: i32 = 4;
 
 /// One attribute of an installed limb.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -24,25 +25,26 @@ pub struct LimbAttribute {
 }
 
 impl LimbAttribute {
-    pub(super) fn value(self, natural_max: i32, augmented_max: i32, edition: Edition) -> i32 {
-        if edition == Edition::SR4 {
+    pub(super) fn value(self, natural_max: i32, augmented_max: i32, rules: Rules) -> i32 {
+        if rules.edition == Edition::SR4 {
             // SR4 only caps the final average.
             return self.customized.unwrap_or(STANDARD_LIMB) + self.enhanced;
         }
         let base = self.customized.unwrap_or(STANDARD_LIMB).min(natural_max);
-        (base + self.enhanced.min(DEFAULT_ENHANCEMENT_CAP)).min(augmented_max)
+        (base + self.enhanced.min(rules.get(Rule::LimbBonus))).min(augmented_max)
     }
 }
 
 /// Average an attribute over cyberlimbs and natural limbs. SR5 rounds up, SR4 down.
-pub fn average(
+pub fn average<'a>(
     natural_limb: i32,
     limbs: &[LimbAttribute],
     limb_count: u32,
     natural_max: i32,
     augmented_max: i32,
-    edition: Edition,
+    rules: impl Into<Rules<'a>>,
 ) -> i32 {
+    let rules = rules.into();
     let replaced: u32 = limbs.iter().map(|l| l.slots).sum();
     if replaced == 0 {
         return natural_limb;
@@ -51,10 +53,10 @@ pub fn average(
     let count = i64::from(limb_count.max(replaced));
     let sum: i64 = limbs
         .iter()
-        .map(|l| i64::from(l.value(natural_max, augmented_max, edition)) * i64::from(l.slots))
+        .map(|l| i64::from(l.value(natural_max, augmented_max, rules)) * i64::from(l.slots))
         .sum::<i64>()
         + i64::from(natural_limb) * (count - i64::from(replaced));
-    let round_up = if edition == Edition::SR4 {
+    let round_up = if rules.edition == Edition::SR4 {
         0
     } else {
         count - 1

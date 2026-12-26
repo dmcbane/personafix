@@ -22,7 +22,7 @@ use serde_json::Value;
 use sqlx::SqlitePool;
 
 use crate::{
-    DataError, DataResult,
+    DataError, DataResult, catalog,
     choices::{Pick, options},
     critter,
     drugs::{self, Recipe},
@@ -37,18 +37,18 @@ pub(crate) async fn entry(
     name: &str,
 ) -> DataResult<(String, Value)> {
     let row: Option<(String, String)> = sqlx::query_as(
-        "SELECT id, data_json FROM catalog WHERE edition = ? AND kind = ? AND name = ? ORDER BY rowid",
+        "SELECT id, data_json FROM catalog WHERE edition = ? AND kind = ? AND name = ? \
+         ORDER BY json_extract(data_json, ?) IS NOT NULL, rowid",
     )
     .bind(edition.to_string())
     .bind(kind)
     .bind(name)
+    .bind(format!("$.\"{}\"", catalog::UNSELECTED))
     .fetch_optional(pool)
     .await?;
     let (id, json) =
         row.ok_or_else(|| DataError::Invalid(format!("no {edition} item '{name}' in {kind}")))?;
-    let data =
-        serde_json::from_str(&json).map_err(|e| DataError::Invalid(format!("{name}: {e}")))?;
-    Ok((id, data))
+    Ok((id, catalog::unmarked(catalog::read(name, &json)?)))
 }
 
 /// The one ordered: by its id if that's given, as some share a name.
@@ -75,8 +75,7 @@ pub(crate) async fn ordered(
     let name = &order.name;
     let (json,) =
         row.ok_or_else(|| DataError::Invalid(format!("no {edition} item '{name}' in {kind}")))?;
-    let data =
-        serde_json::from_str(&json).map_err(|e| DataError::Invalid(format!("{name}: {e}")))?;
+    let data = catalog::unmarked(catalog::read(name, &json)?);
     Ok((order.id.clone(), data))
 }
 
@@ -421,8 +420,8 @@ pub async fn offer(
     if item.file() == "vehicles" && !text(&item.data, "limit").is_empty() {
         notes.push(format!("For {}.", text(&item.data, "limit")));
     }
-    let full = fit::problems(&draft.items, edition);
-    let too_much = fit::problems(&after.items, edition).into_iter();
+    let full = fit::problems(&draft.items, draft.rules());
+    let too_much = fit::problems(&after.items, after.rules()).into_iter();
     notes.extend(too_much.filter(|p| !full.contains(p)));
     if !order.career {
         let known = availability::problems(draft);
@@ -525,10 +524,10 @@ pub async fn describe_from(
 ) -> DataResult<Trait> {
     let mut data = entry(pool, edition, kind, name).await?.1;
     if !source.is_empty() && text(&data, "source") != source {
-        let all = catalogue(pool, edition, kind).await?.into_iter();
-        let mut named = all.filter(|(l, _)| l.name == name && l.source == source);
-        if let Some((_, own)) = named.next() {
-            data = own;
+        let all = catalog::everything(pool, edition, kind).await?.into_iter();
+        let mut named = all.filter(|i| i.name == name && i.source == source);
+        if let Some(own) = named.next() {
+            data = catalog::unmarked(own.data);
         }
     }
     Ok(Trait {
@@ -732,6 +731,21 @@ pub(crate) async fn catalogue(
     edition: Edition,
     kind: &str,
 ) -> DataResult<Vec<(Listing, Value)>> {
+    let mut all = every(pool, edition, kind).await?;
+    all.retain(|(_, data)| catalog::is_offered(data));
+    for same in all.chunk_by_mut(|a, b| a.0.name == b.0.name) {
+        tell_apart(same);
+    }
+    Ok(all)
+}
+
+/// The same with what is in books that aren't in use, still marked: to look up what a character
+/// has.
+pub(crate) async fn every(
+    pool: &SqlitePool,
+    edition: Edition,
+    kind: &str,
+) -> DataResult<Vec<(Listing, Value)>> {
     let below = kind == UNDERBARREL;
     let kind = if below { "weapons/weapons" } else { kind };
     let rows: Vec<(String, String, String, String, String)> = sqlx::query_as(
@@ -758,9 +772,6 @@ pub(crate) async fn catalogue(
             source,
         };
         out.push((listing, data));
-    }
-    for same in out.chunk_by_mut(|a, b| a.0.name == b.0.name) {
-        tell_apart(same);
     }
     Ok(out)
 }
@@ -955,7 +966,8 @@ pub(crate) mod tests {
         wired.grade = Some("Betaware".to_string());
         let offer = ask(&pool, &draft, &wired, None).await.unwrap();
         assert_eq!(offer.availability, "16R"); // 12R and 4
-        assert!(offer.notes[0].contains("up to 12"), "{:?}", offer.notes);
+        assert!(offer.notes[0].contains("can't have Betaware"));
+        assert!(offer.notes[1].contains("up to 12"), "{:?}", offer.notes);
         assert!(offer.grades.contains(&"Used".to_string()));
         assert!(offer.dealers.is_empty());
         draft.qualities = vec![

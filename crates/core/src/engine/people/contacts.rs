@@ -6,6 +6,7 @@ use serde_json::Value;
 
 use crate::engine::effects::{Effect, EffectKind, total};
 use crate::engine::learning;
+use crate::model::rule_table::{Rule, Rules};
 use crate::model::{
     character::{CharacterBase, CharacterDraft, ComputedCharacter},
     contacts::Contact,
@@ -72,12 +73,9 @@ pub fn most(edition: Edition) -> (u8, u8) {
 
 /// Karma for one more point in play. The books only have contacts earned; this is the price of a
 /// point at creation, for groups that let players buy them.
-pub(super) fn karma_in_play(edition: Edition) -> Option<i32> {
-    match edition {
-        Edition::SR4 => Some(2),
-        Edition::SR5 => Some(1),
-        Edition::SR6 => None,
-    }
+pub(super) fn karma_in_play(rules: Rules) -> Option<i32> {
+    let has = rules.has(Rule::ContactKarma);
+    has.then(|| rules.get(Rule::ContactKarma))
 }
 
 /// The quality that brought a contact, if the character still has it.
@@ -121,7 +119,7 @@ pub(super) fn check(c: &ComputedCharacter, new: &Contact, karma: i32) -> Result<
     // SR6: a point of karma buys a favour (Companion p. 173).
     let price = match edition {
         Edition::SR6 => (new.favors - old.map_or(0, |o| o.favors)).max(0),
-        _ => karma_in_play(edition).unwrap_or(0) * raised,
+        _ => karma_in_play(c.base.rules()).unwrap_or(0) * raised,
     };
     match karma {
         0 => Ok(()),

@@ -10,6 +10,7 @@ use crate::engine::{
     sr6_magic,
 };
 use crate::model::{
+    build::BuildSettings,
     character::{CharacterBase, ComputedCharacter},
     condition::Condition,
     contacts::Contact,
@@ -426,6 +427,11 @@ pub fn project(
             }
 
             LedgerEvent::ConditionChanged { now } => condition.clone_from(now),
+
+            LedgerEvent::HouseRulesChanged { house } => {
+                let standard = || BuildSettings::standard(base.edition);
+                working.build.get_or_insert_with(standard).house = house.as_ref().clone();
+            }
 
             LedgerEvent::ContactSaved {
                 contact,

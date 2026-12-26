@@ -15,6 +15,7 @@ use sqlx::SqlitePool;
 
 use crate::{
     DataResult,
+    catalog::is_offered,
     sr6::{load, skills, talents, text, wrong},
 };
 
@@ -44,7 +45,9 @@ pub async fn modules(pool: &SqlitePool) -> DataResult<Vec<LifePathModule>> {
             return Err(wrong(item, "precededBy"));
         }
     }
-    Ok(all)
+    let modules = all.into_iter().zip(&items);
+    let offered = modules.filter(|(_, item)| is_offered(item));
+    Ok(offered.map(|(module, _)| module).collect())
 }
 
 /// A list of words. Without the field, none.

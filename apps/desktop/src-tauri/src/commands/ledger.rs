@@ -13,7 +13,8 @@ use personafix_data::{
     magic, sr6_arts,
 };
 
-use super::character::{get_character_base_db, show_character, with_pools};
+use super::character::{get_character_base_db, get_character_db, show_character, with_pools};
+use super::house_rules::game_of;
 use super::{get_pool, rules_for_edition};
 use crate::error::AppError;
 use crate::state::AppState;
@@ -129,7 +130,7 @@ pub async fn apply_with_grants(
                 .map(|quality| LedgerEvent::QualityAdded {
                     quality_id: quality.id.clone(),
                     quality_name: quality.name.clone(),
-                    karma_cost: grants::karma_in_play(&quality),
+                    karma_cost: grants::karma_in_play(&quality, after.base.rules()),
                     quality: Some(Box::new(quality)),
                 }),
         );
@@ -240,7 +241,8 @@ pub async fn apply_events(
     state: State<'_, AppState>,
 ) -> Result<ComputedCharacter, AppError> {
     let pool = get_pool(&state).await?;
-    let game = state.game_data_pool.read().await.clone();
+    let base = get_character_db(&pool, &character_id).await?.base;
+    let game = game_of(&state, base.edition, base.build.as_ref()).await?;
     check_events_db(&pool, game.as_ref(), &character_id, &events).await?;
     let notes = match game {
         Some(game) => apply_with_grants(&pool, &game, &character_id, &events).await?,

@@ -8,12 +8,7 @@ use super::{
     sr6_creation::{KARMA_KEPT, NUYEN_KEPT},
     traits::CharacterRules,
 };
-use crate::model::{character::CharacterDraft, edition::Edition};
-
-/// SR5 lets this much be kept.
-const SR5_KARMA: i64 = 7;
-const SR5_NUYEN: i64 = 5_000;
-const SR4_KARMA: i64 = 5;
+use crate::model::{character::CharacterDraft, edition::Edition, rule_table::Rule};
 
 /// Nuyen to start with is `kept` plus (the roll plus `bonus`) times `multiplier`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -53,10 +48,11 @@ pub fn starting_balance(draft: &CharacterDraft, rules: &dyn CharacterRules) -> S
         ),
         None => ("Street".to_string(), 1, if sr4 { 10 } else { 20 }),
     };
+    let most = |rule| i64::from(draft.rules().get(rule));
     match sr4 {
         true => StartingBalance {
             karma: match sr4_bp::method(draft).karma {
-                true => left("bp_total").min(SR4_KARMA),
+                true => left("bp_total").min(most(Rule::KarmaKept)),
                 false => 0,
             },
             kept: 0,
@@ -66,8 +62,8 @@ pub fn starting_balance(draft: &CharacterDraft, rules: &dyn CharacterRules) -> S
             lifestyle,
         },
         false => StartingBalance {
-            karma: left("karma").min(SR5_KARMA),
-            kept: left("resources").min(SR5_NUYEN),
+            karma: left("karma").min(most(Rule::KarmaKept)),
+            kept: left("resources").min(most(Rule::NuyenKept)),
             dice: dice as u32,
             bonus: 0,
             multiplier,

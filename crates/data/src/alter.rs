@@ -85,7 +85,7 @@ fn has_room(holder: &OwnedItem) -> bool {
 fn places(draft: &CharacterDraft, item: &OwnedItem) -> Vec<Place> {
     let edition = draft.edition;
     let now = holder_of(&draft.items, &item.id).map(|h| h.id.as_str());
-    let full = fit::problems(&draft.items, edition);
+    let full = fit::problems(&draft.items, draft.rules());
     let mut all = vec![];
     everything(&draft.items, &mut all);
     let suits = |holder: &&&OwnedItem| {
@@ -96,7 +96,7 @@ fn places(draft: &CharacterDraft, item: &OwnedItem) -> Vec<Place> {
             && has_room(holder)
             && goes_in(&item.kind, &item.data, holder, vehicle, edition)
             && move_to(&mut after, &item.id, &Some(holder.id.clone())).is_ok()
-            && fit::problems(&after, edition)
+            && fit::problems(&after, draft.rules())
                 .iter()
                 .all(|p| full.contains(p))
     };
@@ -175,8 +175,8 @@ pub async fn alter(
     if let Some(problem) = problems.into_iter().find(|p| !known.contains(p)) {
         return Err(DataError::Invalid(format!("no price for {problem}")));
     }
-    let mut notes = fit::problems(&after.items, edition);
-    let full = fit::problems(&draft.items, edition);
+    let mut notes = fit::problems(&after.items, after.rules());
+    let full = fit::problems(&draft.items, draft.rules());
     notes.retain(|p| !full.contains(p));
     if !career {
         let known = availability::problems(draft);

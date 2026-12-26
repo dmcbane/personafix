@@ -74,9 +74,11 @@ export default function SkillPanel() {
   const [knowledgeNative, setKnowledgeNative] = useState(false);
   const [selectedGroup, setSelectedGroup] = useState("");
 
+  const rules = useCharacterStore((s) => s.rules);
+
   if (!draft) return null;
 
-  const maxRating = 6;
+  const maxRating = rules.skill_at_creation ?? 6;
   const facts = (name: string) => learning?.skills.find((r) => r.name === name);
   const maxOf = (name: string) => facts(name)?.most ?? maxRating;
   // Other reasons are about play, where prices and limits differ.
@@ -115,7 +117,7 @@ export default function SkillPanel() {
     (draft.magic_tradition === "Technomancer"
       ? ["Resonance Active", "Technical Active"].includes(category)
       : category === "Magical Active");
-  const maxGroupRating = sr5 ? 6 : 4;
+  const maxGroupRating = rules.group_at_creation ?? (sr5 ? 6 : 4);
 
   const availableSkills = skillSource
     // In SR5 a skill can be raised above its group.

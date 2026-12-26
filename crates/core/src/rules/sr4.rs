@@ -1,3 +1,4 @@
+use crate::model::rule_table::Rule;
 use crate::model::{
     attributes::{Attributes, Metatype, RacialLimits},
     belongings::Belongings,
@@ -10,7 +11,7 @@ use crate::model::{
 };
 
 use crate::engine::{
-    availability, critter,
+    availability, books, critter,
     effects::EffectKind,
     fit,
     learning::{self, Trait},
@@ -117,7 +118,8 @@ impl CharacterRules for SR4Rules {
         } else {
             (primary, build.points / 2)
         };
-        if build.points > 0 && counted > half {
+        let rules = draft.rules();
+        if build.points > 0 && counted > half && rules.on(Rule::HalfOnAttributes) {
             error(
                 "attributes",
                 format!("Attributes cost {counted} {unit}; at most {half} may be spent on them"),
@@ -128,13 +130,15 @@ impl CharacterRules for SR4Rules {
             .filter(|(_, value, (min, max))| value == max && max > min)
             .map(|(code, ..)| code)
             .collect();
-        if at_max.len() > 1 {
+        let most = rules.get(Rule::AttributesAtMaximum);
+        if at_max.len() as i32 > most {
+            let most = match most {
+                1 => "Only one attribute may start at its maximum".to_string(),
+                most => format!("At most {most} attributes may start at their maximum"),
+            };
             error(
                 "attributes.maximum",
-                format!(
-                    "Only one attribute may start at its maximum, not {}",
-                    at_max.join(", ")
-                ),
+                format!("{most}, not {}", at_max.join(", ")),
             );
         }
 
@@ -150,12 +154,18 @@ impl CharacterRules for SR4Rules {
             .iter()
             .map(|s| (s.name.as_str(), s.rating))
             .collect();
-        for (field, label, skills) in [
-            ("skills", "active", active),
-            ("knowledge_skills", "knowledge", knowledge),
+        for (field, label, skills, most) in [
+            ("skills", "active", active, Rule::SkillAtCreation),
+            (
+                "knowledge_skills",
+                "knowledge",
+                knowledge,
+                Rule::KnowledgeAtCreation,
+            ),
         ] {
+            let usual = rules.get(most);
             for (name, rating) in &skills {
-                let max = learning::most_at_creation(&effects, name);
+                let max = learning::most_at_creation(&effects, name, usual);
                 if *rating > max {
                     error(
                         &format!("{field}.{name}"),
@@ -165,7 +175,7 @@ impl CharacterRules for SR4Rules {
             }
             let sixes = skills.iter().filter(|(_, r)| *r >= 6).count();
             let fives = skills.iter().filter(|(_, r)| *r == 5).count();
-            if sixes > 1 || fives > 2 || (sixes == 1 && fives > 0) {
+            if usual <= 6 && (sixes > 1 || fives > 2 || (sixes == 1 && fives > 0)) {
                 error(
                     field,
                     format!(
@@ -174,10 +184,12 @@ impl CharacterRules for SR4Rules {
                 );
             }
         }
-        for group in draft.skill_groups.iter().filter(|g| g.rating > 4) {
+        let most = rules.get(Rule::GroupAtCreation);
+        let high = draft.skill_groups.iter();
+        for group in high.filter(|g| i32::from(g.rating) > most) {
             error(
                 &format!("skill_groups.{}", group.name),
-                format!("Skill group {} can't start above 4", group.name),
+                format!("Skill group {} can't start above {most}", group.name),
             );
         }
 
@@ -190,10 +202,10 @@ impl CharacterRules for SR4Rules {
             );
         }
 
-        let limit = build.quality_limit;
+        let limit = rules.get(Rule::QualityLimit);
         let positive = sr4_bp::quality_points(draft, QualityType::Positive, true)
-            + martial_arts::sr4_ratings(&draft.items, method.karma);
-        if positive > limit {
+            + martial_arts::sr4_ratings(&draft.items, rules, method.karma);
+        if positive > limit && !rules.on(Rule::UnlimitedPositive) {
             error(
                 "qualities.positive",
                 format!("Positive quality {unit} ({positive}) exceeds maximum ({limit})"),
@@ -201,7 +213,8 @@ impl CharacterRules for SR4Rules {
         }
         let enemies = sr4_bp::enemy_points(draft);
         let negative = sr4_bp::quality_points(draft, QualityType::Negative, true) + enemies;
-        if negative > limit {
+        let unlimited = rules.on(Rule::UnlimitedNegative) || rules.on(Rule::NothingBeyondLimit);
+        if negative > limit && !unlimited {
             error(
                 "qualities.negative",
                 format!("Negative quality {unit} ({negative}) exceeds maximum ({limit})"),
@@ -236,7 +249,7 @@ impl CharacterRules for SR4Rules {
         for problem in gear.problems {
             error("nuyen", format!("No price for {problem}"));
         }
-        for problem in fit::problems(&draft.items, draft.edition) {
+        for problem in fit::problems(&draft.items, draft.rules()) {
             error("items", problem);
         }
         for problem in availability::problems(draft) {
@@ -343,9 +356,14 @@ impl CharacterRules for SR4Rules {
 
         let left = base.essence();
         attributes.essence = left.essence.0;
-        attributes.magic = (attributes.magic).map(|v| v.saturating_sub(left.magic_loss));
+        let rules = base.rules();
+        let grades = &base.purchases;
+        let less =
+            |v, grades: usize, loss| rules.after_loss(v, grades, loss, || v.saturating_sub(loss));
+        attributes.magic =
+            (attributes.magic).map(|v| less(v, grades.initiations.len(), left.magic_loss));
         attributes.resonance =
-            (attributes.resonance).map(|v| v.saturating_sub(left.resonance_loss));
+            (attributes.resonance).map(|v| less(v, grades.submersions.len(), left.resonance_loss));
 
         let bonus = |kind: EffectKind| sheet.total(kind, Edition::SR4);
         let boxes =
@@ -376,7 +394,7 @@ impl CharacterRules for SR4Rules {
             physical_condition_monitor: boxes(physical, EffectKind::PhysicalMonitor),
             stun_condition_monitor: boxes(stun, EffectKind::StunMonitor),
             initiative,
-            initiative_dice: dice.clamp(1, 5) as u8,
+            initiative_dice: base.rules().initiative_dice(dice),
             effective_armor: armor.max(0) as u32,
             impact_armor: (!base.items.is_empty()).then_some(impact.max(0) as u32),
             base: base.clone(),
@@ -392,6 +410,7 @@ impl CharacterRules for SR4Rules {
             matrix: Default::default(),
             drugs: Default::default(),
             critter: Default::default(),
+            other_books: books::others(base),
             condition: Default::default(),
             movement: Default::default(),
             learning: Default::default(),

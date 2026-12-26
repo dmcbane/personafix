@@ -12,6 +12,7 @@ use crate::model::{
     magic::MagicTradition,
     priority::PrioritySelection,
     qualities::{Quality, QualityType},
+    rule_table::Rule,
     skills::{Skill, SkillGroup, Specialization},
 };
 
@@ -23,15 +24,8 @@ use crate::engine::{
     magic,
     people::contacts,
     qualities::{is_free, metagenic_limit},
-    resonance::{self, FORM_KARMA, SpecialLoss},
+    resonance::{self, SpecialLoss},
 };
-
-const SPECIALIZATION: i32 = 7;
-const SPELL: i32 = 5;
-const POWER_POINT: i32 = 5;
-/// Per point of Force of the spirit.
-const FETTERING: i32 = 3;
-const NUYEN_PER_KARMA: i64 = 2_000;
 
 /// `value` percent, rounded up.
 fn percent(value: i32, percent: i32) -> i32 {
@@ -134,7 +128,7 @@ pub fn accounts(
     calc.qualities_and_magic(&mut out);
     calc.contacts(&mut out);
     calc.nuyen(&mut out);
-    let arts = martial_arts::cost(&draft.items, &calc.effects, draft.edition, true);
+    let arts = martial_arts::cost(&draft.items, &calc.effects, draft.rules(), true);
     out.karma.push(("martial_arts", "Martial arts", arts));
     // Older imported characters have what an art cost here as well.
     let listed = |name: &str| {
@@ -233,7 +227,10 @@ impl Calculator<'_> {
         let free = recorded(&self.draft.purchases.attribute_free).min(max.saturating_sub(min));
         let bought = i32::from(value) - i32::from(min) - i32::from(free);
         let levels = self.split(bought, recorded(&self.draft.purchases.attribute_karma));
-        let base = (i32::from(min) - loss).max(0) + i32::from(free) + levels.points;
+        let special = matches!(name, "edge" | "magic" | "resonance");
+        let from_one = !special && self.rule(Rule::AttributesFromOne) != 0;
+        let start = if from_one { min.min(1) } else { min };
+        let base = (i32::from(start) - loss).max(0) + i32::from(free) + levels.points;
         let code = match name {
             "body" => "BOD",
             "agility" => "AGI",
@@ -251,9 +248,13 @@ impl Calculator<'_> {
         (levels, round_up(cost).max(0))
     }
 
+    fn rule(&self, rule: Rule) -> i32 {
+        self.draft.rules().get(rule)
+    }
+
     /// Karma for these levels, before rounding.
     fn karma(&self, what: Trait, from: i32, to: i32) -> f64 {
-        exact_cost(what, from, to, &self.effects, self.draft.edition, false)
+        exact_cost(what, from, to, &self.effects, self.draft.rules(), false)
     }
 
     /// What bonuses make of a category's price, in percent.
@@ -262,9 +263,9 @@ impl Calculator<'_> {
     }
 
     /// Karma for this many specializations, before rounding.
-    fn specialization_karma(&self, category: &str, count: i32) -> f64 {
+    fn specialization_karma(&self, each: Rule, category: &str, count: i32) -> f64 {
         let percent = self.percent(EffectKind::SpecializationKarmaPercent, category);
-        f64::from(count * SPECIALIZATION * percent) / 100.0
+        f64::from(count * self.rule(each) * percent) / 100.0
     }
 
     fn group_of(&self, skill: &str) -> Option<&SkillGroup> {
@@ -326,7 +327,7 @@ impl Calculator<'_> {
         };
         let what = Trait::Active(&skill.category);
         let karma = self.karma(what, rating - levels.karma, rating)
-            + self.specialization_karma(&skill.category, specs.karma);
+            + self.specialization_karma(Rule::SpecializationKarma, &skill.category, specs.karma);
         (levels.points + specs.points, karma)
     }
 
@@ -344,7 +345,11 @@ impl Calculator<'_> {
             out.knowledge_points += percent(used, points);
             let what = Trait::Knowledge(&skill.category);
             let cost = self.karma(what, rating - bought, rating)
-                + self.specialization_karma(&skill.category, by_karma.len() as i32);
+                + self.specialization_karma(
+                    Rule::KnowledgeSpecializationKarma,
+                    &skill.category,
+                    by_karma.len() as i32,
+                );
             karma += round_up(cost).max(0);
         }
         let a = &self.draft.attributes;
@@ -358,7 +363,7 @@ impl Calculator<'_> {
             EffectKind::KnowledgePoints,
             self.draft.edition,
         ) as i32;
-        let own = 2 * (i32::from(a.intuition) + i32::from(a.logic));
+        let own = self.rule(Rule::FreeKnowledge) * (i32::from(a.intuition) + i32::from(a.logic));
         out.knowledge_pool = own + extra.sum::<i32>() + more;
         out.karma.push(("knowledge", "Knowledge", karma));
     }
@@ -386,8 +391,17 @@ impl Calculator<'_> {
             out.metagenic_positive = sum(&mut mutations(QualityType::Positive));
             out.metagenic_negative = sum(&mut mutations(QualityType::Negative));
         }
-        let positive = sum(&mut paid(QualityType::Positive)) + groups;
-        let negative = sum(&mut paid(QualityType::Negative));
+        let mut positive = sum(&mut paid(QualityType::Positive)) + groups;
+        let mut negative = sum(&mut paid(QualityType::Negative));
+        let limit = self.rule(Rule::QualityLimit);
+        if self.rule(Rule::DoubleBeyondLimit) != 0 {
+            positive += (out.positive_qualities - limit).max(0);
+        }
+        if self.rule(Rule::NothingBeyondLimit) != 0 {
+            negative -= (out.negative_qualities - limit).max(0);
+        }
+        let each = self.rule(Rule::QualityKarma);
+        (positive, negative) = (positive * each, negative * each);
         out.karma
             .push(("qualities.positive", "Positive qualities", positive));
         out.karma
@@ -414,28 +428,37 @@ impl Calculator<'_> {
         spells -= swapped;
         out.karma.push(("mastery", "Mastery", -5 * swapped));
         let now = SR5Rules.apply_improvements(&draft.as_base(), &[]);
-        let karma = magic::spell_karma(&now, spells, SPELL);
+        let karma = magic::spell_karma(&now, spells, self.rule(Rule::SpellKarma));
         out.karma.push(("spells", "Spells", karma));
         let paid = draft.complex_forms.iter().filter(|f| !f.free);
         let extra = (paid.count() as i32 - forms).max(0);
-        out.karma
-            .push(("complex_forms", "Complex forms", FORM_KARMA * extra));
+        out.karma.push((
+            "complex_forms",
+            "Complex forms",
+            self.rule(Rule::NewFormKarma) * extra,
+        ));
         if draft.magic_tradition == Some(MagicTradition::MysticAdept) {
             let chosen = draft.purchases.power_points;
             let points = i32::from(chosen.unwrap_or_else(|| magic::points_needed(&now)));
-            out.karma
-                .push(("power_points", "Power points", POWER_POINT * points));
+            let karma = self.rule(Rule::PowerPointKarma) * points;
+            out.karma.push(("power_points", "Power points", karma));
         }
         let (services, fettered) = magic::services(&now.base);
         let (tasks, kept) = resonance::services(&now.base);
         let steps = &draft.purchases.initiations;
+        let service = self.rule(Rule::SpiritKarma);
+        let fettering = self.rule(Rule::FetteringKarma);
         for (key, label, karma) in [
             ("foci", "Bonded foci", magic::bonding_karma(&now)),
-            ("spirits", "Spirits", services + FETTERING * fettered),
+            (
+                "spirits",
+                "Spirits",
+                service * services + fettering * fettered,
+            ),
             (
                 "initiation",
                 "Initiation",
-                magic::grades_karma(draft.edition, steps) + magic::learned_karma(&now.base),
+                magic::grades_karma(draft.rules(), steps) + magic::learned_karma(&now.base),
             ),
             (
                 "critter_powers",
@@ -443,7 +466,7 @@ impl Calculator<'_> {
                 critter::karma_spent(&now.base),
             ),
             // Keeping a sprite costs less than keeping a spirit.
-            ("sprites", "Sprites", tasks + kept),
+            ("sprites", "Sprites", service * tasks + kept),
             (
                 "submersion",
                 "Submersion",
@@ -466,8 +489,10 @@ impl Calculator<'_> {
             }
         }
         out.contact_points = ordinary;
-        out.contact_pool = charisma * self.build.contact_multiplier;
-        let karma = (ordinary - out.contact_pool).max(0) + (high - charisma * 4).max(0);
+        out.contact_pool =
+            charisma * self.rule(Rule::FreeContacts) + self.rule(Rule::FreeContactPoints);
+        let beyond = (ordinary - out.contact_pool).max(0) + (high - charisma * 4).max(0);
+        let karma = self.rule(Rule::ContactKarma) * beyond;
         out.karma.push(("contacts", "Contacts", karma));
     }
 
@@ -481,14 +506,17 @@ impl Calculator<'_> {
             _ => 0,
         });
         let granted = granted.copied().unwrap_or(0) + gear.extra_nuyen + modules.sum::<i64>();
+        let each = i64::from(self.rule(Rule::NuyenPerKarma));
         let karma = self.draft.purchases.nuyen_points.unwrap_or_else(|| {
             let missing = (gear.cost - granted).max(0);
-            let needed = (missing + NUYEN_PER_KARMA - 1) / NUYEN_PER_KARMA;
-            i32::try_from(needed)
-                .unwrap_or(i32::MAX)
-                .min((self.build.max_nuyen_karma + gear.nuyen_maximum).max(0))
+            let needed = (missing + each - 1) / each;
+            i32::try_from(needed).unwrap_or(i32::MAX).min(
+                self.rule(Rule::MostForNuyen)
+                    .saturating_add(gear.nuyen_maximum)
+                    .max(0),
+            )
         });
-        out.nuyen = granted + i64::from(karma) * NUYEN_PER_KARMA;
+        out.nuyen = granted + i64::from(karma) * each;
         out.karma.push(("nuyen", "Nuyen", karma));
     }
 }

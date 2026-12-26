@@ -2,8 +2,10 @@ use std::collections::BTreeMap;
 
 use personafix_core::engine::requirements::{Facts, check};
 use personafix_core::model::character::CharacterDraft;
+use personafix_data::catalog::{self, CatalogItem};
 use personafix_data::grants;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use sqlx::SqlitePool;
 use tauri::State;
 
@@ -51,226 +53,80 @@ pub struct GameQuality {
     pub double_career: bool,
 }
 
-/// Weapon record from the game data DB.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct GameWeapon {
-    pub id: String,
-    pub name: String,
-    pub category: String,
-    pub damage: String,
-    pub ap: String,
-    pub mode: String,
-    pub recoil_comp: String,
-    pub ammo: String,
-    pub availability: String,
-    pub cost: String,
-    pub source: String,
-    pub page: String,
+/// Everything of one kind that the books in use have, by name.
+async fn listed<T>(
+    pool: &SqlitePool,
+    edition: &str,
+    kind: &str,
+    read: impl Fn(CatalogItem) -> Result<T, AppError>,
+) -> Result<Vec<T>, AppError> {
+    let edition = super::parse_edition(edition)?;
+    let mut items = catalog::listed(pool, edition, kind).await?;
+    items.sort_by(|a, b| a.name.cmp(&b.name));
+    items.into_iter().map(read).collect()
 }
 
-/// Augmentation record from the game data DB.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct GameAugmentation {
-    pub id: String,
-    pub name: String,
-    pub augmentation_type: String,
-    pub essence_cost: String,
-    pub capacity: String,
-    pub availability: String,
-    pub cost: String,
-    pub source: String,
-    pub page: String,
+fn text(item: &CatalogItem, field: &str) -> String {
+    let found = item.data.get(field).and_then(Value::as_str);
+    found.unwrap_or_default().to_string()
+}
+
+/// SR4 writes "yes" and "no", SR5 "True" and "False".
+fn is_no(item: &CatalogItem, field: &str) -> bool {
+    matches!(text(item, field).as_str(), "False" | "no")
+}
+
+fn is_yes(item: &CatalogItem, field: &str) -> bool {
+    matches!(text(item, field).as_str(), "True" | "yes")
 }
 
 pub async fn query_skills_db(pool: &SqlitePool, edition: &str) -> Result<Vec<GameSkill>, AppError> {
-    type Row = (
-        String,
-        String,
-        String,
-        Option<String>,
-        String,
-        String,
-        String,
-    );
-    let rows: Vec<Row> = sqlx::query_as(
-        "SELECT s.id, s.name, s.linked_attribute, s.skill_group, COALESCE(c.category, ''), \
-         s.source, s.page FROM skills_data s \
-         LEFT JOIN catalog c ON c.edition = s.edition AND c.kind = 'skills/skills' \
-         AND c.name = s.name WHERE s.edition = ? ORDER BY s.name",
-    )
-    .bind(edition)
-    .fetch_all(pool)
-    .await?;
-
-    Ok(rows
-        .into_iter()
-        .map(
-            |(id, name, linked_attribute, skill_group, category, source, page)| GameSkill {
-                id,
-                name,
-                linked_attribute,
-                skill_group: skill_group.filter(|g| !g.is_empty()),
-                category,
-                source,
-                page,
-            },
-        )
-        .collect())
+    listed(pool, edition, "skills/skills", |item| {
+        Ok(GameSkill {
+            linked_attribute: text(&item, "attribute"),
+            skill_group: Some(text(&item, "skillgroup")).filter(|g| !g.is_empty()),
+            id: item.id,
+            name: item.name,
+            category: item.category,
+            source: item.source,
+            page: item.page,
+        })
+    })
+    .await
 }
 
 pub async fn query_qualities_db(
     pool: &SqlitePool,
     edition: &str,
 ) -> Result<Vec<GameQuality>, AppError> {
-    type Row = (
-        String,
-        String,
-        String,
-        i32,
-        String,
-        String,
-        String,
-        bool,
-        bool,
-        bool,
-        bool,
-        String,
-    );
-    let flag = |field: &str, value: &str| {
-        format!("COALESCE(json_extract(c.data_json, '$.{field}'), '') = '{value}'")
-    };
-    let sql = format!(
-        "SELECT q.id, q.name, q.quality_type, q.cost, q.source, q.page, q.incompatible_with_json, \
-         {}, {}, {}, {}, COALESCE(json_extract(c.data_json, '$.limit'), '') FROM qualities q LEFT JOIN catalog c \
-         ON c.edition = q.edition AND c.kind = 'qualities/qualities' AND c.id = q.id \
-         WHERE q.edition = ? ORDER BY q.quality_type, q.name",
-        flag("contributetolimit", "False"),
-        flag("metagenic", "True"),
-        flag("canbuywithspellpoints", "True"),
-        flag("doublecareer", "False"),
-    );
-    let rows: Vec<Row> = sqlx::query_as(&sql).bind(edition).fetch_all(pool).await?;
-    rows.into_iter()
-        .map(
-            |(
-                id,
-                name,
-                quality_type,
-                cost,
-                source,
-                page,
-                incompatible,
-                outside,
-                meta,
-                spells,
-                single,
-                limit,
-            )| {
-                Ok(GameQuality {
-                    id,
-                    name,
-                    quality_type,
-                    cost,
-                    source,
-                    page,
-                    incompatible_with: serde_json::from_str(&incompatible)?,
-                    outside_limit: outside,
-                    metagenic: meta,
-                    spell_points: spells,
-                    most: grants::most(&serde_json::json!({ "limit": limit })),
-                    double_career: !single,
-                })
-            },
-        )
-        .collect()
-}
-
-pub async fn query_weapons_db(
-    pool: &SqlitePool,
-    edition: &str,
-) -> Result<Vec<GameWeapon>, AppError> {
-    #[allow(clippy::type_complexity)]
-    let rows: Vec<(String, String, String, String, String, String, String, String, String, String, String, String)> = sqlx::query_as(
-        "SELECT id, name, category, damage, ap, mode, recoil_comp, ammo, availability, cost, source, page \
-         FROM weapons WHERE edition = ? ORDER BY category, name",
-    )
-    .bind(edition)
-    .fetch_all(pool)
+    let mut all = listed(pool, edition, "qualities/qualities", |item| {
+        // SR4 has build points, the others karma. A life module's quality has no price.
+        let cost = ["karma", "bp"].map(|field| text(&item, field));
+        let cost = cost.iter().find(|c| !c.is_empty());
+        let cost = cost.map_or(Ok(0), |cost| {
+            cost.parse().map_err(|_| AppError {
+                kind: "game_data".to_string(),
+                message: format!("{}: the price is '{cost}'", item.name),
+            })
+        })?;
+        Ok(GameQuality {
+            cost,
+            outside_limit: is_no(&item, "contributetolimit"),
+            metagenic: is_yes(&item, "metagenic"),
+            spell_points: is_yes(&item, "canbuywithspellpoints"),
+            most: grants::most(&item.data),
+            double_career: !is_no(&item, "doublecareer"),
+            id: item.id,
+            name: item.name,
+            quality_type: item.category,
+            source: item.source,
+            page: item.page,
+            incompatible_with: vec![],
+        })
+    })
     .await?;
-
-    Ok(rows
-        .into_iter()
-        .map(
-            |(
-                id,
-                name,
-                category,
-                damage,
-                ap,
-                mode,
-                recoil_comp,
-                ammo,
-                availability,
-                cost,
-                source,
-                page,
-            )| GameWeapon {
-                id,
-                name,
-                category,
-                damage,
-                ap,
-                mode,
-                recoil_comp,
-                ammo,
-                availability,
-                cost,
-                source,
-                page,
-            },
-        )
-        .collect())
-}
-
-pub async fn query_augmentations_db(
-    pool: &SqlitePool,
-    edition: &str,
-) -> Result<Vec<GameAugmentation>, AppError> {
-    #[allow(clippy::type_complexity)]
-    let rows: Vec<(String, String, String, String, String, String, String, String, String)> = sqlx::query_as(
-        "SELECT id, name, augmentation_type, essence_cost, capacity, availability, cost, source, page \
-         FROM augmentations WHERE edition = ? ORDER BY augmentation_type, name",
-    )
-    .bind(edition)
-    .fetch_all(pool)
-    .await?;
-
-    Ok(rows
-        .into_iter()
-        .map(
-            |(
-                id,
-                name,
-                augmentation_type,
-                essence_cost,
-                capacity,
-                availability,
-                cost,
-                source,
-                page,
-            )| GameAugmentation {
-                id,
-                name,
-                augmentation_type,
-                essence_cost,
-                capacity,
-                availability,
-                cost,
-                source,
-                page,
-            },
-        )
-        .collect())
+    all.sort_by(|a, b| a.quality_type.cmp(&b.quality_type));
+    Ok(all)
 }
 
 #[tauri::command]
@@ -304,7 +160,7 @@ pub async fn load_game_data(path: String, state: State<'_, AppState>) -> Result<
             message: format!("File opened but doesn't look like a game data DB: {e}"),
         })?;
 
-    *state.game_data_pool.write().await = Some(pool);
+    state.set_game_data(pool).await;
 
     Ok(format!(
         "Loaded game data from {} ({} skills)",
@@ -335,13 +191,8 @@ pub async fn check_qualities_db(
     career: bool,
 ) -> Result<Vec<BlockedQuality>, AppError> {
     except_sr6(draft.edition, "Requirements of qualities")?;
-    let rows: Vec<(String, String)> = sqlx::query_as(
-        "SELECT name, data_json FROM catalog \
-         WHERE edition = ? AND kind = 'qualities/qualities' ORDER BY rowid",
-    )
-    .bind(draft.edition.to_string())
-    .fetch_all(game_data)
-    .await?;
+    let kind = "qualities/qualities";
+    let all = catalog::listed(game_data, draft.edition, kind).await?;
 
     let essence = draft.essence().essence.as_f64();
     let mut facts = Facts::from_draft(draft, essence);
@@ -349,8 +200,7 @@ pub async fn check_qualities_db(
 
     // Two books can print a quality under one name; it is blocked only if every version is.
     let mut results: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for (name, json) in rows {
-        let item: serde_json::Value = serde_json::from_str(&json)?;
+    for CatalogItem { name, data, .. } in all {
         // One the character already has is judged as if it were being added.
         let mut without = None;
         if let Some(i) = draft.qualities.iter().position(|q| q.name == name) {
@@ -358,7 +208,7 @@ pub async fn check_qualities_db(
             facts.owned.entry("quality").or_default().remove(i);
             without = Some(facts);
         }
-        let reasons = check(&item, "quality", without.as_ref().unwrap_or(&facts)).blocked;
+        let reasons = check(&data, "quality", without.as_ref().unwrap_or(&facts)).blocked;
         results
             .entry(name)
             .and_modify(|r| {
@@ -394,68 +244,6 @@ pub async fn get_qualities(
     query_qualities_db(&pool, &edition).await
 }
 
-#[tauri::command]
-pub async fn get_weapons(
-    edition: String,
-    state: State<'_, AppState>,
-) -> Result<Vec<GameWeapon>, AppError> {
-    let pool = get_game_pool(&state).await?;
-    query_weapons_db(&pool, &edition).await
-}
-
-#[tauri::command]
-pub async fn get_augmentations(
-    edition: String,
-    state: State<'_, AppState>,
-) -> Result<Vec<GameAugmentation>, AppError> {
-    let pool = get_game_pool(&state).await?;
-    query_augmentations_db(&pool, &edition).await
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct GameArmor {
-    pub id: String,
-    pub name: String,
-    pub armor_value: String,
-    pub availability: String,
-    pub cost: String,
-    pub source: String,
-    pub page: String,
-}
-
-pub async fn query_armor_db(pool: &SqlitePool, edition: &str) -> Result<Vec<GameArmor>, AppError> {
-    let rows: Vec<(String, String, String, String, String, String, String)> = sqlx::query_as(
-        "SELECT id, name, armor_value, availability, cost, source, page \
-         FROM armor WHERE edition = ? ORDER BY name",
-    )
-    .bind(edition)
-    .fetch_all(pool)
-    .await?;
-    Ok(rows
-        .into_iter()
-        .map(
-            |(id, name, armor_value, availability, cost, source, page)| GameArmor {
-                id,
-                name,
-                armor_value,
-                availability,
-                cost,
-                source,
-                page,
-            },
-        )
-        .collect())
-}
-
-#[tauri::command]
-pub async fn get_armor(
-    edition: String,
-    state: State<'_, AppState>,
-) -> Result<Vec<GameArmor>, AppError> {
-    let pool = get_game_pool(&state).await?;
-    query_armor_db(&pool, &edition).await
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GameSpell {
     pub id: String,
@@ -470,46 +258,28 @@ pub struct GameSpell {
     pub page: String,
 }
 
-type SpellRow = (
-    String,
-    String,
-    String,
-    String,
-    String,
-    String,
-    String,
-    String,
-    String,
-    String,
-);
-
 pub async fn query_spells_db(pool: &SqlitePool, edition: &str) -> Result<Vec<GameSpell>, AppError> {
-    let rows: Vec<SpellRow> = sqlx::query_as(
-        "SELECT id, name, category, spell_type, range, damage, duration, drain, source, page \
-         FROM spells WHERE edition = ? ORDER BY category, name",
-    )
-    .bind(edition)
-    .fetch_all(pool)
-    .await?;
-    Ok(rows
-        .into_iter()
-        .map(
-            |(id, name, category, spell_type, range, damage, duration, drain, source, page)| {
-                GameSpell {
-                    id,
-                    name,
-                    category,
-                    spell_type,
-                    range,
-                    damage,
-                    duration,
-                    drain,
-                    source,
-                    page,
-                }
+    let mut all = listed(pool, edition, "spells/spells", |item| {
+        Ok(GameSpell {
+            spell_type: match text(&item, "type").as_str() {
+                "P" => "Physical".to_string(),
+                "M" => "Mana".to_string(),
+                other => other.to_string(),
             },
-        )
-        .collect())
+            range: text(&item, "range"),
+            damage: text(&item, "damage"),
+            duration: text(&item, "duration"),
+            drain: text(&item, "dv"),
+            id: item.id,
+            name: item.name,
+            category: item.category,
+            source: item.source,
+            page: item.page,
+        })
+    })
+    .await?;
+    all.sort_by(|a, b| a.category.cmp(&b.category));
+    Ok(all)
 }
 
 #[tauri::command]
@@ -539,30 +309,20 @@ pub async fn query_adept_powers_db(
     pool: &SqlitePool,
     edition: &str,
 ) -> Result<Vec<GameAdeptPower>, AppError> {
-    let rows: Vec<(String, String, String, String, String, String, String)> = sqlx::query_as(
-        "SELECT id, name, json_extract(data_json, '$.points'), \
-         COALESCE(json_extract(data_json, '$.extrapointcost'), '0'), \
-         json_extract(data_json, '$.levels'), source, page \
-         FROM catalog WHERE edition = ? AND kind = 'powers/powers' ORDER BY name",
-    )
-    .bind(edition)
-    .fetch_all(pool)
-    .await?;
-    Ok(rows
-        .into_iter()
-        .map(
-            |(id, name, cost, extra_cost, levels, source, page)| GameAdeptPower {
-                id,
-                name,
-                cost,
-                extra_cost,
-                // "yes"/"True", or the highest level.
-                levels: !matches!(levels.as_str(), "no" | "False"),
-                source,
-                page,
-            },
-        )
-        .collect())
+    listed(pool, edition, "powers/powers", |item| {
+        let extra = Some(text(&item, "extrapointcost")).filter(|c| !c.is_empty());
+        Ok(GameAdeptPower {
+            cost: text(&item, "points"),
+            extra_cost: extra.unwrap_or_else(|| "0".to_string()),
+            // "yes"/"True", or the highest level.
+            levels: !is_no(&item, "levels"),
+            id: item.id,
+            name: item.name,
+            source: item.source,
+            page: item.page,
+        })
+    })
+    .await
 }
 
 #[tauri::command]
@@ -591,69 +351,40 @@ pub struct GameComplexForm {
     pub max_rating: Option<u8>,
 }
 
-/// SR4 technomancers thread versions of ordinary programs.
-async fn query_program_forms(pool: &SqlitePool) -> Result<Vec<GameComplexForm>, AppError> {
-    let rows: Vec<(String, String, String, String, String, Option<String>)> = sqlx::query_as(
-        "SELECT id, name, category, source, page, json_extract(data_json, '$.maxrating') \
-         FROM catalog WHERE edition = 'SR4' AND kind = 'programs/programs' \
-         AND json_extract(data_json, '$.complexform') = 'yes' ORDER BY name",
-    )
-    .fetch_all(pool)
-    .await?;
-    rows.into_iter()
-        .map(|(id, name, category, source, page, max)| {
-            let max_rating = match max.as_deref() {
-                None | Some("") => None,
-                Some(max) => Some(max.parse().map_err(|_| AppError {
-                    kind: "game_data".to_string(),
-                    message: format!("{name}: maximum rating is '{max}'"),
-                })?),
-            };
-            Ok(GameComplexForm {
-                id,
-                name,
-                target: String::new(),
-                duration: String::new(),
-                fading: String::new(),
-                source,
-                page,
-                category,
-                max_rating,
-            })
-        })
-        .collect()
-}
-
 pub async fn query_complex_forms_db(
     pool: &SqlitePool,
     edition: &str,
 ) -> Result<Vec<GameComplexForm>, AppError> {
-    if edition == "SR4" {
-        return query_program_forms(pool).await;
-    }
-    let rows: Vec<(String, String, String, String, String, String, String)> = sqlx::query_as(
-        "SELECT id, name, target, duration, fading, source, page \
-         FROM complex_forms WHERE edition = ? ORDER BY name",
-    )
-    .bind(edition)
-    .fetch_all(pool)
-    .await?;
-    Ok(rows
-        .into_iter()
-        .map(
-            |(id, name, target, duration, fading, source, page)| GameComplexForm {
-                id,
-                name,
-                target,
-                duration,
-                fading,
-                source,
-                page,
-                category: String::new(),
-                max_rating: None,
-            },
-        )
-        .collect())
+    // SR4 technomancers thread versions of ordinary programs.
+    let sr4 = edition == "SR4";
+    let kind = match sr4 {
+        true => "programs/programs",
+        false => "complexforms/complexforms",
+    };
+    let all = listed(pool, edition, kind, |item| {
+        if sr4 && !is_yes(&item, "complexform") {
+            return Ok(None);
+        }
+        let max_rating = match text(&item, "maxrating").as_str() {
+            "" => None,
+            max => Some(max.parse().map_err(|_| AppError {
+                kind: "game_data".to_string(),
+                message: format!("{}: maximum rating is '{max}'", item.name),
+            })?),
+        };
+        Ok(Some(GameComplexForm {
+            target: text(&item, "target"),
+            duration: text(&item, "duration"),
+            fading: text(&item, "fv"),
+            id: item.id,
+            name: item.name,
+            source: item.source,
+            page: item.page,
+            category: item.category,
+            max_rating,
+        }))
+    });
+    Ok(all.await?.into_iter().flatten().collect())
 }
 
 #[tauri::command]
@@ -663,99 +394,6 @@ pub async fn get_complex_forms(
 ) -> Result<Vec<GameComplexForm>, AppError> {
     let pool = get_game_pool(&state).await?;
     query_complex_forms_db(&pool, &edition).await
-}
-
-/// Vehicle record from the game data DB.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct GameVehicle {
-    pub id: String,
-    pub name: String,
-    pub handling: String,
-    pub speed: String,
-    pub acceleration: String,
-    pub body: String,
-    pub armor: String,
-    pub pilot: String,
-    pub sensor: String,
-    pub availability: String,
-    pub cost: String,
-    pub edition: String,
-    pub source: String,
-    pub page: String,
-}
-
-pub async fn query_vehicles_db(
-    pool: &SqlitePool,
-    edition: &str,
-) -> Result<Vec<GameVehicle>, AppError> {
-    type VehicleRow = (
-        String,
-        String,
-        String,
-        String,
-        String,
-        String,
-        String,
-        String,
-        String,
-        String,
-        String,
-        String,
-        String,
-    );
-    let rows: Vec<VehicleRow> = sqlx::query_as(
-        "SELECT id, name, handling, speed, acceleration, body, armor, pilot, sensor, \
-         availability, cost, source, page FROM vehicles WHERE edition = ? ORDER BY name",
-    )
-    .bind(edition)
-    .fetch_all(pool)
-    .await?;
-    Ok(rows
-        .into_iter()
-        .map(
-            |(
-                id,
-                name,
-                handling,
-                speed,
-                acceleration,
-                body,
-                armor,
-                pilot,
-                sensor,
-                availability,
-                cost,
-                source,
-                page,
-            )| {
-                GameVehicle {
-                    id,
-                    name,
-                    handling,
-                    speed,
-                    acceleration,
-                    body,
-                    armor,
-                    pilot,
-                    sensor,
-                    availability,
-                    cost,
-                    edition: String::new(),
-                    source,
-                    page,
-                }
-            },
-        )
-        .collect())
-}
-
-#[tauri::command]
-pub async fn get_vehicles(
-    edition: String,
-    state: State<'_, AppState>,
-) -> Result<Vec<GameVehicle>, AppError> {
-    let pool = get_game_pool(&state).await?;
-    query_vehicles_db(&pool, &edition).await
 }
 
 #[cfg(test)]
@@ -771,11 +409,11 @@ mod tests {
         let pool = SqlitePool::connect(&format!("sqlite:{path}?mode=ro"))
             .await
             .unwrap();
-        for (edition, powers, forms, vehicles) in [("SR4", 89, 71, 482), ("SR5", 109, 38, 380)] {
+        for (edition, powers, forms, spells) in [("SR4", 89, 71, 253), ("SR5", 109, 38, 363)] {
             let p = query_adept_powers_db(&pool, edition).await.unwrap();
             let f = query_complex_forms_db(&pool, edition).await.unwrap();
-            let v = query_vehicles_db(&pool, edition).await.unwrap();
-            assert_eq!((p.len(), f.len(), v.len()), (powers, forms, vehicles));
+            let s = query_spells_db(&pool, edition).await.unwrap();
+            assert_eq!((p.len(), f.len(), s.len()), (powers, forms, spells));
             let boost = p.iter().find(|p| p.name == "Attribute Boost").unwrap();
             assert!(boost.levels);
             let skills = query_skills_db(&pool, edition).await.unwrap();
@@ -827,24 +465,6 @@ mod tests {
         assert_eq!(negatives.len(), 1);
         assert_eq!(negatives[0].name, "SINner");
         assert_eq!(negatives[0].cost, 5);
-    }
-
-    #[tokio::test]
-    async fn test_query_weapons_by_edition() {
-        let pool = setup_game_data_db().await;
-        let weapons = query_weapons_db(&pool, "SR5").await.unwrap();
-        assert_eq!(weapons.len(), 1);
-        assert_eq!(weapons[0].name, "Ares Predator V");
-        assert_eq!(weapons[0].damage, "8P");
-    }
-
-    #[tokio::test]
-    async fn test_query_augmentations_by_edition() {
-        let pool = setup_game_data_db().await;
-        let augs = query_augmentations_db(&pool, "SR4").await.unwrap();
-        assert_eq!(augs.len(), 1);
-        assert_eq!(augs[0].name, "Wired Reflexes 1");
-        assert_eq!(augs[0].augmentation_type, "Cyberware");
     }
 
     #[tokio::test]
@@ -927,16 +547,6 @@ mod tests {
                 "Complex form '{}' has empty fading value",
                 f.name
             );
-        }
-
-        let vehicles = query_vehicles_db(&pool, "SR5").await.unwrap();
-        assert!(
-            !vehicles.is_empty(),
-            "Expected non-empty vehicles from real game_data.db, got 0 rows.\n\
-             Run `make migrate` to re-seed the DB with vehicle data."
-        );
-        for v in &vehicles {
-            assert!(!v.name.is_empty(), "Vehicle has empty name: {v:?}");
         }
     }
 

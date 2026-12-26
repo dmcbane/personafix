@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::SqlitePool;
 
-use crate::{DataError, DataResult};
+use crate::{DataError, DataResult, catalog};
 
 const KIND: &str = "lifemodules/modules";
 /// Above this it is a number of levels to spread, not a rating.
@@ -86,6 +86,11 @@ fn versions(module: &Value) -> &[Value] {
     each(module.get("versions").and_then(|v| v.get("version")))
 }
 
+/// The versions in books that are in use.
+fn offered(module: &Value) -> impl Iterator<Item = &Value> {
+    versions(module).iter().filter(|v| catalog::is_offered(v))
+}
+
 async fn rows(pool: &SqlitePool, kind: &str) -> DataResult<Vec<Value>> {
     let rows: Vec<(String, String)> = sqlx::query_as(
         "SELECT name, data_json FROM catalog WHERE edition = ? AND kind = ? ORDER BY rowid",
@@ -116,7 +121,8 @@ pub async fn list(pool: &SqlitePool, facts: &Facts) -> DataResult<Vec<Stage>> {
     stages.sort_by_key(|(order, _)| *order);
     let mut stages: Vec<Stage> = stages.into_iter().map(|(_, stage)| stage).collect();
     let blocked = |data: &Value| check(data, "lifemodule", facts).blocked;
-    for module in rows(pool, KIND).await? {
+    let modules = rows(pool, KIND).await?.into_iter();
+    for module in modules.filter(catalog::is_offered) {
         let (name, stage) = (text(&module, "name"), text(&module, "stage"));
         let stage = stages
             .iter_mut()
@@ -134,7 +140,7 @@ pub async fn list(pool: &SqlitePool, facts: &Facts) -> DataResult<Vec<Stage>> {
             source: text(&module, "source").to_string(),
             page: text(&module, "page").to_string(),
             blocked: blocked(&module),
-            versions: versions(&module).iter().map(version).collect(),
+            versions: offered(&module).map(version).collect(),
         });
     }
     Ok(stages)

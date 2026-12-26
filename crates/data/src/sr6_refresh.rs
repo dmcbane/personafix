@@ -7,7 +7,7 @@ use personafix_core::model::{items::OwnedItem, magic::Spell, qualities::Quality}
 use serde_json::Value;
 use sqlx::SqlitePool;
 
-use crate::{DataError, DataResult, sr6::prices, sr6_shop};
+use crate::{DataError, DataResult, catalog::unmarked, sr6::prices, sr6_shop};
 
 /// Never changed by what is picked, so the newest counts.
 const NEWEST: [&str; 8] = [
@@ -88,7 +88,7 @@ async fn entry(pool: &SqlitePool, kind: &str, id: &str) -> DataResult<Option<Val
     .bind(id)
     .fetch_optional(pool)
     .await?;
-    row.map(|(json,)| serde_json::from_str(&json))
+    row.map(|(json,)| serde_json::from_str(&json).map(unmarked))
         .transpose()
         .map_err(|e| DataError::Invalid(format!("{id}: its game data can't be read: {e}")))
 }

@@ -18,7 +18,7 @@ use serde_json::Value;
 use sqlx::SqlitePool;
 
 use crate::{
-    DataError, DataResult,
+    DataError, DataResult, catalog,
     choices::{Pick, options},
     critter, presents, shop,
 };
@@ -298,11 +298,8 @@ pub(crate) async fn names(
     edition: Edition,
     kind: &str,
 ) -> DataResult<Vec<String>> {
-    let rows: Vec<(String,)> =
-        sqlx::query_as("SELECT name FROM catalog WHERE edition = ? AND kind = ? ORDER BY name")
-            .bind(edition.to_string())
-            .bind(kind)
-            .fetch_all(pool)
-            .await?;
-    Ok(rows.into_iter().map(|(name,)| name).collect())
+    let all = catalog::listed(pool, edition, kind).await?.into_iter();
+    let mut names: Vec<String> = all.map(|item| item.name).collect();
+    names.sort();
+    Ok(names)
 }

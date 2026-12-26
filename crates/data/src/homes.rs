@@ -7,7 +7,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
 
-use crate::{DataError, DataResult, shop};
+use crate::{
+    DataError, DataResult,
+    catalog::{is_offered, unmarked},
+    shop,
+};
 
 const LIFESTYLE: &str = "lifestyles/lifestyles";
 const QUALITY: &str = "lifestyles/qualities";
@@ -111,7 +115,8 @@ type Entries = Vec<(String, Value)>;
 struct Book(HashMap<&'static str, Entries>);
 
 impl Book {
-    async fn load(pool: &SqlitePool, edition: Edition) -> DataResult<Book> {
+    /// What the books in use have, and what is in this plan already. None: everything.
+    async fn load(pool: &SqlitePool, edition: Edition, plan: Option<&Plan>) -> DataResult<Book> {
         let kinds: &[&'static str] = match edition {
             Edition::SR4 => &[
                 LIFESTYLE,
@@ -135,13 +140,28 @@ impl Book {
         };
         let mut book = Book::default();
         for kind in kinds {
-            let all = shop::catalogue(pool, edition, kind).await?;
+            let mut all = shop::every(pool, edition, kind).await?;
             if all.is_empty() {
                 return Err(DataError::Invalid(format!(
                     "the game data has no {kind}: run `make migrate` to read it again"
                 )));
             }
-            let all = all.into_iter().map(|(listing, data)| (listing.id, data));
+            let source = all[0].0.source.clone();
+            if let Some(plan) = plan {
+                let has = |l: &shop::Listing| {
+                    let changes = !plan.id.is_empty();
+                    let has = |id: &str| plan.qualities.iter().any(|q| q.id == *id);
+                    changes && (l.name == plan.base || has(&l.id))
+                };
+                all.retain(|(l, data)| is_offered(data) || has(l));
+            }
+            if all.is_empty() && *kind != QUALITY {
+                return Err(DataError::Invalid(format!(
+                    "building a lifestyle from parts needs {source}, which isn't among the \
+                     selected books"
+                )));
+            }
+            let all = all.into_iter().map(|(l, data)| (l.id, unmarked(data)));
             book.0.insert(kind, all.collect());
         }
         Ok(book)
@@ -159,7 +179,7 @@ impl Book {
 
 /// An empty plan is one to start from.
 pub async fn plan(pool: &SqlitePool, draft: &CharacterDraft, plan: Plan) -> DataResult<Home> {
-    let book = Book::load(pool, draft.edition).await?;
+    let book = Book::load(pool, draft.edition, Some(&plan)).await?;
     let mut home = match draft.edition {
         Edition::SR4 => fourth(&book, plan)?,
         Edition::SR5 => fifth(&book, plan, draft)?,
@@ -176,7 +196,7 @@ pub async fn plan(pool: &SqlitePool, draft: &CharacterDraft, plan: Plan) -> Data
 
 /// The plan of a lifestyle the character has. Fails on one that wasn't built from parts.
 pub async fn plan_of(pool: &SqlitePool, edition: Edition, item: &OwnedItem) -> DataResult<Plan> {
-    let book = Book::load(pool, edition).await?;
+    let book = Book::load(pool, edition, None).await?;
     read(&book, edition, item)
 }
 

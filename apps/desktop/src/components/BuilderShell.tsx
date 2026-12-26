@@ -6,10 +6,12 @@ import QualityPanel from "./QualityPanel";
 import ContactPanel from "./ContactPanel";
 import AugmentationPanel from "./AugmentationPanel";
 import GearPanel from "./GearPanel";
+import KitPanel from "./KitPanel";
 import LifeModulePanel from "./LifeModulePanel";
 import MagicPanel from "./MagicPanel";
 import PriorityPanel from "./PriorityPanel";
 import Sr6Builder from "./sr6/Builder";
+import OtherBooks from "./house/OtherBooks";
 import SummaryBar from "./SummaryBar";
 
 type Tab =
@@ -21,7 +23,8 @@ type Tab =
   | "gear"
   | "magic"
   | "contacts"
-  | "life";
+  | "life"
+  | "kits";
 
 /** The first tab, where the SR6 method isn't about priorities. */
 const SR6_START: Record<string, string> = { PointBuy: "Points", LifeModules: "Life" };
@@ -38,6 +41,7 @@ export default function BuilderShell({
   const saveCharacter = useCharacterStore((s) => s.saveCharacter);
   const cancelDraft = useCharacterStore((s) => s.cancelDraft);
   const validate = useCharacterStore((s) => s.validate);
+  const otherBooks = useCharacterStore((s) => s.otherBooks);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -62,6 +66,7 @@ export default function BuilderShell({
     { key: "gear", label: "Gear" },
     { key: "magic", label: "Magic" },
     { key: "contacts", label: "Contacts" },
+    { key: "kits", label: "Kits" },
   ];
 
   const [activeTab, setActiveTab] = useState<Tab>(
@@ -176,7 +181,7 @@ export default function BuilderShell({
 
       {/* Panel content */}
       <div className="flex-1 overflow-y-auto p-6">
-        {isSR6 ? <Sr6Builder tab={activeTab} /> : <>
+        {activeTab === "kits" ? <KitPanel /> : isSR6 ? <Sr6Builder tab={activeTab} /> : <>
         {activeTab === "priority" && <PriorityPanel />}
         {activeTab === "life" && <LifeModulePanel />}
         {activeTab === "attributes" && <AttributePanel />}
@@ -188,6 +193,8 @@ export default function BuilderShell({
         {activeTab === "contacts" && <ContactPanel />}
         </>}
       </div>
+
+      <OtherBooks books={otherBooks} />
 
       {/* Summary bar */}
       <SummaryBar />

@@ -19,6 +19,7 @@ import type {
   CharacterDraft,
   ComputedCharacter,
   OwnedItem,
+  OtherBook,
   Purchases,
   KnowledgeSkill,
   DraftSpell,
@@ -73,6 +74,10 @@ interface CharacterState {
   resonance: Resonance | null;
   critter: CritterPowers | null;
   uncounted: Uncounted;
+  /** What the table's rules, or else the rulebook's, say for the draft. */
+  rules: Record<string, number>;
+  /** What the draft has from books that aren't in use. */
+  otherBooks: OtherBook[];
   /** Raise or lower a trait by levels bought with karma, on top of points. */
   changeAttributeKarma: (attr: string, change: number) => void;
   changeSkillKarma: (skillId: string, change: number) => void;
@@ -123,6 +128,8 @@ interface CharacterState {
   /** Add an item, or fit it into the one with this id. */
   addItem: (item: OwnedItem, holderId: string | null) => void;
   moveItem: (id: string, holderId: string | null) => void;
+  /** The draft with a kit. */
+  takeKit: (draft: CharacterDraft) => void;
   updateItem: (id: string, change: Partial<OwnedItem>) => void;
   removeItem: (id: string) => void;
   addKnowledgeSkill: (skill: KnowledgeSkill) => void;
@@ -283,6 +290,8 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
   resonance: null,
   critter: null,
   uncounted: { ids: [], points: [0, 0] },
+  rules: {} as Record<string, number>,
+  otherBooks: [],
   savedCharacter: null,
   characters: [],
 
@@ -638,6 +647,11 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
     set({ draft: { ...draft, items } });
   },
 
+  takeKit: (draft) => {
+    set({ draft });
+    get().refreshLifeModules();
+  },
+
   moveItem: (id, holderId) => {
     const { draft } = get();
     if (!draft) return;
@@ -813,12 +827,14 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
         resonance: Resonance;
         critter: CritterPowers;
         uncounted: Uncounted;
+        rules: Record<string, number>;
+        other_books: OtherBook[];
       }>("review_draft", {
         draft,
       });
       // A newer draft has its own check on the way.
       if (get().draft !== draft) return;
-      set({ validationErrors: review.errors, budget: review.budget, essence: review.essence, freeSkillRating: review.free_skill_rating, learning: review.learning, nativeLanguages: review.native_languages, itemCosts: review.item_costs, contactCosts: review.contact_costs, unapplied: review.unapplied, magic: review.magic, sr6Magic: review.sr6_magic, life: review.life, resonance: review.resonance, critter: review.critter, uncounted: review.uncounted });
+      set({ validationErrors: review.errors, budget: review.budget, essence: review.essence, freeSkillRating: review.free_skill_rating, learning: review.learning, nativeLanguages: review.native_languages, itemCosts: review.item_costs, contactCosts: review.contact_costs, unapplied: review.unapplied, magic: review.magic, sr6Magic: review.sr6_magic, life: review.life, resonance: review.resonance, critter: review.critter, uncounted: review.uncounted, rules: review.rules, otherBooks: review.other_books });
       // Those that come with its metatype and belongings may have changed.
       const { qualities, adept_powers, spells, items, contacts } = review;
       const settled = { qualities, adept_powers, spells, items, contacts };

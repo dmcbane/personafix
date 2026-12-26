@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use serde::Serialize;
 use sqlx::{FromRow, SqliteConnection, SqlitePool};
@@ -6,6 +6,7 @@ use tauri::State;
 
 use personafix_core::engine::{
     arms,
+    books::{self, OtherBook},
     critter::{self, CritterPowers},
     drugs, knowledge,
     learning::{self, Learning},
@@ -33,8 +34,9 @@ use personafix_core::rules::{
     career::{StartingBalance, starting_balance},
     sr6_life_path::LifeResult,
 };
-use personafix_data::{DataError, grants, metatypes, skills};
+use personafix_data::{DataError, grants, layer, metatypes, skills};
 
+use super::house_rules::game_of;
 use super::ledger::{append_event_at, get_ledger_db};
 use super::metatypes::get_racial_limits_for;
 use super::{get_pool, parse_edition, rules_for_edition, sr6};
@@ -332,8 +334,14 @@ pub async fn show_character(
     id: &str,
 ) -> Result<ComputedCharacter, AppError> {
     let computed = get_character_db(&get_pool(state).await?, id).await?;
-    let game = state.game_data_pool.read().await.clone();
-    with_pools(computed, game.as_ref()).await
+    let base = &computed.base;
+    let game = game_of(state, base.edition, base.build.as_ref()).await?;
+    let mut computed = with_pools(computed, game.as_ref()).await?;
+    if let Some(game) = game {
+        let more = layer::others(&game, &computed.base).await?;
+        computed.other_books.extend(more);
+    }
+    Ok(computed)
 }
 
 /// What the builder shows about a draft.
@@ -369,6 +377,10 @@ pub struct DraftReview {
     pub uncounted: Uncounted,
     /// SR6 only. None: not Awakened.
     pub sr6_magic: Option<Sr6Magic>,
+    /// What it has from books that aren't in use.
+    pub other_books: Vec<OtherBook>,
+    /// What the table's rules, or else the rulebook's, say.
+    pub rules: BTreeMap<personafix_core::model::rule_table::Rule, i32>,
     /// SR6: what follows from a life path.
     pub life: Option<LifeResult>,
 }
@@ -407,6 +419,8 @@ pub fn review_draft_with_rules(draft: &CharacterDraft) -> Result<DraftReview, Ap
         critter: CritterPowers::default(),
         uncounted: uncounted(draft),
         sr6_magic: None,
+        other_books: vec![],
+        rules: draft.rules().all(),
         life: None,
     })
 }
@@ -448,7 +462,7 @@ pub async fn get_starting_balance(
     mut draft: CharacterDraft,
     state: State<'_, AppState>,
 ) -> Result<StartingBalance, AppError> {
-    if let Some(game) = state.game_data_pool.read().await.clone() {
+    if let Some(game) = game_of(&state, draft.edition, draft.build.as_ref()).await? {
         skills::fill_categories(&game, draft.edition, &mut draft.skill_groups).await?;
     }
     let rules = rules_for_edition(&draft.edition)?;
@@ -650,8 +664,15 @@ pub async fn review_draft(
     draft: CharacterDraft,
     state: State<'_, AppState>,
 ) -> Result<DraftReview, AppError> {
-    let game = state.game_data_pool.read().await.clone();
-    review_draft_db(game.as_ref(), draft).await
+    let game = game_of(&state, draft.edition, draft.build.as_ref()).await?;
+    let mut review = review_draft_db(game.as_ref(), draft.clone()).await?;
+    let base = draft.as_base();
+    review.other_books = books::others(&base);
+    if let Some(game) = game {
+        let more = layer::others(&game, &base).await?;
+        review.other_books.extend(more);
+    }
+    Ok(review)
 }
 
 /// Saves a finished draft. `base` has no id yet; `history` is what it starts play with.

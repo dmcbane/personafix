@@ -1,7 +1,7 @@
 export default ({ page, shot, newCampaign }) => ({
   async "SR4 character is built, saved and reopened"() {
     await newCampaign("SR4");
-    await page.text("89 powers, 71 complex forms, 482 vehicles for SR4");
+    await page.text("89 powers, 71 complex forms, for SR4");
     await page.select("Ork");
     await page.click("Start Building");
     await page.text("BP: 20/400");

@@ -1,3 +1,4 @@
+use serde_json::json;
 use sqlx::SqlitePool;
 
 use personafix_core::model::{
@@ -17,48 +18,92 @@ pub(super) async fn setup_game_data_db() -> SqlitePool {
     let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
     personafix_data::MIGRATOR.run(&pool).await.unwrap();
 
-    // Seed sample skills
-    for (id, name, attr, group, edition) in [
-        ("s1", "Pistols", "AGI", Some("Firearms"), "SR4"),
-        ("s2", "Automatics", "AGI", Some("Firearms"), "SR4"),
-        ("s3", "Perception", "INT", None, "SR4"),
-        ("s4", "Pistols", "AGI", Some("Firearms"), "SR5"),
-        ("s5", "Sneaking", "AGI", Some("Stealth"), "SR5"),
+    for (edition, kind, name, category, data) in [
+        (
+            "SR4",
+            "skills/skills",
+            "Pistols",
+            "Combat",
+            json!({"attribute": "AGI", "skillgroup": "Firearms"}),
+        ),
+        (
+            "SR4",
+            "skills/skills",
+            "Automatics",
+            "Combat",
+            json!({"attribute": "AGI", "skillgroup": "Firearms"}),
+        ),
+        (
+            "SR4",
+            "skills/skills",
+            "Perception",
+            "Technical",
+            json!({"attribute": "INT", "skillgroup": ""}),
+        ),
+        (
+            "SR5",
+            "skills/skills",
+            "Pistols",
+            "Combat",
+            json!({"attribute": "AGI", "skillgroup": "Firearms"}),
+        ),
+        (
+            "SR5",
+            "skills/skills",
+            "Sneaking",
+            "Physical",
+            json!({"attribute": "AGI", "skillgroup": "Stealth"}),
+        ),
+        (
+            "SR4",
+            "qualities/qualities",
+            "Ambidextrous",
+            "Positive",
+            json!({"bp": "5"}),
+        ),
+        (
+            "SR4",
+            "qualities/qualities",
+            "Toughness",
+            "Positive",
+            json!({"bp": "10"}),
+        ),
+        (
+            "SR4",
+            "qualities/qualities",
+            "SINner",
+            "Negative",
+            json!({"bp": "5"}),
+        ),
+        (
+            "SR5",
+            "qualities/qualities",
+            "Analytical Mind",
+            "Positive",
+            json!({"karma": "5"}),
+        ),
+        (
+            "SR5",
+            "qualities/qualities",
+            "Bad Luck",
+            "Negative",
+            json!({"karma": "20"}),
+        ),
     ] {
         sqlx::query(
-            "INSERT INTO skills_data (id, name, linked_attribute, skill_group, edition, source, page) VALUES (?, ?, ?, ?, ?, 'SR', '1')"
+            "INSERT INTO catalog (edition, kind, id, name, category, source, page, data_json) \
+             VALUES (?, ?, ?, ?, ?, 'SR', '1', ?)",
         )
-        .bind(id).bind(name).bind(attr).bind(group).bind(edition)
-        .execute(&pool).await.unwrap();
+        .bind(edition)
+        .bind(kind)
+        .bind(format!("sample {name}"))
+        .bind(name)
+        .bind(category)
+        .bind(data.to_string())
+        .execute(&pool)
+        .await
+        .unwrap();
     }
-
-    // Seed sample qualities
-    for (id, name, qtype, cost, edition) in [
-        ("q1", "Ambidextrous", "Positive", 5, "SR4"),
-        ("q2", "Toughness", "Positive", 10, "SR4"),
-        ("q3", "SINner", "Negative", 5, "SR4"),
-        ("q4", "Analytical Mind", "Positive", 5, "SR5"),
-        ("q5", "Bad Luck", "Negative", 20, "SR5"),
-    ] {
-        sqlx::query(
-            "INSERT INTO qualities (id, name, quality_type, cost, edition, source, page) VALUES (?, ?, ?, ?, ?, 'SR', '1')"
-        )
-        .bind(id).bind(name).bind(qtype).bind(cost).bind(edition)
-        .execute(&pool).await.unwrap();
-    }
-
-    // Seed sample weapons
-    sqlx::query(
-        "INSERT INTO weapons (id, name, category, damage, ap, mode, recoil_comp, ammo, availability, cost, edition, source, page) \
-         VALUES ('w1', 'Ares Predator V', 'Heavy Pistols', '8P', '-1', 'SA', '0', '15(c)', '5R', '725', 'SR5', 'SR5', '425')"
-    ).execute(&pool).await.unwrap();
-
-    // Seed sample augmentation
-    sqlx::query(
-        "INSERT INTO augmentations (id, name, augmentation_type, essence_cost, capacity, availability, cost, edition, source, page) \
-         VALUES ('a1', 'Wired Reflexes 1', 'Cyberware', '2', '[0]', '8R', '39000', 'SR4', 'SR4', '340')"
-    ).execute(&pool).await.unwrap();
-
     pool
 }
 
@@ -68,4 +113,19 @@ pub(super) fn dryad() -> RacialLimits {
     limits.agility = (3, 8);
     limits.cost = 45;
     limits
+}
+
+/// Game data in a file, which can be copied. It has one piece of gear.
+pub(super) async fn game_file(folder: &std::path::Path) -> SqlitePool {
+    let url = format!("sqlite:{}?mode=rwc", folder.join("game.db").display());
+    let pool = SqlitePool::connect(&url).await.unwrap();
+    personafix_data::MIGRATOR.run(&pool).await.unwrap();
+    sqlx::query(
+        "INSERT INTO catalog (edition, kind, id, name, category, source, page, data_json) \
+         VALUES ('SR5', 'gear/gears', 'tent', 'Tent', '', 'SR5', '', '{\"name\": \"Tent\"}')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    pool
 }

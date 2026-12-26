@@ -96,7 +96,7 @@ pub fn of(c: &ComputedCharacter, career: Career) -> People {
         scores,
         career_karma: career.karma,
         calendar: calendar.collect(),
-        contact_karma: contacts::karma_in_play(c.base.edition),
+        contact_karma: contacts::karma_in_play(c.base.rules()),
     }
 }
 

@@ -5,13 +5,14 @@ use std::collections::BTreeMap;
 use personafix_core::model::{
     build::{BuildMethod, BuildSettings},
     edition::Edition,
+    house_rules::HouseRules,
     priority::PriorityLevel,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::SqlitePool;
 
-use crate::{DataError, DataResult};
+use crate::{DataError, DataResult, preset_rules};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BuildPreset {
@@ -21,7 +22,7 @@ pub struct BuildPreset {
 }
 
 /// Settings that personafix uses, or that don't change any rule.
-const APPLIED: [&str; 15] = [
+const APPLIED: [&str; 14] = [
     "id",
     "name",
     "gameplayoptionname",
@@ -33,7 +34,6 @@ const APPLIED: [&str; 15] = [
     "prioritytable",
     "qualitykarmalimit",
     "contactpointsexpression",
-    "customdatadirectorynames",
     "nuyenmaxbp",
     "availability",
     "limbcount",
@@ -58,6 +58,10 @@ pub async fn presets(pool: &SqlitePool, edition: Edition) -> DataResult<Vec<Buil
     let tables = resource_tables(&load(pool, edition, "priorities/priorities").await?)?;
     let mut presets = Vec::new();
     for item in &settings {
+        // Custom data can leave out a table, and with it those that use it.
+        if !tables.contains_key(text(item, "settings", "prioritytable")?) {
+            continue;
+        }
         let preset = from_item(item, settings.first(), &tables)?;
         if SUPPORTED.contains(&preset.settings.method) {
             presets.push(preset);
@@ -164,13 +168,18 @@ fn from_item(
             .ok_or_else(|| DataError::Invalid(format!("{name}: no priority table '{table}'")))?,
         sr6: None,
         sr6_method: None,
+        house: HouseRules::default(),
+        rules: preset_rules::read(item, name)?,
         sr6_level: None,
     };
     let ignored = match (item.as_object(), standard) {
         (Some(fields), Some(standard)) => fields
             .iter()
             .filter(|(k, v)| !APPLIED.contains(&k.as_str()) && standard.get(k) != Some(v))
+            .filter(|(k, _)| !preset_rules::applies(k) && *k != "karmacost")
             .map(|(k, _)| k.clone())
+            .chain(preset_rules::unused_prices(item, standard))
+            .filter_map(|k| preset_rules::unused(&k))
             .collect(),
         _ => vec![],
     };
@@ -211,6 +220,7 @@ fn number<T: std::str::FromStr>(item: &Value, name: &str, field: &str) -> DataRe
 mod tests {
     use super::*;
     use PriorityLevel::{A, B, C, D, E};
+    use personafix_core::model::rule_table::Rule;
     use serde_json::json;
 
     fn item() -> Value {
@@ -219,7 +229,7 @@ mod tests {
             "priorityarray": "BCDEE", "prioritytable": "Rich", "qualitykarmalimit": "30", "nuyenmaxbp": "10",
             "availability": "15",
             "contactpointsexpression": "{CHAUnaug} * 6", "limbcount": "5",
-            "excludelimbslot": "skull"
+            "excludelimbslot": "skull", "dronemods": "True"
         })
     }
 
@@ -229,7 +239,12 @@ mod tests {
 
     #[test]
     fn a_preset_is_read_and_unapplied_rules_are_named() {
-        let preset = from_item(&item(), Some(&json!({"excludelimbslot": ""})), &tables()).unwrap();
+        let preset = from_item(
+            &item(),
+            Some(&json!({"excludelimbslot": "", "dronemods": "False"})),
+            &tables(),
+        )
+        .unwrap();
         let s = preset.settings;
         assert_eq!(s.method, BuildMethod::SumToTen);
         assert_eq!((s.points, s.sum_to_ten, s.quality_limit), (35, 14, 30));
@@ -237,7 +252,8 @@ mod tests {
         assert_eq!((s.contact_multiplier, s.limb_count), (6, 5));
         assert_eq!(s.max_availability, 15);
         assert_eq!(s.resources[&A], 9);
-        assert_eq!(preset.ignored, ["excludelimbslot"]);
+        assert_eq!(s.rules, [(Rule::SkullCounts, 0)].into());
+        assert_eq!(preset.ignored, ["drones modified by their own rules"]);
     }
 
     #[test]

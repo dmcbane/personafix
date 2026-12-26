@@ -7,9 +7,9 @@ use ts_rs::TS;
 use super::{
     effects::{Effect, EffectKind},
     pools::attribute,
-    sheet::agility_without_limbs,
+    sheet::{agility_of_legs, agility_without_limbs},
 };
-use crate::model::{character::ComputedCharacter, edition::Edition};
+use crate::model::{character::ComputedCharacter, edition::Edition, rule_table::Rule};
 use crate::rules::{sr5::SR5Rules, traits::CharacterRules};
 
 pub const WAYS: [&str; 3] = ["Ground", "Swim", "Fly"];
@@ -96,7 +96,11 @@ fn sr4(effects: &[Effect], rates: &Rates) -> Vec<Movement> {
 fn sr5(c: &ComputedCharacter, rates: &Rates) -> Vec<Movement> {
     let limits = c.base.racial_limits.clone();
     let limits = limits.or_else(|| SR5Rules.racial_limits(&c.base.metatype));
-    let own = agility_without_limbs(&c.base, limits.as_ref(), &c.effects);
+    let legs = c.base.rules().on(Rule::MoveWithLegs);
+    let legs = legs.then(|| agility_of_legs(&c.base, limits.as_ref(), &c.effects));
+    let own = legs
+        .flatten()
+        .unwrap_or_else(|| agility_without_limbs(&c.base, limits.as_ref(), &c.effects));
     let swimming = f64::from(attribute(c, "AGI") + attribute(c, "STR")) / 2.0;
     let rate = |way: usize, speed: &str, from_race: f64| {
         let named = |kind| {

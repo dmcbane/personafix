@@ -15,6 +15,9 @@ import BuilderShell from "./components/BuilderShell";
 import SavedCharacterView from "./components/SavedCharacterView";
 import PlayView from "./components/PlayView";
 import SettingsPanel from "./components/SettingsPanel";
+import HouseRulesPicker from "./components/house/HouseRulesPicker";
+import { BOOK_RULES, keyOf } from "./store/houseRules";
+import type { HouseRules } from "./store/types";
 
 interface Campaign {
   id: string;
@@ -43,6 +46,7 @@ function App() {
   const gameDataError = useGameDataStore((s) => s.error);
   const gameLoadMessage = useGameDataStore((s) => s.loadMessage);
   const loadGameData = useGameDataStore((s) => s.loadGameData);
+  const follow = useGameDataStore((s) => s.follow);
   const checkFile = useGameDataStore((s) => s.checkFile);
 
   const { theme, font, fontSize } = useSettingsStore();
@@ -60,6 +64,8 @@ function App() {
   const [metatypeIndex, setMetatypeIndex] = useState(0);
   const [presets, setPresets] = useState<BuildPreset[]>([]);
   const [presetIndex, setPresetIndex] = useState(0);
+  /** For new characters. */
+  const [house, setHouse] = useState<HouseRules>(BOOK_RULES);
   const [error, setError] = useState<string | null>(null);
   const [gameDataPath, setGameDataPath] = useState("game_data.db");
 
@@ -77,9 +83,14 @@ function App() {
 
   // Offer the metatypes of the current edition; the list grows once game data is loaded.
   const activeEdition = campaign?.edition ?? edition;
+  const inUse = (savedCharacter?.base.build ?? draft?.build)?.house;
+  const rules = savedCharacter || draft ? (inUse ?? BOOK_RULES) : house;
+  const rulesKey = keyOf(rules);
   useEffect(() => {
     let current = true;
-    invoke<MetatypeOption[]>("list_metatypes", { edition: activeEdition })
+    const ready = follow(savedCharacter?.base.edition ?? activeEdition, rules);
+    ready
+      .then(() => invoke<MetatypeOption[]>("list_metatypes", { edition: activeEdition }))
       .then((options) => {
         if (!current) return;
         setMetatypes(options);
@@ -90,7 +101,8 @@ function App() {
         setMetatypes([]);
         setError(fmtErr(err));
       });
-    invoke<BuildPreset[]>("list_build_presets", { edition: activeEdition })
+    ready
+      .then(() => invoke<BuildPreset[]>("list_build_presets", { edition: activeEdition }))
       .then((options) => {
         if (!current) return;
         setPresets(options);
@@ -104,7 +116,7 @@ function App() {
     return () => {
       current = false;
     };
-  }, [activeEdition, gameDataLoaded]);
+  }, [activeEdition, gameDataLoaded, rulesKey]);
 
   // Load recent campaigns and campaigns directory on mount.
   useEffect(() => {
@@ -114,7 +126,7 @@ function App() {
 
   // Auto-load game data on mount and whenever the edition selector changes.
   useEffect(() => {
-    loadGameData(gameDataPath, edition).catch(() => {});
+    loadGameData(gameDataPath, edition, rules).catch(() => {});
   }, [edition]);
 
   // Refresh character list whenever we return to the campaign screen.
@@ -162,6 +174,7 @@ function App() {
       const result = await invoke<Campaign>("open_campaign", { path: selected });
       setCampaign(result);
       setEdition(result.edition);
+      setHouse(await invoke<HouseRules>("campaign_rules"));
       await listCharacters(result.id);
       invoke<RecentCampaign[]>("get_recent_campaigns").then(setRecents).catch((err) => setError(fmtErr(err)));
       setError(null);
@@ -176,6 +189,7 @@ function App() {
       const result = await invoke<Campaign>("open_campaign", { path });
       setCampaign(result);
       setEdition(result.edition);
+      setHouse(await invoke<HouseRules>("campaign_rules"));
       await listCharacters(result.id);
       invoke<RecentCampaign[]>("get_recent_campaigns").then(setRecents).catch((err) => setError(fmtErr(err)));
       setError(null);
@@ -234,6 +248,7 @@ function App() {
       });
       setCampaign(result);
       setEdition(result.edition);
+      setHouse(await invoke<HouseRules>("campaign_rules"));
       await listCharacters(result.id);
       invoke<RecentCampaign[]>("get_recent_campaigns").then(setRecents).catch((err) => setError(fmtErr(err)));
       setError(null);
@@ -243,7 +258,7 @@ function App() {
   };
 
   const handleLoadGameData = async () => {
-    await loadGameData(gameDataPath, edition);
+    await loadGameData(gameDataPath, edition, house);
   };
 
   const handleBrowseGameData = async () => {
@@ -275,12 +290,12 @@ function App() {
       return;
     }
     try {
-      await loadGameData(gameDataPath, characterEdition);
+      await loadGameData(gameDataPath, characterEdition, house);
     } catch {
       // Non-fatal — panels fall back to seed data if db unavailable
     }
     try {
-      await startNewCharacter(characterEdition, chosen.limits, preset.settings, charName);
+      await startNewCharacter(characterEdition, chosen.limits, { ...preset.settings, house }, charName);
       setError(null);
     } catch (err) {
       setError(fmtErr(err));
@@ -520,6 +535,8 @@ function App() {
                     </p>
                   )}
                 </div>
+
+                <HouseRulesPicker edition={activeEdition} house={house} onChange={setHouse} />
 
                 {/* Game data status */}
                 <div className="border-t border-cyber-border pt-3">

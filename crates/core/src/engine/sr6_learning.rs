@@ -296,6 +296,7 @@ fn price(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<(i32, i32)
         | LedgerEvent::StreetCredBurned { .. }
         | LedgerEvent::WeekSaved { .. }
         | LedgerEvent::WeekRemoved { .. }
+        | LedgerEvent::HouseRulesChanged { .. }
         | LedgerEvent::Undone { .. } => return Ok(None),
         LedgerEvent::ContactSaved { contact, .. } => {
             return loyal(c, &contact.id, contact.loyalty);

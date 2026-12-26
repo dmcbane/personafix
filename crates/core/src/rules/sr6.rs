@@ -1,5 +1,6 @@
 //! Shadowrun, Sixth World. What a new character costs is in `sr6_creation`.
 
+use crate::engine::books;
 use crate::engine::sr6::{self, Traits};
 use crate::engine::sr6_gear::{
     armor,
@@ -92,6 +93,7 @@ impl CharacterRules for SR6Rules {
             effects: vec![],
             movement: Default::default(),
             critter: Default::default(),
+            other_books: books::others(base),
             condition: Default::default(),
             unapplied,
             pools: Default::default(),

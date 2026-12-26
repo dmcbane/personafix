@@ -7,6 +7,7 @@ use super::{
     expr::{self, Availability, ExprError, Legality},
     fit, sheet, sr6_gear, vehicles,
 };
+use crate::model::rule_table::{Rule, Rules};
 use crate::model::{
     build::BuildSettings, character::CharacterDraft, edition::Edition, items::OwnedItem,
 };
@@ -209,9 +210,32 @@ fn effects(draft: &CharacterDraft) -> Vec<Effect> {
 
 /// The highest availability the character can start with.
 pub fn limit(draft: &CharacterDraft) -> i64 {
-    let build = draft.build.clone();
-    let build = build.unwrap_or_else(|| BuildSettings::standard(draft.edition));
-    build.max_availability.into()
+    match (draft.edition, &draft.build) {
+        // Its rules aren't in the table's list.
+        (Edition::SR6, Some(build)) => build.max_availability.into(),
+        (Edition::SR6, None) => BuildSettings::standard(Edition::SR6)
+            .max_availability
+            .into(),
+        _ => draft.rules().get(Rule::Availability).into(),
+    }
+}
+
+/// The grades that only come with playing, and the rule that lets a new character have them.
+const LATER: [(&str, Rule); 3] = [
+    ("Betaware", Rule::BetaAtCreation),
+    ("Deltaware", Rule::DeltaAtCreation),
+    ("Gammaware", Rule::GammaAtCreation),
+];
+
+fn later_grades(items: &[OwnedItem], rules: Rules, out: &mut Vec<String>) {
+    for item in items {
+        let grade = item.grade.as_ref().map_or("", |g| g.name.as_str());
+        let mut later = LATER.iter();
+        if later.any(|(name, rule)| grade.contains(name) && !rules.on(*rule)) {
+            out.push(format!("{}: a new character can't have {grade}", item.name));
+        }
+        later_grades(&item.children, rules, out);
+    }
 }
 
 /// What a new character has that it couldn't get, once qualities are counted.
@@ -223,6 +247,9 @@ pub fn problems(draft: &CharacterDraft) -> Vec<String> {
     }
     let (mut entries, mut out) = (vec![], vec![]);
     gather(&draft.items, None, None, edition, &mut entries, &mut out);
+    if edition == Edition::SR5 {
+        later_grades(&draft.items, draft.rules(), &mut out);
+    }
     entries.retain(|e| e.availability > limit);
     entries.sort_by_key(|e| e.availability);
     // Places for restricted gear, smallest first, so that each goes to what needs it least.

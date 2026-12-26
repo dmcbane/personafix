@@ -23,6 +23,7 @@ use sqlx::SqlitePool;
 use crate::{
     DataError, DataResult,
     build::BuildPreset,
+    catalog::is_offered,
     metatypes::MetatypeOption,
     sr6_arts::{self, Named},
     sr6_levels::at_level,
@@ -46,6 +47,13 @@ pub(crate) async fn load(pool: &SqlitePool, kind: &str) -> DataResult<Vec<Value>
         serde_json::from_str(json).map_err(|e| DataError::Invalid(format!("{kind}: {e}")))
     };
     rows.iter().map(read).collect()
+}
+
+/// The same without those of books that aren't in use.
+pub(crate) async fn offered(pool: &SqlitePool, kind: &str) -> DataResult<Vec<Value>> {
+    let mut all = load(pool, kind).await?;
+    all.retain(is_offered);
+    Ok(all)
 }
 
 pub(crate) fn text<'a>(item: &'a Value, field: &str) -> &'a str {
@@ -144,11 +152,11 @@ pub async fn presets(pool: &SqlitePool) -> DataResult<Vec<BuildPreset>> {
         ..BuildSettings::standard(Edition::SR6)
     };
     let mut all = vec![settings];
-    for item in &load(pool, "creation/methods").await? {
+    for item in &offered(pool, "creation/methods").await? {
         all.extend(method(item, &all[0])?);
     }
     let usual = all.clone();
-    for item in &load(pool, "creation/levels").await? {
+    for item in &offered(pool, "creation/levels").await? {
         all.extend(at_level(item, &usual)?);
     }
     let preset = |settings| BuildPreset {
@@ -326,7 +334,7 @@ fn options(
 pub async fn metatypes(pool: &SqlitePool) -> DataResult<Vec<MetatypeOption>> {
     let mut heritage = load(pool, "priorities/priorities").await?;
     heritage.retain(|p| p["category"] == "Heritage");
-    let items = load(pool, METATYPES).await?;
+    let items = offered(pool, METATYPES).await?;
     let qualities = load(pool, QUALITIES).await?;
     let offered = items.iter().filter(|i| i["notInBook"] != true);
     let mut all = vec![];
@@ -507,7 +515,7 @@ pub async fn qualities(pool: &SqlitePool) -> DataResult<QualityList> {
     let skills: Vec<String> = skills.collect();
     let attributes: Vec<String> = ATTRIBUTES.iter().map(|a| a.2.to_string()).collect();
     let mut list = QualityList::default();
-    for item in &load(pool, QUALITIES).await? {
+    for item in &offered(pool, QUALITIES).await? {
         if item["notInBook"] == true || item["isGroup"] == true {
             continue;
         }

@@ -1,0 +1,473 @@
+//! A table's own data: folders with files in the formats of both Chummers, and entries as JSON.
+//! They become [`Change`]s for a [`crate::layer::Layer`]. See `docs/parity/custom-data.md`.
+
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+
+use personafix_core::engine::requirements::Facts;
+use personafix_core::model::{edition::Edition, house_rules::HouseRules};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use sqlx::SqlitePool;
+
+mod amend;
+mod folder;
+mod path;
+
+pub use folder::{Folder, find, read};
+
+use crate::{
+    DataError, DataResult, build,
+    catalog::{CatalogItem, entry, everything, identify, read as read_json, text},
+    drugs,
+    layer::{self, Change, Layer},
+    life_modules, martial_arts, matrix, metatypes, people, shop, skills, sr6, sr6_arts, sr6_edge,
+    sr6_life, sr6_matrix, sr6_objects,
+    xml::Node,
+};
+use amend::{Amending, is_true, stripped};
+use folder::{Content, Does, File};
+use path::Work;
+
+/// Steps and bytes that the files of one folder may cost.
+const WORK: usize = 400_000_000;
+const ROOM: usize = 100_000_000;
+/// More are only counted.
+const MOST_TOLD: usize = 100;
+
+/// How the files of one folder went.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Report {
+    /// Entries added and replaced, and changes made to entries.
+    pub applied: usize,
+    /// What couldn't be used, in words.
+    pub problems: Vec<String>,
+    /// What found nothing to do, such as a change to an entry that isn't there.
+    pub idle: Vec<String>,
+    /// Why the folder can't be used at all.
+    pub refused: Option<String>,
+}
+
+/// An entry of the catalogue, or a new one.
+struct Row {
+    kind: String,
+    /// Which it is of those that were there.
+    old: Option<usize>,
+    data: Value,
+}
+
+/// One data file while folders change it.
+struct Table {
+    before: Vec<CatalogItem>,
+    rows: Vec<Row>,
+}
+
+impl Table {
+    async fn load(pool: &SqlitePool, edition: Edition, about: &str) -> DataResult<Table> {
+        let found: Vec<(String, String, String, String)> = sqlx::query_as(
+            "SELECT kind, id, name, data_json FROM catalog \
+             WHERE edition = ? AND substr(kind, 1, length(?2)) = ?2 ORDER BY rowid",
+        )
+        .bind(edition.to_string())
+        .bind(format!("{about}/"))
+        .fetch_all(pool)
+        .await?;
+        let mut before = vec![];
+        for (kind, id, name, json) in found {
+            let data = read_json(&name, &json)?;
+            before.push(entry(&kind, id, name, data));
+        }
+        let rows = before.iter().enumerate().map(|(i, item)| Row {
+            kind: item.kind.clone(),
+            old: Some(i),
+            data: item.data.clone(),
+        });
+        Ok(Table {
+            rows: rows.collect(),
+            before,
+        })
+    }
+
+    /// The one of this kind that an entry of a file is about.
+    fn find(&self, kind: &str, data: &Value) -> Option<usize> {
+        let mut rows = self.rows.iter().enumerate().filter(|(_, r)| r.kind == kind);
+        let same = |field: &str, wanted: &str, other: &Value| {
+            text(other, field).eq_ignore_ascii_case(wanted)
+        };
+        let id = text(data, "id");
+        let marked: Vec<(&str, String)> = data
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter(|(_, v)| {
+                let mark = v.get(format!("@{}", amend::IS_ID));
+                mark.and_then(Value::as_str).is_some_and(is_true)
+            })
+            .map(|(field, _)| (field.as_str(), text(data, field)))
+            .collect();
+        let found = if data.is_string() {
+            rows.find(|(_, r)| r.data == *data)
+        } else if !id.is_empty() {
+            rows.find(|(_, r)| same("id", &id, &r.data))
+        } else {
+            let name = text(data, "name");
+            if name.is_empty() && marked.is_empty() {
+                return None;
+            }
+            rows.find(|(_, r)| {
+                (name.is_empty() || text(&r.data, "name") == name)
+                    && marked.iter().all(|(f, v)| text(&r.data, f) == *v)
+            })
+        };
+        found.map(|(i, _)| i)
+    }
+
+    /// An entry of a file that adds or replaces.
+    fn take(
+        &mut self,
+        does: Does,
+        container: &str,
+        about: &str,
+        mut data: Value,
+        report: &mut Report,
+    ) {
+        let kind = format!("{about}/{container}");
+        let Some((name, _)) = identify(&kind, &data) else {
+            report.problem(format!("{container}: an entry has no name"));
+            return;
+        };
+        let found = self.find(&kind, &data);
+        unmarked(&mut data);
+        match (does, found) {
+            (Does::Add, Some(_)) => {
+                report
+                    .idle
+                    .push(format!("{container}: {name} is there already"));
+            }
+            (Does::Add, None) => {
+                self.rows.push(Row {
+                    kind,
+                    old: None,
+                    data,
+                });
+                report.applied += 1;
+            }
+            (_, Some(i)) => {
+                self.rows[i].data = data;
+                report.applied += 1;
+            }
+            (_, None) => {
+                let told = format!("{container}: there is no {name} to replace");
+                report.idle.push(told);
+            }
+        }
+    }
+
+    fn amend(
+        &mut self,
+        about: &str,
+        changes: &Node,
+        work: &mut Work,
+        room: &mut Work,
+        report: &mut Report,
+    ) -> Result<(), String> {
+        let mut containers: Vec<(String, Node)> = vec![];
+        for (i, row) in self.rows.iter().enumerate() {
+            let tag = &row.kind[about.len() + 1..];
+            let at = containers.iter().position(|(t, _)| t == tag);
+            let at = at.unwrap_or_else(|| {
+                containers.push((tag.to_string(), Node::default()));
+                containers.len() - 1
+            });
+            let mut node = Node::from_json(&row.data);
+            node.row = Some(i);
+            containers[at].1.children.push((String::new(), node));
+        }
+        let mut root = Node {
+            children: containers,
+            ..Node::default()
+        };
+        let mut amending = Amending::new(&mut root, work, room);
+        amending.file(changes)?;
+        report.applied += amending.applied;
+        report.problems.append(&mut amending.problems);
+        report.idle.append(&mut amending.idle);
+        let old = |node: &Node| node.row.and_then(|i| self.rows[i].old);
+        self.rows = root
+            .children
+            .iter()
+            .flat_map(|(tag, container)| {
+                container.children.iter().map(move |(_, node)| (tag, node))
+            })
+            .map(|(tag, node)| Row {
+                kind: format!("{about}/{tag}"),
+                old: old(node),
+                data: node.to_json(),
+            })
+            .collect();
+        Ok(())
+    }
+
+    fn changes(self) -> Vec<Change> {
+        let mut out = vec![];
+        let mut kept = HashSet::new();
+        let ids = self.before.iter().map(|i| (i.kind.clone(), i.id.clone()));
+        let mut used: HashSet<(String, String)> = ids.collect();
+        for row in self.rows {
+            let old = row.old.map(|i| (i, &self.before[i]));
+            if let Some((i, old)) = old
+                && old.data == row.data
+            {
+                kept.insert(i);
+                continue;
+            }
+            let Some((name, base)) = identify(&row.kind, &row.data) else {
+                continue; // It lost its name, and with it its place.
+            };
+            // With another id of its own it is another entry.
+            let same = old.filter(|(_, old)| text(&old.data, "id") == text(&row.data, "id"));
+            let id = match same {
+                Some((i, old)) => {
+                    kept.insert(i);
+                    old.id.clone()
+                }
+                None => {
+                    let mut id = base.clone();
+                    let mut n = 1;
+                    while !used.insert((row.kind.clone(), id.clone())) {
+                        n += 1;
+                        id = format!("{base}~{n}");
+                    }
+                    id
+                }
+            };
+            out.push(Change::Put(entry(&row.kind, id, name, row.data)));
+        }
+        let gone = self.before.into_iter().enumerate();
+        let gone = gone.filter(|(i, _)| !kept.contains(i));
+        out.extend(gone.map(|(_, item)| Change::Remove {
+            kind: item.kind,
+            id: item.id,
+        }));
+        out
+    }
+}
+
+impl Report {
+    fn problem(&mut self, text: String) {
+        self.problems.push(text);
+    }
+
+    /// Takes over what happened in one of its files.
+    fn file(&mut self, name: &str, of_file: Report) {
+        self.applied += of_file.applied;
+        let named = |all: Vec<String>| all.into_iter().map(|p| format!("{name}: {p}"));
+        self.problems.extend(named(of_file.problems));
+        self.idle.extend(named(of_file.idle));
+    }
+
+    fn shorten(&mut self) {
+        for all in [&mut self.problems, &mut self.idle] {
+            let more = all.len().saturating_sub(MOST_TOLD);
+            if more > 0 {
+                all.truncate(MOST_TOLD);
+                all.push(format!("and {more} more"));
+            }
+        }
+    }
+}
+
+/// Entries of an XML file without what is only there to find others.
+fn plain(node: &Node, does: Does) -> Value {
+    match does {
+        // Marks say which entry is meant.
+        Does::Replace => node.to_json(),
+        _ => stripped(node).to_json(),
+    }
+}
+
+/// Takes the marks off again once the entry is found.
+fn unmarked(data: &mut Value) {
+    let Value::Object(fields) = data else { return };
+    for value in fields.values_mut() {
+        let Value::Object(inner) = value else {
+            continue;
+        };
+        if inner.remove(&format!("@{}", amend::IS_ID)).is_some() {
+            let only_text = inner.keys().all(|k| k == "$text");
+            if only_text {
+                *value = inner.remove("$text").unwrap_or_else(|| "".into());
+            }
+        }
+    }
+}
+
+/// Entries by their container.
+fn entries(file: &File) -> Result<Vec<(String, Value)>, String> {
+    let mut out = vec![];
+    match &file.content {
+        Content::Xml(root) => {
+            for (container, node) in &root.children {
+                let all = node.children.iter();
+                out.extend(all.map(|(_, n)| (container.clone(), plain(n, file.does))));
+            }
+        }
+        Content::Json(Value::Object(containers)) => {
+            for (container, all) in containers {
+                let Value::Array(all) = all else {
+                    return Err(format!("{container} has to be a list of entries"));
+                };
+                out.extend(all.iter().map(|e| (container.clone(), e.clone())));
+            }
+        }
+        Content::Json(_) => {
+            return Err("it has to be an object with a list for each group of entries".to_string());
+        }
+    }
+    Ok(out)
+}
+
+/// What folders change in an edition's game data, one after the other, and how each of them went.
+pub async fn changes(
+    pool: &SqlitePool,
+    edition: Edition,
+    folders: &[Folder],
+) -> DataResult<(Vec<Change>, Vec<Report>)> {
+    let known: Vec<(String,)> = sqlx::query_as(
+        "SELECT DISTINCT substr(kind, 1, instr(kind, '/') - 1) FROM catalog WHERE edition = ?",
+    )
+    .bind(edition.to_string())
+    .fetch_all(pool)
+    .await?;
+    let known: HashSet<String> = known.into_iter().map(|(k,)| k).collect();
+    let mut tables: BTreeMap<String, Table> = BTreeMap::new();
+    let mut reports = vec![];
+    for folder in folders {
+        let mut report = Report::default();
+        let (mut work, mut room) = (Work(WORK), Work(ROOM));
+        for file in &folder.files {
+            let mut of_file = Report::default();
+            if !known.contains(&file.about) {
+                report.problem(format!(
+                    "{}: the game data has no file called {}",
+                    file.name, file.about
+                ));
+                continue;
+            }
+            if edition == Edition::SR6 && matches!(file.content, Content::Xml(_)) {
+                report.problem(format!("{}: SR6 only takes JSON files", file.name));
+                continue;
+            }
+            if !tables.contains_key(&file.about) {
+                let table = Table::load(pool, edition, &file.about).await?;
+                tables.insert(file.about.clone(), table);
+            }
+            let table = tables.get_mut(&file.about).expect("it was loaded just now");
+            let done = match (&file.content, file.does) {
+                (Content::Xml(root), Does::Amend) => {
+                    table.amend(&file.about, root, &mut work, &mut room, &mut of_file)
+                }
+                _ => entries(file).and_then(|all| {
+                    for (container, data) in all {
+                        work.spend(table.rows.len())?;
+                        table.take(file.does, &container, &file.about, data, &mut of_file);
+                    }
+                    Ok(())
+                }),
+            };
+            if let Err(e) = done {
+                of_file.problem(e);
+            }
+            report.file(&file.name, of_file);
+        }
+        report.shorten();
+        reports.push(report);
+    }
+    let out = tables.into_values().flat_map(Table::changes).collect();
+    Ok((out, reports))
+}
+
+/// Whether a folder can be used on its own, and how that goes. Its entries are read the way the
+/// app reads them, so that one that makes no sense isn't found out in the middle of a game.
+pub async fn check(pool: &SqlitePool, edition: Edition, folder: &Folder) -> DataResult<Report> {
+    let (changes, mut reports) = changes(pool, edition, std::slice::from_ref(folder)).await?;
+    let mut report = reports.remove(0);
+    report
+        .problems
+        .splice(0..0, folder.problems.iter().cloned());
+    let layer = Layer::new(pool, edition, &changes, &HouseRules::default()).await?;
+    let books = everything(&layer.pool, edition, "books/books").await?;
+    let books: HashSet<String> = books.iter().map(|b| text(&b.data, "code")).collect();
+    let cited = changes.iter().filter_map(|c| match c {
+        Change::Put(item) if !item.source.is_empty() => Some(item.source.as_str()),
+        _ => None,
+    });
+    let unknown: BTreeSet<&str> = cited.filter(|c| !books.contains(*c)).collect();
+    report.problems.extend(unknown.iter().map(|code| {
+        format!("no book is called {code}: when books are chosen, its entries are left out")
+    }));
+    report.refused = match read_all(&layer.pool, edition).await {
+        Ok(()) => None,
+        Err(DataError::Invalid(problem)) => Some(problem),
+        Err(e) => return Err(e),
+    };
+    if report.refused.is_none() && edition == Edition::SR5 {
+        let left = build::presets(&layer.pool, edition).await?;
+        for preset in build::presets(pool, edition).await? {
+            let name = &preset.settings.name;
+            if !left.iter().any(|p| p.settings.name == *name) {
+                let told = format!("{name}: this way of making a character isn't offered with it");
+                report.problems.push(told);
+            }
+        }
+    }
+    layer.pool.close().await;
+    Ok(report)
+}
+
+/// Everything that is read for a whole list at once.
+async fn read_all(pool: &SqlitePool, edition: Edition) -> DataResult<()> {
+    layer::books(pool, edition).await?;
+    if edition == Edition::SR6 {
+        sr6::presets(pool).await?;
+        sr6::metatypes(pool).await?;
+        sr6::skills(pool).await?;
+        sr6::qualities(pool).await?;
+        sr6_arts::powers(pool).await?;
+        sr6_arts::collectives(pool).await?;
+        sr6_edge::uses(pool).await?;
+        sr6_life::modules(pool).await?;
+        sr6_matrix::facts(pool).await?;
+        sr6_matrix::resonance(pool).await?;
+        sr6_objects::kinds(pool).await?;
+    } else {
+        build::presets(pool, edition).await?;
+        metatypes::list(pool, edition).await?;
+        skills::facts(pool, edition).await?;
+        martial_arts::list(pool, edition).await?;
+        matrix::facts(pool, edition).await?;
+        shop::grades(pool, edition).await?;
+        people::bands(pool, edition).await?;
+        people::suggestions(pool, edition).await?;
+    }
+    if edition == Edition::SR5 {
+        life_modules::list(pool, &Facts::default()).await?;
+        drugs::lab(pool, edition).await?;
+    }
+    Ok(())
+}
+
+/// Folders among these that need another one, or don't go together.
+pub fn clashes(folders: &[Folder]) -> Vec<String> {
+    let mut out = vec![];
+    for folder in folders {
+        let there = |o: &folder::Other| folders.iter().any(|f| f.id != folder.id && o.is(f));
+        let needs = folder.needs.iter().filter(|o| !there(o));
+        out.extend(needs.map(|o| format!("{} needs {}", folder.name, o.name)));
+        let not_with = folder.not_with.iter().filter(|o| there(o));
+        out.extend(not_with.map(|o| format!("{} can't be used with {}", folder.name, o.name)));
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests;

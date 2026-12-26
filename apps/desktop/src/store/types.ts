@@ -117,6 +117,7 @@ export type LedgerEvent =
       };
     }
   | { ConditionChanged: { now: Condition } }
+  | { HouseRulesChanged: { house: HouseRules } }
   | { ContactSaved: { contact: Contact; karma: number; nuyen: number; reason: string } }
   | { EntryRecorded: { entry: Entry } }
   | { ReputationChanged: { what: Standing; by: number; faction: string; reason: string; karma?: number; nuyen?: number; helper?: string } }
@@ -364,6 +365,9 @@ export interface BuildSettings {
   sr6?: Sr6Priorities | null;
   /** SR6: how else than with priorities the character is made. */
   sr6_method?: Sr6Method | null;
+  house?: HouseRules;
+  /** What this way of making a character changes by itself. */
+  rules?: Record<string, number>;
   /** SR6: another level of play. */
   sr6_level?: Sr6Level | null;
 }
@@ -378,6 +382,44 @@ export interface Sr6Level {
   /** Nothing illegal, except from these categories. */
   legal_only: boolean;
   illegal_allowed: string[];
+}
+
+/** What a table decides for itself. Only what differs from the rulebook is written down. */
+export interface HouseRules {
+  /** Of the set they were taken from. "": none. */
+  name: string;
+  /** Codes of the books in use. null: all of them. */
+  books: string[] | null;
+  /** Numbers and yes-or-no rules (0 or 1) that differ from the rulebook, by name. */
+  rules: Record<string, number>;
+  /** Custom data in use, in the order in which it is applied. */
+  data: CustomRef[];
+}
+
+/** A folder of custom data as it was when it was chosen. */
+export interface CustomRef {
+  id: string;
+  name: string;
+  version: string;
+  print: string;
+}
+
+/** A rule a table can change. */
+export interface RuleFact {
+  rule: string;
+  group: string;
+  label: string;
+  kind: "number" | "percent" | "nuyen" | "switch";
+  /** What the rulebook says. null: it depends on how the character is made. */
+  usual: number | null;
+  min: number;
+  max: number;
+}
+
+/** Something the character has from a book that isn't in use. */
+export interface OtherBook {
+  name: string;
+  source: string;
 }
 
 export interface Sr6Talent {
@@ -1392,6 +1434,10 @@ export interface Learning {
   /** By category. */
   new_knowledge: Raise[];
   martial_arts: MartialArtPrices;
+  /** Karma for each point of a positive quality in play. */
+  quality_karma: number;
+  /** The same for the few that never cost double. */
+  single_quality_karma: number;
 }
 
 export interface MartialArtPrices {
@@ -1499,6 +1545,7 @@ export interface ComputedCharacter {
   validation_errors: ValidationError[];
   /** Bonuses in the game data that aren't applied yet. */
   unapplied: string[];
+  other_books?: OtherBook[];
   pools: Pools;
   magic: Magic;
   resonance: Resonance;

@@ -96,6 +96,7 @@ pub fn change(event: &LedgerEvent) -> Change {
         | E::StreetCredBurned { .. }
         | E::WeekSaved { .. }
         | E::WeekRemoved { .. }
+        | E::HouseRulesChanged { .. }
         | E::Undone { .. } => (0, 0),
     };
     Change { karma, nuyen }
@@ -179,6 +180,7 @@ pub fn reason(event: &LedgerEvent) -> String {
             item_name, reason, ..
         } => or(reason, "Lost") + ": " + item_name,
         E::ConditionChanged { .. } => "Damage or Edge".to_string(),
+        E::HouseRulesChanged { .. } => "Other house rules".to_string(),
         E::ContactSaved {
             contact, reason, ..
         } => or(reason, "Contact") + ": " + &contact.name,
@@ -205,6 +207,7 @@ fn stands_alone(event: &LedgerEvent) -> bool {
         | E::ContactChanged { .. }
         | E::ContactLost { .. }
         | E::ReputationChanged { .. }
+        | E::HouseRulesChanged { .. }
         | E::PathStepped { .. }
         | E::EssenceDrained { .. }
         | E::EssenceLost { .. }

@@ -1,5 +1,8 @@
 import { create } from "zustand";
 import { invoke } from "@tauri-apps/api/core";
+import { fmtErr } from "../utils";
+import { keyOf } from "./houseRules";
+import type { HouseRules } from "./types";
 
 export interface GameSkill {
   id: string;
@@ -28,31 +31,6 @@ export interface GameQuality {
   double_career: boolean;
 }
 
-export interface GameWeapon {
-  id: string;
-  name: string;
-  category: string;
-  damage: string;
-  ap: string;
-  mode: string;
-  recoil_comp: string;
-  ammo: string;
-  availability: string;
-  cost: string;
-  source: string;
-  page: string;
-}
-
-export interface GameArmor {
-  id: string;
-  name: string;
-  armor_value: string;
-  availability: string;
-  cost: string;
-  source: string;
-  page: string;
-}
-
 export interface GameSpell {
   id: string;
   name: string;
@@ -62,18 +40,6 @@ export interface GameSpell {
   damage: string;
   duration: string;
   drain: string;
-  source: string;
-  page: string;
-}
-
-export interface GameAugmentation {
-  id: string;
-  name: string;
-  augmentation_type: string;
-  essence_cost: string;
-  capacity: string;
-  availability: string;
-  cost: string;
   source: string;
   page: string;
 }
@@ -103,23 +69,6 @@ export interface GameComplexForm {
   max_rating: number | null;
 }
 
-export interface GameVehicle {
-  id: string;
-  name: string;
-  handling: string;
-  speed: string;
-  acceleration: string;
-  body: string;
-  armor: string;
-  pilot: string;
-  sensor: string;
-  availability: string;
-  cost: string;
-  edition: string;
-  source: string;
-  page: string;
-}
-
 interface GameDataState {
   loaded: boolean;
   loading: boolean;
@@ -128,19 +77,32 @@ interface GameDataState {
   loadMessage: string | null;
   skills: GameSkill[];
   qualities: GameQuality[];
-  weapons: GameWeapon[];
-  armor: GameArmor[];
-  augmentations: GameAugmentation[];
   spells: GameSpell[];
   adeptPowers: GameAdeptPower[];
   complexForms: GameComplexForm[];
-  vehicles: GameVehicle[];
 
-  loadGameData: (dbPath: string, edition: string) => Promise<void>;
+  loadGameData: (dbPath: string, edition: string, house: HouseRules) => Promise<void>;
+  /** Offers what these house rules leave from here on. */
+  follow: (edition: string, house: HouseRules) => Promise<void>;
   checkFile: (path: string) => Promise<void>;
 }
 
-export const useGameDataStore = create<GameDataState>((set) => ({
+/** Edition and rules that the lists are for. */
+let following = "";
+const nameOf = (edition: string, house: HouseRules) => edition + keyOf(house);
+
+async function lists(edition: string) {
+  const [skills, qualities, spells, adeptPowers, complexForms] = await Promise.all([
+    invoke<GameSkill[]>("get_skills", { edition }),
+    invoke<GameQuality[]>("get_qualities", { edition }),
+    invoke<GameSpell[]>("get_spells", { edition }),
+    invoke<GameAdeptPower[]>("get_adept_powers", { edition }),
+    invoke<GameComplexForm[]>("get_complex_forms", { edition }),
+  ]);
+  return { skills, qualities, spells, adeptPowers, complexForms };
+}
+
+export const useGameDataStore = create<GameDataState>((set, get) => ({
   loaded: false,
   loading: false,
   error: null,
@@ -148,46 +110,26 @@ export const useGameDataStore = create<GameDataState>((set) => ({
   loadMessage: null,
   skills: [],
   qualities: [],
-  weapons: [],
-  armor: [],
-  augmentations: [],
   spells: [],
   adeptPowers: [],
   complexForms: [],
-  vehicles: [],
 
-  loadGameData: async (dbPath, edition) => {
+  loadGameData: async (dbPath, edition, house) => {
     set({ loading: true, error: null, debugInfo: null, loadMessage: null });
     try {
       // load_game_data now returns a status message
       const msg = await invoke<string>("load_game_data", { path: dbPath });
 
-      const [skills, qualities, weapons, armor, augmentations, spells, adeptPowers, complexForms, vehicles] =
-        await Promise.all([
-          invoke<GameSkill[]>("get_skills", { edition }),
-          invoke<GameQuality[]>("get_qualities", { edition }),
-          invoke<GameWeapon[]>("get_weapons", { edition }),
-          invoke<GameArmor[]>("get_armor", { edition }),
-          invoke<GameAugmentation[]>("get_augmentations", { edition }),
-          invoke<GameSpell[]>("get_spells", { edition }),
-          invoke<GameAdeptPower[]>("get_adept_powers", { edition }),
-          invoke<GameComplexForm[]>("get_complex_forms", { edition }),
-          invoke<GameVehicle[]>("get_vehicles", { edition }),
-        ]);
+      await invoke("use_house_rules", { edition, house });
+      const all = await lists(edition);
+      const { skills, qualities, spells, adeptPowers, complexForms } = all;
+      following = nameOf(edition, house);
 
       set({
         loaded: true,
         loading: false,
-        loadMessage: `${msg} | ${skills.length} skills, ${qualities.length} qualities, ${weapons.length} weapons, ${armor.length} armor, ${augmentations.length} augmentations, ${spells.length} spells, ${adeptPowers.length} powers, ${complexForms.length} complex forms, ${vehicles.length} vehicles for ${edition}`,
-        skills,
-        qualities,
-        weapons,
-        armor,
-        augmentations,
-        spells,
-        adeptPowers,
-        complexForms,
-        vehicles,
+        loadMessage: `${msg} | ${skills.length} skills, ${qualities.length} qualities, ${spells.length} spells, ${adeptPowers.length} powers, ${complexForms.length} complex forms, for ${edition}`,
+        ...all,
       });
     } catch (err: unknown) {
       // Extract the error message — Tauri wraps errors in objects
@@ -199,6 +141,20 @@ export const useGameDataStore = create<GameDataState>((set) => ({
         loading: false,
         error: errMsg,
       });
+    }
+  },
+
+  follow: async (edition, house) => {
+    const key = nameOf(edition, house);
+    if (!get().loaded || following === key) return;
+    following = key;
+    try {
+      await invoke("use_house_rules", { edition, house });
+      const all = await lists(edition);
+      if (following === key) set(all);
+    } catch (err) {
+      if (following === key) following = "";
+      throw new Error(`The house rules can't be used: ${fmtErr(err)}`);
     }
   },
 

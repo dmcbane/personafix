@@ -19,7 +19,7 @@ use sqlx::SqlitePool;
 
 use crate::{
     DataError, DataResult,
-    sr6::{Ask, QualityOffer, QualityPrice, load, number, quality, split_name, text},
+    sr6::{Ask, QualityOffer, QualityPrice, load, number, offered, quality, split_name, text},
 };
 
 const QUALITIES: &str = "qualities/qualities";
@@ -66,7 +66,7 @@ pub async fn free_powers(pool: &SqlitePool, q: &Quality) -> DataResult<Vec<Named
 /// The powers that the Infected can buy, as qualities.
 pub async fn powers(pool: &SqlitePool) -> DataResult<Vec<QualityOffer>> {
     let mut offers = vec![];
-    for item in &load(pool, POWERS).await? {
+    for item in &offered(pool, POWERS).await? {
         let karma: i32 = number(item, "karma")?;
         let quality = power(item);
         // Without rules there is no telling what it is.
@@ -111,7 +111,7 @@ pub(crate) fn asked(item: &Value) -> DataResult<Option<String>> {
 pub async fn collectives(pool: &SqlitePool) -> DataResult<Vec<QualityOffer>> {
     let all = load(pool, QUALITIES).await?;
     let mut offers = vec![];
-    for item in &load(pool, CHANGELINGS).await? {
+    for item in &offered(pool, CHANGELINGS).await? {
         let mut item = item.clone();
         item["metagenic"] = json!(true);
         item["collective"] = json!(true);
@@ -264,7 +264,7 @@ pub async fn steps(
 ) -> DataResult<Vec<StepOffer>> {
     let all = load(pool, QUALITIES).await?;
     let mut offers = vec![];
-    for data in load(pool, PATHS).await? {
+    for data in offered(pool, PATHS).await? {
         let name = text(&data, "name").to_string();
         let step = paths::step(&data, &name).map_err(invalid)?;
         if !paths::blocked(base, &step).is_empty() {

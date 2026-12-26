@@ -165,6 +165,7 @@ pub fn mounted(
 ) -> WeaponStats {
     let mut user = c.clone();
     user.effects.clear();
+    user.base.build = None;
     user.computed_attributes.strength = on.body.clamp(0, 255) as u8;
     user.pools.limits = vec![pools::Pool {
         name: "Physical".to_string(),

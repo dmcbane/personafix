@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.83.0] - 2026-12-26
+
+### Added
+- House rules: named sets of rules for each edition, for a campaign or one character: prices,
+  limits, creation, augmentations and combat. A character keeps its own copy.
+- Choose which books count. What a character has from another book stays and is marked.
+- Custom data: folders in the formats of both Chummers, or JSON files, also for SR6. They are
+  checked first and never change the game data itself.
+- Kits: add a whole kit to a new character, or save what a character has as one.
+
+### Fixed
+- SR5: new characters can't have Betaware, Deltaware or Gammaware, nor skill groups or knowledge
+  skills above 6, unless a house rule allows it.
+- SR5: skull and torso count for qualities that depend on the number of cyberlimbs.
+
 ## [0.82.0] - 2026-12-25
 
 ### Added

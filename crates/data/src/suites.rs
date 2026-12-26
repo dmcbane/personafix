@@ -73,11 +73,11 @@ pub async fn offer(
     }
     let (before, _) = draft.items_price();
     let (cost, _) = after.items_price();
-    notes.extend(fit::problems(&after.items, edition));
+    notes.extend(fit::problems(&after.items, after.rules()));
     if !order.career {
         notes.extend(availability::problems(&after));
     }
-    let mut known = fit::problems(&draft.items, edition);
+    let mut known = fit::problems(&draft.items, draft.rules());
     known.extend(availability::problems(draft));
     notes.retain(|n| !known.contains(n));
     let essence = draft.essence().essence.0 - after.essence().essence.0;

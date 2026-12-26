@@ -13,7 +13,7 @@ use serde_json::Value;
 use sqlx::SqlitePool;
 
 use crate::{
-    DataError, DataResult,
+    DataError, DataResult, catalog,
     shop::{self, Listing, text},
     sr6_shop,
 };
@@ -172,6 +172,7 @@ fn allowed(size: &Value, part: &str, option: &Value, vehicle: Option<&OwnedItem>
     };
     let name = text(option, "name");
     text(option, "category") == part
+        && catalog::is_offered(option)
         && listed("required").is_none_or(|names| names.contains(&name))
         && !listed("forbidden").is_some_and(|names| names.contains(&name))
         && vehicle.is_none_or(|v| suits(option, v, Edition::SR5))

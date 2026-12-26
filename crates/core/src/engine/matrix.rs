@@ -348,8 +348,8 @@ fn initiative(c: &ComputedCharacter, device: &Device) -> Vec<MatrixInitiative> {
     let score = intuition + attribute(device, "Data Processing");
     vec![
         line("AR", c.initiative, c.initiative_dice.into()),
-        line("Cold sim", score, (3 + dice + extra).min(5)),
-        line("Hot sim", score, (4 + dice + extra).min(5)),
+        line("Cold sim", score, c.base.rules().cold_sim(dice + extra)),
+        line("Hot sim", score, c.base.rules().hot_sim(dice + extra)),
     ]
 }
 

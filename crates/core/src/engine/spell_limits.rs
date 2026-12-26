@@ -6,6 +6,7 @@ use serde_json::Value;
 use super::effects::{Effect, EffectKind};
 use super::magic;
 use crate::ledger::events::LedgerEvent;
+use crate::model::rule_table::Rule;
 use crate::model::{
     character::{CharacterBase, ComputedCharacter},
     edition::Edition,
@@ -116,7 +117,7 @@ pub(super) fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option
         }
         LedgerEvent::ItemAcquired { item, karma, .. } => {
             let right = match item.kind.as_str() {
-                magic::ENHANCEMENT => magic::ENHANCEMENT_KARMA,
+                magic::ENHANCEMENT => c.base.rules().get(Rule::EnhancementKarma),
                 kind if LESSONS.contains(&kind) => {
                     if kind == LESSONS[0] {
                         metamagic_allowed(&c.effects, item.rating, &item.name)?;
@@ -124,7 +125,7 @@ pub(super) fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option
                     let known = LESSONS.map(|kind| magic::lessons(&c.base, kind).count());
                     match known.iter().sum::<usize>() < c.base.purchases.initiations.len() {
                         true => 0,
-                        false => magic::LESSON_KARMA,
+                        false => c.base.rules().get(Rule::MetamagicKarma),
                     }
                 }
                 _ => return Ok(None),

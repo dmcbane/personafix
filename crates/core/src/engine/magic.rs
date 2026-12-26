@@ -15,6 +15,7 @@ use super::{
     spell_limits,
 };
 use crate::ledger::events::LedgerEvent;
+use crate::model::rule_table::{Rule, Rules};
 use crate::model::{
     attributes::RacialLimits,
     character::{CharacterBase, ComputedCharacter},
@@ -123,7 +124,8 @@ pub fn of(c: &ComputedCharacter) -> Magic {
         magician: magician_magic(c),
         foci: foci(c),
         next_grade: next_grade(&c.base),
-        new_spell: SPELL_KINDS.map(|kind| one_spell_karma(c, kind, SPELL_KARMA)),
+        new_spell: SPELL_KINDS
+            .map(|kind| one_spell_karma(c, kind, c.base.rules().get(Rule::SpellKarma))),
         metamagics: spell_limits::metamagics(&c.effects),
     }
 }
@@ -449,8 +451,6 @@ pub fn free_spells(c: &ComputedCharacter) -> (i32, i32) {
     (any, touch)
 }
 
-/// Karma for a spell in play, in both editions.
-const SPELL_KARMA: i32 = 5;
 const SPELL_KINDS: [&str; 3] = ["Spells", "Rituals", "Preparations"];
 
 fn one_spell_karma(c: &ComputedCharacter, kind: &str, each: i32) -> i32 {
@@ -698,28 +698,43 @@ fn foci(c: &ComputedCharacter) -> Vec<FocusCost> {
 }
 
 /// Karma to bond a focus.
+/// Foci by the start of their name.
+const FOCI: [(&str, Rule); 22] = [
+    ("Power", Rule::PowerFocus),
+    ("Weapon", Rule::WeaponFocus),
+    ("Centering", Rule::CenteringFocus),
+    ("Masking", Rule::MaskingFocus),
+    ("Spellcasting", Rule::SpellcastingFocus),
+    ("Ritual", Rule::RitualFocus),
+    ("Counterspelling", Rule::CounterspellingFocus),
+    ("Sustaining", Rule::SustainingFocus),
+    ("Summoning", Rule::SummoningFocus),
+    ("Banishing", Rule::BanishingFocus),
+    ("Binding", Rule::BindingFocus),
+    ("Anchoring", Rule::AnchoringFocus),
+    ("Shielding", Rule::ShieldingFocus),
+    ("Divining", Rule::DiviningFocus),
+    ("Dowsing", Rule::DowsingFocus),
+    ("Infusion", Rule::InfusionFocus),
+    ("Symbolic", Rule::SymbolicLinkFocus),
+    ("Alchemical", Rule::AlchemicalFocus),
+    ("Disenchanting", Rule::DisenchantingFocus),
+    ("Flexible Signature", Rule::SignatureFocus),
+    ("Spell Shaping", Rule::ShapingFocus),
+    ("Qi", Rule::QiFocus),
+];
+
 fn focus_karma(c: &ComputedCharacter, focus: &OwnedItem) -> i32 {
     let kind = focus.name.split([',', '(']).next().unwrap_or("").trim();
-    let starts = |names: &[&str]| names.iter().any(|n| kind.starts_with(n));
+    let rules = c.base.rules();
+    let known = FOCI.iter().find(|(name, _)| kind.starts_with(name));
+    let each = known
+        .filter(|(_, rule)| rules.has(*rule))
+        .map(|(_, rule)| rules.get(*rule));
     if c.base.edition == Edition::SR4 {
-        let each = match () {
-            _ if starts(&["Power"]) => 8,
-            _ if starts(&["Anchoring", "Centering", "Masking", "Shielding"]) => 6,
-            _ if starts(&["Divining", "Dowsing"]) => 6,
-            _ if starts(&["Spellcasting", "Summoning"]) => 4,
-            _ if starts(&["Counterspelling", "Banishing", "Binding"]) => 3,
-            _ if starts(&["Weapon", "Infusion"]) => 3,
-            _ if starts(&["Sustaining"]) => 2,
-            _ => 1,
-        };
-        return focus.rating * each;
+        return focus.rating * each.unwrap_or(1);
     }
-    let each = match () {
-        _ if starts(&["Power"]) => 6,
-        _ if starts(&["Weapon", "Alchemical", "Centering", "Disenchanting"]) => 3,
-        _ if starts(&["Flexible Signature", "Masking", "Spell Shaping"]) => 3,
-        _ => 2,
-    };
+    let each = each.unwrap_or(2);
     let own = match &focus.name {
         n if n.contains("Individualized, Complete") => -2,
         n if n.contains("Individualized, Partial") => -1,
@@ -759,7 +774,9 @@ pub fn services(base: &CharacterBase) -> (i32, i32) {
 // -- Initiation --
 
 /// Karma for a grade of initiation, rounded up.
-pub fn grade_karma(edition: Edition, grade: u8, step: GradeStep) -> i32 {
+pub fn grade_karma<'a>(rules: impl Into<Rules<'a>>, grade: u8, step: GradeStep) -> i32 {
+    let rules = rules.into();
+    let edition = rules.edition;
     let each = if edition == Edition::SR4 { 2 } else { 1 };
     let taken = [
         step.group,
@@ -767,17 +784,16 @@ pub fn grade_karma(edition: Edition, grade: u8, step: GradeStep) -> i32 {
         step.schooling && edition != Edition::SR4,
     ];
     let taken = taken.into_iter().filter(|t| *t).count() as i32;
-    ((10 + 3 * i32::from(grade)) * (10 - each * taken) + 9) / 10
+    (rules.grade(grade) * (10 - each * taken) + 9) / 10
 }
 
 /// Karma for the grades a character starts play with.
-pub fn grades_karma(edition: Edition, steps: &[GradeStep]) -> i32 {
+pub fn grades_karma<'a>(rules: impl Into<Rules<'a>>, steps: &[GradeStep]) -> i32 {
+    let rules = rules.into();
     let numbered = steps.iter().zip(1..);
-    numbered.map(|(s, g)| grade_karma(edition, g, *s)).sum()
+    numbered.map(|(s, g)| grade_karma(rules, g, *s)).sum()
 }
 
-pub(super) const LESSON_KARMA: i32 = 15;
-pub(super) const ENHANCEMENT_KARMA: i32 = 2;
 pub(super) const ENHANCEMENT: &str = "powers/enhancements";
 
 /// Metamagics and the like of a kind that didn't come with something.
@@ -794,7 +810,9 @@ pub fn learned_karma(base: &CharacterBase) -> i32 {
     let bought = |kind: &str| lessons(base, kind).count() as i32;
     let lessons = bought("metamagic/metamagics") + bought("metamagic/arts");
     let grades = base.purchases.initiations.len() as i32;
-    LESSON_KARMA * (lessons - grades).max(0) + ENHANCEMENT_KARMA * bought(ENHANCEMENT)
+    let rules = base.rules();
+    rules.get(Rule::MetamagicKarma) * (lessons - grades).max(0)
+        + rules.get(Rule::EnhancementKarma) * bought(ENHANCEMENT)
 }
 
 // -- Checks --

@@ -8,6 +8,7 @@ use sqlx::SqlitePool;
 
 use crate::{
     DataError, DataResult,
+    catalog::everything,
     shop::{catalogue, text},
 };
 
@@ -54,6 +55,7 @@ pub async fn list(pool: &SqlitePool, edition: Edition) -> DataResult<MartialArts
         Ok(all.into_iter().map(|(_, data)| item(kind, data)).collect())
     };
     let techniques = of_kind(TECHNIQUE).await?;
+    let known = everything(pool, edition, TECHNIQUE).await?;
     let mut arts = vec![];
     for mut art in of_kind(ART).await? {
         let options = if edition == Edition::SR4 {
@@ -67,11 +69,15 @@ pub async fn list(pool: &SqlitePool, edition: Edition) -> DataResult<MartialArts
             let find = |t: &Value| {
                 let name = text(t, "name");
                 let found = techniques.iter().find(|k| k.name == name).cloned();
-                found.ok_or_else(|| {
-                    DataError::Invalid(format!("{}: there is no technique '{name}'", art.name))
-                })
+                if found.is_none() && !known.iter().any(|k| k.name == name) {
+                    let problem = format!("{}: there is no technique '{name}'", art.name);
+                    return Err(DataError::Invalid(problem));
+                }
+                Ok(found)
             };
-            names.map(find).collect::<DataResult<_>>()?
+            // Without those of books that aren't in use.
+            let found = names.map(find).collect::<DataResult<Vec<_>>>()?;
+            found.into_iter().flatten().collect()
         };
         arts.push(Art { item: art, options });
     }

@@ -4,16 +4,20 @@ pub mod build;
 pub mod catalog;
 pub mod choices;
 pub mod critter;
+pub mod custom;
 pub mod drugs;
 pub mod grants;
 pub mod homes;
+pub mod layer;
 pub mod life_modules;
 pub mod magic;
 pub mod martial_arts;
 pub mod matrix;
 pub mod metatypes;
+pub mod packs;
 pub mod people;
 mod presents;
+mod preset_rules;
 pub mod shop;
 pub mod skills;
 pub mod sr6;
@@ -29,6 +33,7 @@ pub mod sr6_refresh;
 pub mod sr6_shop;
 pub mod suites;
 pub mod vehicles;
+mod xml;
 
 use personafix_core::model::{
     augmentations::Augmentation, edition::Edition, gear::*, magic::*, qualities::Quality,

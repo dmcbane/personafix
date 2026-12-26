@@ -1,3 +1,4 @@
+use crate::model::rule_table::Rule;
 use crate::model::{
     attributes::{Attributes, Metatype, PriorityGrant, RacialLimits},
     belongings::Belongings,
@@ -11,7 +12,7 @@ use crate::model::{
 };
 
 use crate::engine::{
-    availability, critter,
+    availability, books, critter,
     effects::{Effect, EffectKind, total},
     fit,
     learning::{self, Trait},
@@ -158,13 +159,21 @@ fn creation(draft: &CharacterDraft, limits: &RacialLimits) -> Creation {
         .and_then(|p| metatype_grant(limits, p.metatype));
     let metatype_karma = match &grant {
         Some(grant) => grant.karma,
-        None if is_point_buy(&build) => limits.cost,
+        None if is_point_buy(&build) => {
+            limits
+                .cost
+                .saturating_mul(draft.rules().get(Rule::MetatypePrice))
+                / 100
+        }
         None => 0,
     };
     let left = draft.essence();
-    let losses = SpecialLoss {
-        magic: left.magic_loss,
-        resonance: left.resonance_loss,
+    let losses = match draft.rules().on(Rule::LossLowersMaximum) {
+        true => SpecialLoss::default(),
+        false => SpecialLoss {
+            magic: left.magic_loss,
+            resonance: left.resonance_loss,
+        },
     };
     let accounts = sr5_karma::accounts(draft, limits, &build, losses, metatype_karma);
     Creation {
@@ -275,13 +284,13 @@ impl CharacterRules for SR5Rules {
                 "qualities.positive",
                 "Qual +",
                 accounts.positive_qualities,
-                build.quality_limit,
+                draft.rules().get(Rule::QualityLimit),
             ),
             Budget::new(
                 "qualities.negative",
                 "Qual −",
                 accounts.negative_qualities,
-                build.quality_limit,
+                draft.rules().get(Rule::QualityLimit),
             ),
             Budget::new(
                 "contacts",
@@ -380,11 +389,13 @@ impl CharacterRules for SR5Rules {
             );
         }
         let gear = draft.gear_account();
-        let max_nuyen_karma = (build.max_nuyen_karma + gear.nuyen_maximum).max(0);
+        let rules = draft.rules();
+        let most = rules.get(Rule::MostForNuyen);
+        let max_nuyen_karma = most.saturating_add(gear.nuyen_maximum).max(0);
         for problem in gear.problems {
             error("nuyen", format!("No price for {problem}"));
         }
-        for problem in fit::problems(&draft.items, draft.edition) {
+        for problem in fit::problems(&draft.items, draft.rules()) {
             error("items", problem);
         }
         for problem in availability::problems(draft) {
@@ -398,9 +409,13 @@ impl CharacterRules for SR5Rules {
             );
         }
 
+        let unlimited_negative =
+            rules.on(Rule::UnlimitedNegative) || rules.on(Rule::NothingBeyondLimit);
         for line in self.budget(draft).iter().filter(|l| l.is_over() && !l.soft) {
             let available = line.available.unwrap_or(0);
             let (field, what) = match line.key.as_str() {
+                "qualities.positive" if rules.on(Rule::UnlimitedPositive) => continue,
+                "qualities.negative" if unlimited_negative => continue,
                 "attributes" => ("attributes", "Attribute points"),
                 "special" if grant.is_some() => {
                     ("special_attribute_pool", "Special attribute points")
@@ -428,7 +443,8 @@ impl CharacterRules for SR5Rules {
         }
         let effects = learning::effects_of(draft);
         for skill in &draft.skills {
-            let max = learning::most_at_creation(&effects, &skill.name);
+            let max =
+                learning::most_at_creation(&effects, &skill.name, rules.get(Rule::SkillAtCreation));
             let field = format!("skills.{}", skill.name);
             if skill.rating > max {
                 error(
@@ -447,6 +463,26 @@ impl CharacterRules for SR5Rules {
             }
         }
 
+        let usual = rules.get(Rule::KnowledgeAtCreation);
+        for skill in draft.knowledge_skills.iter().filter(|s| !s.native) {
+            let max = learning::most_at_creation(&effects, &skill.name, usual);
+            if skill.rating > max {
+                error(
+                    "skills.knowledge",
+                    format!("{} {} can't start above {max}", skill.name, skill.rating),
+                );
+            }
+        }
+        let most = rules.get(Rule::GroupAtCreation);
+        for group in &draft.skill_groups {
+            if i32::from(group.rating) > most {
+                error(
+                    "skill_groups",
+                    format!("Skill group {} can't start above {most}", group.name),
+                );
+            }
+        }
+
         let a = &draft.attributes;
         let at_maximum = [
             (a.body, limits.body),
@@ -459,10 +495,15 @@ impl CharacterRules for SR5Rules {
             (a.charisma, limits.charisma),
         ];
         let at_maximum = at_maximum.iter().filter(|(v, (_, max))| v >= max).count();
-        if at_maximum > 1 {
+        let most = rules.get(Rule::AttributesAtMaximum);
+        if at_maximum as i32 > most {
+            let most = match most {
+                1 => "Only one attribute".to_string(),
+                most => format!("At most {most} attributes"),
+            };
             error(
                 "attributes",
-                format!("Only one attribute can be at its maximum, not {at_maximum}"),
+                format!("{most} can be at the maximum, not {at_maximum}"),
             );
         }
 
@@ -508,8 +549,10 @@ impl CharacterRules for SR5Rules {
                 severity: ValidationSeverity::Warning,
                 field: "contacts".to_string(),
                 message: format!(
-                    "Contact points ({}) exceed free pool ({}); {overflow} point(s) cost 1 karma each",
-                    accounts.contact_points, accounts.contact_pool
+                    "Contact points ({}) exceed free pool ({}); {overflow} point(s) cost {} karma each",
+                    accounts.contact_points,
+                    accounts.contact_pool,
+                    draft.rules().get(Rule::ContactKarma)
                 ),
             });
         }
@@ -558,16 +601,28 @@ impl CharacterRules for SR5Rules {
             base.purchases.special_start,
             &build,
         );
-        for (special, code, loss) in [
-            (&mut attributes.magic, "MAG", left.magic_loss),
-            (&mut attributes.resonance, "RES", left.resonance_loss),
+        let grades = &base.purchases;
+        for (special, code, loss, grades) in [
+            (
+                &mut attributes.magic,
+                "MAG",
+                left.magic_loss,
+                grades.initiations.len(),
+            ),
+            (
+                &mut attributes.resonance,
+                "RES",
+                left.resonance_loss,
+                grades.submersions.len(),
+            ),
         ] {
             let mine = sheet.effects.iter().filter(|e| e.name == code);
             let more: Vec<Effect> = mine.cloned().collect();
             let more = total(&more, EffectKind::Attribute, Edition::SR5) as i32;
             *special = special.map(|v| {
                 // Without a starting value the whole rating is at risk.
-                let left = special_after_loss(v, start.unwrap_or(v), loss);
+                let usual = || special_after_loss(v, start.unwrap_or(v), loss);
+                let left = base.rules().after_loss(v, grades, loss, usual);
                 (i32::from(left) + more).clamp(0, 255) as u8
             });
         }
@@ -599,7 +654,7 @@ impl CharacterRules for SR5Rules {
             physical_condition_monitor: boxes(physical, EffectKind::PhysicalMonitor),
             stun_condition_monitor: boxes(stun, EffectKind::StunMonitor),
             initiative,
-            initiative_dice: dice.clamp(1, 5) as u8,
+            initiative_dice: base.rules().initiative_dice(dice),
             effective_armor: armor.max(0) as u32,
             impact_armor: None,
             base: base.clone(),
@@ -615,6 +670,7 @@ impl CharacterRules for SR5Rules {
             matrix: Default::default(),
             drugs: Default::default(),
             critter: Default::default(),
+            other_books: books::others(base),
             condition: Default::default(),
             movement: Default::default(),
             learning: Default::default(),

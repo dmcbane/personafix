@@ -4,14 +4,14 @@
 //! holding items. Items are stored as JSON under the kind `"<file>/<container>"`, so no field is
 //! lost and new kinds need no schema change.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::path::Path;
 
-use quick_xml::Reader;
-use quick_xml::events::{BytesStart, Event};
-use serde_json::{Map, Value};
+use personafix_core::model::edition::Edition;
+use serde_json::Value;
+use sqlx::SqlitePool;
 
-use crate::{DataError, DataResult};
+use crate::{DataError, DataResult, xml::parse_xml};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct CatalogItem {
@@ -22,6 +22,66 @@ pub struct CatalogItem {
     pub source: String,
     pub page: String,
     pub data: Value,
+}
+
+/// Marks an entry of a book that isn't in use (see [`crate::layer`]). Lists leave it out; what is
+/// owned already can still be looked up.
+pub const UNSELECTED: &str = "@unselected";
+
+pub(crate) fn is_offered(data: &Value) -> bool {
+    data.get(UNSELECTED).is_none()
+}
+
+/// The entries of one kind that can be chosen, in the order of the data files.
+pub async fn listed(
+    pool: &SqlitePool,
+    edition: Edition,
+    kind: &str,
+) -> DataResult<Vec<CatalogItem>> {
+    let mut all = everything(pool, edition, kind).await?;
+    all.retain(|item| is_offered(&item.data));
+    Ok(all)
+}
+
+/// The same with those of books that aren't in use.
+pub async fn everything(
+    pool: &SqlitePool,
+    edition: Edition,
+    kind: &str,
+) -> DataResult<Vec<CatalogItem>> {
+    let rows: Vec<(String, String, String, String, String, String)> = sqlx::query_as(
+        "SELECT id, name, category, source, page, data_json FROM catalog \
+         WHERE edition = ? AND kind = ? ORDER BY rowid",
+    )
+    .bind(edition.to_string())
+    .bind(kind)
+    .fetch_all(pool)
+    .await?;
+    rows.into_iter()
+        .map(|(id, name, category, source, page, json)| {
+            Ok(CatalogItem {
+                kind: kind.to_string(),
+                data: read(&name, &json)?,
+                id,
+                name,
+                category,
+                source,
+                page,
+            })
+        })
+        .collect()
+}
+
+/// An entry on its own, however it was found.
+pub(crate) fn unmarked(mut data: Value) -> Value {
+    if let Some(fields) = data.as_object_mut() {
+        fields.remove(UNSELECTED);
+    }
+    data
+}
+
+pub(crate) fn read(name: &str, json: &str) -> DataResult<Value> {
+    serde_json::from_str(json).map_err(|e| DataError::Invalid(format!("{name}: {e}")))
 }
 
 /// Which items to keep from an edition's data directory.
@@ -134,25 +194,8 @@ fn parse_items(stem: &str, xml: &str) -> Result<Vec<CatalogItem>, String> {
         let kind = format!("{stem}/{container}");
         for (_, child) in &node.children {
             let data = child.to_json();
-            let name = match &data {
-                Value::String(s) => s.clone(),
-                Value::Object(o) if o.contains_key("name") => text(&data, "name"),
-                // Lists such as <category type="..">Name</category>
-                Value::Object(o) if o.contains_key("$text") => text(&data, "$text"),
-                // SR4's weapon ranges only say which weapons they are for.
-                Value::Object(_) if kind == "ranges/ranges" => text(&data, "category"),
-                // SR4: what so many lifestyle points cost.
-                Value::Object(_) if kind.starts_with("lifestyles/") => text(&data, "lp"),
-                _ => continue,
-            };
-            if name.is_empty() {
+            let Some((name, base_id)) = identify(&kind, &data) else {
                 continue;
-            }
-            let given = text(&data, "id");
-            let base_id = if given.is_empty() {
-                slug(&name)
-            } else {
-                given.to_lowercase()
             };
             // SR4 files have no ids and repeat some names; number repeats in file order.
             let n = used
@@ -164,18 +207,43 @@ fn parse_items(stem: &str, xml: &str) -> Result<Vec<CatalogItem>, String> {
             } else {
                 format!("{base_id}~{n}")
             };
-            items.push(CatalogItem {
-                kind: kind.clone(),
-                id,
-                name,
-                category: text(&data, "category"),
-                source: text(&data, "source"),
-                page: text(&data, "page"),
-                data,
-            });
+            items.push(entry(&kind, id, name, data));
         }
     }
     Ok(items)
+}
+
+/// Name and id of an entry of a data file. None: it has no name, so it isn't kept.
+pub(crate) fn identify(kind: &str, data: &Value) -> Option<(String, String)> {
+    let name = match data {
+        Value::String(s) => s.clone(),
+        Value::Object(o) if o.contains_key("name") => text(data, "name"),
+        // Lists such as <category type="..">Name</category>
+        Value::Object(o) if o.contains_key("$text") => text(data, "$text"),
+        // SR4's weapon ranges only say which weapons they are for.
+        Value::Object(_) if kind == "ranges/ranges" => text(data, "category"),
+        // SR4: what so many lifestyle points cost.
+        Value::Object(_) if kind.starts_with("lifestyles/") => text(data, "lp"),
+        _ => return None,
+    };
+    let given = text(data, "id");
+    let id = match given.is_empty() {
+        true => slug(&name),
+        false => given.to_lowercase(),
+    };
+    (!name.is_empty()).then_some((name, id))
+}
+
+pub(crate) fn entry(kind: &str, id: String, name: String, data: Value) -> CatalogItem {
+    CatalogItem {
+        kind: kind.to_string(),
+        id,
+        name,
+        category: text(&data, "category"),
+        source: text(&data, "source"),
+        page: text(&data, "page"),
+        data,
+    }
 }
 
 fn slug(name: &str) -> String {
@@ -191,7 +259,7 @@ fn slug(name: &str) -> String {
 }
 
 /// Text of a direct field, or "" when it is absent or not plain text.
-fn text(data: &Value, field: &str) -> String {
+pub(crate) fn text(data: &Value, field: &str) -> String {
     match data.get(field) {
         Some(Value::String(s)) => s.clone(),
         Some(Value::Object(o)) => o
@@ -209,116 +277,6 @@ pub fn xml_to_json(xml: &str) -> DataResult<Value> {
     parse_xml(xml)
         .map(|root| root.to_json())
         .map_err(DataError::Invalid)
-}
-
-// -- Minimal XML tree --
-
-#[derive(Debug, Default)]
-struct Node {
-    attrs: Vec<(String, String)>,
-    text: String,
-    children: Vec<(String, Node)>,
-}
-
-impl Node {
-    /// Plain elements become strings. Others become objects with `@attribute` and `$text` keys;
-    /// repeated children become an array.
-    fn to_json(&self) -> Value {
-        let text = self.text.trim();
-        if self.attrs.is_empty() && self.children.is_empty() {
-            return Value::String(text.to_string());
-        }
-        let mut map = Map::new();
-        for (k, v) in &self.attrs {
-            map.insert(format!("@{k}"), Value::String(v.clone()));
-        }
-        if !text.is_empty() {
-            map.insert("$text".to_string(), Value::String(text.to_string()));
-        }
-        let mut groups: BTreeMap<&str, Vec<Value>> = BTreeMap::new();
-        for (tag, child) in &self.children {
-            groups.entry(tag).or_default().push(child.to_json());
-        }
-        for (tag, mut values) in groups {
-            let value = if values.len() == 1 {
-                values.remove(0)
-            } else {
-                Value::Array(values)
-            };
-            map.insert(tag.to_string(), value);
-        }
-        Value::Object(map)
-    }
-}
-
-fn parse_xml(xml: &str) -> Result<Node, String> {
-    fn open(e: &BytesStart) -> Result<(String, Node), String> {
-        let tag = String::from_utf8_lossy(e.local_name().as_ref()).to_string();
-        let mut node = Node::default();
-        for a in e.attributes() {
-            let a = a.map_err(|e| e.to_string())?;
-            let key = String::from_utf8_lossy(a.key.as_ref()).to_string();
-            if key.starts_with("xmlns") || key.starts_with("xsi:") {
-                continue;
-            }
-            node.attrs.push((
-                key,
-                a.unescape_value().map_err(|e| e.to_string())?.to_string(),
-            ));
-        }
-        Ok((tag, node))
-    }
-
-    let mut reader = Reader::from_str(xml.trim_start_matches('\u{feff}'));
-    let mut stack: Vec<(String, Node)> = vec![(String::new(), Node::default())];
-    loop {
-        let event = reader
-            .read_event()
-            .map_err(|e| format!("at byte {}: {e}", reader.error_position()))?;
-        // The stack always holds the document node; quick-xml rejects unmatched end tags.
-        let top = stack.len() - 1;
-        match event {
-            Event::Start(e) => stack.push(open(&e)?),
-            Event::Empty(e) => stack[top].1.children.push(open(&e)?),
-            Event::End(_) => {
-                let done = stack.pop().ok_or("unexpected end tag")?;
-                stack
-                    .last_mut()
-                    .ok_or("unexpected end tag")?
-                    .1
-                    .children
-                    .push(done);
-            }
-            Event::Text(t) => stack[top]
-                .1
-                .text
-                .push_str(&t.decode().map_err(|e| e.to_string())?),
-            Event::CData(t) => stack[top]
-                .1
-                .text
-                .push_str(&t.decode().map_err(|e| e.to_string())?),
-            Event::GeneralRef(r) => {
-                let name = r.decode().map_err(|e| e.to_string())?;
-                let resolved = match r.resolve_char_ref().map_err(|e| e.to_string())? {
-                    Some(c) => c.to_string(),
-                    None => quick_xml::escape::resolve_predefined_entity(&name)
-                        .ok_or_else(|| format!("unknown entity &{name};"))?
-                        .to_string(),
-                };
-                stack[top].1.text.push_str(&resolved);
-            }
-            Event::Eof => break,
-            _ => {}
-        }
-    }
-    if stack.len() != 1 {
-        return Err(format!("<{}> is never closed", stack[stack.len() - 1].0));
-    }
-    let mut document = stack.remove(0).1;
-    if document.children.len() != 1 {
-        return Err("expected exactly one root element".to_string());
-    }
-    Ok(document.children.remove(0).1)
 }
 
 #[cfg(test)]
@@ -454,7 +412,7 @@ mod tests {
         ];
 
         let mut checked = 0;
-        let mut failures = BTreeMap::new();
+        let mut failures = std::collections::BTreeMap::new();
         for dir in ["ChummerGenSR4/bin/data", "chummer5a/Chummer/data"] {
             for item in load_dir(&vendor(dir), Filter::Everything).unwrap().items {
                 for field in ["cost", "avail", "ess", "capacity"] {

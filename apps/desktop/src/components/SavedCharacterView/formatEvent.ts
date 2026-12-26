@@ -59,6 +59,7 @@ export function formatEvent(evt: LedgerEvent): { label: string; detail: string; 
     const parts = [[physical, "physical"], [stun, "stun"], [boxes(matrix), "Matrix"], [boxes(vehicles), "on vehicles"], [edge_spent, "Edge spent"], [edge_gained, "extra Edge"]] as const;
     return { label: "Damage", detail: parts.filter(([n]) => n > 0).map(([n, what]) => `${n} ${what}`).join(", ") || "none left", color: "text-cyber-red" };
   }
+  if ("HouseRulesChanged" in evt) return { label: "House rules changed", detail: evt.HouseRulesChanged.house.name || "", color: "text-cyber-yellow" };
   if ("ItemMoved" in evt) return { label: evt.ItemMoved.item_name, detail: evt.ItemMoved.parent_id ? "put in something else" : "taken out", color: "text-cyber-blue" };
   if ("ItemRemoved" in evt) return { label: `− ${evt.ItemRemoved.item_name}`, detail: evt.ItemRemoved.nuyen ? `${evt.ItemRemoved.reason}, ¥${evt.ItemRemoved.nuyen.toLocaleString()}` : evt.ItemRemoved.reason, color: "text-cyber-red" };
   if ("QualityAdded" in evt) return { label: `+ ${evt.QualityAdded.quality_name}`, detail: evt.QualityAdded.quality?.free ? "Comes with something else" : `${evt.QualityAdded.karma_cost}k`, color: "text-cyber-green" };

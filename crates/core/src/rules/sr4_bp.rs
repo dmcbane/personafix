@@ -10,35 +10,46 @@ use crate::engine::{
     resonance,
 };
 use crate::model::{
-    attributes::RacialLimits, build::BuildMethod, character::CharacterDraft, contacts::Contact,
-    qualities::QualityType, skills::KnowledgeSkill,
+    attributes::RacialLimits,
+    build::BuildMethod,
+    character::CharacterDraft,
+    contacts::Contact,
+    qualities::QualityType,
+    rule_table::{Rule, Rules},
+    skills::KnowledgeSkill,
 };
 
 /// Limits on the rules in `docs/parity/creation-sr4.md` section 1 that differ by method.
 #[derive(Debug, Clone, Copy)]
 pub struct Method {
     pub karma: bool,
-    /// Cost of one point of quality, contact or enemy.
-    pub point: i32,
+    /// Cost of one point of quality.
+    pub quality: i32,
+    /// Of one point of contact or enemy.
+    pub contact: i32,
     pub nuyen_per_point: i64,
     pub max_nuyen_points: i32,
     pub max_enemies: i32,
 }
 
 pub fn method(draft: &CharacterDraft) -> Method {
+    let rules = draft.rules();
+    let max_nuyen_points = rules.get(Rule::MostForNuyen);
     match draft.build.as_ref().map(|b| b.method) {
         Some(BuildMethod::Karma) => Method {
             karma: true,
-            point: 2,
-            nuyen_per_point: 2_500,
-            max_nuyen_points: 100,
+            quality: rules.get(Rule::QualityKarma),
+            contact: rules.get(Rule::ContactKarma),
+            nuyen_per_point: rules.get(Rule::NuyenPerKarma).into(),
+            max_nuyen_points,
             max_enemies: 50,
         },
         _ => Method {
             karma: false,
-            point: 1,
-            nuyen_per_point: 5_000,
-            max_nuyen_points: 50,
+            quality: 1,
+            contact: rules.get(Rule::ContactPoints),
+            nuyen_per_point: rules.get(Rule::NuyenPerPoint).into(),
+            max_nuyen_points,
             max_enemies: 25,
         },
     }
@@ -50,13 +61,16 @@ fn sum(from: i32, to: i32) -> i32 {
 }
 
 /// Raising an attribute from `min` to `value`. Reaching the maximum costs extra build points.
-fn attribute(value: u8, (min, max): (u8, u8), karma: bool) -> i32 {
+fn attribute(value: u8, (min, max): (u8, u8), rules: Rules, karma: bool) -> i32 {
     let (v, min, max) = (i32::from(value), i32::from(min), i32::from(max));
     if karma {
-        5 * sum(min + 1, v)
+        rules.get(Rule::AttributeKarma) * sum(min + 1, v)
     } else {
-        let at_max = v == max && max > min;
-        10 * (v - min) + if at_max { 15 } else { 0 }
+        let last = match v == max && max > min {
+            true => rules.get(Rule::MaximumPoints),
+            false => 0,
+        };
+        rules.get(Rule::AttributePoints) * (v - min) + last
     }
 }
 
@@ -77,9 +91,15 @@ pub fn primary(draft: &CharacterDraft, l: &RacialLimits) -> [(&'static str, u8, 
 
 pub fn cost_primary(draft: &CharacterDraft, limits: &RacialLimits) -> i32 {
     let karma = method(draft).karma;
+    let rules = draft.rules();
+    let from_one = karma && rules.on(Rule::AttributesFromOne);
     primary(draft, limits)
         .into_iter()
-        .map(|(_, value, range)| attribute(value, range, karma))
+        .map(|(_, value, (min, max))| {
+            let above = if from_one { min.saturating_sub(1) } else { 0 };
+            let range = (min - above, max);
+            attribute(value.saturating_sub(above), range, rules, karma)
+        })
         .sum()
 }
 
@@ -91,9 +111,9 @@ pub fn cost_special(draft: &CharacterDraft, limits: &RacialLimits) -> i32 {
         .into_iter()
         .flatten()
         .filter(|v| *v > 0)
-        .map(|v| attribute(v, (1, 6), karma))
+        .map(|v| attribute(v, (1, 6), draft.rules(), karma))
         .sum();
-    attribute(a.edge, limits.edge, karma) + talent
+    attribute(a.edge, limits.edge, draft.rules(), karma) + talent
 }
 
 pub fn cost_attributes(draft: &CharacterDraft, limits: &RacialLimits) -> i32 {
@@ -101,11 +121,13 @@ pub fn cost_attributes(draft: &CharacterDraft, limits: &RacialLimits) -> i32 {
 }
 
 /// Points above rating 6 cost double.
-fn skill_rating(rating: i32, karma: bool) -> i32 {
+fn skill_rating(rating: i32, rules: Rules, karma: bool) -> i32 {
     match (rating, karma) {
         (0, _) => 0,
-        (r, false) => 4 * r + 4 * (r - 6).max(0),
-        (r, true) => 4 + 2 * sum(2, r) + 2 * sum(7, r),
+        (r, false) => rules.get(Rule::SkillPoints) * (r + (r - 6).max(0)),
+        (r, true) => {
+            rules.get(Rule::NewSkillKarma) + rules.get(Rule::SkillKarma) * (sum(2, r) + sum(7, r))
+        }
     }
 }
 
@@ -117,14 +139,20 @@ fn price(category: &str, effects: &[Effect]) -> i32 {
 /// Active skills, specializations and skill groups.
 pub fn cost_skills(draft: &CharacterDraft) -> i32 {
     let karma = method(draft).karma;
+    let rules = draft.rules();
     let effects = learning::effects_of(draft);
+    let specialization = rules.get(match karma {
+        true => Rule::SpecializationKarma,
+        false => Rule::SpecializationPoints,
+    });
     let active: i32 = draft
         .skills
         .iter()
         .map(|s| {
             let factor = price(&s.category, &effects);
             let specializations = if s.exotic { 0 } else { s.specializations.len() };
-            factor * skill_rating(s.rating.into(), karma) / 100 + 2 * specializations as i32
+            factor * skill_rating(s.rating.into(), rules, karma) / 100
+                + specialization * specializations as i32
         })
         .sum();
     let groups: i32 = draft
@@ -132,25 +160,30 @@ pub fn cost_skills(draft: &CharacterDraft) -> i32 {
         .iter()
         .map(|g| match (i32::from(g.rating), karma) {
             (0, _) => 0,
-            (r, false) => 10 * r,
-            (r, true) => 10 + 5 * sum(2, r),
+            (r, false) => rules.get(Rule::GroupPoints) * r,
+            (r, true) => rules.get(Rule::NewGroupKarma) + rules.get(Rule::GroupKarma) * sum(2, r),
         })
         .sum();
     active + groups
 }
 
-/// Free knowledge skill points. Only build point characters get them.
+/// Free knowledge skill points. Only build point characters get them, unless the table says
+/// otherwise.
 pub fn knowledge_pool(draft: &CharacterDraft) -> i32 {
-    if method(draft).karma {
+    let rules = draft.rules();
+    if method(draft).karma && !rules.on(Rule::KnowledgeWithKarma) {
         0
     } else {
-        (i32::from(draft.attributes.intuition) + i32::from(draft.attributes.logic)) * 3
+        (i32::from(draft.attributes.intuition) + i32::from(draft.attributes.logic))
+            * rules.get(Rule::FreeKnowledge)
     }
 }
 
 /// Knowledge points used, or karma for characters built with karma.
 pub fn knowledge_needed(draft: &CharacterDraft) -> i32 {
     let karma = method(draft).karma;
+    let rules = draft.rules();
+    let first = rules.get(Rule::NewKnowledgeKarma);
     let linguist = draft.adept_powers.iter().any(|p| p.name == "Linguistics");
     let effects = learning::effects_of(draft);
     let one = |k: &KnowledgeSkill| {
@@ -158,8 +191,12 @@ pub fn knowledge_needed(draft: &CharacterDraft) -> i32 {
         let specializations = k.specializations.len() as i32;
         let free_first = linguist && k.category == "Language" && r > 0;
         if karma {
-            let rating = if r == 0 { 0 } else { 2 + sum(2, r) };
-            return rating + 2 * specializations - if free_first { 2 } else { 0 };
+            let rating = match r {
+                0 => 0,
+                _ => first + rules.get(Rule::KnowledgeKarma) * sum(2, r),
+            };
+            let specialization = rules.get(Rule::KnowledgeSpecializationKarma);
+            return rating + specialization * specializations - if free_first { first } else { 0 };
         }
         let rating = r * price(&k.category, &effects) / 100;
         rating + specializations - i32::from(free_first)
@@ -172,12 +209,35 @@ pub fn knowledge_needed(draft: &CharacterDraft) -> i32 {
         .sum()
 }
 
+/// Karma for the levels that free points pay for in a karma build: first the first level of every
+/// skill, then the second, and so on. Specializations are never free.
+fn free_levels(draft: &CharacterDraft) -> i32 {
+    let mut left = knowledge_pool(draft);
+    if left <= 0 {
+        return 0;
+    }
+    let rules = draft.rules();
+    let skills = draft.knowledge_skills.iter().filter(|k| !k.native);
+    let ratings: Vec<i32> = skills.map(|k| k.rating.into()).collect();
+    let mut karma = 0;
+    for level in 1..=ratings.iter().copied().max().unwrap_or(0) {
+        let learned = ratings.iter().filter(|r| **r >= level).count() as i32;
+        let each = match level {
+            1 => rules.get(Rule::NewKnowledgeKarma),
+            _ => level * rules.get(Rule::KnowledgeKarma),
+        };
+        karma += each * learned.min(left);
+        left = (left - learned).max(0);
+    }
+    karma.min(knowledge_needed(draft))
+}
+
 pub fn cost_knowledge(draft: &CharacterDraft) -> i32 {
     let needed = knowledge_needed(draft);
     if method(draft).karma {
-        needed
+        needed - free_levels(draft)
     } else {
-        2 * (needed - knowledge_pool(draft)).max(0)
+        draft.rules().get(Rule::KnowledgePoints) * (needed - knowledge_pool(draft)).max(0)
     }
 }
 
@@ -189,13 +249,22 @@ pub fn quality_points(draft: &CharacterDraft, kind: QualityType, limited: bool) 
         .filter(|q| q.quality_type == kind && !q.free && !(limited && q.outside_limit))
         .map(|q| q.cost.abs())
         .sum();
-    (points - allowance(draft, kind)) * method(draft).point
+    (points - allowance(draft, kind)) * method(draft).quality
 }
 
 /// Negative qualities give points back.
 pub fn cost_qualities(draft: &CharacterDraft) -> i32 {
+    let rules = draft.rules();
+    let beyond = match rules.on(Rule::NothingBeyondLimit) {
+        true => {
+            let counted = quality_points(draft, QualityType::Negative, true) + enemy_points(draft);
+            (counted - rules.get(Rule::QualityLimit)).max(0)
+        }
+        false => 0,
+    };
     quality_points(draft, QualityType::Positive, false)
         - quality_points(draft, QualityType::Negative, false)
+        + beyond
 }
 
 /// Negative for an enemy.
@@ -205,7 +274,7 @@ pub fn cost_contact(draft: &CharacterDraft, contact: &Contact) -> i32 {
     }
     let ratings = [contact.connection, contact.loyalty, contact.group_rating];
     let points: i32 = ratings.into_iter().map(i32::from).sum();
-    points * method(draft).point * if contact.enemy { -1 } else { 1 }
+    points * method(draft).contact * if contact.enemy { -1 } else { 1 }
 }
 
 fn contact_points(draft: &CharacterDraft, enemies: bool) -> i32 {
@@ -214,7 +283,10 @@ fn contact_points(draft: &CharacterDraft, enemies: bool) -> i32 {
 }
 
 pub fn cost_contacts(draft: &CharacterDraft) -> i32 {
-    contact_points(draft, false)
+    let rules = draft.rules();
+    let free = i32::from(draft.attributes.charisma) * rules.get(Rule::FreeContacts)
+        + rules.get(Rule::FreeContactPoints);
+    (contact_points(draft, false) - free * method(draft).contact).max(0)
 }
 
 /// Points gained for having enemies.
@@ -240,17 +312,21 @@ pub fn max_nuyen_points(draft: &CharacterDraft) -> i32 {
     // Characters saved before qualities had their game data.
     let old = draft.qualities.iter();
     let born_rich = old.filter(|q| q.name == "Born Rich" && q.data.is_none());
-    let fifth = born_rich.count() as i32 * method.max_nuyen_points / 5;
-    raised.max(method.max_nuyen_points + fifth)
+    let fifth = method.max_nuyen_points / 5 * born_rich.count() as i32;
+    raised.max(method.max_nuyen_points.saturating_add(fifth))
 }
 
 pub fn cost_spells(draft: &CharacterDraft) -> i32 {
-    let each = if method(draft).karma { 5 } else { 3 };
-    each * draft.spells.len() as i32
+    let each = match method(draft).karma {
+        true => Rule::SpellKarma,
+        false => Rule::SpellPoints,
+    };
+    draft.rules().get(each) * draft.spells.len() as i32
 }
 
 pub fn cost_complex_forms(draft: &CharacterDraft) -> i32 {
     let karma = method(draft).karma;
+    let rules = draft.rules();
     draft
         .complex_forms
         .iter()
@@ -258,10 +334,12 @@ pub fn cost_complex_forms(draft: &CharacterDraft) -> i32 {
         // Forms from before ratings were recorded count as rating 1.
         .map(|f| (i32::from(f.rating.max(1)), f.category == "Skillsofts"))
         .map(|(r, skillsoft)| {
-            if karma && !skillsoft {
-                2 + sum(2, r)
-            } else {
-                r
+            if !karma {
+                return rules.get(Rule::FormPoints) * r;
+            }
+            match skillsoft {
+                true => rules.get(Rule::SkillsoftFormKarma) * r,
+                false => rules.get(Rule::NewFormKarma) + rules.get(Rule::FormKarma) * sum(2, r),
             }
         })
         .sum()
@@ -272,18 +350,22 @@ fn cost_magic(draft: &CharacterDraft) -> [(&'static str, &'static str, i32); 5] 
     let karma = method(draft).karma;
     let now = SR4Rules.apply_improvements(&draft.as_base(), &[]);
     let (services, _) = magic::services(&now.base);
-    let (foci, services) = match karma {
-        true => (magic::bonding_karma(&now), 2 * services),
-        false => (magic::bonded_force(&now), services),
+    let rules = draft.rules();
+    let (foci, service) = match karma {
+        true => (magic::bonding_karma(&now), rules.get(Rule::SpiritKarma)),
+        false => (
+            rules.get(Rule::FocusPoints) * magic::bonded_force(&now),
+            rules.get(Rule::SpiritPoints),
+        ),
     };
     let (tasks, _) = resonance::services(&now.base);
     let steps = &draft.purchases.initiations;
-    let initiation = magic::grades_karma(draft.edition, steps) + magic::learned_karma(&now.base);
+    let initiation = magic::grades_karma(rules, steps) + magic::learned_karma(&now.base);
     [
         ("foci", "Foci", foci),
-        ("spirits", "Spirits", services),
+        ("spirits", "Spirits", service * services),
         ("initiation", "Initiation", initiation),
-        ("sprites", "Sprites", if karma { 2 * tasks } else { tasks }),
+        ("sprites", "Sprites", service * tasks),
         (
             "submersion",
             "Submersion",
@@ -297,7 +379,15 @@ pub fn costs(
     draft: &CharacterDraft,
     limits: &RacialLimits,
 ) -> Vec<(&'static str, &'static str, i32)> {
-    let metatype = if method(draft).karma { 0 } else { limits.cost };
+    let metatype = match method(draft).karma {
+        true => {
+            limits
+                .cost
+                .saturating_mul(draft.rules().get(Rule::MetatypePrice))
+                / 100
+        }
+        false => limits.cost,
+    };
     let mut out = vec![
         ("metatype", "Metatype", metatype),
         ("attributes", "Attr", cost_attributes(draft, limits)),
@@ -307,7 +397,7 @@ pub fn costs(
         (
             "martial_arts",
             "Martial arts",
-            martial_arts::cost(&draft.items, &[], draft.edition, method(draft).karma),
+            martial_arts::cost(&draft.items, &[], draft.rules(), method(draft).karma),
         ),
         (
             "contacts",

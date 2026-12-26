@@ -14,12 +14,10 @@ use crate::model::{
     character::{CharacterBase, CharacterDraft, ComputedCharacter},
     edition::Edition,
     magic::MagicTradition,
+    rule_table::{Rule, Rules},
     skills::{Skill, Specialization},
 };
 use crate::rules::martial_arts::{self, Prices};
-
-const SR5_MOST: i32 = 12;
-const MOST_AT_CREATION: i32 = 6;
 
 /// Something that can be raised by one level.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
@@ -65,6 +63,10 @@ pub struct Learning {
     /// A new knowledge skill, by category.
     pub new_knowledge: Vec<Raise>,
     pub martial_arts: Prices,
+    /// Karma for each point of a positive quality in play.
+    pub quality_karma: i32,
+    /// The same for the few that never cost double.
+    pub single_quality_karma: i32,
 }
 
 // -- Prices --
@@ -81,35 +83,39 @@ pub enum Trait<'a> {
 }
 
 /// Levels are priced by their new rating.
-fn level(what: Trait, to: i32, edition: Edition) -> i32 {
-    let sr4 = edition == Edition::SR4;
-    match what {
-        Trait::Attribute(_) => 5 * to,
-        Trait::Active(_) if sr4 && to == 1 => 4,
-        Trait::Active(_) if sr4 && to > 6 => 4 * to,
-        Trait::Active(_) => 2 * to,
-        Trait::Knowledge(_) if sr4 && to == 1 => 2,
-        Trait::Knowledge(_) => to,
-        Trait::Group(_) if sr4 && to == 1 => 10,
-        Trait::Group(_) => 5 * to,
+fn level(what: Trait, to: i32, rules: Rules) -> i32 {
+    use Rule::*;
+    let (new, more) = match what {
+        Trait::Attribute(_) => return rules.get(AttributeKarma) * to,
+        Trait::Active(_) => (NewSkillKarma, SkillKarma),
+        Trait::Knowledge(_) => (NewKnowledgeKarma, KnowledgeKarma),
+        Trait::Group(_) => (NewGroupKarma, GroupKarma),
+    };
+    match to {
+        1 => rules.get(new),
+        _ if to > 6 && rules.edition == Edition::SR4 && matches!(what, Trait::Active(_)) => {
+            2 * rules.get(more) * to
+        }
+        _ => rules.get(more) * to,
     }
 }
 
 /// Karma to go from one rating to a higher one.
-pub fn cost(
+pub fn cost<'a>(
     what: Trait,
     from: i32,
     to: i32,
     effects: &[Effect],
-    edition: Edition,
+    rules: impl Into<Rules<'a>>,
     in_play: bool,
 ) -> i32 {
-    let least = match edition {
+    let rules = rules.into();
+    let least = match rules.edition {
         _ if !in_play => 0,
         Edition::SR4 => 0,
         _ => (to - from).max(0),
     };
-    round_up(exact_cost(what, from, to, effects, edition, in_play)).max(least)
+    round_up(exact_cost(what, from, to, effects, rules, in_play)).max(least)
 }
 
 /// The same before rounding, for adding up.
@@ -118,7 +124,7 @@ pub fn exact_cost(
     from: i32,
     to: i32,
     effects: &[Effect],
-    edition: Edition,
+    rules: Rules,
     in_play: bool,
 ) -> f64 {
     if to <= from {
@@ -133,7 +139,7 @@ pub fn exact_cost(
         first += 1;
     }
     let levels = || first..=to;
-    let sum: f64 = levels().map(|t| f64::from(level(what, t, edition))).sum();
+    let sum: f64 = levels().map(|t| f64::from(level(what, t, rules))).sum();
     let (mut percent, mut extra) = (1.0, 0.0);
     for e in effects.iter().filter(|e| counts(e, in_play)) {
         use EffectKind::*;
@@ -171,13 +177,19 @@ pub fn round_up(karma: f64) -> i32 {
     (karma - 1e-9).ceil() as i32
 }
 
-pub fn specialization(category: &str, effects: &[Effect], edition: Edition, in_play: bool) -> i32 {
-    if edition == Edition::SR4 {
-        return 2;
+/// `what` is the skill's kind, active or knowledge.
+pub fn specialization(what: Trait, effects: &[Effect], rules: Rules, in_play: bool) -> i32 {
+    let (each, category) = match what {
+        Trait::Knowledge(category) => (Rule::KnowledgeSpecializationKarma, category),
+        Trait::Active(category) => (Rule::SpecializationKarma, category),
+        Trait::Attribute(_) | Trait::Group(_) => return 0,
+    };
+    if rules.edition == Edition::SR4 {
+        return rules.get(each);
     }
     let kind = EffectKind::SpecializationKarmaPercent;
     let percent = percent(kind, category, effects, in_play);
-    round_up(f64::from(7 * percent) / 100.0)
+    round_up(f64::from(rules.get(each) * percent) / 100.0)
 }
 
 /// What bonuses make of a category's price, in percent.
@@ -258,9 +270,9 @@ fn lifted(effects: &[Effect], name: &str) -> i32 {
     mine.filter(|e| e.name == name).map(|e| e.max).sum::<f64>() as i32
 }
 
-/// Highest rating a skill can start at.
-pub fn most_at_creation(effects: &[Effect], name: &str) -> u8 {
-    (MOST_AT_CREATION + lifted(effects, name)).clamp(0, 255) as u8
+/// Highest rating a skill can start at. `usual` is what other skills can.
+pub fn most_at_creation(effects: &[Effect], name: &str, usual: i32) -> u8 {
+    (usual + lifted(effects, name)).clamp(0, 255) as u8
 }
 
 /// What a character being made can't have learned, by the field it is about.
@@ -310,14 +322,19 @@ pub fn creation_problems(draft: &CharacterDraft) -> Vec<(&'static str, String)> 
 /// What a character being made can learn. The karma in it is for play, except the martial arts'.
 pub fn at_creation(c: &ComputedCharacter, facts: &[SkillFacts], karma: bool) -> Learning {
     let mut out = of(c, facts);
-    if c.base.edition != Edition::SR4 {
-        let skills = out.skills.iter_mut().chain(&mut out.groups);
-        let knowledge = out.knowledge.iter_mut().chain(&mut out.new_knowledge);
-        for r in skills.chain(knowledge) {
-            r.most -= SR5_MOST - MOST_AT_CREATION;
+    let rules = c.base.rules();
+    let in_play = rules.get(Rule::SkillInPlay);
+    for (all, most) in [
+        (&mut out.skills, Rule::SkillAtCreation),
+        (&mut out.groups, Rule::GroupAtCreation),
+        (&mut out.knowledge, Rule::KnowledgeAtCreation),
+        (&mut out.new_knowledge, Rule::KnowledgeAtCreation),
+    ] {
+        for r in all {
+            r.most += rules.get(most) - in_play;
         }
     }
-    out.martial_arts = martial_arts::prices(&c.effects, c.base.edition, karma);
+    out.martial_arts = martial_arts::prices(&c.effects, rules, karma);
     out
 }
 
@@ -342,8 +359,12 @@ pub fn of(c: &ComputedCharacter, facts: &[SkillFacts]) -> Learning {
             .filter(|k| !k.native)
             .map(|k| {
                 let mut raise = learner.knowledge(&k.name, &k.category, k.rating);
-                raise.specialization =
-                    learner.another(&k.name, k.rating, &k.specializations, &k.category);
+                raise.specialization = learner.another(
+                    &k.name,
+                    k.rating,
+                    &k.specializations,
+                    Trait::Knowledge(&k.category),
+                );
                 raise
             })
             .collect(),
@@ -359,14 +380,23 @@ pub fn of(c: &ComputedCharacter, facts: &[SkillFacts]) -> Learning {
                 }
             })
             .collect(),
-        martial_arts: martial_arts::prices(&c.effects, learner.edition, true),
+        martial_arts: martial_arts::prices(&c.effects, c.base.rules(), true),
+        quality_karma: c.base.rules().quality_in_play(false),
+        single_quality_karma: c.base.rules().quality_in_play(true),
     }
 }
 
 impl Learner<'_> {
     fn cost(&self, what: Trait, from: u8) -> i32 {
         let from = i32::from(from);
-        cost(what, from, from + 1, &self.c.effects, self.edition, true)
+        cost(
+            what,
+            from,
+            from + 1,
+            &self.c.effects,
+            self.c.base.rules(),
+            true,
+        )
     }
 
     fn has(&self, kind: EffectKind, name: &str) -> bool {
@@ -380,10 +410,7 @@ impl Learner<'_> {
     }
 
     fn usual_most(&self) -> i32 {
-        match self.edition {
-            Edition::SR4 => MOST_AT_CREATION,
-            _ => SR5_MOST,
-        }
+        self.c.base.rules().get(Rule::SkillInPlay)
     }
 
     fn at_most(&self, rating: u8, most: i32) -> String {
@@ -435,12 +462,18 @@ impl Learner<'_> {
             });
             let bonus = stack(mine.map(|e| (e.value, e.group.as_deref())), self.edition);
             let natural = f64::from(value) - metatype.min + range.min + bonus;
+            let special = matches!(code, "EDG" | "MAG" | "RES");
+            let from_one = !special && self.c.base.rules().on(Rule::AttributesFromOne);
+            let priced = match from_one {
+                true => natural - (range.min - 1.0).max(0.0),
+                false => natural,
+            };
             Raise {
                 name: name.to_string(),
                 attribute: code.to_string(),
                 from: value,
                 most: range.max as i32,
-                karma: self.cost(Trait::Attribute(code), natural.clamp(0.0, 200.0) as u8),
+                karma: self.cost(Trait::Attribute(code), priced.clamp(0.0, 200.0) as u8),
                 blocked: self.at_most(natural.clamp(0.0, 255.0) as u8, range.max as i32),
                 ..Default::default()
             }
@@ -461,17 +494,11 @@ impl Learner<'_> {
     }
 
     /// Price of one more specialization, if there can be one.
-    fn another(
-        &self,
-        name: &str,
-        rating: u8,
-        has: &[Specialization],
-        category: &str,
-    ) -> Option<i32> {
+    fn another(&self, name: &str, rating: u8, has: &[Specialization], what: Trait) -> Option<i32> {
         let full = self.edition == Edition::SR4 && !has.is_empty();
         let useless = self.has(EffectKind::NoSpecializations, name);
         (rating > 0 && !full && !useless)
-            .then(|| specialization(category, &self.c.effects, self.edition, true))
+            .then(|| specialization(what, &self.c.effects, self.c.base.rules(), true))
     }
 
     fn knowledge(&self, name: &str, category: &str, from: u8) -> Raise {
@@ -518,7 +545,7 @@ impl Learner<'_> {
             karma: self.cost(Trait::Active(&fact.category), from),
             specialization: match fact.exotic || !blocked.is_empty() && shut {
                 true => None,
-                false => self.another(&fact.name, from, has, &fact.category),
+                false => self.another(&fact.name, from, has, Trait::Active(&fact.category)),
             },
             blocked,
             breaks: self.breaks(fact),
@@ -649,6 +676,13 @@ impl Learner<'_> {
 /// Whether the rules allow an event, at the price it says. `c.learning` and
 /// `c.resonance` must be filled in.
 pub fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<(), String> {
+    if let LedgerEvent::HouseRulesChanged { house } = event {
+        let problems = house.problems(c.base.edition);
+        return match problems.is_empty() {
+            true => Ok(()),
+            false => Err(problems.join("; ")),
+        };
+    }
     if c.base.edition == Edition::SR6 {
         return super::sr6_learning::check(c, event);
     }

@@ -4,8 +4,9 @@
 mod sr4;
 mod sr5;
 
+use super::availability;
 use super::effects::{Effect, EffectKind, total as total_effect};
-use super::expr::{self, Cost};
+use super::expr::{self, Cost, Legality};
 use super::sr6_gear::price::{self as sr6, Buyer};
 use crate::model::{edition::Edition, items::OwnedItem};
 
@@ -39,6 +40,9 @@ pub struct Modifiers {
     pub nuyen_maximum: f64,
     /// SR5: the level of trust fund, and once [`prepare`]d the lifestyle it pays for.
     pub trust_fund: Option<(i32, String)>,
+    /// What restricted and forbidden items cost in percent of their price. None: no more than
+    /// others.
+    pub illegal: Option<(i32, i32)>,
     /// SR6: what the character pays more for.
     pub buyer: Buyer,
 }
@@ -63,6 +67,7 @@ impl Modifiers {
             extra_nuyen: total_effect(effects, EffectKind::Nuyen, edition),
             stolen_nuyen: stolen.map(|e| e.value).sum(),
             limb_max: None,
+            illegal: None,
             buyer: Buyer::default(),
             nuyen_maximum: total_effect(effects, EffectKind::NuyenMaximum, edition),
             trust_fund: of(EffectKind::TrustFund)
@@ -87,11 +92,22 @@ pub fn prepare(items: &[OwnedItem], modifiers: &Modifiers) -> Modifiers {
 
 /// The price of an item and its parts. The error says what couldn't be priced.
 pub fn total(item: &OwnedItem, modifiers: &Modifiers, edition: Edition) -> Price {
-    match edition {
+    let price = match edition {
         Edition::SR4 => sr4::total(item, modifiers),
-        Edition::SR6 => sr6::total(item, modifiers.buyer),
+        Edition::SR6 => return sr6::total(item, modifiers.buyer),
         _ => sr5::total(item, modifiers),
-    }
+    }?;
+    let Some((restricted, forbidden)) = modifiers.illegal else {
+        return Ok(price);
+    };
+    let availability = availability::total(item, None, None, edition);
+    let availability = availability.map_err(|e| format!("{}: {e}", item.name))?;
+    let percent = match availability.legality {
+        Legality::Legal => 100,
+        Legality::Restricted => restricted,
+        Legality::Forbidden => forbidden,
+    };
+    Ok(price * f64::from(percent) / 100.0)
 }
 
 /// Everything a character owns, and what couldn't be priced.

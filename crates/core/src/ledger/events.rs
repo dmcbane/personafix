@@ -6,6 +6,7 @@ use crate::engine::sr6_arts::paths::StepTaken;
 use crate::model::{
     condition::Condition,
     contacts::Contact,
+    house_rules::HouseRules,
     items::{Grade, OwnedItem},
     magic::{AdeptPower, ComplexForm, GradeStep, Spell},
     people::{Entry, Standing, Week},
@@ -293,6 +294,11 @@ pub enum LedgerEvent {
         /// How many events came before it.
         position: usize,
         what: String,
+    },
+    /// The table plays by other house rules or with other books from here on. What was paid
+    /// before stays paid.
+    HouseRulesChanged {
+        house: Box<HouseRules>,
     },
 }
 
