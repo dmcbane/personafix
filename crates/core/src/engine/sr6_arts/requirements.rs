@@ -7,12 +7,14 @@ use super::{
 use crate::engine::sr6::{SPECIALIZED, Traits};
 use crate::engine::sr6_gear::bonuses::Bonuses;
 use crate::engine::sr6_traits;
+use crate::model::said::{self, Said, k, word};
 use crate::model::{
     character::CharacterBase,
     items::OwnedItem,
     magic::MagicTradition,
     qualities::{Quality, QualityType},
 };
+use crate::say;
 
 /// Most karma that the metagenic qualities of a new character come to: those that cost some, and
 /// those that give some (Companion p. 118).
@@ -20,9 +22,9 @@ const METAGENIC: i32 = 30;
 
 #[derive(Debug, Default, PartialEq)]
 pub struct Findings {
-    pub errors: Vec<String>,
+    pub errors: Vec<Said>,
     /// What the rules leave to the players.
-    pub warnings: Vec<String>,
+    pub warnings: Vec<Said>,
 }
 
 fn matches(item: &OwnedItem, names: &[String]) -> bool {
@@ -50,28 +52,31 @@ struct Who<'a> {
 
 impl Who<'_> {
     fn check(&self, q: &Quality, r: &QualityRules, out: &mut Findings) {
-        let label = q.label();
-        let mut error = |problem: String| out.errors.push(format!("{label}: {problem}"));
+        let label = q.said();
+        let mut error = |problem: Said| {
+            out.errors
+                .push(say!("{name}: {problem}", name = &label, problem))
+        };
         let base = self.base;
         if r.creation_only && !self.creation {
-            error("only new characters can have it".to_string());
+            error(say!("only new characters can have it"));
         }
         if r.play_only && self.creation {
-            error("it only comes in play".to_string());
+            error(say!("it only comes in play"));
         }
         if let Some(most) = r.essence_at_most
             && self.essence > most
         {
             let most = f64::from(most) / 100.0;
-            error(format!("it takes an Essence of {most} or less"));
+            error(say!("it takes an Essence of {most} or less", most));
         }
         for need in &r.needs {
             let mut own = base.qualities.iter();
             if !own.any(|o| entry(o) == need.id && o.level >= need.level) {
-                let name = &need.name;
+                let name = said::name("qualities/qualities", &need.name);
                 error(match need.level {
-                    0 => format!("it takes {name}"),
-                    level => format!("it takes {name} at level {level}"),
+                    0 => say!("it takes {name}", name),
+                    level => say!("it takes {name} at level {level}", name, level),
                 });
             }
         }
@@ -80,25 +85,33 @@ impl Who<'_> {
             _ => base.attributes.resonance.is_some(),
         };
         if r.mundane && (has_magic("magic") || has_magic("resonance")) {
-            error("not for those with Magic or Resonance".to_string());
+            error(say!("not for those with Magic or Resonance"));
         }
         if let Some(needed) = r.choice_needs.get(&q.choice)
             && !has_magic(needed)
         {
-            error(format!("it can't be learned without {needed} anyway"));
+            let needed = word(match needed.as_str() {
+                "magic" => k("magic"),
+                _ => k("resonance"),
+            });
+            error(say!("it can't be learned without {needed} anyway", needed));
         }
         if r.specialized {
             let mut special = base.skills.iter().flat_map(|s| &s.specializations);
             if !special.any(|s| s.bonus >= SPECIALIZED) {
-                error("it takes a specialization or an expertise".to_string());
+                error(say!("it takes a specialization or an expertise"));
             }
         }
         if self.minor_actions < r.minor_actions {
-            error(format!("it takes {} Minor Actions", r.minor_actions));
+            error(say!("it takes {n} Minor Actions", n = r.minor_actions));
         }
         if let Some(most) = r.most_loyalty {
             for c in base.contacts.iter().filter(|c| c.loyalty > most) {
-                error(format!("{} can't have a Loyalty above {most}", c.name));
+                error(say!(
+                    "{name} can't have a Loyalty above {most}",
+                    name = &c.name,
+                    most
+                ));
             }
         }
         if r.least_maximum > 0
@@ -110,35 +123,43 @@ impl Who<'_> {
                 .1;
             if most < r.least_maximum {
                 let least = r.least_maximum;
-                error(format!("the maximum can't be below {least}"));
+                error(say!("the maximum can't be below {least}", least));
             }
         }
         for item in &self.ware {
             if matches(item, &r.forbids_ware) && !matches(item, &r.allows_ware) {
-                error(format!("it doesn't go with {}", item.name));
+                error(say!(
+                    "it doesn't go with {name}",
+                    name = said::name(&item.kind, &item.name)
+                ));
             }
             let grade = item.grade.as_ref().map_or("", |g| g.name.as_str());
             // What was there before the virus is rejected once it is in play.
             let known = infected::was_carried(base, &item.id);
             if !r.only_grade.is_empty() && grade != r.only_grade && !known {
-                error(format!(
-                    "the body only accepts {}, not {}",
-                    r.only_grade, item.name
+                error(say!(
+                    "the body only accepts {grade}, not {name}",
+                    grade = said::name("cyberware/grades", &r.only_grade),
+                    name = said::name(&item.kind, &item.name)
                 ));
             }
         }
         let cyberware = self.ware.iter().find(|i| i.file() == "cyberware");
         if let Some(item) = cyberware.filter(|_| r.minds_cyberware) {
-            out.warnings.push(format!(
-                "{label}: cyberware can't change the same part of the body. Look at {}",
-                item.name
+            out.warnings.push(say!(
+                "{name}: cyberware can't change the same part of the body. Look at {ware}",
+                name = &label,
+                ware = said::name(&item.kind, &item.name)
             ));
         }
         let metatype = base.metatype.name();
         if !r.suits.is_empty() && !r.suits.iter().any(|s| s == metatype) {
-            let suits = r.suits.join(", ");
-            out.warnings
-                .push(format!("{label}: usual for {suits}. Ask the gamemaster"));
+            let suits = said::names("metatypes/metatypes", &r.suits);
+            out.warnings.push(say!(
+                "{name}: usual for {suits}. Ask the gamemaster",
+                name = label,
+                suits
+            ));
         }
     }
 }
@@ -174,11 +195,12 @@ pub fn check(base: &CharacterBase, creation: bool) -> Findings {
             // Creation looks for doubles itself. Of some powers there can be more.
             let double = !creation && id == other_id && q.choice == other.choice;
             if double && !r.infected_power && !(q.free && other.free) {
-                out.errors.push(format!("{} is there twice", q.label()));
+                out.errors
+                    .push(say!("{name} is there twice", name = q.said()));
             }
             if clash && !(q.free && other.free) {
-                let (a, b) = (other.label(), q.label());
-                out.errors.push(format!("{a} and {b} don't go together"));
+                let (a, b) = (other.said(), q.said());
+                out.errors.push(say!("{a} and {b} don't go together", a, b));
             }
         }
     }
@@ -189,15 +211,21 @@ pub fn check(base: &CharacterBase, creation: bool) -> Findings {
             let some = own.iter().filter(|q| q.quality_type == kind);
             some.map(|q| q.cost.abs()).sum()
         };
-        for (kind, what) in [
-            (QualityType::Positive, "Metagenic qualities cost"),
-            (QualityType::Negative, "Negative metagenic qualities give"),
-        ] {
-            let karma = sum(kind);
-            if karma > METAGENIC {
-                out.errors
-                    .push(format!("{what} {karma} karma. {METAGENIC} is the most"));
-            }
+        let (karma, most) = (sum(QualityType::Positive), METAGENIC);
+        if karma > most {
+            out.errors.push(say!(
+                "Metagenic qualities cost {karma} karma. {most} is the most",
+                karma,
+                most
+            ));
+        }
+        let karma = sum(QualityType::Negative);
+        if karma > most {
+            out.errors.push(say!(
+                "Negative metagenic qualities give {karma} karma. {most} is the most",
+                karma,
+                most
+            ));
         }
     }
     infected::check(base, creation, &mut out);
@@ -244,7 +272,7 @@ mod tests {
         c
     }
 
-    fn errors(c: &CharacterBase, creation: bool) -> Vec<String> {
+    fn errors(c: &CharacterBase, creation: bool) -> Vec<Said> {
         check(c, creation).errors
     }
 

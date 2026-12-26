@@ -12,14 +12,15 @@ import { DraftForms } from "./Resonance";
 import QualityPanel from "./QualityPanel";
 import SkillPanel from "./SkillPanel";
 import { Title } from "./ui";
+import { t } from "../../lang";
 
 function MagicTab() {
   const talent = useCharacterStore((s) => s.draft?.magic_tradition);
   if (talent === "Technomancer") return <DraftForms />;
   return (
     <div>
-      <Title>Magic</Title>
-      {talent ? <DraftMagic /> : <p className="text-sm text-cyber-text-dim">Choose a talent on the first tab.</p>}
+      <Title>{t("Magic")}</Title>
+      {talent ? <DraftMagic /> : <p className="text-sm text-cyber-text-dim">{t("Choose a talent on the first tab.")}</p>}
     </div>
   );
 }
@@ -30,7 +31,7 @@ export default function Builder({ tab }: { tab: string }) {
   const critter = useCharacterStore((s) => !!s.draft?.racial_limits?.critter);
   switch (tab) {
     case "priority":
-      if (critter) return <p className="text-sm text-cyber-text-dim">A critter is made as the book has it, without priorities.</p>;
+      if (critter) return <p className="text-sm text-cyber-text-dim">{t("A critter is made as the book has it, without priorities.")}</p>;
       return life ? <LifePanel /> : <PriorityPanel />;
     case "attributes":
       return <AttributePanel />;

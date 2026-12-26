@@ -1,3 +1,4 @@
+import { k } from "../lang/words";
 import type {
   MagicTradition,
   RacialLimits,
@@ -40,25 +41,25 @@ export const PRIORITY_CATEGORIES: {
   key: PriorityCategory;
   label: string;
 }[] = [
-  { key: "metatype", label: "Metatype" },
-  { key: "attributes", label: "Attributes" },
-  { key: "magic_or_resonance", label: "Magic/Resonance" },
-  { key: "skills", label: "Skills" },
-  { key: "resources", label: "Resources" },
+  { key: "metatype", label: k("Metatype") },
+  { key: "attributes", label: k("Attributes") },
+  { key: "magic_or_resonance", label: k("Magic/Resonance") },
+  { key: "skills", label: k("Skills") },
+  { key: "resources", label: k("Resources") },
 ];
 
-// Priority table data for display
+// Priority table data for display, with t(…)
 export const PRIORITY_TABLE: Record<
   Exclude<PriorityCategory, "metatype" | "resources">,
   Record<PriorityLevel, string>
 > = {
   attributes: { A: "24", B: "20", C: "16", D: "14", E: "12" },
   magic_or_resonance: {
-    A: "Magician/Techno (6)",
-    B: "Adept (6), others (4)",
-    C: "Adept (4), others (3)",
-    D: "Adept (2)",
-    E: "Mundane",
+    A: k("Magician/Techno (6)"),
+    B: k("Adept (6), others (4)"),
+    C: k("Adept (4), others (3)"),
+    D: k("Adept (2)"),
+    E: k("Mundane"),
   },
   skills: {
     A: "46/10",

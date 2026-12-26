@@ -6,17 +6,19 @@ use super::{
     tradition::{PREPARATION, SPIRIT, is_magical},
 };
 use crate::ledger::events::LedgerEvent;
+use crate::model::said::{self, Said};
 use crate::model::{
     character::{CharacterBase, ComputedCharacter},
     items::find_mut,
     magic::{GradeStep, MagicTradition},
 };
+use crate::say;
 
 /// What it costs by the rules, and what the event says. None: not an event of magic.
 type Price = Option<(i32, i32)>;
 
 /// Whether the rules allow it.
-pub fn price(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Price, String> {
+pub fn price(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Price, Said> {
     let talent = c.base.magic_tradition;
     if talent.is_none() || talent == Some(MagicTradition::Technomancer) {
         return Ok(None);
@@ -40,7 +42,10 @@ pub fn price(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Price, String
             item, karma, nuyen, ..
         } if is_magical(&item.kind) => {
             if *nuyen != 0 {
-                return Err(format!("{} isn't for sale", item.name));
+                return Err(say!(
+                    "{name} isn't for sale",
+                    name = said::name(&item.kind, &item.name)
+                ));
             }
             after.items.push(item.as_ref().clone());
             allowed(&after, 0, *karma)
@@ -50,19 +55,20 @@ pub fn price(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Price, String
             item, karma, nuyen, ..
         } if *karma != 0 && foci::is_focus(item) => {
             if !enchants(talent) {
-                return Err("This kind of character doesn't make foci".to_string());
+                return Err(say!("This kind of character doesn't make foci"));
             }
             if *nuyen != 0 || item.bonded {
-                return Err(format!(
-                    "{} takes only karma to make, and more to bond",
-                    item.name
+                return Err(say!(
+                    "{name} takes only karma to make, and more to bond",
+                    name = said::name(&item.kind, &item.name)
                 ));
             }
             let most = i32::from(grades::magic(&c.base));
             if !(1..=most).contains(&item.rating) {
-                return Err(format!(
-                    "The Force of a focus that you make is 1 to {most}, not {}",
-                    item.rating
+                return Err(say!(
+                    "The Force of a focus that you make is 1 to {most}, not {rating}",
+                    most,
+                    rating = item.rating
                 ));
             }
             after.items.push(item.as_ref().clone());
@@ -73,7 +79,10 @@ pub fn price(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Price, String
             let mut own = c.base.items.iter();
             match own.find(|i| i.id == *item_id) {
                 Some(i) if is_magical(&i.kind) && ![SPIRIT, PREPARATION].contains(&&*i.kind) => {
-                    Err(format!("{} can't be given up", i.name))
+                    Err(say!(
+                        "{name} can't be given up",
+                        name = said::name(&i.kind, &i.name)
+                    ))
                 }
                 _ => Ok(None),
             }
@@ -86,8 +95,8 @@ pub fn price(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Price, String
             ..
         } => {
             let item = find_mut(&mut after.items, item_id);
-            let item = item.ok_or("The character doesn't have this item")?;
-            let (bonded, name) = (item.bonded, item.name.clone());
+            let item = item.ok_or_else(|| say!("The character doesn't have this item"))?;
+            let (bonded, name) = (item.bonded, said::name(&item.kind, &item.name));
             // A preparation loses Potency with time (p. 150).
             let fades = item.kind == PREPARATION
                 && change.choice.is_none()
@@ -97,16 +106,16 @@ pub fn price(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Price, String
             }
             let other = change.rating.is_some() || change.choice.is_some();
             if other && (bonded || is_magical(&item.kind)) {
-                return Err(format!("{name} can't become another one"));
+                return Err(say!("{name} can't become another one", name));
             }
             if change.bonded != Some(true) || bonded {
                 return Ok(None);
             }
             if !foci::is_focus(item) {
-                return Err(format!("{name} isn't a focus"));
+                return Err(say!("{name} isn't a focus", name));
             }
             if *nuyen != 0 {
-                return Err(format!("Bonding {name} takes karma, not nuyen"));
+                return Err(say!("Bonding {name} takes karma, not nuyen", name));
             }
             change.apply(item);
             let price = foci::bonding(item)?;
@@ -120,23 +129,23 @@ pub fn price(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Price, String
         } => {
             let next = grades::next(&c.base);
             if *step != GradeStep::default() || *nuyen != 0 {
-                return Err("SR6 has only one way to initiate".to_string());
+                return Err(say!("SR6 has only one way to initiate"));
             }
             if *new_grade != next.grade {
-                return Err(format!("The next grade is {}", next.grade));
+                return Err(say!("The next grade is {grade}", grade = next.grade));
             }
-            match next.blocked.as_str() {
-                "" => Ok(Some((next.karma, *karma_cost))),
-                blocked => Err(blocked.to_string()),
+            match next.blocked.is_empty() {
+                true => Ok(Some((next.karma, *karma_cost))),
+                false => Err(next.blocked),
             }
         }
-        LedgerEvent::PowerPointsChanged { .. } => {
-            Err("SR6 divides Magic between spells and powers only at the start".to_string())
-        }
+        LedgerEvent::PowerPointsChanged { .. } => Err(say!(
+            "SR6 divides Magic between spells and powers only at the start"
+        )),
         LedgerEvent::PowerChanged { power } => {
             // Only what the book gives a power for is free, and the app works that out itself.
             if power.granted {
-                return Err(format!("{} has to be paid for", power.key()));
+                return Err(say!("{name} has to be paid for", name = power.said()));
             }
             after.adept_powers.retain(|p| p.id != power.id);
             after.adept_powers.push(power.as_ref().clone());
@@ -146,7 +155,7 @@ pub fn price(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Price, String
             let mut own = c.base.adept_powers.iter();
             match own.any(|p| p.id == *power_id) {
                 true => Ok(Some((0, 0))),
-                false => Err("The character doesn't have this power".to_string()),
+                false => Err(say!("The character doesn't have this power")),
             }
         }
         _ => Ok(None),
@@ -177,7 +186,7 @@ mod tests {
         c
     }
 
-    fn check(c: &CharacterBase, event: LedgerEvent) -> Result<Price, String> {
+    fn check(c: &CharacterBase, event: LedgerEvent) -> Result<Price, Said> {
         price(&SR6Rules.apply_improvements(c, &[]), &event)
     }
 

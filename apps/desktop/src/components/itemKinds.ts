@@ -1,27 +1,47 @@
+import { k, name, t } from "../lang";
 import type { OwnedItem } from "../store/types";
 
-/** Catalogue kinds, as the player knows them. */
+/** Catalogue kinds, as the player knows them. Shown with `t(…)`. */
 export const KINDS: Record<string, string> = {
-  "weapons/weapons": "Weapons",
-  "weapons/accessories": "Accessories",
-  "weapons/mods": "Weapon mods",
-  "weapons/underbarrel": "Underbarrel weapons",
-  "armor/armors": "Armor",
-  "armor/mods": "Armor mods",
-  "gear/gears": "Gear",
-  "vehicles/vehicles": "Vehicles",
-  "vehicles/mods": "Vehicle mods",
-  "vehicles/weaponmounts": "Weapon mounts",
-  "vehicles/weaponmountmods": "Mount mods",
-  "cyberware/cyberwares": "Cyberware",
-  "bioware/biowares": "Bioware",
-  "lifestyles/lifestyles": "Lifestyles",
-  "drugs/drugs": "Drugs",
-  "weapons/ammunitionprices": "Ammunition",
-  "gear/sensorfunctions": "Sensor functions",
-  "cyberware/suites": "Suites",
-  "bioware/suites": "Bioware suites",
+  "weapons/weapons": k("Weapons"),
+  "weapons/accessories": k("Accessories"),
+  "weapons/mods": k("Weapon mods"),
+  "weapons/underbarrel": k("Underbarrel weapons"),
+  "armor/armors": k("Armor"),
+  "armor/mods": k("Armor mods"),
+  "gear/gears": k("Gear"),
+  "vehicles/vehicles": k("Vehicles"),
+  "vehicles/mods": k("Vehicle mods"),
+  "vehicles/weaponmounts": k("Weapon mounts"),
+  "vehicles/weaponmountmods": k("Mount mods"),
+  "cyberware/cyberwares": k("Cyberware"),
+  "bioware/biowares": k("Bioware"),
+  "lifestyles/lifestyles": k("Lifestyles"),
+  "drugs/drugs": k("Drugs"),
+  "weapons/ammunitionprices": k("Ammunition"),
+  "gear/sensorfunctions": k("Sensor functions"),
+  "cyberware/suites": k("Suites"),
+  "bioware/suites": k("Bioware suites"),
 };
+
+const PLACES = [k("Barrel"), k("Stock"), k("Top"), k("Under"), k("Side"), k("Internal")];
+
+/** Where on a weapon something goes, such as "Top/Under", for showing. */
+export const placeShown = (mount: string) => mount.split("/").map((m) => (PLACES.includes(m) ? t(m) : m)).join("/");
+
+/** A category of a kind of items, for showing. */
+export function categoryShown(kind: string, category: string): string {
+  const [file, container] = kind.split("/");
+  const own = container === "weaponmounts" ? "weaponmountcategories" : container === "mods" ? "modcategories" : "categories";
+  return name([`${file}/${own}`, `${file}/categories`, ""], category);
+}
+
+/** An entry of a shop's list, for showing. Its label has what tells it from others of its name. */
+export function listingShown(kind: string, { name: english, label, category }: { name: string; label: string; category: string }): string {
+  const shown = name(kind === "weapons/underbarrel" ? "weapons/weapons" : kind, english);
+  if (label === `${english} (${category})`) return `${shown} (${categoryShown(kind, category)})`;
+  return label.startsWith(english) ? shown + label.slice(english.length) : label;
+}
 
 /** Not every edition's data has these. */
 const EDITIONS: Record<string, string[]> = {

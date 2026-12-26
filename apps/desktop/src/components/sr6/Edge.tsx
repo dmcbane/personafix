@@ -3,10 +3,11 @@ import { invoke } from "@tauri-apps/api/core";
 import type { ComputedCharacter, Condition, LedgerEvent, Sr6EdgeUse } from "../../store/types";
 import { fmtErr } from "../../utils";
 import { edgeForbidden, edgeNow, gainEdge, MOST_A_ROUND, noMoreEdge, withEdge } from "./edgeRules";
-import { button, Stepper } from "./ui";
+import { button, pageShown, Stepper } from "./ui";
+import { k, name, t } from "../../lang";
 
 const small = "text-xs font-mono text-cyber-text-dim";
-const WHEN: Record<Sr6EdgeUse["when"], string> = { before: "before the roll", after: "after the roll", any: "" };
+const WHEN: Record<Sr6EdgeUse["when"], string> = { before: k("before the roll"), after: k("after the roll"), any: "" };
 
 interface Props {
   saved: ComputedCharacter;
@@ -32,27 +33,27 @@ export default function Edge(props: Props) {
   const link = "text-xs font-mono text-cyber-text-dim hover:text-cyber-text disabled:opacity-40";
   return (
     <div className="bg-cyber-card border border-cyber-border rounded-lg p-4 space-y-3">
-      <h2 className="text-sm font-semibold text-cyber-heading font-mono">// Edge</h2>
+      <h2 className="text-sm font-semibold text-cyber-heading font-mono">// {t("Edge")}</h2>
       <div className="flex items-center gap-4">
-        <button aria-label="Spend Edge" disabled={edge <= 0 || forbidden !== ""} title={forbidden} onClick={() => change(withEdge(attribute, edge - 1))} className={square}>−</button>
+        <button aria-label={t("Spend Edge")} disabled={edge <= 0 || forbidden !== ""} title={forbidden} onClick={() => change(withEdge(attribute, edge - 1))} className={square}>−</button>
         <span className="text-2xl font-bold font-mono text-cyber-green" data-edge>{edge}</span>
-        <button aria-label="Gain Edge" disabled={full !== ""} title={full} onClick={() => change(gainEdge(saved))} className={square}>+</button>
-        <span className={small}>of {attribute}</span>
+        <button aria-label={t("Gain Edge")} disabled={full !== ""} title={full} onClick={() => change(gainEdge(saved))} className={square}>+</button>
+        <span className={small}>{t("of {attribute}", { attribute })}</span>
       </div>
-      <p className={small}>Gained this round: {round} of {MOST_A_ROUND}</p>
+      <p className={small}>{t("Gained this round: {round} of {most}", { round, most: MOST_A_ROUND })}</p>
       <div className="flex flex-wrap gap-x-4 gap-y-1">
-        <button className={link} disabled={round === 0} onClick={() => change({ edge_round: 0 })}>New round</button>
+        <button className={link} disabled={round === 0} onClick={() => change({ edge_round: 0 })}>{t("New round")}</button>
         <button
           className={link}
-          title="What is above the attribute goes away, and nothing comes back"
+          title={t("What is above the attribute goes away, and nothing comes back")}
           onClick={() => change({ ...withEdge(attribute, Math.min(edge, attribute)), edge_round: 0 })}
         >
-          End of confrontation
+          {t("End of confrontation")}
         </button>
-        <button className={link} onClick={() => change({ ...withEdge(attribute, attribute), edge_round: 0 })}>New session</button>
+        <button className={link} onClick={() => change({ ...withEdge(attribute, attribute), edge_round: 0 })}>{t("New session")}</button>
       </div>
       <button aria-expanded={open} onClick={() => setOpen(!open)} className="text-xs font-mono text-cyber-heading hover:text-cyber-green">
-        {open ? "▲" : "▼"} What to spend it on
+        {open ? "▲" : "▼"} {t("What to spend it on")}
       </button>
       {open && <Uses {...props} attribute={attribute} edge={edge} forbidden={forbidden} />}
       {props.children}
@@ -75,17 +76,17 @@ function Uses(props: Props & Now) {
   }, []);
   if (error) return <p className="text-xs text-cyber-red">{error}</p>;
   if (!uses) return null;
-  if (uses.length === 0) return <p className="text-xs text-cyber-yellow">This game data was made without them. Build it again.</p>;
+  if (uses.length === 0) return <p className="text-xs text-cyber-yellow">{t("This game data was made without them. Build it again.")}</p>;
   const { matrix } = props.saved.sr6!;
   const has: Record<string, boolean> = { "Matrix Edge": matrix.edge_actions, Resonance: matrix.resonance !== null };
   // Those that this character can never use only take room.
   const mine = uses.filter((u) => u.needs.every((n) => has[n]));
   return (
     <div className="space-y-2">
-      <p className={small}>One of these for each action, though the same one can count several times.</p>
+      <p className={small}>{t("One of these for each action, though the same one can count several times.")}</p>
       {[...new Set(mine.map((u) => u.group))].map((group) => (
         <div key={group}>
-          <p className="text-xs font-mono text-cyber-blue">{group}</p>
+          <p className="text-xs font-mono text-cyber-blue">{name("", group)}</p>
           {mine.filter((u) => u.group === group).map((u) => <Use key={u.name} use={u} {...props} />)}
         </div>
       ))}
@@ -97,6 +98,7 @@ function Use({ use: u, saved, busy, attribute, edge, forbidden, change, apply, a
   const [times, setTimes] = useState(1);
   const [sure, setSure] = useState(false);
   const { condition } = saved;
+  const shown = name("", u.name);
   const cost = u.cost * times;
   const healed = u.does === "stun" || u.does === "physical" ? condition[u.does] : null;
   const useless = healed !== null ? healed < u.amount * times : u.does === "initiative" && !addInitiative;
@@ -119,22 +121,22 @@ function Use({ use: u, saved, busy, attribute, edge, forbidden, change, apply, a
   return (
     <div className="border-t border-cyber-border py-1.5" data-edge-use={u.cost}>
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <span className="flex-1 text-cyber-text">{u.name}</span>
+        <span className="flex-1 text-cyber-text">{shown}</span>
         {u.many && (
-          <Stepper name={u.name} unit="times" value={times} least={1} canRaise={u.cost * (times + 1) <= edge} onChange={(by) => setTimes(times + by)} />
+          <Stepper name={shown} unit={t("times")} value={times} least={1} canRaise={u.cost * (times + 1) <= edge} onChange={(by) => setTimes(times + by)} />
         )}
         {!u.burn ? (
-          <button disabled={cost > edge || useless || forbidden !== ""} title={forbidden} onClick={spend} aria-label={`Spend ${cost} Edge: ${u.name}`} className={button}>{cost} Edge</button>
+          <button disabled={cost > edge || useless || forbidden !== ""} title={forbidden} onClick={spend} aria-label={t("Spend {cost} Edge: {name}", { cost, name: shown })} className={button}>{t("{cost} Edge", { cost })}</button>
         ) : sure ? (
           <>
-            <button disabled={busy} onClick={burn} aria-label={`Really burn Edge: ${u.name}`} className={button}>Lose a point for good</button>
-            <button onClick={() => setSure(false)} aria-label="Don't burn Edge" className={button}>No</button>
+            <button disabled={busy} onClick={burn} aria-label={t("Really burn Edge: {name}", { name: shown })} className={button}>{t("Lose a point for good")}</button>
+            <button onClick={() => setSure(false)} aria-label={t("Don't burn Edge")} className={button}>{t("No")}</button>
           </>
         ) : (
-          <button disabled={busy || saved.base.attributes.edge < 1} onClick={() => setSure(true)} aria-label={`Burn Edge: ${u.name}`} className={button}>Burn</button>
+          <button disabled={busy || saved.base.attributes.edge < 1} onClick={() => setSure(true)} aria-label={t("Burn Edge: {name}", { name: shown })} className={button}>{t("Burn")}</button>
         )}
       </div>
-      <p className={small}>{[u.with && `with ${u.with}`, WHEN[u.when], u.summary, `p. ${u.page}`].filter(Boolean).join(" · ")}</p>
+      <p className={small}>{[u.with && t("with {name}", { name: name("", u.with) }), WHEN[u.when] && t(WHEN[u.when]), u.summary, pageShown(u.page)].filter(Boolean).join(" · ")}</p>
     </div>
   );
 }

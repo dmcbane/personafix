@@ -4,6 +4,7 @@ import { saveCondition, useCharacterStore } from "../../store/characterStore";
 import type { PluginPanel } from "../../store/plugins";
 import type { ComputedCharacter } from "../../store/types";
 import { fmtErr } from "../../utils";
+import { said, type Said } from "../../lang";
 
 /** Boxes clicked one after another are one change. */
 const PAUSE = 1000;
@@ -79,14 +80,14 @@ export function usePlugins(saved: ComputedCharacter) {
     },
     accept: (token: string) =>
       act(async () => {
-        let problem: string | null = null;
+        let problem: Said | null = null;
         try {
           problem = await useCharacterStore.getState().acceptPluginChanges(token);
         } finally {
           setPanels((all) => all.map((p) => ({ ...p, proposal: null })));
           await load();
         }
-        if (problem) throw new Error(problem);
+        if (problem) throw new Error(said(problem));
       }),
     decline: (panel: PluginPanel) => put({ ...panel, proposal: null }),
     forget: (id: string) =>

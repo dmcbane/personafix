@@ -6,6 +6,7 @@ import { hasRule } from "../../store/houseRules";
 import MadeUp from "../MadeUp";
 import Homes from "../people/Homes";
 import { ItemOwnerContext, type ItemOwner } from "../itemOwner";
+import { anything, rich, t } from "../../lang";
 
 const KINDS = [
   "weapons/weapons",
@@ -93,37 +94,40 @@ export default function BelongingsSection({
         onClick={() => setOpen((o) => !o)}
         className="text-lg font-semibold text-cyber-heading font-mono flex items-center gap-2 w-full text-left"
       >
-        // Belongings
-        <span className="text-xs text-cyber-text-dim ml-auto">{open ? "▲ collapse" : "▼ expand"}</span>
+        // {t("Belongings")}
+        <span className="text-xs text-cyber-text-dim ml-auto">{open ? t("▲ collapse") : t("▼ expand")}</span>
       </button>
       {open && (
         <div className="mt-4">
           {leaving && (
             <div className="flex items-center gap-3 flex-wrap mb-4 text-sm text-cyber-text border border-cyber-red/50 rounded p-3">
               <span>
-                Remove {leaving.name}, with everything in it?
-                {/^(cyber|bio)ware\//.test(leaving.kind) && " The Essence it took stays lost."}
+                {t("Remove {name}, with everything in it?", { name: anything(leaving.name) })}
+                {/^(cyber|bio)ware\//.test(leaving.kind) && ` ${t("The Essence it took stays lost.")}`}
               </span>
               <label className="flex items-center gap-2">
-                Sold for ¥
-                <input
-                  type="number"
-                  min={0}
-                  value={price}
-                  onChange={(e) => setPrice(Math.max(0, Math.round(Number(e.target.value))))}
-                  className="w-24 bg-cyber-surface border border-cyber-border rounded px-2 py-1"
-                />
+                {rich("Sold for ¥{price}", {
+                  price: (
+                    <input
+                      type="number"
+                      min={0}
+                      value={price}
+                      onChange={(e) => setPrice(Math.max(0, Math.round(Number(e.target.value))))}
+                      className="w-24 bg-cyber-surface border border-cyber-border rounded px-2 py-1"
+                    />
+                  ),
+                })}
               </label>
               <button onClick={remove} disabled={applying} className="text-cyber-red font-mono hover:underline">
-                Remove
+                {t("Remove")}
               </button>
               <button onClick={() => setLeaving(null)} className="text-cyber-text-dim font-mono hover:underline">
-                Keep
+                {t("Keep")}
               </button>
             </div>
           )}
           <ItemOwnerContext.Provider value={owner}>
-            <ItemShop title="Shop" kinds={KINDS} />
+            <ItemShop title={t("Shop")} kinds={KINDS} />
             <Homes />
             <MadeUp />
           </ItemOwnerContext.Provider>

@@ -103,7 +103,7 @@ async fn refresh_item(pool: &SqlitePool, item: &mut OwnedItem) -> DataResult<boo
     // What was picked can have brought the mark with it.
     let mut works = silent(&now);
     if !item.choice.is_empty() {
-        let rules = rules_of(&item.data, &item.name).map_err(DataError::Invalid)?;
+        let rules = rules_of(&item.data, &item.name)?;
         let kind = rules.pick.as_ref().map_or("", |p| p.kind.as_str());
         let ammunition = kind == "weapons/ammunition";
         let program = kind.starts_with("programs/");

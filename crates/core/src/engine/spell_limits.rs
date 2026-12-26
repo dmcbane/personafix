@@ -1,7 +1,7 @@
 //! Which spells and metamagics a character's talent, tradition and qualities allow, and what
 //! learning them costs in play.
 
-use crate::model::said::{Said, name};
+use crate::model::said::{Said, name, names};
 use crate::say;
 use serde_json::Value;
 
@@ -72,14 +72,15 @@ pub fn metamagics(effects: &[Effect]) -> Vec<(i32, String)> {
     all.map(|e| (e.value as i32, e.name.clone())).collect()
 }
 
-fn metamagic_allowed(effects: &[Effect], grade: i32, name: &str) -> Result<(), String> {
+fn metamagic_allowed(effects: &[Effect], grade: i32, name: &str) -> Result<(), Said> {
     let all = metamagics(effects).into_iter();
     let taught: Vec<String> = all.filter(|(g, _)| *g == grade).map(|(_, n)| n).collect();
     match taught.is_empty() || taught.iter().any(|n| n == name) {
         true => Ok(()),
-        false => Err(format!(
-            "At grade {grade} the tradition teaches only {}",
-            taught.join(", ")
+        false => Err(say!(
+            "At grade {grade} the tradition teaches only {names}",
+            grade,
+            names = names(LESSONS[0], taught)
         )),
     }
 }
@@ -112,12 +113,14 @@ pub fn problems(c: &ComputedCharacter) -> Vec<(&'static str, Said)> {
 
 /// The price of a spell, metamagic, art or enhancement learned in play. None: the event is about
 /// something else. `c.magic` must be filled in.
-pub(super) fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<i32>, String> {
-    let (name, right, says) = match event {
+pub(super) fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<i32>, Said> {
+    let (what, right, says) = match event {
         LedgerEvent::SpellLearned { spell, karma_cost } => {
             if !allows_spell(&c.base, &c.effects, spell) {
-                let name = name("spells/spells", &spell.name);
-                return Err(format!("{name} isn't a spell this character can learn"));
+                return Err(say!(
+                    "{name} isn't a spell this character can learn",
+                    name = name("spells/spells", &spell.name)
+                ));
             }
             let [plain, ritual, preparation] = c.magic.new_spell;
             let right = match (spell.alchemical, spell.category.name()) {
@@ -125,7 +128,7 @@ pub(super) fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option
                 (false, RITUALS) => ritual,
                 (false, _) => plain,
             };
-            (&spell.name, right, *karma_cost)
+            (name("spells/spells", &spell.name), right, *karma_cost)
         }
         LedgerEvent::ItemAcquired { item, karma, .. } => {
             let right = match item.kind.as_str() {
@@ -142,13 +145,17 @@ pub(super) fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option
                 }
                 _ => return Ok(None),
             };
-            (&item.name, right, *karma)
+            (name(&item.kind, &item.name), right, *karma)
         }
         _ => return Ok(None),
     };
     match right == says {
         true => Ok(Some(right)),
-        false => Err(format!("{name} costs {right} karma")),
+        false => Err(say!(
+            "{name} costs {karma} karma",
+            name = what,
+            karma = right
+        )),
     }
 }
 

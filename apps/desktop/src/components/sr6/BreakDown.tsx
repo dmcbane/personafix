@@ -3,6 +3,11 @@ import type { LedgerEvent, Sr6Magic } from "../../store/types";
 import type { RollResult } from "../DiceRoller";
 import { newItem } from "../magic/owner";
 import { Button, FIELD, Text } from "../magic/parts";
+import { pageShown } from "./ui";
+import { name, t, tn } from "../../lang";
+
+/** Foci are among the gear. */
+const FOCUS = "gear/gears";
 
 interface Props {
   magic: Sr6Magic;
@@ -32,31 +37,31 @@ export default function BreakDown({ magic, busy, apply, act, roll, resist }: Pro
   const most = focus ? Math.floor(Math.max(focus.force, focus.karma) / 3) : 0;
   const undo = () => {
     if (!focus) return;
-    const what = `Break down ${focus.name}`;
-    const mine = act(pool, what).hits;
-    const against = roll(focus.force, `${focus.name}, Force ${focus.force}`).hits;
-    if (against > 0) resist(`breaking down ${focus.name}`, against, undefined, focus.force > magic.magic);
-    if (mine <= against) return setResult(`${focus.name} holds.`);
-    const drams = Math.min(most, act(pool, "Reagents from it").hits);
+    const shown = name(FOCUS, focus.name);
+    const mine = act(pool, t("Break down {name}", { name: shown })).hits;
+    const against = roll(focus.force, t("{name}, Force {force}", { name: shown, force: focus.force })).hits;
+    if (against > 0) resist(t("breaking down {name}", { name: shown }), against, undefined, focus.force > magic.magic);
+    if (mine <= against) return setResult(t("{name} holds.", { name: shown }));
+    const drams = Math.min(most, act(pool, t("Reagents from it")).hits);
     apply([
       { ItemRemoved: { item_id: focus.id, item_name: focus.name, nuyen: 0, reason: "Broken down" } },
       ...(drams > 0 ? [gained(magic, drams)] : []),
     ]);
-    setResult(`${focus.name} is gone and leaves ${drams} drams of reagents.`);
+    setResult(t("{name} is gone and leaves {drams} drams of reagents.", { name: shown, drams }));
     setId("");
   };
   return (
     <div className="border-t border-cyber-border pt-3">
-      <h3 className="text-cyber-blue font-mono text-xs font-semibold mb-2">Break down a focus</h3>
+      <h3 className="text-cyber-blue font-mono text-xs font-semibold mb-2">{t("Break down a focus")}</h3>
       <div className="flex flex-wrap items-center gap-3">
-        <select aria-label="Focus to break down" value={id} onChange={(e) => { setId(e.target.value); setResult(""); }} className={FIELD}>
-          <option value="">Choose one of yours…</option>
-          {magic.foci.map((f) => <option key={f.id} value={f.id}>{f.name}, Force {f.force}</option>)}
+        <select aria-label={t("Focus to break down")} value={id} onChange={(e) => { setId(e.target.value); setResult(""); }} className={FIELD}>
+          <option value="">{t("Choose one of yours…")}</option>
+          {magic.foci.map((f) => <option key={f.id} value={f.id}>{t("{name}, Force {force}", { name: name(FOCUS, f.name), force: f.force })}</option>)}
         </select>
-        <Button label="Break it down" disabled={busy || !focus || tooStrong} onClick={undo}>Break it down ({pool} dice)</Button>
-        {focus && <Text>{focus.force} {focus.force === 1 ? "hour" : "hours"} · up to {most} drams of reagents · p. 153</Text>}
+        <Button label={t("Break it down")} disabled={busy || !focus || tooStrong} onClick={undo}>{t("Break it down ({pool} dice)", { pool })}</Button>
+        {focus && <Text>{[tn(focus.force, "{n} hour", "{n} hours"), t("up to {most} drams of reagents", { most }), pageShown(153)].join(" · ")}</Text>}
       </div>
-      {tooStrong && <p className="mt-2 text-xs text-cyber-yellow">Its Force is more than twice your Magic.</p>}
+      {tooStrong && <p className="mt-2 text-xs text-cyber-yellow">{t("Its Force is more than twice your Magic.")}</p>}
       {result && <p className="mt-2 text-xs text-cyber-text">{result}</p>}
     </div>
   );

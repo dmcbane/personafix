@@ -1,51 +1,55 @@
-import { said } from "../lang";
+import { anything, k, name, said, t, tIn } from "../lang";
 import type { ReactNode } from "react";
 import type { VehiclePool, VehicleSheet, WeaponStats } from "../store/types";
 import Loaded from "./Loaded";
-import { weaponNumbers } from "./weaponNumbers";
+import { weaponNumbers, weaponShown } from "./weaponNumbers";
 
 const pair = (first: number, second: number) => (first === second ? `${first}` : `${first}/${second}`);
 
 function numbers({ stats, matrix }: VehicleSheet): [string, string | number][] {
   return [
-    ["Handling", pair(stats.handling, stats.offroad_handling)],
-    ["Speed", pair(stats.speed, stats.offroad_speed)],
-    ["Accel", pair(stats.accel, stats.offroad_accel)],
+    [k("Handling"), pair(stats.handling, stats.offroad_handling)],
+    [k("Speed"), pair(stats.speed, stats.offroad_speed)],
+    [k("Accel"), pair(stats.accel, stats.offroad_accel)],
     ["Body", stats.body],
-    ["Armor", stats.armor],
-    ["Pilot", stats.pilot],
-    ["Sensor", stats.sensor],
+    [k("Armor"), stats.armor],
+    [k("Pilot"), stats.pilot],
+    [k("Sensor"), stats.sensor],
     ...(matrix
       ? ([
-          ["Response", matrix.response],
-          ["System", matrix.system],
-          ["Firewall", matrix.firewall],
-          ["Signal", matrix.signal],
+          [k("Response"), matrix.response],
+          [k("System"), matrix.system],
+          [k("Firewall"), matrix.firewall],
+          [k("Signal"), matrix.signal],
         ] as [string, number][])
-      : ([["Seats", stats.seats]] as [string, number][])),
-    ["Device", stats.device_rating],
+      : ([[k("Seats"), stats.seats]] as [string, number][])),
+    [k("Device"), stats.device_rating],
   ];
 }
+
+/** Its Body is another word than that of a character. */
+const labelShown = (label: string) => (label === "Body" ? tIn("vehicle", "Body") : t(label));
+export const vehicleShown = (vehicle: string) => name(["vehicles/vehicles", ""], vehicle);
 
 type Roll = (label: string, dice: number) => void;
 
 function PoolRow({ pool, of, onRoll }: { pool: VehiclePool; of: string; onRoll?: Roll }) {
   const { dice } = pool;
-  const name = said(pool.name);
+  const rolled = said(pool.name);
   return (
     <div className="flex items-center gap-2 text-xs font-mono text-cyber-text-dim">
-      <span className="text-cyber-text">{name}</span>
+      <span className="text-cyber-text">{rolled}</span>
       <span className="flex-1">
         {said(pool.made_of)}
         {pool.limit.english && ` [${said(pool.limit)}]`}
       </span>
       {dice !== null && onRoll ? (
         <button
-          onClick={() => onRoll(`${of}: ${name}`, dice)}
-          aria-label={`Roll ${name} for ${of}`}
+          onClick={() => onRoll(`${of}: ${rolled}`, dice)}
+          aria-label={t("Roll {name} for {of}", { name: rolled, of })}
           className="text-cyber-green font-bold hover:underline"
         >
-          {dice} dice
+          {t("{dice} dice", { dice })}
         </button>
       ) : (
         <span className="text-cyber-blue font-bold">{dice ?? "–"}</span>
@@ -76,40 +80,40 @@ export default function VehicleCard({
   return (
     <div className="bg-cyber-surface border border-cyber-border rounded px-3 py-2 text-sm space-y-2">
       <div className="flex items-baseline gap-2">
-        <span className="flex-1 text-cyber-text font-medium">{v.name}</span>
-        <span className="text-xs font-mono text-cyber-text-dim">{v.category}</span>
+        <span className="flex-1 text-cyber-text font-medium">{vehicleShown(v.name)}</span>
+        <span className="text-xs font-mono text-cyber-text-dim">{name("vehicles/categories", v.category)}</span>
       </div>
-      {parts.length > 0 && <p className="text-xs text-cyber-text-dim">with {parts.join(", ")}</p>}
+      {parts.length > 0 && <p className="text-xs text-cyber-text-dim">{t("with {names}", { names: parts.map(anything).join(", ") })}</p>}
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs font-mono text-cyber-text-dim">
         {numbers(v).map(([label, value]) => (
           <span key={label}>
-            {label} <span className="text-cyber-blue font-bold">{value}</span>
+            {labelShown(label)} <span className="text-cyber-blue font-bold">{value}</span>
           </span>
         ))}
       </div>
       {children ?? (
         <p className="text-xs font-mono text-cyber-text-dim">
-          Damage boxes {v.condition_monitor}
-          {v.matrix_monitor !== null && ` · Matrix ${v.matrix_monitor}`}
+          {t("Damage boxes {n}", { n: v.condition_monitor })}
+          {v.matrix_monitor !== null && ` · ${t("Matrix {n}", { n: v.matrix_monitor })}`}
         </p>
       )}
       {!onRoll && slots.length > 0 && (
         <p className="text-xs font-mono text-cyber-text-dim">
-          Slots used: {slots.map((s) => `${s.name} ${s.used}/${s.total}`.trim()).join(" · ")}
+          {t("Slots used:")} {slots.map((s) => `${s.name && labelShown(s.name)} ${s.used}/${s.total}`.trim()).join(" · ")}
         </p>
       )}
       <div className="space-y-1">
         {v.pools.map((p) => (
-          <PoolRow key={p.name.english} pool={p} of={v.name} onRoll={onRoll} />
+          <PoolRow key={p.name.english} pool={p} of={vehicleShown(v.name)} onRoll={onRoll} />
         ))}
       </div>
       {v.weapons.map((w) => (
         <div key={w.item_id} className="border-t border-cyber-border pt-2 space-y-1">
           <div className="flex items-baseline gap-2 text-xs font-mono">
-            <span className="text-cyber-text">{w.name}</span>
-            <span className="flex-1 text-cyber-text-dim">{w.mount && `in ${w.mount}`}</span>
+            <span className="text-cyber-text">{weaponShown(w.name)}</span>
+            <span className="flex-1 text-cyber-text-dim">{w.mount && t("in {mount}", { mount: anything(w.mount) })}</span>
             <span className="text-cyber-yellow">
-              {w.damage} AP {w.ap} {w.mode}
+              {t("{damage} AP {ap} {mode}", { damage: w.damage, ap: w.ap, mode: w.mode })}
             </span>
           </div>
           <div className="flex flex-wrap gap-x-4 text-xs font-mono text-cyber-text-dim">
@@ -117,22 +121,22 @@ export default function VehicleCard({
               .filter(([label]) => !["Damage", "AP", "Mode"].includes(label))
               .map(([label, value]) => (
                 <span key={label}>
-                  {label} <span className="text-cyber-blue">{value}</span>
+                  {t(label)} <span className="text-cyber-blue">{value}</span>
                 </span>
               ))}
           </div>
           {w.numbers.parts.length > 0 && (
-            <p className="text-xs text-cyber-text-dim">With {w.numbers.parts.join(", ")}</p>
+            <p className="text-xs text-cyber-text-dim">{t("With {names}", { names: w.numbers.parts.map(anything).join(", ") })}</p>
           )}
           {onLoad && <Loaded weapon={w.numbers} busy={busy} onLoad={onLoad} />}
           {w.pools.map((p) => (
-            <PoolRow key={p.name.english} pool={p} of={w.name} onRoll={onRoll} />
+            <PoolRow key={p.name.english} pool={p} of={weaponShown(w.name)} onRoll={onRoll} />
           ))}
         </div>
       ))}
       {v.problems.map((p) => (
-        <p key={p} className="text-xs text-cyber-yellow">
-          {p}
+        <p key={p.english} className="text-xs text-cyber-yellow">
+          {said(p)}
         </p>
       ))}
     </div>

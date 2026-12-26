@@ -16,7 +16,7 @@ use self::infected::InfectedSheet;
 use self::tests::Sr6PowerTest;
 use crate::engine::sr6_gear::arms::{self, Sr6Weapon, User};
 use crate::ledger::{events::LedgerEvent, projection::project};
-use crate::model::said::Said;
+use crate::model::said::{self, Said};
 use crate::model::{
     character::{CharacterBase, ComputedCharacter},
     items::OwnedItem,
@@ -24,6 +24,7 @@ use crate::model::{
     sr6::quality_price,
 };
 use crate::rules::sr6::SR6Rules;
+use crate::say;
 
 /// More levels than this are a mistake in the character file.
 const LEVELS: u8 = 20;
@@ -33,7 +34,7 @@ const LEVELS: u8 = 20;
 #[ts(export)]
 pub struct ArtsNote {
     pub name: String,
-    pub place: String,
+    pub place: Said,
     pub lines: Vec<String>,
 }
 
@@ -44,7 +45,7 @@ pub struct Sr6Arts {
     pub infected: Option<InfectedSheet>,
     pub tests: Vec<Sr6PowerTest>,
     /// What the rules leave to the players, and what they don't allow.
-    pub warnings: Vec<String>,
+    pub warnings: Vec<Said>,
 }
 
 /// As something that has effects. None: it has none.
@@ -93,7 +94,7 @@ pub fn as_items(base: &CharacterBase) -> Vec<OwnedItem> {
 }
 
 /// Claws, teeth and tails.
-pub fn weapons(base: &CharacterBase, user: &User, notes: &mut Vec<String>) -> Vec<Sr6Weapon> {
+pub fn weapons(base: &CharacterBase, user: &User, notes: &mut Vec<Said>) -> Vec<Sr6Weapon> {
     let mut out = vec![];
     for q in &base.qualities {
         let own = rules(q).unwrap_or_default();
@@ -125,8 +126,7 @@ pub fn is_covered(q: &Quality) -> bool {
 pub fn sheet(c: &mut ComputedCharacter) -> Sr6Arts {
     let mut problems = vec![];
     let tests = tests::of(c, &mut problems);
-    c.unapplied
-        .extend(problems.into_iter().map(Said::untranslated));
+    c.unapplied.extend(problems);
     let base = &c.base;
     let mut notes = vec![];
     for q in &base.qualities {
@@ -138,7 +138,7 @@ pub fn sheet(c: &mut ComputedCharacter) -> Sr6Arts {
         if !lines.is_empty() {
             notes.push(ArtsNote {
                 name: q.label(),
-                place: format!("{} p. {}", q.source, q.page),
+                place: say!("{source} p. {page}", source = &q.source, page = &q.page),
                 lines,
             });
         }
@@ -153,14 +153,17 @@ pub fn sheet(c: &mut ComputedCharacter) -> Sr6Arts {
 }
 
 /// Karma for gaining or losing a quality in play. None: it changes hands for nothing.
-pub fn price(base: &CharacterBase, q: &Quality, removing: bool) -> Result<Option<i32>, String> {
+pub fn price(base: &CharacterBase, q: &Quality, removing: bool) -> Result<Option<i32>, Said> {
     let own = rules(q)?;
     if removing {
         if own.infection.is_some() {
-            return Err(format!("There is no cure for {}", q.name));
+            return Err(say!(
+                "There is no cure for {name}",
+                name = said::name("qualities/qualities", &q.name)
+            ));
         }
         if paths::is_state(q) && own.buy_off.is_none() {
-            return Err(format!("{} goes with a step of its path", q.label()));
+            return Err(say!("{name} goes with a step of its path", name = q.said()));
         }
         return Ok(own.buy_off.or_else(|| quality_price(q, true)));
     }
@@ -168,7 +171,7 @@ pub fn price(base: &CharacterBase, q: &Quality, removing: bool) -> Result<Option
         return infected::price_in_play(base, q).map(Some);
     }
     if paths::is_state(q) && !own.pays_later {
-        return Err(format!("{} is a step of a quality path", q.label()));
+        return Err(say!("{name} is a step of a quality path", name = q.said()));
     }
     match own.not_doubled || own.infected_power {
         true => Ok(Some(q.cost)),
@@ -189,7 +192,7 @@ pub fn can_owe(event: &LedgerEvent) -> bool {
 
 /// Refuses what leaves the character with something that the rules don't allow and that wasn't
 /// there before.
-pub fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<(), String> {
+pub fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<(), Said> {
     use LedgerEvent::*;
     let matters = matches!(
         event,
@@ -275,7 +278,7 @@ mod checks {
         let mut sheet = project(&c, &[], &SR6Rules);
         crate::engine::sr6::arm(&mut sheet);
         let notes = &sheet.sr6.as_ref().unwrap().arts.notes;
-        assert_eq!((notes.len(), notes[0].place.as_str()), (1, "XX p. 7"));
+        assert_eq!((notes.len(), &*notes[0].place), (1, "XX p. 7"));
         // Unless it says more about play.
         let mut newer = c.clone();
         newer.qualities[0].data.as_mut().unwrap()["play"] = json!({"lines": []});

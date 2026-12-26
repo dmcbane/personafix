@@ -4,11 +4,13 @@
 use std::collections::BTreeMap;
 
 use personafix_core::engine::requirements::{Facts, check};
+use personafix_core::model::said::{Said, name, skill_name};
 use personafix_core::model::{
     edition::Edition,
     life_modules::{LifeModule, ModuleGrant},
     qualities::Quality,
 };
+use personafix_core::{say, say_n};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::SqlitePool;
@@ -33,7 +35,7 @@ pub struct Listing {
     pub source: String,
     pub page: String,
     /// Why the character can't take it. Empty: it can.
-    pub blocked: Vec<String>,
+    pub blocked: Vec<Said>,
     /// Variants, one of which has to be chosen.
     pub versions: Vec<Version>,
 }
@@ -42,24 +44,26 @@ pub struct Listing {
 pub struct Version {
     pub id: String,
     pub name: String,
-    pub blocked: Vec<String>,
+    pub blocked: Vec<Said>,
 }
 
 /// Something a module leaves to the player.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Question {
     pub key: String,
-    pub label: String,
+    pub label: Said,
     /// Empty: anything can be written.
     pub options: Vec<String>,
     /// What happens without an answer. None: there has to be one.
-    pub otherwise: Option<String>,
+    pub otherwise: Option<Said>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ModuleOffer {
     pub module: LifeModule,
     pub questions: Vec<Question>,
+    /// What the app can't do of it, as in `module`.
+    pub notes: Vec<Said>,
     /// Every question that needs an answer has one.
     pub complete: bool,
 }
@@ -120,10 +124,7 @@ pub async fn list(pool: &SqlitePool, facts: &Facts) -> DataResult<Vec<Stage>> {
     }
     stages.sort_by_key(|(order, _)| *order);
     let mut stages: Vec<Stage> = stages.into_iter().map(|(_, stage)| stage).collect();
-    let blocked = |data: &Value| {
-        let found = check(data, "lifemodule", facts).blocked;
-        found.into_iter().map(String::from).collect::<Vec<_>>()
-    };
+    let blocked = |data: &Value| check(data, "lifemodule", facts).blocked;
     let modules = rows(pool, KIND).await?.into_iter();
     for module in modules.filter(catalog::is_offered) {
         let (name, stage) = (text(&module, "name"), text(&module, "stage"));
@@ -215,9 +216,10 @@ pub async fn offer(
             source: own("source"),
             page: own("page"),
             grants: reader.grants,
-            notes: reader.notes,
+            notes: reader.notes.iter().map(Said::to_string).collect(),
         },
         questions: reader.questions,
+        notes: reader.notes,
     })
 }
 
@@ -232,7 +234,7 @@ struct Reader<'a> {
     qualities: Vec<Value>,
     questions: Vec<Question>,
     grants: Vec<ModuleGrant>,
-    notes: Vec<String>,
+    notes: Vec<Said>,
     /// Texts the data has ready for qualities that ask for one.
     texts: Vec<&'a str>,
 }
@@ -272,9 +274,9 @@ impl<'a> Reader<'a> {
     fn ask(
         &mut self,
         key: Option<&str>,
-        label: &str,
+        label: Said,
         options: Vec<String>,
-        otherwise: Option<&str>,
+        otherwise: Option<Said>,
     ) -> Option<&'a str> {
         // Entries with the same id in a module and its version are one choice.
         let key = match key.filter(|k| !k.is_empty()) {
@@ -288,9 +290,9 @@ impl<'a> Reader<'a> {
         if !self.questions.iter().any(|q| q.key == key) {
             self.questions.push(Question {
                 key: key.clone(),
-                label: label.to_string(),
+                label,
                 options: options.clone(),
-                otherwise: otherwise.map(str::to_string),
+                otherwise,
             });
         }
         let given = answer(self.answers, &key);
@@ -298,13 +300,13 @@ impl<'a> Reader<'a> {
     }
 
     /// A name from the data, with the player's words where it has a placeholder like "[City]".
-    fn fill(&mut self, name: &str, label: &str, otherwise: &str) -> Option<String> {
+    fn fill(&mut self, name: &str, label: &Said, otherwise: &Said) -> Option<String> {
         if !name.contains('[') {
             return Some(name.to_string());
         }
         let hint = name.replace(['[', ']'], "");
-        let label = format!("{label}: {hint}");
-        let given = self.ask(None, &label, vec![], Some(otherwise));
+        let label = say!("{label}: {hint}", label, hint);
+        let given = self.ask(None, label, vec![], Some(otherwise.clone()));
         given.map(str::to_string)
     }
 
@@ -336,7 +338,7 @@ impl<'a> Reader<'a> {
             "attributelevel" => {
                 let codes = options(node);
                 let code = match text(node, "name") {
-                    "" => self.ask(None, "Attribute", codes, None),
+                    "" => self.ask(None, say!("Attribute"), codes, None),
                     code => {
                         let levels = Self::levels(node)?;
                         self.attribute(code, levels);
@@ -350,14 +352,15 @@ impl<'a> Reader<'a> {
             "skilllevel" => {
                 let name = match text(node, "name") {
                     "" => {
-                        let chosen = self.ask(None, "Skill", options(node), None);
+                        let chosen = self.ask(None, say!("Skill"), options(node), None);
                         chosen.map(str::to_string)
                     }
                     name => Some(name.to_string()),
                 };
                 if let Some(name) = name {
-                    let label = format!("{name} specialization");
-                    let spec = self.fill(text(node, "spec"), &label, "No specialization");
+                    let label = say!("{name} specialization", name = skill_name(&name));
+                    let otherwise = say!("No specialization");
+                    let spec = self.fill(text(node, "spec"), &label, &otherwise);
                     self.skill(&name, Self::levels(node)?, &spec.unwrap_or_default());
                 }
             }
@@ -365,7 +368,7 @@ impl<'a> Reader<'a> {
             "selectskill" => {
                 let skills = text(node, "@limittoskill").split(',');
                 let skills = skills.map(|s| s.trim().to_string()).collect();
-                if let Some(name) = self.ask(None, "Skill", skills, None) {
+                if let Some(name) = self.ask(None, say!("Skill"), skills, None) {
                     self.skill(name, Self::levels(node)?, "");
                 }
             }
@@ -374,7 +377,7 @@ impl<'a> Reader<'a> {
             }
             "skillgrouplevel" => {
                 let name = match text(node, "name") {
-                    "" => self.ask(None, "Skill group", options(node), None),
+                    "" => self.ask(None, say!("Skill group"), options(node), None),
                     name => {
                         self.group(name, Self::levels(node)?);
                         None
@@ -398,7 +401,7 @@ impl<'a> Reader<'a> {
             "selectquality" => {
                 let names = each(node.get("quality")).iter();
                 let names = names.map(|n| content(n).to_string()).collect();
-                if let Some(name) = self.ask(None, "Quality", names, None) {
+                if let Some(name) = self.ask(None, say!("Quality"), names, None) {
                     self.quality(&Value::from(name))?;
                 }
             }
@@ -412,7 +415,8 @@ impl<'a> Reader<'a> {
             }
             "addcontact" => {
                 let number = |field: &str| text(node, field).parse().unwrap_or(1);
-                let name = self.ask(None, "Contact's name", vec![], Some("Named \"Contact\""));
+                let otherwise = Some(say!("Named \"Contact\""));
+                let name = self.ask(None, say!("Contact's name"), vec![], otherwise);
                 self.grants.push(ModuleGrant::Contact {
                     name: name.unwrap_or("Contact").to_string(),
                     connection: number("connection"),
@@ -421,7 +425,7 @@ impl<'a> Reader<'a> {
             }
             // Only there to cancel the karma of qualities, which are free here.
             "freenegativequalities" | "freepositivequalities" | "pushtext" => {}
-            other => self.notes.push(format!("'{other}' isn't applied")),
+            other => self.notes.push(say!("'{other}' isn't applied", other)),
         }
         Ok(())
     }
@@ -433,13 +437,15 @@ impl<'a> Reader<'a> {
                 levels: levels as u8,
             }),
             Some(_) => {}
-            None => self.notes.push(format!("There is no attribute '{code}'")),
+            None => self
+                .notes
+                .push(say!("There is no attribute '{code}'", code)),
         }
     }
 
     fn skill(&mut self, name: &str, levels: i32, specialization: &str) {
         let Some(data) = self.skills.iter().find(|s| text(s, "name") == name) else {
-            self.notes.push(format!("There is no skill '{name}'"));
+            self.notes.push(say!("There is no skill '{name}'", name));
             return;
         };
         if levels > 0 || !specialization.is_empty() {
@@ -458,7 +464,8 @@ impl<'a> Reader<'a> {
         let members = members.filter(|s| text(s, "skillgroup") == name);
         let skills: Vec<String> = members.map(|s| text(s, "name").to_string()).collect();
         if skills.is_empty() {
-            self.notes.push(format!("There is no skill group '{name}'"));
+            self.notes
+                .push(say!("There is no skill group '{name}'", name));
         } else if levels > 0 {
             self.grants.push(ModuleGrant::SkillGroup {
                 name: name.to_string(),
@@ -486,20 +493,27 @@ impl<'a> Reader<'a> {
         }
         let native = category == "Language" && levels == 0;
         let otherwise = match (native, levels) {
-            (true, _) => "No mother tongue".to_string(),
-            (false, 1) => "1 more point for any knowledge skill".to_string(),
-            (false, n) => format!("{n} more points for any knowledge skills"),
+            (true, _) => say!("No mother tongue"),
+            (false, n) => say_n!(
+                n,
+                "{n} more point for any knowledge skill",
+                "{n} more points for any knowledge skills"
+            ),
         };
         let label = match native {
-            true => "Mother tongue".to_string(),
-            false => format!("{category} {levels}"),
+            true => say!("Mother tongue"),
+            false => say!(
+                "{name} {rating}",
+                name = name("skills/categories", category),
+                rating = levels
+            ),
         };
         let choices = options(node);
         let name = if choices.is_empty() {
             self.fill(text(node, "name"), &label, &otherwise)
         } else {
             let key = Some(text(node, "id"));
-            let chosen = self.ask(key, &label, choices, Some(&otherwise));
+            let chosen = self.ask(key, label.clone(), choices, Some(otherwise.clone()));
             let chosen = chosen.map(str::to_string);
             // "[City]" can be among the options too.
             chosen.and_then(|c| self.fill(&c, &label, &otherwise))
@@ -526,7 +540,7 @@ impl<'a> Reader<'a> {
 
     fn make_quality(&mut self, name: &str, choice: &str) -> DataResult<Option<Quality>> {
         let Some(data) = self.find_quality(name).cloned() else {
-            self.notes.push(format!("There is no quality '{name}'"));
+            self.notes.push(say!("There is no quality '{name}'", name));
             return Ok(None);
         };
         let name = text(&data, "name").to_string();
@@ -540,7 +554,8 @@ impl<'a> Reader<'a> {
         } else if let Some(ready) = self.texts.pop() {
             ready.to_string()
         } else {
-            let given = self.ask(None, &name, vec![], Some("Left open"));
+            let label = say!("{name}", name = self::name("qualities/qualities", &name));
+            let given = self.ask(None, label, vec![], Some(say!("Left open")));
             given.unwrap_or("").to_string()
         };
         crate::grants::quality(Edition::SR5, data, choice).map(Some)
@@ -551,7 +566,7 @@ impl<'a> Reader<'a> {
         let name = if let Some(list) = node.get("options") {
             let names = each(list.get("quality")).iter();
             let names = names.map(|n| content(n).to_string()).collect();
-            match self.ask(None, "Quality", names, None) {
+            match self.ask(None, say!("Quality"), names, None) {
                 Some(name) => {
                     chosen = name;
                     chosen
@@ -578,7 +593,7 @@ impl<'a> Reader<'a> {
             ("SINner", "4") => "SINner (Corporate)",
             (group, level) => {
                 self.notes
-                    .push(format!("There is no {group} level {level}"));
+                    .push(say!("There is no {group} level {level}", group, level));
                 return Ok(());
             }
         };
@@ -589,5 +604,41 @@ impl<'a> Reader<'a> {
             });
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Answers are found by the English question, whatever language it is shown in.
+    #[test]
+    fn questions_are_shown_in_every_language_and_known_by_the_english_one() {
+        let answers = BTreeMap::from([("Attribute #1".to_string(), "BOD".to_string())]);
+        let mut reader = Reader {
+            answers: &answers,
+            skills: vec![],
+            qualities: vec![],
+            questions: vec![],
+            grants: vec![],
+            notes: vec![],
+            texts: vec![],
+        };
+        let codes = || vec!["BOD".to_string(), "AGI".to_string()];
+        assert_eq!(
+            reader.ask(None, say!("Attribute"), codes(), None),
+            Some("BOD")
+        );
+        assert_eq!(reader.ask(None, say!("Attribute"), codes(), None), None);
+        let keys: Vec<_> = reader.questions.iter().map(|q| q.key.as_str()).collect();
+        assert_eq!(keys, ["Attribute #1", "Attribute #2"]);
+        assert!(
+            reader
+                .questions
+                .iter()
+                .all(|q| q.label.template() == "Attribute")
+        );
+        reader.attribute("LUK", 1);
+        assert_eq!(reader.notes[0].template(), "There is no attribute '{code}'");
     }
 }

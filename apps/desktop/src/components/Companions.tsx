@@ -1,12 +1,15 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { useCharacterStore, type CharacterSummary } from "../store/characterStore";
-import type { ComputedCharacter } from "../store/types";
+import { metatypeLabel, useCharacterStore, type CharacterSummary } from "../store/characterStore";
+import type { ComputedCharacter, OwnedItem } from "../store/types";
 import { BOOK_RULES } from "../store/houseRules";
 import { fmtErr } from "../utils";
 import { Block, Button, Line, Problem } from "./magic/parts";
 import { SPIRIT, SPRITE } from "./magic/owner";
 import { startCritter } from "./NewCritter";
+import { name, t } from "../lang";
+
+const boundName = (i: OwnedItem) => name([i.kind, "critters/metatypes"], i.name);
 
 /** The critters that belong to a character, and whom a critter belongs to. */
 export default function Companions({ saved }: { saved: ComputedCharacter }) {
@@ -27,21 +30,21 @@ export default function Companions({ saved }: { saved: ComputedCharacter }) {
   if (!error && !owner && mine.length === 0 && bound.length === 0) return null;
 
   const run = (action: Promise<void>) => { setError(""); action.catch((err) => setError(fmtErr(err))); };
-  const open = (id: string) => <Button onClick={() => run(loadCharacter(id))}>Open</Button>;
+  const open = (id: string) => <Button onClick={() => run(loadCharacter(id))}>{t("Open")}</Button>;
   return (
-    <Block title="Companions">
+    <Block title={t("Companions")}>
       <Problem text={error} />
       {owner && all && (master
-        ? <Line name={`Belongs to ${master.name}`}>{open(master.id)}</Line>
-        : <Line name="Its owner isn't in this campaign" />)}
-      {mine.map((c) => <Line key={c.id} name={c.name} details={c.metatype}>{open(c.id)}</Line>)}
+        ? <Line name={t("Belongs to {name}", { name: master.name })}>{open(master.id)}</Line>
+        : <Line name={t("Its owner isn't in this campaign")} />)}
+      {mine.map((c) => <Line key={c.id} name={c.name} details={metatypeLabel(c.metatype)}>{open(c.id)}</Line>)}
       {all && bound.map((i) => (
-        <Line key={i.id} name={i.name} details={i.rating > 0 ? `${i.kind === SPRITE ? "level" : "Force"} ${i.rating}` : ""}>
+        <Line key={i.id} name={boundName(i)} details={i.rating <= 0 ? "" : i.kind === SPRITE ? t("level {n}", { n: i.rating }) : t("Force {n}", { n: i.rating })}>
           <Button
-            label={`Sheet for ${i.name}`}
+            label={t("Sheet for {name}", { name: boundName(i) })}
             onClick={() => run(startCritter(base.edition, { name: i.name, force: i.rating, owner: { character_id: base.id, item_id: i.id } }, base.build?.house ?? BOOK_RULES))}
           >
-            Make its sheet
+            {t("Make its sheet")}
           </Button>
         </Line>
       ))}

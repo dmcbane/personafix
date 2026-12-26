@@ -5,12 +5,14 @@ use ts_rs::TS;
 
 use super::{magic, pools::attribute};
 use crate::ledger::events::LedgerEvent;
+use crate::model::said::Said;
 use crate::model::{
     character::{CharacterBase, ComputedCharacter},
     edition::Edition,
     magic::MagicTradition,
     rule_table::Rule,
 };
+use crate::say;
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -65,45 +67,67 @@ pub fn of(c: &ComputedCharacter) -> MagicPrices {
 
 /// The price of a power point or of a group, if the rules allow it as the event says. None: the
 /// event is about something else.
-pub(super) fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<i32>, String> {
+pub(super) fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<i32>, Said> {
     let base = &c.base;
     let (what, right, says) = match event {
         LedgerEvent::PowerPointsChanged { points, karma_cost } => {
             if base.magic_tradition != Some(MagicTradition::MysticAdept) {
-                return Err("Only a mystic adept has power points to choose".to_string());
+                return Err(say!("Only a mystic adept has power points to choose"));
             }
             let price = of(c).power_point_in_play;
-            let price = price.ok_or("Power points can only be bought in creation")?;
+            let price = price.ok_or_else(|| say!("Power points can only be bought in creation"))?;
             let have = magic::adept_points(c);
             if base.edition != Edition::SR4 && i32::from(*points) != have + 1 {
-                return Err(format!("Power points go from {have} to {}", have + 1));
+                return Err(say!(
+                    "Power points go from {have} to {next}",
+                    have,
+                    next = have + 1
+                ));
             }
             let most = match base.rules().on(Rule::SecondMagic) {
                 true => magic::second_magic_most(base),
                 false => attribute(c, "MAG"),
             };
             if i32::from(*points) > most {
-                return Err(format!("There can't be more than {most}"));
+                return Err(say!("There can't be more than {most}", most));
             }
-            ("A power point", price, *karma_cost)
+            (
+                say!("A power point costs {karma} karma", karma = price),
+                price,
+                *karma_cost,
+            )
         }
         LedgerEvent::GroupMembershipChanged { member, karma_cost } => {
             if base.magic_tradition.is_none() {
-                return Err("Only the Awakened and technomancers join such groups".to_string());
+                return Err(say!("Only the Awakened and technomancers join such groups"));
             }
             if *member == base.purchases.group_member {
-                return Err("That is so already".to_string());
+                return Err(say!("That is so already"));
             }
             let prices = of(c);
             match member {
-                true => ("Joining", prices.join_group, *karma_cost),
-                false => ("Leaving", prices.leave_group, *karma_cost),
+                true => {
+                    let right = prices.join_group;
+                    (
+                        say!("Joining costs {karma} karma", karma = right),
+                        right,
+                        *karma_cost,
+                    )
+                }
+                false => {
+                    let right = prices.leave_group;
+                    (
+                        say!("Leaving costs {karma} karma", karma = right),
+                        right,
+                        *karma_cost,
+                    )
+                }
             }
         }
         _ => return Ok(None),
     };
     match says == right {
         true => Ok(Some(right)),
-        false => Err(format!("{what} costs {right} karma")),
+        false => Err(what),
     }
 }

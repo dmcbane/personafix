@@ -81,6 +81,14 @@ impl From<std::io::Error> for AppError {
 }
 
 impl AppError {
+    /// What it says, for the player to read as part of something else.
+    pub fn told(self) -> Said {
+        match self.said {
+            Some(said) => *said,
+            None => Said::untranslated(self.message),
+        }
+    }
+
     pub fn not_found(entity: &str, id: &str) -> Self {
         AppError {
             said: None,
@@ -102,10 +110,31 @@ impl AppError {
 
 impl From<personafix_data::DataError> for AppError {
     fn from(e: personafix_data::DataError) -> Self {
+        let message = e.to_string();
+        let said = e.problem().ok().filter(|said| !said.template().is_empty());
         AppError {
-            said: None,
+            said: said.map(Box::new),
             kind: "game_data".to_string(),
-            message: e.to_string(),
+            message,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use personafix_core::say;
+
+    #[test]
+    fn what_the_game_data_refuses_keeps_its_parts() {
+        let said = say!("There is no {name}", name = "rope");
+        let error = AppError::from(personafix_data::DataError::from(said));
+        assert_eq!(
+            (&*error.kind, &*error.message),
+            ("game_data", "There is no rope")
+        );
+        assert_eq!(error.told().template(), "There is no {name}");
+        let plain = personafix_data::DataError::Invalid("odd".to_string());
+        assert_eq!(&*AppError::from(plain).told(), "odd");
     }
 }

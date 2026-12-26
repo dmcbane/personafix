@@ -1,6 +1,9 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use super::said::{Said, name};
+use crate::say;
+
 /// Kind of an item for something picked from what another offers, such as a mentor's bonus.
 pub const CHOICE: &str = "mentors/choices";
 
@@ -224,6 +227,15 @@ impl AdeptPower {
 
     pub fn key(&self) -> String {
         power_key(&self.name, &self.choice)
+    }
+
+    /// The key, for a sentence that is translated.
+    pub fn said(&self) -> Said {
+        let own = name("powers/powers", &self.name);
+        match self.choice.as_str() {
+            "" => say!("{name}", name = own),
+            choice => say!("{name} ({details})", name = own, details = name("", choice)),
+        }
     }
 
     /// Text of a field of the catalogue entry; "" if it has none.

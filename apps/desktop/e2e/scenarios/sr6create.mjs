@@ -1,15 +1,15 @@
 // Runs on the reader's own game data, so entries are picked by position and none is named here.
 import { followTradition, pick, spend } from "./sr6char.mjs";
 
-/** Chooses the nth way to build a character. */
-export const chooseMethod = (page, nth) =>
-  page.until(`method ${nth}`, (n) => {
-    const select = [...document.querySelectorAll("select")].find((s) => s.options[0]?.text === "Priority");
+/** Chooses the nth way to build a character; `first`: what the list can call the first one. */
+export const chooseMethod = (page, nth, first = ["Priority"]) =>
+  page.until(`method ${nth}`, (n, first) => {
+    const select = [...document.querySelectorAll("select")].find((s) => first.includes(s.options[0]?.text));
     if (!select?.options[n]) return false;
     Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(select, `${n}`);
     select.dispatchEvent(new Event("change", { bubbles: true }));
     return true;
-  }, nth);
+  }, nth, first);
 
 /** What a line of the accounts at the bottom says: used and available. */
 const account = (page, label) =>

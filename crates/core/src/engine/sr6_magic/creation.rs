@@ -4,14 +4,15 @@ use super::{
     grades, mentors, spells,
     tradition::{PREPARATION, SPIRIT},
 };
-use crate::model::{character::CharacterDraft, items::OwnedItem};
+use crate::model::{character::CharacterDraft, items::OwnedItem, said::Said};
+use crate::say;
 
 /// What can't be, and what is left to choose.
 #[derive(Debug, Default, PartialEq)]
 pub struct Findings {
     /// Where each belongs, and what it is.
-    pub errors: Vec<(&'static str, String)>,
-    pub warnings: Vec<(&'static str, String)>,
+    pub errors: Vec<(&'static str, Said)>,
+    pub warnings: Vec<(&'static str, Said)>,
 }
 
 pub fn check(draft: &CharacterDraft) -> Findings {
@@ -23,30 +24,38 @@ pub fn check(draft: &CharacterDraft) -> Findings {
     out.errors.extend(initiate.map(|p| ("initiation", p)));
     let made = |i: &OwnedItem| [SPIRIT, PREPARATION].contains(&i.kind.as_str());
     if draft.items.iter().any(made) {
-        let problem = "Spirits and preparations are made in play".to_string();
+        let problem = say!("Spirits and preparations are made in play");
         out.errors.push(("spirits", problem));
     }
     if mentors::is_missing(&draft.as_base()) {
         out.warnings
-            .push(("mentor", "Choose a mentor spirit".to_string()));
+            .push(("mentor", say!("Choose a mentor spirit")));
     }
     let start = spells::start(draft);
     let (used, available) = (start.spells.used, start.spells.available);
     if start.spells.is_over() {
-        let problem = format!("{used} spells and rituals to start with, of {available}");
+        let problem = say!(
+            "{used} spells and rituals to start with, of {available}",
+            used,
+            available
+        );
         out.errors.push(("spells", problem));
     }
     if used < start.free {
         let left = start.free - used;
         out.warnings
-            .push(("spells", format!("Free spells or rituals left: {left}")));
+            .push(("spells", say!("Free spells or rituals left: {left}", left)));
     }
     let share = draft.purchases.power_points.unwrap_or(0);
     if start.most_for_powers < share.into() && super::has_powers(draft.magic_tradition) {
         let most = start.most_for_powers;
         out.errors.push((
             "adept_powers",
-            format!("Only {most} power points can be chosen, not {share}"),
+            say!(
+                "Only {most} power points can be chosen, not {share}",
+                most,
+                share
+            ),
         ));
     }
     out

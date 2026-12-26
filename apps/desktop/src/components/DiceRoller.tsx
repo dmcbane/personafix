@@ -1,3 +1,5 @@
+import { t, tn } from "../lang";
+
 export interface RollResult {
   dice: number[];
   hits: number;
@@ -61,12 +63,12 @@ export function DiceRollerPanel({ pool, onPoolChange, results, onRoll, scrollRef
           onChange={(e) => onPoolChange(Math.max(1, Math.min(30, Number(e.target.value))))}
           className="w-16 bg-cyber-card border border-cyber-border rounded px-2 py-1 text-sm font-mono text-center"
         />
-        <span className="text-cyber-text-dim text-xs font-mono">dice</span>
+        <span className="text-cyber-text-dim text-xs font-mono">{t("dice")}</span>
         <button
           onClick={onRoll}
           className="px-4 py-1 bg-cyber-green-dim hover:bg-cyber-green/20 border border-cyber-green-dim hover:border-cyber-green rounded text-sm font-mono text-cyber-green transition-all"
         >
-          Roll
+          {t("Roll")}
         </button>
       </div>
 
@@ -77,8 +79,8 @@ export function DiceRollerPanel({ pool, onPoolChange, results, onRoll, scrollRef
               <div className="flex items-center justify-between">
                 <span className="text-xs font-mono text-cyber-text-dim">{r.label}</span>
                 <span className={`text-sm font-bold font-mono ${r.isCriticalGlitch ? "text-cyber-red" : r.isGlitch ? "text-cyber-yellow" : "text-cyber-green"}`}>
-                  {r.hits} hit{r.hits !== 1 ? "s" : ""}
-                  {r.isCriticalGlitch ? " · CRITICAL GLITCH" : r.isGlitch ? " · glitch" : ""}
+                  {tn(r.hits, "{n} hit", "{n} hits")}
+                  {r.isCriticalGlitch ? ` · ${t("CRITICAL GLITCH")}` : r.isGlitch ? ` · ${t("glitch")}` : ""}
                 </span>
               </div>
               <div className="flex flex-wrap gap-1">

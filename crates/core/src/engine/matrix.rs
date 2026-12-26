@@ -10,13 +10,14 @@ use super::{
     effects::{Effect, EffectKind, total},
     expr, pools,
 };
-use crate::model::said::k;
+use crate::model::said::{Said, k, name};
 use crate::model::{
     character::ComputedCharacter,
     edition::Edition,
     items::OwnedItem,
     rule_table::{Rule, Rules},
 };
+use crate::say;
 
 /// What the game data says about using the Matrix.
 #[derive(Debug, Clone, Default)]
@@ -43,7 +44,7 @@ pub struct Matrix {
     /// With the device in use. Empty without one.
     pub initiative: Vec<MatrixInitiative>,
     pub pools: Vec<MatrixPool>,
-    pub problems: Vec<String>,
+    pub problems: Vec<Said>,
 }
 
 /// Something to use the Matrix with.
@@ -190,15 +191,16 @@ fn devices_in<'a>(items: &'a [OwnedItem], edition: Edition, out: &mut Vec<&'a Ow
 }
 
 /// A number of an item; None if it has none.
-fn number(item: &OwnedItem, text: &str, problems: &mut Vec<String>) -> Option<i32> {
+fn number(item: &OwnedItem, text: &str, problems: &mut Vec<Said>) -> Option<i32> {
     if text.trim().is_empty() {
         return None;
     }
     let vars = [("Rating", f64::from(item.rating))];
     match expr::evaluate(text, &vars) {
         Ok(value) => Some(value as i32),
-        Err(e) => {
-            problems.push(format!("{}: {e}", item.name));
+        Err(problem) => {
+            let name = name(&item.kind, &item.name);
+            problems.push(say!("{name}: {problem}", name, problem));
             None
         }
     }
@@ -217,9 +219,9 @@ fn from_array(item: &OwnedItem, field: &str, index: usize) -> Option<String> {
     array.get(from).map(|v| v.to_string())
 }
 
-fn sr4_device(item: &OwnedItem, rules: Rules, problems: &mut Vec<String>) -> Device {
+fn sr4_device(item: &OwnedItem, rules: Rules, problems: &mut Vec<Said>) -> Device {
     /// The best of what is in it, counting upgrades within an operating system.
-    fn best(item: &OwnedItem, field: &str, only: &[&str], problems: &mut Vec<String>) -> i32 {
+    fn best(item: &OwnedItem, field: &str, only: &[&str], problems: &mut Vec<Said>) -> i32 {
         let mut highest = 0;
         for part in item.children.iter().filter(|c| c.equipped) {
             if only.contains(&part.field("category")) {
@@ -234,7 +236,7 @@ fn sr4_device(item: &OwnedItem, rules: Rules, problems: &mut Vec<String>) -> Dev
         "Commlink Operating System",
         "Commlink Operating System Upgrade",
     ];
-    let own = |field: &str, only: &[&str], problems: &mut Vec<String>| {
+    let own = |field: &str, only: &[&str], problems: &mut Vec<Said>| {
         let own = number(item, item.field(field), problems).unwrap_or(0);
         own.max(best(item, field, only, problems))
     };
@@ -267,7 +269,7 @@ fn sr4_device(item: &OwnedItem, rules: Rules, problems: &mut Vec<String>) -> Dev
     }
 }
 
-fn sr5_device(item: &OwnedItem, overclocker: bool, problems: &mut Vec<String>) -> Device {
+fn sr5_device(item: &OwnedItem, overclocker: bool, problems: &mut Vec<Said>) -> Device {
     let category = item.field("category");
     let commlink = category == "Commlinks";
     let rating = number(item, item.field("devicerating"), problems);
@@ -389,6 +391,71 @@ fn sr4_pools(
         .filter_map(pool)
         .collect()
 }
+
+/// The actions of SR5, for the list of texts: the game data has no names for them in other
+/// languages.
+#[allow(dead_code)]
+const ACTIONS: [&str; 59] = [
+    k("Break Target Lock @matrix"),
+    k("Brute Force (1 Mark) @matrix"),
+    k("Brute Force (2 Marks) @matrix"),
+    k("Brute Force (3 Marks) @matrix"),
+    k("Calibration @matrix"),
+    k("Check Overwatch Score @matrix"),
+    k("Confuse Pilot @matrix"),
+    k("Crack File @matrix"),
+    k("Crash Program @matrix"),
+    k("Data Spike @matrix"),
+    k("Denial of Service @matrix"),
+    k("Detect Target Lock @matrix"),
+    k("Disarm Data Bomb @matrix"),
+    k("Edit File @matrix"),
+    k("Erase Mark (1 Mark) @matrix"),
+    k("Erase Mark (2 Marks) @matrix"),
+    k("Erase Mark (3 Marks) @matrix"),
+    k("Erase Matrix Signature @matrix"),
+    k("Format Device @matrix"),
+    k("Garbage In/Garbage Out @matrix"),
+    k("Hack on the Fly (1 Mark) @matrix"),
+    k("Hack on the Fly (2 Marks) @matrix"),
+    k("Hack on the Fly (3 Mark) @matrix"),
+    k("Haywire @matrix"),
+    k("Hide @matrix"),
+    k("I Am the Firewall (Complex) @matrix"),
+    k("I Am the Firewall (Interrupt) @matrix"),
+    k("INT Data Processing Defense @matrix"),
+    k("INT Firewall Defense @matrix"),
+    k("Intervene @matrix"),
+    k("Jack Out @matrix"),
+    k("Jam Signals @matrix"),
+    k("Jump into Rigged Device @matrix"),
+    k("LOG Attack Defense @matrix"),
+    k("LOG Data Processing Defense @matrix"),
+    k("LOG Firewall Defense @matrix"),
+    k("LOG Sleaze Defense @matrix"),
+    k("Masquerade @matrix"),
+    k("Matrix Perception @matrix"),
+    k("Matrix Search @matrix"),
+    k("Popup @matrix"),
+    k("Reboot Device @matrix"),
+    k("Set Data Bomb @matrix"),
+    k("Snoop @matrix"),
+    k("Spoof Command @matrix"),
+    k("Squelch @matrix"),
+    k("Subvert Infrastructure @matrix"),
+    k("Suppress Noise @matrix"),
+    k("Tag @matrix"),
+    k("Target Device @matrix"),
+    k("Terminate Data Transfer @matrix"),
+    k("Trace Icon @matrix"),
+    k("Trackback @matrix"),
+    k("Transfer Data @matrix"),
+    k("WIL Attack Defense @matrix"),
+    k("WIL Data Processing Defense @matrix"),
+    k("WIL Firewall Defense @matrix"),
+    k("WIL Sleaze Defense @matrix"),
+    k("Watchdog @matrix"),
+];
 
 fn sr5_pools(c: &ComputedCharacter, device: &Device, facts: &Facts) -> Vec<MatrixPool> {
     let icon = |name: &str| {

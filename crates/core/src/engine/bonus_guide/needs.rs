@@ -10,7 +10,11 @@ use super::{
     words::attribute,
 };
 use crate::engine::requirements::{Facts, check, children, describe, text};
-use crate::model::edition::Edition;
+use crate::model::{
+    edition::Edition,
+    said::{Arg, IntoArg, Joint, Said, list, word},
+};
+use crate::say;
 
 /// A condition to choose from.
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
@@ -117,79 +121,77 @@ pub fn checked(kind: &str, edition: Edition) -> bool {
             ))
 }
 
-fn words(tag: &str, node: &Value) -> String {
-    let label = NEEDS.iter().find(|n| n.tag == tag);
-    let joined = |by: &str| {
-        let all: Vec<String> = children(node).map(|(t, n)| words(t, n)).collect();
-        all.join(by)
-    };
-    match tag {
-        "group" | "allof" => joined(" and "),
-        "grouponeof" | "oneof" => joined(" or "),
-        "attribute" => format!(
-            "{} {}",
-            attribute(text(&node["name"])),
-            text(&node["total"])
+fn words(tag: &str, node: &Value) -> Arg {
+    let joined = |with| list(children(node).map(|(t, n)| words(t, n)), with);
+    let what = describe(tag, node);
+    let said = match tag {
+        "group" | "allof" => return joined(Joint::And),
+        "grouponeof" | "oneof" => return joined(Joint::Or),
+        "attribute" => say!(
+            "{attribute} {total}",
+            attribute = word(attribute(text(&node["name"]))),
+            total = text(&node["total"])
         ),
         "metatype" | "metatypecategory" | "ess" | "careerkarma" | "initiategrade"
-        | "submersiongrade" | "magenabled" | "resenabled" => describe(tag, node).to_string(),
-        "skill" => format!("the skill {}", describe(tag, node)),
-        tag if tag.ends_with("details") => "to be fitted to the right thing".to_string(),
-        _ => match label {
-            Some(l) => {
-                let what = l.label.trim_start_matches("An ").trim_start_matches("A ");
-                format!("the {} {}", what.to_lowercase(), describe(tag, node))
-            }
-            None => format!("{tag} {}", describe(tag, node)),
-        },
-    }
+        | "submersiongrade" | "magenabled" | "resenabled" => return what,
+        "skill" => say!("the skill {what}", what),
+        "quality" => say!("the quality {what}", what),
+        "metavariant" => say!("the metavariant {what}", what),
+        "tradition" => say!("the tradition {what}", what),
+        "power" => say!("the adept power {what}", what),
+        "spell" => say!("the spell {what}", what),
+        "metamagic" => say!("the metamagic {what}", what),
+        "echo" => say!("the echo {what}", what),
+        "critterpower" => say!("the critter power {what}", what),
+        "cyberware" => say!("the cyberware {what}", what),
+        "bioware" => say!("the bioware {what}", what),
+        tag if tag.ends_with("details") => say!("to be fitted to the right thing"),
+        tag => return list([tag.into_arg(), what], Joint::Space),
+    };
+    said.into_arg()
 }
 
 /// More options than this are only counted.
 const MOST: usize = 12;
 
 /// What an entry requires and rules out, and what of that the app can't tell.
-pub fn told(data: &Value, kind: &str, edition: Edition) -> (Vec<String>, Vec<String>) {
+pub fn told(data: &Value, kind: &str, edition: Edition) -> (Vec<Said>, Vec<Said>) {
     let mut said = vec![];
-    for (block, one, all) in [
-        ("required", "Needs one of", "Needs"),
-        ("forbidden", "Not with", "Not with all of"),
-    ] {
+    for (block, required) in [("required", true), ("forbidden", false)] {
         for (tag, group) in children(&json!({ block: data.get(block) }))
             .flat_map(|(_, block)| children(block))
             .collect::<Vec<_>>()
         {
-            let (start, mut parts): (&str, Vec<String>) = match tag {
-                "oneof" => (one, children(group).map(|(t, n)| words(t, n)).collect()),
-                "allof" => (all, children(group).map(|(t, n)| words(t, n)).collect()),
-                _ => (all, vec![words(tag, group)]),
+            let mut parts: Vec<Arg> = match tag {
+                "oneof" | "allof" => children(group).map(|(t, n)| words(t, n)).collect(),
+                _ => vec![words(tag, group)],
             };
-            let start = if parts.len() == 1 && block == "required" {
-                "Needs"
-            } else {
-                start
-            };
+            let one = parts.len() == 1;
             let more = parts.len().saturating_sub(MOST);
             if more > 0 {
                 parts.truncate(MOST);
-                parts.push(format!("{more} more"));
+                parts.push(say!("{n} more", n = more).into_arg());
             }
-            if !parts.is_empty() {
-                said.push(format!("{start}: {}", parts.join(", ")));
+            if parts.is_empty() {
+                continue;
             }
+            let what = list(parts, Joint::Comma);
+            said.push(match (required, tag) {
+                (true, "oneof") if !one => say!("Needs one of: {options}", options = what),
+                (true, _) => say!("Needs: {what}", what),
+                (false, "oneof") => say!("Not with: {what}", what),
+                (false, _) => say!("Not with all of: {what}", what),
+            });
         }
     }
     if said.is_empty() {
         return (said, vec![]);
     }
     if !checked(kind, edition) {
-        return (
-            said,
-            vec!["The app doesn't check what it needs".to_string()],
-        );
+        return (said, vec![say!("The app doesn't check what it needs")]);
     }
     let unknown = unknown(data).into_iter();
-    let unknown = unknown.map(|tag| format!("The app can't tell whether this is met: {tag}"));
+    let unknown = unknown.map(|what| say!("The app can't tell whether this is met: {what}", what));
     (said, unknown.collect())
 }
 

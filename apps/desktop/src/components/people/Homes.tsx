@@ -4,19 +4,63 @@ import type { OwnedItem } from "../../store/types";
 import { fmtErr } from "../../utils";
 import { useItemOwner } from "../itemOwner";
 import { Block, Button, Check, Count, FIELD, Finder, Line, Problem, Remove, Text, Value, useAnswer } from "../magic/parts";
+import { anything, k, name, num, rich, said, t, tn, type Said } from "../../lang";
+
+/** What rent is paid for. The texts are shown with `t(…)`. */
+const PERIODS = {
+  day: {
+    price: k("{price} a day"),
+    less: k("One day less for {name}"),
+    more: k("One day more for {name}"),
+    pay: k("Pay a day"),
+    payFor: k("Pay a day for {name}"),
+    passes: k("A day passes"),
+    passesAt: k("A day passes at {name}"),
+    paidFor: k("Paid for (days)"),
+  },
+  week: {
+    price: k("{price} a week"),
+    less: k("One week less for {name}"),
+    more: k("One week more for {name}"),
+    pay: k("Pay a week"),
+    payFor: k("Pay a week for {name}"),
+    passes: k("A week passes"),
+    passesAt: k("A week passes at {name}"),
+    paidFor: k("Paid for (weeks)"),
+  },
+  month: {
+    price: k("{price} a month"),
+    less: k("One month less for {name}"),
+    more: k("One month more for {name}"),
+    pay: k("Pay a month"),
+    payFor: k("Pay a month for {name}"),
+    passes: k("A month passes"),
+    passesAt: k("A month passes at {name}"),
+    paidFor: k("Paid for (months)"),
+  },
+};
+type Period = keyof typeof PERIODS;
+
+function paid(n: number, per: Period): string {
+  if (per === "day") return tn(n, "paid for {n} day", "paid for {n} days");
+  if (per === "week") return tn(n, "paid for {n} week", "paid for {n} weeks");
+  return tn(n, "paid for {n} month", "paid for {n} months");
+}
 
 interface Rent {
   id: string;
   name: string;
   months: number;
   price: number;
-  per: string;
+  per: Period;
   planned: boolean;
   notes: string;
 }
 
 interface Level {
   name: string;
+  /** If it has no name of its own, as in "Level 2". */
+  shown?: Said;
   points: number;
 }
 
@@ -62,11 +106,11 @@ interface Home {
   points: number;
   most: number | null;
   price: number;
-  per: string;
+  per: Period;
   cost: number;
   more: number;
   takes_bonus: boolean;
-  problems: string[];
+  problems: Said[];
   item: OwnedItem;
 }
 
@@ -84,8 +128,11 @@ const NEW: Plan = {
   notes: "",
 };
 
-const yen = (n: number) => `${(Math.ceil(n - 0.001) || 0).toLocaleString()}¥`;
-const lp = (n: number) => `${n > 0 ? "+" : ""}${n} LP`;
+const yen = (n: number) => `${num((Math.ceil(n - 0.001) || 0))}¥`;
+const lp = (n: number) => t("{n} LP", { n: `${n > 0 ? "+" : ""}${n}` });
+const levelShown = (level: Level) => (level.shown ? said(level.shown) : anything(level.name));
+const extraShown = (e: { name: string }) => name("lifestyles/qualities", e.name);
+const categoryShown = (e: Extra) => name(["lifestyles/categories", ""], e.category);
 
 /** Lifestyles: what they cost to keep, and new ones made of parts. */
 export default function Homes() {
@@ -111,34 +158,29 @@ export default function Homes() {
   };
   return (
     <div className="mt-6">
-      <Block title="Where you live">
+      <Block title={t("Where you live")}>
         <Problem text={error || problem} />
-        {rents?.map((r) => (
-          <Line key={r.id} name={r.name} details={r.notes}>
-            <Value>
-              {yen(r.price)} a {r.per}
-            </Value>
-            <Text>
-              paid for {r.months} {r.per}
-              {r.months === 1 ? "" : "s"}
-            </Text>
+        {rents?.map((r) => ({ ...r, says: PERIODS[r.per], called: { name: anything(r.name) } })).map((r) => (
+          <Line key={r.id} name={r.called.name} details={r.notes}>
+            <Value>{t(r.says.price, { price: yen(r.price) })}</Value>
+            <Text>{paid(r.months, r.per)}</Text>
             {nuyen === null ? (
               <>
-                <Button label={`One ${r.per} less for ${r.name}`} disabled={r.months <= 1} onClick={() => pay(r, -1)}>−</Button>
-                <Button label={`One ${r.per} more for ${r.name}`} onClick={() => pay(r, 1)}>+</Button>
+                <Button label={t(r.says.less, r.called)} disabled={r.months <= 1} onClick={() => pay(r, -1)}>−</Button>
+                <Button label={t(r.says.more, r.called)} onClick={() => pay(r, 1)}>+</Button>
               </>
             ) : (
               <>
-                <Button label={`Pay a ${r.per} for ${r.name}`} disabled={busy || r.price > nuyen} onClick={() => pay(r, 1)}>
-                  Pay a {r.per}
+                <Button label={t(r.says.payFor, r.called)} disabled={busy || r.price > nuyen} onClick={() => pay(r, 1)}>
+                  {t(r.says.pay)}
                 </Button>
-                <Button label={`A ${r.per} passes at ${r.name}`} disabled={busy || r.months === 0} onClick={() => pay(r, -1)}>
-                  A {r.per} passes
+                <Button label={t(r.says.passesAt, r.called)} disabled={busy || r.months === 0} onClick={() => pay(r, -1)}>
+                  {t(r.says.passes)}
                 </Button>
               </>
             )}
             {r.planned && (
-              <Button label={`Rebuild ${r.name}`} disabled={busy} onClick={() => change(r.id)}>Rebuild</Button>
+              <Button label={t("Rebuild {name}", r.called)} disabled={busy} onClick={() => change(r.id)}>{t("Rebuild")}</Button>
             )}
           </Line>
         ))}
@@ -146,7 +188,7 @@ export default function Homes() {
           <Planner plan={plan} setPlan={setPlan} />
         ) : (
           <div className="mt-2">
-            <Button onClick={() => setPlan(NEW)}>Build a lifestyle</Button>
+            <Button onClick={() => setPlan(NEW)}>{t("Build a lifestyle")}</Button>
           </div>
         )}
       </Block>
@@ -171,8 +213,8 @@ function Planner({ plan, setPlan }: { plan: Plan; setPlan: (plan: Plan | null) =
   const setQualityAt = (at: number, part: Partial<Chosen>) =>
     set({ qualities: qualities.map((q, i) => (i === at ? { ...q, ...part } : q)) });
   const of = (id: string) => home.extras.find((e) => e.id === id);
-  const points = (e: Extra) => (e.sizes.length > 1 ? e.sizes.map((s) => s.points).join("/") + " LP" : lp(e.sizes[0].points));
-  const label = (e: Extra) => `${e.name} (${points(e)}${e.cost && e.cost !== "0" ? `, ${e.cost}¥` : ""})`;
+  const points = (e: Extra) => (e.sizes.length > 1 ? t("{n} LP", { n: e.sizes.map((s) => s.points).join("/") }) : lp(e.sizes[0].points));
+  const label = (e: Extra) => `${extraShown(e)} (${points(e)}${e.cost && e.cost !== "0" ? `, ${e.cost}¥` : ""})`;
   const free = home.extras.filter((e) => e.several || !qualities.some((q) => q.id === e.id));
   const save = () => {
     if (plan.id) owner.replace(home.item, home.more);
@@ -188,28 +230,28 @@ function Planner({ plan, setPlan }: { plan: Plan; setPlan: (plan: Plan | null) =
           type="text"
           value={plan.name}
           onChange={(e) => setPlan({ ...plan, name: e.target.value })}
-          placeholder="Name of the place"
+          placeholder={t("Name of the place")}
           className={`${FIELD} flex-1 min-w-40`}
         />
         {home.bases.length > 0 && (
-          <select aria-label="Lifestyle" value={plan.base || home.plan.base} onChange={(e) => set({ base: e.target.value, levels: {} })} className={FIELD}>
-            {home.bases.map((b) => <option key={b}>{b}</option>)}
+          <select aria-label={t("Lifestyle")} value={plan.base || home.plan.base} onChange={(e) => set({ base: e.target.value, levels: {} })} className={FIELD}>
+            {home.bases.map((b) => <option key={b} value={b}>{edition === "SR4" ? t(b) : name("lifestyles/lifestyles", b)}</option>)}
           </select>
         )}
       </div>
       <div className="flex gap-3 flex-wrap">
         {home.aspects.map((a) => (
           <label key={a.name} className="flex items-center gap-1 text-xs font-mono text-cyber-text-dim">
-            {a.name}
+            {anything(a.name)}
             <select
-              aria-label={a.name}
+              aria-label={anything(a.name)}
               value={levels[a.name] ?? 0}
               onChange={(e) => set({ levels: { ...levels, [a.name]: Number(e.target.value) } })}
               className={FIELD}
             >
               {a.levels.map((l, at) => (
                 <option key={l.name} value={at}>
-                  {l.name} ({lp(l.points)})
+                  {levelShown(l)} ({lp(l.points)})
                 </option>
               ))}
             </select>
@@ -217,8 +259,8 @@ function Planner({ plan, setPlan }: { plan: Plan; setPlan: (plan: Plan | null) =
         ))}
       </div>
       <Finder
-        what="lifestyle quality"
-        options={free.map((e) => ({ value: e.id, name: label(e), details: [e.category, e.page].join(", ") }))}
+        what={t("lifestyle quality")}
+        options={free.map((e) => ({ value: e.id, name: e.name, shown: label(e), details: [categoryShown(e), e.page].join(", ") }))}
         value={quality}
         onChange={setQuality}
       >
@@ -229,69 +271,67 @@ function Planner({ plan, setPlan }: { plan: Plan; setPlan: (plan: Plan | null) =
             setQuality("");
           }}
         >
-          Add to the place
+          {t("Add to the place")}
         </Button>
       </Finder>
       {qualities.map((q, at) => {
         const extra = of(q.id);
         if (!extra) return null;
         return (
-          <Line key={`${q.id}${at}`} name={extra.name} details={`${extra.category}, ${extra.page}`}>
+          <Line key={`${q.id}${at}`} name={extraShown(extra)} details={`${categoryShown(extra)}, ${extra.page}`}>
             {extra.sizes.length > 1 && (
-              <select aria-label={`Size of ${extra.name}`} value={q.size} onChange={(e) => setQualityAt(at, { size: Number(e.target.value) })} className={FIELD}>
-                {extra.sizes.map((s, n) => <option key={s.name} value={n}>{s.name}</option>)}
+              <select aria-label={t("Size of {name}", { name: extraShown(extra) })} value={q.size} onChange={(e) => setQualityAt(at, { size: Number(e.target.value) })} className={FIELD}>
+                {extra.sizes.map((s, n) => <option key={s.name} value={n}>{levelShown(s)}</option>)}
               </select>
             )}
             {extra.open && (
-              <input type="text" value={q.choice} onChange={(e) => setQualityAt(at, { choice: e.target.value })} placeholder="What for" className={FIELD} />
+              <input type="text" value={q.choice} onChange={(e) => setQualityAt(at, { choice: e.target.value })} placeholder={t("What for")} className={FIELD} />
             )}
             {extra.either && (
-              <Check checked={q.nuyen} onChange={(nuyen) => setQualityAt(at, { nuyen })}>Pay with nuyen</Check>
+              <Check checked={q.nuyen} onChange={(nuyen) => setQualityAt(at, { nuyen })}>{t("Pay with nuyen")}</Check>
             )}
-            <Value>{q.free ? "free" : q.nuyen ? `${extra.cost}¥` : lp(extra.sizes[q.size]?.points ?? 0)}</Value>
-            <Remove name={extra.name} disabled={false} onClick={() => set({ qualities: qualities.filter((_, i) => i !== at) })} />
+            <Value>{q.free ? t("free") : q.nuyen ? `${extra.cost}¥` : lp(extra.sizes[q.size]?.points ?? 0)}</Value>
+            <Remove name={extraShown(extra)} disabled={false} onClick={() => set({ qualities: qualities.filter((_, i) => i !== at) })} />
           </Line>
         );
       })}
       <div className="flex gap-4 flex-wrap items-center">
         {edition !== "SR6" && (
           <>
-            <Count label="Room-mates" value={plan.roommates} max={10} onChange={(roommates) => set({ roommates })} />
+            <Count label={t("Room-mates")} value={plan.roommates} max={10} onChange={(roommates) => set({ roommates })} />
             {edition === "SR5" && plan.roommates > 0 && (
-              <Check checked={plan.split} onChange={(split) => set({ split })}>They pay their share</Check>
+              <Check checked={plan.split} onChange={(split) => set({ split })}>{t("They pay their share")}</Check>
             )}
             <label className="flex items-center gap-1 text-xs font-mono text-cyber-text-dim">
-              You pay
-              <input
-                type="number"
-                min={1}
-                max={900}
-                value={plan.percentage}
-                onChange={(e) => set({ percentage: Math.min(900, Math.max(1, Math.round(Number(e.target.value)))) })}
-                className={`${FIELD} w-16`}
-              />
-              %
+              {rich("You pay {percentage} %", {
+                percentage: (
+                  <input
+                    type="number"
+                    min={1}
+                    max={900}
+                    value={plan.percentage}
+                    onChange={(e) => set({ percentage: Math.min(900, Math.max(1, Math.round(Number(e.target.value)))) })}
+                    className={`${FIELD} w-16`}
+                  />
+                ),
+              })}
             </label>
           </>
         )}
-        {home.takes_bonus && <Count label="Extra points (1D6)" value={plan.bonus} max={6} onChange={(bonus) => set({ bonus })} />}
-        {!plan.id && <Count label={`Paid for (${home.per}s)`} value={plan.months} min={1} max={1200} onChange={(months) => set({ months })} />}
+        {home.takes_bonus && <Count label={t("Extra points (1D6)")} value={plan.bonus} max={6} onChange={(bonus) => set({ bonus })} />}
+        {!plan.id && <Count label={t(PERIODS[home.per].paidFor)} value={plan.months} min={1} max={1200} onChange={(months) => set({ months })} />}
       </div>
-      <textarea value={plan.notes} onChange={(e) => setPlan({ ...plan, notes: e.target.value })} placeholder="Notes about the place" rows={2} className={`${FIELD} w-full`} />
-      {home.problems.map((p) => <p key={p} className="text-xs text-cyber-yellow">{p}</p>)}
+      <textarea value={plan.notes} onChange={(e) => setPlan({ ...plan, notes: e.target.value })} placeholder={t("Notes about the place")} rows={2} className={`${FIELD} w-full`} />
+      {home.problems.map((p) => <p key={p.english} className="text-xs text-cyber-yellow">{said(p)}</p>)}
       <div className="flex gap-3 items-center flex-wrap">
-        <Value>
-          Points {home.points}
-          {home.most !== null && `/${home.most}`}
-        </Value>
-        <Value>
-          {yen(home.price)} a {home.per}
-        </Value>
+        <Value>{t("Points {points}", { points: home.most === null ? home.points : `${home.points}/${home.most}` })}</Value>
+        <Value>{t(PERIODS[home.per].price, { price: yen(home.price) })}</Value>
         <Button disabled={busy || !answer || home.problems.length > 0 || (nuyen !== null && due > nuyen)} onClick={save}>
-          {plan.id ? "Save the lifestyle" : "Move in"}
-          {nuyen !== null && ` for ${yen(due)}`}
+          {nuyen === null
+            ? plan.id ? t("Save the lifestyle") : t("Move in")
+            : t(plan.id ? "Save the lifestyle for {price}" : "Move in for {price}", { price: yen(due) })}
         </Button>
-        <Button onClick={() => setPlan(null)}>Cancel</Button>
+        <Button onClick={() => setPlan(null)}>{t("Cancel")}</Button>
       </div>
     </div>
   );

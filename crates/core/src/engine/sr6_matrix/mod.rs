@@ -16,7 +16,6 @@ use self::data::{AutosoftFacts, MatrixEffect};
 use self::devices::{Sr6Device, Sr6Persona};
 use self::emerged::Sr6Resonance;
 use super::pools::SkillFacts;
-use crate::model::said::Said;
 use crate::model::{character::ComputedCharacter, items::find};
 
 /// What the game data has for the Matrix.
@@ -98,8 +97,7 @@ pub fn connect(c: &mut ComputedCharacter, skills: &[SkillFacts], facts: &Facts) 
     let vehicles = c.sr6.as_ref().map(|s| s.vehicles.clone());
     let mut vehicles = vehicles.unwrap_or_default();
     rigging::fill(c, &matrix, &setup.gives, facts, &mut vehicles, &mut notes);
-    c.unapplied
-        .extend(notes.into_iter().map(Said::untranslated));
+    c.unapplied.extend(notes);
     if let Some(sheet) = &mut c.sr6 {
         (sheet.matrix, sheet.vehicles) = (matrix, vehicles);
     }

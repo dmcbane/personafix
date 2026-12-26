@@ -7,8 +7,13 @@ use personafix_core::engine::{
     sheet,
 };
 use personafix_core::model::{
-    character::CharacterDraft, edition::Edition, items::OwnedItem, qualities::GRANTED,
+    character::CharacterDraft,
+    edition::Edition,
+    items::OwnedItem,
+    qualities::GRANTED,
+    said::{Said, name},
 };
+use personafix_core::say;
 use serde::Serialize;
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
@@ -117,7 +122,7 @@ pub(crate) async fn missing(
     pool: &SqlitePool,
     character: &CharacterDraft,
     wanted: Vec<Wanted>,
-    notes: &mut Vec<String>,
+    notes: &mut Vec<Said>,
 ) -> DataResult<Vec<OwnedItem>> {
     let mut out: Vec<OwnedItem> = vec![];
     for want in wanted {
@@ -130,11 +135,10 @@ pub(crate) async fn missing(
         }
         let data = match shop::describe(pool, character.edition, POWER, &want.name).await {
             Ok(entry) => entry.data,
-            Err(DataError::Invalid(problem)) => {
-                notes.push(problem);
+            Err(e) => {
+                notes.push(e.problem()?);
                 continue;
             }
-            Err(e) => return Err(e),
         };
         out.push(OwnedItem {
             id: want.id,
@@ -189,7 +193,7 @@ pub struct PowerOffer {
     /// One of the optional powers of its kind.
     pub optional: bool,
     /// Why it can't be taken. Empty: it can.
-    pub blocked: Vec<String>,
+    pub blocked: Vec<Said>,
 }
 
 pub async fn offers(pool: &SqlitePool, draft: &CharacterDraft) -> DataResult<Vec<PowerOffer>> {
@@ -212,14 +216,13 @@ pub async fn offers(pool: &SqlitePool, draft: &CharacterDraft) -> DataResult<Vec
         if !fits || !kind.can_have(&listing.category) || (!prices.is_empty() && price.is_none()) {
             continue;
         }
-        let blocked = check(&data, "critterpower", &facts).blocked;
-        let mut blocked: Vec<_> = blocked.into_iter().map(String::from).collect();
+        let mut blocked = check(&data, "critterpower", &facts).blocked;
         // Some are for one strain only.
         if let Some(strain) = data.pointer("/required/parentdetails/name") {
             let strain = strain.as_str().unwrap_or_default();
             let is = |q: &str| q.strip_prefix("Infected: ") == Some(strain);
             if !draft.qualities.iter().any(|q| is(&q.name)) {
-                blocked.push(format!("Needs {strain}"));
+                blocked.push(say!("Needs {what}", what = name("", strain)));
             }
         }
         let points = match price {

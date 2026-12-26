@@ -214,7 +214,7 @@ pub fn problems(draft: &CharacterDraft, effects: &[Effect], in_play: bool) -> Ve
 }
 
 /// The price of an event that is about martial arts, if the rules allow it.
-pub fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<i32>, String> {
+pub fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<i32>, Said> {
     let mut after = c.base.as_draft();
     let rules = c.base.rules();
     let paid = match event {
@@ -228,8 +228,12 @@ pub fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<i32>, 
                 None => after.items.push(item.as_ref().clone()),
                 Some(id) => {
                     let art = find_mut(&mut after.items, id).filter(|a| a.kind == ART);
-                    let art =
-                        art.ok_or_else(|| format!("There is no art to add {} to", item.name))?;
+                    let art = art.ok_or_else(|| {
+                        say!(
+                            "There is no art to add {name} to",
+                            name = name(&item.kind, &item.name)
+                        )
+                    })?;
                     art.children.push(item.as_ref().clone());
                 }
             }
@@ -254,13 +258,13 @@ pub fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<i32>, 
     let known = problems(&before, &c.effects, true);
     let mut new = problems(&after, &c.effects, true).into_iter();
     if let Some(problem) = new.find(|p| !known.contains(p)) {
-        return Err(problem.into());
+        return Err(problem);
     }
     let total = |d: &CharacterDraft| cost(&d.items, &c.effects, rules, true);
     let price = total(&after) - total(&before);
     match paid == price {
         true => Ok(Some(price)),
-        false => Err(format!("That costs {price} karma, not {paid}")),
+        false => Err(say!("That costs {price} karma, not {paid}", price, paid)),
     }
 }
 

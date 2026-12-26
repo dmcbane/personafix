@@ -6,7 +6,7 @@ const qualities = (page) =>
   page.until("the qualities", () => document.querySelectorAll('select[aria-label="Quality"] option').length > 1);
 
 /** Ids of the first infection for humans that lives on Essence, and of two qualities that clash. */
-const entries = (page) =>
+export const entries = (page) =>
   page.until("the entries", () => {
     if (!window.found) {
       window.found = "waiting";

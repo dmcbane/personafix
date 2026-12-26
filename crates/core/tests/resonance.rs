@@ -412,10 +412,7 @@ fn matrix_actions_show_with_their_skill() {
     let pool = &c.pools.skills[0];
     assert_eq!(pool.pool, Some(8));
     let bonus = &pool.situational[0];
-    assert_eq!(
-        (bonus.value, bonus.when.as_str()),
-        (2, "Brute Force (2 Marks)")
-    );
+    assert_eq!((bonus.value, &*bonus.when), (2, "Brute Force (2 Marks)"));
     let mut odd = c.base.clone();
     odd.qualities[0].choice = "Dance".to_string();
     let odd = SR5Rules.apply_improvements(&odd, &[]);

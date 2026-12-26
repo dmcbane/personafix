@@ -1,436 +1,724 @@
 //! What an effect does, as a sentence.
 
 use super::super::effects::{Effect, EffectKind as K, skills};
-use crate::model::edition::Edition;
+use super::{PICKED, PICKED_CODE};
+use crate::model::{
+    edition::Edition,
+    said::{Arg, IntoArg, Joint, Said, k, list, name, skill_name, word},
+};
+use crate::say;
 
 const ATTRIBUTES: [(&str, &str); 14] = [
-    ("BOD", "Body"),
-    ("AGI", "Agility"),
-    ("REA", "Reaction"),
-    ("STR", "Strength"),
-    ("CHA", "Charisma"),
-    ("INT", "Intuition"),
-    ("LOG", "Logic"),
-    ("WIL", "Willpower"),
-    ("EDG", "Edge"),
-    ("MAG", "Magic"),
-    ("RES", "Resonance"),
-    ("DEP", "Depth"),
-    ("ESS", "Essence"),
-    ("INI", "Initiative"),
+    ("BOD", k("Body")),
+    ("AGI", k("Agility")),
+    ("REA", k("Reaction")),
+    ("STR", k("Strength")),
+    ("CHA", k("Charisma")),
+    ("INT", k("Intuition")),
+    ("LOG", k("Logic")),
+    ("WIL", k("Willpower")),
+    ("EDG", k("Edge")),
+    ("MAG", k("Magic")),
+    ("RES", k("Resonance")),
+    ("DEP", k("Depth")),
+    ("ESS", k("Essence")),
+    ("INI", k("Initiative")),
 ];
+const SKILL_CATEGORY: &str = "skills/categories";
+const SPELL_CATEGORY: &str = "spells/categories";
 
 /// "BOD" is Body. Anything else stays as it is.
 pub fn attribute(code: &str) -> &str {
-    let found = ATTRIBUTES.iter().find(|a| a.0.eq_ignore_ascii_case(code));
-    found.map_or(code, |a| a.1)
+    match ATTRIBUTES.iter().find(|a| a.0.eq_ignore_ascii_case(code)) {
+        Some(found) => found.1,
+        None if code == PICKED_CODE => k("The attribute picked"),
+        None => code,
+    }
 }
 
-fn number(value: f64) -> String {
-    let rounded = (value * 100.0).round() / 100.0;
-    format!("{rounded}")
+fn number(value: f64) -> Arg {
+    ((value * 100.0).round() / 100.0).into_arg()
 }
 
-fn signed(value: f64) -> String {
+fn signed(value: f64) -> Arg {
     match value < 0.0 {
         true => number(value),
-        false => format!("+{}", number(value)),
+        false => say!("+{n}", n = number(value)).into_arg(),
     }
 }
 
 /// "+2 dice"
-fn dice(value: f64) -> String {
-    let word = if value.abs() == 1.0 { "die" } else { "dice" };
-    format!("{} {word}", signed(value))
-}
-
-fn and(parts: Vec<String>) -> String {
-    match parts.as_slice() {
-        [] => String::new(),
-        [one] => one.clone(),
-        [first @ .., last] => format!("{} and {last}", first.join(", ")),
+fn dice(value: f64) -> Said {
+    match value.abs() == 1.0 {
+        true => say!("{n} die", n = signed(value)),
+        false => say!("{n} dice", n = signed(value)),
     }
 }
 
-/// "of Combat", or `all` when nothing is named.
-fn named(name: &str, all: &str) -> String {
-    match name {
-        "" => all.to_string(),
-        name => name.to_string(),
+fn and(mut parts: Vec<Arg>) -> Arg {
+    let last = parts.pop();
+    match parts.is_empty() {
+        true => list(last, Joint::And),
+        false => list(
+            [Some(list(parts, Joint::Comma)), last]
+                .into_iter()
+                .flatten(),
+            Joint::And,
+        ),
     }
 }
 
-fn percent(value: f64, what: &str) -> String {
-    format!("{what}: {}% of the usual", number(value))
+/// The name of something, or that it will be picked.
+fn called(kind: &str, n: &str) -> Arg {
+    match n == PICKED {
+        true => word(k("what is picked")),
+        false => name(kind, n),
+    }
 }
 
-fn limits(e: &Effect) -> Vec<String> {
-    let all = [
-        (e.min, "the lowest value"),
-        (e.max, "the highest value"),
-        (e.aug, "the augmented maximum"),
-    ];
-    let changed = all.into_iter().filter(|(v, _)| *v != 0.0);
-    changed
-        .map(|(v, what)| format!("{} to {what}", signed(v)))
-        .collect()
+/// `all` when nothing is named.
+fn named(kind: &str, n: &str, all: &'static str) -> Arg {
+    match n {
+        "" => word(all),
+        n => called(kind, n),
+    }
+}
+
+fn percent(value: f64, what: Said) -> Said {
+    say!("{what}: {n}% of the usual", what, n = number(value))
+}
+
+fn limits(e: &Effect) -> impl Iterator<Item = Arg> {
+    let min = (e.min != 0.0).then(|| say!("{n} to the lowest value", n = signed(e.min)));
+    let max = (e.max != 0.0).then(|| say!("{n} to the highest value", n = signed(e.max)));
+    let aug = (e.aug != 0.0).then(|| say!("{n} to the augmented maximum", n = signed(e.aug)));
+    [min, max, aug].into_iter().flatten().map(Said::into_arg)
 }
 
 /// The effect in words, without a full stop.
-pub fn sentence(e: &Effect, edition: Edition) -> String {
+pub fn sentence(e: &Effect, edition: Edition) -> Said {
+    let sr4 = edition == Edition::SR4;
     let n = e.name.as_str();
     let v = e.value;
-    let plus = signed(v);
-    let mut out = match e.kind {
+    let plus = || signed(v);
+    let it = |kind: &str| called(kind, n);
+    let out = match e.kind {
         K::Attribute => {
             let mut parts = vec![];
             if v != 0.0 {
                 parts.push(match e.to_base {
-                    true => format!("{plus} to its natural value"),
-                    false => plus.clone(),
+                    true => say!("{n} to its natural value", n = plus()).into_arg(),
+                    false => plus(),
                 });
             }
             parts.extend(limits(e));
             if parts.is_empty() {
-                parts.push("what it is for".to_string());
+                parts.push(word(k("what it is for")));
             }
-            format!("{}: {}", attribute(n), and(parts))
-        }
-        K::ReplaceAttributeLimits => format!(
-            "{}: between {} and {}, {} with bonuses",
-            attribute(n),
-            number(e.min),
-            number(e.max),
-            number(e.aug)
-        ),
-        K::EnableAttribute => format!("Has {}", attribute(n)),
-        K::Skill | K::SkillGroup | K::SkillCategory | K::SkillAttribute => {
-            let what = match e.kind {
-                K::Skill => n.to_string(),
-                K::SkillGroup => format!("Skills of the group {n}"),
-                K::SkillCategory => format!("{n} skills"),
-                _ => format!("Skills used with {}", attribute(n)),
-            };
-            let mut parts = vec![];
-            if v != 0.0 || e.max == 0.0 {
-                parts.push(match e.to_base {
-                    true => format!("{plus} to the rating"),
-                    false => dice(v),
-                });
-            }
-            if e.max != 0.0 {
-                parts.push(format!("{} to the highest rating", signed(e.max)));
-            }
-            let but = match e.exclude.as_str() {
-                "" => String::new(),
-                not => format!(", but not {not}"),
-            };
-            format!("{what}{but}: {}", and(parts))
-        }
-        K::PhysicalSkills => format!("Physical skills: {}", dice(v)),
-        K::SkillDisabled => format!("{n} can't be used"),
-        K::SkillGroupDisabled => format!("Skills of the group {n} can't be used"),
-        K::NoDefaulting => format!("{n} skills can't be tried untrained"),
-        K::AllowDefaulting => format!("{} can be tried untrained", named(n, "Every skill")),
-        K::Skillwire => format!("Runs skill software up to rating {}", number(v)),
-        K::SkillsoftAccess => format!("Reads skill software up to rating {}", number(v)),
-        K::Activesoft => format!("{n} at rating {} from software", number(v)),
-        K::Hardwire | K::KnowledgeHardwire => format!("{n} is at least {}", number(v)),
-        K::Knowsoft => format!("Knows {n} at rating {} from software", number(v)),
-        K::Test => format!("{n}: {}", dice(v)),
-        K::Immunity => format!("{n}: always succeeds"),
-        K::Armor if edition == Edition::SR4 => {
-            format!("Armor: {plus} ballistic, {} impact", signed(e.aug))
-        }
-        K::Armor => format!("Armor: {plus}"),
-        K::DamageResistance => format!("Resisting damage: {}", dice(v)),
-        K::ArmorEncumbrance => format!("Penalty for heavy armor: {plus}"),
-        K::Dodge => format!("Defending against attacks: {}", dice(v)),
-        K::Reach => format!("Reach{}: {plus}", with(n)),
-        K::UnarmedDamage => format!("Unarmed damage: {plus}"),
-        K::UnarmedPhysical => "Unarmed attacks do Physical damage".to_string(),
-        K::UnarmedPenetration => format!("AP of unarmed attacks: {plus}"),
-        K::UnarmedReach => format!("Reach of unarmed attacks: {plus}"),
-        K::WeaponDamage => format!("Damage of {n}: {plus}"),
-        K::WeaponDice | K::OwnWeaponDice => format!("Attacks with {n}: {}", dice(v)),
-        K::WeaponAccuracy => match n.strip_prefix("[contains]") {
-            Some(part) => format!("Accuracy of weapons with \"{part}\" in the name: {plus}"),
-            None => format!("Accuracy of {n}: {plus}"),
-        },
-        K::SkillAccuracy => format!("Accuracy of weapons used with {n}: {plus}"),
-        K::Smartlink => format!("Attacks with a smartgun: {}", dice(v)),
-        K::ThrowStrength => format!("Strength for the damage of thrown weapons: {plus}"),
-        K::ThrowRange => format!("Strength for how far weapons are thrown: {plus}"),
-        K::Concealability => format!("Concealability of what is worn: {plus}"),
-        K::SpecialArmor => format!("Armor against {n}: {plus}"),
-        K::SoftWeave => "This armor weighs less for the strong".to_string(),
-        K::Initiative => format!("Initiative: {plus}"),
-        K::InitiativeDice if edition == Edition::SR4 => {
-            format!("Initiative passes: {plus}; only the best source counts")
-        }
-        K::InitiativeDice => format!("Initiative: {}; only the best source counts", dice(v)),
-        K::InitiativeDiceExtra if edition == Edition::SR4 => {
-            format!("Initiative passes: {plus}, on top of others")
-        }
-        K::InitiativeDiceExtra => format!("Initiative: {}, on top of others", dice(v)),
-        K::PhysicalMonitor => format!("Boxes of Physical damage: {plus}"),
-        K::StunMonitor => format!("Boxes of Stun damage: {plus}"),
-        K::MonitorOverflow => format!("Boxes beyond the Physical monitor: {plus}"),
-        K::WoundThreshold => format!("Boxes for each die lost to damage: {plus}"),
-        K::WoundOffset => format!("The first {} boxes of damage take no dice", number(v)),
-        K::PhysicalLimit => format!("Physical limit: {plus}"),
-        K::MentalLimit => format!("Mental limit: {plus}"),
-        K::SocialLimit => format!("Social limit: {plus}"),
-        K::Essence => {
-            let whom = if n.is_empty() { "" } else { ", for Magic only" };
-            format!("Essence: {}{whom}", signed(v / 100.0))
-        }
-        K::EssenceMaximum => format!("Highest Essence: {}", signed(v / 100.0)),
-        K::WareEssence | K::WareEssenceTotal => percent(v, &format!("Essence that {n} costs")),
-        K::FreeBioware => format!(
-            "Essence of bioware that costs nothing: {}",
-            number(v / 100.0)
-        ),
-        K::CyborgEssence => "Next to no Essence is left".to_string(),
-        K::SpecialBurn => percent(v, "Magic or Resonance lost with Essence"),
-        K::RestrictedGear => match v == 0.0 {
-            true => format!("{} things can be harder to get than allowed", number(e.aug)),
-            false => format!(
-                "{} things can be harder to get, up to availability {}",
-                number(e.aug),
-                number(v)
-            ),
-        },
-        K::Availability => format!("Availability of everything: {plus}"),
-        K::GradeDisabled => match n.split_once('/') {
-            Some((ware, "")) => format!("Can't have {ware}"),
-            Some((ware, grade)) => format!("Can't have {ware} of the grade {grade}"),
-            None => format!("Can't have {n}"),
-        },
-        K::BlackMarket => format!("10% off {} on the black market", named(n, "everything")),
-        K::DealerConnection => format!("10% off {}", named(n, "vehicles")),
-        K::ExtraLimbs => format!("Limbs ({}): {plus}", named(n, "any")),
-        K::Overclocker => "One attribute of a cyberdeck can be raised".to_string(),
-        K::DrugAttributes => format!(
-            "Attributes that {} raise: another {plus}",
-            named(n, "drugs").to_lowercase()
-        ),
-        K::Notoriety => format!("Notoriety: {plus}"),
-        K::PublicAwareness => format!("Public awareness: {plus}"),
-        K::AstralReputation => format!("Astral reputation: {plus}"),
-        K::WildReputation => format!("Reputation with wild spirits: {plus}"),
-        K::StreetCred => format!("Street cred: {plus}"),
-        K::StreetCredKarma => format!("Karma for a point of street cred: {plus}"),
-        K::Erased => "Hardly anyone can find out about the character".to_string(),
-        K::ContactPoints => format!("Price of each contact: {plus}"),
-        K::ContactMinimum => format!("Lowest price of a contact: {plus}"),
-        K::Composure => format!("Composure: {}", dice(v)),
-        K::JudgeIntentions => format!("Judge intentions: {}", dice(v)),
-        K::Memory => format!("Memory: {}", dice(v)),
-        K::LifestyleCost => match n {
-            "" => format!("Price of a lifestyle: {plus}%"),
-            only => format!("Price of the lifestyle {only}: {plus}%"),
-        },
-        K::BasicLifestyleCost => format!("Price of a standard lifestyle: {plus}%"),
-        K::GenetechCost => percent(v, "Price of genetic work"),
-        K::TransgenicsCost => percent(v, "Price of transgenics"),
-        K::Nuyen => format!("Nuyen for a new character: {plus}"),
-        K::NuyenMaximum if edition == Edition::SR4 => {
-            format!("Up to {} points can become nuyen", number(v))
-        }
-        K::NuyenMaximum => format!("Karma that can become nuyen: {plus}"),
-        K::TrustFund => format!("A trust fund of level {} pays for a lifestyle", number(v)),
-        K::EnableFeature => format!("Has: {n}"),
-        K::LimbSynergy => format!("{} grows with every full cyberlimb", attribute(n)),
-        K::Choice if e.name == super::PICKED => "The player says what it is for".to_string(),
-        K::Choice => format!("For {n}"),
-        K::ActiveKarma => format!("Karma to raise a skill: {plus}{}", levels(e)),
-        K::KnowledgeKarma => format!("Karma to raise a knowledge skill: {plus}{}", levels(e)),
-        K::KnowledgeKarmaMinimum => {
-            format!("Lowest price of a knowledge skill in karma: {}", number(v))
-        }
-        K::CategoryKarma => format!("Karma to raise {n} skills: {plus}{}", levels(e)),
-        K::CategoryKarmaPercent => percent(v, &format!("Karma for {n} skills")),
-        K::CategoryPointPercent => percent(v, &format!("Points for {n} skills")),
-        K::SpecializationKarmaPercent => {
-            percent(v, &format!("Karma for specializations of {n} skills"))
-        }
-        K::GroupKarmaPercent => percent(v, &format!("Karma for groups with {n} skills")),
-        K::AttributeKarma => format!("Karma to raise {}: {plus}", attribute(n)),
-        K::KnowledgePoints => format!("Free knowledge points: {plus}"),
-        K::NativeLanguages => format!("Native languages: {plus}"),
-        K::FreeFirstLevel => format!("The first level of each {n} skill costs nothing"),
-        K::NoGroups => format!("Groups with {n} skills can't be bought"),
-        K::NoSpecializations => format!("Specializations of {n} don't help"),
-        K::SwapAttribute => format!(
-            "Skills used with {} use {} instead",
-            attribute(n.split(" (").next().unwrap_or(n)),
-            attribute(&e.detail)
-        ),
-        K::RollWith => {
-            let which = match e.condition.as_str() {
-                "" => n.to_string(),
-                only => format!("{n} ({only})"),
-            };
-            return format!("{which} can be used with {}", attribute(&e.detail));
-        }
-        K::SpecializationOption => format!("{n} can be specialized in {}", e.detail),
-        K::Expertise => format!(
-            "{}: expertise in {}, +3 dice",
-            named(n, "A skill"),
-            e.detail
-        ),
-        K::UnlockSkills => format!("Can learn the skills of: {n}"),
-        K::MartialArt => format!("Knows the martial art {n}"),
-        K::SpellCategory => format!("{n} spells: {}", dice(v)),
-        K::SpellDice => format!("The spell {n}: {}", dice(v)),
-        K::DrainResistance => format!("Resisting drain: {}", dice(v)),
-        K::DrainValue => format!("Drain of {}: {plus}", named(n, "every spell")),
-        K::CategoryDrain => format!("Drain of {n} spells: {plus}"),
-        K::DescriptorDrain => format!("Drain of spells that are {n}: {plus}"),
-        K::CategoryDamage => format!("Damage of {n} spells: {plus}"),
-        K::DescriptorDamage => format!("Damage of spells that are {n}: {plus}"),
-        K::PowerPoints => format!("Power points: {plus}"),
-        K::PowerFreeLevels if v == 0.0 => format!("The adept power {n} for free"),
-        K::PowerFreeLevels => format!("The adept power {n}: {} levels for free", number(v)),
-        K::PowerFreePoints => format!("{} power points towards {n}", number(v)),
-        K::WayDiscount => "Adept powers of its way cost less".to_string(),
-        K::FocusBonding => {
-            let which = match e.condition.as_str() {
-                "" => String::new(),
-                only => format!(" for {only}"),
-            };
-            return format!("Karma to bond a {n}{which}: {plus}");
-        }
-        K::SpellKarma => format!(
-            "Karma to learn {}: {plus}",
-            named(n, "a spell").to_lowercase()
-        ),
-        K::FreeSpells => {
-            let limit = match e.condition.as_str() {
-                "" => "",
-                limit if limit.contains("half") => ", half of them",
-                _ => ", touch spells only",
-            };
-            return format!("As many free spells as {}{limit}", attribute(n));
-        }
-        K::SpiritType => format!("Can summon: {n}"),
-        K::OnlySpiritType => format!("Of spirits, can only summon: {n}"),
-        K::LivingPersona => format!("Living persona, {n}: {plus}"),
-        K::MatrixInitiative => format!("Matrix initiative: {plus}"),
-        K::MatrixInitiativeDice if edition == Edition::SR4 => {
-            format!("Matrix initiative passes: {plus}; only the best source counts")
-        }
-        K::MatrixInitiativeDice => {
-            format!(
-                "Matrix initiative: {}; only the best source counts",
-                dice(v)
+            say!(
+                "{what}: {parts}",
+                what = word(attribute(n)),
+                parts = and(parts)
             )
         }
-        K::MatrixInitiativeDiceExtra if edition == Edition::SR4 => {
-            format!("Matrix initiative passes: {plus}, on top of others")
+        K::ReplaceAttributeLimits => say!(
+            "{what}: between {least} and {most}, {augmented} with bonuses",
+            what = word(attribute(n)),
+            least = number(e.min),
+            most = number(e.max),
+            augmented = number(e.aug)
+        ),
+        K::EnableAttribute => say!("Has {what}", what = word(attribute(n))),
+        K::Skill | K::SkillGroup | K::SkillCategory | K::SkillAttribute => skill(e),
+        K::PhysicalSkills => say!("Physical skills: {dice}", dice = dice(v)),
+        K::SkillDisabled => say!("{name} can't be used", name = it("skills/skills")),
+        K::SkillGroupDisabled => say!(
+            "Skills of the group {name} can't be used",
+            name = it("skills/skillgroups")
+        ),
+        K::NoDefaulting => say!(
+            "{name} skills can't be tried untrained",
+            name = it(SKILL_CATEGORY)
+        ),
+        K::AllowDefaulting => say!(
+            "{name} can be tried untrained",
+            name = named("skills/skills", n, k("Every skill"))
+        ),
+        K::Skillwire => say!("Runs skill software up to rating {n}", n = number(v)),
+        K::SkillsoftAccess => say!("Reads skill software up to rating {n}", n = number(v)),
+        K::Activesoft => say!(
+            "{name} at rating {n} from software",
+            name = it("skills/skills"),
+            n = number(v)
+        ),
+        K::Hardwire | K::KnowledgeHardwire => {
+            say!(
+                "{name} is at least {n}",
+                name = it("skills/skills"),
+                n = number(v)
+            )
+        }
+        K::Knowsoft => say!(
+            "Knows {name} at rating {n} from software",
+            name = it("skills/skills"),
+            n = number(v)
+        ),
+        K::Test => say!("{what}: {dice}", what = word(n), dice = dice(v)),
+        K::Immunity => say!("{what}: always succeeds", what = word(n)),
+        K::Armor if sr4 => say!(
+            "Armor: {ballistic} ballistic, {impact} impact",
+            ballistic = plus(),
+            impact = signed(e.aug)
+        ),
+        K::Armor => say!("Armor: {n}", n = plus()),
+        K::DamageResistance => say!("Resisting damage: {dice}", dice = dice(v)),
+        K::ArmorEncumbrance => say!("Penalty for heavy armor: {n}", n = plus()),
+        K::Dodge => say!("Defending against attacks: {dice}", dice = dice(v)),
+        K::Reach if n.is_empty() => say!("Reach: {n}", n = plus()),
+        K::Reach => say!("Reach of {name}: {n}", name = it(""), n = plus()),
+        K::UnarmedDamage => say!("Unarmed damage: {n}", n = plus()),
+        K::UnarmedPhysical => say!("Unarmed attacks do Physical damage"),
+        K::UnarmedPenetration => say!("AP of unarmed attacks: {n}", n = plus()),
+        K::UnarmedReach => say!("Reach of unarmed attacks: {n}", n = plus()),
+        K::WeaponDamage => say!(
+            "Damage of {name}: {n}",
+            name = it("weapons/categories"),
+            n = plus()
+        ),
+        K::WeaponDice => say!(
+            "Attacks with {name}: {dice}",
+            name = it("weapons/categories"),
+            dice = dice(v)
+        ),
+        K::OwnWeaponDice => say!(
+            "Attacks with {name}: {dice}",
+            name = it("weapons/weapons"),
+            dice = dice(v)
+        ),
+        K::WeaponAccuracy => match n.strip_prefix("[contains]") {
+            Some(part) => say!(
+                "Accuracy of weapons with \"{part}\" in the name: {n}",
+                part,
+                n = plus()
+            ),
+            None => say!(
+                "Accuracy of {name}: {n}",
+                name = it("weapons/weapons"),
+                n = plus()
+            ),
+        },
+        K::SkillAccuracy => say!(
+            "Accuracy of weapons used with {name}: {n}",
+            name = it("skills/skills"),
+            n = plus()
+        ),
+        K::Smartlink => say!("Attacks with a smartgun: {dice}", dice = dice(v)),
+        K::ThrowStrength => say!("Strength for the damage of thrown weapons: {n}", n = plus()),
+        K::ThrowRange => say!("Strength for how far weapons are thrown: {n}", n = plus()),
+        K::Concealability => say!("Concealability of what is worn: {n}", n = plus()),
+        K::SpecialArmor => say!("Armor against {what}: {n}", what = word(n), n = plus()),
+        K::SoftWeave => say!("This armor weighs less for the strong"),
+        K::Initiative => say!("Initiative: {n}", n = plus()),
+        K::InitiativeDice if sr4 => {
+            say!(
+                "Initiative passes: {n}; only the best source counts",
+                n = plus()
+            )
+        }
+        K::InitiativeDice => {
+            say!(
+                "Initiative: {dice}; only the best source counts",
+                dice = dice(v)
+            )
+        }
+        K::InitiativeDiceExtra if sr4 => {
+            say!("Initiative passes: {n}, on top of others", n = plus())
+        }
+        K::InitiativeDiceExtra => say!("Initiative: {dice}, on top of others", dice = dice(v)),
+        K::PhysicalMonitor => say!("Boxes of Physical damage: {n}", n = plus()),
+        K::StunMonitor => say!("Boxes of Stun damage: {n}", n = plus()),
+        K::MonitorOverflow => say!("Boxes beyond the Physical monitor: {n}", n = plus()),
+        K::WoundThreshold => say!("Boxes for each die lost to damage: {n}", n = plus()),
+        K::WoundOffset => say!("The first {n} boxes of damage take no dice", n = number(v)),
+        K::PhysicalLimit => say!("Physical limit: {n}", n = plus()),
+        K::MentalLimit => say!("Mental limit: {n}", n = plus()),
+        K::SocialLimit => say!("Social limit: {n}", n = plus()),
+        K::Essence if n.is_empty() => say!("Essence: {n}", n = signed(v / 100.0)),
+        K::Essence => say!("Essence: {n}, for Magic only", n = signed(v / 100.0)),
+        K::EssenceMaximum => say!("Highest Essence: {n}", n = signed(v / 100.0)),
+        K::WareEssence | K::WareEssenceTotal => {
+            percent(v, say!("Essence that {ware} costs", ware = ware(n)))
+        }
+        K::FreeBioware => say!(
+            "Essence of bioware that costs nothing: {n}",
+            n = number(v / 100.0)
+        ),
+        K::CyborgEssence => say!("Next to no Essence is left"),
+        K::SpecialBurn => percent(v, say!("Magic or Resonance lost with Essence")),
+        K::RestrictedGear => match v == 0.0 {
+            true => say!(
+                "{n} things can be harder to get than allowed",
+                n = number(e.aug)
+            ),
+            false => say!(
+                "{n} things can be harder to get, up to availability {most}",
+                n = number(e.aug),
+                most = number(v)
+            ),
+        },
+        K::Availability => say!("Availability of everything: {n}", n = plus()),
+        K::GradeDisabled => match n.split_once('/') {
+            Some((what, "")) => say!("Can't have {what}", what = ware(what)),
+            Some((what, grade)) => say!(
+                "Can't have {what} of the grade {grade}",
+                what = ware(what),
+                grade = name(&format!("{what}/grades"), grade)
+            ),
+            None => say!("Can't have {what}", what = ware(n)),
+        },
+        K::BlackMarket => say!(
+            "10% off {what} on the black market",
+            what = named("", n, k("everything"))
+        ),
+        K::DealerConnection => say!("10% off {what}", what = named("", n, k("vehicles"))),
+        K::ExtraLimbs => say!("Limbs ({which}): {n}", which = limb(n), n = plus()),
+        K::Overclocker => say!("One attribute of a cyberdeck can be raised"),
+        K::DrugAttributes => say!(
+            "Attributes that {what} raise: another {n}",
+            what = drugs(n),
+            n = plus()
+        ),
+        K::Notoriety => say!("Notoriety: {n}", n = plus()),
+        K::PublicAwareness => say!("Public awareness: {n}", n = plus()),
+        K::AstralReputation => say!("Astral reputation: {n}", n = plus()),
+        K::WildReputation => say!("Reputation with wild spirits: {n}", n = plus()),
+        K::StreetCred => say!("Street cred: {n}", n = plus()),
+        K::StreetCredKarma => say!("Karma for a point of street cred: {n}", n = plus()),
+        K::Erased => say!("Hardly anyone can find out about the character"),
+        K::ContactPoints => say!("Price of each contact: {n}", n = plus()),
+        K::ContactMinimum => say!("Lowest price of a contact: {n}", n = plus()),
+        K::Composure => say!("Composure: {dice}", dice = dice(v)),
+        K::JudgeIntentions => say!("Judge intentions: {dice}", dice = dice(v)),
+        K::Memory => say!("Memory: {dice}", dice = dice(v)),
+        K::LifestyleCost if n.is_empty() => say!("Price of a lifestyle: {n}%", n = plus()),
+        K::LifestyleCost => say!(
+            "Price of the lifestyle {name}: {n}%",
+            name = it("lifestyles/lifestyles"),
+            n = plus()
+        ),
+        K::BasicLifestyleCost => say!("Price of a standard lifestyle: {n}%", n = plus()),
+        K::GenetechCost => percent(v, say!("Price of genetic work")),
+        K::TransgenicsCost => percent(v, say!("Price of transgenics")),
+        K::Nuyen => say!("Nuyen for a new character: {n}", n = plus()),
+        K::NuyenMaximum if sr4 => say!("Up to {n} points can become nuyen", n = number(v)),
+        K::NuyenMaximum => say!("Karma that can become nuyen: {n}", n = plus()),
+        K::TrustFund => say!(
+            "A trust fund of level {n} pays for a lifestyle",
+            n = number(v)
+        ),
+        K::EnableFeature => say!("Has: {what}", what = word(n)),
+        K::LimbSynergy => say!(
+            "{what} grows with every full cyberlimb",
+            what = word(attribute(n))
+        ),
+        K::Choice if n == PICKED => say!("The player says what it is for"),
+        K::Choice => say!("For {what}", what = it("")),
+        K::ActiveKarma => levels(e, say!("Karma to raise a skill: {n}", n = plus())),
+        K::KnowledgeKarma => levels(e, say!("Karma to raise a knowledge skill: {n}", n = plus())),
+        K::KnowledgeKarmaMinimum => say!(
+            "Lowest price of a knowledge skill in karma: {n}",
+            n = number(v)
+        ),
+        K::CategoryKarma => {
+            let name = it(SKILL_CATEGORY);
+            levels(
+                e,
+                say!("Karma to raise {name} skills: {n}", name, n = plus()),
+            )
+        }
+        K::CategoryKarmaPercent => percent(
+            v,
+            say!("Karma for {name} skills", name = it(SKILL_CATEGORY)),
+        ),
+        K::CategoryPointPercent => percent(
+            v,
+            say!("Points for {name} skills", name = it(SKILL_CATEGORY)),
+        ),
+        K::SpecializationKarmaPercent => {
+            let name = it(SKILL_CATEGORY);
+            percent(v, say!("Karma for specializations of {name} skills", name))
+        }
+        K::GroupKarmaPercent => {
+            let name = it(SKILL_CATEGORY);
+            percent(v, say!("Karma for groups with {name} skills", name))
+        }
+        K::AttributeKarma => say!(
+            "Karma to raise {what}: {n}",
+            what = word(attribute(n)),
+            n = plus()
+        ),
+        K::KnowledgePoints => say!("Free knowledge points: {n}", n = plus()),
+        K::NativeLanguages => say!("Native languages: {n}", n = plus()),
+        K::FreeFirstLevel => say!(
+            "The first level of each {name} skill costs nothing",
+            name = it(SKILL_CATEGORY)
+        ),
+        K::NoGroups => say!(
+            "Groups with {name} skills can't be bought",
+            name = it(SKILL_CATEGORY)
+        ),
+        K::NoSpecializations => {
+            say!(
+                "Specializations of {name} don't help",
+                name = it("skills/skills")
+            )
+        }
+        K::SwapAttribute => say!(
+            "Skills used with {from} use {to} instead",
+            from = word(attribute(n.split(" (").next().unwrap_or(n))),
+            to = word(attribute(&e.detail))
+        ),
+        K::RollWith => {
+            let attribute = word(attribute(&e.detail));
+            let name = it("skills/skills");
+            return match e.condition.as_str() {
+                "" => say!("{name} can be used with {attribute}", name, attribute),
+                only => say!(
+                    "{name} ({only}) can be used with {attribute}",
+                    name,
+                    only,
+                    attribute
+                ),
+            };
+        }
+        K::SpecializationOption => say!(
+            "{name} can be specialized in {what}",
+            name = it("skills/skills"),
+            what = name("skills/specs", &e.detail)
+        ),
+        K::Expertise => say!(
+            "{name}: expertise in {what}, +3 dice",
+            name = named("skills/skills", n, k("A skill")),
+            what = called("skills/specs", &e.detail)
+        ),
+        K::UnlockSkills => say!("Can learn the skills of: {what}", what = word(n)),
+        K::MartialArt => say!(
+            "Knows the martial art {name}",
+            name = it("martialarts/martialarts")
+        ),
+        K::SpellCategory => say!(
+            "{name} spells: {dice}",
+            name = it(SPELL_CATEGORY),
+            dice = dice(v)
+        ),
+        K::SpellDice => say!(
+            "The spell {name}: {dice}",
+            name = it("spells/spells"),
+            dice = dice(v)
+        ),
+        K::DrainResistance => say!("Resisting drain: {dice}", dice = dice(v)),
+        K::DrainValue => say!(
+            "Drain of {name}: {n}",
+            name = named("spells/spells", n, k("every spell")),
+            n = plus()
+        ),
+        K::CategoryDrain => {
+            say!(
+                "Drain of {name} spells: {n}",
+                name = it(SPELL_CATEGORY),
+                n = plus()
+            )
+        }
+        K::DescriptorDrain => {
+            say!(
+                "Drain of spells that are {what}: {n}",
+                what = word(n),
+                n = plus()
+            )
+        }
+        K::CategoryDamage => {
+            say!(
+                "Damage of {name} spells: {n}",
+                name = it(SPELL_CATEGORY),
+                n = plus()
+            )
+        }
+        K::DescriptorDamage => {
+            say!(
+                "Damage of spells that are {what}: {n}",
+                what = word(n),
+                n = plus()
+            )
+        }
+        K::PowerPoints => say!("Power points: {n}", n = plus()),
+        K::PowerFreeLevels if v == 0.0 => {
+            say!(
+                "The adept power {name} for free",
+                name = it("powers/powers")
+            )
+        }
+        K::PowerFreeLevels => say!(
+            "The adept power {name}: {n} levels for free",
+            name = it("powers/powers"),
+            n = number(v)
+        ),
+        K::PowerFreePoints => say!(
+            "{n} power points towards {name}",
+            n = number(v),
+            name = it("powers/powers")
+        ),
+        K::WayDiscount => say!("Adept powers of its way cost less"),
+        K::FocusBonding => {
+            let name = it("gear/gears");
+            return match e.condition.as_str() {
+                "" => say!("Karma to bond a {name}: {n}", name, n = plus()),
+                only => say!(
+                    "Karma to bond a {name} for {only}: {n}",
+                    name,
+                    only,
+                    n = plus()
+                ),
+            };
+        }
+        K::SpellKarma => say!("Karma to learn {what}: {n}", what = learned(n), n = plus()),
+        K::FreeSpells => {
+            let what = word(attribute(n));
+            return match e.condition.as_str() {
+                "" => say!("As many free spells as {what}", what),
+                limit if limit.contains("half") => {
+                    say!("As many free spells as {what}, half of them", what)
+                }
+                _ => say!("As many free spells as {what}, touch spells only", what),
+            };
+        }
+        K::SpiritType => say!("Can summon: {name}", name = it("traditions/spirits")),
+        K::OnlySpiritType => say!(
+            "Of spirits, can only summon: {name}",
+            name = it("traditions/spirits")
+        ),
+        K::LivingPersona => say!("Living persona, {what}: {n}", what = word(n), n = plus()),
+        K::MatrixInitiative => say!("Matrix initiative: {n}", n = plus()),
+        K::MatrixInitiativeDice if sr4 => say!(
+            "Matrix initiative passes: {n}; only the best source counts",
+            n = plus()
+        ),
+        K::MatrixInitiativeDice => say!(
+            "Matrix initiative: {dice}; only the best source counts",
+            dice = dice(v)
+        ),
+        K::MatrixInitiativeDiceExtra if sr4 => {
+            say!(
+                "Matrix initiative passes: {n}, on top of others",
+                n = plus()
+            )
         }
         K::MatrixInitiativeDiceExtra => {
-            format!("Matrix initiative: {}, on top of others", dice(v))
+            say!(
+                "Matrix initiative: {dice}, on top of others",
+                dice = dice(v)
+            )
         }
-        K::FadingValue => format!("Fading of {}: {plus}", named(n, "every complex form")),
-        K::SpriteType => format!("Can compile: {n}"),
-        K::SpriteFettering => "Can fetter sprites".to_string(),
-        K::ResonanceRecovery => "Submerging gives lost Resonance back".to_string(),
-        K::FreeSustain => format!("{} spells or forms sustained without a penalty", number(v)),
+        K::FadingValue => say!(
+            "Fading of {name}: {n}",
+            name = named("complexforms/complexforms", n, k("every complex form")),
+            n = plus()
+        ),
+        K::SpriteType => say!("Can compile: {name}", name = it("streams/spirits")),
+        K::SpriteFettering => say!("Can fetter sprites"),
+        K::ResonanceRecovery => say!("Submerging gives lost Resonance back"),
+        K::FreeSustain => say!(
+            "{n} spells or forms sustained without a penalty",
+            n = number(v)
+        ),
         K::Movement => {
             let mut parts = vec![];
             if v != 0.0 {
-                parts.push(format!("{plus} m"));
+                parts.push(say!("{n} m", n = plus()).into_arg());
             }
             if e.aug != 0.0 {
-                parts.push(format!("{}%", signed(e.aug)));
+                parts.push(say!("{n}%", n = signed(e.aug)).into_arg());
             }
-            format!("{}: {}", way(e), and(parts))
+            say!("{what}: {parts}", what = way(e), parts = and(parts))
         }
-        K::MovementRate => format!("{}: {} m", way(e), number(v)),
-        K::NoAugmentedMaximum => {
-            format!("Nothing raises {} above its natural maximum", attribute(n))
-        }
-        K::EssenceHeals => format!("{n}: Essence is added"),
+        K::MovementRate => say!(
+            "{what}: {parts}",
+            what = way(e),
+            parts = say!("{n} m", n = number(v))
+        ),
+        K::NoAugmentedMaximum => say!(
+            "Nothing raises {what} above its natural maximum",
+            what = word(attribute(n))
+        ),
+        K::EssenceHeals => say!("{what}: Essence is added", what = word(n)),
         K::RecorderEasesGroup => {
-            "Skills in the group of a reflex recorder's skill can be tried untrained".to_string()
+            say!("Skills in the group of a reflex recorder's skill can be tried untrained")
         }
-        K::Ambidextrous => "Uses both hands alike".to_string(),
-        K::OnlySpellCategory => format!("Can only learn {n} spells"),
-        K::SpellCategoryAllowed => format!("Can learn {n} in any case"),
-        K::SpellRangeAllowed => format!("Can learn spells of the range {n} in any case"),
-        K::SpellDescriptorBlocked => format!("Can't learn: {n}"),
-        K::OnlyMetamagic => format!("Learns {n} at grade {}", number(v)),
-        K::FreeQuality => format!("The quality {n} costs nothing"),
-        K::FreePositiveQualities => format!("Points of positive qualities not counted: {plus}"),
-        K::FreeNegativeQualities => format!("Points of negative qualities not counted: {plus}"),
-        K::MetagenicLimit => format!("Karma of mutations, each way: up to {}", number(v)),
-        K::SpecialModifications => format!("Special modifications of weapons: {plus}"),
-        K::CritterPowerCategory => format!("Of critter powers, only those of: {n}"),
-        K::CritterPowerPoints => format!("Points for powers of a free spirit: {plus}"),
-        K::AiProgram => format!("An A.I. has the program {n} without learning it"),
+        K::Ambidextrous => say!("Uses both hands alike"),
+        K::OnlySpellCategory => say!("Can only learn {name} spells", name = it(SPELL_CATEGORY)),
+        K::SpellCategoryAllowed => {
+            say!("Can learn {name} in any case", name = it(SPELL_CATEGORY))
+        }
+        K::SpellRangeAllowed => {
+            say!(
+                "Can learn spells of the range {what} in any case",
+                what = word(n)
+            )
+        }
+        K::SpellDescriptorBlocked => say!("Can't learn: {what}", what = word(n)),
+        K::OnlyMetamagic => say!(
+            "Learns {name} at grade {n}",
+            name = it("metamagic/metamagics"),
+            n = number(v)
+        ),
+        K::FreeQuality => say!(
+            "The quality {name} costs nothing",
+            name = it("qualities/qualities")
+        ),
+        K::FreePositiveQualities => {
+            say!("Points of positive qualities not counted: {n}", n = plus())
+        }
+        K::FreeNegativeQualities => {
+            say!("Points of negative qualities not counted: {n}", n = plus())
+        }
+        K::MetagenicLimit => say!("Karma of mutations, each way: up to {n}", n = number(v)),
+        K::SpecialModifications => say!("Special modifications of weapons: {n}", n = plus()),
+        K::CritterPowerCategory => say!(
+            "Of critter powers, only those of: {name}",
+            name = it("critterpowers/categories")
+        ),
+        K::CritterPowerPoints => say!("Points for powers of a free spirit: {n}", n = plus()),
+        K::AiProgram => say!(
+            "An A.I. has the program {name} without learning it",
+            name = it("programs/programs")
+        ),
     };
-    out.push_str(&when(&e.condition));
-    if let Some(group) = &e.group
-        && !matches!(
-            e.kind,
-            K::InitiativeDice | K::MatrixInitiativeDice | K::Smartlink
+    let out = when(out, &e.condition);
+    let better = e
+        .group
+        .as_ref()
+        .is_some_and(|g| g.starts_with("precedence"));
+    let told = [K::InitiativeDice, K::MatrixInitiativeDice, K::Smartlink].contains(&e.kind);
+    match better && !told {
+        true => say!(
+            "{effect}, in place of other bonuses to it if it is better",
+            effect = out
+        ),
+        false => out,
+    }
+}
+
+fn skill(e: &Effect) -> Said {
+    let n = e.name.as_str();
+    let what = match e.kind {
+        K::Skill => called("skills/skills", n),
+        K::SkillGroup => say!(
+            "Skills of the group {name}",
+            name = called("skills/skillgroups", n)
         )
-        && group.starts_with("precedence")
-    {
-        out.push_str(", in place of other bonuses to it if it is better");
+        .into_arg(),
+        K::SkillCategory => say!("{name} skills", name = called(SKILL_CATEGORY, n)).into_arg(),
+        _ => say!("Skills used with {what}", what = word(attribute(n))).into_arg(),
+    };
+    let mut parts = vec![];
+    if e.value != 0.0 || e.max == 0.0 {
+        parts.push(match e.to_base {
+            true => say!("{n} to the rating", n = signed(e.value)),
+            false => dice(e.value),
+        });
     }
-    out
+    if e.max != 0.0 {
+        parts.push(say!("{n} to the highest rating", n = signed(e.max)));
+    }
+    let parts = list(parts, Joint::And);
+    match e.exclude.as_str() {
+        "" => say!("{what}: {parts}", what, parts),
+        not => say!(
+            "{what}, but not {not}: {parts}",
+            what,
+            not = skill_name(not),
+            parts
+        ),
+    }
 }
 
-fn with(name: &str) -> String {
-    match name {
-        "" => String::new(),
-        name => format!(" of {name}"),
+fn ware(n: &str) -> Arg {
+    match n {
+        "cyberware" => word(k("cyberware")),
+        "bioware" => word(k("bioware")),
+        n => word(n),
     }
 }
 
-fn levels(e: &Effect) -> String {
+fn limb(n: &str) -> Arg {
+    match n {
+        "" => word(k("any")),
+        "arm" => word(k("arm")),
+        "leg" => word(k("leg")),
+        n => n.into_arg(),
+    }
+}
+
+fn drugs(n: &str) -> Arg {
+    match n {
+        "" | "Drugs" => word(k("drugs")),
+        "Custom Drugs" => word(k("custom drugs")),
+        n => n.to_lowercase().into_arg(),
+    }
+}
+
+fn learned(n: &str) -> Arg {
+    match n {
+        "" => word(k("a spell")),
+        "Spells" => word(k("spells")),
+        "Rituals" => word(k("rituals")),
+        "Preparations" => word(k("preparations")),
+        n => n.to_lowercase().into_arg(),
+    }
+}
+
+fn levels(e: &Effect, what: Said) -> Said {
     match (e.min, e.max) {
-        (0.0, 0.0) => String::new(),
-        (min, 0.0) => format!(", from level {}", number(min)),
-        (0.0, max) => format!(", up to level {}", number(max)),
-        (min, max) => format!(", for levels {} to {}", number(min), number(max)),
+        (0.0, 0.0) => what,
+        (min, 0.0) => say!("{what}, from level {n}", what, n = number(min)),
+        (0.0, max) => say!("{what}, up to level {n}", what, n = number(max)),
+        (min, max) => say!(
+            "{what}, for levels {least} to {most}",
+            what,
+            least = number(min),
+            most = number(max)
+        ),
     }
 }
 
-fn way(e: &Effect) -> String {
-    let speed = match e.detail.as_str() {
-        "walk" => "walking",
-        "run" => "running",
-        "sprint" => "each hit of a sprint",
-        _ => "walking and running",
-    };
+fn way(e: &Effect) -> Said {
+    let speed = word(match e.detail.as_str() {
+        "walk" => k("walking"),
+        "run" => k("running"),
+        "sprint" => k("each hit of a sprint"),
+        _ => k("walking and running"),
+    });
     match e.name.as_str() {
-        "Swim" => format!("Swimming, {speed}"),
-        "Fly" => format!("Flying, {speed}"),
-        _ => format!("On the ground, {speed}"),
+        "Swim" => say!("Swimming, {speed}", speed),
+        "Fly" => say!("Flying, {speed}", speed),
+        _ => say!("On the ground, {speed}", speed),
     }
 }
 
-fn when(condition: &str) -> String {
-    let of = |value: f64, condition: &str| {
-        let mut e = Effect::new(K::Memory, "", value);
-        e.condition = condition.to_string();
-        e
-    };
-    let probe = of(0.0, condition);
+fn when(effect: Said, condition: &str) -> Said {
+    let mut probe = Effect::new(K::Memory, "", 0.0);
+    probe.condition = condition.to_string();
     match condition {
-        "" => String::new(),
-        _ if skills::counts(&probe, true) => ", only in play".to_string(),
-        _ if skills::counts(&probe, false) => ", only for a new character".to_string(),
+        "" => effect,
+        _ if skills::counts(&probe, true) => say!("{effect}, only in play", effect),
+        _ if skills::counts(&probe, false) => {
+            say!("{effect}, only for a new character", effect)
+        }
         // Keys of texts, such as "LimitCondition_Visible".
         key if key.starts_with("LimitCondition_") => {
-            let words = key.trim_start_matches("LimitCondition_");
-            format!(", in some situations ({})", spaced(words))
+            let words = spaced(key.trim_start_matches("LimitCondition_"));
+            say!("{effect}, in some situations ({words})", effect, words)
         }
-        text => format!(", only then: {text}"),
+        text => say!("{effect}, only then: {text}", effect, text),
     }
 }
 

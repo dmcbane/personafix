@@ -1,11 +1,13 @@
+import { anything, k, t } from "../../lang";
 import type { Contact, Edition, GroupReach, OwnedItem } from "../../store/types";
 
+/** The labels are shown with `t(…)`. */
 export const REACH: { key: keyof GroupReach; label: string; sr4: number[] }[] = [
-  { key: "members", label: "Members", sr4: [0, 1, 2, 4, 6] },
-  { key: "area", label: "Area", sr4: [0, 1, 2, 4, 6] },
-  { key: "resources", label: "Resources", sr4: [] },
-  { key: "magic", label: "Magic", sr4: [0, 1, 4, 6] },
-  { key: "matrix", label: "Matrix", sr4: [0, 1, 2, 4] },
+  { key: "members", label: k("Members"), sr4: [0, 1, 2, 4, 6] },
+  { key: "area", label: k("Area"), sr4: [0, 1, 2, 4, 6] },
+  { key: "resources", label: k("Resources"), sr4: [] },
+  { key: "magic", label: k("Magic"), sr4: [0, 1, 4, 6] },
+  { key: "matrix", label: k("Matrix"), sr4: [0, 1, 2, 4] },
 ];
 
 export const newContact = (connection: number, loyalty: number): Contact => ({
@@ -44,14 +46,17 @@ export const reachTotal = (reach: GroupReach) => Object.values(reach).reduce((su
 export const most = (edition: Edition): [number, number] =>
   ({ SR4: [6, 6], SR5: [12, 6], SR6: [12, 12] })[edition] as [number, number];
 
-export const nameOf = (c: Contact) => c.name || c.archetype || "Unnamed contact";
+/** For showing; what is stored needs the English words. */
+export const nameOf = (c: Contact) => c.name || (c.archetype && anything(c.archetype)) || t("Unnamed contact");
 
 /** What there is to say about a contact beside its ratings, in one line. */
 export function describe(c: Contact): string {
-  const kind = [c.enemy && "Enemy", c.pet && "Pet", c.group && "Group", c.family && "Family", c.blackmail && "Blackmail"];
-  const favors = c.favors > 0 ? `owes you ${c.favors}` : c.favors < 0 && `you owe ${-c.favors}`;
-  const reach = c.group_rating > 0 && `Group ${c.group_rating}`;
-  return [c.name && c.archetype, ...kind, reach, c.relation, c.metatype, c.gender, c.age, c.location, c.group_name, favors]
+  const kind = [c.enemy && t("Enemy"), c.pet && t("Pet"), c.group && t("Group"), c.family && t("Family"), c.blackmail && t("Blackmail")];
+  const favors = c.favors > 0 ? t("owes you {n}", { n: c.favors }) : c.favors < 0 && t("you owe {n}", { n: -c.favors });
+  const reach = c.group_rating > 0 && t("Group {n}", { n: c.group_rating });
+  const listed = (text: string) => text && anything(text);
+  const about = [c.relation, c.metatype, c.gender, c.age].map(listed);
+  return [c.name && listed(c.archetype), ...kind, reach, ...about, c.location, c.group_name, favors]
     .filter(Boolean)
     .join(" · ");
 }
@@ -60,11 +65,11 @@ export function describe(c: Contact): string {
 export const details = (c: Contact): [string, string][] =>
   (
     [
-      ["Paid in", c.payment],
-      ["Hobby or vice", c.hobby],
-      ["Personal life", c.personal_life],
-      ["File", c.file],
-      ["Notes", c.notes],
+      [t("Paid in"), c.payment && anything(c.payment)],
+      [t("Hobby or vice"), c.hobby && anything(c.hobby)],
+      [t("Personal life"), c.personal_life && anything(c.personal_life)],
+      [t("File"), c.file],
+      [t("Notes"), c.notes],
     ] as [string, string][]
   ).filter(([, text]) => text);
 

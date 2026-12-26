@@ -4,7 +4,8 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use personafix_core::engine::requirements::Facts;
-use personafix_core::model::{edition::Edition, house_rules::HouseRules};
+use personafix_core::model::{edition::Edition, house_rules::HouseRules, said::Said};
+use personafix_core::say;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::SqlitePool;
@@ -47,15 +48,53 @@ const MOST_TOLD: usize = 100;
 
 /// How the files of one folder went.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(from = "Kept")]
 pub struct Report {
     /// Entries added and replaced, and changes made to entries.
     pub applied: usize,
     /// What couldn't be used, in words.
-    pub problems: Vec<String>,
+    pub problems: Vec<Said>,
     /// What found nothing to do, such as a change to an entry that isn't there.
-    pub idle: Vec<String>,
+    pub idle: Vec<Said>,
     /// Why the folder can't be used at all.
-    pub refused: Option<String>,
+    pub refused: Option<Said>,
+}
+
+/// A report in the file of the player's folders, where older versions had plain texts.
+#[derive(Deserialize)]
+struct Kept {
+    applied: usize,
+    problems: Vec<KeptText>,
+    idle: Vec<KeptText>,
+    refused: Option<KeptText>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum KeptText {
+    Said(Said),
+    Plain(String),
+}
+
+impl From<KeptText> for Said {
+    fn from(kept: KeptText) -> Said {
+        match kept {
+            KeptText::Said(said) => said,
+            KeptText::Plain(text) => Said::untranslated(text),
+        }
+    }
+}
+
+impl From<Kept> for Report {
+    fn from(kept: Kept) -> Report {
+        let all = |texts: Vec<KeptText>| texts.into_iter().map(Said::from).collect();
+        Report {
+            applied: kept.applied,
+            problems: all(kept.problems),
+            idle: all(kept.idle),
+            refused: kept.refused.map(Said::from),
+        }
+    }
 }
 
 /// An entry of the catalogue, or a new one.
@@ -146,7 +185,7 @@ impl Table {
     ) -> Result<(), String> {
         let kind = format!("{about}/{container}");
         let Some((name, _)) = identify(&kind, &data) else {
-            report.problem(format!("{container}: an entry has no name"));
+            report.problem(say!("{list}: an entry has no name", list = container));
             return Ok(());
         };
         let name = short(&name);
@@ -154,9 +193,8 @@ impl Table {
         unmarked(&mut data);
         match (does, found) {
             (Does::Add, Some(_)) => {
-                report
-                    .idle
-                    .push(format!("{container}: {name} is there already"));
+                let told = say!("{list}: {name} is there already", list = container, name);
+                report.idle.push(told);
             }
             (Does::Add, None) => {
                 self.rows.push(Row {
@@ -171,7 +209,11 @@ impl Table {
                 report.applied += 1;
             }
             (_, None) => {
-                let told = format!("{container}: there is no {name} to replace");
+                let told = say!(
+                    "{list}: there is no {name} to replace",
+                    list = container,
+                    name
+                );
                 report.idle.push(told);
             }
         }
@@ -309,14 +351,17 @@ fn allowed(container: &str) -> Result<(), String> {
 }
 
 impl Report {
-    fn problem(&mut self, text: String) {
+    fn problem(&mut self, text: Said) {
         self.problems.push(text);
     }
 
     /// Takes over what happened in one of its files.
     fn file(&mut self, name: &str, of_file: Report) {
         self.applied += of_file.applied;
-        let named = |all: Vec<String>| all.into_iter().map(|p| format!("{name}: {p}"));
+        let named = |all: Vec<Said>| {
+            let all = all.into_iter();
+            all.map(|what| say!("{file}: {what}", file = name, what))
+        };
         self.problems.extend(named(of_file.problems));
         self.idle.extend(named(of_file.idle));
     }
@@ -326,7 +371,7 @@ impl Report {
             let more = all.len().saturating_sub(MOST_TOLD);
             if more > 0 {
                 all.truncate(MOST_TOLD);
-                all.push(format!("and {more} more"));
+                all.push(say!("and {n} more", n = more));
             }
         }
     }
@@ -434,14 +479,15 @@ async fn changes_within(
         for file in &folder.files {
             let mut of_file = Report::default();
             if !known.contains(&file.about) {
-                report.problem(format!(
-                    "{}: the game data has no file called {}",
-                    file.name, file.about
+                report.problem(say!(
+                    "{file}: the game data has no file called {name}",
+                    file = &file.name,
+                    name = &file.about
                 ));
                 continue;
             }
             if edition == Edition::SR6 && matches!(file.content, Content::Xml(_)) {
-                report.problem(format!("{}: SR6 only takes JSON files", file.name));
+                report.problem(say!("{file}: SR6 only takes JSON files", file = &file.name));
                 continue;
             }
             if !tables.contains_key(&file.about) {
@@ -462,7 +508,7 @@ async fn changes_within(
                 }),
             };
             if let Err(e) = done {
-                of_file.problem(e);
+                of_file.problem(Said::untranslated(e));
             }
             report.file(&file.name, of_file);
         }
@@ -515,12 +561,13 @@ async fn check_within(
         }
         budget.work.0 -= work - own.work.0;
         budget.room.0 -= room - own.room.0;
-        reports.push(report.map_err(|e| match e {
-            DataError::Invalid(problem) => {
-                DataError::Invalid(format!("{}: {problem}", folder.name))
+        reports.push(match report {
+            Ok(report) => report,
+            Err(e) => {
+                let what = e.problem()?;
+                return Err(say!("{file}: {what}", file = &folder.name, what).into());
             }
-            other => other,
-        })?);
+        });
     }
     Ok(reports)
 }
@@ -576,19 +623,24 @@ async fn tried_within(
         .problems
         .extend(unknown.iter().take(MOST_TOLD).map(|code| {
             let code = short(code);
-            format!("no book is called {code}: when books are chosen, its entries are left out")
+            say!(
+                "no book is called {code}: when books are chosen, its entries are left out",
+                code
+            )
         }));
     report.refused = match read_all(&layer.pool, edition).await {
         Ok(()) => None,
-        Err(DataError::Invalid(problem)) => Some(problem),
-        Err(e) => return Err(e),
+        Err(e) => Some(e.problem()?),
     };
     if report.refused.is_none() && edition == Edition::SR5 {
         let left = build::presets(&layer.pool, edition).await?;
         for preset in build::presets(pool, edition).await? {
             let name = &preset.settings.name;
             if !left.iter().any(|p| p.settings.name == *name) {
-                let told = format!("{name}: this way of making a character isn't offered with it");
+                let told = say!(
+                    "{name}: this way of making a character isn't offered with it",
+                    name = personafix_core::model::said::name("settings/settings", name)
+                );
                 report.problems.push(told);
             }
         }
@@ -644,14 +696,22 @@ async fn read_all(pool: &SqlitePool, edition: Edition) -> DataResult<()> {
 }
 
 /// Folders among these that need another one, or don't go together.
-pub fn clashes(folders: &[Folder]) -> Vec<String> {
+pub fn clashes(folders: &[Folder]) -> Vec<Said> {
     let mut out = vec![];
     for folder in folders {
         let there = |o: &folder::Other| folders.iter().any(|f| f.id != folder.id && o.is(f));
         let needs = folder.needs.iter().filter(|o| !there(o));
-        out.extend(needs.map(|o| format!("{} needs {}", folder.name, o.name)));
+        out.extend(
+            needs.map(|o| say!("{name} needs {other}", name = &folder.name, other = &o.name)),
+        );
         let not_with = folder.not_with.iter().filter(|o| there(o));
-        out.extend(not_with.map(|o| format!("{} can't be used with {}", folder.name, o.name)));
+        out.extend(not_with.map(|o| {
+            say!(
+                "{name} can't be used with {other}",
+                name = &folder.name,
+                other = &o.name
+            )
+        }));
     }
     out
 }

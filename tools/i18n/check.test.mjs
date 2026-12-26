@@ -44,6 +44,17 @@ test("the labels of the house rules are found", () => {
   assert.deepEqual(keysOf(found), ["Prices", "New skill"]);
 });
 
+test("the labels of the bonus guide are found", () => {
+  const found = fromRust(
+    "engine/bonus_guide/table.rs",
+    `const fn num(path: &'static str, label: &'static str) -> Field {}
+     const A: &[Row] = &[row(Sr5, "tag", "Limits", "A limit", &[num("val", "Points"), one("x", "How", WAYS)]).asks("a limit")];`,
+  );
+  assert.deepEqual(keysOf(found).sort(), ["A limit", "How", "Limits", "Points", "a limit"]);
+  assert.deepEqual(keysOf(fromRust("engine/bonus_guide/sr6.rs", 'part("skills", "Dice for a skill", BySkill)')), ["Dice for a skill"]);
+  assert.deepEqual(keysOf(fromRust("engine/other.rs", 'part("skills", "Dice for a skill", BySkill)')), []);
+});
+
 test("a language's files are compared with the texts", () => {
   const keys = new Map(["A {x}", "B | b", "C", countedKey("{n} one", "{n} many")].map((k) => [k, ["a.ts:1"]]));
   const good = { "a.json": { "A {x}": "{x} a", "B | b": "b" }, "b.json": { "B | b": "b", "{n} one | {n} many": { one: "eins", other: "{n}" } } };

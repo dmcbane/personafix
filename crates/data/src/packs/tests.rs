@@ -292,7 +292,7 @@ async fn every_kit_is_complete_and_costs_what_it_says() {
                 false => vec!["Choose its martial art."],
             };
             assert_eq!(kit.refused, refused, "{}", pack.name);
-            let unread = |n: &String| n.contains("isn't a number");
+            let unread = |n: &Said| n.contains("isn't a number");
             assert!(!kit.notes.iter().any(unread), "{}", pack.name);
             if kit.notes.iter().any(|n| n.starts_with("It comes without")) {
                 incomplete.push(pack.name.clone());
@@ -323,4 +323,52 @@ async fn every_kit_is_complete_and_costs_what_it_says() {
     assert_eq!(incomplete, lacking);
     assert_eq!(other, OTHER);
     assert_eq!(same, 107);
+}
+
+/// Every text of a kit can be put together again in another language.
+#[tokio::test]
+async fn what_is_said_of_a_kit_keeps_its_parts() {
+    let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
+    crate::MIGRATOR.run(&pool).await.unwrap();
+    let mut id = ids();
+    let draft = human(Edition::SR4);
+    let mut kit = filling(&pool, &draft, &mut id);
+    let data = json!({
+        "attributes": {"bod": "5", "mag": "4"},
+        "gears": {"gear": {"name": "Hum Box", "rating": "loud"}},
+    });
+    kit.fill(&data, "").await.unwrap();
+    let mut kit = kit.finish(&draft);
+    let bodily = kit.contents.remove(0);
+    assert_eq!(bodily, "BOD 5");
+    let Some(Arg::List { list, .. }) = bodily.args().get("name") else {
+        panic!("{bodily:?}");
+    };
+    let Arg::Said(first) = &list[0] else {
+        panic!("{list:?}");
+    };
+    let parts = joined([word("BOD"), 5.into_arg()], Joint::Space);
+    assert_eq!(first.args()["name"], parts);
+
+    let magic = &kit.notes[0];
+    assert_eq!(magic.args()["attribute"], word("Magic"));
+    let loud = &kit.notes[1];
+    assert_eq!(*loud, "Hum Box: loud isn't a number, so it is 1.");
+    assert_eq!(
+        loud.template(),
+        "{name}: {written} isn't a number, so it is 1."
+    );
+    assert_eq!(loud.args()["name"], name("gear/gears", "Hum Box"));
+    let missing = &kit.notes[2];
+    assert_eq!(missing.template(), "It comes without {name}: {why}.");
+
+    let thing = OwnedItem {
+        kind: "gear/gears".to_string(),
+        name: "Hum Box".to_string(),
+        rating: 3,
+        quantity: 2.0,
+        choice: "Blue".to_string(),
+        ..Default::default()
+    };
+    assert_eq!(shown(&thing), "2 × Hum Box 3 (Blue)");
 }

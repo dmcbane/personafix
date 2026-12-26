@@ -40,10 +40,10 @@ pub async fn power(
     id: String,
 ) -> DataResult<(AdeptPower, Option<Pick>)> {
     let (_, data) = shop::entry(pool, SR6, "powers/powers", name).await?;
-    let wanted = rules_of(&data, name).map_err(DataError::Invalid)?.pick;
+    let wanted = rules_of(&data, name)?.pick;
     let mut power = AdeptPower::new(id, data).map_err(DataError::Invalid)?;
     let Some(wanted) = wanted else {
-        let power = powers::priced(&power).map_err(DataError::Invalid)?;
+        let power = powers::priced(&power)?;
         return Ok((power, None));
     };
     // The brackets in print say what to pick.

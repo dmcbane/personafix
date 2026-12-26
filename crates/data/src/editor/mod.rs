@@ -4,7 +4,11 @@
 use std::collections::{BTreeMap, HashMap};
 
 use personafix_core::engine::bonus_guide::{self, Meaning, details, needs, sr6};
-use personafix_core::model::edition::Edition;
+use personafix_core::model::{
+    edition::Edition,
+    said::{Said, k, word},
+};
+use personafix_core::say;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::SqlitePool;
@@ -61,7 +65,7 @@ pub struct Listed {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct KindCount {
     pub kind: String,
-    pub label: String,
+    pub label: Said,
     pub count: usize,
     /// Players take things from it; the others are lists for the app.
     pub main: bool,
@@ -213,35 +217,46 @@ pub async fn names(
 /// One field of an entry.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Fact {
-    pub label: String,
-    pub value: String,
+    pub label: Said,
+    pub value: Said,
     /// What the game data says, where a folder changes it.
-    pub was: Option<String>,
+    pub was: Option<Said>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Explained {
     pub entry: Listed,
-    pub kind: String,
+    pub kind: Said,
     /// The book it is in, by name. "": none is given.
     pub book: String,
     pub facts: Vec<Fact>,
-    pub needs: Vec<String>,
+    pub needs: Vec<Said>,
     pub meaning: Meaning,
     pub data: Value,
 }
 
-/// Blocks with bonuses, and when they count.
-pub(crate) const BLOCKS: [(&str, &str); 5] = [
-    ("bonus", ""),
-    ("wirelessbonus", "With wireless on: "),
-    ("pairbonus", "With one on each side: "),
-    (
-        "wirelesspairbonus",
-        "With one on each side and wireless on: ",
-    ),
-    ("firstlevelbonus", "The first level: "),
+/// Blocks with bonuses.
+pub(crate) const BLOCKS: [&str; 5] = [
+    "bonus",
+    "wirelessbonus",
+    "pairbonus",
+    "wirelesspairbonus",
+    "firstlevelbonus",
 ];
+
+/// An effect of a block, with when it counts.
+fn when(block: &str, effect: Said) -> Said {
+    match block {
+        "wirelessbonus" => say!("With wireless on: {effect}", effect),
+        "pairbonus" => say!("With one on each side: {effect}", effect),
+        "wirelesspairbonus" => {
+            say!("With one on each side and wireless on: {effect}", effect)
+        }
+        "firstlevelbonus" => say!("The first level: {effect}", effect),
+        _ => effect,
+    }
+}
+
 /// Told apart from the plain fields.
 const TOLD: [&str; 11] = [
     "id",
@@ -277,12 +292,12 @@ pub fn meaning(kind: &str, edition: Edition, data: &Value) -> Meaning {
         }
         let mut out = Meaning::default();
         let on = bonus_guide::place(kind, &text(data, "category"));
-        for (block, when) in BLOCKS {
+        for block in BLOCKS {
             let Some(bonus) = data.get(block) else {
                 continue;
             };
             let one = bonus_guide::meaning(bonus, edition, rating, on);
-            let named = |all: Vec<String>| all.into_iter().map(move |t| format!("{when}{t}"));
+            let named = |all: Vec<Said>| all.into_iter().map(move |t| when(block, t));
             out.does.extend(named(one.does));
             out.not.extend(named(one.not));
         }
@@ -295,7 +310,8 @@ pub fn meaning(kind: &str, edition: Edition, data: &Value) -> Meaning {
         if last != first.does && last.len() == first.does.len() {
             for (one, other) in first.does.iter_mut().zip(last) {
                 if *one != other {
-                    *one = format!("{one} (at {most}: {other})");
+                    let effect = std::mem::take(one);
+                    *one = say!("{effect} (at {most}: {other})", effect, most, other);
                 }
             }
         }
@@ -306,7 +322,20 @@ pub fn meaning(kind: &str, edition: Edition, data: &Value) -> Meaning {
 }
 
 /// Puts names where the data has ids of other entries.
-async fn named(pool: &SqlitePool, edition: Edition, text: &mut String) -> DataResult<()> {
+async fn named(pool: &SqlitePool, edition: Edition, data: &mut Value) -> DataResult<()> {
+    let mut open = vec![data];
+    while let Some(value) = open.pop() {
+        match value {
+            Value::String(text) => name_in(pool, edition, text).await?,
+            Value::Array(all) => open.extend(all),
+            Value::Object(all) => open.extend(all.values_mut()),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+async fn name_in(pool: &SqlitePool, edition: Edition, text: &mut String) -> DataResult<()> {
     let is_id = |w: &&str| w.len() == 36 && w.bytes().filter(|b| *b == b'-').count() == 4;
     let ids: Vec<String> = (text.split([' ', ',', '(', ')']))
         .filter(is_id)
@@ -327,21 +356,20 @@ async fn named(pool: &SqlitePool, edition: Edition, text: &mut String) -> DataRe
 }
 
 fn facts(data: &Value, old: Option<&Value>) -> Vec<Fact> {
-    let blocks = BLOCKS.map(|(b, _)| b);
     let plain = |f: &&String| {
-        !f.starts_with(['@', '$']) && !TOLD.contains(&f.as_str()) && !blocks.contains(&f.as_str())
+        !f.starts_with(['@', '$']) && !TOLD.contains(&f.as_str()) && !BLOCKS.contains(&f.as_str())
     };
     let shown = |data: &Value, field: &str| match data.get(field) {
-        None => String::new(),
-        Some(Value::Bool(yes)) => if *yes { "yes" } else { "no" }.to_string(),
-        Some(Value::String(text)) if text.is_empty() => "yes".to_string(),
+        None => Said::default(),
+        Some(Value::Bool(yes)) => Said::of(word(if *yes { k("yes") } else { k("no") })),
+        Some(Value::String(text)) if text.is_empty() => Said::of(word(k("yes"))),
         Some(Value::String(text)) if text.starts_with("FixedValues(") => {
             let all = text
                 .trim_start_matches("FixedValues(")
                 .trim_end_matches(')');
-            format!("{}, by rating", all.replace(',', ", "))
+            say!("{values}, by rating", values = all.replace(',', ", "))
         }
-        Some(value) => details(value),
+        Some(value) => Said::of(details(value)),
     };
     let fields = data.as_object().into_iter().flatten().map(|(f, _)| f);
     let gone = old.and_then(Value::as_object).into_iter().flatten();
@@ -398,7 +426,7 @@ pub async fn explain(
     id: &str,
     folder: Option<&Brought>,
 ) -> DataResult<Explained> {
-    let gone = || DataError::Invalid("This entry isn't there anymore".to_string());
+    let gone = || DataError::from(say!("This entry isn't there anymore"));
     let original = one(pool, edition, kind, id).await?;
     let own = folder.and_then(|f| {
         f.changes.iter().find(|c| match c {
@@ -425,10 +453,9 @@ pub async fn explain(
     let books = layer::books_with(pool, edition, changes).await?;
     let book = books.into_iter().find(|b| b.code == item.source);
     let (needs, _) = needs::told(&item.data, kind, edition);
-    let mut meaning = meaning(kind, edition, &item.data);
-    for said in &mut meaning.does {
-        named(pool, edition, said).await?;
-    }
+    let mut with_names = item.data.clone();
+    named(pool, edition, &mut with_names).await?;
+    let meaning = meaning(kind, edition, &with_names);
     Ok(Explained {
         kind: words::kind(kind),
         book: book.map(|b| b.name).unwrap_or_default(),

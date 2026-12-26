@@ -8,6 +8,8 @@ use super::{
     spells::pool,
 };
 use crate::engine::pools::Pools;
+use crate::model::said::{Said, k, name, word};
+use crate::say;
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -17,93 +19,92 @@ pub struct MagicRoll {
     /// More dice that foci give for one kind of spell or spirit.
     pub by_kind: Vec<(String, i32)>,
     /// What it is rolled against, and what else counts sometimes.
-    pub notes: Vec<String>,
+    pub notes: Vec<Said>,
 }
 
 /// Name, skill, specialization, what helps, and what it is rolled against. p. 143-153.
 type Kind = (&'static str, &'static str, &'static str, Use, &'static str);
 const KINDS: [Kind; 7] = [
     (
-        "Boosted defense",
+        k("Boosted defense"),
         "Sorcery",
         "Counterspelling",
         Use::Counterspelling,
-        "Dice for everyone within 2 metres against spells",
+        k("Dice for everyone within 2 metres against spells"),
     ),
     (
-        "Dispel",
+        k("Dispel"),
         "Sorcery",
         "Counterspelling",
         Use::Counterspelling,
-        "Against twice the drain of the spell",
+        k("Against twice the drain of the spell"),
     ),
     (
-        "Summon",
+        k("Summon"),
         "Conjuring",
         "Summoning",
         Use::Summoning,
-        "Against twice the Force of the spirit",
+        k("Against twice the Force of the spirit"),
     ),
     (
-        "Banish",
+        k("Banish"),
         "Conjuring",
         "Banishing",
         Use::Banishing,
-        "Against twice the Force of the spirit; the drain is twice its hits",
+        k("Against twice the Force of the spirit; the drain is twice its hits"),
     ),
     (
-        "Make a preparation",
+        k("Make a preparation"),
         "Enchanting",
         "Alchemy",
         Use::Preparations,
-        "Against the drain of the preparation",
+        k("Against the drain of the preparation"),
     ),
     (
-        "Make a focus",
+        k("Make a focus"),
         "Enchanting",
         "Artificing",
         Use::Magic,
-        "Against its Force and Object Resistance",
+        k("Against its Force and Object Resistance"),
     ),
     (
-        "Disenchant",
+        k("Disenchant"),
         "Enchanting",
         "Disenchanting",
         Use::Disenchanting,
-        "Against its Force or Potency and the Magic of its owner or maker",
+        k("Against its Force or Potency and the Magic of its owner or maker"),
     ),
 ];
 
 /// Those the character has the skill for.
 pub fn all(pools: &Pools, foci: &Awake, grade_shield: i32) -> Vec<MagicRoll> {
-    let roll = |(name, skill, special, what, against): &Kind| {
-        // They add no dice.
-        let banishing = *what == Use::Banishing;
-        let by_kind = if banishing {
-            vec![]
-        } else {
-            foci.by_kind(*what)
+    let roll =
+        |(called, skill, special, what, against): &Kind| {
+            // They add no dice.
+            let banishing = *what == Use::Banishing;
+            let by_kind = if banishing {
+                vec![]
+            } else {
+                foci.by_kind(*what)
+            };
+            let mut notes = vec![say!("{what}", what = word(*against))];
+            notes.extend(by_kind.iter().map(|(kind, dice)| {
+                say!("+{dice} for {kind}", dice, kind = name("", kind.as_str()))
+            }));
+            if banishing {
+                notes.extend(foci.banishing());
+            }
+            let more = match *called {
+                "Boosted defense" => grade_shield,
+                _ => 0,
+            };
+            Some(MagicRoll {
+                name: called.to_string(),
+                pool: pool(pools, skill, special)? + foci.dice(*what, "") + more,
+                by_kind,
+                notes,
+            })
         };
-        let mut notes = vec![against.to_string()];
-        notes.extend(
-            by_kind
-                .iter()
-                .map(|(kind, dice)| format!("+{dice} for {kind}")),
-        );
-        if banishing {
-            notes.extend(foci.banishing());
-        }
-        let more = match *name {
-            "Boosted defense" => grade_shield,
-            _ => 0,
-        };
-        Some(MagicRoll {
-            name: name.to_string(),
-            pool: pool(pools, skill, special)? + foci.dice(*what, "") + more,
-            by_kind,
-            notes,
-        })
-    };
     KINDS.iter().filter_map(roll).collect()
 }
 

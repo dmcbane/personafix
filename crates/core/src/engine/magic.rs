@@ -2,7 +2,7 @@
 //! Rules are in section 2 of `docs/parity/creation-sr4.md` and `creation-sr5.md`, and section 3 of
 //! `effects-sr4.md` and `effects-sr5.md`.
 
-use crate::model::said::{IntoArg, Said, decimal, name};
+use crate::model::said::{IntoArg, Said, decimal, k, name, word};
 use crate::say;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -958,26 +958,27 @@ pub fn learned_karma(base: &CharacterBase) -> i32 {
 pub(super) fn next_grade_allowed(
     grade: u8,
     taken: usize,
-    name: &str,
+    name: &'static str,
     attribute: Option<u8>,
-) -> Result<(), String> {
+) -> Result<(), Said> {
     let next = taken + 1;
     if usize::from(grade) != next {
-        return Err(format!("The next is grade {next}"));
+        return Err(say!("The next is grade {next}", next));
     }
     match attribute {
-        None => Err(format!("A grade needs {name}")),
-        Some(has) if has < grade => Err(format!("Grade {grade} needs {name} of at least {grade}")),
+        None => Err(say!("A grade needs {attribute}", attribute = word(name))),
+        Some(has) if has < grade => Err(say!(
+            "Grade {grade} needs {attribute} of at least {grade}",
+            grade,
+            attribute = word(name)
+        )),
         Some(_) => Ok(()),
     }
 }
 
 /// The price of a grade of initiation, if the rules allow it as the event says. None: the event
 /// is about something else.
-pub(super) fn check_event(
-    c: &ComputedCharacter,
-    event: &LedgerEvent,
-) -> Result<Option<i32>, String> {
+pub(super) fn check_event(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<i32>, Said> {
     let LedgerEvent::Initiated {
         new_grade,
         karma_cost,
@@ -994,11 +995,15 @@ pub(super) fn check_event(
     {
         magic = magic.map(|m| m.min(second_magic(c) as u8));
     }
-    next_grade_allowed(*new_grade, taken, "Magic", magic)?;
+    next_grade_allowed(*new_grade, taken, k("Magic"), magic)?;
     let right = grade_karma(c.base.rules(), *new_grade, *step);
     match *karma_cost == right {
         true => Ok(Some(*karma_cost)),
-        false => Err(format!("Grade {new_grade} costs {right} karma")),
+        false => Err(say!(
+            "Grade {grade} costs {karma} karma",
+            grade = new_grade,
+            karma = right
+        )),
     }
 }
 

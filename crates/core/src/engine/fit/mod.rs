@@ -17,8 +17,7 @@ pub fn problems<'a>(items: &[OwnedItem], rules: impl Into<Rules<'a>>) -> Vec<Sai
     let rules = rules.into();
     let edition = rules.edition;
     if edition == Edition::SR6 {
-        let found = super::sr6_gear::fit::problems(items);
-        return found.into_iter().map(Said::untranslated).collect();
+        return super::sr6_gear::fit::problems(items);
     }
     if !rules.on(Rule::EnforceCapacity) {
         return vec![];

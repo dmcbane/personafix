@@ -7,6 +7,7 @@ import { button, field } from "../sr6/ui";
 import BookList from "./BookList";
 import CustomDataList from "./CustomDataList";
 import RuleList from "./RuleList";
+import { t } from "../../lang";
 
 /** A window to change house rules in. */
 export default function HouseRulesEditor({ edition, start, save, saveLabel, note, more, onClose }: {
@@ -45,15 +46,15 @@ export default function HouseRulesEditor({ edition, start, save, saveLabel, note
       <div className="absolute inset-0 bg-cyber-bg/80 backdrop-blur-sm" onClick={onClose} />
       <div
         role="dialog"
-        aria-label="House rules"
+        aria-label={t("House rules")}
         className="relative z-10 w-full max-w-3xl max-h-full flex flex-col bg-cyber-card border border-cyber-border rounded-lg shadow-glow"
       >
         <div className="p-5 pb-3 space-y-2">
-          <h2 className="text-cyber-heading font-semibold font-mono">// House rules for {edition}</h2>
+          <h2 className="text-cyber-heading font-semibold font-mono">{t("// House rules for {edition}", { edition })}</h2>
           {note && <p className="text-xs text-cyber-text-dim">{note}</p>}
           <input
             className={`${field} w-full`}
-            placeholder="Name of these rules"
+            placeholder={t("Name of these rules")}
             value={house.name}
             onChange={(e) => set({ name: e.target.value })}
           />
@@ -66,7 +67,7 @@ export default function HouseRulesEditor({ edition, start, save, saveLabel, note
         <div className="p-5 pt-3 flex items-center gap-2">
           <p className="flex-1 text-xs text-cyber-red">{error}</p>
           {more}
-          <button className={button} onClick={onClose}>Cancel</button>
+          <button className={button} onClick={onClose}>{t("Cancel")}</button>
           <button className={button} disabled={saving} onClick={handleSave}>{saveLabel}</button>
         </div>
       </div>

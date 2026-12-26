@@ -47,13 +47,13 @@ impl Table {
             .unwrap()
     }
 
-    async fn stops(&self, work: &Work) -> Vec<String> {
+    async fn stops(&self, work: &Work) -> Vec<Said> {
         self.check(work).await.checked.stops
     }
 
     async fn keep(&self, work: &Work) {
         let tried = self.check(work).await;
-        assert_eq!(tried.checked.stops, Vec::<String>::new());
+        assert_eq!(tried.checked.stops, Vec::<Said>::new());
         tried.with.unwrap().draft.keep().unwrap();
     }
 
@@ -120,14 +120,11 @@ async fn an_entry_is_checked_and_kept() {
     new.data["name"] = json!("Net");
     new.data["bonus"] = json!({"composure": "2", "laserveins": "1"});
     let tried = t.check(&new).await;
-    assert_eq!(tried.checked.stops, Vec::<String>::new());
+    assert_eq!(tried.checked.stops, Vec::<Said>::new());
     assert_eq!(tried.checked.meaning.does, ["Composure: +2 dice"]);
     assert_eq!(tried.checked.meaning.not.len(), 1);
-    assert!(
-        tried.checked.price.starts_with("3 nuyen"),
-        "{}",
-        tried.checked.price
-    );
+    let price = tried.checked.price.as_ref().unwrap();
+    assert!(price.starts_with("3 nuyen"), "{price}");
     assert!(t.entries().is_empty());
     t.keep(&new).await;
     // Edited later, its own name is no other one's.

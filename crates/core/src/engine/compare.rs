@@ -6,13 +6,15 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 
 use super::bonus_guide::words::spaced;
-use crate::model::character::ComputedCharacter;
+use crate::model::{character::ComputedCharacter, said::k};
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Difference {
     /// Where on the sheet it is.
     pub part: String,
-    pub what: String,
+    /// What it is, from the list it is in down to its name, for each of those that change alike.
+    /// All in English, to be shown one by one.
+    pub what: Vec<Vec<String>>,
     /// "": it wasn't there.
     pub before: String,
     pub after: String,
@@ -21,22 +23,22 @@ pub struct Difference {
 /// Parts of a character that the sheet shows, with a title. What isn't here is a means to
 /// these, or it is money and karma.
 const PARTS: &[(&str, &str)] = &[
-    ("computed_attributes", "Attributes"),
-    ("physical_condition_monitor", "Physical monitor"),
-    ("stun_condition_monitor", "Stun monitor"),
-    ("initiative", "Initiative"),
-    ("initiative_dice", "Initiative dice"),
-    ("effective_armor", "Armor"),
-    ("impact_armor", "Impact armor"),
-    ("pools", "Dice"),
-    ("movement", "Movement"),
-    ("arms", "Weapons and armor"),
-    ("vehicles", "Vehicles"),
-    ("matrix", "Matrix"),
-    ("magic", "Magic"),
-    ("resonance", "Resonance"),
-    ("drugs", "Drugs"),
-    ("critter", "Critter powers"),
+    ("computed_attributes", k("Attributes")),
+    ("physical_condition_monitor", k("Physical monitor")),
+    ("stun_condition_monitor", k("Stun monitor")),
+    ("initiative", k("Initiative")),
+    ("initiative_dice", k("Initiative dice")),
+    ("effective_armor", k("Armor")),
+    ("impact_armor", k("Impact armor")),
+    ("pools", k("Dice")),
+    ("movement", k("Movement")),
+    ("arms", k("Weapons and armor")),
+    ("vehicles", k("Vehicles")),
+    ("matrix", k("Matrix")),
+    ("magic", k("Magic")),
+    ("resonance", k("Resonance")),
+    ("drugs", k("Drugs")),
+    ("critter", k("Critter powers")),
 ];
 /// The value that something is about, so it needs no name.
 const MAIN: [&str; 6] = ["value", "pool", "dice", "rating", "facts", "details"];
@@ -59,21 +61,24 @@ pub fn differences(
             part: title,
             out: &mut out,
         };
-        found.compare("", before, after);
+        found.compare(&[], before, after);
     }
     // SR6 has a sheet of its own beside them.
     let of = |sheet: &Value, field: &str| sheet["sr6"].get(field).cloned().unwrap_or_default();
     let fields = after["sr6"].as_object().into_iter().flatten();
     for (field, _) in fields {
-        let part = joined("", &spaced(field));
+        let part = first_up(&spaced(field));
         let mut found = Found {
             part: &part,
             out: &mut out,
         };
-        found.compare("", &of(&before, field), &of(&after, field));
+        found.compare(&[], &of(&before, field), &of(&after, field));
     }
     // Kept in hundredths.
-    let parts = |d: &&mut Difference| d.what == "Essence" || d.what.starts_with("Power points");
+    let parts = |d: &&mut Difference| {
+        let what = d.what[0].first().map_or("", String::as_str);
+        (what == "Essence" && d.what[0].len() == 1) || what.starts_with("Power points")
+    };
     for d in out.iter_mut().filter(parts) {
         for value in [&mut d.before, &mut d.after] {
             if let Ok(hundredths) = value.parse::<f64>() {
@@ -91,19 +96,17 @@ fn together(all: Vec<Difference>) -> Vec<Difference> {
     let mut out: Vec<Difference> = vec![];
     for d in all {
         let alike = |o: &&mut Difference| {
-            let (a, b) = (o.what.split_once(": "), d.what.split_once(": "));
-            let list = |x: Option<(&str, &str)>| x.map(|x| x.0.to_string());
+            let (a, b) = (&o.what[0], &d.what[0]);
             o.part == "Dice"
                 && d.part == "Dice"
-                && list(a) == list(b)
+                && a.len() > 1
+                && b.len() > 1
+                && a[0] == b[0]
                 && (&o.before, &o.after) == (&d.before, &d.after)
         };
-        match (out.iter_mut().find(alike), d.what.split_once(": ")) {
-            (Some(same), Some((_, name))) => {
-                same.what.push_str(", ");
-                same.what.push_str(name);
-            }
-            _ => out.push(d),
+        match out.iter_mut().find(alike) {
+            Some(same) => same.what.extend(d.what),
+            None => out.push(d),
         }
     }
     out
@@ -115,18 +118,18 @@ struct Found<'a> {
 }
 
 impl Found<'_> {
-    fn add(&mut self, what: &str, before: String, after: String) {
+    fn add(&mut self, what: &[String], before: String, after: String) {
         if before != after {
             self.out.push(Difference {
                 part: self.part.to_string(),
-                what: what.to_string(),
+                what: vec![what.to_vec()],
                 before,
                 after,
             });
         }
     }
 
-    fn compare(&mut self, what: &str, before: &Value, after: &Value) {
+    fn compare(&mut self, what: &[String], before: &Value, after: &Value) {
         if before == after {
             return;
         }
@@ -168,21 +171,25 @@ impl Found<'_> {
     }
 }
 
-fn path(what: &str, field: &str) -> String {
+fn path(what: &[String], field: &str) -> Vec<String> {
     match MAIN.contains(&field) && !what.is_empty() {
-        true => what.to_string(),
+        true => what.to_vec(),
         false => joined(what, &spaced(field)),
     }
 }
 
-fn joined(what: &str, more: &str) -> String {
-    let mut letters = more.chars();
-    match what {
-        "" => letters
-            .next()
-            .map_or(String::new(), |c| c.to_uppercase().chain(letters).collect()),
-        what => format!("{what}: {more}"),
-    }
+fn joined(what: &[String], more: &str) -> Vec<String> {
+    let more = match what.is_empty() {
+        true => first_up(more),
+        false => more.to_string(),
+    };
+    [what, &[more]].concat()
+}
+
+fn first_up(text: &str) -> String {
+    let mut letters = text.chars();
+    let first = letters.next().map(|c| c.to_uppercase().to_string());
+    first.unwrap_or_default() + letters.as_str()
 }
 
 /// A list of things with names.
@@ -220,7 +227,7 @@ fn keyed(all: &[Value]) -> Vec<(String, &Value)> {
 fn told(v: &Value, whole: bool) -> String {
     match v {
         Value::Null => String::new(),
-        Value::Bool(b) => if *b { "yes" } else { "no" }.to_string(),
+        Value::Bool(b) => if *b { k("yes") } else { k("no") }.to_string(),
         Value::String(s) => s.clone(),
         Value::Number(n) => n.as_f64().map_or(n.to_string(), |n| n.to_string()),
         // SR6 vehicles list a number and what it is.
@@ -263,7 +270,7 @@ fn told(v: &Value, whole: bool) -> String {
                 }
             }
             match out.is_empty() && whole {
-                true => "new".to_string(),
+                true => k("new").to_string(),
                 false => out.join(", "),
             }
         }
@@ -304,7 +311,10 @@ mod tests {
         let all = differences(&before, &after).unwrap();
         let all: Vec<String> = all
             .iter()
-            .map(|d| format!("{}|{}|{}|{}", d.part, d.what, d.before, d.after))
+            .map(|d| {
+                let what: Vec<String> = d.what.iter().map(|w| w.join(": ")).collect();
+                format!("{}|{}|{}|{}", d.part, what.join(", "), d.before, d.after)
+            })
             .collect();
         assert_eq!(
             all,
@@ -312,7 +322,7 @@ mod tests {
                 "Attributes|Body|3|4",
                 "Attributes|Essence|6|5.5",
                 "Initiative dice||1|2",
-                "Dice|Skills: Juggling, Knots|3|5",
+                "Dice|Skills: Juggling, Skills: Knots|3|5",
                 "Dice|Tests: Balance||4",
             ]
         );

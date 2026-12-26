@@ -8,9 +8,11 @@ use super::{
     expr,
     movement::WAYS,
 };
+use crate::model::said::{Said, name};
 use crate::model::{
     character::CharacterBase, edition::Edition, items::OwnedItem, rule_table::Rule,
 };
+use crate::say;
 
 /// All in kilograms.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
@@ -25,22 +27,25 @@ pub struct Load {
 }
 
 /// What an item weighs with all that is in it. Few things in the game data have a weight.
-fn weight(item: &OwnedItem) -> Result<f64, String> {
+fn weight(item: &OwnedItem) -> Result<f64, Said> {
     if !item.in_use() || item.is_ware() || item.file() == "vehicles" {
         return Ok(0.0);
     }
     let own = match item.field("weight") {
         formula if !item.included && !formula.is_empty() => {
             let rating = [("Rating", f64::from(item.rating))];
-            expr::evaluate(formula, &rating).map_err(|e| format!("weight of {}: {e}", item.name))?
+            expr::evaluate(formula, &rating).map_err(|problem| {
+                let name = name(&item.kind, &item.name);
+                say!("weight of {name}: {problem}", name, problem)
+            })?
         }
         _ => 0.0,
     };
-    let within: Result<Vec<f64>, String> = item.children.iter().map(weight).collect();
+    let within: Result<Vec<f64>, Said> = item.children.iter().map(weight).collect();
     Ok((own + within?.iter().sum::<f64>()) * item.quantity.max(0.0))
 }
 
-pub fn problems(base: &CharacterBase) -> Vec<String> {
+pub fn problems(base: &CharacterBase) -> Vec<Said> {
     let all = base.items.iter().filter(|_| base.edition == Edition::SR5);
     all.filter_map(|i| weight(i).err()).collect()
 }

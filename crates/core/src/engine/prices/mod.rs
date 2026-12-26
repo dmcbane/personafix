@@ -94,7 +94,7 @@ pub fn prepare(items: &[OwnedItem], modifiers: &Modifiers) -> Modifiers {
 pub fn total(item: &OwnedItem, modifiers: &Modifiers, edition: Edition) -> Price {
     let price = match edition {
         Edition::SR4 => sr4::total(item, modifiers),
-        Edition::SR6 => return sr6::total(item, modifiers.buyer),
+        Edition::SR6 => return sr6::total(item, modifiers.buyer).map_err(String::from),
         _ => sr5::total(item, modifiers),
     }?;
     let Some((restricted, forbidden)) = modifiers.illegal else {

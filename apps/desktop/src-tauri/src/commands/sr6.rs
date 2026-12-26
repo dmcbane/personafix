@@ -9,13 +9,13 @@ use personafix_core::engine::{
     sr6_magic::spells,
     sr6_matrix,
 };
-use personafix_core::model::said::Said;
 use personafix_core::model::{
     character::{CharacterDraft, ComputedCharacter},
     edition::Edition,
     sr6_life::LifePathModule,
 };
 use personafix_core::rules::{sr6::SR6Rules, sr6_life_path, traits::CharacterRules};
+use personafix_core::say;
 use personafix_data::{
     skills,
     sr6::{QualityList, qualities, settle},
@@ -34,10 +34,6 @@ use super::{
 use crate::error::AppError;
 use crate::state::AppState;
 
-const NO_BOOK: &str = "The other skills, and what karma can raise: the SR6 game data isn't loaded";
-
-const NO_ACTIONS: &str = "Matrix actions: this game data was made without them. Build it again";
-
 async fn with_learning(
     mut c: ComputedCharacter,
     game: Option<&SqlitePool>,
@@ -48,7 +44,9 @@ async fn with_learning(
         None => vec![],
     };
     if facts.is_empty() {
-        c.unapplied.push(Said::untranslated(NO_BOOK));
+        c.unapplied.push(say!(
+            "The other skills, and what karma can raise: the SR6 game data isn't loaded"
+        ));
     }
     c.pools = sr6::pools(&c, &facts);
     sr6::arm(&mut c);
@@ -57,7 +55,9 @@ async fn with_learning(
         None => Default::default(),
     };
     if matrix.actions.is_empty() && !facts.is_empty() {
-        c.unapplied.push(Said::untranslated(NO_ACTIONS));
+        c.unapplied.push(say!(
+            "Matrix actions: this game data was made without them. Build it again"
+        ));
     }
     sr6_matrix::connect(&mut c, &facts, &matrix);
     c.learning = sr6_learning::of(&c, &facts, creation);
@@ -121,7 +121,7 @@ pub async fn review(
         magic.start = Some(spells::start(&draft));
     }
     let mut unapplied = now.unapplied;
-    unapplied.extend(notes.into_iter().map(Said::untranslated));
+    unapplied.extend(notes);
     Ok(DraftReview {
         contact_costs: contacts::costs(&draft),
         contacts: draft.contacts.clone(),

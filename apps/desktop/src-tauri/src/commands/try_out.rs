@@ -8,6 +8,7 @@ use personafix_core::model::{
     character::{CharacterBase, ComputedCharacter},
     edition::Edition,
     house_rules::HouseRules,
+    said::Said,
 };
 use personafix_data::{
     custom,
@@ -24,7 +25,7 @@ use tauri::State;
 use super::character::{get_character_base_db, list_characters_db, with_pools};
 use super::custom_data::{LIST, chosen, folders};
 use super::editor::original;
-use super::entries::tried;
+use super::entries::{all_of, tried};
 use super::house_rules::own_file;
 use super::ledger::{add_with_grants, get_ledger_db};
 use super::{get_pool, parse_edition, rules_for_edition};
@@ -44,13 +45,13 @@ async fn shown(
     mut events: Vec<LedgerEvent>,
     game: &SqlitePool,
     new: &[LedgerEvent],
-) -> Result<(ComputedCharacter, Vec<String>), AppError> {
+) -> Result<(ComputedCharacter, Vec<Said>), AppError> {
     let mut notes = add_with_grants(game, base, &mut events, new).await?;
     let rules = rules_for_edition(&base.edition)?;
     let now = with_pools(project(base, &events, rules.as_ref()), Some(game)).await?;
-    notes.extend(now.unapplied.iter().map(|n| n.to_string()));
+    notes.extend(now.unapplied.iter().cloned());
     let errors = now.validation_errors.iter();
-    notes.extend(errors.map(|e| e.message.to_string()));
+    notes.extend(errors.map(|e| e.message.clone()));
     Ok((now, notes))
 }
 
@@ -64,7 +65,7 @@ pub async fn try_out(
 ) -> Result<TryOut, AppError> {
     let checked = tried(list, pool, work).await?;
     let Some(with) = checked.with.filter(|_| checked.checked.stops.is_empty()) else {
-        return Err(AppError::validation(checked.checked.stops.join("; ")));
+        return Err(AppError::validation(all_of(checked.checked.stops)));
     };
     let edition = custom_edition(list, work)?;
     let (base, events) = match who {
@@ -216,8 +217,12 @@ mod tests {
 
     fn told(t: &TryOut) -> Vec<String> {
         let all = t.differences.iter();
-        all.map(|d| format!("{} {}: {} > {}", d.part, d.what, d.before, d.after))
-            .collect()
+        all.map(|d| {
+            let what: Vec<String> = d.what.iter().map(|w| w.join(": ")).collect();
+            let what = what.join(", ");
+            format!("{} {what}: {} > {}", d.part, d.before, d.after)
+        })
+        .collect()
     }
 
     #[tokio::test]

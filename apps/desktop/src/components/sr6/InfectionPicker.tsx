@@ -1,6 +1,7 @@
 import type { Sr6InfectedPicks } from "../../store/types";
 import { MENTAL, PHYSICAL } from "../../store/sr6Qualities";
-import { field } from "./ui";
+import { attributeShown, field } from "./ui";
+import { name, t, within } from "../../lang";
 
 export const noPicks: Sr6InfectedPicks = { physical: ["", ""], mental: ["", ""], power: "", was: null };
 
@@ -16,13 +17,13 @@ export default function InfectionPicker({ picks, powers, onChange }: {
   const point = (kind: "physical" | "mental", at: number, names: string[]) => (
     <select
       key={kind + at}
-      aria-label={`${kind} point ${at + 1}`}
+      aria-label={kind === "physical" ? t("physical point {n}", { n: at + 1 }) : t("mental point {n}", { n: at + 1 })}
       value={picks[kind][at]}
       onChange={(e) => onChange({ ...picks, [kind]: picks[kind].map((p, i) => (i === at ? e.target.value : p)) })}
       className={`${field} w-40`}
     >
-      <option value="">{kind} +1…</option>
-      {names.map((n) => <option key={n} value={n}>{n} +1</option>)}
+      <option value="">{kind === "physical" ? t("physical +1…") : t("mental +1…")}</option>
+      {names.map((n) => <option key={n} value={n}>{within(attributeShown(n))} +1</option>)}
     </select>
   );
   return (
@@ -30,9 +31,9 @@ export default function InfectionPicker({ picks, powers, onChange }: {
       {[0, 1].map((at) => point("physical", at, PHYSICAL))}
       {[0, 1].map((at) => point("mental", at, MENTAL))}
       {powers.length > 0 && (
-        <select aria-label="Free power" value={picks.power} onChange={(e) => onChange({ ...picks, power: e.target.value })} className={field}>
-          <option value="">Free power…</option>
-          {powers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        <select aria-label={t("Free power")} value={picks.power} onChange={(e) => onChange({ ...picks, power: e.target.value })} className={field}>
+          <option value="">{t("Free power…")}</option>
+          {powers.map((p) => <option key={p.id} value={p.id}>{name("critterpowers/powers", p.name)}</option>)}
         </select>
       )}
     </div>

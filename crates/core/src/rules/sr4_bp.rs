@@ -9,6 +9,7 @@ use crate::engine::{
     qualities::allowance,
     resonance, sr4_forms,
 };
+use crate::model::said::k;
 use crate::model::{
     attributes::RacialLimits,
     build::BuildMethod,
@@ -360,13 +361,13 @@ fn cost_magic(draft: &CharacterDraft) -> [(&'static str, &'static str, i32); 5] 
         + magic::learned_karma(&now.base)
         + magic_prices::membership_karma(&now.base);
     [
-        ("foci", "Foci", foci),
-        ("spirits", "Spirits", service * services),
-        ("initiation", "Initiation", initiation),
-        ("sprites", "Sprites", service * tasks),
+        ("foci", k("Foci"), foci),
+        ("spirits", k("Spirits"), service * services),
+        ("initiation", k("Initiation"), initiation),
+        ("sprites", k("Sprites"), service * tasks),
         (
             "submersion",
-            "Submersion",
+            k("Submersion"),
             resonance::submersion_karma(&now.base),
         ),
     ]
@@ -387,24 +388,24 @@ pub fn costs(
         false => limits.cost,
     };
     let mut out = vec![
-        ("metatype", "Metatype", metatype),
-        ("attributes", "Attr", cost_attributes(draft, limits)),
-        ("skills", "Skills", cost_skills(draft)),
-        ("knowledge", "Knowledge", cost_knowledge(draft)),
-        ("qualities", "Qual", cost_qualities(draft)),
+        ("metatype", k("Metatype"), metatype),
+        ("attributes", k("Attr"), cost_attributes(draft, limits)),
+        ("skills", k("Skills"), cost_skills(draft)),
+        ("knowledge", k("Knowledge"), cost_knowledge(draft)),
+        ("qualities", k("Qual"), cost_qualities(draft)),
         (
             "martial_arts",
-            "Martial arts",
+            k("Martial arts"),
             martial_arts::cost(&draft.items, &[], draft.rules(), method(draft).karma),
         ),
         (
             "contacts",
-            "Contacts",
+            k("Contacts"),
             cost_contacts(draft) - enemy_points(draft),
         ),
-        ("spells", "Spells", cost_spells(draft)),
-        ("complex_forms", "Forms", cost_complex_forms(draft)),
-        ("resources", "Res", cost_resources(draft)),
+        ("spells", k("Spells"), cost_spells(draft)),
+        ("complex_forms", k("Forms"), cost_complex_forms(draft)),
+        ("resources", k("Res"), cost_resources(draft)),
     ];
     // Most characters have none of these, so they have no line.
     out.extend(

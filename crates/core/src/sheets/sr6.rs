@@ -1,14 +1,14 @@
 //! Weapons, magic, Matrix and vehicles in SR6.
 
 use super::classic::{grades, parts};
-use super::common::{initiative, or_empty, own_note, specializations, things};
+use super::common::{initiative_shown, or_empty, own_note, specializations, things};
 use super::{Block, Row, Section, Stat, Subject, Table, dice, joined, text};
 use crate::engine::sr6::Sr6Sheet;
 use crate::engine::sr6_gear::{arms::Sr6Weapon, rides::Sr6Vehicle};
 use crate::engine::sr6_magic::tradition::PREPARATION;
 use crate::engine::sr6_magic::{Points, Sr6Magic};
 use crate::engine::sr6_matrix::emerged::Sr6Resonance;
-use crate::model::{edition::Edition, items::OwnedItem};
+use crate::model::{edition::Edition, items::OwnedItem, said::Said};
 
 /// Kinds that only SR6 shows in a section of their own.
 pub(super) const PREPARED: [&str; 1] = [PREPARATION];
@@ -17,6 +17,24 @@ pub(super) const PREPARED: [&str; 1] = [PREPARATION];
 fn ratings<'a>(all: impl IntoIterator<Item = &'a Option<i32>>) -> String {
     let all = all.into_iter().map(|r| dice(*r));
     all.collect::<Vec<_>>().join("/")
+}
+
+/// "Logic + Firewall", or only one of them.
+fn sum(s: &Subject, of: &str) -> String {
+    let parts = of.split(" + ");
+    let parts = parts.map(|part| s.either(&["skills/skills", ""], part));
+    parts.collect::<Vec<_>>().join(" + ")
+}
+
+fn all_said<'a>(s: &Subject, all: impl IntoIterator<Item = &'a Said>, between: &str) -> String {
+    let all = all.into_iter().map(|said| s.language.said(said));
+    all.collect::<Vec<_>>().join(between)
+}
+
+/// Names of what can be of any kind, and words of our own.
+fn any(s: &Subject, all: &[String]) -> String {
+    let all = all.iter().map(|one| s.either(&[""], one));
+    all.collect::<Vec<_>>().join(", ")
 }
 
 fn duration(s: &Subject, short: &str) -> String {
@@ -31,40 +49,55 @@ fn duration(s: &Subject, short: &str) -> String {
 
 fn weapon(s: &Subject, w: &Sr6Weapon) -> Row {
     let modes = w.modes.iter().map(|m| {
-        let numbers = format!("{} {}", s.t("AR"), ratings(&m.attack_ratings));
-        format!("{}: {}, {}", m.name, numbers, m.damage)
+        let numbers = format!(
+            "{} {}",
+            s.t_in("attack rating", "AR"),
+            ratings(&m.attack_ratings)
+        );
+        format!(
+            "{}: {}, {}",
+            s.codes("mode", &m.name),
+            numbers,
+            s.codes("damage", &m.damage)
+        )
     });
     let loaded = w.ammunition.iter().find(|a| a.id == w.loaded);
     Row {
         cells: vec![
-            w.name.clone(),
+            match w.id.is_empty() {
+                true => s.t(&w.name),
+                false => s.name(&["weapons/weapons"], &w.name),
+            },
             dice(w.pool),
-            w.damage.clone(),
+            s.codes("damage", &w.damage),
             ratings(&w.attack_ratings),
             w.modes
                 .iter()
-                .map(|m| m.name.clone())
+                .map(|m| s.codes("mode", &m.name))
                 .collect::<Vec<_>>()
                 .join("/"),
             w.magazines.join(" / "),
         ],
         details: vec![
-            s.named("with", w.parts.join(", ")),
+            s.named("with", s.names("weapons/accessories", &w.parts)),
             joined([
                 s.skill(&w.skill),
                 s.name(&["skills/specs"], &w.specialization),
-                w.holder.clone(),
+                s.name(&[""], &w.holder),
             ]),
             modes.collect::<Vec<_>>().join("; "),
             joined([
-                s.named("loaded with", loaded.map_or("", |a| &a.name)),
+                s.named(
+                    "loaded with",
+                    loaded.map_or(String::new(), |a| s.name(&["gear/gears"], &a.name)),
+                ),
                 s.named("rounds left", or_empty(w.rounds)),
                 s.named(
                     "metres thrown",
                     w.thrown.map_or(String::new(), |m| m.to_string()),
                 ),
             ]),
-            w.notes.join("; "),
+            all_said(s, &w.notes, "; "),
             own_note(s, &w.id),
         ],
         depth: 0,
@@ -113,7 +146,10 @@ fn tradition(s: &Subject, m: &Sr6Magic) -> Section {
         s.stat(
             "tradition",
             "Tradition",
-            m.tradition.as_deref().unwrap_or(""),
+            s.name(
+                &["traditions/traditions"],
+                m.tradition.as_deref().unwrap_or(""),
+            ),
         ),
         s.stat("drain", "Dice against drain", some(m.drain)),
         s.stat(
@@ -177,15 +213,18 @@ fn tradition(s: &Subject, m: &Sr6Magic) -> Section {
             ),
         ]);
         if let Some(p) = &a.projection {
-            let start = initiative(Edition::SR6, p.initiative, p.initiative_dice);
+            let start = initiative_shown(s, Edition::SR6, p.initiative, p.initiative_dice);
             all.push(s.stat("astral_initiative", "Astral initiative", start));
             all.push(s.stat("astral_hours", "Hours outside the body", p.hours));
         }
     }
     all.retain(|x| !x.value.is_empty());
     let mentor = m.mentor.iter().map(|m| Row {
-        cells: vec![m.name.clone(), some(m.resist)],
-        details: m.advantages.iter().chain([&m.drawback]).cloned().collect(),
+        cells: vec![s.name(&["mentors/mentors"], &m.name), some(m.resist)],
+        details: {
+            let advantages = m.advantages.iter().map(|a| s.language.said(a));
+            advantages.chain([m.drawback.clone()]).collect()
+        },
         depth: 0,
     });
     let mentors = vec![
@@ -196,10 +235,13 @@ fn tradition(s: &Subject, m: &Sr6Magic) -> Section {
         let kinds = r
             .by_kind
             .iter()
-            .map(|(kind, dice)| format!("{kind} {dice}"));
+            .map(|(kind, dice)| format!("{} {dice}", s.either(&[""], kind)));
         Row {
-            cells: vec![r.name.clone(), r.pool.to_string()],
-            details: vec![kinds.collect::<Vec<_>>().join(", "), r.notes.join("; ")],
+            cells: vec![s.t(&r.name), r.pool.to_string()],
+            details: vec![
+                kinds.collect::<Vec<_>>().join(", "),
+                all_said(s, &r.notes, "; "),
+            ],
             depth: 0,
         }
     });
@@ -208,7 +250,7 @@ fn tradition(s: &Subject, m: &Sr6Magic) -> Section {
         Some(Block::Stats { stats: all }),
         Table::block("", mentors, mentor.collect()),
         Table::block("", tests, rolls.collect()),
-        text("", &m.problems.join("\n")),
+        text("", &all_said(s, &m.problems, "\n")),
     ];
     s.section("tradition", "Magic", blocks.into_iter().flatten())
 }
@@ -218,11 +260,11 @@ fn spells(s: &Subject, m: &Sr6Magic) -> Section {
     let page = |id: &str| own(id).map_or(String::new(), |x| super::place(&x.source, &x.page));
     let rows = m.spells.iter().map(|p| Row {
         cells: vec![
-            p.name.clone(),
-            p.category.clone(),
-            p.range.clone(),
+            s.name(&["spells/spells"], &p.name),
+            s.either(&[""], &p.category),
+            s.terms(&p.range),
             duration(s, &p.duration),
-            p.damage.clone(),
+            s.codes("damage", &p.damage),
             match p.attack_ratings.as_slice() {
                 [] => some(p.attack_rating),
                 all => ratings(all),
@@ -233,7 +275,7 @@ fn spells(s: &Subject, m: &Sr6Magic) -> Section {
         ],
         details: vec![
             joined([
-                p.keywords.clone(),
+                s.terms(&p.keywords),
                 s.named("metres around", or_empty(p.radius)),
                 s.named("drain for each further hit", or_empty(p.drain_per_hit)),
             ]),
@@ -254,14 +296,14 @@ fn spells(s: &Subject, m: &Sr6Magic) -> Section {
     ];
     let rituals = m.rituals.iter().map(|r| Row {
         cells: vec![
-            r.name.clone(),
+            s.name(&["spells/spells"], &r.name),
             dice(r.pool),
             r.threshold.to_string(),
             r.reagents.to_string(),
             r.drain_dice.to_string(),
             page(&r.id),
         ],
-        details: vec![r.keywords.clone()],
+        details: vec![s.terms(&r.keywords)],
         depth: 0,
     });
     let of_rituals = vec![
@@ -274,11 +316,11 @@ fn spells(s: &Subject, m: &Sr6Magic) -> Section {
     ];
     let prepared = m.preparations.iter().map(|p| Row {
         cells: vec![
-            p.name.clone(),
-            p.trigger.clone(),
+            s.name(&["spells/spells"], &p.name),
+            s.t(&p.trigger),
             p.potency.to_string(),
             p.pool.to_string(),
-            p.damage.clone(),
+            s.codes("damage", &p.damage),
             or_empty(p.hours),
         ],
         ..Default::default()
@@ -302,13 +344,13 @@ fn spells(s: &Subject, m: &Sr6Magic) -> Section {
 fn powers(s: &Subject, m: &Sr6Magic) -> Section {
     let rows = m.powers.iter().map(|p| Row {
         cells: vec![
-            p.name.clone(),
+            s.name(&["powers/powers"], &p.name),
             if p.levels {
                 p.level.to_string()
             } else {
                 String::new()
             },
-            p.activation.clone(),
+            s.terms(&p.activation),
             some(p.roll),
             or_empty(p.drain),
             or_empty(p.initiative),
@@ -334,26 +376,33 @@ fn powers(s: &Subject, m: &Sr6Magic) -> Section {
 
 fn spirits(s: &Subject, m: &Sr6Magic) -> Section {
     let pairs = |all: &[(String, i32)]| {
-        let all = all.iter().map(|(name, value)| format!("{name} {value}"));
+        let all = all
+            .iter()
+            .map(|(name, value)| format!("{} {value}", s.either(&["skills/skills", ""], name)));
         all.collect::<Vec<_>>().join(", ")
     };
     let rows = m.spirits.iter().map(|p| {
         let attacks = p.attacks.iter().map(|a| {
             format!(
                 "{}: {}, {} {}",
-                a.name,
-                a.damage,
-                s.t("AR"),
+                s.name(&[""], &a.name),
+                s.codes("damage", &a.damage),
+                s.t_in("attack rating", "AR"),
                 ratings(&a.attack_ratings)
             )
         });
-        let astral = initiative(Edition::SR6, p.astral_initiative, p.astral_initiative_dice);
+        let astral = initiative_shown(
+            s,
+            Edition::SR6,
+            p.astral_initiative,
+            p.astral_initiative_dice,
+        );
         Row {
             cells: vec![
-                p.name.clone(),
+                s.name(&["traditions/spirits"], &p.name),
                 p.force.to_string(),
                 p.services.to_string(),
-                initiative(Edition::SR6, p.initiative, p.initiative_dice),
+                initiative_shown(s, Edition::SR6, p.initiative, p.initiative_dice),
                 p.defense_rating.to_string(),
                 p.monitor.to_string(),
             ],
@@ -361,8 +410,8 @@ fn spirits(s: &Subject, m: &Sr6Magic) -> Section {
                 pairs(&p.attributes),
                 s.named("Astral initiative", astral),
                 pairs(&p.skills),
-                s.named("Powers:", p.powers.join(", ")),
-                s.named("Weaknesses:", p.weaknesses.join(", ")),
+                s.named("Powers:", any(s, &p.powers)),
+                s.named("Weaknesses:", any(s, &p.weaknesses)),
                 attacks.collect::<Vec<_>>().join("; "),
                 own_note(s, &p.id),
             ],
@@ -387,7 +436,7 @@ fn spirits(s: &Subject, m: &Sr6Magic) -> Section {
 fn foci(s: &Subject, m: &Sr6Magic) -> Section {
     let rows = m.foci.iter().map(|f| Row {
         cells: vec![
-            f.name.clone(),
+            s.name(&["gear/gears"], &f.name),
             f.force.to_string(),
             joined([
                 if f.bonded {
@@ -412,7 +461,7 @@ fn foci(s: &Subject, m: &Sr6Magic) -> Section {
     let reagents = m
         .reagents
         .iter()
-        .map(|r| format!("{}: {}", r.name, r.drams));
+        .map(|r| format!("{}: {}", s.name(&["gear/gears"], &r.name), r.drams));
     let reagents = reagents.collect::<Vec<_>>().join("\n");
     let blocks = [
         Table::block("", columns, rows.collect()),
@@ -425,9 +474,9 @@ fn foci(s: &Subject, m: &Sr6Magic) -> Section {
 pub(super) fn power_tests(s: &Subject, sr6: &Sr6Sheet) -> Section {
     let rows = sr6.arts.tests.iter().map(|test| Row {
         cells: vec![
-            test.name.clone(),
+            s.name(&[""], &test.name),
             test.dice.to_string(),
-            test.against.clone(),
+            sum(s, &test.against),
         ],
         details: vec![test.text.clone()],
         depth: 0,
@@ -464,7 +513,7 @@ fn resonance(s: &Subject, r: &Sr6Resonance) -> [Section; 3] {
             id: a.name.to_lowercase().replace(' ', "_"),
             label: s.t(&a.name),
             value: (a.base + a.bonus).to_string(),
-            note: a.from.clone(),
+            note: s.t(&a.from),
         })
         .collect();
     living.extend([
@@ -476,20 +525,24 @@ fn resonance(s: &Subject, r: &Sr6Resonance) -> [Section; 3] {
             r.sprite_fading,
         ),
         s.stat("tasking", "Tasking", some(r.tasking)),
-        s.stat("autosofts", "Autosofts", r.autosofts.join(", ")),
+        s.stat(
+            "autosofts",
+            "Autosofts",
+            s.names("programs/programs", &r.autosofts),
+        ),
     ]);
     living.retain(|x| !x.value.is_empty());
     let forms = r.forms.iter().map(|f| Row {
         cells: vec![
-            f.name.clone(),
-            f.test.clone(),
+            s.name(&["complexforms/complexforms"], &f.name),
+            sum(s, &f.test),
             if f.test.is_empty() {
                 String::new()
             } else {
                 dice(f.pool)
             },
             some(f.threshold),
-            f.against.clone(),
+            sum(s, &f.against),
             match f.duration.as_str() {
                 "I" => s.t("at once"),
                 other => duration(s, other),
@@ -512,15 +565,15 @@ fn resonance(s: &Subject, r: &Sr6Resonance) -> [Section; 3] {
     ];
     let sprites = r.sprites.iter().map(|p| {
         let powers = p.powers.iter();
-        let powers = powers.map(|p| joined([p.name.clone(), p.test.clone(), p.summary.clone()]));
+        let powers = powers.map(|p| joined([p.name.clone(), sum(s, &p.test), p.summary.clone()]));
         let attributes = p.attributes.iter().map(i32::to_string);
         Row {
             cells: vec![
-                p.name.clone(),
+                s.name(&["streams/spirits"], &p.name),
                 p.level.to_string(),
                 p.tasks.to_string(),
                 attributes.collect::<Vec<_>>().join("/"),
-                initiative(Edition::SR6, p.initiative, p.initiative_dice),
+                initiative_shown(s, Edition::SR6, p.initiative, p.initiative_dice),
                 p.condition_monitor.to_string(),
                 if p.registered {
                     s.t("registered")
@@ -528,10 +581,13 @@ fn resonance(s: &Subject, r: &Sr6Resonance) -> [Section; 3] {
                     String::new()
                 },
             ],
-            details: [s.named("Skills:", format!("{} ({})", p.skills.join(", "), p.pool))]
-                .into_iter()
-                .chain(powers)
-                .collect(),
+            details: [s.named(
+                "Skills:",
+                format!("{} ({})", s.names("skills/skills", &p.skills), p.pool),
+            )]
+            .into_iter()
+            .chain(powers)
+            .collect(),
             depth: 0,
         }
     });
@@ -583,20 +639,24 @@ pub(super) fn matrix(s: &Subject, sr6: &Sr6Sheet) -> Vec<Section> {
         stats.push(Stat {
             id: format!("initiative_{}", mode.name.to_lowercase().replace(' ', "_")),
             label: format!("{}, {}", s.t("Initiative"), s.t(&mode.name)),
-            value: initiative(Edition::SR6, mode.initiative, mode.dice),
+            value: initiative_shown(s, Edition::SR6, mode.initiative, mode.dice),
             note: String::new(),
         });
     }
     stats.retain(|x| !x.value.is_empty());
     let devices = m.devices.iter().map(|d| {
         let programs = d.programs.iter().map(|p| match p.running {
-            true => p.name.clone(),
-            false => format!("{} ({})", p.name, s.t("not running")),
+            true => s.name(&["programs/programs"], &p.name),
+            false => format!(
+                "{} ({})",
+                s.name(&["programs/programs"], &p.name),
+                s.t("not running")
+            ),
         });
         let attributes = d.attributes.iter().map(i32::to_string);
         Row {
             cells: vec![
-                d.name.clone(),
+                s.name(&["gear/gears"], &d.name),
                 if d.used { s.t("in use") } else { String::new() },
                 d.device_rating.to_string(),
                 attributes.collect::<Vec<_>>().join("/"),
@@ -617,8 +677,8 @@ pub(super) fn matrix(s: &Subject, sr6: &Sr6Sheet) -> Vec<Section> {
     ];
     let actions = m.actions.iter().map(|a| Row {
         cells: vec![
-            a.name.clone(),
-            a.test.clone(),
+            s.name(&[""], &a.name),
+            sum(s, &a.test),
             if a.test.is_empty() {
                 String::new()
             } else {
@@ -628,7 +688,7 @@ pub(super) fn matrix(s: &Subject, sr6: &Sr6Sheet) -> Vec<Section> {
             [&a.defense, &a.other_defense]
                 .into_iter()
                 .filter(|d| !d.is_empty())
-                .cloned()
+                .map(|d| sum(s, d))
                 .collect::<Vec<_>>()
                 .join(" / "),
             a.page.clone(),
@@ -644,8 +704,8 @@ pub(super) fn matrix(s: &Subject, sr6: &Sr6Sheet) -> Vec<Section> {
         s.number("place", "Page"),
     ];
     let defenses = m.defenses.iter().map(|d| Row {
-        cells: vec![d.name.clone(), d.value.to_string()],
-        details: vec![joined([d.against.join(", "), d.note.clone()])],
+        cells: vec![sum(s, &d.name), d.value.to_string()],
+        details: vec![joined([s.names("", &d.against), s.language.said(&d.note)])],
         depth: 0,
     });
     let of_defenses = vec![s.wide("defense", "Defense"), s.number("dice", "Dice")];
@@ -675,7 +735,7 @@ fn vehicle(s: &Subject, v: &Sr6Vehicle) -> Block {
         })
         .collect();
     stats.push(s.stat("boxes", "Boxes", v.condition_monitor));
-    stats.push(s.stat("ram", "Ramming", &v.ram));
+    stats.push(s.stat("ram", "Ramming", s.codes("damage", &v.ram)));
     if let Some(m) = &v.matrix {
         stats.extend([
             s.stat("matrix_rating", "Device rating", m.device_rating),
@@ -698,11 +758,11 @@ fn vehicle(s: &Subject, v: &Sr6Vehicle) -> Block {
         };
         let start = d
             .initiative
-            .map(|i| initiative(Edition::SR6, i, d.initiative_dice));
+            .map(|i| initiative_shown(s, Edition::SR6, i, d.initiative_dice));
         let tests = d
             .tests
             .iter()
-            .map(|x| format!("{} {}", s.t(&x.name), x.dice));
+            .map(|x| format!("{} {}", s.language.said(&x.name), x.dice));
         Row {
             cells: vec![
                 way,
@@ -714,7 +774,7 @@ fn vehicle(s: &Subject, v: &Sr6Vehicle) -> Block {
             ],
             details: vec![
                 tests.collect::<Vec<_>>().join(", "),
-                s.named("needs", d.needs.join(", ")),
+                s.named("needs", any(s, &d.needs)),
             ],
             depth: 0,
         }
@@ -727,7 +787,8 @@ fn vehicle(s: &Subject, v: &Sr6Vehicle) -> Block {
         s.number("shooting", "Shooting dice"),
         s.number("initiative", "Initiative"),
     ];
-    let programs = v.programs.iter().map(|p| p.name.clone());
+    let programs = v.programs.iter();
+    let programs = programs.map(|p| s.name(&["programs/programs"], &p.name));
     let programs = programs.collect::<Vec<_>>().join(", ");
     let own = s.character.base.items.iter().find(|i| i.id == v.id);
     let blocks = [
@@ -738,7 +799,10 @@ fn vehicle(s: &Subject, v: &Sr6Vehicle) -> Block {
     ];
     let parts = own.map(|own| parts(s, own)).unwrap_or_default();
     Block::Group {
-        title: joined([v.name.clone(), v.category.clone()]),
+        title: joined([
+            s.name(&["vehicles/vehicles"], &v.name),
+            s.either(&["vehicles/categories", ""], &v.category),
+        ]),
         blocks: blocks.into_iter().flatten().chain(parts).collect(),
     }
 }

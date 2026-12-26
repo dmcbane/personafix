@@ -126,7 +126,7 @@ async fn every_kind_takes_new_and_changed_entries() {
                 let checked = tried.unwrap().checked;
                 if std::env::var_os("SHOW").is_some() {
                     println!(
-                        "{edition} {kind} {what}: {} {:?}",
+                        "{edition} {kind} {what}: {:?} {:?}",
                         checked.price, checked.notes
                     );
                 }

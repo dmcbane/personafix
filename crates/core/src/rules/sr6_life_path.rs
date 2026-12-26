@@ -13,7 +13,7 @@ use crate::engine::{
     sr6_arts::infected,
     sr6_magic::tradition,
 };
-use crate::model::said::Said;
+use crate::model::said::{Arg, IntoArg, Joint, Said, k, list, name, skill_name, word};
 use crate::model::{
     attributes::RacialLimits,
     character::{CharacterBase, CharacterDraft},
@@ -27,6 +27,7 @@ use crate::model::{
     },
     sr6_methods::{Sr6Method, rating},
 };
+use crate::say;
 
 /// Highest Connection or Loyalty (p. 31).
 const CONTACT_MOST: i32 = 8;
@@ -43,8 +44,8 @@ pub struct Given {
     /// Spent on contacts.
     pub contact_karma: i32,
     pub nuyen: i64,
-    pub errors: Vec<(&'static str, String)>,
-    pub warnings: Vec<(&'static str, String)>,
+    pub errors: Vec<(&'static str, Said)>,
+    pub warnings: Vec<(&'static str, Said)>,
 }
 
 impl Given {
@@ -68,6 +69,11 @@ struct Path<'a> {
     named: Vec<&'a str>,
 }
 
+/// Entries of the books that no kind of the catalogue has, such as the types of contacts.
+fn entry(called: &str) -> Arg {
+    name("", called)
+}
+
 /// How a life refers to a quality: raising its level doesn't change it.
 fn quality_name(q: &Quality) -> String {
     match q.choice.is_empty() {
@@ -84,15 +90,31 @@ fn standard(field: &str) -> bool {
     ATTRIBUTES.iter().any(|a| a.0 == field)
 }
 
-fn shown(pick: &LifePick) -> String {
+fn shown(pick: &LifePick) -> Arg {
     match pick {
         LifePick::Attribute(field) => {
             let known = ATTRIBUTES.iter().chain(&SPECIAL).find(|a| a.0 == field);
-            known.map_or(field.clone(), |a| a.2.to_string())
+            known.map_or(field.into_arg(), |a| word(a.2))
         }
-        LifePick::Skill(name) => name.clone(),
-        LifePick::Nuyen(amount) => format!("{amount} nuyen"),
+        LifePick::Skill(name) => skill_name(name),
+        LifePick::Nuyen(amount) => say!("{amount} nuyen", amount = *amount).into_arg(),
     }
+}
+
+/// The same attribute with a small letter.
+fn within_sentence(field: &str) -> Arg {
+    let all = [
+        k("body"),
+        k("agility"),
+        k("reaction"),
+        k("strength"),
+        k("willpower"),
+        k("logic"),
+        k("intuition"),
+        k("charisma"),
+    ];
+    let known = all.into_iter().find(|a| *a == field);
+    known.map_or(field.into_arg(), word)
 }
 
 /// What a tradition adds to Willpower, by its field.
@@ -103,12 +125,12 @@ fn drain_attribute(draft: &CharacterDraft) -> Option<&'static str> {
 }
 
 impl<'a> Path<'a> {
-    fn error(&mut self, message: impl Into<String>) {
-        self.given.errors.push(("life", message.into()));
+    fn error(&mut self, message: Said) {
+        self.given.errors.push(("life", message));
     }
 
-    fn warning(&mut self, message: impl Into<String>) {
-        self.given.warnings.push(("life", message.into()));
+    fn warning(&mut self, message: Said) {
+        self.given.warnings.push(("life", message));
     }
 
     fn raise(&mut self, pick: &LifePick, by: i32) {
@@ -149,12 +171,12 @@ impl<'a> Path<'a> {
         }
         match talent {
             None => self.raise(&LifePick::Attribute("edge".into()), self.rules.mundane_edge),
-            Some(_) if start.is_none() => self.error("This talent isn't available"),
+            Some(_) if start.is_none() => self.error(say!("This talent isn't available")),
             _ => {}
         }
         let native = self.life.native_language.trim();
         match native.is_empty() {
-            true => self.warning("Choose a native language"),
+            true => self.warning(say!("Choose a native language")),
             false => self.given.knowledge.push(KnowledgeSkill {
                 name: native.to_string(),
                 category: LANGUAGE.to_string(),
@@ -164,9 +186,9 @@ impl<'a> Path<'a> {
             }),
         }
         if self.life.nationality.trim().is_empty() {
-            self.warning("Choose a nationality");
+            self.warning(say!("Choose a nationality"));
         }
-        self.early_qualities(0, "At birth", true, true);
+        self.early_qualities(0, k("At birth"), true, true);
     }
 
     /// For the metatype: qualities don't change it.
@@ -179,17 +201,24 @@ impl<'a> Path<'a> {
         let picks = &life.childhood_skills;
         if picks.len() != usize::from(rules.childhood_picks) {
             let (have, need) = (picks.len(), rules.childhood_picks);
-            self.error(format!("Choose {need} childhood skills, not {have}"));
+            self.error(say!(
+                "Choose {need} childhood skills, not {have}",
+                need,
+                have
+            ));
         }
         for (i, skill) in picks.iter().enumerate() {
             if !rules.childhood_skills.contains(skill) || picks[..i].contains(skill) {
-                self.error(format!("{skill} can't be one of the childhood skills"));
+                self.error(say!(
+                    "{skill} can't be one of the childhood skills",
+                    skill = skill_name(skill)
+                ));
                 continue;
             }
             self.raise(&LifePick::Skill(skill.clone()), rules.childhood_rank);
         }
         match life.home.trim() {
-            "" => self.warning("Say where the character grew up"),
+            "" => self.warning(say!("Say where the character grew up")),
             home => self.given.knowledge.push(KnowledgeSkill {
                 name: format!("Area Knowledge: {home}"),
                 category: "Knowledge".to_string(),
@@ -198,13 +227,13 @@ impl<'a> Path<'a> {
                 ..Default::default()
             }),
         }
-        self.early_qualities(1, "Growing up", false, true);
+        self.early_qualities(1, k("Growing up"), false, true);
     }
 
     fn coming_of_age(&mut self) {
         let (rules, life) = (self.rules, self.life);
         match life.strongest_skill.as_str() {
-            "" => self.error("Choose the strongest skill"),
+            "" => self.error(say!("Choose the strongest skill")),
             skill => {
                 let rank = match self.given.skill(skill) {
                     0 => rules.strongest_rank,
@@ -215,13 +244,13 @@ impl<'a> Path<'a> {
         }
         self.best_attribute();
         self.given.nuyen = rules.nuyen;
-        self.early_qualities(2, "Coming of age", true, false);
+        self.early_qualities(2, k("Coming of age"), true, false);
         if life.first_contact.len() > 1 {
-            self.error("Coming of age gives one contact");
+            self.error(say!("Coming of age gives one contact"));
         }
         let mut known = BTreeMap::new();
         self.share(
-            "Coming of age",
+            &word(k("Coming of age")),
             &life.first_contact,
             rules.contact_points,
             &[ANY_TYPE.to_string()],
@@ -235,7 +264,7 @@ impl<'a> Path<'a> {
     fn best_attribute(&mut self) {
         let (best, second) = (&self.life.best_attribute, &self.life.second_attribute);
         if !standard(best) {
-            return self.error("Choose the best attribute");
+            return self.error(say!("Choose the best attribute"));
         }
         let most = self.traits.attribute_range(self.limits, best).1;
         let raised = self.given.attribute(best);
@@ -247,8 +276,9 @@ impl<'a> Path<'a> {
         }
         if !standard(second) || second == best {
             let best = shown(&LifePick::Attribute(best.clone()));
-            return self.error(format!(
-                "{best} can't be raised that far: choose a second attribute"
+            return self.error(say!(
+                "{best} can't be raised that far: choose a second attribute",
+                best
             ));
         }
         self.raise(&LifePick::Attribute(second.clone()), over);
@@ -257,32 +287,43 @@ impl<'a> Path<'a> {
     // -- Qualities --
 
     /// Finds the qualities that a part of the life brought. None can come twice.
-    fn qualities(&mut self, place: &str, names: &'a [String]) -> Vec<QualityType> {
+    fn qualities(&mut self, place: &Arg, names: &'a [String]) -> Vec<QualityType> {
         let mut types = vec![];
-        for name in names {
+        for own in names {
+            let quality = || name("qualities/qualities", own);
             let mut all = self.draft.qualities.iter().filter(|q| !q.free);
-            let Some(quality) = all.find(|q| quality_name(q) == *name) else {
-                self.error(format!("{place}: the character doesn't have {name}"));
+            let Some(found) = all.find(|q| quality_name(q) == *own) else {
+                self.error(say!(
+                    "{place}: the character doesn't have {name}",
+                    place,
+                    name = quality()
+                ));
                 continue;
             };
-            types.push(quality.quality_type);
-            if self.named.contains(&name.as_str()) {
-                self.error(format!("{place}: {name} came earlier"));
+            types.push(found.quality_type);
+            if self.named.contains(&own.as_str()) {
+                self.error(say!(
+                    "{place}: {name} came earlier",
+                    place,
+                    name = quality()
+                ));
             }
-            self.named.push(name);
+            self.named.push(own);
         }
         types
     }
 
     /// One or two. `opposite`: two have to be a positive and a negative one.
-    fn early_qualities(&mut self, part: usize, place: &str, needed: bool, opposite: bool) {
+    fn early_qualities(&mut self, part: usize, place: &'static str, needed: bool, opposite: bool) {
+        let place = &word(place);
         let types = self.qualities(place, &self.life.early_qualities[part]);
         match types.as_slice() {
-            [] if needed => self.warning(format!("{place}: choose one or two qualities")),
-            [a, b] if opposite && a == b => self.error(format!(
-                "{place}: of two qualities, one is positive and one negative"
+            [] if needed => self.warning(say!("{place}: choose one or two qualities", place)),
+            [a, b] if opposite && a == b => self.error(say!(
+                "{place}: of two qualities, one is positive and one negative",
+                place
             )),
-            [_, _, _, ..] => self.error(format!("{place}: at most two qualities")),
+            [_, _, _, ..] => self.error(say!("{place}: at most two qualities", place)),
             _ => {}
         }
     }
@@ -292,7 +333,7 @@ impl<'a> Path<'a> {
     /// Spends contact points. `event`: they only improve contacts.
     fn share(
         &mut self,
-        place: &str,
+        place: &Arg,
         shares: &[ContactShare],
         points: i32,
         types: &[String],
@@ -310,18 +351,29 @@ impl<'a> Path<'a> {
             let (connection, loyalty) = (i32::from(share.connection), i32::from(share.loyalty));
             spent += connection + loyalty;
             let person = self.life.contacts.iter().find(|c| c.id == share.contact);
-            let Some(name) = person.map(|c| c.name.clone()) else {
-                self.error(format!("{place}: contact points without a contact"));
+            let Some(name) = person.map(|c| &c.name) else {
+                self.error(say!("{place}: contact points without a contact", place));
                 continue;
             };
             let Some(contact) = known.get_mut(&share.contact) else {
                 if event {
-                    self.error(format!("{place}: {name} has to be a contact already"));
+                    self.error(say!(
+                        "{place}: {name} has to be a contact already",
+                        place,
+                        name
+                    ));
                 } else if connection < 1 || loyalty < 1 {
-                    let need = "needs a point of Connection and one of Loyalty";
-                    self.error(format!("{place}: {name} {need}"));
+                    self.error(say!(
+                        "{place}: {name} needs a point of Connection and one of Loyalty",
+                        place,
+                        name
+                    ));
                 } else if !fits(&share.kind) {
-                    self.error(format!("{place}: say what type of contact {name} is"));
+                    self.error(say!(
+                        "{place}: say what type of contact {name} is",
+                        place,
+                        name
+                    ));
                 } else {
                     let new = (connection, loyalty, vec![share.kind.clone()]);
                     known.insert(share.contact.clone(), new);
@@ -334,16 +386,26 @@ impl<'a> Path<'a> {
             if gains && fits(&share.kind) && contact.2.len() == 1 {
                 contact.2.push(share.kind.clone());
             } else if gains {
-                self.error(format!("{place}: {name} can't become {} too", share.kind));
+                self.error(say!(
+                    "{place}: {name} can't become {kind} too",
+                    place,
+                    name,
+                    kind = entry(&share.kind)
+                ));
             } else if !any && !contact.2.iter().any(fits) {
-                self.error(format!("{place}: {name} is of another type"));
+                self.error(say!("{place}: {name} is of another type", place, name));
             }
         }
         if spent > points {
-            self.error(format!("{place}: {spent} contact points used, of {points}"));
+            self.error(say!(
+                "{place}: {spent} contact points used, of {points}",
+                place,
+                spent,
+                points
+            ));
         } else if spent < points {
             let left = points - spent;
-            self.warning(format!("{place}: contact points left: {left}"));
+            self.warning(say!("{place}: contact points left: {left}", place, left));
         }
     }
 
@@ -354,20 +416,24 @@ impl<'a> Path<'a> {
                 continue;
             };
             if person.name.trim().is_empty() {
-                self.error("Each contact needs a name");
+                self.error(say!("Each contact needs a name"));
             }
-            let mut value = |what: &str, given: i32, karma: u8| {
+            let mut value = |what: Arg, given: i32, karma: u8| {
                 let rating = given + i32::from(karma);
                 self.given.contact_karma += i32::from(karma);
                 if rating > CONTACT_MOST {
-                    self.error(format!(
-                        "{}: {what} can't be above {CONTACT_MOST}",
-                        person.name
+                    self.error(say!(
+                        "{name}: {what} can't be above {most}",
+                        name = &person.name,
+                        what,
+                        most = CONTACT_MOST
                     ));
                 } else if karma > 0 && rating > charisma {
-                    let name = &person.name;
-                    self.error(format!(
-                        "{name}: karma can't raise {what} above Charisma, which is {charisma}"
+                    self.error(say!(
+                        "{name}: karma can't raise {what} above Charisma, which is {charisma}",
+                        name = &person.name,
+                        what,
+                        charisma
                     ));
                 }
                 u8::try_from(rating).unwrap_or(u8::MAX)
@@ -375,8 +441,8 @@ impl<'a> Path<'a> {
             let contact = Contact {
                 id: person.id.clone(),
                 name: person.name.clone(),
-                connection: value("Connection", *connection, person.connection_karma),
-                loyalty: value("Loyalty", *loyalty, person.loyalty_karma),
+                connection: value(word(k("Connection")), *connection, person.connection_karma),
+                loyalty: value(word(k("Loyalty")), *loyalty, person.loyalty_karma),
                 archetype: types.join(", "),
                 free: true,
                 ..Default::default()
@@ -392,18 +458,23 @@ impl<'a> Path<'a> {
         let need = usize::from(self.rules.modules);
         if steps.len() != need {
             let have = steps.len();
-            self.error(format!("An adult life has {need} modules, not {have}"));
+            self.error(say!(
+                "An adult life has {need} modules, not {have}",
+                need,
+                have
+            ));
         }
         let before = |i: usize, name: &str| steps[..i].iter().any(|s| s.module.name == name);
         let mut repeated = 0;
         for (i, step) in steps.iter().enumerate() {
             let name = &step.module.name;
-            let place = format!("{}. {name}", i + 1);
+            let place = say!("{number}. {name}", number = i + 1, name = entry(name));
+            let place = place.into_arg();
             repeated += i32::from(before(i, name));
             let first = &step.module.preceded_by;
             if !first.is_empty() && !first.iter().any(|name| before(i, name)) {
-                let first = first.join(" or ");
-                self.warning(format!("{place} should come after {first}"));
+                let first = list(first.iter().map(|name| entry(name)), Joint::Or);
+                self.warning(say!("{place} should come after {first}", place, first));
             }
             self.step(&place, step);
             let m = &step.module;
@@ -417,11 +488,13 @@ impl<'a> Path<'a> {
             );
         }
         if repeated > 1 {
-            self.error("Only one module can be taken a second time, and none a third");
+            self.error(say!(
+                "Only one module can be taken a second time, and none a third"
+            ));
         }
     }
 
-    fn step(&mut self, place: &str, step: &'a LifeStep) {
+    fn step(&mut self, place: &Arg, step: &'a LifeStep) {
         let m = &step.module;
         let talent = first_talent(self.draft);
         use MagicTradition::{Adept, MysticAdept, Technomancer};
@@ -432,7 +505,7 @@ impl<'a> Path<'a> {
             Some(LifeNeed::Adept) => matches!(talent, Some(Adept | MysticAdept)),
         };
         if !fits {
-            self.error(format!("{place} isn't open to this character"));
+            self.error(say!("{place} isn't open to this character", place));
         }
         self.given.nuyen = self.given.nuyen.saturating_add(m.nuyen);
         for (i, choice) in m.choices.iter().enumerate() {
@@ -440,35 +513,48 @@ impl<'a> Path<'a> {
             let need = usize::from(choice.choose);
             if picks.len() != need {
                 let left = need.abs_diff(picks.len());
-                let what = if picks.len() < need { "more" } else { "fewer" };
-                self.error(format!("{place}: choose {left} {what}"));
+                self.error(match picks.len() < need {
+                    true => say!("{place}: choose {left} more", place, left),
+                    false => say!("{place}: choose {left} fewer", place, left),
+                });
             }
             let elsewhere = step.picks.iter().enumerate().filter(|(j, _)| *j != i);
             let elsewhere: Vec<&LifePick> = elsewhere.flat_map(|(_, p)| p).collect();
             for (j, pick) in picks.iter().enumerate() {
                 if !choice.options.iter().any(|o| self.offers(o, pick)) {
-                    self.error(format!("{place}: {} can't be chosen", shown(pick)));
+                    self.error(say!(
+                        "{place}: {pick} can't be chosen",
+                        place,
+                        pick = shown(pick)
+                    ));
                     continue;
                 }
                 if picks[..j].contains(pick) || (choice.other && elsewhere.contains(&pick)) {
-                    self.error(format!("{place}: {} is chosen twice", shown(pick)));
+                    self.error(say!(
+                        "{place}: {pick} is chosen twice",
+                        place,
+                        pick = shown(pick)
+                    ));
                 }
                 self.raise(pick, choice.bonus);
             }
         }
         if step.picks.len() > m.choices.len() {
-            self.error(format!("{place}: more was chosen than it offers"));
+            self.error(say!("{place}: more was chosen than it offers", place));
         }
         self.learn(place, step);
         let types = self.qualities(place, &step.qualities);
         if types.iter().any(|t| !m.quality_types.contains(t)) || types.len() > 1 {
-            self.error(format!("{place} doesn't give this quality"));
+            self.error(say!("{place} doesn't give this quality", place));
         }
         if types.is_empty() && m.quality_needed {
-            self.warning(format!("{place}: choose the quality that comes with it"));
+            self.warning(say!(
+                "{place}: choose the quality that comes with it",
+                place
+            ));
         }
         if !m.alignments.is_empty() && !m.alignments.contains(&step.alignment) {
-            self.error(format!("{place}: choose an alignment"));
+            self.error(say!("{place}: choose an alignment", place));
         }
     }
 
@@ -495,24 +581,32 @@ impl<'a> Path<'a> {
     }
 
     /// Knowledge is only suggested: anything can be chosen instead (p. 31).
-    fn learn(&mut self, place: &str, step: &LifeStep) {
+    fn learn(&mut self, place: &Arg, step: &LifeStep) {
         let m = &step.module;
         let need = usize::from(m.knowledge) + usize::from(m.languages);
         let chosen: Vec<&LifeKnowledge> = step.knowledge.iter().collect();
         if chosen.len() > need {
-            self.error(format!("{place}: at most {need} knowledge skills"));
+            self.error(say!(
+                "{place}: at most {need} knowledge skills",
+                place,
+                need
+            ));
         } else if chosen.len() < need && !m.knowledge_optional {
             let left = need - chosen.len();
-            self.error(format!("{place}: knowledge skills to choose: {left}"));
+            self.error(say!(
+                "{place}: knowledge skills to choose: {left}",
+                place,
+                left
+            ));
         }
         let languages = chosen.iter().filter(|k| k.language).count();
         if chosen.len() == need && languages < usize::from(m.languages) {
-            self.error(format!("{place}: choose a language"));
+            self.error(say!("{place}: choose a language", place));
         }
         for new in chosen {
             let name = new.name.trim();
             if name.is_empty() {
-                self.error(format!("{place}: a knowledge skill without a name"));
+                self.error(say!("{place}: a knowledge skill without a name", place));
                 continue;
             }
             let same = |k: &&mut KnowledgeSkill| k.name.eq_ignore_ascii_case(name);
@@ -521,7 +615,11 @@ impl<'a> Path<'a> {
                     k.rating += 1;
                     k.free = k.rating;
                 }
-                Some(_) => self.error(format!("{place}: {name} can't be learned any better")),
+                Some(_) => self.error(say!(
+                    "{place}: {name} can't be learned any better",
+                    place,
+                    name
+                )),
                 None => self.given.knowledge.push(KnowledgeSkill {
                     name: name.to_string(),
                     category: if new.language { LANGUAGE } else { "Knowledge" }.to_string(),
@@ -540,16 +638,18 @@ impl<'a> Path<'a> {
         let mut wrong = vec![];
         let attribute_most = |name: &str| self.traits.attribute_range(self.limits, name).1;
         let skill_most = |name: &str| self.traits.skill_maximum(name, MOST_AT_CREATION);
+        // Attributes are words of our own, skills are not.
         let mut go = |all: &mut BTreeMap<String, i32>,
                       step: &Option<LifeMove>,
                       may: bool,
-                      most: &dyn Fn(&str) -> i32| {
+                      most: &dyn Fn(&str) -> i32,
+                      shown: &dyn Fn(&str) -> Arg| {
             let Some(LifeMove { from, to }) = step else {
                 return;
             };
             let highest = all.get(from).is_some_and(|v| *v >= most(from));
             if !may || !highest || from == to || to.is_empty() || special(from) || special(to) {
-                wrong.push(from.clone());
+                wrong.push(shown(from));
                 return;
             }
             *all.entry(from.clone()).or_default() -= 1;
@@ -561,15 +661,17 @@ impl<'a> Path<'a> {
             &self.life.attribute_moved,
             attributes == 0,
             &attribute_most,
+            &within_sentence,
         );
         go(
             &mut given.skills,
             &self.life.skill_moved,
             skills == 0,
             &skill_most,
+            &|name| skill_name(name),
         );
         for name in wrong {
-            self.error(format!("No point can be moved from {name}"));
+            self.error(say!("No point can be moved from {name}", name));
         }
     }
 }
@@ -616,12 +718,7 @@ pub fn start(draft: &CharacterDraft, rules: &Sr6LifePath) -> Option<Start> {
         talent: rating(&rules.talents, first_talent(draft)),
         learning,
         most_for_powers: if mystic { value } else { 0 },
-        problems: {
-            let errors = given.errors.iter();
-            errors
-                .map(|(field, e)| (*field, Said::untranslated(e)))
-                .collect()
-        },
+        problems: given.errors.clone(),
         life: Some(given),
         ..Default::default()
     })
@@ -773,20 +870,30 @@ pub fn starts_path(base: &CharacterBase, q: &Quality) -> bool {
 }
 
 /// What was chosen and the app can't do yet.
-pub fn unapplied(base: &CharacterBase) -> Vec<String> {
+pub fn unapplied(base: &CharacterBase) -> Vec<Said> {
     let steps = base.purchases.sr6.life.iter().flat_map(|l| &l.steps);
     let mut notes = vec![];
     for step in steps {
-        let place = format!("see {} p. {}", step.module.source, step.module.page);
+        let (book, page) = (&step.module.source, &step.module.page);
         let arts = step.martial_arts.trim();
         if step.module.martial_arts && !arts.is_empty() {
-            notes.push(format!("Martial arts ({arts}): not bought, {place}"));
+            notes.push(say!(
+                "Martial arts ({arts}): not bought, see {book} p. {page}",
+                arts,
+                book,
+                page
+            ));
         }
         let goal = step.quality_path.trim();
         let started = base.qualities.iter().any(|q| starts_path(base, q));
         if !step.module.quality_path.is_empty() && !goal.is_empty() && !started {
-            let path = &step.module.quality_path;
-            notes.push(format!("{path} ({goal}): not started, {place}"));
+            notes.push(say!(
+                "{path} ({goal}): not started, see {book} p. {page}",
+                path = entry(&step.module.quality_path),
+                goal,
+                book,
+                page
+            ));
         }
     }
     notes
@@ -1247,6 +1354,39 @@ mod tests {
         assert_eq!(errors(&d), Vec::<String>::new());
     }
 
+    /// The books' entries, our words and what the player wrote are different things in a sentence.
+    #[test]
+    fn its_problems_can_be_said_in_other_languages() {
+        let mut step = miner();
+        step.picks[0].clear();
+        step.module.preceded_by = vec!["A".to_string(), "B".to_string()];
+        let d = settled(draft(None, vec![step.clone()]));
+        let all = validate(&d);
+        let said = |what: &str| all.iter().find(|e| e.message.contains(what));
+        let more = &said("choose 1 more").unwrap().message;
+        assert_eq!(more.template(), "{place}: choose {left} more");
+        let place = say!(
+            "{number}. {name}",
+            number = 1,
+            name = name("", &step.module.name)
+        );
+        assert_eq!(more.args()["place"], place.into_arg());
+        let after = &said("should come after A or B").unwrap().message;
+        let either = list([name("", "A"), name("", "B")], Joint::Or);
+        assert_eq!(after.args()["first"], either);
+        let birth = &said("At birth").unwrap().message;
+        assert_eq!(birth.args()["place"], word("At birth"));
+        // The page and the player's own words go into the note.
+        step.module.martial_arts = true;
+        step.martial_arts = "Mole Kick".to_string();
+        let note = &unapplied(&draft(None, vec![step]).as_base())[0];
+        assert_eq!(
+            note.template(),
+            "Martial arts ({arts}): not bought, see {book} p. {page}"
+        );
+        assert_eq!(note.args()["arts"], "Mole Kick".into_arg());
+    }
+
     #[test]
     fn exotic_weapons_wait_for_their_name() {
         let mut step = miner();
@@ -1262,7 +1402,7 @@ mod tests {
         step.module.martial_arts = true;
         step.module.quality_path = "Path of Dust".to_string();
         let mut d = draft(None, vec![step]);
-        assert_eq!(unapplied(&d.as_base()), Vec::<String>::new());
+        assert!(unapplied(&d.as_base()).is_empty());
         life(&mut d).steps[0].martial_arts = "Mole Kick".to_string();
         life(&mut d).steps[0].quality_path = "Dig deeper".to_string();
         let notes = unapplied(&d.as_base());
@@ -1296,7 +1436,7 @@ mod tests {
         module.module.quality_path = "Path of Dust".to_string();
         module.quality_path = "Dig deeper".to_string();
         assert!(!too_many(&settled(d.clone())));
-        assert_eq!(unapplied(&d.as_base()), Vec::<String>::new());
+        assert!(unapplied(&d.as_base()).is_empty());
         d.qualities.push(plain("Q7", json!({"id": "7"})));
         assert!(too_many(&settled(d)));
     }

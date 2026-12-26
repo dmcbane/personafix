@@ -2,9 +2,11 @@
 
 use super::data::rules;
 use crate::engine::sr6::{ATTRIBUTES, attribute};
+use crate::model::said::{self, Said};
 use crate::model::{
     attributes::Attributes, character::CharacterBase, items::OwnedItem, magic::MagicTradition,
 };
+use crate::say;
 
 pub const TRADITION: &str = "traditions/traditions";
 pub const MENTOR: &str = "mentors/mentors";
@@ -35,7 +37,7 @@ impl Tradition {
 }
 
 /// None: the character follows none.
-pub fn of(items: &[OwnedItem], a: &Attributes) -> Result<Option<Tradition>, String> {
+pub fn of(items: &[OwnedItem], a: &Attributes) -> Result<Option<Tradition>, Said> {
     let Some(item) = items.iter().find(|i| i.kind == TRADITION) else {
         return Ok(None);
     };
@@ -44,9 +46,9 @@ pub fn of(items: &[OwnedItem], a: &Attributes) -> Result<Option<Tradition>, Stri
     let known = ATTRIBUTES.iter().find(|a| a.1 == code);
     let rating = known.and_then(|known| attribute(a, known.0));
     let (Some(known), Some(rating)) = (known, rating) else {
-        let name = &item.name;
-        return Err(format!(
-            "{name}: the data doesn't say which attribute it uses"
+        return Err(say!(
+            "{name}: the data doesn't say which attribute it uses",
+            name = said::name(&item.kind, &item.name)
         ));
     };
     Ok(Some(Tradition {
@@ -57,22 +59,25 @@ pub fn of(items: &[OwnedItem], a: &Attributes) -> Result<Option<Tradition>, Stri
     }))
 }
 
-pub fn problems(base: &CharacterBase) -> Vec<String> {
+pub fn problems(base: &CharacterBase) -> Vec<Said> {
     use MagicTradition::*;
     let mut out = vec![];
     let awakened = base.magic_tradition.filter(|t| *t != Technomancer);
     if let Some(item) = base.items.iter().find(|i| is_magical(&i.kind))
         && awakened.is_none()
     {
-        out.push(format!("{} is only for the Awakened", item.name));
+        out.push(say!(
+            "{name} is only for the Awakened",
+            name = said::name(&item.kind, &item.name)
+        ));
     }
     let own = base.items.iter().filter(|i| i.kind == TRADITION).count();
     if own > 1 {
-        out.push("Only one tradition can be followed".to_string());
+        out.push(say!("Only one tradition can be followed"));
     }
     // Adepts do without.
     if own == 0 && awakened.is_some_and(|t| t != Adept) {
-        out.push("Choose a tradition".to_string());
+        out.push(say!("Choose a tradition"));
     }
     out.extend(of(&base.items, &base.attributes).err());
     out

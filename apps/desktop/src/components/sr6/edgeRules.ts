@@ -1,3 +1,4 @@
+import { anything, t } from "../../lang";
 import type { ComputedCharacter, Condition } from "../../store/types";
 import { inStates } from "./states";
 
@@ -17,15 +18,15 @@ export const withEdge = (attribute: number, now: number): Partial<Condition> => 
 /** What keeps Edge from being gained or spent on anything now, or "". It can still be burned. */
 export function edgeForbidden(saved: ComputedCharacter): string {
   const all = inStates(saved).filter((s) => s.no_edge && s.only.length === 0 && s.except.length === 0);
-  return all.length > 0 ? `No Edge can be gained or spent: ${all.map((s) => s.label).join(", ")}` : "";
+  return all.length > 0 ? t("No Edge can be gained or spent: {why}", { why: all.map((s) => anything(s.label)).join(", ") }) : "";
 }
 
 /** Why no Edge can be gained now, or "". */
 export function noMoreEdge(saved: ComputedCharacter): string {
   const { condition: c, computed_attributes: { edge } } = saved;
   if (edgeForbidden(saved)) return edgeForbidden(saved);
-  if (edgeNow(edge, c) >= MOST_EDGE) return `No one has more than ${MOST_EDGE}.`;
-  if ((c.edge_round ?? 0) >= MOST_A_ROUND) return `No more than ${MOST_A_ROUND} in one round.`;
+  if (edgeNow(edge, c) >= MOST_EDGE) return t("No one has more than {most}.", { most: MOST_EDGE });
+  if ((c.edge_round ?? 0) >= MOST_A_ROUND) return t("No more than {most} in one round.", { most: MOST_A_ROUND });
   return "";
 }
 

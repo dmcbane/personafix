@@ -1,3 +1,4 @@
+import type { Said } from "../lang/words";
 import type { Edition } from "./types";
 
 export type Want = "read_character" | "propose_changes" | "keep_data";
@@ -19,16 +20,16 @@ export interface PluginOffer {
   has_module: boolean;
   sheets: number;
   custom_data: Edition[];
-  notes: string[];
+  notes: Said[];
   replaces: string | null;
 }
 
 export interface InstalledPlugin {
   id: string;
   plugin: PluginOffer | null;
-  broken: string | null;
+  broken: Said | null;
   /** In the open campaign. */
-  state: { is: "off" | "on" | "changed" } | { is: "stopped"; why: string };
+  state: { is: "off" | "on" | "changed" } | { is: "stopped"; why: Said };
 }
 
 export type PanelPart =
@@ -48,7 +49,7 @@ export type PanelPart =
 export interface Proposal {
   token: string;
   /** What happens, in our words, and what the plugin has written. */
-  changes: { what: string; quote: string }[];
+  changes: { what: Said; quote: string }[];
   karma: [number, number];
   nuyen: [number, number];
 }
@@ -58,7 +59,7 @@ export interface PluginPanel {
   name: string;
   panel: PanelPart[];
   problems: string[];
-  stopped: string | null;
-  message: string | null;
+  stopped: Said | null;
+  message: Said | null;
   proposal: Proposal | null;
 }

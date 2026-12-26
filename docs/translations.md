@@ -12,7 +12,8 @@ byte for byte as in English; `e2e/scenarios/i18n.mjs` checks that.
 - `apps/desktop/src/lang/languages.json` lists the languages. `complete: true` makes a missing text
   an error, and takes the note "Not finished yet" away.
 - Names of game things come from Chummer's `*_data.xml`, by `make migrate`, into the table `names` of
-  `game_data.db`. Never copy them, or Chummer's interface texts, into the repository. SR6 has none.
+  `game_data.db`. Never copy them, or Chummer's interface texts, into the repository. SR6 has none: its skills and
+  metatypes are called as in SR5, and `crates/data/src/names.rs` has a few words of our own. Entries of its books don't belong there.
 
 ## Add a text
 
@@ -29,6 +30,12 @@ In TypeScript, with `lang` imported:
 | a number | `num(n)`, `num(n, 2)` |
 | a message from Rust | `said(message)` |
 | lists and searches | `sorted(list, (x) => name(…))`, `finds(search, x.name, name(…))` |
+| a number that isn't grouped in English | `decimal(n)` |
+| a word that goes on in a sentence | `within(t(…))`: "Search armor…", where German keeps its capital |
+
+Who translates a prop: **the caller gives text (`label`, `title`, `hint`, `unit`) already translated, and no component
+calls `t(prop)`; what says which thing it is (a kind, an English name, the value of an option) is given in English, and the component shows it with `name(…)`.**
+A list of options has `<option value={english}>` with the shown name in it, so that what is chosen stays English.
 
 Never join pieces of a sentence: other languages have another order. `value`, comparisons and what is
 sent or stored keep the English text.
@@ -59,3 +66,41 @@ Sheets have `s.t("…")`, `s.t_in(…)`, `s.name(…)`, `s.terms(…)`, and `s.l
 3. For names of game things it needs a `*_data.xml` of that code in Chummer; see `crates/migrate/src/names.rs`.
 4. PDF files use the fonts of the computer, besides those that come with Typst. For a script that needs one,
    name it in `apps/desktop/src-tauri/src/pages/fonts.rs`, so that the message says what to install.
+
+## German words
+
+Our own choices, where another word would do as well. The player is "du", and texts are short.
+
+| English | German | Not |
+|---|---|---|
+| Skills | Fertigkeiten | Fähigkeiten |
+| Qualities | Eigenschaften | Vorteile (that is the advantage of a martial art) |
+| Augmentations | Implantate | |
+| Gear | Ausrüstung | |
+| Contact; its connection rating; loyalty | Connection; Einfluss; Loyalität | Kontakt |
+| Kit | Paket | |
+| Rating, level | Stufe | |
+| Grade (of an augmentation, an initiate) | Grad | |
+| Force | Kraftstufe | |
+| BP | GP | |
+| Priority (A to E) | Priorität | Stufe |
+| Life module | Lebensmodul | |
+| Kind of magic user ("Tradition" on the Priority tab) | Richtung | Tradition (Hermetic, Shamanic) |
+| Hit; glitch; critical glitch | Erfolg; Patzer; kritischer Patzer | |
+| Dice pool, dice; d6 | Würfel; W6 | |
+| Pass; combat turn | Durchgang; Kampfrunde | |
+| Damage box; monitor; Overflow | Kästchen; Zustandsmonitor; überzählig | |
+| Wound modifier | Verletzungsmodifikator | |
+| AP; Accuracy; Recoil | DK; Präzision; Rückstoß | |
+| Reach (melee); range | Reichweite | |
+| Mount; slots; capacity | Halterung; Plätze; Kapazität | |
+| Cost, price | Preis; "Kostet …" in a sentence | Kosten |
+| Availability | Verfügbarkeit | |
+| Body (of a person; of a vehicle) | Konstitution; Rumpf | |
+| Sheet | Bogen | |
+| Raise; lower | steigern; senken | erhöhen |
+| Buy; take; learn; add; remove | kaufen; nehmen; lernen; hinzufügen; entfernen | |
+| Delete (for good) | löschen | |
+| Choose | wählen | auswählen |
+| Notes | Notizen | |
+| Bonus by hand | Bonus von Hand | |

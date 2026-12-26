@@ -3,9 +3,11 @@
 
 use super::effects::{Context, Effect, EffectKind, compile, total};
 use super::expr;
+use crate::model::said::{Said, name};
 use crate::model::{
     character::CharacterBase, edition::Edition, items::OwnedItem, rule_table::Rule,
 };
+use crate::say;
 
 /// Armor worn by a character, before bonuses from anything else.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -29,13 +31,19 @@ struct Piece<'a> {
 const DAMAGE: [(&str, &str); 2] = [("b", "bdamage"), ("i", "idamage")];
 
 /// The number in a field, such as `+2` or `Rating`.
-fn read(item: &OwnedItem, field: &str) -> Result<i32, String> {
+fn read(item: &OwnedItem, field: &str) -> Result<i32, Said> {
     let lost = DAMAGE.iter().find(|(f, _)| *f == field).map_or("", |d| d.1);
     let number = |field: &str| match item.field(field).trim_start_matches('+') {
         "" => Ok(0),
         text => expr::evaluate(text, &[("Rating", f64::from(item.rating))])
             .map(|v| v as i32)
-            .map_err(|e| format!("{}: {e}", item.name)),
+            .map_err(|problem| {
+                say!(
+                    "{name}: {problem}",
+                    name = name(&item.kind, &item.name),
+                    problem
+                )
+            }),
     };
     Ok(number(field)? - number(lost)?)
 }
@@ -53,7 +61,7 @@ fn pieces_worn(base: &CharacterBase) -> impl Iterator<Item = &OwnedItem> {
 }
 
 /// Ratings that can't be read, which count as 0.
-pub fn problems(base: &CharacterBase) -> Vec<String> {
+pub fn problems(base: &CharacterBase) -> Vec<Said> {
     let fields = match base.edition {
         Edition::SR4 => ["b", "i"].as_slice(),
         _ if base.rules().on(Rule::ArmorWears) => &["armor", "armoroverride", "damage"],

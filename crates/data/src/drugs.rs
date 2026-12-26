@@ -1,7 +1,7 @@
 //! Drugs: what the catalogue says beyond their own entry, and SR5's home-made ones.
 
 use personafix_core::engine::drugs::{self, Component, DRUG};
-use personafix_core::model::{edition::Edition, items::OwnedItem};
+use personafix_core::model::{edition::Edition, items::OwnedItem, said::Said};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
@@ -32,7 +32,7 @@ pub struct ComponentListing {
     pub name: String,
     pub category: String,
     /// What each level does.
-    pub levels: Vec<String>,
+    pub levels: Vec<Said>,
     /// How many times it can be used.
     pub most: usize,
 }

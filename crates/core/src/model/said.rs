@@ -45,6 +45,9 @@ pub enum Arg {
     /// One of our own words, listed with [`k`].
     Word {
         word: String,
+        /// For one with two meanings.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        context: String,
     },
     List {
         list: Vec<Arg>,
@@ -61,6 +64,8 @@ pub enum Joint {
     Comma,
     Semicolon,
     Space,
+    /// Each in a line of its own.
+    Lines,
     And,
     Or,
 }
@@ -71,6 +76,7 @@ impl Joint {
             Joint::Comma => ", ",
             Joint::Semicolon => "; ",
             Joint::Space => " ",
+            Joint::Lines => "\n- ",
             Joint::And => k(" and "),
             Joint::Or => k(" or "),
         }
@@ -84,8 +90,14 @@ pub const fn k(english: &'static str) -> &'static str {
 
 /// A word of our own that was listed with [`k`].
 pub fn word(english: impl Into<String>) -> Arg {
+    word_in("", english)
+}
+
+/// A word with two meanings: `word_in("vehicle", "Body")`.
+pub fn word_in(context: &str, english: impl Into<String>) -> Arg {
     Arg::Word {
         word: english.into(),
+        context: context.to_string(),
     }
 }
 
@@ -175,7 +187,7 @@ impl fmt::Display for Arg {
         match self {
             Arg::Whole(n) => write!(f, "{n}"),
             Arg::Decimal { number, digits } => write!(f, "{number:.digits$}"),
-            Arg::Text(text) | Arg::Name { name: text, .. } | Arg::Word { word: text } => {
+            Arg::Text(text) | Arg::Name { name: text, .. } | Arg::Word { word: text, .. } => {
                 f.write_str(text)
             }
             Arg::Said(said) => f.write_str(said),
@@ -235,6 +247,19 @@ impl Said {
         Said {
             english: english.into(),
             ..Default::default()
+        }
+    }
+
+    /// A part by itself, such as a name or a list.
+    pub fn of(part: Arg) -> Self {
+        match part {
+            Arg::Said(said) => said,
+            part => Said {
+                english: part.to_string(),
+                template: "{it}".to_string(),
+                one: String::new(),
+                args: [("it".to_string(), part)].into(),
+            },
         }
     }
 
@@ -399,6 +424,14 @@ mod tests {
             ["0 points left", "1 point left", "2 points left"]
         );
         assert_eq!(left(2).one(), "{n} point left");
+    }
+
+    #[test]
+    fn a_part_can_stand_by_itself() {
+        let said = Said::of(names("gear/gears", ["Rope", "Lamp"]));
+        assert_eq!((&*said, said.template()), ("Rope, Lamp", "{it}"));
+        assert_eq!(Said::of(word_in("vehicle", "Body")), "Body");
+        assert_eq!(Said::of(say!("As it is").into_arg()).template(), "As it is");
     }
 
     #[test]

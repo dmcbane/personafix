@@ -3,6 +3,9 @@
 use serde::Deserialize;
 use serde_json::Value;
 
+use crate::model::said::Said;
+use crate::say;
+
 /// The `heat` of a step's entry.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
@@ -18,23 +21,27 @@ struct Rule {
     nuyen_each: i64,
 }
 
-fn rule(data: &Value) -> Result<Rule, String> {
+fn rule(data: &Value) -> Result<Rule, Said> {
     match data.get("heat") {
         None => Ok(Rule::default()),
-        Some(rule) => Rule::deserialize(rule)
-            .map_err(|e| format!("What a step does to Heat can't be read: {e}")),
+        Some(rule) => Rule::deserialize(rule).map_err(|e| {
+            say!(
+                "What a step does to Heat can't be read: {why}",
+                why = e.to_string()
+            )
+        }),
     }
 }
 
 /// What a step costs more with this much Heat. None: it can't be taken with it.
-pub fn price(data: &Value, heat: i32) -> Result<Option<i64>, String> {
+pub fn price(data: &Value, heat: i32) -> Result<Option<i64>, Said> {
     let rule = rule(data)?;
     let fits = heat >= rule.at_least && rule.at_most.is_none_or(|most| heat <= most);
     Ok(fits.then(|| rule.nuyen_each.saturating_mul(heat.into())))
 }
 
 /// By how much a step changes it.
-pub fn change(data: &Value, heat: i32) -> Result<i32, String> {
+pub fn change(data: &Value, heat: i32) -> Result<i32, Said> {
     let rule = rule(data)?;
     // What is left is rounded up.
     let half = if rule.half { heat / 2 } else { 0 };

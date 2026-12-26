@@ -5,7 +5,7 @@ import { fmtErr } from "../utils";
 import languages from "./languages.json";
 import { MARKED, language, piecesOf, setNames, use, type Names, type Words } from "./words";
 
-export { anything, finds, k, language, name, num, said, sorted, spoken, t, tIn, tn, type Said } from "./words";
+export { anything, codes, decimal, finds, k, language, name, num, said, sorted, spoken, t, tIn, tn, within, type Said } from "./words";
 
 const files = import.meta.glob<Words>("./*/*.json", { eager: true, import: "default" });
 

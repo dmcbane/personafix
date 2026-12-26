@@ -3,7 +3,8 @@
 
 use std::path::Path;
 
-use personafix_core::model::edition::Edition;
+use personafix_core::model::{edition::Edition, said::Said};
+use personafix_core::say;
 use personafix_data::settings_file::{self, Table, note};
 use personafix_import_export::sr4;
 use serde::Serialize;
@@ -31,7 +32,7 @@ pub struct NamedSettings {
 pub struct Imported {
     pub id: String,
     /// What the player should know about the settings. It is in the character's notes as well.
-    pub told: Option<String>,
+    pub told: Option<Said>,
 }
 
 fn failed(e: impl std::fmt::Display) -> AppError {
@@ -130,9 +131,10 @@ pub async fn import_with_settings(
             table.told()
         }
         None => {
-            let text = format!(
+            let text = say!(
                 "Made with the settings \"{name}\", which weren't there when it was imported. It \
-                 follows the rulebook."
+                 follows the rulebook.",
+                name
             );
             note(&mut base, &text);
             Some(text)

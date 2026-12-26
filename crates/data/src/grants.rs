@@ -6,7 +6,7 @@ use personafix_core::engine::{
     people::contacts,
     requirements::{Facts, check},
 };
-use personafix_core::model::said::{Joint, list};
+use personafix_core::model::said::{self, Joint, Said, list};
 use personafix_core::model::{
     character::CharacterDraft,
     edition::Edition,
@@ -14,6 +14,7 @@ use personafix_core::model::{
     qualities::{GRANTED, Quality, QualityType},
     rule_table::Rules,
 };
+use personafix_core::say;
 use serde_json::Value;
 use sqlx::SqlitePool;
 
@@ -180,7 +181,7 @@ pub async fn settle(
     pool: &SqlitePool,
     draft: &mut CharacterDraft,
     essence: f64,
-) -> DataResult<Vec<String>> {
+) -> DataResult<Vec<Said>> {
     let granted = |q: &Quality| q.id.starts_with(GRANTED);
     let before: Vec<Quality> = draft
         .qualities
@@ -257,7 +258,7 @@ pub async fn brought_by(
     character: &CharacterDraft,
     new: New<'_>,
     essence: f64,
-) -> DataResult<(Vec<Quality>, Vec<String>)> {
+) -> DataResult<(Vec<Quality>, Vec<Said>)> {
     let mut waiting = vec![];
     match new {
         New::Item(item) => from_items(std::slice::from_ref(item), &mut waiting),
@@ -290,7 +291,7 @@ async fn give(
     mut waiting: Vec<Grant>,
     essence: f64,
     career: bool,
-) -> DataResult<(Vec<Quality>, Vec<String>)> {
+) -> DataResult<(Vec<Quality>, Vec<Said>)> {
     let edition = character.edition;
     // With what is given so far, which can rule out what comes next.
     let mut with = character.clone();
@@ -312,9 +313,11 @@ async fn give(
             facts.career = career;
             let blocked = check(&open, "quality", &facts).blocked;
             if !blocked.is_empty() {
-                notes.push(format!(
-                    "{from} doesn't bring {name}: {}",
-                    list(blocked, Joint::Semicolon)
+                notes.push(say!(
+                    "{from} doesn't bring {name}: {why}",
+                    from = said::name("", from),
+                    name = said::name("qualities/qualities", name),
+                    why = list(blocked, Joint::Semicolon)
                 ));
                 continue;
             }

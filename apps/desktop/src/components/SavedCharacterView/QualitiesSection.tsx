@@ -1,10 +1,11 @@
 import { useMemo, useState } from "react";
 import type { ComputedCharacter, LedgerEvent, Quality } from "../../store/types";
-import { qualityLabel } from "../../store/helpers";
+import { qualityShown } from "../../store/helpers";
 import { AiPrograms } from "../Ai";
 import CritterPowersBlock from "../CritterPowers";
 import QualityPicker from "../QualityPicker";
 import Unapplied from "../Unapplied";
+import { name, rich, t } from "../../lang";
 
 /** Gains, and buys off, qualities in play. Each change goes in the ledger. */
 export default function QualitiesSection({
@@ -49,37 +50,39 @@ export default function QualitiesSection({
         onClick={() => setOpen((o) => !o)}
         className="text-lg font-semibold text-cyber-heading font-mono flex items-center gap-2 w-full text-left"
       >
-        // Change Qualities
-        <span className="text-xs text-cyber-text-dim ml-auto">{open ? "▲ collapse" : "▼ expand"}</span>
+        // {t("Change Qualities")}
+        <span className="text-xs text-cyber-text-dim ml-auto">{open ? t("▲ collapse") : t("▼ expand")}</span>
       </button>
       {open && (
         <div className="mt-4">
           <p className="text-xs text-cyber-text-dim font-mono mb-3">
-            Available: <span className="text-cyber-green">{karma}</span> karma
+            {rich("Available: {karma} karma", { karma: <span className="text-cyber-green">{karma}</span> })}
           </p>
           {leaving && (
             <div className="flex items-center gap-3 flex-wrap mb-4 text-sm text-cyber-text border border-cyber-red/50 rounded p-3">
-              <span>Remove {leaving.name}, with anything it brought?</span>
+              <span>{t("Remove {name}, with anything it brought?", { name: qualityShown(leaving) })}</span>
               <label className="flex items-center gap-2">
-                For
-                <input
-                  type="number"
-                  min={0}
-                  value={price}
-                  onChange={(e) => setPrice(Math.max(0, Math.round(Number(e.target.value))))}
-                  className="w-20 bg-cyber-surface border border-cyber-border rounded px-2 py-1"
-                />
-                karma
+                {rich("For {price} karma", {
+                  price: (
+                    <input
+                      type="number"
+                      min={0}
+                      value={price}
+                      onChange={(e) => setPrice(Math.max(0, Math.round(Number(e.target.value))))}
+                      className="w-20 bg-cyber-surface border border-cyber-border rounded px-2 py-1"
+                    />
+                  ),
+                })}
               </label>
               <button
                 onClick={remove}
                 disabled={applying || price > karma}
                 className="text-cyber-red font-mono hover:underline disabled:opacity-30"
               >
-                Remove
+                {t("Remove")}
               </button>
               <button onClick={() => setLeaving(null)} className="text-cyber-text-dim font-mono hover:underline">
-                Keep
+                {t("Keep")}
               </button>
             </div>
           )}
@@ -88,7 +91,7 @@ export default function QualitiesSection({
             career
             busy={applying}
             affordable={(q) => inPlay(q) <= karma}
-            price={(q) => `${inPlay(q)} karma`}
+            price={(q) => t("{n} karma", { n: inPlay(q) })}
             onAdd={(quality, offered) => {
               void apply({
                 QualityAdded: {
@@ -109,9 +112,9 @@ export default function QualitiesSection({
                 <span className={q.quality_type === "Positive" ? "text-cyber-green" : "text-cyber-red"}>
                   {q.quality_type === "Positive" ? "+" : "−"}
                 </span>
-                <span className="flex-1">{qualityLabel(q)}</span>
+                <span className="flex-1">{qualityShown(q)}</span>
                 <button
-                  aria-label={`Remove ${q.name}`}
+                  aria-label={t("Remove {name}", { name: name("qualities/qualities", q.name) })}
                   disabled={applying}
                   onClick={() => startRemoving(q)}
                   className="text-cyber-red hover:text-cyber-red/80 disabled:opacity-30"

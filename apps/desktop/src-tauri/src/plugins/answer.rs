@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use personafix_core::model::{character::ComputedCharacter, edition::Edition};
+use personafix_core::say;
 use personafix_core::sheets::plain::Plain;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -297,14 +298,16 @@ pub fn ask(
     if let Event::Press { fields, .. } = event {
         let size: usize = fields.iter().map(|(id, text)| id.len() + text.len()).sum();
         if size > BIGGEST_FIELDS {
-            return Err(AppError::validation("That is too much text for a plugin"));
+            return Err(AppError::validation(say!(
+                "That is too much text for a plugin"
+            )));
         }
     }
     let input = question(manifest, event, edition, character, data)?;
     if input.len() > BIGGEST_INPUT {
-        return Err(AppError::validation(
-            "The character is too large for plugins",
-        ));
+        return Err(AppError::validation(say!(
+            "The character is too large for plugins"
+        )));
     }
     let answer = run::call(module, &input, limits).and_then(|bytes| {
         let read = serde_json::from_slice::<Answer>(&bytes);

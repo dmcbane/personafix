@@ -162,7 +162,7 @@ export default function QualityPicker({
           value={search}
           onChange={(e) => { setSearch(e.target.value); setSelected(""); }}
           placeholder={t("Search qualities…")}
-          className="bg-cyber-card border border-cyber-border rounded px-3 py-1.5 text-sm w-40"
+          className="bg-cyber-card border border-cyber-border rounded px-3 py-1.5 text-sm w-56"
         />
         <select
           value={selected}

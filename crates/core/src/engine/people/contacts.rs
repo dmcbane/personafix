@@ -7,6 +7,7 @@ use serde_json::Value;
 use crate::engine::effects::{Effect, EffectKind, total};
 use crate::engine::learning;
 use crate::model::rule_table::{Rule, Rules};
+use crate::model::said::{Said, name};
 use crate::model::{
     character::{CharacterBase, CharacterDraft, ComputedCharacter},
     contacts::Contact,
@@ -14,6 +15,7 @@ use crate::model::{
     qualities::Quality,
 };
 use crate::rules::sr4_bp;
+use crate::say;
 
 /// SR5: the most a contact can cost at creation.
 pub const MOST_POINTS: i32 = 7;
@@ -94,34 +96,38 @@ pub fn is_brought(base: &CharacterBase, contact: &Contact) -> bool {
     !contact.brought_by.is_empty() && base.qualities.iter().any(|q| q.id == contact.brought_by)
 }
 
-pub(super) fn check(c: &ComputedCharacter, new: &Contact, karma: i32) -> Result<(), String> {
+pub(super) fn check(c: &ComputedCharacter, new: &Contact, karma: i32) -> Result<(), Said> {
     let edition = c.base.edition;
     let mut known = c.base.contacts.iter();
     let old = known.find(|k| k.id == new.id);
     if new.name.trim().is_empty() && new.archetype.trim().is_empty() {
-        return Err("Name the contact".to_string());
+        return Err(say!("Name the contact"));
     }
     let (connection, loyalty) = most(edition);
     let was = |f: fn(&Contact) -> u8| old.map_or(0, f);
     if edition == Edition::SR6 && new.group && new.loyalty > MOST_GROUP_LOYALTY {
-        return Err(format!(
-            "The Loyalty of a group can't be above {MOST_GROUP_LOYALTY}"
+        return Err(say!(
+            "The Loyalty of a group can't be above {most}",
+            most = MOST_GROUP_LOYALTY
         ));
     }
     // Characters from files can be over the limit already.
     if new.connection > connection.max(was(|o| o.connection)) {
-        return Err(format!("Connection can't be above {connection}"));
+        return Err(say!("Connection can't be above {most}", most = connection));
     }
     if new.loyalty > loyalty.max(was(|o| o.loyalty)) {
-        return Err(format!("Loyalty can't be above {loyalty}"));
+        return Err(say!("Loyalty can't be above {most}", most = loyalty));
     }
     if !new.pet && (new.connection == 0 || new.loyalty == 0) {
-        return Err("Connection and Loyalty are at least 1".to_string());
+        return Err(say!("Connection and Loyalty are at least 1"));
     }
     if let Some(old) = old.filter(|o| o.fixed_loyalty > 0)
         && (new.loyalty != old.fixed_loyalty || new.fixed_loyalty != old.fixed_loyalty)
     {
-        return Err(format!("The Loyalty of {} can't change", old.name));
+        return Err(say!(
+            "The Loyalty of {name} can't change",
+            name = old.name.as_str()
+        ));
     }
     let raised = |now: u8, was: u8| i32::from(now.saturating_sub(was));
     let raised = raised(new.connection, was(|o| o.connection))
@@ -135,8 +141,8 @@ pub(super) fn check(c: &ComputedCharacter, new: &Contact, karma: i32) -> Result<
     match karma {
         0 => Ok(()),
         _ if karma == price => Ok(()),
-        _ if price == 0 => Err("That costs no karma".to_string()),
-        _ => Err(format!("That costs {price} karma, or none as a reward")),
+        _ if price == 0 => Err(say!("That costs no karma")),
+        _ => Err(say!("That costs {price} karma, or none as a reward", price)),
     }
 }
 
@@ -190,14 +196,20 @@ fn picked<'a>(all: &'a [Contact], quality: &Quality) -> Option<&'a Contact> {
 }
 
 /// Qualities taken for a contact who isn't there.
-pub fn missing(contacts: &[Contact], qualities: &[Quality]) -> Vec<String> {
+pub fn missing(contacts: &[Contact], qualities: &[Quality]) -> Vec<Said> {
     let asking = qualities
         .iter()
         .filter(|q| asks(q, "selectcontact").is_some());
     // One without a choice is reported already.
     asking
         .filter(|q| !q.choice.is_empty() && picked(contacts, q).is_none())
-        .map(|q| format!("{}: there is no contact named {}", q.name, q.choice))
+        .map(|q| {
+            say!(
+                "{name}: there is no contact named {contact}",
+                name = name("qualities/qualities", &q.name),
+                contact = &q.choice
+            )
+        })
         .collect()
 }
 
@@ -321,5 +333,16 @@ mod tests {
         assert_eq!(all, before);
         settle(&mut all, &[]);
         assert_eq!(all.len(), 1);
+    }
+
+    #[test]
+    fn refusals_have_parts_to_translate() {
+        let now = SR5Rules.apply_improvements(&base(Edition::SR5), &[]);
+        let refused = |c: Contact, karma| check(&now, &c, karma).unwrap_err();
+        let high = refused(contact(3, 7), 0);
+        assert_eq!(high, "Loyalty can't be above 6");
+        assert_eq!(high.template(), "Loyalty can't be above {most}");
+        let nobody = refused(Contact::default(), 0);
+        assert_eq!(nobody.template(), "Name the contact");
     }
 }

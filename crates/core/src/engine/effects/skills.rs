@@ -6,6 +6,7 @@ use serde_json::Value;
 use super::{Compiler, Effect, EffectKind, Support, attr, text};
 use crate::engine::expr::Variables;
 use crate::model::{edition::Edition, qualities::Quality};
+use crate::say;
 
 const IN_PLAY: &str = "/character/created";
 const AT_CREATION: &str = "/character/created = false";
@@ -139,7 +140,9 @@ impl<V: Variables + ?Sized> Compiler<'_, V> {
                     "AGI" => "LOG",
                     "REA" => "INT",
                     "STR" => "CHA",
-                    _ => return self.problem(format!("{tag}: '{choice}' isn't physical")),
+                    _ => {
+                        return self.problem(say!("{tag}: '{choice}' isn't physical", tag, choice));
+                    }
                 };
                 out.push(Effect::new(K::SwapAttribute, choice, 0.0).with(mental));
             }
@@ -210,7 +213,7 @@ impl<V: Variables + ?Sized> Compiler<'_, V> {
                     IN_PLAY | "career" => IN_PLAY,
                     AT_CREATION | "create" => AT_CREATION,
                     other => {
-                        return self.problem(format!("{tag}: '{other}' isn't understood"));
+                        return self.problem(say!("{tag}: '{other}' isn't understood", tag, other));
                     }
                 }
                 .to_string();

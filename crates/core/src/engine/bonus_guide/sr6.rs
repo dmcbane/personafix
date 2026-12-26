@@ -10,7 +10,13 @@ use crate::engine::{
     sr6_arts, sr6_gear, sr6_magic, sr6_matrix,
     sr6_traits::{self, data::play},
 };
-use crate::model::{items::OwnedItem, qualities::Quality, sr6};
+use crate::model::{
+    items::OwnedItem,
+    qualities::Quality,
+    said::{Arg, IntoArg, Joint, Said, k, list, name, skill_name, word},
+    sr6,
+};
+use crate::say;
 
 pub const QUALITY: &str = "qualities/qualities";
 
@@ -154,72 +160,77 @@ pub(super) const DETAILS: [&str; 12] = [
     "gives",
 ];
 
-pub fn list() -> &'static [Part] {
+pub fn parts() -> &'static [Part] {
     PARTS
 }
 
-fn signed(value: &Value) -> String {
+fn signed(value: &Value) -> Arg {
     match value.as_i64() {
-        Some(v) if v >= 0 => format!("+{v}"),
-        _ => value.to_string(),
+        Some(v) if v >= 0 => say!("+{n}", n = v).into_arg(),
+        Some(v) => v.into_arg(),
+        None => value.to_string().into_arg(),
     }
 }
 
-fn name(key: &str) -> &str {
-    let found = ATTRIBUTES.iter().find(|a| a.0 == key);
-    found.map_or(key, |a| a.2)
-}
-
 /// One effect in words.
-fn sentence(effect: &Map<String, Value>) -> String {
-    let mut said = vec![];
+fn sentence(effect: &Map<String, Value>) -> Said {
+    let mut said: Vec<Said> = vec![];
     for (field, value) in effect {
         let Some(part) = PARTS.iter().find(|p| p.field == field) else {
             continue;
         };
+        let label = word(part.label);
         match value {
-            Value::Object(all) => {
-                let word = if part.takes == ByAttribute {
-                    ""
-                } else {
-                    " dice"
+            Value::Object(all) => said.extend(all.iter().map(|(key, v)| {
+                let attribute = ATTRIBUTES.iter().find(|a| a.0 == key);
+                let what = match (attribute, part.takes) {
+                    (Some(a), _) => word(a.2),
+                    (None, BySkill) => skill_name(key),
+                    (None, _) => word(key),
                 };
-                let word = if part.takes == ByFiringMode { "" } else { word };
-                said.extend(all.iter().map(|(key, v)| {
-                    let key = name(key);
-                    match part.takes {
-                        ByFiringMode => format!("{}, {key}: {v}", part.label),
-                        _ => format!("{key}: {}{word}", signed(v)),
+                match part.takes {
+                    ByFiringMode => {
+                        say!(
+                            "{label}, {mode}: {n}",
+                            label,
+                            mode = what,
+                            n = v.to_string()
+                        )
                     }
-                }));
-            }
-            Value::Bool(_) => said.push(part.label.to_string()),
-            v => said.push(format!("{}: {}", part.label, signed(v))),
+                    ByAttribute => say!("{what}: {n}", what, n = signed(v)),
+                    _ => say!("{what}: {dice}", what, dice = dice(v)),
+                }
+            })),
+            Value::Bool(_) => said.push(Said::of(label)),
+            v => said.push(say!("{what}: {n}", what = label, n = signed(v))),
         }
     }
     if let Some(all) = effect.get("gives").and_then(Value::as_array) {
-        said.extend(
-            all.iter()
-                .filter_map(Value::as_str)
-                .map(|g| format!("Gives: {g}")),
-        );
+        let all = all.iter().filter_map(Value::as_str);
+        said.extend(all.map(|what| say!("Gives: {what}", what = name("", what))));
     }
-    let mut out = said.join("; ");
-    let is = |field: &str| effect.get(field) == Some(&Value::Bool(true));
-    if is("perRating") {
-        out.push_str(", for each point of rating");
+    let mut out = Said::of(list(said, Joint::Semicolon));
+    if effect.get("perRating") == Some(&Value::Bool(true)) {
+        out = say!("{effect}, for each point of rating", effect = out);
     }
-    match effect.get("when").and_then(Value::as_str) {
-        Some("wireless") => out.push_str(", only when wireless"),
-        Some("active") => out.push_str(", only while it is on"),
-        _ => {}
+    out = match effect.get("when").and_then(Value::as_str) {
+        Some("wireless") => say!("{effect}, only when wireless", effect = out),
+        Some("active") => say!("{effect}, only while it is on", effect = out),
+        _ => out,
+    };
+    match effect.get("situation").and_then(Value::as_str) {
+        Some(text) if !text.is_empty() => say!("{effect}, only then: {text}", effect = out, text),
+        _ => out,
     }
-    if let Some(situation) = effect.get("situation").and_then(Value::as_str)
-        && !situation.is_empty()
-    {
-        out.push_str(&format!(", only then: {situation}"));
-    }
-    out
+}
+
+fn some(text: &str) -> Option<Arg> {
+    let text = text.trim();
+    (!text.is_empty()).then(|| text.into_arg())
+}
+
+fn dice(n: &Value) -> Said {
+    say!("{n} dice", n = signed(n))
 }
 
 fn as_item(data: &Value, kind: &str, rating: i32) -> OwnedItem {
@@ -233,7 +244,7 @@ fn as_item(data: &Value, kind: &str, rating: i32) -> OwnedItem {
     }
     OwnedItem {
         kind: kind.to_string(),
-        name: data["name"].as_str().unwrap_or("It").to_string(),
+        name: data["name"].as_str().unwrap_or(k("It")).to_string(),
         rating,
         data,
         ..Default::default()
@@ -256,51 +267,60 @@ pub fn meaning(data: &Value, kind: &str, rating: i32) -> Meaning {
     if kind == QUALITY {
         let own = data["effects"].as_object().into_iter().flatten();
         out.does.extend(own.map(|(field, value)| {
-            let field = spaced(field);
+            let field = spaced(field).into_arg();
             match value {
-                Value::Bool(_) => field,
-                value => format!("{field}: {}", super::details(value)),
+                Value::Bool(_) => Said::of(field),
+                value => say!(
+                    "{label}: {what}",
+                    label = field,
+                    what = super::details(value)
+                ),
             }
         }));
     }
     if let Ok(play) = play(&item) {
         for line in play.lines {
-            let dice = match line.dice {
-                0 => String::new(),
-                dice => format!(" {dice:+} dice"),
-            };
-            let edge = match line.edge {
-                0 => String::new(),
-                edge => format!(" {edge} Edge"),
-            };
-            let at = line.at.join(", ");
-            let text = line.text;
-            out.does
-                .push(format!("In play, at {at}:{dice}{edge} {text}"));
+            let mut what = vec![];
+            if line.dice != 0 {
+                what.push(dice(&line.dice.into()).into_arg());
+            }
+            if line.edge != 0 {
+                what.push(say!("{n} Edge", n = line.edge).into_arg());
+            }
+            what.extend(some(&line.text));
+            let at = list(line.at.into_iter().map(word), Joint::Comma);
+            out.does.push(match what.is_empty() {
+                true => say!("In play, at {at}:", at),
+                false => say!(
+                    "In play, at {at}: {what}",
+                    at,
+                    what = list(what, Joint::Space)
+                ),
+            });
         }
-        let states = play.states.into_iter();
-        out.does.extend(states.map(|s| {
-            let dice = match s.dice {
-                0 => String::new(),
-                dice => format!(" {dice:+} dice."),
-            };
-            format!("A state to switch on, {}:{dice} {}", s.label, s.text)
+        out.does.extend(play.states.into_iter().map(|s| {
+            let mut what = vec![];
+            if s.dice != 0 {
+                what.push(say!("{dice}.", dice = dice(&s.dice.into())).into_arg());
+            }
+            what.extend(some(&s.text));
+            let (name, none) = (s.label, what.is_empty());
+            let what = list(what, Joint::Space);
+            match none {
+                true => say!("A state to switch on, {name}:", name),
+                false => say!("A state to switch on, {name}: {what}", name, what),
+            }
         }));
     }
-    out.does.iter_mut().for_each(|s| *s = s.trim().to_string());
     out.not.extend(problems(data, kind));
-    if let Some(note) = sr6_traits::note(&item) {
-        let start = format!("{}: ", item.name);
-        out.not
-            .push(note.trim_start_matches(start.as_str()).to_string());
-    }
+    out.not.extend(sr6_traits::left_out(&item));
     out
 }
 
 /// What of an entry the app couldn't read once somebody has it.
-pub fn problems(data: &Value, kind: &str) -> Vec<String> {
+pub fn problems(data: &Value, kind: &str) -> Vec<Said> {
     let item = as_item(data, kind, 1);
-    let mut out = vec![];
+    let mut out: Vec<Said> = vec![];
     out.extend(sr6_gear::data::effects(&item).err());
     out.extend(sr6_gear::data::rules(&item).err());
     out.extend(play(&item).err());
@@ -315,6 +335,7 @@ pub fn problems(data: &Value, kind: &str) -> Vec<String> {
         out.extend(sr6_arts::data::rules(&quality).err());
         out.extend(sr6::effects(&quality).err());
     }
+    let mut attributes = vec![];
     let bad = |v: &Value| !ATTRIBUTES.iter().any(|a| Some(a.0) == v.as_str());
     let effects = match &item.data["effects"] {
         Value::Array(all) => all.clone(),
@@ -323,7 +344,17 @@ pub fn problems(data: &Value, kind: &str) -> Vec<String> {
     for effect in effects {
         let named = effect["attributes"].as_object().into_iter().flatten();
         let wrong = named.map(|(key, _)| json!(key)).filter(bad);
-        out.extend(wrong.map(|key| format!("{}: there is no attribute {key}", item.name)));
+        attributes.extend(wrong.map(|key| {
+            say!(
+                "{name}: there is no attribute {key}",
+                name = match data["name"].as_str() {
+                    Some(own) => name(kind, own),
+                    None => word(&item.name),
+                },
+                key = key.to_string()
+            )
+        }));
     }
+    out.extend(attributes);
     out
 }

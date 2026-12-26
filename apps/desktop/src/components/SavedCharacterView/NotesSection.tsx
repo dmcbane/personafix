@@ -1,5 +1,6 @@
 import type { Dispatch, SetStateAction } from "react";
 import { type ComputedCharacter } from "../../store/characterStore";
+import { t } from "../../lang";
 
 export default function NotesSection({
   base,
@@ -31,8 +32,8 @@ export default function NotesSection({
         }}
         className="text-lg font-semibold text-cyber-heading font-mono flex items-center gap-2 w-full text-left"
       >
-        // Character Notes
-        <span className="text-xs text-cyber-text-dim ml-auto">{showNotes ? "▲ collapse" : "▼ expand"}</span>
+        // {t("Character Notes")}
+        <span className="text-xs text-cyber-text-dim ml-auto">{showNotes ? t("▲ collapse") : t("▼ expand")}</span>
       </button>
 
       {showNotes && (
@@ -40,7 +41,7 @@ export default function NotesSection({
           <textarea
             value={notesText ?? ""}
             onChange={(e) => setNotesText(e.target.value)}
-            placeholder="Backstory, run log, contacts encountered…"
+            placeholder={t("Backstory, run log, contacts encountered…")}
             rows={8}
             className="w-full bg-cyber-surface border border-cyber-border rounded px-3 py-2 text-sm text-cyber-text placeholder-cyber-text-dim focus:border-cyber-green outline-none resize-y font-mono"
           />
@@ -54,9 +55,9 @@ export default function NotesSection({
               disabled={notesSaving}
               className="px-3 py-1.5 rounded bg-cyber-green/10 border border-cyber-green text-cyber-green text-sm hover:bg-cyber-green/20 disabled:opacity-40 transition-colors"
             >
-              {notesSaving ? "Saving…" : "Save Notes"}
+              {notesSaving ? t("Saving…") : t("Save Notes")}
             </button>
-            <span className="text-xs text-cyber-text-dim">Auto-saved on blur is not enabled — click Save.</span>
+            <span className="text-xs text-cyber-text-dim">{t("Auto-saved on blur is not enabled — click Save.")}</span>
           </div>
         </div>
       )}

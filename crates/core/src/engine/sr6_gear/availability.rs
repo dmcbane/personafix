@@ -3,11 +3,18 @@
 use super::data::{number, text};
 use crate::engine::expr::{Availability, Legality};
 use crate::model::items::{Grade, OwnedItem};
+use crate::model::said::{self, Said};
+use crate::say;
 
 /// An item with its grade, and with the parts that change it.
-pub fn total(item: &OwnedItem, holder: Option<&OwnedItem>) -> Result<Availability, String> {
+pub fn total(item: &OwnedItem, holder: Option<&OwnedItem>) -> Result<Availability, Said> {
     if item.data["availabilityFromParent"] == true {
-        let holder = holder.ok_or_else(|| format!("{}: it isn't in anything", item.name))?;
+        let holder = holder.ok_or_else(|| {
+            say!(
+                "{name}: it isn't in anything",
+                name = said::name(&item.kind, &item.name)
+            )
+        })?;
         return total_of(holder, item, holder.grade.as_ref());
     }
     // Implants in an implant are of its grade (p. 282).
@@ -23,7 +30,7 @@ fn total_of(
     rated: &OwnedItem,
     item: &OwnedItem,
     grade: Option<&Grade>,
-) -> Result<Availability, String> {
+) -> Result<Availability, Said> {
     let (value, is_modifier) = match number(rated, "availability")? {
         Some(value) => (value, false),
         None => match number(rated, "availabilityModifier")? {
@@ -40,7 +47,13 @@ fn total_of(
             "" => Legality::Legal,
             "licence" => Legality::Restricted,
             "illegal" => Legality::Forbidden,
-            other => return Err(format!("{}: legality '{other}'", item.name)),
+            other => {
+                return Err(say!(
+                    "{name}: legality '{other}'",
+                    name = said::name(&item.kind, &item.name),
+                    other
+                ));
+            }
         },
         is_modifier,
     };
@@ -71,17 +84,18 @@ pub fn shown(a: Availability) -> String {
 }
 
 /// What a new character has that is too hard to get.
-pub fn problems(items: &[OwnedItem], limit: i64) -> Vec<String> {
-    fn gather(item: &OwnedItem, holder: Option<&OwnedItem>, limit: i64, out: &mut Vec<String>) {
+pub fn problems(items: &[OwnedItem], limit: i64) -> Vec<Said> {
+    fn gather(item: &OwnedItem, holder: Option<&OwnedItem>, limit: i64, out: &mut Vec<Said>) {
         if !item.included {
             match total(item, holder) {
                 Ok(a) if a.is_modifier || a.value <= limit => {}
-                Ok(a) => out.push(format!(
-                    "{} has availability {}; a new character can have up to {limit}",
-                    item.label(),
-                    a.value
+                Ok(a) => out.push(say!(
+                    "{name} has availability {value}; a new character can have up to {limit}",
+                    name = item.said(),
+                    value = a.value,
+                    limit
                 )),
-                Err(e) => out.push(format!("Availability of {e}")),
+                Err(e) => out.push(say!("Availability of {problem}", problem = e)),
             }
         }
         for part in &item.children {
@@ -97,21 +111,22 @@ pub fn problems(items: &[OwnedItem], limit: i64) -> Vec<String> {
 
 /// What is illegal, for characters who can only have what isn't. Some categories are allowed all the
 /// same (Companion p. 15).
-pub fn illegal(items: &[OwnedItem], allowed: &[String]) -> Vec<String> {
+pub fn illegal(items: &[OwnedItem], allowed: &[String]) -> Vec<Said> {
     fn gather(
         item: &OwnedItem,
         holder: Option<&OwnedItem>,
         allowed: &[String],
-        out: &mut Vec<String>,
+        out: &mut Vec<Said>,
     ) {
         let category = text(item, "category");
         // What can't be read is among the problems with availability.
         let letter = total(item, holder).map(|a| a.legality);
         let exempt = item.included || allowed.iter().any(|a| a == category);
         if letter == Ok(Legality::Forbidden) && !exempt {
-            let name = item.label();
-            out.push(format!(
-                "{name} is illegal, which this level of play rules out"
+            let name = item.said();
+            out.push(say!(
+                "{name} is illegal, which this level of play rules out",
+                name
             ));
         }
         for part in &item.children {
@@ -184,7 +199,14 @@ mod tests {
         box_.children = vec![item(0, json!({"availability": 9}))];
         let problems = problems(&[box_.clone()], 6);
         assert_eq!(problems.len(), 1);
-        assert!(problems[0].contains("availability 9"));
+        assert_eq!(
+            problems[0],
+            "Gadget has availability 9; a new character can have up to 6"
+        );
+        assert_eq!(
+            problems[0].template(),
+            "{name} has availability {value}; a new character can have up to {limit}"
+        );
         box_.children[0].included = true;
         assert!(super::problems(&[box_], 6).is_empty());
     }

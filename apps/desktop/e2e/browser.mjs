@@ -93,6 +93,8 @@ export async function launch(profile) {
   const page = {
     errors,
     send,
+    /** Seconds to wait for something. */
+    patience: 5,
     async evaluate(fn, ...args) {
       const { result, exceptionDetails } = await send("Runtime.evaluate", {
         expression: `(${fn})(...${JSON.stringify(args)})`, awaitPromise: true, returnByValue: true,
@@ -102,7 +104,7 @@ export async function launch(profile) {
     },
     /** Wait until fn is truthy in the page. */
     async until(what, fn, ...args) {
-      for (let i = 0; i < 100; i++) {
+      for (let i = 0; i < page.patience * 20; i++) {
         const value = await page.evaluate(fn, ...args);
         if (value) return value;
         await new Promise((r) => setTimeout(r, 50));

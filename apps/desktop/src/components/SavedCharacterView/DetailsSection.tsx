@@ -3,25 +3,26 @@ import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import type { ComputedCharacter } from "../../store/types";
 import { fmtErr } from "../../utils";
+import { k, t } from "../../lang";
 
 const SHORT = {
-  alias: "Alias",
-  player: "Player",
-  sex: "Sex",
-  age: "Age",
-  height: "Height",
-  weight: "Weight",
-  eyes: "Eyes",
-  hair: "Hair",
-  skin: "Skin",
-  group_name: "Group",
+  alias: k("Alias"),
+  player: k("Player"),
+  sex: k("Sex"),
+  age: k("Age"),
+  height: k("Height"),
+  weight: k("Weight"),
+  eyes: k("Eyes"),
+  hair: k("Hair"),
+  skin: k("Skin"),
+  group_name: k("Group"),
 };
 const LONG = {
-  concept: "Concept",
-  description: "Description",
-  background: "Background",
-  game_notes: "Notes from play",
-  group_notes: "Notes about the group",
+  concept: k("Concept"),
+  description: k("Description"),
+  background: k("Background"),
+  game_notes: k("Notes from play"),
+  group_notes: k("Notes about the group"),
 };
 type Details = Record<keyof typeof SHORT | keyof typeof LONG, string>;
 interface Shown {
@@ -68,8 +69,8 @@ export default function DetailsSection({ base }: { base: ComputedCharacter["base
   const add = () =>
     act(async () => {
       const path = await open({
-        title: "Add a picture",
-        filters: [{ name: "Picture", extensions: ["png", "jpg", "jpeg"] }],
+        title: t("Add a picture"),
+        filters: [{ name: t("Picture"), extensions: ["png", "jpg", "jpeg"] }],
       });
       if (path) await invoke("add_portrait", { characterId, contactId: of, path });
     });
@@ -86,7 +87,7 @@ export default function DetailsSection({ base }: { base: ComputedCharacter["base
   };
 
   const nameOf = (contact: string) =>
-    contact === "" ? base.name : (base.contacts.find((c) => c.id === contact)?.name ?? "a contact that is gone");
+    contact === "" ? base.name : (base.contacts.find((c) => c.id === contact)?.name ?? t("a contact that is gone"));
 
   return (
     <div className="bg-cyber-card border border-cyber-border rounded-lg p-4 mb-4">
@@ -94,8 +95,8 @@ export default function DetailsSection({ base }: { base: ComputedCharacter["base
         onClick={() => setExpanded((e) => !e)}
         className="text-lg font-semibold text-cyber-heading font-mono flex items-center gap-2 w-full text-left"
       >
-        // Description and Pictures
-        <span className="text-xs text-cyber-text-dim ml-auto">{expanded ? "▲ collapse" : "▼ expand"}</span>
+        // {t("Description and Pictures")}
+        <span className="text-xs text-cyber-text-dim ml-auto">{expanded ? t("▲ collapse") : t("▼ expand")}</span>
       </button>
       {error && <p className="text-cyber-red text-sm mt-2">{error}</p>}
       {expanded && details && (
@@ -108,11 +109,11 @@ export default function DetailsSection({ base }: { base: ComputedCharacter["base
                 <div className="flex gap-1">
                   {portraits.find((o) => o.contact_id === p.contact_id) !== p && (
                     <button className={BUTTON} onClick={() => act(() => invoke("make_main_portrait", { id: p.id }))}>
-                      Use first
+                      {t("Use first")}
                     </button>
                   )}
                   <button className={BUTTON} onClick={() => act(() => invoke("remove_portrait", { id: p.id }))}>
-                    Remove
+                    {t("Remove")}
                   </button>
                 </div>
               </figure>
@@ -120,14 +121,14 @@ export default function DetailsSection({ base }: { base: ComputedCharacter["base
           </div>
           <div className="flex gap-2 items-center">
             <button className={BUTTON} onClick={add}>
-              Add a picture…
+              {t("Add a picture…")}
             </button>
             {base.contacts.length > 0 && (
-              <select aria-label="Picture of" value={of} onChange={(e) => setOf(e.target.value)} className={`${FIELD} w-auto`}>
-                <option value="">of {base.name}</option>
+              <select aria-label={t("Picture of")} value={of} onChange={(e) => setOf(e.target.value)} className={`${FIELD} w-auto`}>
+                <option value="">{t("of {name}", { name: base.name })}</option>
                 {base.contacts.map((c) => (
                   <option key={c.id} value={c.id}>
-                    of {c.name}
+                    {t("of {name}", { name: c.name })}
                   </option>
                 ))}
               </select>
@@ -136,9 +137,9 @@ export default function DetailsSection({ base }: { base: ComputedCharacter["base
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {Object.entries(SHORT).map(([field, label]) => (
               <label key={field} className="text-xs text-cyber-text-dim">
-                {label}
+                {t(label)}
                 <input
-                  aria-label={label}
+                  aria-label={t(label)}
                   value={details[field as keyof Details]}
                   onChange={(e) => change(field, e.target.value)}
                   className={FIELD}
@@ -148,9 +149,9 @@ export default function DetailsSection({ base }: { base: ComputedCharacter["base
           </div>
           {Object.entries(LONG).map(([field, label]) => (
             <label key={field} className="block text-xs text-cyber-text-dim">
-              {label}
+              {t(label)}
               <textarea
-                aria-label={label}
+                aria-label={t(label)}
                 rows={3}
                 value={details[field as keyof Details]}
                 onChange={(e) => change(field, e.target.value)}
@@ -159,7 +160,7 @@ export default function DetailsSection({ base }: { base: ComputedCharacter["base
             </label>
           ))}
           <button className={BUTTON} disabled={!changed} onClick={saveDetails}>
-            Save Description
+            {t("Save Description")}
           </button>
         </div>
       )}

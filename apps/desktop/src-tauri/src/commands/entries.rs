@@ -11,7 +11,11 @@ use personafix_core::engine::{
     },
     sr6,
 };
-use personafix_core::model::edition::Edition;
+use personafix_core::model::{
+    edition::Edition,
+    said::{Joint, Said, list},
+};
+use personafix_core::say;
 use personafix_data::{
     custom::Entry,
     editor::{
@@ -73,7 +77,7 @@ pub async fn form(pool: &SqlitePool, edition: Edition, kind: &str) -> Result<For
         shape: edit::shape(pool, edition, kind).await?,
         bonuses,
         parts: if sixth {
-            guide::list().to_vec()
+            guide::parts().to_vec()
         } else {
             vec![]
         },
@@ -164,9 +168,9 @@ pub async fn open_own_entry(
     let edition = own_folders(&own_file(LIST)?).edition(&id)?;
     let (old, data) = edit::opened(&original(&state).await?, edition, &entry).await?;
     if old.is_none() && !entry.adds {
-        return Err(AppError::validation(
-            "The entry that it changes isn't in the game data anymore",
-        ));
+        return Err(AppError::validation(say!(
+            "The entry that it changes isn't in the game data anymore"
+        )));
     }
     Ok(Opened {
         data,
@@ -203,11 +207,16 @@ pub async fn check_entry(work: Work, state: State<'_, AppState>) -> Result<Check
     Ok(tried.checked)
 }
 
+/// Several reasons as one.
+pub(super) fn all_of(stops: Vec<Said>) -> Said {
+    Said::of(list(stops, Joint::Semicolon))
+}
+
 /// Gives its id in the game data.
 pub async fn save(list: &Path, pool: &SqlitePool, work: &Work) -> Result<String, AppError> {
     let tried = tried(list, pool, work).await?;
     let Some(with) = tried.with.filter(|_| tried.checked.stops.is_empty()) else {
-        return Err(AppError::validation(tried.checked.stops.join("; ")));
+        return Err(AppError::validation(all_of(tried.checked.stops)));
     };
     with.layer.pool.close().await;
     with.draft.keep()?;
@@ -244,7 +253,7 @@ pub async fn delete_own_entry(
 }
 
 /// What the kinds of a folder's entries are called.
-pub(super) fn labels(entries: &[Entry]) -> BTreeMap<String, String> {
+pub(super) fn labels(entries: &[Entry]) -> BTreeMap<String, Said> {
     let all = entries.iter();
     all.map(|e| (e.kind.clone(), editor::words::kind(&e.kind)))
         .collect()

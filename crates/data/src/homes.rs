@@ -2,7 +2,9 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+use personafix_core::model::said::{self, Joint, Said, k};
 use personafix_core::model::{character::CharacterDraft, edition::Edition, items::OwnedItem};
+use personafix_core::say;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
@@ -76,7 +78,7 @@ pub struct Home {
     /// Of that, what the lifestyle it replaces didn't cost already.
     pub more: f64,
     pub takes_bonus: bool,
-    pub problems: Vec<String>,
+    pub problems: Vec<Said>,
     pub item: OwnedItem,
 }
 
@@ -89,6 +91,9 @@ pub struct Aspect {
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct Level {
     pub name: String,
+    /// If the name is only a number.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shown: Option<Said>,
     pub points: i32,
 }
 
@@ -159,10 +164,11 @@ impl Book {
                 all.retain(|(l, data)| is_offered(data) || has(l));
             }
             if all.is_empty() && *kind != QUALITY {
-                return Err(DataError::Invalid(format!(
-                    "building a lifestyle from parts needs {source}, which isn't among the \
-                     selected books"
-                )));
+                return Err(say!(
+                    "building a lifestyle from parts needs {source}, which isn't among the selected books",
+                    source
+                )
+                .into());
             }
             let all = all.into_iter().map(|(l, data)| (l.id, unmarked(data)));
             book.0.insert(kind, all.collect());
@@ -214,7 +220,7 @@ fn price(home: &mut Home, draft: &CharacterDraft) -> DataResult<()> {
         after.items.push(item);
         let (cost, problems) = after.items_price();
         match problems.into_iter().find(|p| !known.contains(p)) {
-            Some(problem) => Err(DataError::Invalid(format!("no price for {problem}"))),
+            Some(problem) => Err(shop::no_price(&problem)),
             None => Ok(cost - before),
         }
     };
@@ -256,8 +262,12 @@ pub fn rents(draft: &CharacterDraft) -> DataResult<Vec<Rent>> {
             pay_for(other, draft.edition, 1);
         }
         let price = one.item_costs().get(&item.id).copied();
-        let price =
-            price.ok_or_else(|| DataError::Invalid(format!("no price for {}", item.name)))?;
+        let price = price.ok_or_else(|| {
+            DataError::from(say!(
+                "no price for {problem}",
+                problem = said::name("", &item.name)
+            ))
+        })?;
         out.push(Rent {
             id: item.id.clone(),
             name: item.name.clone(),
@@ -412,19 +422,23 @@ fn items(picked: &[Picked]) -> Vec<OwnedItem> {
 
 // -- SR4: every point has its price --
 
-const SAFEHOUSE: &str = "Safehouse";
+const SAFEHOUSE: &str = k("Safehouse");
 const SR4_BASES: [(&str, &str); 3] = [
-    ("Advanced", "Advanced"),
-    ("Bolt hole", "BoltHole"),
+    (k("Advanced"), "Advanced"),
+    (k("Bolt hole"), "BoltHole"),
     (SAFEHOUSE, SAFEHOUSE),
 ];
 const SR4_ASPECTS: [(&str, &str, &str); 5] = [
-    ("Neighborhood", "lifestyles/neighborhoods", "neighborhood"),
-    ("Necessities", "lifestyles/necessities", "necessities"),
-    ("Comforts", "lifestyles/comforts", "comforts"),
-    ("Security", "lifestyles/securities", "security"),
     (
-        "Entertainment",
+        k("Neighborhood"),
+        "lifestyles/neighborhoods",
+        "neighborhood",
+    ),
+    (k("Necessities"), "lifestyles/necessities", "necessities"),
+    (k("Comforts"), "lifestyles/comforts", "comforts"),
+    (k("Security"), "lifestyles/securities", "security"),
+    (
+        k("Entertainment"),
         "lifestyles/entertainments",
         "entertainment",
     ),
@@ -457,6 +471,7 @@ fn fourth(book: &Book, mut plan: Plan) -> DataResult<Home> {
             levels.push(Level {
                 name: text(data, "name").to_string(),
                 points,
+                ..Default::default()
             });
         }
         levels.sort_by_key(|l| l.points);
@@ -583,6 +598,7 @@ fn fifth(book: &Book, mut plan: Plan, draft: &CharacterDraft) -> DataResult<Home
         let levels = (0..=raises).map(|n| Level {
             name: (least + n).to_string(),
             points: n,
+            ..Default::default()
         });
         aspects.push(Aspect {
             name: name.to_string(),
@@ -602,7 +618,11 @@ fn fifth(book: &Book, mut plan: Plan, draft: &CharacterDraft) -> DataResult<Home
 
     let mut problems = unnamed(&picked);
     if points > most {
-        problems.push(format!("It has {most} points, and this takes {points}."));
+        problems.push(say!(
+            "It has {most} points, and this takes {points}.",
+            most,
+            points
+        ));
     }
     for p in &picked {
         problems.extend(rules(p, &plan, &picked, draft));
@@ -686,7 +706,7 @@ fn grids(book: &Book, base: &Value) -> Vec<OwnedItem> {
 }
 
 /// What a quality needs or rules out.
-fn rules(p: &Picked, plan: &Plan, all: &[Picked], draft: &CharacterDraft) -> Vec<String> {
+fn rules(p: &Picked, plan: &Plan, all: &[Picked], draft: &CharacterDraft) -> Vec<Said> {
     let has = |kind: &str, name: &str| match kind {
         "lifestyle" => plan.base == name,
         "lifestylequality" => all.iter().any(|p| p.extra.name == name),
@@ -702,25 +722,38 @@ fn rules(p: &Picked, plan: &Plan, all: &[Picked], draft: &CharacterDraft) -> Vec
                     one => std::slice::from_ref(one),
                 };
                 let listed = listed.iter().filter_map(Value::as_str);
-                names.extend(listed.map(|n| (has(kind, n), n)));
+                names.extend(listed.map(|n| (has(kind, n), n, kind.as_str())));
             }
-            let any = names.iter().any(|(has, _)| *has);
+            let any = names.iter().any(|(has, ..)| *has);
             let met = match (wanted, how.as_str()) {
-                (true, "allof") => names.iter().all(|(has, _)| *has),
+                (true, "allof") => names.iter().all(|(has, ..)| *has),
                 (true, _) => any,
                 (false, _) => !any,
             };
             if met {
                 continue;
             }
-            let name = &p.extra.name;
+            let called = said::name(QUALITY, &p.extra.name);
             let listed = |only: bool| {
-                let names = names.iter().filter(|(has, _)| *has || !only);
-                names.map(|(_, n)| *n).collect::<Vec<_>>().join(" or ")
+                let names = names.iter().filter(|(has, ..)| *has || !only);
+                let names = names.map(|(_, n, kind)| match *kind {
+                    "lifestyle" => said::name("lifestyles/lifestyles", *n),
+                    "lifestylequality" => said::name(QUALITY, *n),
+                    _ => said::name("qualities/qualities", *n),
+                });
+                said::list(names, Joint::Or)
             };
             out.push(match wanted {
-                true => format!("{name} needs {}.", listed(false)),
-                false => format!("{name} doesn't go with {}.", listed(true)),
+                true => say!(
+                    "{name} needs {names}.",
+                    name = called,
+                    names = listed(false)
+                ),
+                false => say!(
+                    "{name} doesn't go with {names}.",
+                    name = called,
+                    names = listed(true)
+                ),
             });
         }
     }
@@ -754,6 +787,7 @@ fn sixth(book: &Book, mut plan: Plan) -> DataResult<Home> {
             levels.push(Level {
                 name: text(data, "level").to_string(),
                 points: whole(data, "lp")?,
+                ..Default::default()
             });
         }
         levels.sort_by_key(|l| l.points);
@@ -825,14 +859,24 @@ fn sr6_cost(book: &Book, points: i32) -> DataResult<(String, i64)> {
 
 fn extra(id: &str, data: &Value) -> DataResult<Extra> {
     let lp = whole(data, "lp")?;
-    let sized = |name: String, points: i32| Level { name, points };
+    let sized = |name: String, points: i32| Level {
+        name,
+        points,
+        ..Default::default()
+    };
+    // They have no names, only numbers.
+    let numbered = |shown: Said, points: i32| Level {
+        name: shown.to_string(),
+        shown: Some(shown),
+        points,
+    };
     let mut sizes = vec![];
     if data["perLevel"] == true {
         let most = data["maxLevel"].as_u64().unwrap_or(1).clamp(1, 20) as i32;
-        sizes.extend((1..=most).map(|n| sized(format!("Level {n}"), n * lp)));
+        sizes.extend((1..=most).map(|n| numbered(say!("Level {n}", n), n * lp)));
     } else if let Some(options) = data["lpOptions"].as_array() {
         let options = options.iter().filter_map(Value::as_i64);
-        sizes.extend(options.map(|n| sized(format!("{n} LP"), n as i32)));
+        sizes.extend(options.map(|n| numbered(say!("{n} LP", n), n as i32)));
     } else if let Some(options) = data["lpByOption"].as_object() {
         let points = |v: &Value| v.as_i64().unwrap_or_default() as i32;
         sizes.extend(options.iter().map(|(n, v)| sized(n.clone(), points(v))));
@@ -854,11 +898,16 @@ fn extra(id: &str, data: &Value) -> DataResult<Extra> {
     })
 }
 
-fn unnamed(picked: &[Picked]) -> Vec<String> {
+fn unnamed(picked: &[Picked]) -> Vec<Said> {
     let open = |p: &&Picked| p.extra.open && p.chosen.choice.trim().is_empty();
     let all = picked.iter().filter(open);
-    all.map(|p| format!("Say what {} is for.", p.extra.name))
-        .collect()
+    all.map(|p| {
+        say!(
+            "Say what {name} is for.",
+            name = said::name(QUALITY, &p.extra.name)
+        )
+    })
+    .collect()
 }
 
 fn called(plan: &Plan) -> String {
@@ -963,7 +1012,10 @@ fn read(book: &Book, edition: Edition, item: &OwnedItem) -> Result<Plan, DataErr
         let known = known(&q.catalog_id).or_else(|| known(q.field("id")));
         let known = known.or_else(|| all().find(|(_, d)| text(d, "name") == q.name));
         let (id, _) = known.ok_or_else(|| {
-            DataError::Invalid(format!("the game data has no lifestyle quality {}", q.name))
+            DataError::from(say!(
+                "the game data has no lifestyle quality {name}",
+                name = said::name(QUALITY, &q.name)
+            ))
         })?;
         plan.qualities.push(Chosen {
             id: id.clone(),
@@ -977,7 +1029,11 @@ fn read(book: &Book, edition: Edition, item: &OwnedItem) -> Result<Plan, DataErr
 }
 
 fn whole_only(item: &OwnedItem) -> DataError {
-    DataError::Invalid(format!("{} isn't made of parts", item.name))
+    say!(
+        "{name} isn't made of parts",
+        name = said::name("", &item.name)
+    )
+    .into()
 }
 
 fn text<'a>(data: &'a Value, field: &str) -> &'a str {
@@ -1167,7 +1223,7 @@ mod tests {
             .await
             .unwrap();
         assert_eq!((home.points, home.most, home.price), (1, Some(4), 2_200.0));
-        assert_eq!(home.problems, Vec::<String>::new());
+        assert_eq!(home.problems, Vec::<Said>::new());
         let again = plan_of(&pool, Edition::SR5, &home.item).await.unwrap();
         assert_eq!(again, home.plan);
         wanted.qualities.push(Chosen {
@@ -1177,6 +1233,7 @@ mod tests {
         });
         let home = plan(&pool, &human(Edition::SR5), wanted).await.unwrap();
         assert!(home.problems[0].starts_with("Safety Third needs Garage"));
+        assert_eq!(home.problems[0].template(), "{name} needs {names}.");
     }
 
     /// The core book's lifestyles cost what the Companion asks for one with every part like it.

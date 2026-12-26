@@ -10,7 +10,9 @@ use personafix_core::model::{
     edition::Edition,
     house_rules::HouseRules,
     rule_table::{Rule, Rules},
+    said::{Joint, Said, list},
 };
+use personafix_core::say;
 use serde_json::Value;
 use sqlx::SqlitePool;
 
@@ -29,7 +31,7 @@ pub struct Table {
     /// How characters are made there. None: the file doesn't say all of it.
     pub build: Option<BuildSettings>,
     /// What isn't taken over, worded for display.
-    pub left_out: Vec<String>,
+    pub left_out: Vec<Said>,
 }
 
 /// The file itself, or the one with this name in a folder or in the folder "settings" inside it.
@@ -42,7 +44,8 @@ pub fn locate(path: &Path, name: &str) -> DataResult<PathBuf> {
     let mut places = [path.join(name), path.join("settings").join(name)].into_iter();
     places.find(|p| p.is_file()).ok_or_else(|| {
         let (name, path) = (name.to_string_lossy(), path.display());
-        DataError::Invalid(format!("There is no {name} in {path}"))
+        let (name, path) = (name.to_string(), path.to_string());
+        say!("There is no {name} in {path}", name, path).into()
     })
 }
 
@@ -53,13 +56,17 @@ pub fn nearby(character: &Path, name: &str) -> Option<PathBuf> {
 }
 
 pub async fn read(pool: &SqlitePool, edition: Edition, path: &Path) -> DataResult<Table> {
-    let wrong = |e: String| DataError::Invalid(format!("{}: {e}", path.display()));
+    let wrong = |what: Said| {
+        let file = path.display().to_string();
+        DataError::from(say!("{file}: {what}", file, what))
+    };
+    let odd = |e: String| wrong(Said::untranslated(e));
     let mut most = BIGGEST_FILE;
-    let bytes = read_limited(path, &mut most).map_err(wrong)?;
-    let item = xml_to_json(&decode(&bytes).map_err(wrong)?).map_err(|e| wrong(e.to_string()))?;
+    let bytes = read_limited(path, &mut most).map_err(odd)?;
+    let item = xml_to_json(&decode(&bytes).map_err(odd)?).map_err(|e| odd(e.to_string()))?;
     let name = item["name"].as_str().filter(|n| !n.is_empty());
     let (Some(name), true) = (name, item["karmacost"].is_object()) else {
-        return Err(wrong("it isn't a settings file of Chummer".to_string()));
+        return Err(wrong(say!("it isn't a settings file of Chummer")));
     };
     table(pool, edition, &item, name).await
 }
@@ -103,8 +110,7 @@ async fn table(pool: &SqlitePool, edition: Edition, item: &Value, name: &str) ->
             (read, unused.unwrap_or_default())
         }
         Edition::SR6 => {
-            let none = "Chummer has no settings for SR6".to_string();
-            return Err(DataError::Invalid(none));
+            return Err(say!("Chummer has no settings for SR6").into());
         }
     };
     let build = match edition {
@@ -121,7 +127,9 @@ async fn table(pool: &SqlitePool, edition: Edition, item: &Value, name: &str) ->
         edition,
         house,
         build,
-        left_out: read.problems.into_iter().chain(unused).collect(),
+        left_out: (read.problems.into_iter())
+            .chain(unused.into_iter().map(Said::untranslated))
+            .collect(),
     })
 }
 
@@ -171,14 +179,16 @@ impl Table {
     }
 
     /// What isn't taken over, as a paragraph. None: it is all there.
-    pub fn told(&self) -> Option<String> {
+    pub fn told(&self) -> Option<Said> {
         if self.left_out.is_empty() {
             return None;
         }
         let name = &self.house.name;
-        let lines = self.left_out.join("\n- ");
-        Some(format!(
-            "Not taken over from the settings \"{name}\":\n- {lines}"
+        let lines = list(&self.left_out, Joint::Lines);
+        Some(say!(
+            "Not taken over from the settings \"{name}\":\n- {lines}",
+            name,
+            lines
         ))
     }
 }

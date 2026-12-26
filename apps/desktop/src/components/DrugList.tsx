@@ -1,4 +1,7 @@
 import type { DrugSheet, LedgerEvent } from "../store/types";
+import { name, said, t } from "../lang";
+
+const shown = (d: DrugSheet) => name(["drugs/drugs", "gear/gears"], d.name);
 
 /** Drugs the character has, and which are working now. */
 export default function DrugList({
@@ -25,18 +28,18 @@ export default function DrugList({
       {drugs.map((d) => (
         <div key={d.item_id} className="bg-cyber-surface border border-cyber-border rounded px-3 py-2 text-sm">
           <div className="flex items-center gap-2">
-            <span className="flex-1 text-cyber-text">{d.name}</span>
-            {d.taken && <span className="text-xs font-mono text-cyber-yellow">working now</span>}
+            <span className="flex-1 text-cyber-text">{shown(d)}</span>
+            {d.taken && <span className="text-xs font-mono text-cyber-yellow">{t("working now")}</span>}
             <button
               disabled={busy}
               onClick={() => (d.taken ? end(d) : apply([change(d, { active: true })]))}
-              aria-label={d.taken ? `${d.name} wears off` : `Take ${d.name}`}
+              aria-label={d.taken ? t("{name} wears off", { name: shown(d) }) : t("Take {name}", { name: shown(d) })}
               className="px-2 py-0.5 text-xs font-mono border border-cyber-green-dim text-cyber-green rounded hover:border-cyber-green disabled:opacity-50"
             >
-              {d.taken ? "Wears off" : "Take"}
+              {d.taken ? t("Wears off") : t("Take")}
             </button>
           </div>
-          <p className="mt-1 text-xs text-cyber-text-dim">{d.facts.join(" · ")}</p>
+          <p className="mt-1 text-xs text-cyber-text-dim">{d.facts.map(said).join(" · ")}</p>
         </div>
       ))}
     </div>

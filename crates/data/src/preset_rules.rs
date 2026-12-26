@@ -6,10 +6,12 @@ use std::collections::BTreeMap;
 use personafix_core::model::{
     edition::Edition,
     rule_table::{Rule, Rules},
+    said::Said,
 };
+use personafix_core::say;
 use serde_json::Value;
 
-use crate::{DataError, DataResult};
+use crate::DataResult;
 
 pub(crate) mod sr4;
 
@@ -301,7 +303,7 @@ fn texts<'a>(node: &'a Value, field: &str) -> Vec<&'a str> {
 pub(crate) struct Reader {
     edition: Edition,
     pub out: Values,
-    pub problems: Vec<String>,
+    pub problems: Vec<Said>,
 }
 
 impl Reader {
@@ -314,7 +316,7 @@ impl Reader {
     }
 
     fn problem(&mut self, field: &str, text: &str) {
-        self.problems.push(format!("{field} is '{text}'"));
+        self.problems.push(say!("{field} is '{text}'", field, text));
     }
 
     fn number(&mut self, field: &str, text: &str) -> Option<i32> {
@@ -567,7 +569,7 @@ fn filled<'a>(node: &'a Value, field: &str) -> Option<&'a str> {
 pub(crate) fn read(item: &Value, name: &str) -> DataResult<Values> {
     let read = read_what_can_be(item);
     match read.problems.first() {
-        Some(problem) => Err(DataError::Invalid(format!("{name}: {problem}"))),
+        Some(what) => Err(say!("{file}: {what}", file = name, what).into()),
         None => Ok(read.out),
     }
 }

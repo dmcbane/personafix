@@ -2,14 +2,16 @@ import { useState } from "react";
 import type { OwnedItem } from "../store/types";
 import AlterItem from "./AlterItem";
 import { useItemOwner } from "./itemOwner";
-import { isMountOption, partKinds } from "./itemKinds";
+import { isMountOption, partKinds, placeShown } from "./itemKinds";
+import { gradeShown } from "../store/helpers";
+import { anything, decimal, name as named, num, t } from "../lang";
 
 function details(item: OwnedItem): string {
-  const grade = item.grade && item.grade.name !== "Standard" ? item.grade.name : "";
-  const quantity = item.quantity !== 1 ? `×${item.quantity}` : "";
-  const rating = item.rating > 0 ? `Rating ${item.rating}` : "";
-  const mount = item.kind === "weapons/accessories" && typeof item.data.mount === "string" ? item.data.mount : "";
-  return [rating, mount, item.choice, grade, quantity, item.included ? "included" : "", item.stored && `left at ${item.stored}`]
+  const grade = item.grade && item.grade.name !== "Standard" ? gradeShown(item.grade.name) : "";
+  const quantity = item.quantity !== 1 ? `×${decimal(item.quantity)}` : "";
+  const rating = item.rating > 0 ? t("Rating {n}", { n: item.rating }) : "";
+  const mount = item.kind === "weapons/accessories" && typeof item.data.mount === "string" ? placeShown(item.data.mount) : "";
+  return [rating, mount, item.choice && anything(item.choice), grade, quantity, item.included ? t("included") : "", item.stored && t("left at {place}", { place: item.stored })]
     .filter(Boolean)
     .join(" · ");
 }
@@ -22,19 +24,20 @@ function Row({ item, depth, onFit }: { item: OwnedItem; depth: number; onFit: (i
   const { character, costs, busy, update, remove, wearOut } = useItemOwner();
   const [altering, setAltering] = useState(false);
   const edition = character.edition;
+  const called = named(item.kind, item.name);
   const cost = costs[item.id];
   const wearable = depth === 0 && item.kind === "armor/armors";
   const inVehicle = item.kind === "vehicles/mods" || item.kind === "vehicles/weaponmounts";
   const onWeapon = item.kind === "weapons/accessories" || item.kind === "weapons/mods";
-  const inUse = wearable ? "Worn" : onWeapon ? "In use" : inVehicle && !item.included ? "Fitted" : "";
+  const inUse = wearable ? t("Worn") : onWeapon ? t("In use") : inVehicle && !item.included ? t("Fitted") : "";
   const wireless =
     edition === "SR6"
       ? /^(weapons\/(weapons|accessories)|armor|cyberware|gear)/.test(item.kind)
       : edition === "SR5" && (onWeapon || item.kind === "weapons/weapons");
   const toggles = [
     ...(inUse ? [["equipped", inUse] as const] : []),
-    ...(wireless ? [["wireless", "Wireless"] as const] : []),
-    ...(edition === "SR6" && switchedOn(item) ? [["active", "On"] as const] : []),
+    ...(wireless ? [["wireless", t("Wireless")] as const] : []),
+    ...(edition === "SR6" && switchedOn(item) ? [["active", t("On")] as const] : []),
   ];
   return (
     <>
@@ -43,7 +46,7 @@ function Row({ item, depth, onFit }: { item: OwnedItem; depth: number; onFit: (i
         className="flex items-center gap-3 bg-cyber-card border border-cyber-border rounded px-3 py-1.5 text-sm"
       >
         <div className="flex-1 min-w-0">
-          <span className="text-cyber-text">{item.by_hand?.name ? `${item.by_hand.name} (${item.name})` : item.name}</span>
+          <span className="text-cyber-text">{item.by_hand?.name ? `${item.by_hand.name} (${called})` : called}</span>
           <span className="text-cyber-text-dim font-mono text-xs ml-2">{details(item)}</span>
           {item.by_hand?.notes && <p className="text-xs text-cyber-text-dim">{item.by_hand.notes}</p>}
         </div>
@@ -51,7 +54,7 @@ function Row({ item, depth, onFit }: { item: OwnedItem; depth: number; onFit: (i
           <label key={field} className="flex items-center gap-1 text-xs text-cyber-text-dim">
             <input
               type="checkbox"
-              aria-label={`${label}: ${item.name}`}
+              aria-label={`${label}: ${called}`}
               checked={item[field]}
               disabled={busy}
               onChange={(e) => update(item, { [field]: e.target.checked }, 0)}
@@ -61,28 +64,28 @@ function Row({ item, depth, onFit }: { item: OwnedItem; depth: number; onFit: (i
         ))}
         {wearable && wearOut && <ArmorDamage item={item} busy={busy} save={(damage) => wearOut(item, damage)} />}
         {cost !== undefined && (
-          <span className="font-mono text-xs text-cyber-blue">{cost.toLocaleString()}¥</span>
+          <span className="font-mono text-xs text-cyber-blue">{num(cost)}¥</span>
         )}
         {partKinds(item, edition).length > 0 && (
           <button
             onClick={() => onFit(item)}
-            aria-label={`Add a part to ${item.name}`}
+            aria-label={t("Add a part to {name}", { name: called })}
             className="text-xs font-mono text-cyber-green hover:underline"
           >
-            + part
+            + {t("part")}
           </button>
         )}
         <button
           onClick={() => setAltering((a) => !a)}
-          aria-label={`Change ${item.name}`}
+          aria-label={t("Change {name}", { name: called })}
           className="text-xs font-mono text-cyber-blue hover:underline"
         >
-          change
+          {t("change")}
         </button>
         <button
           onClick={() => remove(item)}
           disabled={busy}
-          aria-label={`Remove ${item.name}`}
+          aria-label={t("Remove {name}", { name: called })}
           className="text-cyber-red hover:text-cyber-red/80 transition-colors"
         >
           X
@@ -101,7 +104,7 @@ function ArmorDamage({ item, busy, save }: { item: OwnedItem; busy: boolean; sav
   const sr4 = "b" in item.data;
   const lost = (field: string) => Number(item.data[field] ?? 0) || 0;
   const now: [number, number] = sr4 ? [lost("bdamage"), lost("idamage")] : [lost("damage"), 0];
-  const names = sr4 ? ["Ballistic damage", "Impact damage"] : ["Damage"];
+  const names = sr4 ? [t("Ballistic damage"), t("Impact damage")] : [t("Damage")];
   return (
     <>
       {names.map((name, i) => (
@@ -111,7 +114,7 @@ function ArmorDamage({ item, busy, save }: { item: OwnedItem; busy: boolean; sav
             type="number"
             min={0}
             max={99}
-            aria-label={`${name}: ${item.name}`}
+            aria-label={`${name}: ${named(item.kind, item.name)}`}
             value={now[i]}
             disabled={busy}
             onChange={(e) => {
@@ -138,7 +141,7 @@ export default function ItemTree({
   // Parts taken off a weapon are listed with the weapons.
   const loose = kinds.includes("weapons/weapons") ? ["weapons/accessories", "weapons/mods"] : [];
   const mine = character.items.filter((i) => kinds.includes(i.kind) || loose.includes(i.kind));
-  if (mine.length === 0) return <p className="text-cyber-text-dim text-sm font-mono">Nothing yet.</p>;
+  if (mine.length === 0) return <p className="text-cyber-text-dim text-sm font-mono">{t("Nothing yet.")}</p>;
   return (
     <div className="space-y-1">
       {mine.map((item) => (

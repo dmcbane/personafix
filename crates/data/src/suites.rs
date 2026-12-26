@@ -5,7 +5,9 @@ use personafix_core::model::{
     character::CharacterDraft,
     items::{OwnedItem, find_mut},
     rule_table::Rule,
+    said::name,
 };
+use personafix_core::say;
 use serde_json::Value;
 use sqlx::SqlitePool;
 
@@ -58,9 +60,7 @@ pub async fn offer(
 ) -> DataResult<Offer> {
     let edition = draft.edition;
     if order.kind == BIO_SUITE && !draft.rules().on(Rule::BiowareSuites) {
-        return Err(DataError::Invalid(
-            "the rules of the table don't allow suites of bioware".to_string(),
-        ));
+        return Err(say!("the rules of the table don't allow suites of bioware").into());
     }
     let (_, data) = shop::entry(pool, edition, &order.kind, &order.name).await?;
     let grade = text(&data, "grade");
@@ -75,7 +75,10 @@ pub async fn offer(
         let holder = holder.map(|at| ids[at].clone());
         let offer = shop::offer(pool, &after, &part, holder.as_deref(), new_id).await?;
         if offer.pick.is_some() && part.choice.is_empty() {
-            notes.push(format!("{} still needs a choice.", part.name));
+            notes.push(say!(
+                "{name} still needs a choice.",
+                name = name(&part.kind, &part.name)
+            ));
         }
         let mut item = offer.item;
         mark(&mut item);
@@ -88,17 +91,21 @@ pub async fn offer(
     let (before, _) = draft.items_price();
     let (cost, _) = after.items_price();
     let full = fit::problems(&after.items, after.rules());
-    notes.extend(full.into_iter().map(String::from));
+    notes.extend(full);
     if !order.career {
-        notes.extend(availability::problems(&after).into_iter().map(String::from));
+        notes.extend(availability::problems(&after));
     }
     let mut known = fit::problems(&draft.items, draft.rules());
     known.extend(availability::problems(draft));
-    notes.retain(|n| !known.iter().any(|k| k == n));
+    notes.retain(|n| !known.contains(n));
     let essence = draft.essence().essence.0 - after.essence().essence.0;
     let mut items = after.items.split_off(draft.items.len()).into_iter();
-    let item = (items.next())
-        .ok_or_else(|| DataError::Invalid(format!("{} has nothing in it", order.name)))?;
+    let item = (items.next()).ok_or_else(|| {
+        DataError::from(say!(
+            "{name} has nothing in it",
+            name = name(&order.kind, &order.name)
+        ))
+    })?;
     Ok(Offer {
         item,
         also: items.collect(),

@@ -3,7 +3,8 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use personafix_core::model::edition::Edition;
+use personafix_core::model::{edition::Edition, said::Said};
+use personafix_core::say;
 use personafix_data::custom::{self, About, Bundle, Entry};
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
@@ -102,7 +103,7 @@ pub struct Contents {
     /// Files that change parts of entries by rule. The app uses them, but can't edit them.
     pub rules: Vec<String>,
     /// What the kinds are called.
-    pub kinds: BTreeMap<String, String>,
+    pub kinds: BTreeMap<String, Said>,
 }
 
 #[tauri::command]
@@ -119,7 +120,7 @@ pub async fn list_own_entries(id: String) -> Result<Contents, AppError> {
 pub struct Copied {
     pub id: String,
     /// What couldn't be taken over.
-    pub left: Vec<String>,
+    pub left: Vec<Said>,
 }
 
 /// Makes an own folder out of one of others, which stays as it is.
@@ -132,7 +133,7 @@ pub async fn copy(
 ) -> Result<Copied, AppError> {
     let all: Vec<CustomData> = read_list(list)?;
     let from = all.iter().find(|c| c.edition == edition && c.data.id == id);
-    let from = from.ok_or_else(|| AppError::validation("This folder isn't on the list"))?;
+    let from = from.ok_or_else(|| AppError::validation(say!("This folder isn't on the list")))?;
     let folder = custom::read(&from.path)?;
     let about = About {
         name: name.to_string(),
@@ -201,7 +202,7 @@ pub async fn import(
     match again {
         Again::Ask if listed || there => return Ok(out),
         Again::Replace if there && own.edition(&bundle.id)? != bundle.edition => {
-            return Err(AppError::validation("Yours is for another edition"));
+            return Err(AppError::validation(say!("Yours is for another edition")));
         }
         Again::Both => bundle.id = new_id(),
         _ => {}

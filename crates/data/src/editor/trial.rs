@@ -4,6 +4,7 @@ use personafix_core::engine::bonus_guide::average;
 use personafix_core::engine::bonus_guide::needs::checked;
 use personafix_core::engine::requirements::{self, Facts};
 use personafix_core::ledger::events::LedgerEvent;
+use personafix_core::model::said::{Arg, IntoArg, Said, k, name, word};
 use personafix_core::model::{
     character::{CharacterBase, CharacterDraft},
     edition::Edition,
@@ -11,6 +12,7 @@ use personafix_core::model::{
     magic::{AdeptPower, MagicTradition},
     qualities::Quality,
 };
+use personafix_core::say;
 use serde::Serialize;
 use serde_json::Value;
 use sqlx::SqlitePool;
@@ -71,11 +73,11 @@ pub fn ordinary(edition: Edition, kind: &str) -> CharacterBase {
     let mut person = average(edition);
     let file = kind.split('/').next().unwrap_or_default();
     if ["powers", "metamagic", "mentors"].contains(&file) {
-        person.name = "An ordinary adept".to_string();
+        person.name = k("An ordinary adept").to_string();
         person.attributes.magic = Some(3);
         person.magic_tradition = Some(MagicTradition::Adept);
     } else if ["echoes", "paragons"].contains(&file) {
-        person.name = "An ordinary technomancer".to_string();
+        person.name = k("An ordinary technomancer").to_string();
         person.attributes.resonance = Some(3);
         person.magic_tradition = Some(MagicTradition::Technomancer);
     }
@@ -90,15 +92,19 @@ pub struct Trial {
     #[serde(skip)]
     pub then: Vec<LedgerEvent>,
     /// How the character gets it.
-    pub how: String,
+    pub how: Said,
     /// What was picked for it, and what could be.
     pub choice: String,
     pub pick: Option<Pick>,
-    pub notes: Vec<String>,
+    pub notes: Vec<Said>,
 }
 
-fn invalid(message: impl Into<String>) -> DataError {
-    DataError::Invalid(message.into())
+/// Somebody ordinary has a name of ours, a character that of its player.
+fn called(has: &CharacterBase) -> Arg {
+    match has.id.is_empty() {
+        true => word(&has.name),
+        false => (&has.name).into_arg(),
+    }
 }
 
 /// The events for the entry `item`, which is in `pool` like that. `old`: as it was before, if it
@@ -116,7 +122,7 @@ pub async fn events(
         if !then.is_empty() {
             return Ok(Trial {
                 then,
-                how: format!("{} has it already", has.name),
+                how: say!("{name} has it already", name = called(has)),
                 ..Default::default()
             });
         }
@@ -127,9 +133,7 @@ pub async fn events(
         POWER => power(pool, has.edition, item, choice, new_id).await?,
         kind if possible(has.edition, kind) => thing(pool, &draft, item, choice, new_id).await?,
         _ => {
-            return Err(invalid(
-                "The sheet doesn't show what things of this kind do",
-            ));
+            return Err(say!("The sheet doesn't show what things of this kind do").into());
         }
     };
     // The shop checks what the others need.
@@ -144,7 +148,7 @@ pub async fn events(
         let blocked = requirements::check(&item.data, owned_as, &facts).blocked;
         let told = blocked
             .iter()
-            .map(|b| format!("{} can't have it: {b}", has.name));
+            .map(|b| say!("{name} can't have it: {why}", name = called(has), why = b));
         trial.notes.extend(told);
     }
     Ok(trial)
@@ -266,14 +270,15 @@ async fn quality(
     choice: &str,
     new_id: &mut (dyn FnMut() -> String + Send),
 ) -> DataResult<Trial> {
-    let how = "Gets this quality".to_string();
+    let how = say!("Gets this quality");
     if draft.edition == Edition::SR6 {
         let list = sr6::qualities(pool).await?;
         let mut offers = list.offers.into_iter();
         let Some(offer) = offers.find(|o| o.quality.id == item.id) else {
             let why = list.unavailable.iter().find(|u| u.name == item.name);
-            let why = why.map_or("the app doesn't offer it", |u| &u.reason);
-            return Err(invalid(format!("{} can't be taken: {why}", item.name)));
+            let why = why.map_or_else(|| say!("the app doesn't offer it"), |u| u.reason.clone());
+            let name = name(QUALITY, &item.name);
+            return Err(say!("{name} can't be taken: {why}", name, why).into());
         };
         let pick = offer.ask.map(|ask| Pick {
             open: ask.options.is_empty(),
@@ -334,7 +339,7 @@ async fn power(
         then: vec![LedgerEvent::PowerChanged {
             power: Box::new(power),
         }],
-        how: "Gets this power".to_string(),
+        how: say!("Gets this power"),
         pick,
         ..Default::default()
     })
@@ -364,15 +369,16 @@ async fn thing(
     let mut holder = None;
     let mut draft = draft.clone();
     if holders.is_empty() {
-        trial.how = "Gets it".to_string();
+        trial.how = say!("Gets it");
     } else {
         let Some(found) = held(pool, &draft, &order, holders, new_id).await? else {
-            return Err(invalid(format!(
-                "Nothing was found that {} fits in",
-                item.name
-            )));
+            return Err(say!(
+                "Nothing was found that {name} fits in",
+                name = name(&item.kind, &item.name)
+            )
+            .into());
         };
-        trial.how = format!("Gets it in {}", found.name);
+        trial.how = say!("Gets it in {name}", name = name(&found.kind, &found.name));
         if !draft.items.iter().any(|i| i.id == found.id) {
             trial.first.push(acquired(found.clone(), None));
             draft.items.push(found.clone());
@@ -421,7 +427,7 @@ async fn held(
     {
         match shop::offer(pool, draft, &self::order(one), None, new_id).await {
             Ok(offer) => all.push(offer.item),
-            Err(DataError::Invalid(_)) => {}
+            Err(e) if e.is_problem() => {}
             Err(e) => return Err(e),
         }
     }
@@ -431,7 +437,7 @@ async fn held(
         match shop::offer(pool, &with, order, Some(&holder.id), new_id).await {
             Ok(offer) if offer.notes.is_empty() => return Ok(Some(holder)),
             Ok(_) => second = second.or(Some(holder)),
-            Err(DataError::Invalid(_)) => {}
+            Err(e) if e.is_problem() => {}
             Err(e) => return Err(e),
         }
     }

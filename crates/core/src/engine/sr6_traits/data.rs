@@ -6,6 +6,8 @@ use serde::Deserialize;
 
 use crate::engine::expr;
 use crate::model::items::OwnedItem;
+use crate::model::said::{self, Said};
+use crate::say;
 
 /// When a line or a state counts. Empty: always.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
@@ -84,12 +86,17 @@ pub fn kind_missing(item: &OwnedItem) -> bool {
 }
 
 /// What an entry says for this character. Its numbers are for the level it has.
-pub fn play(item: &OwnedItem) -> Result<Play, String> {
+pub fn play(item: &OwnedItem) -> Result<Play, Said> {
     let Some(play) = item.data.get("play") else {
         return Ok(Play::default());
     };
-    let mut play = Play::deserialize(play)
-        .map_err(|e| format!("{}: what it does in play can't be read: {e}", item.name))?;
+    let mut play = Play::deserialize(play).map_err(|e| {
+        say!(
+            "{name}: what it does in play can't be read: {problem}",
+            name = said::name(&item.kind, &item.name),
+            problem = e.to_string()
+        )
+    })?;
     play.lines.retain(|l| fits(item, &l.levels, &l.option));
     play.states.retain(|s| fits(item, &s.levels, &s.option));
     let times = |each| if each { item.rating.clamp(0, 100) } else { 1 };
@@ -106,12 +113,18 @@ pub fn play(item: &OwnedItem) -> Result<Play, String> {
     Ok(play)
 }
 
-fn filled(item: &OwnedItem, text: &str) -> Result<String, String> {
+fn filled(item: &OwnedItem, text: &str) -> Result<String, Said> {
     let mut out = String::new();
     let mut parts = text.split('{');
     out.push_str(parts.next().unwrap_or_default());
     for part in parts {
-        let wrong = || format!("{}: '{text}' has braces that don't match", item.name);
+        let wrong = || {
+            say!(
+                "{name}: '{text}' has braces that don't match",
+                name = said::name(&item.kind, &item.name),
+                text
+            )
+        };
         let (inside, after) = part.split_once('}').ok_or_else(wrong)?;
         if let "choice" | "option" = inside {
             let choice = match inside {
@@ -127,7 +140,13 @@ fn filled(item: &OwnedItem, text: &str) -> Result<String, String> {
             let rating = f64::from(item.rating);
             let karma = item.data["nuyenKarma"].as_f64().unwrap_or_default();
             let value = expr::evaluate(inside, &[("Rating", rating), ("NuyenKarma", karma)]);
-            let value = value.map_err(|e| format!("{}: {e}", item.name))?;
+            let value = value.map_err(|e| {
+                say!(
+                    "{name}: {problem}",
+                    name = said::name(&item.kind, &item.name),
+                    problem = e.to_string()
+                )
+            })?;
             out.push_str(&value.to_string());
         }
         out.push_str(after);

@@ -1,6 +1,6 @@
 //! What the complex forms of SR4 and the options built into them cost.
 
-use crate::model::said::Said;
+use crate::model::said::{Said, name};
 use crate::model::{
     magic::{ComplexForm, FormOption},
     rule_table::{Rule, Rules},
@@ -97,27 +97,27 @@ pub fn problems(form: &ComplexForm) -> Vec<Said> {
 }
 
 /// The price of one more step in play: a rating, a new option or an option's next rating.
-pub fn step(
-    old: &ComplexForm,
-    new: &ComplexForm,
-    highest: i32,
-    rules: Rules,
-) -> Result<i32, String> {
-    let name = &new.name;
+pub fn step(old: &ComplexForm, new: &ComplexForm, highest: i32, rules: Rules) -> Result<i32, Said> {
+    let name = name("programs/programs", &new.name);
     let rating = old.rating.saturating_add(1);
     if new.options == old.options {
         if rules.on(Rule::FormsLikeSpells) {
             return match (1..=highest).contains(&i32::from(new.rating)) {
                 true => Ok(0),
-                false => Err(format!("{name} can't have that rating")),
+                false => Err(say!("{name} can't have that rating", name)),
             };
         }
         if i32::from(rating) > highest {
-            return Err(format!("{name} can't be raised"));
+            return Err(say!("{name} can't be raised", name));
         }
         return match new.rating == rating {
             true => Ok(next(old, rules)),
-            false => Err(format!("{name} goes from {} to {rating}", old.rating)),
+            false => Err(say!(
+                "{name} goes from {old} to {rating}",
+                name,
+                old = old.rating,
+                rating
+            )),
         };
     }
     let before = |o: &FormOption| old.options.iter().find(|b| b.name == o.name);
@@ -132,10 +132,10 @@ pub fn step(
         _ => false,
     };
     if !one_step || new.rating != old.rating {
-        return Err(format!("{name}: one change at a time"));
+        return Err(say!("{name}: one change at a time", name));
     }
     match problems(new).into_iter().next() {
-        Some(problem) => Err(problem.into()),
+        Some(problem) => Err(problem),
         None => Ok(option(new, rules)),
     }
 }

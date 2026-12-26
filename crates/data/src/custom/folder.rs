@@ -2,6 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
+use personafix_core::model::said::Said;
+use personafix_core::say;
 use serde_json::Value;
 
 use crate::{
@@ -44,7 +46,11 @@ impl Left {
     fn file(&mut self, folder: &Path) -> DataResult<()> {
         let left = self.files.checked_sub(1).ok_or_else(|| {
             let folder = folder.display();
-            DataError::Invalid(format!("{folder} has more than {MOST_FILES} files"))
+            say!(
+                "{folder} has more than {n} files",
+                folder = folder.to_string(),
+                n = MOST_FILES
+            )
         })?;
         self.files = left;
         Ok(())
@@ -144,7 +150,7 @@ pub struct Folder {
     /// The same for the same files.
     pub print: String,
     pub(super) files: Vec<File>,
-    pub problems: Vec<String>,
+    pub problems: Vec<Said>,
 }
 
 fn field(node: &Node, tag: &str) -> String {
@@ -180,7 +186,7 @@ pub(super) fn purpose(name: &str) -> Option<(Does, String)> {
 }
 
 /// The files inside, without following links. Told are those that can't be looked at.
-fn files_in(path: &Path, left: &mut Left, problems: &mut Vec<String>) -> DataResult<Vec<PathBuf>> {
+fn files_in(path: &Path, left: &mut Left, problems: &mut Vec<Said>) -> DataResult<Vec<PathBuf>> {
     let (mut open, mut found) = (vec![(path.to_path_buf(), 0)], vec![]);
     while let Some((folder, depth)) = open.pop() {
         for entry in std::fs::read_dir(&folder)? {
@@ -189,11 +195,11 @@ fn files_in(path: &Path, left: &mut Left, problems: &mut Vec<String>) -> DataRes
             let kind = entry.file_type()?;
             let name = entry.file_name().to_string_lossy().to_string();
             if kind.is_symlink() {
-                problems.push(format!("{name} is a link, which isn't followed"));
+                problems.push(say!("{name} is a link, which isn't followed", name));
             } else if kind.is_dir() && depth < DEEPEST {
                 open.push((entry.path(), depth + 1));
             } else if kind.is_dir() {
-                problems.push(format!("{name} is too deep inside"));
+                problems.push(say!("{name} is too deep inside", name));
             } else if kind.is_file() {
                 found.push(entry.path());
             }
@@ -279,9 +285,10 @@ fn read_within(path: &Path, left: &mut Left) -> DataResult<Folder> {
         let manifest = name == "manifest.xml";
         let purpose = purpose(&name);
         if purpose.is_none() && !manifest {
-            problems.push(format!(
-                "{shown} isn't used: its name has to be like custom_gear.xml, override_gear.xml \
-                 or amend_gear.xml"
+            problems.push(say!(
+                "{file} isn't used: its name has to be like custom_gear.xml, override_gear.xml \
+                 or amend_gear.xml",
+                file = shown
             ));
             continue;
         }
@@ -301,9 +308,14 @@ fn read_within(path: &Path, left: &mut Left) -> DataResult<Folder> {
             })
         });
         match (content, purpose) {
-            (Err(e), _) => problems.push(format!("{shown} can't be read: {e}")),
+            (Err(e), _) => {
+                problems.push(say!("{file} can't be read: {why}", file = shown, why = e))
+            }
             (Ok(Content::Json(_)), Some((Does::Amend, _))) => {
-                problems.push(format!("{shown} isn't used: amend_ files have to be XML"));
+                problems.push(say!(
+                    "{file} isn't used: amend_ files have to be XML",
+                    file = shown
+                ));
             }
             (Ok(content), Some((does, about))) => folder.files.push(File {
                 name: shown,
@@ -350,7 +362,7 @@ impl Folder {
 }
 
 pub(super) fn too_much() -> DataError {
-    DataError::Invalid("these folders are too much together: add them one by one".to_string())
+    say!("these folders are too much together: add them one by one").into()
 }
 
 /// The folders with custom data at a path: it, or those directly inside it.
@@ -379,10 +391,8 @@ pub fn find(path: &Path) -> DataResult<Vec<Folder>> {
     }
     inside.sort();
     if inside.is_empty() {
-        return Err(DataError::Invalid(format!(
-            "there is no custom data in {}",
-            path.display()
-        )));
+        let folder = path.display().to_string();
+        return Err(say!("there is no custom data in {folder}", folder).into());
     }
     if inside.len() > MOST_FOLDERS {
         return Err(too_much());

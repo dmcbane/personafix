@@ -3,6 +3,8 @@
 
 use serde::Serialize;
 
+use crate::model::said::k;
+
 /// What a field takes.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 #[serde(tag = "is", rename_all = "snake_case")]
@@ -60,7 +62,7 @@ const fn flag(path: &'static str, label: &'static str, value: &'static str) -> F
     Field::new(path, label, Holds::Flag { value }).maybe()
 }
 const fn attribute(path: &'static str) -> Field {
-    Field::new(path, "Attribute", Holds::Attribute)
+    Field::new(path, k("Attribute"), Holds::Attribute)
 }
 const fn of(path: &'static str, label: &'static str, kind: &'static str) -> Field {
     Field::new(path, label, Holds::NameOf { kind })
@@ -155,31 +157,31 @@ const PERCENT: &[Field] = &[num("", "Percent of the usual")];
 const MORE: &[Field] = &[num("", "Percent more or less")];
 
 const WAYS: &[(&str, &str)] = &[
-    ("Ground", "On the ground"),
-    ("Swim", "Swimming"),
-    ("Fly", "Flying"),
+    ("Ground", k("On the ground")),
+    ("Swim", k("Swimming")),
+    ("Fly", k("Flying")),
 ];
 const LIMITS: &[(&str, &str)] = &[
-    ("Physical", "Physical"),
-    ("Mental", "Mental"),
-    ("Social", "Social"),
+    ("Physical", k("Physical")),
+    ("Mental", k("Mental")),
+    ("Social", k("Social")),
 ];
-const LIMBS: &[(&str, &str)] = &[("arm", "Arm"), ("leg", "Leg")];
+const LIMBS: &[(&str, &str)] = &[("arm", k("Arm")), ("leg", k("Leg"))];
 const SPEEDS: &[(&str, &str)] = &[
-    ("walk", "Walking"),
-    ("run", "Running"),
-    ("sprint", "Each hit of a sprint, in cm"),
+    ("walk", k("Walking")),
+    ("run", k("Running")),
+    ("sprint", k("Each hit of a sprint, in cm")),
 ];
 const SPELLS: &[(&str, &str)] = &[
-    ("Combat", "Combat"),
-    ("Detection", "Detection"),
-    ("Health", "Health"),
-    ("Illusion", "Illusion"),
-    ("Manipulation", "Manipulation"),
+    ("Combat", k("Combat")),
+    ("Detection", k("Detection")),
+    ("Health", k("Health")),
+    ("Illusion", k("Illusion")),
+    ("Manipulation", k("Manipulation")),
 ];
 const WHEN: &[(&str, &str)] = &[
-    ("/character/created = false", "Only for a new character"),
-    ("/character/created", "Only in play"),
+    ("/character/created = false", k("Only for a new character")),
+    ("/character/created", k("Only in play")),
 ];
 const SKILL: &str = "skills/skills";
 const SKILL_GROUP: &str = "skills/skillgroups";
@@ -296,12 +298,12 @@ pub const TABLE: &[Row] = &[
     ]),
     row(Sr5, "unlockskills", "Skills", "Skills of magic or Resonance", &[
         one("", "Those of", &[
-            ("Magician", "Magicians"),
-            ("Adept", "Adepts"),
-            ("Technomancer", "Technomancers"),
-            ("Sorcery", "Sorcery"),
-            ("Conjuring", "Conjuring"),
-            ("Enchanting", "Enchanting"),
+            ("Magician", k("Magicians")),
+            ("Adept", k("Adepts")),
+            ("Technomancer", k("Technomancers")),
+            ("Sorcery", k("Sorcery")),
+            ("Conjuring", k("Conjuring")),
+            ("Enchanting", k("Enchanting")),
         ]),
     ]),
     row(Sr5, "swapskillattribute", "Skills", "Another attribute for a skill", &[
@@ -592,9 +594,9 @@ pub const TABLE: &[Row] = &[
     row(Sr5, "newspellkarmacost", "Magic", "Karma to learn a spell", &[
         num("", "Karma more or less"),
         one("@type", "Only", &[
-            ("Spells", "Spells"),
-            ("Rituals", "Rituals"),
-            ("Preparations", "Preparations"),
+            ("Spells", k("Spells")),
+            ("Rituals", k("Rituals")),
+            ("Preparations", k("Preparations")),
         ])
         .maybe(),
     ]),
@@ -781,7 +783,7 @@ pub const TABLE: &[Row] = &[
     ),
     row(Sr5, "drugpositiveattributemodifier", "Money and goods", "Drugs raise more", &[
         num("", "Points"),
-        one("@category", "Which", &[("Drugs", "Drugs"), ("Custom Drugs", "Custom drugs")]),
+        one("@category", "Which", &[("Drugs", k("Drugs")), ("Custom Drugs", k("Custom drugs"))]),
     ]),
     // -- Reputation --
     row(Both, "notoriety", "Reputation", "Notoriety", NUMBER),

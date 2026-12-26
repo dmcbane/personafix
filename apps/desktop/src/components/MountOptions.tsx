@@ -2,6 +2,10 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { CharacterDraft, OwnedItem } from "../store/types";
 import { fmtErr } from "../utils";
+import { k, name as named, t } from "../lang";
+
+const PARTS: Record<string, string> = { Flexibility: k("Flexibility"), Control: k("Control"), Visibility: k("Visibility") };
+const shown = (part: string) => named("vehicles/weaponmounts", part);
 
 interface MountOption {
   part: string;
@@ -44,14 +48,14 @@ export default function MountOptions({
       {options.map((o, at) =>
         o.names.length > 1 ? (
           <label key={o.part} className="flex items-center gap-2">
-            {o.part}
+            {t(PARTS[o.part] ?? o.part)}
             <select
               value={chosen[at] ?? ""}
               onChange={(e) => change(at, e.target.value)}
               className="bg-cyber-card border border-cyber-border rounded px-2 py-1 text-sm text-cyber-text"
             >
               {o.names.map((n) => (
-                <option key={n}>{n}</option>
+                <option key={n} value={n}>{shown(n)}</option>
               ))}
             </select>
           </label>

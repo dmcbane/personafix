@@ -3,9 +3,13 @@
 use serde_json::json;
 
 use super::*;
+use crate::engine::sr6_gear::arms::Sr6Weapon;
 use crate::engine::{
-    self, sheet::tests::base, sr6::Sr6Sheet, sr6_arts::tests::Sr6PowerTest,
-    sr6_traits::play::Sr6State,
+    self,
+    sheet::tests::base,
+    sr6::Sr6Sheet,
+    sr6_arts::tests::Sr6PowerTest,
+    sr6_traits::play::{Sr6Reminder, Sr6State},
 };
 use crate::model::build::BuildSettings;
 use crate::model::details::{Media, Portrait};
@@ -14,6 +18,7 @@ use crate::model::house_rules::{CustomRef, HouseRules};
 use crate::model::items::OwnedItem;
 use crate::model::rule_table::Rule;
 use crate::rules::{sr5::SR5Rules, sr6::SR6Rules, traits::CharacterRules};
+use crate::say;
 
 pub(super) struct Shown {
     pub character: ComputedCharacter,
@@ -235,6 +240,47 @@ fn sr6_powers_are_shown_and_states_that_anyone_can_have_only_when_in_one() {
 }
 
 #[test]
+fn sr6_has_its_own_words_in_other_languages() {
+    let mut shown = Shown::new(Edition::SR6);
+    let words = json!({
+        "Dice": "Würfel", "Body": "Konstitution", "Defense": "Verteidigung",
+        "{score} + {dice}d6": "{score} + {dice}W6",
+        "Broken after {n} days": "Kaputt nach {n} Tagen",
+    });
+    shown.language = Language::new(
+        "de",
+        serde_json::from_value(words).unwrap(),
+        Default::default(),
+        Box::new(|a, b| a.cmp(b)),
+    );
+    let mut sr6 = Sr6Sheet::default();
+    sr6.arts.tests = vec![Sr6PowerTest {
+        name: "Breathe glitter".to_string(),
+        dice: 9,
+        against: "Body + Defense".to_string(),
+        ..Default::default()
+    }];
+    sr6.play.reminders = vec![Sr6Reminder {
+        source: "Oddity".to_string(),
+        text: say!("Broken after {n} days", n = 3),
+        ..Default::default()
+    }];
+    shown.character.sr6 = Some(sr6);
+    let made = shown.sheet(&Options::default());
+    let tests = table(&made, "power_tests");
+    assert_eq!(
+        tests.rows[0].cells,
+        ["Breathe glitter", "9", "Konstitution + Verteidigung"]
+    );
+    assert_eq!(tests.columns[1].label, "Würfel");
+    assert_eq!(
+        table(&made, "reminders").rows[0].cells[1],
+        "Kaputt nach 3 Tagen"
+    );
+    assert!(text::render(&[made]).contains("1W6"));
+}
+
+#[test]
 fn kinds_choices_and_order_change_what_is_shown() {
     let shown = Shown::new(Edition::SR5);
     let monitors = shown.sheet(&kind(Kind::Monitors));
@@ -328,4 +374,42 @@ fn a_sheet_can_be_in_another_language_and_plugins_still_get_english() {
     assert_eq!(skills.rows[0].cells[0], "Ährenkunde");
     assert_eq!(ids(&shown), english);
     assert_eq!(plain::plain(&shown.subject()), plain);
+}
+
+#[test]
+fn sr6_damage_has_the_letters_of_the_language_and_plugins_keep_the_english_ones() {
+    let mut shown = Shown::new(Edition::SR6);
+    let sr6 = Sr6Sheet {
+        weapons: vec![Sr6Weapon {
+            name: "Ladle".to_string(),
+            damage: "2S".to_string(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    shown.character.sr6 = Some(sr6);
+    let plain = plain::plain(&shown.subject());
+    let damage = |shown: &Shown| {
+        let sheet = shown.sheet(&Options::default());
+        table(&sheet, "weapons").rows[0].cells[2].clone()
+    };
+    assert_eq!(damage(&shown), "2S");
+    shown.language = crate::language::tests::german();
+    assert_eq!(damage(&shown), "2B");
+    assert_eq!(plain::plain(&shown.subject()), plain);
+}
+
+#[test]
+fn stacked_foci_and_sides_are_translated() {
+    let mut shown = Shown::new(Edition::SR5);
+    shown.character.base.items[0].choice = "Right".to_string();
+    shown.character.magic.foci = vec![crate::engine::magic::FocusCost {
+        name: "Small box + My own".to_string(),
+        ..Default::default()
+    }];
+    shown.language = crate::language::tests::german();
+    let sheet = shown.sheet(&Options::default());
+    assert_eq!(table(&sheet, "gear").rows[0].cells[0], "Big box (rechts)");
+    let text = text::render(&[sheet]);
+    assert!(text.contains("Kistchen + My own"), "{text}");
 }

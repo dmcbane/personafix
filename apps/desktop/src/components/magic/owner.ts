@@ -13,6 +13,8 @@ export const STREAM = "streams/traditions";
 export const PARAGON = "paragons/mentors";
 export const SPRITE = "streams/spirits";
 export const ECHO = "echoes/echoes";
+/** Complex forms of SR5 and SR4. */
+export const FORM = ["complexforms/complexforms", "programs/programs"];
 
 /** Whose magic is shown, and what happens when it changes: a draft, or a character in play. */
 export interface MagicOwner {

@@ -18,8 +18,13 @@ use super::{
     vehicles,
 };
 use crate::model::{
-    attributes::Metatype, character::CharacterBase, edition::Edition, items::OwnedItem,
+    attributes::Metatype,
+    character::CharacterBase,
+    edition::Edition,
+    items::OwnedItem,
+    said::{Arg, IntoArg, Joint, Said, k, list as listed, name, word, word_in},
 };
+use crate::say;
 
 /// A bonus to choose from.
 #[derive(Debug, Clone, Serialize)]
@@ -31,6 +36,15 @@ pub struct Bonus {
     pub asks: &'static str,
     pub on: On,
     pub fields: &'static [Field],
+}
+
+impl Row {
+    fn called(&self) -> Arg {
+        match (self.on, self.tag) {
+            (On::Vehicle, "body") => word_in("vehicle", "Body"),
+            _ => word(self.label),
+        }
+    }
 }
 
 impl In {
@@ -50,7 +64,7 @@ fn rows(edition: Edition) -> impl Iterator<Item = &'static Row> {
 /// Somebody without anything, to try things on.
 pub fn average(edition: Edition) -> CharacterBase {
     let json = json!({
-        "id": "", "campaign_id": "", "name": "An ordinary person", "edition": edition,
+        "id": "", "campaign_id": "", "name": k("An ordinary person"), "edition": edition,
         "metatype": Metatype::Human,
         "attributes": {
             "body": 3, "agility": 3, "reaction": 3, "strength": 3, "willpower": 3, "logic": 3,
@@ -71,7 +85,7 @@ pub fn raw_only(edition: Edition) -> impl Iterator<Item = &'static str> {
         .map(|(_, tag)| *tag)
 }
 
-/// Those of SR4 or SR5; SR6 has [`sr6::list`].
+/// Those of SR4 or SR5; SR6 has [`sr6::parts`].
 pub fn list(edition: Edition) -> Vec<Bonus> {
     let bonus = |r: &Row| Bonus {
         tag: r.tag,
@@ -87,8 +101,8 @@ pub fn list(edition: Edition) -> Vec<Bonus> {
 /// What an entry does, and what of it the app doesn't apply.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct Meaning {
-    pub does: Vec<String>,
-    pub not: Vec<String>,
+    pub does: Vec<Said>,
+    pub not: Vec<Said>,
 }
 
 /// Stands for what the player will pick.
@@ -150,34 +164,38 @@ pub fn meaning(bonus: &Value, edition: Edition, rating: i32, on: On) -> Meaning 
 
 fn one(tag: &str, node: &Value, edition: Edition, rating: f64, on: On, out: &mut Meaning) {
     let row = rows(edition).find(|r| r.tag == tag);
-    let label = row.map_or_else(|| tag.to_string(), |r| r.label.to_string());
+    let label = row.map_or_else(|| tag.into_arg(), Row::called);
+    let told = |label: Arg| match details(node) {
+        what if what.to_string().is_empty() => Said::of(label),
+        what => say!("{label}: {what}", label, what),
+    };
     match on {
         On::Vehicle if vehicles::applies(tag, edition) => {
-            out.does.push(format!("{label}: {}", details(node)));
+            out.does
+                .push(say!("{label}: {what}", label, what = details(node)));
             return;
         }
         On::Module => {
             // Read by the list of life modules, all of it.
             let label = row.map_or_else(|| module(tag), |_| label);
-            out.does.push(match details(node) {
-                text if text.is_empty() => label,
-                text => format!("{label}: {text}"),
-            });
+            out.does.push(told(label));
             return;
         }
         On::Drug if tag == "quality" => {
-            out.does.push(format!("{label}: {}", details(node)));
+            out.does
+                .push(say!("{label}: {what}", label, what = details(node)));
             return;
         }
         On::Vehicle | On::Nothing if tag != "selecttext" => {
             out.not
-                .push(format!("{label}: not from a thing of this kind"));
+                .push(say!("{label}: not from a thing of this kind", label));
             return;
         }
         _ => {}
     }
     if support(tag, edition) == Support::Unsupported {
-        out.not.push(format!("{label}: the app doesn't know this"));
+        out.not
+            .push(say!("{label}: the app doesn't know this", label));
         return;
     }
     let mut compiled = compile_one(tag, node, edition, rating, "");
@@ -198,21 +216,16 @@ fn one(tag: &str, node: &Value, edition: Edition, rating: f64, on: On, out: &mut
             false => compiled.problems.clear(),
         }
     }
-    out.not.append(&mut compiled.problems);
-    let said = compiled.effects.iter().map(|e| {
-        let text = words::sentence(e, edition);
-        text.replace(PICKED_CODE, "The attribute picked")
-    });
-    let mut said: Vec<String> = said.collect();
+    out.not.extend(compiled.problems);
+    let said = compiled.effects.iter().map(|e| words::sentence(e, edition));
+    let mut said: Vec<Said> = said.collect();
     if said.is_empty() && out.not.is_empty() {
-        said.push(match details(node) {
-            text if text.is_empty() => label,
-            text => format!("{label}: {text}"),
-        });
+        said.push(told(label));
     }
     match support(tag, edition) {
         Support::Recorded if tag != "selecttext" => {
-            let noted = said.into_iter().map(|s| format!("{s} (only noted)"));
+            let said = said.into_iter();
+            let noted = said.map(|effect| say!("{effect} (only noted)", effect));
             out.not.extend(noted);
         }
         _ => out.does.append(&mut said),
@@ -220,52 +233,53 @@ fn one(tag: &str, node: &Value, edition: Edition, rating: f64, on: On, out: &mut
 }
 
 /// Bonuses that only life modules have.
-fn module(tag: &str) -> String {
-    match tag {
-        "attributelevel" => "An attribute",
-        "skilllevel" | "pushtext" => "A skill",
-        "knowledgeskilllevel" => "A knowledge skill",
-        "freenegativequalities" => "Karma of negative qualities that isn't counted",
-        "freepositivequalities" => "Karma of positive qualities that isn't counted",
-        other => other,
-    }
-    .to_string()
+fn module(tag: &str) -> Arg {
+    word(match tag {
+        "attributelevel" => k("An attribute"),
+        "skilllevel" | "pushtext" => k("A skill"),
+        "knowledgeskilllevel" => k("A knowledge skill"),
+        "freenegativequalities" => k("Karma of negative qualities that isn't counted"),
+        "freepositivequalities" => k("Karma of positive qualities that isn't counted"),
+        other => return other.into_arg(),
+    })
 }
 
 /// The values inside, one after the other.
-pub fn details(node: &Value) -> String {
+pub fn details(node: &Value) -> Arg {
+    let all = |parts: Vec<Arg>| match <[Arg; 1]>::try_from(parts) {
+        Ok([one]) => one,
+        Err(parts) => listed(parts, Joint::Comma),
+    };
     match node {
-        Value::Null => String::new(),
-        Value::String(text) => text.clone(),
-        Value::Array(all) => {
-            let all: Vec<String> = all.iter().map(details).collect();
-            all.join(", ")
-        }
+        Value::Null => "".into_arg(),
+        Value::String(text) => name("", text),
+        Value::Array(nodes) => all(nodes.iter().map(details).collect()),
         Value::Object(fields) => {
             // "Allergy (Dust, Mild)"
             if let Some(Value::String(text)) = fields.get("$text") {
                 let more = fields.iter().filter(|(name, _)| *name != "$text");
-                let more: Vec<String> = more.map(|(_, v)| details(v)).collect();
+                let more: Vec<Arg> = more.map(|(_, v)| details(v)).collect();
+                let text = name("", text);
                 return match more.is_empty() {
-                    true => text.clone(),
-                    false => format!("{text} ({})", more.join(", ")),
+                    true => text,
+                    false => say!("{text} ({more})", text, more = all(more)).into_arg(),
                 };
             }
             let only = fields.len() == 1;
-            let all = fields.iter().map(|(name, value)| {
+            let parts = fields.iter().map(|(name, value)| {
                 let inner = details(value);
                 let label = words::spaced(name.trim_start_matches('@'));
                 match value {
-                    Value::Bool(false) => format!("not {label}"),
-                    Value::Bool(true) => label,
-                    _ if inner.is_empty() => label,
+                    Value::Bool(false) => say!("not {label}", label).into_arg(),
+                    Value::Bool(true) => label.into_arg(),
+                    _ if inner.to_string().is_empty() => label.into_arg(),
                     _ if only || name == "name" => inner,
-                    _ => format!("{label} {inner}"),
+                    _ => listed([label.into_arg(), inner], Joint::Space),
                 }
             });
-            all.collect::<Vec<_>>().join(", ")
+            all(parts.collect())
         }
-        other => other.to_string(),
+        other => other.to_string().into_arg(),
     }
 }
 

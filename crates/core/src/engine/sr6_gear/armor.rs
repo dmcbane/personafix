@@ -6,9 +6,10 @@ use super::{
     bonuses::{ARMOR, Bonuses},
     data::{number, rules},
 };
+use crate::model::said::Said;
 
 /// Of armor worn in the same place, only the best counts; helmets and shields add to it.
-pub fn rating(bonuses: &Bonuses, notes: &mut Vec<String>) -> i32 {
+pub fn rating(bonuses: &Bonuses, notes: &mut Vec<Said>) -> i32 {
     let mut places: BTreeMap<String, i32> = BTreeMap::new();
     for item in bonuses.used.iter().filter(|i| i.kind == ARMOR) {
         let (own, rules) = match (number(item, "defenseRating"), rules(item)) {

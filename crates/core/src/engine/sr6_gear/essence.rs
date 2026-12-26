@@ -2,18 +2,25 @@
 
 use super::data::number;
 use crate::engine::{essence::Left, sr6::Traits, sr6_arts::infected};
+use crate::model::said::{self, Said};
 use crate::model::{augmentations::Essence, character::CharacterBase, items::OwnedItem};
+use crate::say;
 
 /// An augmentation's own Essence. What goes in another one's capacity takes none (p. 283).
-pub fn cost(item: &OwnedItem) -> Result<i32, String> {
+pub fn cost(item: &OwnedItem) -> Result<i32, Said> {
     let essence = number(item, "ess")?;
-    let essence = essence.ok_or_else(|| format!("{}: it can't be implanted alone", item.name))?;
+    let essence = essence.ok_or_else(|| {
+        say!(
+            "{name}: it can't be implanted alone",
+            name = said::name(&item.kind, &item.name)
+        )
+    })?;
     let grade = item.grade.as_ref().map_or(1.0, |g| g.essence);
     // Rounding down would let someone fit in more than there is.
     Ok((essence * grade * 100.0 - 1e-6).ceil().clamp(0.0, 1e6) as i32)
 }
 
-pub fn problems(items: &[OwnedItem]) -> Vec<String> {
+pub fn problems(items: &[OwnedItem]) -> Vec<Said> {
     let ware = items.iter().filter(|i| i.is_ware());
     ware.filter_map(|i| cost(i).err()).collect()
 }

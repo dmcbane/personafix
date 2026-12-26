@@ -1,6 +1,7 @@
 import { useCharacterStore } from "../store/characterStore";
 import KarmaStepper from "./KarmaStepper";
 import { Stepper, Text } from "./magic/parts";
+import { t } from "../lang";
 
 /** The Magic a mystic adept has for powers, at tables that have two. */
 export default function SecondMagic({ start, most }: { start: number; most: number }) {
@@ -18,11 +19,11 @@ export default function SecondMagic({ start, most }: { start: number; most: numb
   };
   return (
     <div className="mt-2 flex items-center gap-3 bg-cyber-card border border-cyber-border rounded px-3 py-2">
-      <Text>Magic for powers</Text>
-      <Stepper name="Magic for powers" value={value} min={start} max={most} onChange={(n) => set(n, karma)} />
+      <Text>{t("Magic for powers")}</Text>
+      <Stepper name={t("Magic for powers")} value={value} min={start} max={most} onChange={(n) => set(n, karma)} />
       <Text>{start}-{most}</Text>
       {priorities && (
-        <KarmaStepper name="Magic for powers" value={karma} canRaise={value < most} onChange={(by) => set(value + by, karma + by)} />
+        <KarmaStepper name={t("Magic for powers")} value={karma} canRaise={value < most} onChange={(by) => set(value + by, karma + by)} />
       )}
     </div>
   );

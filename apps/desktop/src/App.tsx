@@ -23,7 +23,7 @@ import PluginManager from "./components/plugins/PluginManager";
 import HouseRulesPicker from "./components/house/HouseRulesPicker";
 import { BOOK_RULES, keyOf } from "./store/houseRules";
 import type { HouseRules } from "./store/types";
-import { name, said, t, useLanguage } from "./lang";
+import { name, said, t, useLanguage, type Said } from "./lang";
 
 interface Campaign {
   id: string;
@@ -65,7 +65,7 @@ function App() {
   /** A Chummer file whose settings are asked for. */
   const [importing, setImporting] = useState<{ path: string; named: NamedSettings } | null>(null);
   /** What wasn't taken over from them. */
-  const [told, setTold] = useState<string | null>(null);
+  const [told, setTold] = useState<Said | null>(null);
   const [campaign, setCampaign] = useState<Campaign | null>(null);
   const [recents, setRecents] = useState<RecentCampaign[]>([]);
   const [recentErrors, setRecentErrors] = useState<Record<string, string>>({});
@@ -286,7 +286,7 @@ function App() {
 
   const importChummer = async (chumPath: string, settings: string | null) => {
     if (!campaign) return;
-    const { told } = await invoke<{ told: string | null }>("import_chummer_character", {
+    const { told } = await invoke<{ told: Said | null }>("import_chummer_character", {
       campaignId: campaign.id,
       chumPath,
       settings,
@@ -548,7 +548,7 @@ function App() {
                   </button>
                 </div>
                 {told && !importing && (
-                  <p role="status" className="text-xs text-cyber-yellow whitespace-pre-wrap">{told}</p>
+                  <p role="status" className="text-xs text-cyber-yellow whitespace-pre-wrap">{said(told)}</p>
                 )}
                 {importing && (
                   <ImportSettings
@@ -612,7 +612,7 @@ function App() {
                   >
                     {presets.map((p, i) => (
                       <option key={i} value={i}>
-                        {name("settings/settings", p.settings.name)}
+                        {activeEdition === "SR6" ? p.settings.name.split(", ").map((part) => name("settings/settings", part)).join(", ") : name("settings/settings", p.settings.name)}
                       </option>
                     ))}
                   </select>

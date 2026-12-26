@@ -1,8 +1,11 @@
 import { useCharacterStore } from "../../store/characterStore";
 import { bought, lifeQuality, NO_LIFE } from "../../store/sr6Draft";
 import { field, RemoveButton } from "./ui";
+import { name as shown, t } from "../../lang";
 
-/** Which of the character's qualities a part of the life brought. */
+const QUALITY = "qualities/qualities";
+
+/** Which of the character's qualities a part of the life brought. `place`: in the player's language. */
 export default function LifeQualities({ place, names, most, types, onChange }: {
   place: string;
   names: string[];
@@ -20,24 +23,24 @@ export default function LifeQualities({ place, names, most, types, onChange }: {
   );
   return (
     <span className="flex flex-wrap items-center gap-2 text-xs">
-      <span className="text-cyber-text-dim">Qualities</span>
+      <span className="text-cyber-text-dim">{t("Qualities")}</span>
       {names.map((name) => (
         <span key={name} className="flex gap-1 text-cyber-blue">
-          {name}
-          <RemoveButton name={`${name} from ${place}`} onClick={() => onChange(names.filter((n) => n !== name))} />
+          {shown(QUALITY, name)}
+          <RemoveButton name={t("{name} from {place}", { name: shown(QUALITY, name), place })} onClick={() => onChange(names.filter((n) => n !== name))} />
         </span>
       ))}
-      {names.length === 0 && free.length === 0 && <span className="text-cyber-text-dim">none left on the Qualities tab</span>}
+      {names.length === 0 && free.length === 0 && <span className="text-cyber-text-dim">{t("none left on the Qualities tab")}</span>}
       {names.length < most && free.length > 0 && (
         <select
-          aria-label={`Quality of ${place}`}
+          aria-label={t("Quality of {place}", { place })}
           value=""
           onChange={(e) => onChange([...names, e.target.value])}
           className={field}
         >
-          <option value="" disabled>Choose…</option>
+          <option value="" disabled>{t("Choose…")}</option>
           {free.map((q) => (
-            <option key={q.id} value={lifeQuality(q)}>{lifeQuality(q)} ({q.quality_type.toLowerCase()})</option>
+            <option key={q.id} value={lifeQuality(q)}>{shown(QUALITY, lifeQuality(q))} ({q.quality_type === "Positive" ? t("positive") : t("negative")})</option>
           ))}
         </select>
       )}

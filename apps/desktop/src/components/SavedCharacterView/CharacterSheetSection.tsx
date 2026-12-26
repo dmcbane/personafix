@@ -1,7 +1,7 @@
-import { said } from "../../lang";
+import { anything, k, name, num, said, t } from "../../lang";
 import type { Dispatch, SetStateAction } from "react";
 import { type ComputedCharacter } from "../../store/characterStore";
-import { martialArts, powersNow, qualityLabel, situationalText, softwareKnowledge, sr6Knowledge } from "../../store/helpers";
+import { gradeShown, martialArts, powersNow, knowledgeShown, qualityShown, situationalText, skillShown, softwareKnowledge, specShown, sr6Knowledge } from "../../store/helpers";
 import { CastingNumbers, spellDetails } from "../magic/Spells";
 import { PowerLines } from "../CritterPowers";
 import DrugList from "../DrugList";
@@ -20,6 +20,8 @@ import { magicLines } from "../sr6/magicText";
 import { Line } from "../magic/parts";
 import Sr6Weapons from "../sr6/Weapons";
 import type { LedgerEvent, WeaponStats } from "../../store/types";
+
+const TYPES = { Cyberware: k("Cyb"), Bioware: k("Bio") };
 
 export default function CharacterSheetSection({
   saved,
@@ -53,8 +55,8 @@ export default function CharacterSheetSection({
     <div className="bg-cyber-card border border-cyber-border rounded-lg p-4 mb-4">
       <button onClick={() => setShowSheet((s) => !s)}
         className="text-lg font-semibold text-cyber-heading font-mono flex items-center gap-2 w-full text-left">
-        // Character Sheet
-        <span className="text-xs text-cyber-text-dim ml-auto">{showSheet ? "▲ collapse" : "▼ expand"}</span>
+        // {t("Character Sheet")}
+        <span className="text-xs text-cyber-text-dim ml-auto">{showSheet ? t("▲ collapse") : t("▼ expand")}</span>
       </button>
 
       {showSheet && (
@@ -62,12 +64,12 @@ export default function CharacterSheetSection({
 
           {/* Active Skills */}
           {base.skill_groups.length > 0 && (
-            <SheetSection title="Skill Groups">
+            <SheetSection title={t("Skill Groups")}>
               <div className="space-y-1">
                 {base.skill_groups.map((g) => (
                   <div key={g.name} className="flex items-center gap-2 bg-cyber-surface border border-cyber-border rounded px-3 py-1.5 text-sm">
-                    <span className="text-cyber-text">{g.name}</span>
-                    <span className="flex-1 text-xs font-mono text-cyber-text-dim">{g.skills.join(", ")}</span>
+                    <span className="text-cyber-text">{name("skills/skillgroups", g.name)}</span>
+                    <span className="flex-1 text-xs font-mono text-cyber-text-dim">{g.skills.map(skillShown).join(", ")}</span>
                     <span className="text-xs font-mono text-cyber-blue font-bold">{g.rating}</span>
                   </div>
                 ))}
@@ -75,23 +77,23 @@ export default function CharacterSheetSection({
             </SheetSection>
           )}
           {trained.length > 0 && (
-            <SheetSection title="Active Skills">
+            <SheetSection title={t("Active Skills")}>
               <div className="space-y-1">
                 {trained.map((skill) => (
                   <div key={skill.name}>
                     <div className="flex items-center gap-2 bg-cyber-surface border border-cyber-border rounded px-3 py-1.5 text-sm">
-                      <span className="flex-1 text-cyber-text">{skill.name}</span>
+                      <span className="flex-1 text-cyber-text">{skillShown(skill.name)}</span>
                       <span className="text-xs font-mono text-cyber-text-dim">
-                        {skill.attribute} · rating {skill.rating}
+                        {t("{attribute} · rating {rating}", { attribute: t(skill.attribute), rating: skill.rating })}
                         {skill.bonus !== 0 && ` · ${skill.bonus > 0 ? "+" : ""}${skill.bonus}`}
                       </span>
-                      <span className="text-xs font-mono text-cyber-blue font-bold" title="Dice pool">
-                        {skill.pool ?? "can't be used"}
+                      <span className="text-xs font-mono text-cyber-blue font-bold" title={t("Dice pool")}>
+                        {skill.pool ?? t("can't be used")}
                       </span>
                     </div>
                     {skill.specializations.map((sp) => (
                       <div key={sp.name} className="ml-4 text-xs font-mono text-cyber-blue/70 mt-0.5">
-                        ↳ {sp.name} <span className="text-cyber-green">(+{sp.bonus})</span>
+                        ↳ {specShown(sp.name)} <span className="text-cyber-green">(+{sp.bonus})</span>
                       </div>
                     ))}
                     {skill.situational.length > 0 && (
@@ -106,7 +108,7 @@ export default function CharacterSheetSection({
           )}
 
           {arts.length > 0 && (
-            <SheetSection title="Martial Arts">
+            <SheetSection title={t("Martial Arts")}>
               <div className="space-y-1">
                 {arts.map((a) => (
                   <div key={a.id} className="flex items-center gap-2 bg-cyber-surface border border-cyber-border rounded px-3 py-1.5 text-sm">
@@ -120,15 +122,15 @@ export default function CharacterSheetSection({
 
           {/* Qualities */}
           {base.qualities.length > 0 && (
-            <SheetSection title="Qualities">
+            <SheetSection title={t("Qualities")}>
               <div className="space-y-1">
                 {base.qualities.map((q) => (
                   <div key={q.id} className="flex items-center gap-2 bg-cyber-surface border border-cyber-border rounded px-3 py-1.5 text-sm">
                     <span className={`text-xs font-mono px-1.5 py-0.5 rounded shrink-0 ${q.quality_type === "Positive" ? "bg-cyber-green-dim/30 text-cyber-green border border-cyber-green-dim" : "bg-cyber-red-dim/30 text-cyber-red border border-cyber-red-dim"}`}>
                       {q.quality_type === "Positive" ? "+" : "−"}
                     </span>
-                    <span className="flex-1 text-cyber-text">{qualityLabel(q)}</span>
-                    <span className="text-cyber-text-dim font-mono text-xs shrink-0">{q.free ? "free" : `${q.cost} ${base.edition === "SR4" ? "BP" : "karma"}`}</span>
+                    <span className="flex-1 text-cyber-text">{qualityShown(q)}</span>
+                    <span className="text-cyber-text-dim font-mono text-xs shrink-0">{q.free ? t("free") : `${q.cost} ${base.edition === "SR4" ? t("BP") : t("karma")}`}</span>
                   </div>
                 ))}
               </div>
@@ -136,22 +138,22 @@ export default function CharacterSheetSection({
           )}
 
           {saved.critter.powers.length > 0 && (
-            <SheetSection title="Critter Powers">
+            <SheetSection title={t("Critter Powers")}>
               <PowerLines powers={saved.critter.powers} />
             </SheetSection>
           )}
 
           {/* Augmentations */}
           {belongings.augmentations.length > 0 && (
-            <SheetSection title="Augmentations">
+            <SheetSection title={t("Augmentations")}>
               <div className="space-y-1">
                 {belongings.augmentations.map((a) => (
                   <div key={a.id} className="flex items-center gap-2 bg-cyber-surface border border-cyber-border rounded px-3 py-1.5 text-sm">
                     <span className="text-xs font-mono px-1.5 py-0.5 rounded shrink-0 bg-cyber-blue/10 border border-cyber-blue/30 text-cyber-blue">
-                      {a.augmentation_type.slice(0, 3)}
+                      {t(TYPES[a.augmentation_type])}
                     </span>
                     <ItemName item={a} belongings={belongings} />
-                    <span className="text-cyber-text-dim font-mono text-xs shrink-0">{a.grade}</span>
+                    <span className="text-cyber-text-dim font-mono text-xs shrink-0">{gradeShown(a.grade)}</span>
                     <span className="text-cyber-yellow font-mono text-xs shrink-0">
                       {essenceText(a)}E
                     </span>
@@ -163,11 +165,11 @@ export default function CharacterSheetSection({
 
           {/* Spells */}
           {!saved.sr6 && hasSpells && base.spells.length > 0 && (
-            <SheetSection title="Spells">
+            <SheetSection title={t("Spells")}>
               <div className="space-y-1">
                 {base.spells.map((s) => (
                   <div key={s.id} className="flex items-center gap-2 bg-cyber-surface border border-cyber-border rounded px-3 py-1.5 text-sm">
-                    <span className="flex-1 text-cyber-text">{s.name}</span>
+                    <span className="flex-1 text-cyber-text">{name("spells/spells", s.name)}</span>
                     <span className="text-cyber-text-dim font-mono text-xs shrink-0">{spellDetails(s)}</span>
                     <CastingNumbers casting={saved.magic.spells.find((c) => c.id === s.id)} />
                   </div>
@@ -178,14 +180,14 @@ export default function CharacterSheetSection({
 
           {/* Adept Powers */}
           {!saved.sr6 && hasPowers && base.adept_powers.length > 0 && (
-            <SheetSection title="Adept Powers">
+            <SheetSection title={t("Adept Powers")}>
               <div className="space-y-1">
                 {powersNow(saved).map((p) => (
                   <div key={p.id} className="flex items-center gap-2 bg-cyber-surface border border-cyber-border rounded px-3 py-1.5 text-sm">
                     <span className="flex-1 text-cyber-text">{p.name}</span>
-                    {p.levels && <span className="text-cyber-text-dim font-mono text-xs">level {p.level}</span>}
+                    {p.levels && <span className="text-cyber-text-dim font-mono text-xs">{t("level {n}", { n: p.level })}</span>}
                     <span className="text-cyber-blue font-mono text-xs shrink-0">
-                      {(p.cost / 100).toFixed(2)} PP
+                      {t("{n} PP", { n: num(p.cost / 100, 2) })}
                     </span>
                   </div>
                 ))}
@@ -201,7 +203,7 @@ export default function CharacterSheetSection({
 
           {/* Complex Forms */}
           {hasForms && base.complex_forms.length > 0 && (
-            <SheetSection title="Complex Forms">
+            <SheetSection title={t("Complex Forms")}>
               <div className="space-y-1">
                 {base.complex_forms.map((f) => (
                   <div key={f.id} className="flex items-center gap-2 bg-cyber-surface border border-cyber-border rounded px-3 py-1.5 text-sm">
@@ -215,7 +217,7 @@ export default function CharacterSheetSection({
           )}
 
           {hasForms && learnedLines(base.items).length > 0 && (
-            <SheetSection title="Stream, Sprites and Echoes">
+            <SheetSection title={t("Stream, Sprites and Echoes")}>
               <div className="space-y-1">
                 {learnedLines(base.items).map((l) => (
                   <div key={l.id} className="flex items-center gap-2 bg-cyber-surface border border-cyber-border rounded px-3 py-1.5 text-sm">
@@ -229,13 +231,13 @@ export default function CharacterSheetSection({
 
           {/* Contacts */}
           {base.contacts.length > 0 && (
-            <SheetSection title="Contacts">
+            <SheetSection title={t("Contacts")}>
               <div className="space-y-1">
                 {base.contacts.map((c) => (
                   <div key={c.id} className="flex items-center gap-2 bg-cyber-surface border border-cyber-border rounded px-3 py-1.5 text-sm">
                     <div className="flex-1 min-w-0">
-                      <span className="text-cyber-text font-medium">{c.name || "Contact"}</span>
-                      {c.archetype && <span className="text-cyber-text-dim font-mono text-xs ml-2">{c.archetype}</span>}
+                      <span className="text-cyber-text font-medium">{c.name || t("Contact")}</span>
+                      {c.archetype && <span className="text-cyber-text-dim font-mono text-xs ml-2">{anything(c.archetype)}</span>}
                     </div>
                     <span className="text-cyber-blue font-mono text-xs shrink-0">
                       {c.connection}/{c.loyalty}
@@ -248,20 +250,20 @@ export default function CharacterSheetSection({
 
           {/* Knowledge Skills */}
           {base.knowledge_skills.length + software.length > 0 && (
-            <SheetSection title="Knowledge &amp; Language Skills">
+            <SheetSection title={t("Knowledge & Language Skills")}>
               <div className="space-y-1">
-                {base.knowledge_skills.map((k) => (
-                  <div key={k.name} className="flex items-center gap-2 bg-cyber-surface border border-cyber-border rounded px-3 py-1.5 text-sm">
-                    <span className="flex-1 text-cyber-text">{[k.name, ...k.specializations.map((s) => s.name)].join(", ")}</span>
-                    <span className="text-cyber-text-dim font-mono text-xs shrink-0">{k.category}</span>
-                    <span className="text-cyber-blue font-mono text-xs shrink-0">{base.edition === "SR6" ? sr6Knowledge(k) : k.native ? "Native" : `rating ${k.rating}, ${knowledgePool(k.name)} dice`}</span>
+                {base.knowledge_skills.map((skill) => (
+                  <div key={skill.name} className="flex items-center gap-2 bg-cyber-surface border border-cyber-border rounded px-3 py-1.5 text-sm">
+                    <span className="flex-1 text-cyber-text">{[knowledgeShown(skill.name), ...skill.specializations.map((s) => specShown(s.name))].join(", ")}</span>
+                    <span className="text-cyber-text-dim font-mono text-xs shrink-0">{name("skills/categories", skill.category)}</span>
+                    <span className="text-cyber-blue font-mono text-xs shrink-0">{base.edition === "SR6" ? sr6Knowledge(skill) : skill.native ? t("Native") : t("rating {rating}, {dice} dice", { rating: skill.rating, dice: knowledgePool(skill.name) ?? "" })}</span>
                   </div>
                 ))}
-                {software.map((k) => (
-                  <div key={k.name} className="flex items-center gap-2 bg-cyber-surface border border-cyber-border rounded px-3 py-1.5 text-sm">
-                    <span className="flex-1 text-cyber-text">{k.name}</span>
-                    <span className="text-cyber-text-dim font-mono text-xs shrink-0">from software</span>
-                    <span className="text-cyber-blue font-mono text-xs shrink-0">rating {k.rating}, {k.pool} dice</span>
+                {software.map((skill) => (
+                  <div key={skill.name} className="flex items-center gap-2 bg-cyber-surface border border-cyber-border rounded px-3 py-1.5 text-sm">
+                    <span className="flex-1 text-cyber-text">{knowledgeShown(skill.name)}</span>
+                    <span className="text-cyber-text-dim font-mono text-xs shrink-0">{t("from software")}</span>
+                    <span className="text-cyber-blue font-mono text-xs shrink-0">{t("rating {rating}, {dice} dice", { rating: skill.rating, dice: skill.pool ?? "" })}</span>
                   </div>
                 ))}
               </div>
@@ -270,25 +272,25 @@ export default function CharacterSheetSection({
 
           {/* Weapons */}
           {saved.sr6 && (
-            <SheetSection title="Weapons">
+            <SheetSection title={t("Weapons")}>
               <Sr6Weapons weapons={saved.sr6.weapons} busy={applying} apply={apply} onRoll={onRoll} />
             </SheetSection>
           )}
           {arms.weapons.length > 0 && (
-            <SheetSection title="Weapons">
+            <SheetSection title={t("Weapons")}>
               <WeaponList arms={arms} busy={applying} onRoll={onRoll} onLoad={onLoad} />
             </SheetSection>
           )}
 
           {/* Armor */}
           {belongings.armor.length > 0 && (
-            <SheetSection title="Armor">
+            <SheetSection title={t("Armor")}>
               <div className="space-y-1">
                 {belongings.armor.map((a) => (
                   <div key={a.id} className="flex items-center gap-2 bg-cyber-surface border border-cyber-border rounded px-3 py-1.5 text-sm">
                     <ItemName item={a} belongings={belongings} />
                     <span className="text-cyber-blue font-mono text-xs shrink-0">
-                      {a.armor_value} armor
+                      {t("{n} armor", { n: a.armor_value })}
                     </span>
                   </div>
                 ))}
@@ -298,17 +300,17 @@ export default function CharacterSheetSection({
 
           {/* Vehicles */}
           {saved.sr6?.matrix.persona && (
-            <SheetSection title="Matrix">
+            <SheetSection title={t("Matrix")}>
               <Sr6Matrix saved={saved} busy={applying} apply={apply} onRoll={onRoll} />
             </SheetSection>
           )}
           {saved.sr6 && saved.sr6.vehicles.length > 0 && (
-            <SheetSection title="Vehicles">
+            <SheetSection title={t("Vehicles")}>
               <Sr6Vehicles saved={saved} busy={applying} apply={apply} onRoll={onRoll} />
             </SheetSection>
           )}
           {saved.vehicles.length > 0 && (
-            <SheetSection title="Vehicles">
+            <SheetSection title={t("Vehicles")}>
               <div className="space-y-2">
                 {saved.vehicles.map((v) => (
                   <VehicleCard key={v.item_id} vehicle={v} parts={partsOf(belongings, v.item_id)} busy={applying} onLoad={onLoad} />
@@ -318,34 +320,34 @@ export default function CharacterSheetSection({
           )}
 
           {saved.ai && (
-            <SheetSection title="A.I.">
+            <SheetSection title={t("A.I.")}>
               <HomeNode saved={saved} busy={applying} apply={apply} />
-              {saved.ai.programs.length > 0 && <p className="mt-2 text-xs font-mono text-cyber-text">Knows {saved.ai.programs.map((p) => p.name).join(", ")}</p>}
+              {saved.ai.programs.length > 0 && <p className="mt-2 text-xs font-mono text-cyber-text">{t("Knows {names}", { names: saved.ai.programs.map((p) => name(["programs/programs", "gear/gears"], p.name)).join(", ") })}</p>}
             </SheetSection>
           )}
 
           {/* Matrix */}
           {saved.matrix.devices.length > 0 && (
-            <SheetSection title="Matrix">
+            <SheetSection title={t("Matrix")}>
               <MatrixCard saved={saved} busy={applying} apply={apply} onRoll={onRoll} />
             </SheetSection>
           )}
 
           {/* Drugs */}
           {saved.drugs.length > 0 && (
-            <SheetSection title="Drugs">
+            <SheetSection title={t("Drugs")}>
               <DrugList drugs={saved.drugs} busy={applying} apply={apply} />
             </SheetSection>
           )}
 
           {/* Gear */}
           {belongings.gear.length > 0 && (
-            <SheetSection title="Gear">
+            <SheetSection title={t("Gear")}>
               <div className="space-y-1">
                 {belongings.gear.map((g) => (
                   <div key={g.id} className="flex items-center gap-2 bg-cyber-surface border border-cyber-border rounded px-3 py-1.5 text-sm">
                     <ItemName item={g} belongings={belongings} />
-                    <span className="text-cyber-text-dim font-mono text-xs shrink-0">{g.category}</span>
+                    <span className="text-cyber-text-dim font-mono text-xs shrink-0">{name("gear/categories", g.category)}</span>
                   </div>
                 ))}
               </div>
@@ -353,9 +355,9 @@ export default function CharacterSheetSection({
           )}
 
           {unapplied.length > 0 && (
-            <SheetSection title="Bonuses not applied yet">
+            <SheetSection title={t("Bonuses not applied yet")}>
               <p className="text-xs text-cyber-text-dim mb-1">
-                personafix can't work these out yet, so add them yourself.
+                {t("personafix can't work these out yet, so add them yourself.")}
               </p>
               <ul className="space-y-1 text-xs font-mono text-cyber-yellow">
                 {unapplied.map((u, i) => (
@@ -370,7 +372,7 @@ export default function CharacterSheetSection({
            base.complex_forms.length === 0 && base.contacts.length === 0 &&
            belongings.weapons.length === 0 && belongings.armor.length === 0 &&
            belongings.vehicles.length === 0 && belongings.gear.length === 0 && (
-            <p className="text-cyber-text-dim text-sm font-mono">No equipment recorded.</p>
+            <p className="text-cyber-text-dim text-sm font-mono">{t("No equipment recorded.")}</p>
           )}
         </div>
       )}

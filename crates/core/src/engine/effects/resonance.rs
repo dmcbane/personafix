@@ -5,6 +5,7 @@ use serde_json::Value;
 use super::{Compiler, Effect, EffectKind as K, Support, text};
 use crate::engine::{expr::Variables, resonance};
 use crate::model::edition::Edition;
+use crate::say;
 
 pub(super) fn support(tag: &str, edition: Edition) -> Option<Support> {
     let sr4 = edition == Edition::SR4;
@@ -48,7 +49,7 @@ impl<V: Variables + ?Sized> Compiler<'_, V> {
                 for (part, _) in parts.filter(|(part, _)| !part.starts_with('@')) {
                     match resonance::persona_part(part) {
                         Some(name) => add(self, K::LivingPersona, name, part),
-                        None => self.problem(format!("{tag}: {part} isn't known")),
+                        None => self.problem(say!("{tag}: {part} isn't known", tag, part)),
                     }
                 }
             }
@@ -101,7 +102,7 @@ impl<V: Variables + ?Sized> Compiler<'_, V> {
             name => name,
         };
         let Some(skill) = resonance::action_skill(&action) else {
-            return self.problem(format!("{tag}: no skill known for {action}"));
+            return self.problem(say!("{tag}: no skill known for {action}", tag, action));
         };
         // The one quality that leaves the action open doesn't say it gives 2 dice (SR5 p. 72).
         let value = match text(node, "val").is_empty() {

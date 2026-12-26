@@ -14,6 +14,8 @@ const WIDEST_NUMBER: f64 = 88.0;
 const LONG: usize = 20;
 /// Numbers beside each other.
 const STATS: usize = 6;
+/// Longer words don't fit in the width of one of them, beside a portrait.
+const LONGEST_WORD: usize = 10;
 /// Names in places that can't be cut are shortened to this.
 const LONGEST_NAME: usize = 200;
 /// Rows of a narrow table that stand beside others.
@@ -155,7 +157,9 @@ fn blocks(all: &[Block], page: f64) -> Vec<Value> {
                 let (mut x, mut y) = (0, 0);
                 let stats = stats.iter().map(|s| {
                     let (letters, label) = (s.value.chars().count(), s.label.chars().count());
-                    let columns = if letters > 16 || label > 24 { 2 } else { 1 };
+                    let word = s.value.split_whitespace().map(|w| w.chars().count()).max();
+                    let wide = letters > 16 || label > 24 || word > Some(LONGEST_WORD);
+                    let columns = if wide { 2 } else { 1 };
                     if x + columns > STATS {
                         (x, y) = (0, y + 1);
                     }
@@ -200,6 +204,7 @@ pub fn arranged(document: &Document, page: f64) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use personafix_core::sheets::Stat;
 
     #[test]
     fn long_words_can_break_and_others_stay() {
@@ -207,6 +212,18 @@ mod tests {
         let broken = breakable(&"x".repeat(60));
         assert!(broken.split('\u{200b}').all(|part| part.len() <= 30));
         assert_eq!(broken.replace('\u{200b}', ""), "x".repeat(60));
+    }
+
+    #[test]
+    fn a_number_with_a_long_word_gets_more_room() {
+        let stats = ["Metahumans", "Metamenschen", "of three words"].map(|value| Stat {
+            value: value.to_string(),
+            ..Default::default()
+        });
+        let stats = stats.to_vec();
+        let made = blocks(&[Block::Stats { stats }], 500.0);
+        let columns = [0, 1, 2].map(|i| made[0]["stats"][i]["columns"].as_i64().unwrap());
+        assert_eq!(columns, [1, 2, 1]);
     }
 
     #[test]

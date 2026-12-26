@@ -5,21 +5,26 @@ import type { Casting, DraftSpell } from "../../store/types";
 import ChoiceField, { undecided, type Pick } from "../ChoiceField";
 import { isGranted, useMagicOwner } from "./owner";
 import { Block, Button, canPay, Check, FIELD, Finder, forKarma, Line, Problem, Remove, useAnswer, Value } from "./parts";
+import { anything, codes, name as named, sorted, t } from "../../lang";
+
+const shown = (spell: string) => named("spells/spells", spell);
+const ofKind = (category: string) => named("spells/categories", category);
 
 /** What sort of thing a spell is, beyond its name. */
 export function spellDetails(s: DraftSpell): string {
-  const kinds = [s.category, s.alchemical && "preparation", s.limited && "limited", s.extended && "extended"];
-  return [...kinds, s.choice].filter(Boolean).join(" · ");
+  const kinds = [s.category && ofKind(s.category), s.alchemical && t("preparation"), s.limited && t("limited"), s.extended && t("extended")];
+  return [...kinds, s.choice && anything(s.choice)].filter(Boolean).join(" · ");
 }
 
 export function CastingNumbers({ casting }: { casting?: Casting }) {
   if (!casting) return null;
-  const { pool, skill, drain, damage_bonus: damage } = casting;
+  const { pool, drain, damage_bonus: damage } = casting;
+  const skill = named("skills/skills", casting.skill);
   return (
     <>
-      <Value>{pool === null ? `needs ${skill}` : `${skill} ${pool}`}</Value>
-      {damage !== 0 && <Value>damage {damage > 0 ? `+${damage}` : damage}</Value>}
-      <Value>drain {drain}</Value>
+      <Value>{pool === null ? t("needs {skill}", { skill }) : `${skill} ${pool}`}</Value>
+      {damage !== 0 && <Value>{t("damage {n}", { n: damage > 0 ? `+${damage}` : damage })}</Value>}
+      <Value>{t("drain {drain}", { drain: codes("formula", drain) })}</Value>
     </>
   );
 }
@@ -42,7 +47,7 @@ export default function Spells() {
   const categories = [...new Set(learnable.map((s) => s.category))];
   const options = learnable
     .filter((s) => !category || s.category === category)
-    .map((s) => ({ name: s.name, details: `${s.category}, ${s.drain}` }));
+    .map((s) => ({ name: s.name, shown: shown(s.name), details: `${ofKind(s.category)}, ${codes("formula", s.drain)}` }));
 
   const spell = found.answer?.learned;
   const cast = !!spell && !["Rituals", "Enchantments", "Geomancy Ritual"].includes(spell.category);
@@ -68,36 +73,36 @@ export default function Spells() {
     setHow({ limited: false, extended: false, alchemical: false });
   };
   return (
-    <Block title="Spells" note={`${character.spells.length} known`}>
-      <Finder what="spells" options={options} value={name} onChange={(n) => { setName(n); setChoice(""); }}>
-        <select aria-label="Kind of spell" value={category} onChange={(e) => { setCategory(e.target.value); setName(""); }} className={FIELD}>
-          <option value="">All kinds</option>
-          {categories.map((c) => <option key={c}>{c}</option>)}
+    <Block title={t("Spells")} note={t("{n} known", { n: character.spells.length })}>
+      <Finder what={t("spells")} options={options} value={name} onChange={(n) => { setName(n); setChoice(""); }}>
+        <select aria-label={t("Kind of spell")} value={category} onChange={(e) => { setCategory(e.target.value); setName(""); }} className={FIELD}>
+          <option value="">{t("All kinds")}</option>
+          {sorted(categories, ofKind).map((c) => <option key={c} value={c}>{ofKind(c)}</option>)}
         </select>
         <Button
-          label="Learn spell"
+          label={t("Learn spell")}
           onClick={add}
           disabled={busy || !found.answer || undecided(found.answer.pick, choice) || twice || !canPay(karma, cost)}
         >
-          Learn{forKarma(karma, cost)}
+          {t("Learn")}{forKarma(karma, cost)}
         </Button>
       </Finder>
       {spell && (
         <div className="flex flex-wrap items-center gap-4 mb-3 text-xs font-mono text-cyber-text-dim">
           {found.answer?.pick && <ChoiceField pick={found.answer.pick} value={choice} onChange={setChoice} />}
-          {cast && <Check checked={how.limited} onChange={(limited) => setHow({ ...how, limited })}>Limited, with a fetish</Check>}
-          {extendable && <Check checked={how.extended} onChange={(extended) => setHow({ ...how, extended })}>Extended area</Check>}
+          {cast && <Check checked={how.limited} onChange={(limited) => setHow({ ...how, limited })}>{t("Limited, with a fetish")}</Check>}
+          {extendable && <Check checked={how.extended} onChange={(extended) => setHow({ ...how, extended })}>{t("Extended area")}</Check>}
           {cast && edition === "SR5" && (
-            <Check checked={how.alchemical} onChange={(alchemical) => setHow({ ...how, alchemical })}>As a preparation</Check>
+            <Check checked={how.alchemical} onChange={(alchemical) => setHow({ ...how, alchemical })}>{t("As a preparation")}</Check>
           )}
-          {twice && <span className="text-cyber-yellow">Known already.</span>}
+          {twice && <span className="text-cyber-yellow">{t("Known already.")}</span>}
         </div>
       )}
       <Problem text={found.error || allowed.error} />
       {character.spells.map((s) => (
-        <Line key={s.id} name={s.name} details={spellDetails(s)}>
+        <Line key={s.id} name={shown(s.name)} details={spellDetails(s)}>
           <CastingNumbers casting={magic.spells.find((c) => c.id === s.id)} />
-          {removeSpell && !isGranted(s.id) && <Remove name={s.name} disabled={busy} onClick={() => removeSpell(s.id)} />}
+          {removeSpell && !isGranted(s.id) && <Remove name={shown(s.name)} disabled={busy} onClick={() => removeSpell(s.id)} />}
         </Line>
       ))}
     </Block>

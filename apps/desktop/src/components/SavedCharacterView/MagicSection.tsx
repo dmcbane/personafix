@@ -4,6 +4,7 @@ import type { ComputedCharacter, LedgerEvent, OwnedItem } from "../../store/type
 import { fmtErr } from "../../utils";
 import Awakened from "../magic/Awakened";
 import { MagicOwnerContext, SCHOOLING, type MagicOwner } from "../magic/owner";
+import { rich, t } from "../../lang";
 
 /** Magic or resonance in play: what is learned, bonded, bound and initiated goes in the ledger. */
 export default function MagicSection({ saved }: { saved: ComputedCharacter }) {
@@ -69,13 +70,13 @@ export default function MagicSection({ saved }: { saved: ComputedCharacter }) {
         onClick={() => setOpen((o) => !o)}
         className="text-lg font-semibold text-cyber-heading font-mono flex items-center gap-2 w-full text-left"
       >
-        // {emerged ? "Resonance" : "Magic"}
-        <span className="text-xs text-cyber-text-dim ml-auto">{open ? "▲ collapse" : "▼ expand"}</span>
+        // {emerged ? t("Resonance") : t("Magic")}
+        <span className="text-xs text-cyber-text-dim ml-auto">{open ? t("▲ collapse") : t("▼ expand")}</span>
       </button>
       {open && (
         <div className="mt-4">
           <p className="text-xs text-cyber-text-dim font-mono mb-3">
-            Available: <span className="text-cyber-green">{owner.karma}</span> karma
+            {rich("Available: {karma} karma", { karma: <span className="text-cyber-green">{owner.karma}</span> })}
           </p>
           {error && <p className="text-cyber-red text-xs font-mono mb-3">{error}</p>}
           <MagicOwnerContext.Provider value={owner}>

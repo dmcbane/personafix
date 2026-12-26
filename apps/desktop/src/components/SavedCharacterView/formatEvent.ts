@@ -1,100 +1,189 @@
 import type { LedgerEvent } from "../../store/characterStore";
+import { attributeShown, skillShown, specShown } from "../../store/helpers";
+import { reasonShown } from "../../store/reasons";
+import type { Standing } from "../../store/types";
+import { anything, decimal, k, name, num, t } from "../../lang";
+
+const RED = "text-cyber-red";
+const GREEN = "text-cyber-green";
+const BLUE = "text-cyber-blue";
+const PURPLE = "text-cyber-purple";
 
 export function formatEvent(evt: LedgerEvent): { label: string; detail: string; color: string } {
-  if ("KarmaReceived" in evt) return { label: `+${evt.KarmaReceived.amount} Karma`, detail: evt.KarmaReceived.reason, color: "text-cyber-green" };
-  if ("KarmaSpent" in evt) return { label: `-${evt.KarmaSpent.amount} Karma`, detail: evt.KarmaSpent.description, color: "text-cyber-red" };
-  if ("NuyenReceived" in evt) return { label: `+¥${evt.NuyenReceived.amount.toLocaleString()}`, detail: evt.NuyenReceived.reason, color: "text-cyber-green" };
-  if ("NuyenSpent" in evt) return { label: `-¥${evt.NuyenSpent.amount.toLocaleString()}`, detail: evt.NuyenSpent.description, color: "text-cyber-red" };
-  if ("SkillImproved" in evt) return { label: `Skill: ${named(evt.SkillImproved.skill_name, evt.SkillImproved.subject)}`, detail: `${evt.SkillImproved.from} → ${evt.SkillImproved.to} (${evt.SkillImproved.karma_cost}k)`, color: "text-cyber-blue" };
+  if ("KarmaReceived" in evt) return { label: t("{n} Karma", { n: `+${evt.KarmaReceived.amount}` }), detail: reasonShown(evt.KarmaReceived.reason), color: GREEN };
+  if ("KarmaSpent" in evt) return { label: t("{n} Karma", { n: `-${evt.KarmaSpent.amount}` }), detail: reasonShown(evt.KarmaSpent.description), color: RED };
+  if ("NuyenReceived" in evt) return { label: `+¥${num(evt.NuyenReceived.amount)}`, detail: reasonShown(evt.NuyenReceived.reason), color: GREEN };
+  if ("NuyenSpent" in evt) return { label: `-¥${num(evt.NuyenSpent.amount)}`, detail: reasonShown(evt.NuyenSpent.description), color: RED };
+  if ("SkillImproved" in evt) {
+    const { skill_name, subject, from, to, karma_cost } = evt.SkillImproved;
+    return { label: t("Skill: {name}", { name: learned(skill_name, subject) }), detail: raised(from, to, karma_cost), color: BLUE };
+  }
   if ("SkillLearned" in evt) {
     const { skill, karma_cost } = evt.SkillLearned;
     const subject = skill.exotic ? skill.specializations[0]?.name : "";
-    return { label: `+ Skill: ${named(skill.name, subject)}`, detail: `${skill.rating} (${karma_cost}k)`, color: "text-cyber-green" };
+    return { label: t("+ Skill: {name}", { name: learned(skill.name, subject) }), detail: `${skill.rating} (${karma_cost}k)`, color: GREEN };
   }
-  if ("SkillGroupImproved" in evt) return { label: `Skill group: ${evt.SkillGroupImproved.group_name}`, detail: `${evt.SkillGroupImproved.from} → ${evt.SkillGroupImproved.to} (${evt.SkillGroupImproved.karma_cost}k)`, color: "text-cyber-blue" };
-  if ("KnowledgeSkillLearned" in evt) return { label: `+ Knowledge: ${evt.KnowledgeSkillLearned.skill.name}`, detail: `${evt.KnowledgeSkillLearned.skill.rating} (${evt.KnowledgeSkillLearned.karma_cost}k)`, color: "text-cyber-green" };
-  if ("KnowledgeSkillImproved" in evt) return { label: `Knowledge: ${evt.KnowledgeSkillImproved.skill_name}`, detail: `${evt.KnowledgeSkillImproved.from} → ${evt.KnowledgeSkillImproved.to} (${evt.KnowledgeSkillImproved.karma_cost}k)`, color: "text-cyber-blue" };
-  if ("SpecializationLearned" in evt) return { label: `Specialization: ${evt.SpecializationLearned.specialization}`, detail: `${evt.SpecializationLearned.skill_name} (${evt.SpecializationLearned.karma_cost}k)`, color: "text-cyber-green" };
-  if ("ExpertiseLearned" in evt) return { label: `Expertise: ${evt.ExpertiseLearned.specialization}`, detail: `${evt.ExpertiseLearned.skill_name} (${evt.ExpertiseLearned.karma_cost}k)`, color: "text-cyber-green" };
-  if ("AttributeImproved" in evt && evt.AttributeImproved.to < evt.AttributeImproved.from && evt.AttributeImproved.attribute === "edge") return { label: "Burned Edge", detail: `${evt.AttributeImproved.from} → ${evt.AttributeImproved.to}`, color: "text-cyber-red" };
-  if ("AttributeImproved" in evt) return { label: `Attr: ${evt.AttributeImproved.attribute}`, detail: `${evt.AttributeImproved.from} → ${evt.AttributeImproved.to} (${evt.AttributeImproved.karma_cost}k)`, color: "text-cyber-blue" };
-  if ("ContactChanged" in evt) return { label: `Contact updated`, detail: `C${evt.ContactChanged.new_connection}/L${evt.ContactChanged.new_loyalty}`, color: "text-cyber-blue" };
-  if ("ContactAdded" in evt) return { label: `Contact: ${evt.ContactAdded.name}`, detail: `C${evt.ContactAdded.connection}/L${evt.ContactAdded.loyalty}`, color: "text-cyber-green" };
-  if ("ContactLost" in evt) return { label: `Contact lost`, detail: evt.ContactLost.reason, color: "text-cyber-red" };
+  if ("SkillGroupImproved" in evt) {
+    const { group_name, from, to, karma_cost } = evt.SkillGroupImproved;
+    return { label: t("Skill group: {name}", { name: name("skills/skillgroups", group_name) }), detail: raised(from, to, karma_cost), color: BLUE };
+  }
+  if ("KnowledgeSkillLearned" in evt) {
+    const { skill, karma_cost } = evt.KnowledgeSkillLearned;
+    return { label: t("+ Knowledge: {name}", { name: skillShown(skill.name) }), detail: `${skill.rating} (${karma_cost}k)`, color: GREEN };
+  }
+  if ("KnowledgeSkillImproved" in evt) {
+    const { skill_name, from, to, karma_cost } = evt.KnowledgeSkillImproved;
+    return { label: t("Knowledge: {name}", { name: skillShown(skill_name) }), detail: raised(from, to, karma_cost), color: BLUE };
+  }
+  if ("SpecializationLearned" in evt) {
+    const { specialization, skill_name, karma_cost } = evt.SpecializationLearned;
+    return { label: t("Specialization: {name}", { name: specShown(specialization) }), detail: `${skillShown(skill_name)} (${karma_cost}k)`, color: GREEN };
+  }
+  if ("ExpertiseLearned" in evt) {
+    const { specialization, skill_name, karma_cost } = evt.ExpertiseLearned;
+    return { label: t("Expertise: {name}", { name: specShown(specialization) }), detail: `${skillShown(skill_name)} (${karma_cost}k)`, color: GREEN };
+  }
+  if ("AttributeImproved" in evt) {
+    const { attribute, from, to, karma_cost } = evt.AttributeImproved;
+    if (to < from && attribute === "edge") return { label: t("Burned Edge"), detail: `${from} → ${to}`, color: RED };
+    return { label: t("Attr: {name}", { name: attributeShown(attribute) }), detail: raised(from, to, karma_cost), color: BLUE };
+  }
+  if ("ContactChanged" in evt) return { label: t("Contact updated"), detail: ratings(evt.ContactChanged.new_connection, evt.ContactChanged.new_loyalty), color: BLUE };
+  if ("ContactAdded" in evt) return { label: t("Contact: {name}", { name: evt.ContactAdded.name }), detail: ratings(evt.ContactAdded.connection, evt.ContactAdded.loyalty), color: GREEN };
+  if ("ContactLost" in evt) return { label: t("Contact lost"), detail: evt.ContactLost.reason, color: RED };
   if ("ContactSaved" in evt) {
     const { contact, karma, reason } = evt.ContactSaved;
     const paid = karma ? ` (${karma}k)` : "";
-    return { label: `${reason || "Contact"}: ${contact.name || contact.archetype}`, detail: `C${contact.connection}/L${contact.loyalty}${paid}`, color: "text-cyber-green" };
+    const why = reason ? reasonShown(reason) : t("Contact");
+    return { label: `${why}: ${contact.name || anything(contact.archetype)}`, detail: ratings(contact.connection, contact.loyalty) + paid, color: GREEN };
   }
   if ("EntryRecorded" in evt) {
     const { date, reason, karma, nuyen } = evt.EntryRecorded.entry;
-    const amounts = [karma && `${plus(karma)} Karma`, nuyen && `${plus(nuyen)}¥`].filter(Boolean).join(", ");
-    return { label: amounts, detail: [date.slice(0, 10), reason].filter(Boolean).join(" "), color: karma + nuyen < 0 ? "text-cyber-red" : "text-cyber-green" };
+    const amounts = [karma && t("{n} Karma", { n: plus(karma) }), nuyen && `${plus(nuyen)}¥`].filter(Boolean).join(", ");
+    return { label: amounts, detail: [date.slice(0, 10), reasonShown(reason)].filter(Boolean).join(" "), color: karma + nuyen < 0 ? RED : GREEN };
   }
   if ("ReputationChanged" in evt) {
     const { what, by, faction, reason } = evt.ReputationChanged;
-    const name = what.replace(/([a-z])([A-Z])/g, "$1 $2");
-    return { label: `${named(name, faction)} ${plus(by)}`, detail: reason, color: "text-cyber-blue" };
+    const standing = t(STANDINGS[what]);
+    return { label: `${faction ? `${standing} (${faction})` : standing} ${plus(by)}`, detail: reasonShown(reason), color: BLUE };
   }
-  if ("StreetCredBurned" in evt) return { label: "Burned street cred", detail: `${evt.StreetCredBurned.points}`, color: "text-cyber-red" };
-  if ("WeekSaved" in evt) return { label: `Week ${evt.WeekSaved.week.week} of ${evt.WeekSaved.week.year}`, detail: evt.WeekSaved.week.notes, color: "text-cyber-blue" };
-  if ("WeekRemoved" in evt) return { label: `− Week ${evt.WeekRemoved.week} of ${evt.WeekRemoved.year}`, detail: "", color: "text-cyber-red" };
-  if ("Undone" in evt) return { label: "Taken back", detail: evt.Undone.what, color: "text-cyber-red" };
-  if ("SpellLearned" in evt) return { label: `Learned ${evt.SpellLearned.spell.name}`, detail: `${evt.SpellLearned.karma_cost}k`, color: "text-cyber-purple" };
-  if ("PowerChanged" in evt) return { label: evt.PowerChanged.power.name, detail: evt.PowerChanged.power.granted ? "Comes with something else" : evt.PowerChanged.power.levels ? `level ${evt.PowerChanged.power.rating}` : "learned", color: "text-cyber-purple" };
-  if ("PowerRemoved" in evt) return { label: `− ${evt.PowerRemoved.power_name}`, detail: "", color: "text-cyber-red" };
-  if ("PowerPointsChanged" in evt) return { label: `Power points: ${evt.PowerPointsChanged.points}`, detail: `${evt.PowerPointsChanged.karma_cost}k`, color: "text-cyber-purple" };
-  if ("GroupMembershipChanged" in evt) return { label: evt.GroupMembershipChanged.member ? "Joined a group" : "Left the group", detail: `${evt.GroupMembershipChanged.karma_cost}k`, color: "text-cyber-purple" };
-  if ("Initiated" in evt) return { label: `Initiated Grade ${evt.Initiated.new_grade}`, detail: `${evt.Initiated.karma_cost}k`, color: "text-cyber-purple" };
-  if ("Submerged" in evt) return { label: `Submerged Grade ${evt.Submerged.new_grade}`, detail: `${evt.Submerged.karma_cost}k`, color: "text-cyber-blue" };
+  if ("StreetCredBurned" in evt) return { label: t("Burned street cred"), detail: `${evt.StreetCredBurned.points}`, color: RED };
+  if ("WeekSaved" in evt) {
+    const { week, year, notes } = evt.WeekSaved.week;
+    return { label: t("Week {week} of {year}", { week, year }), detail: notes, color: BLUE };
+  }
+  if ("WeekRemoved" in evt) {
+    const { week, year } = evt.WeekRemoved;
+    return { label: `− ${t("Week {week} of {year}", { week, year })}`, detail: "", color: RED };
+  }
+  if ("Undone" in evt) return { label: t("Taken back"), detail: reasonShown(evt.Undone.what), color: RED };
+  if ("SpellLearned" in evt) return { label: t("Learned {name}", { name: name("spells/spells", evt.SpellLearned.spell.name) }), detail: `${evt.SpellLearned.karma_cost}k`, color: PURPLE };
+  if ("PowerChanged" in evt) {
+    const { power } = evt.PowerChanged;
+    return {
+      label: name("powers/powers", power.name),
+      detail: power.granted ? t("Comes with something else") : power.levels ? t("level {n}", { n: power.rating }) : t("learned"),
+      color: PURPLE,
+    };
+  }
+  if ("PowerRemoved" in evt) return { label: `− ${name("powers/powers", evt.PowerRemoved.power_name)}`, detail: "", color: RED };
+  if ("PowerPointsChanged" in evt) return { label: t("Power points: {points}", { points: evt.PowerPointsChanged.points }), detail: `${evt.PowerPointsChanged.karma_cost}k`, color: PURPLE };
+  if ("GroupMembershipChanged" in evt) return { label: evt.GroupMembershipChanged.member ? t("Joined a group") : t("Left the group"), detail: `${evt.GroupMembershipChanged.karma_cost}k`, color: PURPLE };
+  if ("Initiated" in evt) return { label: t("Initiated Grade {n}", { n: evt.Initiated.new_grade }), detail: `${evt.Initiated.karma_cost}k`, color: PURPLE };
+  if ("Submerged" in evt) return { label: t("Submerged Grade {n}", { n: evt.Submerged.new_grade }), detail: `${evt.Submerged.karma_cost}k`, color: BLUE };
   if ("FormChanged" in evt) {
     const { form, karma_cost } = evt.FormChanged;
-    const label = form.rating > 1 ? form.name : `Learned ${form.name}`;
-    return { label, detail: (form.rating > 0 ? `rating ${form.rating} ` : "") + (form.free ? "free with a grade" : `(${karma_cost}k)`), color: "text-cyber-blue" };
+    const called = name("complexforms/complexforms", form.name);
+    const paid = form.free ? t("free with a grade") : `(${karma_cost}k)`;
+    return {
+      label: form.rating > 1 ? called : t("Learned {name}", { name: called }),
+      detail: form.rating > 0 ? `${t("rating {n}", { n: form.rating })} ${paid}` : paid,
+      color: BLUE,
+    };
   }
-  if ("ItemAcquired" in evt) return { label: `+ ${evt.ItemAcquired.item.name}`, detail: [evt.ItemAcquired.nuyen && `¥${evt.ItemAcquired.nuyen.toLocaleString()}`, evt.ItemAcquired.karma && `${evt.ItemAcquired.karma}k`].filter(Boolean).join(", ") || "free", color: "text-cyber-green" };
-  if ("ItemChanged" in evt) return { label: evt.ItemChanged.item_name, detail: describeChange(evt.ItemChanged.change) + (evt.ItemChanged.karma ? ` (${evt.ItemChanged.karma}k)` : ""), color: "text-cyber-blue" };
+  if ("ItemAcquired" in evt) {
+    const { item, nuyen, karma } = evt.ItemAcquired;
+    return { label: `+ ${name([item.kind, ""], item.name)}`, detail: [nuyen && `¥${num(nuyen)}`, karma && `${karma}k`].filter(Boolean).join(", ") || t("free"), color: GREEN };
+  }
+  if ("ItemChanged" in evt) return { label: anything(evt.ItemChanged.item_name), detail: describeChange(evt.ItemChanged.change) + (evt.ItemChanged.karma ? ` (${evt.ItemChanged.karma}k)` : ""), color: BLUE };
   if ("ConditionChanged" in evt) {
     const { physical, stun, edge_spent, edge_gained = 0, matrix, vehicles } = evt.ConditionChanged.now;
     const boxes = (all: Record<string, number>) => Object.values(all).reduce((sum, n) => sum + n, 0);
-    const parts = [[physical, "physical"], [stun, "stun"], [boxes(matrix), "Matrix"], [boxes(vehicles), "on vehicles"], [edge_spent, "Edge spent"], [edge_gained, "extra Edge"]] as const;
-    return { label: "Damage", detail: parts.filter(([n]) => n > 0).map(([n, what]) => `${n} ${what}`).join(", ") || "none left", color: "text-cyber-red" };
+    const parts = [
+      physical > 0 && t("{n} physical", { n: physical }),
+      stun > 0 && t("{n} stun", { n: stun }),
+      boxes(matrix) > 0 && t("{n} Matrix", { n: boxes(matrix) }),
+      boxes(vehicles) > 0 && t("{n} on vehicles", { n: boxes(vehicles) }),
+      edge_spent > 0 && t("{n} Edge spent", { n: edge_spent }),
+      edge_gained > 0 && t("{n} extra Edge", { n: edge_gained }),
+    ];
+    return { label: t("Damage"), detail: parts.filter(Boolean).join(", ") || t("none left"), color: RED };
   }
-  if ("HouseRulesChanged" in evt) return { label: "House rules changed", detail: evt.HouseRulesChanged.house.name || "", color: "text-cyber-yellow" };
-  if ("ItemMoved" in evt) return { label: evt.ItemMoved.item_name, detail: evt.ItemMoved.parent_id ? "put in something else" : "taken out", color: "text-cyber-blue" };
-  if ("ItemRemoved" in evt) return { label: `− ${evt.ItemRemoved.item_name}`, detail: evt.ItemRemoved.nuyen ? `${evt.ItemRemoved.reason}, ¥${evt.ItemRemoved.nuyen.toLocaleString()}` : evt.ItemRemoved.reason, color: "text-cyber-red" };
-  if ("QualityAdded" in evt) return { label: `+ ${evt.QualityAdded.quality_name}`, detail: evt.QualityAdded.quality?.free ? "Comes with something else" : `${evt.QualityAdded.karma_cost}k`, color: "text-cyber-green" };
-  if ("QualityRemoved" in evt) return { label: `− ${evt.QualityRemoved.quality_name}`, detail: `${evt.QualityRemoved.karma_cost}k`, color: "text-cyber-red" };
+  if ("HouseRulesChanged" in evt) return { label: t("House rules changed"), detail: evt.HouseRulesChanged.house.name || "", color: "text-cyber-yellow" };
+  if ("ItemMoved" in evt) return { label: anything(evt.ItemMoved.item_name), detail: evt.ItemMoved.parent_id ? t("put in something else") : t("taken out"), color: BLUE };
+  if ("ItemRemoved" in evt) {
+    const { item_name, nuyen, reason } = evt.ItemRemoved;
+    return { label: `− ${anything(item_name)}`, detail: nuyen ? `${reasonShown(reason)}, ¥${num(nuyen)}` : reasonShown(reason), color: RED };
+  }
+  if ("QualityAdded" in evt) return { label: `+ ${name("qualities/qualities", evt.QualityAdded.quality_name)}`, detail: evt.QualityAdded.quality?.free ? t("Comes with something else") : `${evt.QualityAdded.karma_cost}k`, color: GREEN };
+  if ("QualityRemoved" in evt) return { label: `− ${name("qualities/qualities", evt.QualityRemoved.quality_name)}`, detail: `${evt.QualityRemoved.karma_cost}k`, color: RED };
   if ("PathStepped" in evt) {
-    const { name, data, choice, karma, nuyen, gained } = evt.PathStepped.step;
-    const parts = [choice, ...gained.map((q) => q.name), karma > 0 && `${karma}k`, karma < 0 && `+${-karma} karma`, nuyen > 0 && `¥${nuyen.toLocaleString()}`];
-    return { label: `${data.path}: ${name}`, detail: parts.filter(Boolean).join(", "), color: "text-cyber-purple" };
+    const { name: step, data, choice, karma, nuyen, gained } = evt.PathStepped.step;
+    const parts = [choice && anything(choice), ...gained.map((q) => name("qualities/qualities", q.name)), karma > 0 && `${karma}k`, karma < 0 && t("+{n} karma", { n: -karma }), nuyen > 0 && `¥${num(nuyen)}`];
+    return { label: `${anything(String(data.path))}: ${anything(step)}`, detail: parts.filter(Boolean).join(", "), color: PURPLE };
   }
-  if ("CyberzombieMade" in evt) return { label: "Became a cyberzombie", detail: evt.CyberzombieMade.items.map((i) => i.name).join(", "), color: "text-cyber-purple" };
-  if ("EssenceLost" in evt) return { label: `Essence lost: ${(evt.EssenceLost.amount / 100).toFixed(2)}`, detail: evt.EssenceLost.reason, color: "text-cyber-purple" };
-  if ("EssenceDrained" in evt) return { label: `Essence: ${(evt.EssenceDrained.now / 100).toFixed(2)}`, detail: evt.EssenceDrained.reason, color: "text-cyber-purple" };
-  return { label: "Event", detail: JSON.stringify(evt), color: "text-cyber-text-dim" };
+  if ("CyberzombieMade" in evt) return { label: t("Became a cyberzombie"), detail: evt.CyberzombieMade.items.map((i) => name([i.kind, ""], i.name)).join(", "), color: PURPLE };
+  if ("EssenceLost" in evt) return { label: t("Essence lost: {n}", { n: num(evt.EssenceLost.amount / 100, 2) }), detail: reasonShown(evt.EssenceLost.reason), color: PURPLE };
+  if ("EssenceDrained" in evt) return { label: t("Essence: {n}", { n: num(evt.EssenceDrained.now / 100, 2) }), detail: reasonShown(evt.EssenceDrained.reason), color: PURPLE };
+  return { label: t("Event"), detail: JSON.stringify(evt), color: "text-cyber-text-dim" };
 }
 
-const plus = (n: number) => (n > 0 ? "+" : "−") + Math.abs(n).toLocaleString();
+const STANDINGS: Record<Standing, string> = {
+  StreetCred: k("Street Cred"),
+  Notoriety: k("Notoriety"),
+  PublicAwareness: k("Public Awareness"),
+  Astral: k("Astral"),
+  Wild: k("Wild"),
+  Reputation: k("Reputation"),
+  Heat: k("Heat"),
+};
 
-const named = (name: string, subject?: string) => (subject ? `${name} (${subject})` : name);
+const plus = (n: number) => (n > 0 ? "+" : "−") + num(Math.abs(n));
 
-function describeChange(change: object): string {
-  const parts = Object.entries(change).filter(([, v]) => v !== null && v !== undefined);
-  return parts
-    .map(([key, v]) => {
-      if (key === "equipped") return v ? "put on" : "taken off";
-      if (key === "loaded") return v ? "loaded" : "unloaded";
-      if (key === "active") return v ? "in use" : "no longer in use";
-      if (key === "stored") return v ? `left at ${v}` : "carried again";
-      if (key === "damage") return `damaged: ${(v as number[]).filter((n, i) => i === 0 || n > 0).join(" / ")}`;
-      if (key === "months") return `paid for ${v} months ahead`;
-      if (key === "by_hand") return "what is written by hand";
-      if (key === "array") return "attributes swapped";
-      if (key === "overclocked") return v ? `${v} overclocked` : "not overclocked";
-      if (typeof v === "boolean") return v ? key : `not ${key}`;
-      return `${key} ${typeof v === "object" ? (v as { name: string }).name : v}`;
-    })
+const learned = (skill: string, subject?: string) => (subject ? `${skillShown(skill)} (${specShown(subject)})` : skillShown(skill));
+
+const raised = (from: number, to: number, karma: number) => `${from} → ${to} (${karma}k)`;
+
+const ratings = (connection: number, loyalty: number) => t("C{connection}/L{loyalty}", { connection, loyalty });
+
+type Change = Extract<LedgerEvent, { ItemChanged: unknown }>["ItemChanged"]["change"];
+
+function describeChange(change: Change): string {
+  const { rating, grade, quantity, choice, equipped, wireless, bonded, loaded, rounds, active, stored, array, overclocked, by_hand, months, damage, home } = change;
+  const there = <T>(value: T | null | undefined): value is T => value !== null && value !== undefined;
+  const either = (value: boolean | null | undefined, yes: string, no: string) => there(value) && (value ? t(yes) : t(no));
+  // In the order it was written.
+  const said: Record<keyof Change, string | false> = {
+    rating: there(rating) && t("rating {n}", { n: rating }),
+    grade: there(grade) && t("grade {name}", { name: name(["cyberware/grades", "bioware/grades"], grade.name) }),
+    quantity: there(quantity) && t("quantity {n}", { n: decimal(quantity) }),
+    choice: there(choice) && t("choice {name}", { name: anything(choice) }),
+    equipped: either(equipped, k("put on"), k("taken off")),
+    wireless: either(wireless, k("wireless"), k("not wireless")),
+    bonded: either(bonded, k("bonded"), k("not bonded")),
+    loaded: there(loaded) && (loaded ? t("loaded") : t("unloaded")),
+    rounds: there(rounds) && t("rounds {n}", { n: rounds }),
+    active: either(active, k("in use"), k("no longer in use")),
+    stored: there(stored) && (stored ? t("left at {place}", { place: stored }) : t("carried again")),
+    array: there(array) && t("attributes swapped"),
+    overclocked: there(overclocked) && (overclocked ? t("{name} overclocked", { name: t(overclocked) }) : t("not overclocked")),
+    by_hand: there(by_hand) && t("what is written by hand"),
+    months: there(months) && t("paid for {n} months ahead", { n: months }),
+    damage: there(damage) && t("damaged: {n}", { n: damage.filter((n, i) => i === 0 || n > 0).join(" / ") }),
+    home: either(home, k("home"), k("not home")),
+  };
+  return Object.keys(change)
+    .map((key) => said[key as keyof Change])
+    .filter(Boolean)
     .join(", ");
 }

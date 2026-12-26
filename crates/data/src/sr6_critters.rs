@@ -1,7 +1,7 @@
 //! Animals, spirits and dragons of the SR6 books as characters.
 
 use personafix_core::engine::expr;
-use personafix_core::model::said::k;
+use personafix_core::model::said::{self, Said, k, word};
 use personafix_core::model::{
     attributes::{Attributes, Metatype, RacialLimits},
     build::BuildSettings,
@@ -11,13 +11,14 @@ use personafix_core::model::{
     magic::MagicTradition,
     skills::{Skill, Specialization},
 };
+use personafix_core::say;
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
 
 use crate::{
     DataError, DataResult,
     catalog::{is_offered, unmarked},
-    critters::{CritterOption, CritterOrder, KIND},
+    critters::{self, CritterOption, CritterOrder, KIND},
     skills,
     sr6::{load, settle, text, wrong},
 };
@@ -255,7 +256,7 @@ fn dice(entry: &Value) -> DataResult<u8> {
 pub async fn build(
     pool: &SqlitePool,
     order: &CritterOrder,
-) -> DataResult<(CharacterDraft, Vec<String>)> {
+) -> DataResult<(CharacterDraft, Vec<Said>)> {
     let options = list(pool).await?;
     let wanted = |o: &&CritterOption| match order.id.as_str() {
         "" => o.name == order.name,
@@ -267,29 +268,41 @@ pub async fn build(
         } else {
             &order.id
         };
-        invalid(format!("The game data has no critter '{what}'"))
+        critters::no_critter(what)
     })?;
     let name = &option.name;
     let force = match option.ask.as_str() {
         "" => 0,
         what if !(1..=option.most).contains(&order.force) => {
-            return Err(invalid(format!(
-                "{name}: {what} must be from 1 to {}",
-                option.most
-            )));
+            return Err(say!(
+                "{name}: {what} must be from 1 to {most}",
+                name = said::name("", name),
+                what = word(what),
+                most = option.most
+            )
+            .into());
         }
         _ => order.force,
     };
     let unknown = order.powers.iter().find(|p| !option.optional.contains(p));
     if let Some(power) = unknown {
-        return Err(invalid(format!("{name} can't have {power}")));
+        return Err(say!(
+            "{name} can't have {power}",
+            name = said::name("", name),
+            power = said::name(POWERS, power)
+        )
+        .into());
     }
     let per = option.force_for_power;
     if per > 0 && order.powers.len() > usize::from(force / per) {
         let most = force / per;
-        return Err(invalid(format!(
-            "{name} can have {most} optional powers at Force {force}"
-        )));
+        return Err(say!(
+            "{name} can have {most} optional powers at Force {force}",
+            name = said::name("", name),
+            most,
+            force
+        )
+        .into());
     }
     let mut critter = Critter {
         catalog_id: option.id.clone(),
@@ -302,7 +315,7 @@ pub async fn build(
         ..Default::default()
     };
     let entry = entry(pool, &critter).await?;
-    let entry = entry.ok_or_else(|| invalid(format!("The game data has no critter '{name}'")))?;
+    let entry = entry.ok_or_else(|| critters::no_critter(name))?;
     let spirit = per > 0;
     if let Some(sr6) = &mut critter.sr6 {
         (sr6.initiative_dice, sr6.major_actions) = match spirit {

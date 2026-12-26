@@ -1,6 +1,13 @@
 import { useState } from "react";
 import type { Sr6Action, Sr6Matrix } from "../../store/types";
-import { button } from "./ui";
+import { button, pageShown, testShown } from "./ui";
+import { anything, k, name, said, t } from "../../lang";
+
+/** The words of the rules for what an action takes and where it can be done. */
+const WORDS = [k("Major"), k("Minor"), k("User"), k("Admin"), k("Outsider")];
+const wordShown = (word: string) => (WORDS.includes(word) ? t(word) : anything(word));
+
+const ILLEGAL = k("Illegal actions");
 
 type Roll = (pool: number, label: string) => void;
 
@@ -14,48 +21,49 @@ function Action({ action: a, less, onRoll }: { action: Sr6Action; less: number; 
       name: h.name,
       dice: h.dice,
       less: h.less,
-      notes: [h.less > 0 && `link -${h.less}`, h.note, h.edge && "1 Edge", h.hacking && "Overwatch +1"].filter(Boolean).join(", "),
+      notes: [h.less > 0 && t("link {dice}", { dice: `-${h.less}` }), said(h.note), h.edge && t("{cost} Edge", { cost: 1 }), h.hacking && t("Overwatch +1")].filter(Boolean).join(", "),
     })),
   ];
   // A program that was stopped can't be picked any more.
   const on = extras.filter((e) => picked.includes(e.name));
   const pool = a.pool === null ? null : Math.max(0, a.pool + on.reduce((sum, e) => sum + e.dice, 0) - Math.max(0, ...on.map((e) => e.less)) - less);
-  const defense = [a.defense, a.other_defense].filter(Boolean).join(" or ");
+  const shown = name("", a.name);
+  const defense = [a.defense, a.other_defense].filter(Boolean).map((d) => testShown(d!)).join(t(" or "));
   return (
     <div className="border-t border-cyber-border py-1.5" data-action={a.name}>
       <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 ${small}`}>
-        <span className="text-sm text-cyber-text">{a.name}</span>
-        <span>{a.time}{a.every && `, a roll each ${a.every}`}</span>
-        <span className="flex-1">{a.access.join("/")}</span>
+        <span className="text-sm text-cyber-text">{shown}</span>
+        <span>{wordShown(a.time)}{a.every && t(", a roll each {every}", { every: anything(a.every) })}</span>
+        <span className="flex-1">{a.access.map(wordShown).join("/")}</span>
         {pool !== null && (
-          <button disabled={pool === 0} onClick={() => onRoll(pool, `${a.name} (${pool})`)} aria-label={`Roll ${a.name}`} className={button}>
-            {pool} dice
+          <button disabled={pool === 0} onClick={() => onRoll(pool, `${shown} (${pool})`)} aria-label={t("Roll {name}", { name: shown })} className={button}>
+            {t("{dice} dice", { dice: pool })}
           </button>
         )}
-        {pool === null && a.test && <span className="text-cyber-yellow">no dice</span>}
+        {pool === null && a.test && <span className="text-cyber-yellow">{t("no dice")}</span>}
       </div>
       <div className={`flex flex-wrap gap-x-3 gap-y-1 ${small}`}>
         {a.test && (
           <span>
-            {a.test}
-            {a.less > 0 && ` - ${a.less} for the lower attribute`}
+            {testShown(a.test)}
+            {a.less > 0 && ` ${t("- {dice} for the lower attribute", { dice: a.less })}`}
             {a.threshold !== null && ` (${a.threshold})`}
-            {defense && ` against ${defense}`}
+            {defense && ` ${t("against {what}", { what: defense })}`}
           </span>
         )}
-        {a.damage !== null && <span>Damage {a.damage} + net hits</span>}
-        {a.summary && <span>{a.summary}</span>}
-        {a.needs.length > 0 && <span className="text-cyber-yellow">Needs {a.needs.join(", ")}</span>}
-        <span>p. {a.page}</span>
+        {a.damage !== null && <span>{t("Damage {damage} + net hits", { damage: a.damage })}</span>}
+        {a.summary && <span>{said(a.summary)}</span>}
+        {a.needs.length > 0 && <span className="text-cyber-yellow">{t("Needs {what}", { what: a.needs.map(anything).join(", ") })}</span>}
+        <span>{pageShown(a.page)}</span>
         {pool !== null && extras.map((e) => (
           <label key={e.name} className="flex items-center gap-1 text-cyber-blue">
             <input
               type="checkbox"
-              aria-label={`${a.name} with ${e.name}`}
+              aria-label={t("{name} with {what}", { name: shown, what: name("programs/programs", e.name) })}
               checked={picked.includes(e.name)}
               onChange={() => setPicked((p) => (p.includes(e.name) ? p.filter((n) => n !== e.name) : [...p, e.name]))}
             />
-            {e.name} {[e.dice !== 0 && `${e.dice > 0 ? "+" : ""}${e.dice}`, e.notes].filter(Boolean).join(", ")}
+            {name("programs/programs", e.name)} {[e.dice !== 0 && `${e.dice > 0 ? "+" : ""}${e.dice}`, e.notes].filter(Boolean).join(", ")}
           </label>
         ))}
       </div>
@@ -67,14 +75,14 @@ function Action({ action: a, less, onRoll }: { action: Sr6Action; less: number; 
 export default function MatrixActions({ matrix, less, onRoll }: { matrix: Sr6Matrix; less: number; onRoll: Roll }) {
   const [open, setOpen] = useState<string>("");
   const lists: [string, Sr6Action[]][] = [
-    ["Legal actions", matrix.actions.filter((a) => a.legal)],
-    ["Illegal actions", matrix.actions.filter((a) => !a.legal)],
+    [k("Legal actions"), matrix.actions.filter((a) => a.legal)],
+    [ILLEGAL, matrix.actions.filter((a) => !a.legal)],
   ];
   const toggle = (name: string) => setOpen((o) => (o === name ? "" : name));
   const heading = "text-xs font-mono text-cyber-heading hover:text-cyber-green";
   return (
     <div className="space-y-2">
-      {less > 0 && <p className="text-xs text-cyber-yellow">Noise, damage, wounds and sustained forms take {less} dice from every test.</p>}
+      {less > 0 && <p className="text-xs text-cyber-yellow">{t("Noise, damage, wounds and sustained forms take {less} dice from every test.", { less })}</p>}
       <div className={`flex flex-wrap gap-x-4 gap-y-1 ${small}`}>
         {matrix.defenses.map((d) => {
           // Resisting damage isn't made worse by it.
@@ -83,24 +91,24 @@ export default function MatrixActions({ matrix, less, onRoll }: { matrix: Sr6Mat
             <button
               key={d.name}
               disabled={dice === 0}
-              title={d.against.length > 0 ? `Against ${d.against.join(", ")}` : d.note || undefined}
-              onClick={() => onRoll(dice, `${d.name} (${dice})`)}
+              title={d.against.length > 0 ? t("Against {what}", { what: d.against.map((a) => name("", a)).join(", ") }) : said(d.note) || undefined}
+              onClick={() => onRoll(dice, `${testShown(d.name)} (${dice})`)}
               className="hover:text-cyber-green disabled:opacity-40"
             >
-              {d.name} <span className="text-cyber-blue font-bold">{dice}</span>
+              {testShown(d.name)} <span className="text-cyber-blue font-bold">{dice}</span>
             </button>
           );
         })}
       </div>
-      {lists.map(([name, actions]) => actions.length > 0 && (
-        <div key={name}>
-          <button aria-label={name} aria-expanded={open === name} onClick={() => toggle(name)} className={heading}>
-            {open === name ? "▲" : "▼"} {name} ({actions.length})
+      {lists.map(([title, actions]) => actions.length > 0 && (
+        <div key={title}>
+          <button aria-label={t(title)} aria-expanded={open === title} onClick={() => toggle(title)} className={heading}>
+            {open === title ? "▲" : "▼"} {t(title)} ({actions.length})
           </button>
-          {open === name && (
+          {open === title && (
             <>
-              {name === "Illegal actions" && (
-                <p className={small}>Each hit of the defender adds 1 to the Overwatch Score, and so does every hacking program you use.</p>
+              {title === ILLEGAL && (
+                <p className={small}>{t("Each hit of the defender adds 1 to the Overwatch Score, and so does every hacking program you use.")}</p>
               )}
               {actions.map((a) => <Action key={a.name} action={a} less={less} onRoll={onRoll} />)}
             </>

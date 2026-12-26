@@ -1,3 +1,5 @@
+import { name, sorted } from "../lang";
+import type { Said } from "../lang/words";
 import type { BuildSettings, CustomRef, Edition, HouseRules } from "./types";
 
 /** Nothing changed. */
@@ -16,6 +18,12 @@ export interface Book {
   core: boolean;
 }
 
+/** As they are listed: by the name that is shown, the core book first. */
+export const inOrder = (books: Book[]) => [
+  ...books.filter((b) => b.core),
+  ...sorted(books.filter((b) => !b.core), (b) => name("books/books", b.name)),
+];
+
 /** A folder with custom data, and how checking it went. */
 export interface CustomData {
   edition: Edition;
@@ -24,11 +32,11 @@ export interface CustomData {
   description: string;
   report: {
     applied: number;
-    problems: string[];
+    problems: Said[];
     /** What had nothing to do. */
-    idle: string[];
+    idle: Said[];
     /** Why it can't be used at all. */
-    refused: string | null;
+    refused: Said | null;
   };
   /** The app made it, and can write in it. */
   own: boolean;

@@ -94,6 +94,21 @@ fn every_bonus_offered_is_applied() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+/// A bonus that was just added has nothing chosen yet, so everyone reads these.
+#[test]
+fn what_is_missing_in_a_new_bonus_can_be_translated() {
+    for (tag, english) in [
+        ("specificattribute", "specificattribute: no attribute named"),
+        ("cyberseeker", "cyberseeker: no attribute named"),
+        ("limitmodifier", "limitmodifier: there is no '' limit"),
+    ] {
+        let not = meaning(&json!({ tag: "" }), Edition::SR5, 1, On::Character).not;
+        assert_eq!(not, [english], "{tag}");
+        let told = serde_json::to_value(&not[0]).unwrap();
+        assert!(told["template"].is_string(), "{told}");
+    }
+}
+
 #[test]
 fn every_field_changes_something() {
     let mut wrong: Vec<String> = vec![];
@@ -197,7 +212,7 @@ mod sr6_entries {
 
     #[test]
     fn every_part_is_one_the_engine_reads() {
-        for part in list() {
+        for part in parts() {
             let effect = json!({ part.field: value(part) });
             let read = Effect::deserialize(&effect).unwrap();
             assert_ne!(read, Effect::default(), "{}", part.field);
@@ -215,7 +230,7 @@ mod sr6_entries {
         let error = error.to_string();
         let (_, fields) = error.split_once("expected one of").unwrap();
         for field in fields.split(',').map(|f| f.trim().trim_matches('`')) {
-            let known = list().iter().any(|p| p.field == field) || DETAILS.contains(&field);
+            let known = parts().iter().any(|p| p.field == field) || DETAILS.contains(&field);
             assert!(known, "{field}");
         }
     }

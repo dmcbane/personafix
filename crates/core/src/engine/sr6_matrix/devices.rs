@@ -11,7 +11,9 @@ use crate::engine::sr6_gear::{
     arms::by_rating,
     data::{number, text},
 };
+use crate::model::said::{self, Said, k};
 use crate::model::{condition::Sr6MatrixState, items::OwnedItem, qualities::Quality};
+use crate::say;
 
 /// Attributes are counted on dice, so no more than this makes sense.
 const MOST: f64 = 100.0;
@@ -117,18 +119,18 @@ pub fn autosoft_line(item: &OwnedItem) -> Sr6Program {
         id: item.id.clone(),
         name: item.label(),
         running: item.in_use() && item.active,
-        summary: "autosoft".to_string(),
+        summary: k("autosoft").to_string(),
         ..Default::default()
     }
 }
 
-fn whole(item: &OwnedItem, field: &str) -> Result<Option<i32>, String> {
+fn whole(item: &OwnedItem, field: &str) -> Result<Option<i32>, Said> {
     let usual = number(item, field)?;
     let rated = by_rating(item, &format!("{field}ByRating")).and_then(Value::as_f64);
     Ok(rated.or(usual).map(|v| v.clamp(0.0, MOST) as i32))
 }
 
-fn device(item: &OwnedItem, cyberjack: i32) -> Result<Option<Sr6Device>, String> {
+fn device(item: &OwnedItem, cyberjack: i32) -> Result<Option<Sr6Device>, Said> {
     let mut attributes = vec![];
     for (field, _) in ATTRIBUTES {
         attributes.push(whole(item, field)?);
@@ -171,7 +173,7 @@ fn device(item: &OwnedItem, cyberjack: i32) -> Result<Option<Sr6Device>, String>
 fn programs(
     item: &OwnedItem,
     device: &mut Sr6Device,
-    notes: &mut Vec<String>,
+    notes: &mut Vec<Said>,
 ) -> Vec<(String, MatrixEffect)> {
     let mut effects: Vec<(String, MatrixEffect)> = vec![];
     let mut running = 0;
@@ -180,7 +182,10 @@ fn programs(
             let line = autosoft_line(part);
             running += usize::from(line.running) as i32;
             if line.running && !device.console {
-                notes.push(format!("{}: only drones use autosofts", device.name));
+                notes.push(say!(
+                    "{name}: only drones use autosofts",
+                    name = said::name("gear/gears", &device.name)
+                ));
             }
             device.programs.push(line);
             continue;
@@ -197,23 +202,22 @@ fn programs(
         }
         running += 1;
         if effects.iter().any(|(n, _)| *n == name) {
-            notes.push(format!(
-                "{}: {name} runs twice, which does nothing more",
-                device.name
+            notes.push(say!(
+                "{name}: {program} runs twice, which does nothing more",
+                name = said::name("gear/gears", &device.name),
+                program = said::name("programs/programs", name)
             ));
             continue;
         }
         match found {
-            None => notes.push(format!(
-                "{name}: the game data doesn't say what it does. Build the data again and buy it anew"
-            )),
+            None => notes.push(say!("{name}: the game data doesn't say what it does. Build the data again and buy it anew", name = said::name("programs/programs", name))),
             Some(mut e) => {
                 if device.console {
                     *e.attributes.entry("firewall".to_string()).or_default() += e.console_firewall;
                 }
                 if e.partly {
                     let page = text(part, "page");
-                    notes.push(format!("{name}: only partly applied, see SR6 p. {page}"));
+                    notes.push(say!("{name}: only partly applied, see SR6 p. {page}", name = said::name("programs/programs", &name), page));
                 }
                 effects.push((name, e));
             }
@@ -223,16 +227,18 @@ fn programs(
     device.slots = device.slots.map(|s| s + more);
     let slots = device.slots.unwrap_or(0);
     if running > slots {
-        notes.push(format!(
-            "{}: {running} programs run, and it has room for {slots}",
-            device.name
+        notes.push(say!(
+            "{name}: {running} programs run, and it has room for {slots}",
+            name = said::name("gear/gears", &device.name),
+            running,
+            slots
         ));
     }
     effects
 }
 
 /// The attributes in the order the player chose. An error says why that can't be.
-fn swapped(own: &[i32], order: &[u8]) -> Result<Vec<i32>, String> {
+fn swapped(own: &[i32], order: &[u8]) -> Result<Vec<i32>, Said> {
     if order.is_empty() {
         return Ok(own.to_vec());
     }
@@ -248,7 +254,7 @@ fn swapped(own: &[i32], order: &[u8]) -> Result<Vec<i32>, String> {
         false => None,
     };
     all.ok_or_else(|| {
-        "The Matrix attributes were swapped with other devices: swap them again".into()
+        say!("The Matrix attributes were swapped with other devices: swap them again")
     })
 }
 
@@ -283,7 +289,7 @@ pub fn of(
     items: &[OwnedItem],
     qualities: &[Quality],
     state: &Sr6MatrixState,
-    notes: &mut Vec<String>,
+    notes: &mut Vec<Said>,
 ) -> Setup {
     let (mut cyberjack, mut slots) = (0, 0);
     for quality in qualities {
@@ -450,7 +456,7 @@ mod tests {
         p.attributes.iter().map(|a| a.value).collect()
     }
 
-    fn with(items: &[OwnedItem], order: &[u8]) -> (Sr6Persona, Vec<Sr6Device>, Vec<String>) {
+    fn with(items: &[OwnedItem], order: &[u8]) -> (Sr6Persona, Vec<Sr6Device>, Vec<Said>) {
         let mut notes = vec![];
         let state = Sr6MatrixState {
             order: order.to_vec(),

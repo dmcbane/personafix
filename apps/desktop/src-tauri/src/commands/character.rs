@@ -38,7 +38,7 @@ use personafix_core::rules::{
 };
 use personafix_core::say;
 use personafix_data::{
-    DataError, grants, layer,
+    grants, layer,
     metatypes::{self, Race},
     skills,
 };
@@ -333,10 +333,7 @@ pub async fn with_pools(
         let base = &computed.base;
         match metatypes::rates(pool, base.edition, Race::of(base)).await {
             Ok(rates) => computed.movement = movement::of(&computed, &rates),
-            Err(DataError::Invalid(problem)) => {
-                computed.unapplied.push(Said::untranslated(problem))
-            }
-            Err(e) => return Err(e.into()),
+            Err(e) => computed.unapplied.push(e.problem()?),
         }
     }
     Ok(computed)
@@ -455,9 +452,7 @@ pub async fn review_draft_db(
         skills::complete(game, &mut draft).await?;
     }
     let mut review = review_draft_with_rules(&draft)?;
-    review
-        .unapplied
-        .extend(notes.into_iter().map(Said::untranslated));
+    review.unapplied.extend(notes);
     let now = rules.apply_improvements(&draft.as_base(), &[]);
     if let Some(game) = game {
         let facts = skills::facts(game, draft.edition).await?;

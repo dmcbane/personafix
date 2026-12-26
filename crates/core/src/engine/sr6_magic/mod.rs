@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::engine::{sr6_gear::bonuses::Bonuses, sr6_traits};
+use crate::model::said::Said;
 use crate::model::{
     character::{CharacterBase, ComputedCharacter},
     items::OwnedItem,
@@ -85,7 +86,7 @@ pub struct Sr6Magic {
     /// Dice to resist the drain of powers.
     pub power_drain: Option<i32>,
     /// What isn't as the rules have it.
-    pub problems: Vec<String>,
+    pub problems: Vec<Said>,
 }
 
 /// Drams that someone has along.
@@ -134,10 +135,10 @@ pub fn has_powers(talent: Option<MagicTradition>) -> bool {
 }
 
 /// What is wrong with someone's magic, and where. Empty for those without any.
-pub fn problems(base: &CharacterBase) -> Vec<(&'static str, String)> {
-    let at = |place: &'static str| move |problem: String| (place, problem);
+pub fn problems(base: &CharacterBase) -> Vec<(&'static str, Said)> {
+    let at = |place: &'static str| move |problem: Said| (place, problem);
     let talent = base.magic_tradition;
-    let mut out: Vec<(&str, String)> = powers::all_problems(base)
+    let mut out: Vec<(&str, Said)> = powers::all_problems(base)
         .into_iter()
         .map(at("adept_powers"))
         .collect();

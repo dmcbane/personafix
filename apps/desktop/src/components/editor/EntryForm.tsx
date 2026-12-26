@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { Edition } from "../../store/types";
 import type { CustomData } from "../../store/houseRules";
 import { nameOf, type About, type Checked, type Data, type Form, type OwnEntry, type Work } from "../../store/editor";
+import { k, said, t, type Said } from "../../lang";
 import { fmtErr } from "../../utils";
 import { button, field } from "../sr6/ui";
 import BonusList from "./BonusList";
@@ -26,9 +27,9 @@ export interface Place {
 
 /** Blocks with bonuses: which entries have them, and when they count. */
 const BLOCKS: [string, string][] = [
-  ["bonus", "What it does"],
-  ["wirelessbonus", "What it does besides when it is wireless"],
-  ["pairbonus", "What a pair of it does"],
+  ["bonus", k("What it does")],
+  ["wirelessbonus", k("What it does besides when it is wireless")],
+  ["pairbonus", k("What a pair of it does")],
 ];
 type Fields = Record<string, unknown>;
 
@@ -49,7 +50,7 @@ export default function EntryForm({ edition, task, onClose }: { edition: Edition
     const load = async () => {
       let own = await invoke<CustomData[]>("list_own_folders", { edition });
       if (own.length === 0) {
-        const about: About = { name: "My data", version: "", description: "" };
+        const about: About = { name: t("My data"), version: "", description: "" };
         await invoke("save_own_folder", { edition, id: null, about });
         own = await invoke<CustomData[]>("list_own_folders", { edition });
       }
@@ -97,33 +98,35 @@ export default function EntryForm({ edition, task, onClose }: { edition: Edition
     }
   };
 
-  if (!form || data === null) return <p className="text-sm">{error || "Opening…"}</p>;
-  const title = task.how === "edit" ? `Edit ${nameOf(task.entry.data)}` : changes ? `Change ${nameOf(data)}` : `New: ${form.shape.label}`;
+  if (!form || data === null) return <p className="text-sm">{error || t("Opening…")}</p>;
+  const title = task.how === "edit" ? t("Edit {name}", { name: nameOf(task.entry.data) })
+    : changes ? t("Change {name}", { name: nameOf(data) })
+    : t("New: {what}", { what: said(form.shape.label) });
   return (
     <div className="flex-1 min-h-0 grid grid-cols-[3fr_minmax(16rem,1fr)] gap-6 text-sm">
       <section className="min-h-0 overflow-y-auto space-y-5 pr-2">
         <header className="flex items-center gap-2">
           <h2 className="flex-1 text-lg text-cyber-heading font-semibold">{title}</h2>
-          <button className={button} aria-pressed={raw} onClick={() => setRaw(!raw)}>{raw ? "Show the form" : "Show the raw data"}</button>
+          <button className={button} aria-pressed={raw} onClick={() => setRaw(!raw)}>{raw ? t("Show the form") : t("Show the raw data")}</button>
         </header>
         {raw ? (
-          <RawValue label="The whole entry, raw" rows={24} value={data} onChange={(v) => setData(v as Data)} />
+          <RawValue label={t("The whole entry, raw")} rows={24} value={data} onChange={(v) => setData(v as Data)} />
         ) : typeof data === "string" ? (
-          <input className={`${field} w-full`} aria-label="Name" placeholder="Name" value={data} onChange={(e) => setData(e.target.value)} />
+          <input className={`${field} w-full`} aria-label={t("Name")} placeholder={t("Name")} value={data} onChange={(e) => setData(e.target.value)} />
         ) : (
           <Whole edition={edition} kind={kind} form={form} data={data} onChange={setData} />
         )}
       </section>
       <aside className="min-h-0 overflow-y-auto space-y-3">
         <label className="block text-cyber-text-dim">
-          Kept in
+          {t("Kept in")}
           <select className={`${field} w-full`} value={folder} disabled={task.how === "edit"} onChange={(e) => setFolder(e.target.value)}>
             {folders.map((f) => <option key={f.data.id} value={f.data.id}>{f.data.name}</option>)}
           </select>
         </label>
         <div className="flex gap-2">
-          <button className={button} disabled={busy || !checked || checked.stops.length > 0} onClick={save}>Save</button>
-          <button className={button} disabled={busy} onClick={() => onClose()}>Cancel</button>
+          <button className={button} disabled={busy || !checked || checked.stops.length > 0} onClick={save}>{t("Save")}</button>
+          <button className={button} disabled={busy} onClick={() => onClose()}>{t("Cancel")}</button>
         </div>
         {error && <p className="text-cyber-red">{error}</p>}
         <Report checked={checked} />
@@ -134,29 +137,29 @@ export default function EntryForm({ edition, task, onClose }: { edition: Edition
 }
 
 function Report({ checked }: { checked: Checked | null }) {
-  if (!checked) return <p className="text-cyber-text-dim">Checking…</p>;
+  if (!checked) return <p className="text-cyber-text-dim">{t("Checking…")}</p>;
   const { stops, notes, needs, meaning, price } = checked;
   return (
-    <div className="space-y-3" aria-label="Check">
+    <div className="space-y-3" aria-label={t("Check")}>
       <p className={stops.length ? "text-cyber-red" : "text-cyber-green"}>
-        {stops.length ? "It can't be saved yet" : "It can be used"}
+        {stops.length ? t("It can't be saved yet") : t("It can be used")}
       </p>
       <Lines all={stops} colour="text-cyber-red" />
-      {price && <p>{price}</p>}
+      {price && <p>{said(price)}</p>}
       <Lines all={meaning.does} colour="" />
-      <Lines title="Who can have it" all={needs} colour="" />
-      <Lines title="The app leaves to you" all={meaning.not} colour="text-cyber-yellow" />
-      <Lines title="To know" all={notes} colour="text-cyber-yellow" />
+      <Lines title={t("Who can have it")} all={needs} colour="" />
+      <Lines title={t("The app leaves to you")} all={meaning.not} colour="text-cyber-yellow" />
+      <Lines title={t("To know")} all={notes} colour="text-cyber-yellow" />
     </div>
   );
 }
 
-function Lines({ title, all, colour }: { title?: string; all: string[]; colour: string }) {
+function Lines({ title, all, colour }: { title?: string; all: Said[]; colour: string }) {
   if (all.length === 0) return null;
   return (
     <div>
       {title && <h3 className="text-cyber-heading font-mono text-xs">{title}</h3>}
-      <ul className={`list-disc ml-5 ${colour}`}>{all.map((t, i) => <li key={i}>{t}</li>)}</ul>
+      <ul className={`list-disc ml-5 ${colour}`}>{all.map((one, i) => <li key={i}>{said(one)}</li>)}</ul>
     </div>
   );
 }
@@ -180,7 +183,7 @@ function Whole({ edition, kind, form, data, onChange }: {
   return (
     <>
       <label className="grid grid-cols-[10rem_1fr] gap-2 items-center">
-        <span className="text-cyber-text-dim">Name</span>
+        <span className="text-cyber-text-dim">{t("Name")}</span>
         <input className={field} autoFocus value={nameOf(data)} onChange={(e) => set("name", e.target.value)} />
       </label>
       <PlainFields edition={edition} shape={form.shape.fields} data={data} onChange={onChange} />
@@ -188,11 +191,11 @@ function Whole({ edition, kind, form, data, onChange }: {
         <EffectList edition={edition} kind={kind} form={form} value={data[effects]} onChange={(v) => set(effects, v)} />
       ) : (
         BLOCKS.filter(([block]) => block === "bonus" || block in data || (edition === "SR5" && kind.includes("ware"))).map(([block, title]) => (
-          <BonusList key={block} edition={edition} kind={kind} category={category} title={title} form={form} value={data[block]} onChange={(v) => set(block, v)} />
+          <BonusList key={block} edition={edition} kind={kind} category={category} title={t(title)} form={form} value={data[block]} onChange={(v) => set(block, v)} />
         ))
       )}
       <NeedsList edition={edition} form={form} data={data} onChange={onChange} />
-      {rest.length > 0 && <p className="text-xs text-cyber-text-dim">Only in the raw data: {rest.join(", ")}</p>}
+      {rest.length > 0 && <p className="text-xs text-cyber-text-dim">{t("Only in the raw data: {join}", { join: rest.join(", ") })}</p>}
     </>
   );
 }

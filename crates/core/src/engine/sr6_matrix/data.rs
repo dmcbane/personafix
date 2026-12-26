@@ -2,15 +2,17 @@
 
 use std::collections::BTreeMap;
 
+use crate::model::said::{self, Said, k};
+use crate::say;
 use serde::Deserialize;
 use serde_json::Value;
 
 /// Attack, Sleaze, Data Processing and Firewall: field and name, in the order of the book.
 pub const ATTRIBUTES: [(&str, &str); 4] = [
-    ("attack", "Attack"),
-    ("sleaze", "Sleaze"),
-    ("dataProcessing", "Data Processing"),
-    ("firewall", "Firewall"),
+    ("attack", k("Attack")),
+    ("sleaze", k("Sleaze")),
+    ("dataProcessing", k("Data Processing")),
+    ("firewall", k("Firewall")),
 ];
 pub const ATTACK: usize = 0;
 pub const SLEAZE: usize = 1;
@@ -94,34 +96,57 @@ pub struct AutosoftFacts {
 }
 
 /// None: it is no autosoft, or the data doesn't say which.
-pub fn autosoft(data: &Value, name: &str) -> Result<Option<AutosoftFacts>, String> {
+pub fn autosoft(data: &Value, name: &str) -> Result<Option<AutosoftFacts>, Said> {
     let Some(data) = data.get("autosoft") else {
         return Ok(None);
     };
-    let wrong = |e: String| format!("{name}: what it does for a drone: {e}");
-    let facts = AutosoftFacts::deserialize(data).map_err(|e| wrong(e.to_string()))?;
+    let wrong = |e: Said| {
+        say!(
+            "{name}: what it does for a drone: {problem}",
+            name = said::name("programs/programs", name),
+            problem = e
+        )
+    };
+    let facts =
+        AutosoftFacts::deserialize(data).map_err(|e| wrong(Said::untranslated(e.to_string())))?;
     if !["pilot", "sensor"].contains(&facts.attribute.as_str()) {
-        return Err(wrong(format!("no attribute '{}'", facts.attribute)));
+        return Err(wrong(say!(
+            "no attribute '{attribute}'",
+            attribute = &facts.attribute
+        )));
     }
     if !["", "drone", "weapon"].contains(&facts.specific.as_str()) {
-        return Err(wrong(format!("it can't be for one '{}'", facts.specific)));
+        return Err(wrong(say!(
+            "it can't be for one '{specific}'",
+            specific = &facts.specific
+        )));
     }
     Ok(Some(facts))
 }
 
 /// None: the data says nothing of the Matrix.
-pub fn effect(data: &Value, name: &str) -> Result<Option<MatrixEffect>, String> {
+pub fn effect(data: &Value, name: &str) -> Result<Option<MatrixEffect>, Said> {
     let Some(data) = data.get("matrix") else {
         return Ok(None);
     };
-    let wrong = |e: String| format!("{name}: what it does in the Matrix: {e}");
-    let effect = MatrixEffect::deserialize(data).map_err(|e| wrong(e.to_string()))?;
+    let wrong = |e: Said| {
+        say!(
+            "{name}: what it does in the Matrix: {problem}",
+            name = said::name("programs/programs", name),
+            problem = e
+        )
+    };
+    let effect =
+        MatrixEffect::deserialize(data).map_err(|e| wrong(Said::untranslated(e.to_string())))?;
     let known = |field: &String| ATTRIBUTES.iter().any(|a| a.0 == field);
     if let Some(odd) = effect.attributes.keys().find(|field| !known(field)) {
-        return Err(wrong(format!("there is no attribute '{odd}'")));
+        return Err(wrong(say!("there is no attribute '{odd}'", odd)));
     }
     if !["", "attack", "sleaze"].contains(&effect.link.as_str()) {
-        return Err(wrong(format!("it can't be linked to '{}'", effect.link)));
+        return Err(wrong(say!(
+            "it can't be linked to '{link}'",
+            link = &effect.link
+        )));
     }
     let numbers = effect.attributes.values().chain(effect.dice.values());
     let numbers = numbers.chain([
@@ -139,7 +164,7 @@ pub fn effect(data: &Value, name: &str) -> Result<Option<MatrixEffect>, String> 
     ]);
     let odd = { numbers }.find(|n| !(-MOST..=MOST).contains(*n)).copied();
     match odd {
-        Some(odd) => Err(wrong(format!("{odd} is too much"))),
+        Some(odd) => Err(wrong(say!("{odd} is too much", odd))),
         None => Ok(Some(effect)),
     }
 }

@@ -12,9 +12,11 @@ use personafix_core::{
         magic::MagicTradition,
         priority::PriorityLevel,
         qualities::{GRANTED, Quality, QualityType},
+        said::{self, Said},
         sr6::{Sr6Priorities, Sr6Talent},
         sr6_methods::Sr6Method,
     },
+    say,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -409,7 +411,7 @@ pub struct QualityList {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Unavailable {
     pub name: String,
-    pub reason: String,
+    pub reason: Said,
 }
 
 /// "Fear (Animal)" is a quality called "Fear" for which an animal has to be named.
@@ -522,10 +524,14 @@ pub async fn qualities(pool: &SqlitePool) -> DataResult<QualityList> {
         if item["notInBook"] == true || item["isGroup"] == true {
             continue;
         }
-        let place = format!("{} p. {}", text(item, "source"), text(item, "page"));
+        let place = say!(
+            "{source} p. {page}",
+            source = text(item, "source"),
+            page = text(item, "page")
+        );
         let quality = quality(item);
         let missing = sr6_arts::unavailable(&quality)?;
-        let own = rules(&quality).map_err(DataError::Invalid)?;
+        let own = rules(&quality)?;
         let prices = match missing {
             // The rest of an infection's price depends on the character.
             None if own.infection.is_some() => Some(vec![QualityPrice {
@@ -537,14 +543,15 @@ pub async fn qualities(pool: &SqlitePool) -> DataResult<QualityList> {
             Some(_) => None,
         };
         let Some(prices) = prices else {
-            let reason = missing.unwrap_or_else(|| format!("it has no fixed price, see {place}"));
+            let reason =
+                missing.unwrap_or_else(|| say!("it has no fixed price, see {place}", place));
             list.unavailable.push(Unavailable {
                 name: text(item, "name").to_string(),
                 reason,
             });
             continue;
         };
-        let said = rules_of(item, text(item, "name")).map_err(DataError::Invalid)?;
+        let said = rules_of(item, text(item, "name"))?;
         let usual = |what: &str| match what.to_lowercase().as_str() {
             "skill" => skills.clone(),
             "attribute" => attributes.clone(),
@@ -621,7 +628,7 @@ fn natural_weapon(item: &Value, printed: &str) -> Option<Value> {
 
 /// Gives the draft the qualities of its metatype instead of those it had from one. Returns notes
 /// for the player.
-pub async fn settle(pool: &SqlitePool, draft: &mut CharacterDraft) -> DataResult<Vec<String>> {
+pub async fn settle(pool: &SqlitePool, draft: &mut CharacterDraft) -> DataResult<Vec<Said>> {
     let start = format!("{GRANTED}metatype:");
     let own = std::mem::take(&mut draft.qualities).into_iter();
     let own: Vec<Quality> = own.filter(|q| !q.id.starts_with(&start)).collect();
@@ -643,12 +650,21 @@ pub async fn settle(pool: &SqlitePool, draft: &mut CharacterDraft) -> DataResult
         .or_else(|| named(plain));
     let Some(item) = item else {
         draft.qualities = own;
-        return Ok(vec![format!("{name}: the game data doesn't have it")]);
+        return Ok(vec![say!(
+            "{name}: the game data doesn't have it",
+            name = said::name(METATYPES, name)
+        )]);
     };
-    let place = format!("{} p. {}", text(item, "source"), text(item, "page"));
+    let place = say!(
+        "{source} p. {page}",
+        source = text(item, "source"),
+        page = text(item, "page")
+    );
     if item["attributesAdjusted"] == true {
-        notes.push(format!(
-            "{name}: the limits are printed for its largest variation; less is worked out, see {place}"
+        notes.push(say!(
+            "{name}: the limits are printed for its largest variation; less is worked out, see {place}",
+            name = said::name(METATYPES, name),
+            place
         ));
     }
     let powers = load(pool, "critterpowers/powers").await?;

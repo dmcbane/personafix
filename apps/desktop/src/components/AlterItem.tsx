@@ -5,6 +5,8 @@ import { fmtErr } from "../utils";
 import ChoiceField, { type Pick as Choices } from "./ChoiceField";
 import ByHandForm from "./ByHandForm";
 import { useItemOwner } from "./itemOwner";
+import { gradeShown } from "../store/helpers";
+import { name, num, rich, said, t, type Said } from "../lang";
 
 interface Alteration {
   rating_range: [number, number] | null;
@@ -19,7 +21,7 @@ interface Alteration {
   cost: number;
   /** In hundredths. */
   essence: number;
-  notes: string[];
+  notes: Said[];
   /** What takes its place on an old vehicle, and the price of the vehicle. */
   modernized: [OwnedItem, number] | null;
 }
@@ -39,6 +41,7 @@ export default function AlterItem({ item, onDone }: { item: OwnedItem; onDone: (
   const [share, setShare] = useState(100);
   const [error, setError] = useState("");
   const career = nuyen !== null;
+  const called = name(item.kind, item.name);
 
   useEffect(() => {
     let current = true;
@@ -65,15 +68,15 @@ export default function AlterItem({ item, onDone }: { item: OwnedItem; onDone: (
   return (
     <div className="border border-cyber-border rounded px-3 py-2 ml-5 space-y-2 text-xs text-cyber-text-dim">
       {error && <p className="text-cyber-red font-mono">{error}</p>}
-      {nothing && <p>The rules change nothing about {item.name}.</p>}
+      {nothing && <p>{t("The rules change nothing about {name}.", { name: called })}</p>}
       {can && (can.rating_range || can.grades.length > 0) && (
         <div className="flex items-center gap-3 flex-wrap">
           {can.rating_range && (
             <label className="flex items-center gap-2">
-              Rating
+              {t("Rating")}
               <input
                 type="number"
-                aria-label={`New rating of ${item.name}`}
+                aria-label={t("New rating of {name}", { name: called })}
                 min={can.rating_range[0]}
                 max={can.rating_range[1]}
                 value={can.rating}
@@ -84,29 +87,33 @@ export default function AlterItem({ item, onDone }: { item: OwnedItem; onDone: (
           )}
           {can.grades.length > 0 && (
             <label className="flex items-center gap-2">
-              Grade
+              {t("Grade")}
               <select
-                aria-label={`New grade of ${item.name}`}
+                aria-label={t("New grade of {name}", { name: called })}
                 value={can.grade?.name ?? ""}
                 onChange={(e) => setGrade(e.target.value)}
                 className={FIELD}
               >
                 {can.grades.map((g) => (
-                  <option key={g}>{g}</option>
+                  <option key={g} value={g}>{gradeShown(g)}</option>
                 ))}
               </select>
             </label>
           )}
           {!same && (
             <span className="font-mono">
-              Costs {can.cost.toLocaleString()}¥
-              {can.essence !== 0 && `, Essence ${can.essence > 0 ? "−" : "+"}${(Math.abs(can.essence) / 100).toFixed(2)}`}
+              {can.essence === 0
+                ? t("Costs {cost}¥", { cost: num(can.cost) })
+                : t("Costs {cost}¥, Essence {essence}", {
+                    cost: num(can.cost),
+                    essence: `${can.essence > 0 ? "−" : "+"}${num(Math.abs(can.essence) / 100, 2)}`,
+                  })}
             </span>
           )}
           <button onClick={apply} disabled={same || busy || poor} className={DO}>
-            Change {item.name}
+            {t("Change {name}", { name: called })}
           </button>
-          {poor && <span className="text-cyber-red">Only {nuyen?.toLocaleString()}¥ left.</span>}
+          {poor && <span className="text-cyber-red">{t("Only {nuyen}¥ left.", { nuyen: num(nuyen!) })}</span>}
         </div>
       )}
       {can?.pick && (
@@ -120,17 +127,17 @@ export default function AlterItem({ item, onDone }: { item: OwnedItem; onDone: (
             }}
             className={DO}
           >
-            Choose for {item.name}
+            {t("Choose for {name}", { name: called })}
           </button>
         </div>
       )}
       {can && (can.places.length > 0 || can.comes_out) && (
         <div className="flex items-center gap-3 flex-wrap">
           <label className="flex items-center gap-2">
-            Move to
-            <select aria-label={`New place of ${item.name}`} value={place} onChange={(e) => setPlace(e.target.value)} className={FIELD}>
-              <option value="">Choose…</option>
-              {can.comes_out && <option value="out">On its own</option>}
+            {t("Move to")}
+            <select aria-label={t("New place of {name}", { name: called })} value={place} onChange={(e) => setPlace(e.target.value)} className={FIELD}>
+              <option value="">{t("Choose…")}</option>
+              {can.comes_out && <option value="out">{t("On its own")}</option>}
               {can.places.map((p) => (
                 <option key={p.id} value={p.id}>{p.name}</option>
               ))}
@@ -144,19 +151,19 @@ export default function AlterItem({ item, onDone }: { item: OwnedItem; onDone: (
             }}
             className={DO}
           >
-            Move {item.name}
+            {t("Move {name}", { name: called })}
           </button>
         </div>
       )}
       {can?.can_store && (
         <div className="flex items-center gap-3 flex-wrap">
           <label className="flex items-center gap-2">
-            Left at
+            {t("Left at")}
             <input
               type="text"
               value={stored}
               onChange={(e) => setStored(e.target.value)}
-              placeholder="Carried; or home, the car…"
+              placeholder={t("Carried; or home, the car…")}
               className={`${FIELD} w-48`}
             />
           </label>
@@ -168,24 +175,26 @@ export default function AlterItem({ item, onDone }: { item: OwnedItem; onDone: (
             }}
             className={DO}
           >
-            {stored.trim() ? "Leave it there" : "Carry it"}
+            {stored.trim() ? t("Leave it there") : t("Carry it")}
           </button>
         </div>
       )}
       {can?.modernized && (
         <div className="flex items-center gap-3 flex-wrap">
           <label className="flex items-center gap-2">
-            Modernize the vehicle for
-            <input
-              type="number"
-              aria-label="Share of the vehicle's price"
-              min={0}
-              max={1000}
-              value={share}
-              onChange={(e) => setShare(Math.max(0, Math.min(1000, Math.round(Number(e.target.value)))))}
-              className={`${FIELD} w-20`}
-            />
-            % of its price
+            {rich("Modernize the vehicle for {share} % of its price", {
+              share: (
+                <input
+                  type="number"
+                  aria-label={t("Share of the vehicle's price")}
+                  min={0}
+                  max={1000}
+                  value={share}
+                  onChange={(e) => setShare(Math.max(0, Math.min(1000, Math.round(Number(e.target.value)))))}
+                  className={`${FIELD} w-20`}
+                />
+              ),
+            })}
           </label>
           <button
             disabled={busy || (nuyen !== null && work > nuyen)}
@@ -196,7 +205,7 @@ export default function AlterItem({ item, onDone }: { item: OwnedItem; onDone: (
             }}
             className={DO}
           >
-            Pay {work.toLocaleString()}¥
+            {t("Pay {cost}¥", { cost: num(work) })}
           </button>
         </div>
       )}
@@ -211,7 +220,7 @@ export default function AlterItem({ item, onDone }: { item: OwnedItem; onDone: (
         }}
       />
       {can?.notes.map((n) => (
-        <p key={n} className="text-cyber-yellow">{n}</p>
+        <p key={n.english} className="text-cyber-yellow">{said(n)}</p>
       ))}
     </div>
   );

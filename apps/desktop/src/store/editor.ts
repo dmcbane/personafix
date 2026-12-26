@@ -1,3 +1,4 @@
+import { t, tIn, type Said } from "../lang/words";
 import type { Edition } from "./types";
 import type { Pick } from "../components/ChoiceField";
 
@@ -19,7 +20,7 @@ export interface Listed {
 
 export interface KindCount {
   kind: string;
-  label: string;
+  label: Said;
   count: number;
   /** Players take things from it; the others are lists for the app. */
   main: boolean;
@@ -33,16 +34,16 @@ export interface Found {
 }
 
 export interface Meaning {
-  does: string[];
-  not: string[];
+  does: Said[];
+  not: Said[];
 }
 
 export interface Explained {
   entry: Listed;
-  kind: string;
+  kind: Said;
   book: string;
-  facts: { label: string; value: string; was: string | null }[];
-  needs: string[];
+  facts: { label: Said; value: Said; was: Said | null }[];
+  needs: Said[];
   meaning: Meaning;
   data: unknown;
 }
@@ -75,7 +76,7 @@ export function nameOf(data: Data): string {
     const text = (field as Record<string, unknown> | undefined)?.["$text"];
     if (typeof text === "string") return text;
   }
-  return "no name";
+  return t("no name");
 }
 
 // -- Writing entries --
@@ -105,7 +106,12 @@ export interface Bonus extends Guided {
   group: string;
   /** What the player picks when taking the thing. "": nothing. */
   asks: string;
+  /** What has bonuses of this sort. */
+  on: string;
 }
+
+/** What a bonus is called. */
+export const labelOf = (b: Bonus) => (b.on === "vehicle" && b.tag === "body" ? tIn("vehicle", "Body") : t(b.label));
 
 /** Something an SR6 effect can change. */
 export interface Part {
@@ -117,7 +123,7 @@ export interface Part {
 
 export interface Shaped {
   name: string;
-  label: string;
+  label: Said;
   holds: "text" | "number" | "truth" | "flag" | "list" | "more";
   always: boolean;
   /** How many of a hundred entries have it. */
@@ -126,7 +132,7 @@ export interface Shaped {
 }
 
 export interface Form {
-  shape: { label: string; words: boolean; fields: Shaped[] };
+  shape: { label: Said; words: boolean; fields: Shaped[] };
   bonuses: Bonus[];
   parts: Part[];
   tests: string[];
@@ -137,11 +143,12 @@ export interface Form {
 
 export interface Checked {
   /** Why it can't be kept. */
-  stops: string[];
-  notes: string[];
-  needs: string[];
+  stops: Said[];
+  notes: Said[];
+  needs: Said[];
   meaning: Meaning;
-  price: string;
+  /** null: it isn't sold by itself. */
+  price: Said | null;
 }
 
 /** An entry that is being written. */
@@ -158,9 +165,11 @@ export interface Work {
 export interface TriedOut {
   person: string;
   /** How they got it. */
-  how: string;
+  how: Said;
   choice: string;
   pick: Pick | null;
-  notes: string[];
-  differences: { part: string; what: string; before: string; after: string }[];
+  notes: Said[];
+  /** `what`: where on the sheet, in English pieces such as "Skills", "Juggling". Alike ones stand
+   *  together. */
+  differences: { part: string; what: string[][]; before: string; after: string }[];
 }

@@ -10,11 +10,13 @@ use personafix_core::engine::{
     market::{self, Dealer},
     qualities, vehicles,
 };
+use personafix_core::model::said::{self, Said, word};
 use personafix_core::model::{
     character::CharacterDraft,
     edition::Edition,
     items::{Grade, Grades, OwnedItem, find, find_mut},
 };
+use personafix_core::say;
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
@@ -47,8 +49,7 @@ pub(crate) async fn entry(
     .bind(format!("$.\"{}\"", catalog::UNSELECTED))
     .fetch_optional(pool)
     .await?;
-    let (id, json) =
-        row.ok_or_else(|| DataError::Invalid(format!("no {edition} item '{name}' in {kind}")))?;
+    let (id, json) = row.ok_or_else(|| not_there(edition, kind, name))?;
     Ok((id, catalog::unmarked(catalog::read(name, &json)?)))
 }
 
@@ -74,8 +75,7 @@ pub(crate) async fn ordered(
             .fetch_optional(pool)
             .await?;
     let name = &order.name;
-    let (json,) =
-        row.ok_or_else(|| DataError::Invalid(format!("no {edition} item '{name}' in {kind}")))?;
+    let (json,) = row.ok_or_else(|| not_there(edition, kind, name))?;
     let data = catalog::unmarked(catalog::read(name, &json)?);
     Ok((order.id.clone(), data))
 }
@@ -199,7 +199,7 @@ pub struct Offer {
     /// Those who'd take 10% off, by name.
     pub dealers: Vec<String>,
     /// What it comes with that has to be added by hand.
-    pub notes: Vec<String>,
+    pub notes: Vec<Said>,
 }
 
 /// An item from the catalogue, ready to be owned, with the parts it comes with. `holder_id`
@@ -224,7 +224,10 @@ pub async fn offer(
     let mut holder = match holder_id {
         None => None,
         Some(id) => Some(find_mut(&mut after.items, id).ok_or_else(|| {
-            DataError::Invalid(format!("the item {name} would go in isn't there any more"))
+            DataError::from(say!(
+                "the item {name} would go in isn't there any more",
+                name = said::name(kind, name)
+            ))
         })?),
     };
     let (catalog_id, mut data) = ordered(pool, edition, kind, order).await?;
@@ -256,9 +259,11 @@ pub async fn offer(
                 Some(name) => found.remove(&(file.to_string(), name.clone())),
                 None if text(&data, "forcegrade") == "None" => None,
                 None => {
-                    return Err(DataError::Invalid(format!(
-                        "a quality rules out {name}: there is no grade of it left"
-                    )));
+                    return Err(say!(
+                        "a quality rules out {name}: there is no grade of it left",
+                        name = said::name(kind, name)
+                    )
+                    .into());
                 }
             }
         }
@@ -280,8 +285,7 @@ pub async fn offer(
         _ => None,
     };
     if let Some(price) = order.price {
-        let (min, max) =
-            price_range.ok_or_else(|| DataError::Invalid(format!("{name} has a fixed price")))?;
+        let (min, max) = price_range.ok_or_else(|| fixed_price(kind, name))?;
         let price = (price as f64).clamp(min, max);
         data["cost"] = Value::from(price.to_string());
     }
@@ -371,10 +375,12 @@ pub async fn offer(
     let dealers = market::dealers(draft, kind, &category, &trades);
     let dealer = dealers.iter().find(|d| dealer_name(**d) == order.dealer);
     if dealer.is_none() && !order.dealer.is_empty() {
-        return Err(DataError::Invalid(format!(
-            "{} can't get {name} for less",
-            order.dealer
-        )));
+        return Err(say!(
+            "{dealer} can't get {name} for less",
+            dealer = said::name("", &order.dealer),
+            name = said::name(kind, name)
+        )
+        .into());
     }
     if dealer == Some(&Dealer::Vehicles) {
         data["dealerconnection"] = Value::from("True");
@@ -400,9 +406,7 @@ pub async fn offer(
         item.data["mount"] = Value::from(order.mount.clone());
     } else if !order.mount.is_empty() {
         let mount = &order.mount;
-        return Err(DataError::Invalid(format!(
-            "{name} can't go on the mount {mount}"
-        )));
+        return Err(no_mount(&item, mount));
     }
     if mounts.len() < 2 {
         mounts.clear();
@@ -416,7 +420,7 @@ pub async fn offer(
     let (before, known) = draft.items_price();
     let (cost, problems) = after.items_price();
     if let Some(problem) = problems.into_iter().find(|p| !known.contains(p)) {
-        return Err(DataError::Invalid(format!("no price for {problem}")));
+        return Err(no_price(&problem));
     }
     let cost = cost - before;
     let vehicle = holder_id.and_then(|id| mounts::vehicle_of(&draft.items, id));
@@ -429,20 +433,28 @@ pub async fn offer(
     });
     // As the data has it, if it can't be worked out.
     let availability = availability.unwrap_or_else(|_| item.field("avail").to_string());
-    let mut notes: Vec<String> = data_of_picks(&item.data)
-        .map(|category| format!("Comes with your pick of {category}: add it yourself."))
+    let mut notes: Vec<Said> = data_of_picks(&item.data)
+        .map(|category| {
+            say!(
+                "Comes with your pick of {category}: add it yourself.",
+                category = said::name("vehicles/modcategories", category)
+            )
+        })
         .collect();
-    notes.extend(qualities::special_modifications(&after.as_base()).map(String::from));
+    notes.extend(qualities::special_modifications(&after.as_base()));
     if item.file() == "vehicles" && !text(&item.data, "limit").is_empty() {
-        notes.push(format!("For {}.", text(&item.data, "limit")));
+        notes.push(say!(
+            "For {whom}.",
+            whom = said::name("", text(&item.data, "limit"))
+        ));
     }
     let full = fit::problems(&draft.items, draft.rules());
     let too_much = fit::problems(&after.items, after.rules()).into_iter();
-    notes.extend(too_much.filter(|p| !full.contains(p)).map(String::from));
+    notes.extend(too_much.filter(|p| !full.contains(p)));
     if !order.career {
         let known = availability::problems(draft);
         let new = availability::problems(&after).into_iter();
-        notes.extend(new.filter(|p| !known.contains(p)).map(String::from));
+        notes.extend(new.filter(|p| !known.contains(p)));
     }
     Ok(Offer {
         item,
@@ -846,6 +858,52 @@ pub async fn grades(pool: &SqlitePool, edition: Edition) -> DataResult<Grades> {
             Ok(((file, name), grade))
         })
         .collect()
+}
+
+// -- What the player is told, in all editions --
+
+fn not_there(edition: Edition, kind: &str, name: &str) -> DataError {
+    say!(
+        "no {edition} item '{name}' in {kind}",
+        edition = edition.to_string(),
+        name = said::name(kind, name),
+        kind
+    )
+    .into()
+}
+
+pub(crate) fn fixed_price(kind: &str, name: &str) -> DataError {
+    say!("{name} has a fixed price", name = said::name(kind, name)).into()
+}
+
+pub(crate) fn no_mount(item: &OwnedItem, mount: &str) -> DataError {
+    say!(
+        "{name} can't go on the mount {mount}",
+        name = said::name(&item.kind, &item.name),
+        mount = word(mount)
+    )
+    .into()
+}
+
+pub(crate) fn no_price(problem: &str) -> DataError {
+    say!("no price for {problem}", problem).into()
+}
+
+pub(crate) fn gone() -> DataError {
+    say!("the item isn't there any more").into()
+}
+
+pub(crate) fn no_holder() -> DataError {
+    say!("the item it would go in isn't there any more").into()
+}
+
+pub(crate) fn no_grade(item: &OwnedItem, grade: &str) -> DataError {
+    say!(
+        "{name} can't be of the grade {grade}",
+        name = said::name(&item.kind, &item.name),
+        grade = said::name("", grade)
+    )
+    .into()
 }
 
 #[cfg(test)]

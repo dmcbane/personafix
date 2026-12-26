@@ -6,7 +6,7 @@ use personafix_core::engine::{
     expr,
     pools::SkillFacts,
 };
-use personafix_core::model::said::k;
+use personafix_core::model::said::{Said, k, name, word};
 use personafix_core::model::{
     attributes::{Attributes, Metatype, RacialLimits},
     build::{BuildMethod, BuildSettings},
@@ -17,6 +17,7 @@ use personafix_core::model::{
     magic::{ComplexForm, MagicTradition},
     skills::{KnowledgeSkill, Skill, SkillGroup, Specialization},
 };
+use personafix_core::say;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
@@ -371,7 +372,7 @@ fn read_skills(
     list: &Value,
     facts: &[SkillFacts],
     force: u8,
-    notes: &mut Vec<String>,
+    notes: &mut Vec<Said>,
 ) -> DataResult<Skills> {
     let mut out = Skills::default();
     let name = |node: &Value| {
@@ -421,7 +422,7 @@ fn read_skills(
             continue;
         }
         let Some(fact) = facts.iter().find(|f| !f.knowledge && f.name == name) else {
-            notes.push(format!("The game data has no skill {name}"));
+            notes.push(say!("The game data has no skill {name}", name));
             continue;
         };
         let mut specializations = special(node);
@@ -471,7 +472,7 @@ async fn forms(
     edition: Edition,
     data: &Value,
     force: u8,
-    notes: &mut Vec<String>,
+    notes: &mut Vec<Said>,
 ) -> DataResult<Vec<ComplexForm>> {
     let kind = match edition {
         Edition::SR4 => "programs/programs",
@@ -485,11 +486,10 @@ async fn forms(
         let name = node.as_str().or_else(|| field(node, "$text"));
         let entry = match shop::entry(pool, edition, kind, name.unwrap_or_default()).await {
             Ok((_, entry)) => entry,
-            Err(DataError::Invalid(problem)) => {
-                notes.push(problem);
+            Err(e) => {
+                notes.push(e.problem()?);
                 continue;
             }
-            Err(e) => return Err(e),
         };
         let mut form =
             ComplexForm::new(format!("critter:form{n}"), entry).map_err(DataError::Invalid)?;
@@ -516,7 +516,7 @@ async fn belongings(
     draft: &CharacterDraft,
     data: &Value,
     force: u8,
-    notes: &mut Vec<String>,
+    notes: &mut Vec<Said>,
 ) -> DataResult<Vec<OwnedItem>> {
     let mut out = vec![];
     let gear = many(data.pointer("/gears/gear")).into_iter();
@@ -538,8 +538,7 @@ async fn belongings(
                 }
                 out.push(item);
             }
-            Err(DataError::Invalid(problem)) => notes.push(problem),
-            Err(e) => return Err(e),
+            Err(e) => notes.push(e.problem()?),
         }
     }
     Ok(out)
@@ -550,7 +549,7 @@ pub async fn build(
     pool: &SqlitePool,
     edition: Edition,
     order: &CritterOrder,
-) -> DataResult<(CharacterDraft, Vec<String>)> {
+) -> DataResult<(CharacterDraft, Vec<Said>)> {
     if edition == Edition::SR6 {
         return sr6_critters::build(pool, order).await;
     }
@@ -569,19 +568,20 @@ pub async fn build(
     .await?;
     let Some((id, name, json)) = row else {
         let what = [&order.name, &order.id].into_iter().find(|w| !w.is_empty());
-        return Err(DataError::Invalid(format!(
-            "The game data has no critter '{}'",
-            what.map_or("", String::as_str)
-        )));
+        return Err(no_critter(what.map_or("", String::as_str)));
     };
     let entry = unmarked(read(&name, &json)?);
     let (asked, most) = ask(&entry);
     let force = match asked.as_str() {
         "" => 0,
         what if order.force == 0 || order.force > most => {
-            return Err(DataError::Invalid(format!(
-                "{name}: {what} must be from 1 to {most}"
-            )));
+            return Err(say!(
+                "{name}: {what} must be from 1 to {most}",
+                name = self::name(KIND, &name),
+                what = word(what),
+                most
+            )
+            .into());
         }
         _ => order.force,
     };
@@ -592,14 +592,24 @@ pub async fn build(
         || (!order.vessel.is_empty() && !is_spirit)
         || (order.free_sprite && !sprite(&entry))
     {
-        return Err(DataError::Invalid(format!("{name} can't be made that way")));
+        return Err(say!(
+            "{name} can't be made that way",
+            name = self::name(KIND, &name)
+        )
+        .into());
     }
     let own = match &order.variant {
         None => &entry,
         Some(variant) => many(entry.pointer("/metavariants/metavariant"))
             .into_iter()
             .find(|v| field(v, "name") == Some(variant))
-            .ok_or_else(|| DataError::Invalid(format!("There is no {name} ({variant})")))?,
+            .ok_or_else(|| {
+                DataError::from(say!(
+                    "There is no {name} ({variant})",
+                    name = self::name(KIND, &name),
+                    variant = self::name("", variant)
+                ))
+            })?,
     };
 
     let numbers = Numbers {
@@ -876,6 +886,11 @@ fn inhabit(
         mine[tag] = value.clone();
     }
     Ok(())
+}
+
+pub(crate) fn no_critter(name: &str) -> DataError {
+    let name = self::name(KIND, name);
+    say!("The game data has no critter '{name}'", name).into()
 }
 
 #[cfg(test)]

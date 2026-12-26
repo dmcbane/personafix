@@ -523,7 +523,7 @@ async fn play(game: &Game, draft: &CharacterDraft, notes: &mut Vec<String>) {
         match checked {
             Ok(()) => {
                 let more = apply_with_grants(&pool, &game.pool, "ch1", event).await;
-                notes.extend(more.unwrap());
+                notes.extend(more.unwrap().into_iter().map(String::from));
             }
             Err(e) => notes.push(format!("refused {event:?}: {e:?}")),
         }

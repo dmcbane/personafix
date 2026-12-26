@@ -8,7 +8,9 @@ use personafix_core::model::{
     edition::Edition,
     house_rules::HouseRules,
     rule_table::{self, RuleFact},
+    said::{Joint, Said, list},
 };
+use personafix_core::say;
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
 use tauri::State;
@@ -62,16 +64,19 @@ pub(crate) fn write_list<T: Serialize>(path: &Path, all: &[T]) -> Result<(), App
     std::fs::rename(&new, path).map_err(|e| io("write", path, e))
 }
 
-fn refuse(problems: Vec<String>) -> Result<(), AppError> {
+fn refuse(problems: Vec<Said>) -> Result<(), AppError> {
     match problems.is_empty() {
         true => Ok(()),
-        false => Err(AppError::validation(problems.join("; "))),
+        false => Err(AppError::validation(Said::of(list(
+            problems,
+            Joint::Semicolon,
+        )))),
     }
 }
 
 pub fn save_set(path: &Path, set: RuleSet) -> Result<Vec<RuleSet>, AppError> {
     if set.name.trim().is_empty() {
-        return Err(AppError::validation("Give the house rules a name"));
+        return Err(AppError::validation(say!("Give the house rules a name")));
     }
     refuse(set.house.problems(set.edition))?;
     let mut all: Vec<RuleSet> = read_list(path)?;

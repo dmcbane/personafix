@@ -1,11 +1,15 @@
 import { useState } from "react";
-import type { ComputedCharacter, Sustained } from "../../store/types";
+import type { ComputedCharacter, DraftComplexForm, Sustained } from "../../store/types";
 import { lasts } from "../magic/Kept";
 import { FIELD } from "../magic/parts";
 import LivingPersona from "./LivingPersona";
 import { formLabel } from "./text";
+import { codes, name, t } from "../../lang";
 
 const SPRITE_SKILLS = ["Compiling", "Registering", "Decompiling"];
+
+/** What is stored is English. */
+const formKept = (f: DraftComplexForm) => (f.choice ? `${f.name} (${f.choice})` : f.name);
 
 /** Dice for complex forms and sprites, and the fading at a level, for use at the table. */
 export default function Threading({ saved, wounds, keep, roll }: { saved: ComputedCharacter; wounds: number; keep: (one: Sustained) => void; roll: (dice: number, label: string) => void }) {
@@ -31,10 +35,10 @@ export default function Threading({ saved, wounds, keep, roll }: { saved: Comput
   return (
     <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4">
       <div className="flex flex-wrap items-center gap-4 mb-3">
-        <h2 className="text-sm font-semibold text-cyber-heading font-mono">// Resonance</h2>
+        <h2 className="text-sm font-semibold text-cyber-heading font-mono">// {t("Resonance")}</h2>
         {byLevel && (
           <label className="flex items-center gap-2 text-xs font-mono text-cyber-text-dim">
-            Level
+            {t("Level")}
             <input
               type="number"
               min={1}
@@ -45,29 +49,30 @@ export default function Threading({ saved, wounds, keep, roll }: { saved: Comput
             />
           </label>
         )}
-        {resist && die(resist.value, "Resist fading", false)}
-        {sr4 && resonance.threading !== null && die(resonance.threading, "Threading")}
-        {skills.map((s) => s.pool !== null && die(s.pool, s.name))}
+        {resist && die(resist.value, t("Resist fading"), false)}
+        {sr4 && resonance.threading !== null && die(resonance.threading, t("Threading"))}
+        {skills.map((s) => s.pool !== null && die(s.pool, name("skills/skills", s.name)))}
       </div>
       <div className="space-y-1 mb-4">
         {base.complex_forms.map((f) => {
           const dice = resonance.forms.find((d) => d.id === f.id);
           if (!dice) return null;
+          const skill = dice.skill && name("skills/skills", dice.skill);
           const by = dice.by_attribute ?? [];
           return (
             <div key={f.id} className="flex items-center gap-3 text-xs font-mono text-cyber-text-dim">
               <span className="flex-1 text-cyber-text">{formLabel(f)}</span>
-              {f.rating > 0 && <span>rating {f.rating}</span>}
-              {dice.fading && <span>fading {dice.fading_by_level[level - 1] ?? dice.fading}</span>}
-              {dice.skill && (dice.pool === null ? <span>needs {dice.skill}</span> : by.length === 0 && die(dice.pool, `${dice.skill}: ${formLabel(f)}`))}
-              {by.map(([code, n]) => die(n, `${dice.skill} with ${code}: ${formLabel(f)}`))}
+              {f.rating > 0 && <span>{t("rating {n}", { n: f.rating })}</span>}
+              {dice.fading && <span>{t("fading {fading}", { fading: dice.fading_by_level[level - 1] ?? codes("formula", dice.fading) })}</span>}
+              {dice.skill && (dice.pool === null ? <span>{t("needs {skill}", { skill })}</span> : by.length === 0 && die(dice.pool, `${skill}: ${formLabel(f)}`))}
+              {by.map(([code, n]) => die(n, t("{skill} with {attribute}: {name}", { skill, attribute: t(code), name: formLabel(f) })))}
               {!sr4 && lasts(f.duration) && (
                 <button
-                  aria-label={`Keep up ${formLabel(f)}`}
-                  onClick={() => keep({ name: formLabel(f), category: "", drain: 0, focus: "", force: level })}
+                  aria-label={t("Keep up {name}", { name: formLabel(f) })}
+                  onClick={() => keep({ name: formKept(f), category: "", drain: 0, focus: "", force: level })}
                   className="px-2 py-0.5 border border-cyber-border rounded hover:border-cyber-blue hover:text-cyber-blue"
                 >
-                  Keep up
+                  {t("Keep up")}
                 </button>
               )}
             </div>
@@ -75,7 +80,7 @@ export default function Threading({ saved, wounds, keep, roll }: { saved: Comput
         })}
       </div>
       {resonance.free_sustained > 0 && (
-        <p className="text-xs text-cyber-text-dim mb-3">Sustained without a penalty: {resonance.free_sustained}</p>
+        <p className="text-xs text-cyber-text-dim mb-3">{t("Sustained without a penalty: {n}", { n: resonance.free_sustained })}</p>
       )}
       <LivingPersona resonance={resonance} edition={base.edition} />
     </div>

@@ -4,7 +4,8 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::engine::sr6::attribute;
-use crate::model::{attributes::Attributes, character::ComputedCharacter};
+use crate::model::{attributes::Attributes, character::ComputedCharacter, said::Said};
+use crate::say;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -52,29 +53,33 @@ pub struct Sr6PowerTest {
 /// Whole points of Essence, which are no attribute.
 const ESSENCE: &str = "ESS";
 
-fn dice(test: &Test, attributes: &Attributes) -> Result<i32, String> {
+fn dice(test: &Test, attributes: &Attributes) -> Result<i32, Said> {
     let mut sum = test.plus;
     for code in &test.dice {
         sum += match code.as_str() {
             ESSENCE => attributes.essence.max(0) / 100,
             // Who isn't Awakened can still have a power that uses Magic.
             "MAG" => attributes.magic.unwrap_or(0).into(),
-            code => attribute(attributes, code)
-                .map(i32::from)
-                .ok_or_else(|| format!("{}: '{code}' isn't an attribute", test.name))?,
+            code => attribute(attributes, code).map(i32::from).ok_or_else(|| {
+                say!(
+                    "{name}: '{code}' isn't an attribute",
+                    name = &test.name,
+                    code
+                )
+            })?,
         };
     }
     Ok(sum.saturating_mul(test.times.max(1)).max(0))
 }
 
 /// Those of all qualities. What can't be read is added to the notes.
-pub fn of(c: &ComputedCharacter, notes: &mut Vec<String>) -> Vec<Sr6PowerTest> {
+pub fn of(c: &ComputedCharacter, notes: &mut Vec<Said>) -> Vec<Sr6PowerTest> {
     let mut out: Vec<Sr6PowerTest> = vec![];
     for q in &c.base.qualities {
         let Some(own) = q.data.as_ref().and_then(|d| d.get("tests")) else {
             continue;
         };
-        let read = Vec::<Test>::deserialize(own).map_err(|e| e.to_string());
+        let read = Vec::<Test>::deserialize(own).map_err(|e| Said::untranslated(e.to_string()));
         let read = read.and_then(|all| {
             let each = all.into_iter().map(|t| {
                 Ok(Sr6PowerTest {
@@ -88,11 +93,15 @@ pub fn of(c: &ComputedCharacter, notes: &mut Vec<String>) -> Vec<Sr6PowerTest> {
                     kind: t.kind,
                 })
             });
-            each.collect::<Result<Vec<_>, String>>()
+            each.collect::<Result<Vec<_>, Said>>()
         });
         match read {
             Ok(all) => out.extend(all),
-            Err(e) => notes.push(format!("{}: its tests can't be read: {e}", q.label())),
+            Err(problem) => notes.push(say!(
+                "{name}: its tests can't be read: {problem}",
+                name = q.said(),
+                problem
+            )),
         }
     }
     // The same power from two sources is one power.
@@ -114,7 +123,7 @@ mod checks {
     use crate::rules::sr6::SR6Rules;
     use serde_json::{Value, json};
 
-    fn with(tests: Value) -> (Vec<Sr6PowerTest>, Vec<String>) {
+    fn with(tests: Value) -> (Vec<Sr6PowerTest>, Vec<Said>) {
         let mut c = base(Edition::SR6);
         (c.attributes.charisma, c.attributes.body) = (4, 3);
         c.qualities = vec![Quality {

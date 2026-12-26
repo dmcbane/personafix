@@ -1,9 +1,18 @@
-import { said } from "../../lang";
 import { useState } from "react";
 import type { ComputedCharacter, Condition, Pool, SkillPool, Sr6Reminder } from "../../store/types";
 import { Button, Check, Stepper } from "../magic/parts";
 import { edgeForbidden, gainEdge, noMoreEdge } from "./edgeRules";
 import { diceNow, inStates, stateDice } from "./states";
+import { anything, k, name, said, t } from "../../lang";
+
+/** What brings it: something with a name, or a page of the rulebook. */
+const from = (source: string) => {
+  const page = /^p\. (\d+)$/.exec(source)?.[1];
+  return page ? t("p. {page}", { page }) : anything(source);
+};
+
+/** Codes of attributes, and names of skills and tests. */
+const listed = (all: string[]) => all.map(anything).join(", ");
 
 type Change = (part: Partial<Condition>) => void;
 
@@ -13,17 +22,17 @@ function ReminderLine({ of: r, saved, change }: { of: Sr6Reminder; saved: Comput
     <p className="text-xs text-cyber-text-dim flex flex-wrap items-baseline gap-x-2">
       {r.edge > 0 && (
         <button
-          aria-label={`Gain ${r.edge} Edge from ${r.source}`}
+          aria-label={t("Gain {edge} Edge from {source}", { edge: r.edge, source: anything(r.source) })}
           disabled={full !== ""}
           title={full}
           onClick={() => change(gainEdge(saved, r.edge))}
           className="font-mono text-cyber-green hover:underline disabled:opacity-40"
         >
-          +{r.edge} Edge
+          {t("+{edge} Edge", { edge: r.edge })}
         </button>
       )}
-      {r.no_edge && <span className="font-mono text-cyber-red">No Edge</span>}
-      <span><span className="text-cyber-text">{r.source}</span>{r.text && `: ${r.text}`}</span>
+      {r.no_edge && <span className="font-mono text-cyber-red">{t("No Edge")}</span>}
+      <span><span className="text-cyber-text">{anything(r.source)}</span>{r.text.english && `: ${said(r.text)}`}</span>
     </p>
   );
 }
@@ -44,27 +53,29 @@ export function States({ saved, change }: { saved: ComputedCharacter; change: Ch
   const set = (id: string, step: number) => change({ states: { ...now, [id]: step } });
   return (
     <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4">
-      <h2 className="text-sm font-semibold text-cyber-heading font-mono mb-3">// Now</h2>
+      <h2 className="text-sm font-semibold text-cyber-heading font-mono mb-3">// {t("Now")}</h2>
       <div className="space-y-1">
         {states.map((s) => {
           const step = now[s.id] ?? 0;
           const dice = diceNow(s, Math.max(1, step));
           const codes = s.only.filter((o) => /^[A-Z]{3}$/.test(o));
-          const tests = s.only.length ? `on tests with ${codes.join(", ")}` : "on every test";
-          const noEdge = s.only.length ? `no Edge for ${(codes.length ? codes : s.only).join(", ")}` : "no Edge";
-          const except = s.except.length ? `, except ${s.except.join(", ")}` : "";
-          const attributes = s.shifts.map((x) => `${x.names[0]} ${x.by > 0 ? "+" : ""}${x.by * Math.max(1, step)}`);
-          const does = [attributes.join(", "), dice !== 0 && `${dice > 0 ? "+" : ""}${dice} ${tests}${except}`, s.no_edge && noEdge, said(s.text)];
+          const parts = { dice: `${dice > 0 ? "+" : ""}${dice}`, tests: listed(codes), except: listed(s.except) };
+          const onTests = s.only.length
+            ? s.except.length ? t("{dice} on tests with {tests}, except {except}", parts) : t("{dice} on tests with {tests}", parts)
+            : s.except.length ? t("{dice} on every test, except {except}", parts) : t("{dice} on every test", parts);
+          const noEdge = s.only.length ? t("no Edge for {tests}", { tests: listed(codes.length ? codes : s.only) }) : t("no Edge");
+          const attributes = s.shifts.map((x) => `${anything(x.names[0])} ${x.by > 0 ? "+" : ""}${x.by * Math.max(1, step)}`);
+          const does = [attributes.join(", "), dice !== 0 && onTests, s.no_edge && noEdge, said(s.text)];
           return (
             <div key={s.id} className="flex flex-wrap items-center gap-3">
               <Check checked={step > 0} onChange={(on) => set(s.id, on ? 1 : 0)}>
-                <span className={step > 0 ? "text-cyber-red" : "text-cyber-text"}>{s.label}</span>
+                <span className={step > 0 ? "text-cyber-red" : "text-cyber-text"}>{anything(s.label)}</span>
               </Check>
               {step > 0 && s.most > 1 && (
-                <Stepper name={s.label} value={step} min={1} max={s.most} onChange={(n) => set(s.id, n)} />
+                <Stepper name={anything(s.label)} value={step} min={1} max={s.most} onChange={(n) => set(s.id, n)} />
               )}
               <span className="text-xs text-cyber-text-dim">
-                {does.filter(Boolean).join("; ")} <span className="opacity-70">({s.source})</span>
+                {does.filter(Boolean).join("; ")} <span className="opacity-70">({from(s.source)})</span>
               </span>
             </div>
           );
@@ -77,13 +88,15 @@ export function States({ saved, change }: { saved: ComputedCharacter; change: Ch
 /** Why Edge can't be used now. */
 export function EdgeBlocked({ saved }: { saved: ComputedCharacter }) {
   const all = edgeForbidden(saved);
-  const some = inStates(saved).filter((s) => s.no_edge && !all.includes(s.label));
+  const some = inStates(saved).filter((s) => s.no_edge && (s.only.length > 0 || s.except.length > 0));
   return (
     <>
       {all && <p className="mt-2 text-xs text-cyber-red">{all}</p>}
       {some.map((s) => (
         <p key={s.id} className="mt-2 text-xs text-cyber-yellow">
-          No Edge for {s.only.length > 0 ? s.only.join(", ") : `anything but ${s.except.join(", ")}`}: {s.label}
+          {s.only.length > 0
+            ? t("No Edge for {tests}: {why}", { tests: listed(s.only), why: anything(s.label) })
+            : t("No Edge for anything but {tests}: {why}", { tests: listed(s.except), why: anything(s.label) })}
         </p>
       ))}
     </>
@@ -111,19 +124,20 @@ function Test({ saved, wounds, sustained, change, roll, of }: TestsProps & { of:
   const more = of.situational.reduce((sum, s, i) => sum + (used.includes(i) ? s.value : 0), 0);
   const less = (unhurt(of.name) ? 0 : wounds + sustained) + stateDice(saved, names);
   const pool = Math.max(0, (base ?? 0) + more + less);
+  const shown = skill ? name("skills/skills", of.name) : anything(of.name);
   return (
     <div className="border-t border-cyber-border py-2 break-inside-avoid">
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <span className="flex-1 text-cyber-text">
-          {of.name} {skill && <span className="text-xs font-mono text-cyber-text-dim">{of.attribute}</span>}
+          {shown} {skill && <span className="text-xs font-mono text-cyber-text-dim">{t(of.attribute)}</span>}
         </span>
         {base === null
-          ? <span className="text-xs font-mono text-cyber-text-dim">can't be tried</span>
-          : <Button label={`Roll ${of.name}`} disabled={pool === 0} onClick={() => roll(pool, `${of.name} (${pool})`)}>{pool} dice</Button>}
+          ? <span className="text-xs font-mono text-cyber-text-dim">{t("can't be tried")}</span>
+          : <Button label={t("Roll {name}", { name: shown })} disabled={pool === 0} onClick={() => roll(pool, `${shown} (${pool})`)}>{t("{dice} dice", { dice: pool })}</Button>}
       </div>
       {of.situational.map((s, i) => (
         <Check key={i} checked={used.includes(i)} onChange={(on) => setUsed(on ? [...used, i] : used.filter((u) => u !== i))}>
-          {s.value > 0 ? "+" : ""}{s.value} {s.when} <span className="opacity-70">({s.source})</span>
+          {s.value > 0 ? "+" : ""}{s.value} {said(s.when)} <span className="opacity-70">({from(s.source)})</span>
         </Check>
       ))}
       <Reminders saved={saved} change={change} at={[of.name]} />
@@ -142,17 +156,17 @@ export function Tests(props: TestsProps) {
   return (
     <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4">
       <div className="flex items-center justify-between mb-3">
-        <h2 className="text-sm font-semibold text-cyber-heading font-mono">// Tests</h2>
-        <Check checked={all} onChange={setAll}>Untrained skills too</Check>
+        <h2 className="text-sm font-semibold text-cyber-heading font-mono">// {t("Tests")}</h2>
+        <Check checked={all} onChange={setAll}>{t("Untrained skills too")}</Check>
       </div>
       {general.map((a) => (
         <div key={a} className="mb-3">
-          <h3 className="text-cyber-blue font-mono text-xs font-semibold">Every test with {a}</h3>
+          <h3 className="text-cyber-blue font-mono text-xs font-semibold">{t("Every test with {attribute}", { attribute: t(a) })}</h3>
           <Reminders saved={saved} change={change} at={[a]} />
         </div>
       ))}
       <div className="md:columns-2 gap-6">
-        {[...skills, ...saved.pools.tests].map((t) => <Test key={t.name} {...props} of={t} />)}
+        {[...skills, ...saved.pools.tests].map((one) => <Test key={one.name} {...props} of={one} />)}
       </div>
     </div>
   );
@@ -162,10 +176,10 @@ const about = (saved: ComputedCharacter, s: SkillPool) =>
   s.situational.length > 0 || !!saved.sr6?.play.reminders.some((r) => r.at.includes(s.name));
 
 const TITLES: Record<string, string> = {
-  Session: "Between fights and sessions",
-  Others: "What others roll",
-  Money: "Money",
-  Contacts: "Contacts",
+  Session: k("Between fights and sessions"),
+  Others: k("What others roll"),
+  Money: k("Money"),
+  Contacts: k("Contacts"),
 };
 
 /** What belongs to no other card. */
@@ -175,10 +189,10 @@ export function Remember({ saved, change, places }: { saved: ComputedCharacter; 
   if (shown.length === 0) return null;
   return (
     <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4 space-y-3">
-      <h2 className="text-sm font-semibold text-cyber-heading font-mono">// Remember</h2>
+      <h2 className="text-sm font-semibold text-cyber-heading font-mono">// {t("Remember")}</h2>
       {shown.map((p) => (
         <div key={p}>
-          <h3 className="text-cyber-blue font-mono text-xs font-semibold">{TITLES[p] ?? p}</h3>
+          <h3 className="text-cyber-blue font-mono text-xs font-semibold">{t(TITLES[p] ?? p)}</h3>
           <Reminders saved={saved} change={change} at={[p]} />
         </div>
       ))}

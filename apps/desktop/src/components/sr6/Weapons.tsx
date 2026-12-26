@@ -1,7 +1,9 @@
 import type { AttackRatings, LedgerEvent, Sr6Weapon } from "../../store/types";
 import { button } from "./ui";
+import { weaponShown } from "../weaponNumbers";
+import { anything, codes, name, rich, said, t, tIn } from "../../lang";
 
-const RANGES = ["Close", "Near", "Medium", "Far", "Extreme"];
+const ranges = () => [tIn("range", "Close"), t("Near"), t("Medium"), t("Far"), t("Extreme")];
 
 const change = (id: string, name: string, change: object): LedgerEvent => ({
   ItemChanged: { item_id: id, item_name: name, change, nuyen: 0, karma: 0 },
@@ -32,54 +34,55 @@ function Weapon({ weapon: w, wounds, shift, busy, apply, onRoll, playing }: Prop
     const left = w.ammunition.find((a) => a.id === id)?.left ?? 0;
     apply([change(w.id, w.name, { loaded: id, rounds: Math.min(w.magazine, left) })]);
   };
+  const shown = w.id ? weaponShown(w.name) : t(w.name);
   return (
     <div className="bg-cyber-surface border border-cyber-border rounded px-3 py-2 text-sm">
       <div className="flex items-center gap-2">
         <span className="flex-1 text-cyber-text">
-          {w.name}
-          {w.holder && <span className="text-xs text-cyber-text-dim"> on {w.holder}</span>}
+          {shown}
+          {w.holder && <span className="text-xs text-cyber-text-dim"> {t("on {holder}", { holder: anything(w.holder) })}</span>}
         </span>
         <span className="text-xs font-mono text-cyber-text-dim">
-          {[w.skill, w.specialization].filter(Boolean).join(": ")}
+          {[w.skill, w.specialization].filter(Boolean).map((s) => name(["skills/skills", ""], s)).join(": ")}
         </span>
         {pool === null ? (
-          <span className="text-xs font-mono text-cyber-yellow">no dice</span>
+          <span className="text-xs font-mono text-cyber-yellow">{t("no dice")}</span>
         ) : (
           <button
             disabled={pool === 0}
-            onClick={() => onRoll(pool, `${w.name} (${pool})`)}
-            aria-label={`Roll ${w.name}`}
+            onClick={() => onRoll(pool, `${shown} (${pool})`)}
+            aria-label={t("Roll {name}", { name: shown })}
             className={button}
           >
-            {pool} dice
+            {t("{dice} dice", { dice: pool })}
           </button>
         )}
       </div>
       <table className="mt-1 text-xs font-mono text-cyber-text-dim">
         <thead>
           <tr>
-            <th className="text-left font-normal pr-4">Attack Rating</th>
-            {RANGES.map((r) => (
+            <th className="text-left font-normal pr-4">{t("Attack Rating")}</th>
+            {ranges().map((r) => (
               <th key={r} className="text-left font-normal pr-4">{r}</th>
             ))}
-            <th className="text-left font-normal pr-4">Damage</th>
+            <th className="text-left font-normal pr-4">{t("Damage")}</th>
           </tr>
         </thead>
         <tbody>
           {modes.map((m) => (
             <tr key={m.name}>
-              <td className="pr-4">{m.name || (w.magazine > 1 ? "SS" : "")}</td>
+              <td className="pr-4">{codes("mode", m.name || (w.magazine > 1 ? "SS" : ""))}</td>
               <Ratings of={m.attack_ratings} />
-              <td className="pr-4 text-cyber-blue">{m.damage}</td>
+              <td className="pr-4 text-cyber-blue">{codes("damage", m.damage)}</td>
               <td>
                 {playing && w.magazine > 0 && (
                   <button
                     disabled={busy || !inside || w.rounds < m.rounds}
                     onClick={() => fire(m.rounds)}
-                    aria-label={`Fire ${w.name} ${m.name || "SS"}`}
+                    aria-label={t("Fire {name} {mode}", { name: shown, mode: codes("mode", m.name || "SS") })}
                     className="text-cyber-green hover:underline disabled:opacity-30"
                   >
-                    fire {m.rounds}
+                    {t("fire {rounds}", { rounds: m.rounds })}
                   </button>
                 )}
               </td>
@@ -90,47 +93,50 @@ function Weapon({ weapon: w, wounds, shift, busy, apply, onRoll, playing }: Prop
       {w.magazine > 0 && (
         <div className="flex flex-wrap items-center gap-3 mt-1 text-xs font-mono text-cyber-text-dim">
           <span>
-            Loaded: <span className="text-cyber-green">{w.rounds}</span>/{w.magazines.join(" or ") || w.magazine}
+            {rich("Loaded: {rounds}/{magazine}", {
+              rounds: <span className="text-cyber-green">{w.rounds}</span>,
+              magazine: w.magazines.join(t(" or ")) || w.magazine,
+            })}
           </span>
-          {w.ammunition.length === 0 && <span className="text-cyber-yellow">No ammunition for it.</span>}
+          {w.ammunition.length === 0 && <span className="text-cyber-yellow">{t("No ammunition for it.")}</span>}
           {w.ammunition.length > 0 && w.id && (
             <select
-              aria-label={`Ammunition in ${w.name}`}
+              aria-label={t("Ammunition in {name}", { name: shown })}
               value={w.loaded}
               disabled={busy}
               onChange={(e) => load(e.target.value)}
               className="bg-cyber-card border border-cyber-border rounded px-2 py-0.5 text-cyber-text"
             >
-              <option value="">Empty</option>
+              <option value="">{t("Empty")}</option>
               {w.ammunition.map((a) => (
-                <option key={a.id} value={a.id}>{a.name}: {a.left} left</option>
+                <option key={a.id} value={a.id}>{t("{name}: {left} left", { name: anything(a.name), left: a.left })}</option>
               ))}
             </select>
           )}
           {inside && (
-            <button disabled={busy || w.rounds >= Math.min(w.magazine, inside.left)} onClick={() => load(w.loaded)} aria-label={`Reload ${w.name}`} className={button}>
-              Reload
+            <button disabled={busy || w.rounds >= Math.min(w.magazine, inside.left)} onClick={() => load(w.loaded)} aria-label={t("Reload {name}", { name: shown })} className={button}>
+              {t("Reload")}
             </button>
           )}
         </div>
       )}
       {w.thrown !== null && (
         <div className="flex items-center gap-3 mt-1 text-xs font-mono text-cyber-text-dim">
-          <span><span className="text-cyber-green">{w.thrown}</span> left</span>
+          <span>{rich("{n} left", { n: <span className="text-cyber-green">{w.thrown}</span> })}</span>
           {playing && (
             <button
               disabled={busy || w.thrown < 1}
               onClick={() => apply([change(w.id, w.name, { quantity: (w.thrown ?? 1) - 1 })])}
-              aria-label={`Throw ${w.name}`}
+              aria-label={t("Throw {name}", { name: shown })}
               className={button}
             >
-              Throw one
+              {t("Throw one")}
             </button>
           )}
         </div>
       )}
-      {w.parts.length > 0 && <p className="mt-1 text-xs text-cyber-text-dim">With {w.parts.join(", ")}</p>}
-      {w.notes.map((n) => <p key={n} className="mt-1 text-xs text-cyber-yellow">{n}</p>)}
+      {w.parts.length > 0 && <p className="mt-1 text-xs text-cyber-text-dim">{t("With {names}", { names: w.parts.map(anything).join(", ") })}</p>}
+      {w.notes.map((n) => <p key={n.english} className="mt-1 text-xs text-cyber-yellow">{said(n)}</p>)}
     </div>
   );
 }

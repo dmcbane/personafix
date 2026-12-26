@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.90.0] - 2026-12-26
+
+### Added
+- German for all of the app: creation, play, shops, magic, the Matrix, people, SR6, house rules, the
+  data editor, plugins and character sheets. SR6 has no translated names for its game data, so those
+  stay English, except for skills, metatypes and build methods. Some technical errors and texts of
+  the game data are in English too.
+
+### Changed
+- Boxes on PDF sheets take two columns for long words, in every language.
+- Plugin panels get English whatever the language of the app is.
+- "1 point" and the like are said right for one.
+
 ## [0.89.0] - 2026-12-26
 
 ### Added

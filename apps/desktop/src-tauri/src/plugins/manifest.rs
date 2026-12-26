@@ -3,6 +3,8 @@
 use std::collections::BTreeSet;
 
 use personafix_core::model::edition::Edition;
+use personafix_core::model::said::Said;
+use personafix_core::say;
 use serde::{Deserialize, Serialize};
 
 use super::{INTERFACE, is_line, odd};
@@ -46,45 +48,59 @@ pub fn is_id(id: &str) -> bool {
 }
 
 impl Manifest {
-    pub fn read(bytes: &[u8]) -> Result<Manifest, String> {
+    pub fn read(bytes: &[u8]) -> Result<Manifest, Said> {
         #[derive(Deserialize)]
         struct Version {
             interface: u32,
         }
-        let wrong = |e| format!("plugin.json can't be read: {e}");
+        let wrong = |e: serde_json::Error| {
+            say!(
+                "{file} can't be read: {why}",
+                file = "plugin.json",
+                why = e.to_string()
+            )
+        };
         // A later version may have other fields.
         let Version { interface } = serde_json::from_slice(bytes).map_err(wrong)?;
         if interface != INTERFACE {
-            return Err(format!(
-                "It is made for version {interface} of the app's plugins; this app has {INTERFACE}"
+            return Err(say!(
+                "It is made for version {interface} of the app's plugins; this app has {ours}",
+                interface,
+                ours = INTERFACE
             ));
         }
         let read: Manifest = serde_json::from_slice(bytes).map_err(wrong)?;
         if !is_id(&read.id) {
-            return Err(
+            return Err(say!(
                 "Its id has to be 3 to 60 small letters, digits and hyphens, and begin with a \
                  letter"
-                    .to_string(),
-            );
+            ));
         }
         if read.name.trim().is_empty() {
-            return Err("It has no name".to_string());
+            return Err(say!("It has no name"));
         }
-        for (field, text) in [
-            ("name", &read.name),
-            ("version", &read.version),
-            ("author", &read.author),
+        for (text, wrong) in [
+            (
+                &read.name,
+                say!("Its name is too long, or has characters that can't be shown"),
+            ),
+            (
+                &read.version,
+                say!("Its version is too long, or has characters that can't be shown"),
+            ),
+            (
+                &read.author,
+                say!("Its author is too long, or has characters that can't be shown"),
+            ),
         ] {
             if !is_line(text, 60) {
-                return Err(format!(
-                    "Its {field} is too long, or has characters that can't be shown"
-                ));
+                return Err(wrong);
             }
         }
         if odd(&read.description) || read.description.chars().count() > 2000 {
-            return Err(
-                "Its description is too long, or has characters that can't be shown".to_string(),
-            );
+            return Err(say!(
+                "Its description is too long, or has characters that can't be shown"
+            ));
         }
         Ok(read)
     }
@@ -103,7 +119,7 @@ mod tests {
     use super::*;
     use serde_json::{Value, json};
 
-    fn read(change: Value) -> Result<Manifest, String> {
+    fn read(change: Value) -> Result<Manifest, Said> {
         let mut all = json!({"interface": 1, "id": "my-plugin", "name": "Mine"});
         let fields = change.as_object().unwrap().clone();
         all.as_object_mut().unwrap().extend(fields);

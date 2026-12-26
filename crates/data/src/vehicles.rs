@@ -3,11 +3,13 @@
 use personafix_core::engine::{
     fit::vehicles as fit, requirements::details_match, vehicles as rules,
 };
+use personafix_core::model::said::{self, word};
 use personafix_core::model::{
     character::CharacterDraft,
     edition::Edition,
     items::{OwnedItem, find_mut},
 };
+use personafix_core::say;
 use serde::Serialize;
 use serde_json::Value;
 use sqlx::SqlitePool;
@@ -127,8 +129,7 @@ pub async fn list_parts(
         return sr6_shop::list_parts(pool, draft, kind, holder).await;
     }
     let mut items = draft.items.clone();
-    let held = find_mut(&mut items, holder)
-        .ok_or_else(|| DataError::Invalid("the item it would go in isn't there any more".into()))?;
+    let held = find_mut(&mut items, holder).ok_or_else(shop::no_holder)?;
     let vehicle = vehicle_of(&draft.items, holder);
     let all = shop::catalogue(pool, draft.edition, kind).await?;
     let fits = all
@@ -235,9 +236,12 @@ pub async fn build_mount(
         .iter()
         .find(|w| !options.iter().any(|o| o.names.iter().any(|n| n == *w)))
     {
-        return Err(DataError::Invalid(format!(
-            "a {size} mount can't be {odd} here"
-        )));
+        return Err(say!(
+            "a {size} mount can't be {odd} here",
+            size = said::name("", size),
+            odd = said::name("", *odd)
+        )
+        .into());
     }
     let mut out = vec![];
     for (at, option) in options.iter().enumerate() {
@@ -250,9 +254,10 @@ pub async fn build_mount(
         let name = name
             .or_else(|| option.names.first().cloned())
             .ok_or_else(|| {
-                DataError::Invalid(format!(
-                    "no {} suits a {size} mount here",
-                    option.part.to_lowercase()
+                DataError::from(say!(
+                    "no {part} suits a {size} mount here",
+                    part = word(option.part.to_lowercase()),
+                    size = said::name("", size)
                 ))
             })?;
         out.push(part(new_id(), named(&parts, &option.part, &name)?, false));

@@ -10,11 +10,13 @@ use super::{
     spells::{Caster, enchants},
     tradition::PREPARATION,
 };
+use crate::model::said::{self, Said, k};
 use crate::model::{character::CharacterBase, items::OwnedItem, magic::Spell};
+use crate::say;
 
 /// What sets it off, with the drain that adds. Whoever made it does so at will; the next living
 /// thing that touches it; or a clock.
-pub const TRIGGERS: [(&str, i32); 3] = [("Command", 2), ("Contact", 1), ("Time", 2)];
+pub const TRIGGERS: [(&str, i32); 3] = [(k("Command"), 2), (k("Contact"), 1), (k("Time"), 2)];
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -74,27 +76,45 @@ pub fn all(base: &CharacterBase, caster: &Caster) -> Vec<Prepared> {
     own(base).filter_map(one).collect()
 }
 
-pub fn problems(base: &CharacterBase) -> Vec<String> {
+pub fn problems(base: &CharacterBase) -> Vec<Said> {
     let mut out = vec![];
     for item in own(base) {
         let name = &item.name;
         if !enchants(base.magic_tradition) {
-            out.push(format!("{name}: this kind of character can't prepare it"));
+            out.push(say!(
+                "{name}: this kind of character can't prepare it",
+                name = said::name("spells/spells", name)
+            ));
         }
         if !TRIGGERS.iter().any(|t| t.0 == item.choice) {
-            out.push(format!("{name}: choose what triggers it"));
+            out.push(say!(
+                "{name}: choose what triggers it",
+                name = said::name("spells/spells", name)
+            ));
         } else if item.data["category"] == "Health" && item.choice != TRIGGERS[0].0 {
-            out.push(format!("{name}: only a command can trigger a Health spell"));
+            out.push(say!(
+                "{name}: only a command can trigger a Health spell",
+                name = said::name("spells/spells", name)
+            ));
         }
         if !(1..=100).contains(&item.rating) {
-            out.push(format!("{name}: a preparation needs a Potency"));
+            out.push(say!(
+                "{name}: a preparation needs a Potency",
+                name = said::name("spells/spells", name)
+            ));
         }
         if !base.spells.iter().any(|s| s.name == *name) {
-            out.push(format!("{name}: only a known spell can be prepared"));
+            out.push(say!(
+                "{name}: only a known spell can be prepared",
+                name = said::name("spells/spells", name)
+            ));
         }
         match rules(Some(&item.data), name) {
             Ok(r) if (0..=100).contains(&r.amp_up) && (0..=100).contains(&r.more_area) => {}
-            Ok(_) => out.push(format!("{name}: its adjustments can't be right")),
+            Ok(_) => out.push(say!(
+                "{name}: its adjustments can't be right",
+                name = said::name("spells/spells", name)
+            )),
             Err(e) => out.push(e),
         }
     }

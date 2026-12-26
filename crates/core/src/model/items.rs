@@ -173,19 +173,16 @@ pub fn take(items: &mut Vec<OwnedItem>, id: &str) -> Option<OwnedItem> {
 }
 
 /// Puts an item in another one, or on its own. If it can't be, it stays where it is.
-pub fn move_to(
-    items: &mut Vec<OwnedItem>,
-    id: &str,
-    parent: &Option<String>,
-) -> Result<(), String> {
-    let item = find_mut(items, id).ok_or("isn't there")?;
+pub fn move_to(items: &mut Vec<OwnedItem>, id: &str, parent: &Option<String>) -> Result<(), Said> {
+    let gone = || say!("isn't there");
+    let item = find_mut(items, id).ok_or_else(gone)?;
     if let Some(parent) = parent {
         if item.id == *parent || find_mut(&mut item.children, parent).is_some() {
-            return Err("can't go in itself".to_string());
+            return Err(say!("can't go in itself"));
         }
-        find_mut(items, parent).ok_or("where it would go isn't there")?;
+        find_mut(items, parent).ok_or_else(|| say!("where it would go isn't there"))?;
     }
-    let item = take(items, id).ok_or("isn't there")?;
+    let item = take(items, id).ok_or_else(gone)?;
     match parent.as_ref().and_then(|p| find_mut(items, p)) {
         Some(parent) => parent.children.push(item),
         None => items.push(item),

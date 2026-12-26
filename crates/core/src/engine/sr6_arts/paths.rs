@@ -13,7 +13,9 @@ use crate::engine::sr6::EXPERT;
 use crate::model::{
     character::CharacterBase,
     qualities::{self, GRANTED, Quality, QualityType},
+    said::{self, Said},
 };
+use crate::say;
 
 /// The `step` of an entry.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
@@ -94,9 +96,20 @@ pub struct StepTaken {
     pub nuyen: i64,
 }
 
-pub fn step(data: &Value, name: &str) -> Result<PathStep, String> {
-    let step = data.get("step").ok_or(format!("{name}: it isn't a step"))?;
-    PathStep::deserialize(step).map_err(|e| format!("{name}: its rules can't be read: {e}"))
+pub fn step(data: &Value, name: &str) -> Result<PathStep, Said> {
+    let step = data.get("step").ok_or_else(|| {
+        say!(
+            "{name}: it isn't a step",
+            name = said::name("qualities/paths", name)
+        )
+    })?;
+    PathStep::deserialize(step).map_err(|e| {
+        say!(
+            "{name}: its rules can't be read: {problem}",
+            name = said::name("qualities/paths", name),
+            problem = e.to_string()
+        )
+    })
 }
 
 fn has(base: &CharacterBase, id: &str) -> bool {
@@ -104,24 +117,24 @@ fn has(base: &CharacterBase, id: &str) -> bool {
 }
 
 /// Why it can't be taken now. "": it can.
-pub fn blocked(base: &CharacterBase, step: &PathStep) -> String {
+pub fn blocked(base: &CharacterBase, step: &PathStep) -> Said {
     let expert = |bonus: u8| bonus >= EXPERT;
     let mut special = base.skills.iter().flat_map(|s| &s.specializations);
     if !step.needs.iter().all(|id| has(base, id))
         || !step.needs_any.is_empty() && !step.needs_any.iter().any(|id| has(base, id))
     {
-        return "another quality has to come first".to_string();
+        return say!("another quality has to come first");
     }
     if step.forbids.iter().any(|id| has(base, id)) {
-        return "the character is past it".to_string();
+        return say!("the character is past it");
     }
     if step.expert && !special.any(|s| expert(s.bonus)) {
-        return "it takes an expertise".to_string();
+        return say!("it takes an expertise");
     }
     if step.options.is_empty() || !open_options(base, step).is_empty() {
-        return String::new();
+        return Said::default();
     }
-    "nothing is left to choose".to_string()
+    say!("nothing is left to choose")
 }
 
 fn kind_of(option: &str) -> &str {
@@ -163,24 +176,45 @@ pub fn gains<'a>(base: &'a CharacterBase, step: &'a PathStep) -> impl Iterator<I
 }
 
 /// Refuses what the step doesn't allow. Returns its karma and what it says it cost.
-pub fn price(base: &CharacterBase, taken: &StepTaken) -> Result<(i32, i32), String> {
+pub fn price(base: &CharacterBase, taken: &StepTaken) -> Result<(i32, i32), Said> {
     let name = &taken.name;
     let step = step(&taken.data, name)?;
     let problem = blocked(base, &step);
     if !problem.is_empty() {
-        return Err(format!("{name}: {problem}"));
+        return Err(say!(
+            "{name}: {problem}",
+            name = said::name("qualities/paths", name),
+            problem
+        ));
     }
     let choice = taken.choice.trim();
     if step.asks.is_empty() != choice.is_empty() {
-        return Err(format!("{name}: name what it is about: {}", step.asks));
+        return Err(say!(
+            "{name}: name what it is about: {asks}",
+            name = said::name("qualities/paths", name),
+            asks = said::name("", &step.asks)
+        ));
     }
     if !step.options.is_empty() && !open_options(base, &step).iter().any(|o| o == choice) {
-        return Err(format!("{name}: {choice} can't be chosen"));
+        return Err(say!(
+            "{name}: {choice} can't be chosen",
+            name = said::name("qualities/paths", name),
+            choice = said::name("", choice)
+        ));
     }
     if step.weapon && !weapons(base).iter().any(|w| w == choice) {
-        return Err(format!("{name}: the character has no {choice}"));
+        return Err(say!(
+            "{name}: the character has no {choice}",
+            name = said::name("qualities/paths", name),
+            choice = said::name("", choice)
+        ));
     }
-    let wrong = || format!("{name}: it brings something else");
+    let wrong = || {
+        say!(
+            "{name}: it brings something else",
+            name = said::name("qualities/paths", name)
+        )
+    };
     let mut gained = taken.gained.iter();
     for gain in gains(base, &step) {
         let q = gained.next().ok_or_else(wrong)?;
@@ -196,7 +230,10 @@ pub fn price(base: &CharacterBase, taken: &StepTaken) -> Result<(i32, i32), Stri
     let mut karma = karma(base, &step);
     if step.open_karma {
         if taken.karma <= 0 {
-            return Err(format!("{name}: work out what it costs"));
+            return Err(say!(
+                "{name}: work out what it costs",
+                name = said::name("qualities/paths", name)
+            ));
         }
         karma = taken.karma;
     }
@@ -210,13 +247,21 @@ pub fn price(base: &CharacterBase, taken: &StepTaken) -> Result<(i32, i32), Stri
         (Some(_), None, None) if taken.bought_off.is_empty() => 0,
         (Some(buys), Some(q), None) if taken.bought_off.is_empty() => {
             if q.quality_type != QualityType::Positive || rules(q)?.play_only || q.cost < 0 {
-                return Err(format!("{name}: {} can't be bought with it", q.label()));
+                return Err(say!(
+                    "{name}: {quality} can't be bought with it",
+                    name = said::name("qualities/paths", name),
+                    quality = q.said()
+                ));
             }
             (q.cost - buys.credit).max(0)
         }
         (Some(buys), None, Some(q)) if buys.buy_off => {
             if q.quality_type != QualityType::Negative || q.free {
-                return Err(format!("{name}: {} can't be bought off", q.label()));
+                return Err(say!(
+                    "{name}: {quality} can't be bought off",
+                    name = said::name("qualities/paths", name),
+                    quality = q.said()
+                ));
             }
             (q.cost.abs() - buys.credit).max(0)
         }
@@ -224,7 +269,11 @@ pub fn price(base: &CharacterBase, taken: &StepTaken) -> Result<(i32, i32), Stri
     };
     if taken.nuyen < step.nuyen_at_least || step.nuyen_at_least == 0 && taken.nuyen != 0 {
         let least = step.nuyen_at_least;
-        return Err(format!("{name}: it takes {least} nuyen or more"));
+        return Err(say!(
+            "{name}: it takes {least} nuyen or more",
+            name = said::name("qualities/paths", name),
+            least
+        ));
     }
     Ok((karma + paid, taken.karma))
 }
@@ -245,7 +294,7 @@ pub fn weapons(base: &CharacterBase) -> Vec<String> {
 }
 
 /// Changes the character's qualities as the step says.
-pub fn take(base: &mut CharacterBase, taken: &StepTaken) -> Result<(), String> {
+pub fn take(base: &mut CharacterBase, taken: &StepTaken) -> Result<(), Said> {
     let step = step(&taken.data, &taken.name)?;
     let attached: Vec<bool> = gains(base, &step).map(|g| g.attached).collect();
     let drops = |q: &&Quality| step.drops.iter().any(|d| d == entry(q));

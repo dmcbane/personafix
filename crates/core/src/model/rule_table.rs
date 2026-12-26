@@ -12,7 +12,9 @@ use super::{
     character::{CharacterBase, CharacterDraft},
     edition::Edition,
     house_rules::HouseRules,
+    said::{Said, word},
 };
+use crate::say;
 
 /// How a rule's number is read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -334,14 +336,24 @@ pub fn list(edition: Edition) -> Vec<RuleFact> {
 }
 
 /// What is wrong with a set of values, worded for display.
-pub fn problems(values: &BTreeMap<Rule, i32>, edition: Edition) -> Vec<String> {
+pub fn problems(values: &BTreeMap<Rule, i32>, edition: Edition) -> Vec<Said> {
     let mut out = vec![];
     for (rule, value) in values {
-        let (label, min, max) = (rule.label(), rule.row().6, rule.row().7);
+        let (label, min, max) = (word(rule.label()), rule.row().6, rule.row().7);
         if matches!(rule.usual(edition), Usual::No) {
-            out.push(format!("{label}: {edition} has no such rule"));
+            out.push(say!(
+                "{label}: {edition} has no such rule",
+                label,
+                edition = edition.to_string()
+            ));
         } else if rule.within(*value) != *value {
-            out.push(format!("{label}: {value} isn't between {min} and {max}"));
+            out.push(say!(
+                "{label}: {value} isn't between {min} and {max}",
+                label,
+                value,
+                min,
+                max
+            ));
         }
     }
     out
@@ -506,7 +518,7 @@ impl CharacterDraft {
 
 impl HouseRules {
     /// What can't be used of it, worded for display.
-    pub fn problems(&self, edition: Edition) -> Vec<String> {
+    pub fn problems(&self, edition: Edition) -> Vec<Said> {
         problems(&self.rules, edition)
     }
 }
@@ -559,6 +571,13 @@ mod tests {
         assert_eq!(rules.get(Rule::NuyenPerKarma), 1);
         assert_eq!(rules.get(Rule::SkillInPlay), 99);
         assert_eq!(rules.get(Rule::FocusPoints), 0);
-        assert_eq!(build.house.problems(Edition::SR5).len(), 3);
+        let problems = build.house.problems(Edition::SR5);
+        assert_eq!(problems.len(), 3);
+        let label = word(Rule::NuyenPerKarma.label());
+        assert!(
+            problems
+                .iter()
+                .any(|p| p.args().get("label") == Some(&label))
+        );
     }
 }

@@ -84,7 +84,7 @@ pub async fn apply_with_grants(
     game: &SqlitePool,
     character_id: &str,
     new: &[LedgerEvent],
-) -> Result<Vec<String>, AppError> {
+) -> Result<Vec<Said>, AppError> {
     let base = get_character_base_db(pool, character_id).await?;
     let mut events = get_ledger_db(pool, character_id).await?;
     let known = events.len();
@@ -103,7 +103,7 @@ pub async fn add_with_grants(
     base: &CharacterBase,
     events: &mut Vec<LedgerEvent>,
     new: &[LedgerEvent],
-) -> Result<Vec<String>, AppError> {
+) -> Result<Vec<Said>, AppError> {
     let rules = rules_for_edition(&base.edition)?;
     let mut notes = vec![];
     if base.edition == Edition::SR6 {
@@ -284,9 +284,7 @@ pub async fn write_events(
         }
     };
     let mut computed = show_character(state, character_id).await?;
-    computed
-        .unapplied
-        .extend(notes.into_iter().map(Said::untranslated));
+    computed.unapplied.extend(notes);
     Ok(computed)
 }
 

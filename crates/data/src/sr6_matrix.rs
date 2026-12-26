@@ -35,7 +35,7 @@ pub async fn facts(pool: &SqlitePool) -> DataResult<Facts> {
 async fn autosofts(pool: &SqlitePool) -> DataResult<Vec<(String, AutosoftFacts)>> {
     let mut out = vec![];
     for (listing, data) in shop::catalogue(pool, SR6, AUTOSOFT).await? {
-        let facts = autosoft(&data, &listing.name).map_err(DataError::Invalid)?;
+        let facts = autosoft(&data, &listing.name)?;
         out.extend(facts.map(|f| (listing.name, f)));
     }
     Ok(out)
@@ -44,7 +44,7 @@ async fn autosofts(pool: &SqlitePool) -> DataResult<Vec<(String, AutosoftFacts)>
 async fn programs(pool: &SqlitePool) -> DataResult<Vec<(String, MatrixEffect)>> {
     let mut out = vec![];
     for (listing, data) in shop::catalogue(pool, SR6, PROGRAM).await? {
-        let does = effect(&data, &listing.name).map_err(DataError::Invalid)?;
+        let does = effect(&data, &listing.name)?;
         out.extend(does.map(|e| (listing.name, e)));
     }
     Ok(out)
@@ -81,7 +81,7 @@ pub struct ResonanceList {
 }
 
 async fn pick(pool: &SqlitePool, data: &Value, name: &str) -> DataResult<Option<Pick>> {
-    let Some(wanted) = rules_of(data, name).map_err(DataError::Invalid)?.pick else {
+    let Some(wanted) = rules_of(data, name)?.pick else {
         return Ok(None);
     };
     let mut options = wanted.options;

@@ -1,6 +1,7 @@
 //! What plugins keep about characters. It is in the campaign and in our JSON files, both of which
 //! come from other people too, and never in a Chummer file.
 
+use personafix_core::say;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::{SqliteConnection, SqlitePool};
@@ -51,7 +52,10 @@ impl PluginData {
 
 pub fn check_all(all: &[PluginData]) -> Result<(), AppError> {
     if all.len() > MOST {
-        let message = format!("More than {MOST} plugins have data about the character");
+        let message = say!(
+            "More than {n} plugins have data about the character",
+            n = MOST
+        );
         return Err(AppError::validation(message));
     }
     for one in all {
@@ -77,7 +81,10 @@ pub async fn check_db(
     .fetch_one(&mut *db)
     .await?;
     if others >= MOST as i64 {
-        let message = format!("{MOST} other plugins have data about the character already");
+        let message = say!(
+            "{n} other plugins have data about the character already",
+            n = MOST
+        );
         return Err(AppError::validation(message));
     }
     Ok(text)
@@ -147,9 +154,9 @@ pub async fn of_plugin_db(
     .await?;
     let read = |(text,): (String,)| match serde_json::from_str::<Value>(&text) {
         Ok(data) if text.len() <= BIGGEST && depth(&data) <= DEEPEST => Ok(data),
-        _ => Err(AppError::validation(
-            "What it kept about the character can't be read. Switch it off to delete that",
-        )),
+        _ => Err(AppError::validation(say!(
+            "What it kept about the character can't be read. Switch it off to delete that"
+        ))),
     };
     row.map(read).transpose()
 }

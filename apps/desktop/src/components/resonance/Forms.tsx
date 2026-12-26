@@ -3,12 +3,15 @@ import { useGameDataStore } from "../../store/gameDataStore";
 import { hasRule } from "../../store/houseRules";
 import type { DraftComplexForm, FormDice } from "../../store/types";
 import ChoiceField, { type Pick } from "../ChoiceField";
-import { useMagicOwner } from "../magic/owner";
+import { FORM, useMagicOwner } from "../magic/owner";
 import { Block, Button, canPay, Check, FIELD, Finder, forKarma, Line, Problem, Remove, Stepper, useAnswer, Value } from "../magic/parts";
 import FormOptions from "./FormOptions";
 import { formDetails, formLabel, formNumbers } from "./text";
+import { codes, name as named, sorted, t } from "../../lang";
 
 export const FormNumbers = ({ dice }: { dice?: FormDice }) => formNumbers(dice).map((n) => <Value key={n}>{n}</Value>);
+
+const ofKind = (category: string) => named("programs/categories", category);
 
 export default function Forms() {
   const { character, resonance, karma, busy, setForm, removeForm } = useMagicOwner();
@@ -23,7 +26,11 @@ export default function Forms() {
   const categories = [...new Set(offered.map((f) => f.category))].filter(Boolean);
   const options = offered
     .filter((f) => !category || f.category === category)
-    .map((f) => ({ name: f.name, details: f.category || [f.target, f.duration, f.fading].join(", ") }));
+    .map((f) => ({
+      name: f.name,
+      shown: named(FORM, f.name),
+      details: f.category ? ofKind(f.category) : [codes("range", f.target), codes("duration", f.duration), codes("formula", f.fading)].join(", "),
+    }));
 
   const form = found.answer?.learned;
   const usual = (form?.category === "Skillsofts" ? resonance.new_skillsoft : undefined) ?? resonance.new_form;
@@ -41,27 +48,27 @@ export default function Forms() {
     setFree(false);
   };
   return (
-    <Block title="Complex Forms" note={`${mine.length} of ${resonance.form_limit} known`}>
-      <Finder what="complex forms" options={options} value={name} onChange={(n) => { setName(n); setChoice(""); }}>
+    <Block title={t("Complex Forms")} note={t("{n} of {most} known", { n: mine.length, most: resonance.form_limit })}>
+      <Finder what={t("complex forms")} options={options} value={name} onChange={(n) => { setName(n); setChoice(""); }}>
         {categories.length > 0 && (
-          <select aria-label="Kind of complex form" value={category} onChange={(e) => { setCategory(e.target.value); setName(""); }} className={FIELD}>
-            <option value="">All kinds</option>
-            {categories.map((c) => <option key={c}>{c}</option>)}
+          <select aria-label={t("Kind of complex form")} value={category} onChange={(e) => { setCategory(e.target.value); setName(""); }} className={FIELD}>
+            <option value="">{t("All kinds")}</option>
+            {sorted(categories, ofKind).map((c) => <option key={c} value={c}>{ofKind(c)}</option>)}
           </select>
         )}
         <Button
-          label="Learn complex form"
+          label={t("Learn complex form")}
           onClick={add}
           disabled={busy || !found.answer || (!!pick && !choice.trim()) || twice || !canPay(karma, cost)}
         >
-          Learn{forKarma(karma, cost)}
+          {t("Learn")}{forKarma(karma, cost)}
         </Button>
       </Finder>
       {form && (
         <div className="flex flex-wrap items-center gap-4 mb-3 text-xs font-mono text-cyber-text-dim">
           {pick && <ChoiceField pick={pick} value={choice} onChange={setChoice} />}
-          {submerged && <Check checked={free} onChange={setFree}>In place of an echo</Check>}
-          {twice && <span className="text-cyber-yellow">Known already.</span>}
+          {submerged && <Check checked={free} onChange={setFree}>{t("In place of an echo")}</Check>}
+          {twice && <span className="text-cyber-yellow">{t("Known already.")}</span>}
         </div>
       )}
       <Problem text={found.error} />
@@ -69,21 +76,21 @@ export default function Forms() {
         const dice = resonance.forms.find((d) => d.id === f.id);
         const highest = dice?.highest ?? f.rating;
         return (
-          <Line key={f.id} name={formLabel(f)} details={[formDetails(f), f.free && "free with a grade"].filter(Boolean).join(" · ")}>
+          <Line key={f.id} name={formLabel(f)} details={[formDetails(f), f.free && t("free with a grade")].filter(Boolean).join(" · ")}>
             <FormNumbers dice={dice} />
             {f.rating > 0 && removeForm && (
-              <Stepper name={f.name} value={f.rating} min={1} max={highest} disabled={busy} onChange={(rating) => setForm({ ...f, rating }, 0)} />
+              <Stepper name={named(FORM, f.name)} value={f.rating} min={1} max={highest} disabled={busy} onChange={(rating) => setForm({ ...f, rating }, 0)} />
             )}
             {f.rating > 0 && !removeForm && dice && f.rating < highest && (
               <Button
-                label={`Raise ${f.name}`}
+                label={t("Raise {name}", { name: named(FORM, f.name) })}
                 disabled={busy || !canPay(karma, dice.next_karma)}
                 onClick={() => setForm({ ...f, rating: f.rating + 1 }, dice.next_karma)}
               >
-                To {f.rating + 1} ({dice.next_karma} karma)
+                {t("To {n}", { n: f.rating + 1 })} ({t("{n} karma", { n: dice.next_karma })})
               </Button>
             )}
-            {removeForm && <Remove name={f.name} disabled={busy} onClick={() => removeForm(f.id)} />}
+            {removeForm && <Remove name={named(FORM, f.name)} disabled={busy} onClick={() => removeForm(f.id)} />}
             {f.rating > 0 && dice && <FormOptions form={f} dice={dice} />}
           </Line>
         );

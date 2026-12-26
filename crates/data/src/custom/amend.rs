@@ -3,6 +3,8 @@
 
 use std::collections::HashMap;
 
+use personafix_core::model::said::Said;
+use personafix_core::say;
 use regex::{Regex, RegexBuilder};
 
 use super::path::{self, Expr, Op, Work, cut, short};
@@ -68,9 +70,9 @@ pub struct Amending<'a> {
     pub room: &'a mut Work,
     pub applied: usize,
     /// What can't be understood.
-    pub problems: Vec<String>,
+    pub problems: Vec<Said>,
     /// What found nothing to change.
-    pub idle: Vec<String>,
+    pub idle: Vec<Said>,
     path: Vec<Level>,
     /// Elements on the way that the game data doesn't have, with their depth. They are made when
     /// something is put into them.
@@ -208,21 +210,22 @@ impl<'a> Amending<'a> {
     }
 
     /// A message, or nothing when enough are kept: then it only counts.
-    fn here(&self, told: usize, what: impl Fn() -> String) -> String {
+    fn here(&self, told: usize, what: impl Fn() -> Said) -> Said {
         if told >= MOST_TOLD {
-            return String::new();
+            return Said::default();
         }
         let path: Vec<&str> = self.path.iter().map(|l| l.shown.as_str()).collect();
-        format!("{}: {}", cut(&path.join("/"), LONGEST_PATH), what())
+        let entry = cut(&path.join("/"), LONGEST_PATH);
+        say!("{entry}: {what}", entry, what = what())
     }
 
-    fn problem(&mut self, what: impl Fn() -> String) {
+    fn problem(&mut self, what: impl Fn() -> Said) {
         let text = self.here(self.problems.len(), what);
         self.problems.push(text);
     }
 
-    fn found_nothing(&mut self, what: &str) {
-        let text = self.here(self.idle.len(), || what.to_string());
+    fn found_nothing(&mut self, what: Said) {
+        let text = self.here(self.idle.len(), || what.clone());
         self.idle.push(text);
     }
 
@@ -276,7 +279,7 @@ impl<'a> Amending<'a> {
         let level = match Self::only(tag, change, asked == "remove") {
             Ok(found) => found,
             Err(e) => {
-                self.problem(|| format!("{}: {e}", short(tag)));
+                self.problem(|| Said::untranslated(format!("{}: {e}", short(tag))));
                 return Ok(());
             }
         };
@@ -313,7 +316,7 @@ impl<'a> Amending<'a> {
                 Operation::Replace
             }
             other => {
-                self.problem(|| format!("there is no operation {}", short(other)));
+                self.problem(|| say!("there is no operation {name}", name = short(other)));
                 return Ok(());
             }
         };
@@ -338,7 +341,7 @@ impl<'a> Amending<'a> {
             let adds = operation == Operation::Append
                 || (adds && matches!(operation, Operation::Inside | Operation::Replace));
             if !adds {
-                self.found_nothing("there is no such entry or field");
+                self.found_nothing(say!("there is no such entry or field"));
                 return Ok(());
             }
             // New elements wouldn't meet a condition.
@@ -393,7 +396,7 @@ impl<'a> Amending<'a> {
             Operation::Search => {
                 let pattern = pattern.unwrap_or_default();
                 let Some(regex) = self.pattern(pattern)? else {
-                    self.problem(|| format!("can't read the pattern {}", short(pattern)));
+                    self.problem(|| say!("can't read the pattern {text}", text = short(pattern)));
                     return Ok(());
                 };
                 let by = replacement(&new.text);
@@ -443,7 +446,7 @@ impl<'a> Amending<'a> {
     fn add(&mut self, tag: &str, change: &Node, depth: usize) -> Result<(), String> {
         let parents = self.select(depth)?;
         if parents.is_empty() {
-            self.found_nothing("there is no entry to put this into");
+            self.found_nothing(say!("there is no entry to put this into"));
             return Ok(());
         }
         self.put_into(&parents, tag, &stripped(change))?;
@@ -470,7 +473,7 @@ mod tests {
     const GUNS: &str = "<c><guns><gun><name>A</name><cost>10</cost><use>Pistols</use></gun>\
         <gun><name>B</name><cost>20F</cost><tags><tag>x</tag><tag>y</tag></tags></gun></guns></c>";
 
-    fn amended(changes: &str) -> (Value, usize, Vec<String>) {
+    fn amended(changes: &str) -> (Value, usize, Vec<Said>) {
         let mut root = parse_xml(GUNS).unwrap();
         // As entries of the catalogue are: without their tag.
         for (_, guns) in &mut root.children {
@@ -615,7 +618,7 @@ mod tests {
     }
 
     /// How a file goes with this much work.
-    fn with_work(changes: &str, work: usize) -> Result<Vec<String>, String> {
+    fn with_work(changes: &str, work: usize) -> Result<Vec<Said>, String> {
         let mut root = parse_xml(GUNS).unwrap();
         let changes = parse_xml(&format!("<c><guns>{changes}</guns></c>")).unwrap();
         let (mut work, mut room) = (Work(work), Work(10_000_000));
@@ -691,7 +694,7 @@ mod tests {
         let changes = format!("<gun xpathfilter=\"name = '{long}'\">{nothing}</gun>");
         let told = with_work(&changes, 100_000_000).unwrap();
         assert_eq!(told.len(), 500);
-        assert!(told.iter().map(String::len).sum::<usize>() < 100_000);
+        assert!(told.iter().map(|t| t.len()).sum::<usize>() < 100_000);
     }
 
     #[test]

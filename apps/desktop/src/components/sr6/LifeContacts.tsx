@@ -2,6 +2,7 @@ import { useCharacterStore } from "../../store/characterStore";
 import { withLife } from "../../store/sr6Draft";
 import type { LifeContact } from "../../store/types";
 import { change, field, row, Stepper, Title } from "./ui";
+import { name, t } from "../../lang";
 
 /** The contacts that a life gave, and what karma adds. */
 export default function LifeContacts() {
@@ -13,9 +14,9 @@ export default function LifeContacts() {
     change((d) => withLife(d, ({ contacts }) => ({ contacts: contacts.map((c) => (c.id === id ? { ...c, ...next } : c)) })));
   return (
     <div>
-      <Title>Contacts</Title>
+      <Title>{t("Contacts")}</Title>
       <p className="text-sm text-cyber-text-dim mb-4">
-        Contacts come with the life path. A point more costs 1 karma, up to your Charisma, which is {charisma}.
+        {t("Contacts come with the life path. A point more costs 1 karma, up to your Charisma, which is {charisma}.", { charisma })}
       </p>
       <div className="space-y-1">
         {draft.contacts.map((c) => {
@@ -23,22 +24,22 @@ export default function LifeContacts() {
           if (!own) return null;
           return (
             <div key={c.id} className={row}>
-              <input aria-label="Name of the contact" value={own.name} onChange={(e) => update(c.id, { name: e.target.value })} className={field} />
-              <span className="flex-1 text-xs font-mono text-cyber-text-dim">{c.archetype}</span>
-              <span className="font-mono text-xs text-cyber-blue">Connection {c.connection}</span>
+              <input aria-label={t("Name of the contact")} value={own.name} onChange={(e) => update(c.id, { name: e.target.value })} className={field} />
+              <span className="flex-1 text-xs font-mono text-cyber-text-dim">{c.archetype.split(", ").map((kind) => name("", kind)).join(", ")}</span>
+              <span className="font-mono text-xs text-cyber-blue">{t("Connection {connection}", { connection: c.connection })}</span>
               <Stepper
-                name={`Connection of ${c.name}`} unit="karma" value={own.connection_karma} canRaise={c.connection < charisma}
+                name={t("Connection of {name}", { name: c.name })} unit={t("karma")} value={own.connection_karma} canRaise={c.connection < charisma}
                 onChange={(by) => update(c.id, { connection_karma: own.connection_karma + by })}
               />
-              <span className="font-mono text-xs text-cyber-green">Loyalty {c.loyalty}</span>
+              <span className="font-mono text-xs text-cyber-green">{t("Loyalty {loyalty}", { loyalty: c.loyalty })}</span>
               <Stepper
-                name={`Loyalty of ${c.name}`} unit="karma" value={own.loyalty_karma} canRaise={c.loyalty < charisma}
+                name={t("Loyalty of {name}", { name: c.name })} unit={t("karma")} value={own.loyalty_karma} canRaise={c.loyalty < charisma}
                 onChange={(by) => update(c.id, { loyalty_karma: own.loyalty_karma + by })}
               />
             </div>
           );
         })}
-        {draft.contacts.length === 0 && <p className="text-sm text-cyber-text-dim">None yet.</p>}
+        {draft.contacts.length === 0 && <p className="text-sm text-cyber-text-dim">{t("None yet.")}</p>}
       </div>
     </div>
   );

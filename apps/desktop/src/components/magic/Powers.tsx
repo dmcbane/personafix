@@ -5,8 +5,13 @@ import type { DraftAdeptPower } from "../../store/types";
 import ChoiceField, { undecided, type Pick } from "../ChoiceField";
 import { isGranted, useMagicOwner } from "./owner";
 import { Block, Button, canPay, Check, Finder, Line, Problem, Remove, Stepper, useAnswer, Value } from "./parts";
+import { anything, name as named, num, t } from "../../lang";
 
-const points = (hundredths: number) => (hundredths / 100).toFixed(2);
+const points = (hundredths: number) => num(hundredths / 100, 2);
+
+/** It comes as "0.25". */
+const cost = (price: string) => num(Number(price), price.split(".")[1]?.length ?? 0);
+const shown = (power: string) => named("powers/powers", power);
 
 export default function Powers() {
   const owner = useMagicOwner();
@@ -27,18 +32,22 @@ export default function Powers() {
     setChoice("");
   };
   const setLevel = (p: DraftAdeptPower, rating: number) => setPower({ ...p, rating, granted: rating === 0 });
-  const options = known.map((p) => ({ name: p.name, details: `${p.cost}${p.levels ? " a level" : ""}` }));
+  const options = known.map((p) => ({
+    name: p.name,
+    shown: shown(p.name),
+    details: p.levels ? t("{cost} a level", { cost: cost(p.cost) }) : cost(p.cost),
+  }));
   const over = have.used > have.available;
 
   return (
     <Block
-      title="Adept Powers"
-      note={<span className={over ? "text-cyber-red" : ""}>{points(have.used)} of {points(have.available)} power points</span>}
+      title={t("Adept Powers")}
+      note={<span className={over ? "text-cyber-red" : ""}>{t("{used} of {available} power points", { used: points(have.used), available: points(have.available) })}</span>}
     >
       {mystic && (karma === null || edition === "SR4") && <Share />}
-      <Finder what="powers" options={options} value={name} onChange={(n) => { setName(n); setChoice(""); }}>
-        <Button label="Add power" onClick={add} disabled={busy || !found.answer || undecided(found.answer.pick, choice)}>
-          Add
+      <Finder what={t("powers")} options={options} value={name} onChange={(n) => { setName(n); setChoice(""); }}>
+        <Button label={t("Add power")} onClick={add} disabled={busy || !found.answer || undecided(found.answer.pick, choice)}>
+          {t("Add")}
         </Button>
       </Finder>
       {found.answer?.pick && (
@@ -53,20 +62,20 @@ export default function Powers() {
         // Nothing gives it any more.
         if (now?.level === 0) return null;
         return (
-          <Line key={p.id} name={p.name} details={[p.choice, now?.free ? `${p.levels ? now.free : ""} free`.trim() : ""].filter(Boolean).join(" · ")}>
+          <Line key={p.id} name={shown(p.name)} details={[p.choice && anything(p.choice), !now?.free ? "" : p.levels ? t("{n} free", { n: now.free }) : t("free")].filter(Boolean).join(" · ")}>
             {isGranted(p.id) && !p.choice && <Purpose power={p} />}
             {(now?.can_discount || p.way) && (
-              <Check checked={!!p.way} disabled={busy} onChange={(way) => setPower({ ...p, way })}>Way</Check>
+              <Check checked={!!p.way} disabled={busy} onChange={(way) => setPower({ ...p, way })}>{t("Way")}</Check>
             )}
             {edition === "SR4" && (
-              <Check checked={!!p.geas} disabled={busy} onChange={(geas) => setPower({ ...p, geas })}>Geas</Check>
+              <Check checked={!!p.geas} disabled={busy} onChange={(geas) => setPower({ ...p, geas })}>{t("Geas")}</Check>
             )}
             {p.levels && (
-              <Stepper name={p.name} value={bought} min={now?.free ? 0 : 1} max={most} disabled={busy} onChange={(r) => setLevel(p, r)} />
+              <Stepper name={shown(p.name)} value={bought} min={now?.free ? 0 : 1} max={most} disabled={busy} onChange={(r) => setLevel(p, r)} />
             )}
-            {now && p.levels && now.level !== bought && <Value>level {now.level}</Value>}
-            <Value>{now ? points(now.cost) : "…"} PP</Value>
-            {bought > 0 && <Remove name={p.name} disabled={busy} onClick={() => (now?.free ? setLevel(p, 0) : removePower(p))} />}
+            {now && p.levels && now.level !== bought && <Value>{t("level {n}", { n: now.level })}</Value>}
+            <Value>{t("{points} PP", { points: now ? points(now.cost) : "…" })}</Value>
+            {bought > 0 && <Remove name={shown(p.name)} disabled={busy} onClick={() => (now?.free ? setLevel(p, 0) : removePower(p))} />}
           </Line>
         );
       })}
@@ -90,9 +99,9 @@ function Share() {
   const most = character.attributes.magic ?? 0;
   return (
     <div className="flex items-center gap-4 mb-3 text-xs font-mono text-cyber-text-dim">
-      <span>{sr4 || second ? "Magic used for powers" : `Power points, ${power_point} karma each`}</span>
+      <span>{sr4 || second ? t("Magic used for powers") : t("Power points, {karma} karma each", { karma: power_point })}</span>
       <Stepper
-        name="power points"
+        name={t("power points")}
         value={points}
         min={fixed ? points : 0}
         max={fixed && later === null ? points : second ? Math.max(most, points + 1) : most}
@@ -101,10 +110,10 @@ function Share() {
       />
       {karma === null && (
         <Check checked={chosen === null} onChange={(on) => setPowerPoints(on ? null : needed, 0)}>
-          As many as the powers need
+          {t("As many as the powers need")}
         </Check>
       )}
-      {sr4 && <span>Magic for spells: {magic.magician}</span>}
+      {sr4 && <span>{t("Magic for spells: {n}", { n: magic.magician })}</span>}
     </div>
   );
 }
@@ -119,8 +128,8 @@ function Purpose({ power }: { power: DraftAdeptPower }) {
   return (
     <span className="flex items-center gap-2 text-xs font-mono text-cyber-text-dim">
       <ChoiceField pick={pick} value={choice} onChange={setChoice} />
-      <Button label={`Choose for ${power.name}`} disabled={busy || !choice} onClick={() => setPower({ ...power, choice })}>
-        Choose
+      <Button label={t("Choose for {name}", { name: shown(power.name) })} disabled={busy || !choice} onClick={() => setPower({ ...power, choice })}>
+        {t("Choose")}
       </Button>
     </span>
   );

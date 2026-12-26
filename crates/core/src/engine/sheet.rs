@@ -23,7 +23,7 @@ use super::people;
 use super::qualities;
 use super::resonance::{ECHO, SPRITE};
 use crate::model::rule_table::Rule;
-use crate::model::said::{Said, name};
+use crate::model::said::{self, Said, name};
 use crate::model::{
     attributes::{Attributes, RacialLimits},
     character::CharacterBase,
@@ -285,7 +285,7 @@ pub(super) fn counts_by_hand(base: &CharacterBase, id: &str) -> bool {
 }
 
 /// "Celerity: switched off by Muscle Toner"
-fn switched_off(base: &CharacterBase) -> Vec<String> {
+fn switched_off(base: &CharacterBase) -> Vec<Said> {
     let belongings = from_items(base);
     let bonuses: Vec<_> = belongings
         .iter()
@@ -294,7 +294,11 @@ fn switched_off(base: &CharacterBase) -> Vec<String> {
     let mut out = vec![];
     for q in &base.qualities {
         if let Some(by) = qualities::off(q, &bonuses) {
-            out.push(format!("{}: switched off by {by}", q.name));
+            out.push(say!(
+                "{name}: switched off by {by}",
+                name = said::name("qualities/qualities", &q.name),
+                by = said::name("", by)
+            ));
         }
     }
     out
@@ -596,7 +600,7 @@ pub fn compute(base: &CharacterBase, limits: Option<&RacialLimits>) -> Sheet {
             );
             let missing = compiled.choices_needed.iter();
             let missing = missing.map(|tag| say!("{tag}: nothing was chosen", tag));
-            let problems = compiled.problems.into_iter().map(Said::untranslated);
+            let problems = compiled.problems.into_iter();
             let problems = problems.chain(missing).map(|problem| {
                 say!(
                     "{name}: {problem}",
@@ -688,7 +692,7 @@ pub fn compute(base: &CharacterBase, limits: Option<&RacialLimits>) -> Sheet {
         natural_weapons::problems(base),
         people::problems(base),
     ];
-    unapplied.extend(more.into_iter().flatten().map(Said::untranslated));
+    unapplied.extend(more.into_iter().flatten());
     unapplied.dedup();
 
     let get = |code: &str| {

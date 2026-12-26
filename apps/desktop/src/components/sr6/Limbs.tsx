@@ -1,8 +1,16 @@
 import { useState } from "react";
 import type { ComputedCharacter } from "../../store/types";
-import { button, field } from "./ui";
+import { button, field, pageShown } from "./ui";
+import { name as shown, t } from "../../lang";
 
 const NATURAL = "a natural limb";
+
+/** A limb can have a number after its name. */
+function limbShown(limb: string): string {
+  if (limb === NATURAL) return t("a natural limb");
+  const [, plain, number] = /^(.*?)( \d+)?$/.exec(limb)!;
+  return shown("cyberware/cyberwares", plain) + (number ?? "");
+}
 
 /** Dice more or fewer by the attribute that is rolled. */
 export interface Limb {
@@ -25,13 +33,13 @@ export function useLimb({ sr6, computed_attributes: a }: ComputedCharacter) {
   const limb = all.find((l) => l.name === name) ?? null;
   const list = limbs.length === 0 ? null : (
     <label className="flex flex-wrap items-center gap-2 text-xs font-mono text-cyber-text-dim">
-      Done with
-      <select aria-label="Limb used" value={name} onChange={(e) => setName(e.target.value)} className={field}>
-        <option value="">all limbs: the lowest counts</option>
-        {limbs.map((_, i) => <option key={i} value={all[i].name}>{all[i].name} alone</option>)}
-        <option value={NATURAL}>{NATURAL} alone</option>
+      {t("Done with")}
+      <select aria-label={t("Limb used")} value={name} onChange={(e) => setName(e.target.value)} className={field}>
+        <option value="">{t("all limbs: the lowest counts")}</option>
+        {limbs.map((_, i) => <option key={i} value={all[i].name}>{t("{limb} alone", { limb: limbShown(all[i].name) })}</option>)}
+        <option value={NATURAL}>{t("a natural limb alone")}</option>
       </select>
-      p. 288
+      {pageShown(288)}
     </label>
   );
   return { limb, list };
@@ -53,8 +61,8 @@ export function LimbSkills({ saved, limb, wounds, onRoll }: {
       {skills.map((s) => {
         const pool = Math.max(0, s.pool! + limb[s.attribute as "AGI" | "STR"] + wounds);
         return (
-          <button key={s.name} disabled={pool === 0} aria-label={`Roll ${s.name} with ${limb.name}`} onClick={() => onRoll(pool, `${s.name}, ${limb.name} (${pool})`)} className={button}>
-            {s.name} {pool}
+          <button key={s.name} disabled={pool === 0} aria-label={t("Roll {name} with {limb}", { name: shown("skills/skills", s.name), limb: limbShown(limb.name) })} onClick={() => onRoll(pool, `${shown("skills/skills", s.name)}, ${limbShown(limb.name)} (${pool})`)} className={button}>
+            {shown("skills/skills", s.name)} {pool}
           </button>
         );
       })}

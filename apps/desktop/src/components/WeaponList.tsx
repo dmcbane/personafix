@@ -1,6 +1,7 @@
 import type { Arms, WeaponStats } from "../store/types";
 import Loaded from "./Loaded";
-import { weaponNumbers } from "./weaponNumbers";
+import { weaponNumbers, weaponShown } from "./weaponNumbers";
+import { anything, name, said, t } from "../lang";
 
 interface Props {
   arms: Arms;
@@ -12,22 +13,25 @@ interface Props {
   onLoad: (weapon: WeaponStats, ammunition: string) => void;
 }
 
+/** "Short", or "Medium (-1)" with what it does to the dice. */
+const bandShown = (band: string) => band.replace(/^\w+/, (word) => t(word));
+
 function Ranges({ weapon, bands }: { weapon: WeaponStats; bands: string[] }) {
   if (weapon.ranges.length === 0) return null;
   return (
     <table className="mt-1 text-xs font-mono text-cyber-text-dim">
       <thead>
         <tr>
-          <th className="text-left font-normal pr-4">Range (m)</th>
+          <th className="text-left font-normal pr-4">{t("Range (m)")}</th>
           {bands.map((b) => (
-            <th key={b} className="text-left font-normal pr-4">{b}</th>
+            <th key={b} className="text-left font-normal pr-4">{bandShown(b)}</th>
           ))}
         </tr>
       </thead>
       <tbody>
         {weapon.ranges.map((r) => (
           <tr key={r.name}>
-            <td className="pr-4">{r.name}</td>
+            <td className="pr-4">{name(["weapons/categories", "ranges/ranges"], r.name)}</td>
             {r.bands.map((b, i) => (
               <td key={i} className="pr-4 text-cyber-text">{b || "—"}</td>
             ))}
@@ -43,44 +47,45 @@ export default function WeaponList({ arms, wounds = 0, busy, onRoll, onLoad }: P
   return (
     <div className="space-y-2">
       {arms.weapons.map((w, i) => {
+        const called = weaponShown(w.name);
         const pool = w.pool === null ? null : Math.max(0, w.pool + wounds);
         return (
           <div key={w.id || i} className="bg-cyber-surface border border-cyber-border rounded px-3 py-2 text-sm">
             <div className="flex items-center gap-2">
               <span className="flex-1 text-cyber-text">
-                {w.name}
-                {w.holder && <span className="text-xs text-cyber-text-dim"> on {w.holder}</span>}
+                {called}
+                {w.holder && <span className="text-xs text-cyber-text-dim"> {t("on {holder}", { holder: anything(w.holder) })}</span>}
               </span>
               <span className="text-xs font-mono text-cyber-text-dim">
-                {[w.skill, w.specialization].filter(Boolean).join(": ")}
+                {[name("skills/skills", w.skill), name(["skills/specs", ""], w.specialization)].filter(Boolean).join(": ")}
               </span>
               {pool !== null ? (
                 <button
                   disabled={pool === 0}
-                  onClick={() => onRoll(pool, `${w.name} (${pool})`)}
-                  aria-label={`Roll ${w.name}`}
+                  onClick={() => onRoll(pool, `${called} (${pool})`)}
+                  aria-label={t("Roll {name}", { name: called })}
                   className="px-2 py-0.5 text-xs font-mono border border-cyber-green-dim text-cyber-green rounded hover:border-cyber-green disabled:opacity-50"
                 >
-                  {pool} dice
+                  {t("{dice} dice", { dice: pool })}
                 </button>
               ) : (
-                w.skill && <span className="text-xs font-mono text-cyber-yellow">can't be used untrained</span>
+                w.skill && <span className="text-xs font-mono text-cyber-yellow">{t("can't be used untrained")}</span>
               )}
             </div>
             <div className="flex flex-wrap gap-x-4 mt-1 text-xs font-mono text-cyber-text-dim">
               {weaponNumbers(w).map(([label, value]) => (
                 <span key={label}>
-                  {label} <span className="text-cyber-blue">{value}</span>
+                  {t(label)} <span className="text-cyber-blue">{value}</span>
                 </span>
               ))}
             </div>
             <Ranges weapon={w} bands={arms.range_bands} />
             {w.parts.length > 0 && (
-              <p className="mt-1 text-xs text-cyber-text-dim">With {w.parts.join(", ")}</p>
+              <p className="mt-1 text-xs text-cyber-text-dim">{t("With {names}", { names: w.parts.map(anything).join(", ") })}</p>
             )}
             <Loaded weapon={w} busy={busy} onLoad={onLoad} />
             {w.problems.map((p) => (
-              <p key={p} className="mt-1 text-xs text-cyber-yellow">Not worked out: {p}</p>
+              <p key={p.english} className="mt-1 text-xs text-cyber-yellow">{t("Not worked out: {problem}", { problem: said(p) })}</p>
             ))}
           </div>
         );

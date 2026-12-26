@@ -1,5 +1,6 @@
 //! Kits for new characters: those of the game data, and the player's own.
 
+use personafix_core::say;
 use std::path::Path;
 
 use personafix_core::model::{character::CharacterDraft, edition::Edition, items::OwnedItem};
@@ -26,10 +27,10 @@ pub fn save(path: &Path, kit: Kit) -> Result<(), AppError> {
     let name = kit.name.trim().to_string();
     let items = packs::belongings(&kit.items);
     if name.is_empty() {
-        return Err(AppError::validation("Give the kit a name"));
+        return Err(AppError::validation(say!("Give the kit a name")));
     }
     if items.is_empty() {
-        return Err(AppError::validation("Choose what is in the kit"));
+        return Err(AppError::validation(say!("Choose what is in the kit")));
     }
     let mut all: Vec<Kit> = read_list(path)?;
     all.retain(|k| k.edition != kit.edition || k.name != name);
@@ -48,7 +49,7 @@ fn find(path: &Path, edition: Edition, name: &str) -> Result<Kit, AppError> {
     let all: Vec<Kit> = read_list(path)?;
     let mut all = all.into_iter();
     all.find(|k| k.edition == edition && k.name == name)
-        .ok_or_else(|| AppError::validation(format!("There is no kit called {name}")))
+        .ok_or_else(|| AppError::validation(say!("There is no kit called {name}", name)))
 }
 
 #[derive(Debug, Serialize)]
@@ -93,7 +94,7 @@ pub async fn offer_kit(
                 &mut new_id,
             ))
         }
-        _ => Err(AppError::validation("Choose one kit")),
+        _ => Err(AppError::validation(say!("Choose one kit"))),
     }
 }
 

@@ -9,7 +9,8 @@ use std::time::{Duration, Instant};
 use personafix_core::engine::learning;
 use personafix_core::ledger::{accounts, events::LedgerEvent, projection::project};
 use personafix_core::model::character::ComputedCharacter;
-use personafix_core::model::edition::Edition;
+use personafix_core::model::{edition::Edition, said::Said};
+use personafix_core::say;
 use personafix_core::sheets::plain::plain;
 use personafix_data::custom;
 use serde::Serialize;
@@ -47,7 +48,7 @@ pub struct Offer {
     sheets: usize,
     /// Editions it has custom data for.
     custom_data: Vec<Edition>,
-    notes: Vec<String>,
+    notes: Vec<Said>,
     /// The version it takes the place of.
     replaces: Option<String>,
 }
@@ -88,6 +89,14 @@ fn look(plugins: &Plugins, path: &Path) -> Result<Offer, AppError> {
     Ok(offer(package, replaces))
 }
 
+/// For what may repeat texts of the plugin's.
+fn tidied(said: Said) -> Said {
+    match tidy(&said) {
+        fine if said == fine.as_str() => said,
+        fine => Said::untranslated(fine),
+    }
+}
+
 /// Puts the plugin's custom data among the folders the player can choose from in house rules, and
 /// takes out what it had there before. Returns what the player should know.
 async fn offer_data(
@@ -95,7 +104,7 @@ async fn offer_data(
     folder: &Path,
     package: Option<&Package>,
     game: Option<&SqlitePool>,
-) -> Result<Vec<String>, AppError> {
+) -> Result<Vec<Said>, AppError> {
     let mut all: Vec<CustomData> = read_list(list)?;
     let before = all.len();
     all.retain(|c| !c.path.starts_with(folder));
@@ -108,19 +117,20 @@ async fn offer_data(
     };
     for edition in editions(package) {
         let Some(game) = game else {
-            notes.push(
-                "Its custom data needs the game data. Load that, then install it again".into(),
-            );
+            notes.push(say!(
+                "Its custom data needs the game data. Load that, then install it again"
+            ));
             break;
         };
         let place = folder.join(CUSTOM_DATA).join(edition.to_string());
         let found = match custom::find(&place) {
             Ok(found) => found,
             Err(e) => {
-                let edition = edition.to_string();
-                notes.push(tidy(&format!(
-                    "Its custom data for {edition} can't be used: {e}"
-                )));
+                notes.push(say!(
+                    "Its custom data for {edition} can't be used: {why}",
+                    edition = edition.to_string(),
+                    why = tidied(AppError::from(e).told())
+                ));
                 continue;
             }
         };
@@ -130,20 +140,20 @@ async fn offer_data(
                 .iter()
                 .any(|c| c.edition == edition && c.data.id == one.id)
             {
-                notes.push(format!(
-                    "Its custom data \"{}\" has the same id as some you have already, so it isn't \
-                     offered",
-                    tidy(&one.name)
+                notes.push(say!(
+                    "Its custom data \"{name}\" has the same id as some you have already, so it \
+                     isn't offered",
+                    name = tidy(&one.name)
                 ));
                 continue;
             }
             // The plugin is there by now, and the rest of it can still be used.
             if let Err(e) = custom_data::add(list, game, edition, &one.path).await {
-                let name = &one.name;
-                notes.push(tidy(&format!(
-                    "Its custom data \"{name}\" can't be used: {}",
-                    e.message
-                )));
+                notes.push(say!(
+                    "Its custom data \"{name}\" can't be used: {why}",
+                    name = tidy(&one.name),
+                    why = tidied(e.told())
+                ));
             }
             all = read_list(list)?;
         }
@@ -157,12 +167,12 @@ async fn install(
     path: &Path,
     print: &str,
     game: Option<&SqlitePool>,
-) -> Result<Vec<String>, AppError> {
+) -> Result<Vec<Said>, AppError> {
     let package = package::read(path).map_err(AppError::validation)?;
     if package.print != print {
-        return Err(AppError::validation(
-            "The plugin has changed since you looked at it. Look at it again",
-        ));
+        return Err(AppError::validation(say!(
+            "The plugin has changed since you looked at it. Look at it again"
+        )));
     }
     plugins.install(&package)?;
     let folder = plugins.folder(&package.manifest.id)?.canonicalize()?;
@@ -182,7 +192,7 @@ pub struct Installed {
     id: String,
     plugin: Option<Offer>,
     /// Why it can't be used at all.
-    broken: Option<String>,
+    broken: Option<Said>,
     /// In the open campaign.
     state: Switched,
 }
@@ -200,7 +210,7 @@ fn installed(plugins: &Plugins, campaign: &str) -> Result<Vec<Installed>, AppErr
                 id,
                 state: Switched::Off,
                 plugin: None,
-                broken: Some(e.message),
+                broken: Some(e.told()),
             },
         })
     };
@@ -235,9 +245,9 @@ pub struct Panel {
     panel: Vec<Part>,
     problems: Vec<String>,
     /// Why it is off now, or can't be used.
-    stopped: Option<String>,
+    stopped: Option<Said>,
     /// Why nothing came of a click, or something else the player should know.
-    message: Option<String>,
+    message: Option<Said>,
     proposal: Option<Proposed>,
 }
 
@@ -349,7 +359,7 @@ impl Table<'_> {
             Err(why) => {
                 let stopped = Some(why.clone());
                 self.plugins.switch_on(campaign, &package, stopped)?;
-                out.stopped = Some(why);
+                out.stopped = Some(Said::untranslated(why));
                 Ok((out, None))
             }
             Ok(answer) => {
@@ -381,15 +391,16 @@ impl Table<'_> {
                 ..Default::default()
             };
             if Instant::now() >= until {
-                let message = "The other plugins took too long, so this one didn't run";
-                panel.message = Some(message.to_string());
+                panel.message = Some(say!(
+                    "The other plugins took too long, so this one didn't run"
+                ));
                 out.push(panel);
                 continue;
             }
             let (package, state) = match self.get(&campaign, &id).await {
                 Ok(found) => found,
                 Err(e) => {
-                    panel.stopped = Some(e.message);
+                    panel.stopped = Some(e.told());
                     out.push(panel);
                     continue;
                 }
@@ -404,11 +415,11 @@ impl Table<'_> {
                     match asked {
                         Ok((shown, _)) => panel = shown,
                         // What is wrong with one shouldn't hide the others.
-                        Err(e) => panel.message = Some(e.message),
+                        Err(e) => panel.message = Some(e.told()),
                     }
                 }
                 Switched::Changed => {
-                    panel.stopped = Some("it isn't the one that you switched on".to_string());
+                    panel.stopped = Some(say!("it isn't the one that you switched on"));
                 }
                 Switched::Stopped(why) => panel.stopped = Some(why),
                 Switched::Off => continue,
@@ -427,7 +438,7 @@ impl Table<'_> {
         let campaign = campaign_id(self.pool).await?;
         let (package, state) = self.get(&campaign, id).await?;
         if state != Switched::On {
-            return Err(AppError::validation("The plugin isn't switched on"));
+            return Err(AppError::validation(say!("The plugin isn't switched on")));
         }
         let loaded = self.load().await?;
         let event = Event::Press { button, fields };
@@ -438,7 +449,7 @@ impl Table<'_> {
         if let Some(data) = &data {
             let mut db = self.pool.acquire().await?;
             if let Err(e) = plugin_data::check_db(&mut db, self.character, data).await {
-                out.message = Some(e.message);
+                out.message = Some(e.told());
                 return Ok((out, None));
             }
         }
@@ -451,7 +462,7 @@ impl Table<'_> {
         }
         match self.propose(&changes).await? {
             Err(why) => {
-                out.message = Some(format!("It can't be done: {why}"));
+                out.message = Some(say!("It can't be done: {why}", why));
                 Ok((out, None))
             }
             Ok((proposed, events, known)) => {
@@ -474,7 +485,7 @@ impl Table<'_> {
     async fn propose(
         &self,
         changes: &[Change],
-    ) -> Result<Result<(Proposed, Vec<LedgerEvent>, usize), String>, AppError> {
+    ) -> Result<Result<(Proposed, Vec<LedgerEvent>, usize), Said>, AppError> {
         let base = get_character_base_db(self.pool, self.character).await?;
         let rules = rules_for_edition(&base.edition)?;
         let mut events = get_ledger_db(self.pool, self.character).await?;
@@ -488,8 +499,8 @@ impl Table<'_> {
                 Ok(made) => made,
                 Err(why) => return Ok(Err(why)),
             };
-            let checked = learning::check(&now, &event)
-                .and_then(|()| accounts::check(&events, &event).map_err(String::from));
+            let checked =
+                learning::check(&now, &event).and_then(|()| accounts::check(&events, &event));
             if let Err(why) = checked {
                 return Ok(Err(why));
             }
@@ -499,7 +510,7 @@ impl Table<'_> {
             now = with_pools(project(&base, &events, rules.as_ref()), self.game).await?;
             // The history can read some texts as something else.
             if has(&now) != (karma + by.karma, nuyen + by.nuyen) {
-                return Ok(Err(format!("\"{}\" doesn't add up", words.what)));
+                return Ok(Err(say!("\"{what}\" doesn't add up", what = words.what)));
             }
             told.push(words);
         }
@@ -522,8 +533,11 @@ async fn take(
     token: &str,
 ) -> Result<Waiting, AppError> {
     let taken = waiting.lock().await.take();
-    let gone =
-        || AppError::validation("That was proposed before something else changed. Try again");
+    let gone = || {
+        AppError::validation(say!(
+            "That was proposed before something else changed. Try again"
+        ))
+    };
     let taken = taken.filter(|w| w.token == token && w.campaign == *campaign);
     let taken = taken.ok_or_else(gone)?;
     match get_ledger_db(pool, &taken.character).await?.len() == taken.known {
@@ -559,7 +573,7 @@ pub async fn install_plugin(
     path: PathBuf,
     print: String,
     state: State<'_, AppState>,
-) -> Result<Vec<String>, AppError> {
+) -> Result<Vec<Said>, AppError> {
     let game = state.original_data().await;
     let list = own_file(custom_data::LIST)?;
     install(&here()?, &list, &path, &print, game.as_ref()).await
@@ -586,9 +600,9 @@ pub async fn switch_plugin(
     let package = plugins.get(&id)?;
     match package.print == print {
         true => plugins.switch_on(&campaign, &package, None),
-        false => Err(AppError::validation(
-            "The plugin has changed. Look at it again",
-        )),
+        false => Err(AppError::validation(say!(
+            "The plugin has changed. Look at it again"
+        ))),
     }
 }
 
@@ -652,7 +666,7 @@ pub async fn press_plugin(
 pub struct Accepted {
     character: ComputedCharacter,
     /// The changes are made, but this went wrong.
-    problem: Option<String>,
+    problem: Option<Said>,
 }
 
 /// Makes the changes that were shown to the player, after a click.
@@ -672,8 +686,10 @@ pub async fn accept_plugin_changes(
             plugin_data::save_db(&mut db, &taken.character, data).await
         };
         if let Err(e) = saved.await {
-            let message = "The changes are made, but the plugin's own data couldn't be kept";
-            problem = Some(format!("{message}: {}", e.message));
+            problem = Some(say!(
+                "The changes are made, but the plugin's own data couldn't be kept: {why}",
+                why = e.told()
+            ));
         }
     }
     Ok(Accepted { character, problem })

@@ -340,7 +340,7 @@ impl Creation<'_> {
         }
         for (i, form) in forms.iter().enumerate() {
             if let Err(problem) = check_form(form, &forms[..i]) {
-                out.error("complex_forms", Said::untranslated(problem));
+                out.error("complex_forms", problem);
             }
         }
         // The rules have no price for it before play.
@@ -479,7 +479,7 @@ impl Creation<'_> {
             let tradition = self.draft.magic_tradition;
             let blocked = skill_blocked(tradition, &self.traits, name, &s.linked_attribute);
             if let Some(reason) = blocked {
-                error(Said::untranslated(reason));
+                error(reason);
             }
             let rating = i32::from(s.rating);
             if let Some(life) = &self.start.life
@@ -547,7 +547,7 @@ impl Creation<'_> {
 
     fn check_qualities(&self, out: &mut Report) {
         for problem in &self.traits.problems {
-            out.error("qualities", Said::untranslated(problem.clone()));
+            out.error("qualities", problem.clone());
         }
         let base = self.draft.as_base();
         let number = self.paid_qualities();
@@ -583,14 +583,14 @@ impl Creation<'_> {
             );
         }
         for problem in sr6_traits::picks(&self.draft.qualities) {
-            out.error("qualities", Said::untranslated(problem));
+            out.error("qualities", problem);
         }
         let found = requirements::check(&self.draft.as_base(), true);
         for problem in found.errors {
-            out.error("qualities", Said::untranslated(problem));
+            out.error("qualities", problem);
         }
         for note in found.warnings {
-            out.warning("qualities", Said::untranslated(note));
+            out.warning("qualities", note);
         }
         // Racial qualities can clash too, but not with what comes with another one.
         let chosen = |q: &Quality| q.data.as_ref().map(|d| (d["id"].clone(), q.choice.clone()));
@@ -601,7 +601,10 @@ impl Creation<'_> {
             if all[..i].iter().any(same) {
                 out.error(
                     "qualities",
-                    say!("{quality} is there twice", quality = q.label()),
+                    say!(
+                        "{quality} is there twice",
+                        quality = name("qualities/qualities", q.label())
+                    ),
                 );
             }
         }
@@ -610,7 +613,7 @@ impl Creation<'_> {
     /// What the modules gave has to be there.
     fn check_life(&self, life: &Given, out: &mut Report) {
         for (field, note) in &life.warnings {
-            out.warning(field, Said::untranslated(note.clone()));
+            out.warning(field, note.clone());
         }
         for (name, rank) in &life.skills {
             if *rank > 0 && !self.draft.skills.iter().any(|s| s.name == *name) {
@@ -688,18 +691,18 @@ impl Creation<'_> {
             out.error("resources", say!("No price for {problem}", problem));
         }
         for problem in availability::problems(self.draft) {
-            out.error("availability", Said::untranslated(problem));
+            out.error("availability", problem);
         }
         if let Some(level) = self.build.sr6_level.as_ref().filter(|l| l.legal_only) {
             for problem in sr6_gear::availability::illegal(items, &level.illegal_allowed) {
-                out.error("availability", Said::untranslated(problem));
+                out.error("availability", problem);
             }
         }
         for problem in fit::problems(items) {
-            out.error("items", Said::untranslated(problem));
+            out.error("items", problem);
         }
         for problem in essence::problems(items) {
-            out.error("essence", Said::untranslated(problem));
+            out.error("essence", problem);
         }
         // p. 38
         if self.draft.essence().essence.0 <= 0 {
@@ -840,10 +843,10 @@ pub fn validate(draft: &CharacterDraft) -> Vec<ValidationError> {
             c.check_resonance(&mut out);
             let magic = sr6_magic::creation::check(draft);
             for (field, problem) in magic.errors {
-                out.error(field, Said::untranslated(problem));
+                out.error(field, problem);
             }
             for (field, note) in magic.warnings {
-                out.warning(field, Said::untranslated(note));
+                out.warning(field, note);
             }
             c.check_budget(&mut out);
         }

@@ -9,7 +9,9 @@ import ItemTree from "./ItemTree";
 import Unapplied from "./Unapplied";
 import { useItemOwner } from "./itemOwner";
 import DrugLab, { type Recipe } from "./DrugLab";
-import { inNumbers, KINDS, partKinds, soldIn } from "./itemKinds";
+import { categoryShown, inNumbers, KINDS, listingShown, partKinds, placeShown, soldIn } from "./itemKinds";
+import { gradeShown } from "../store/helpers";
+import { finds, name as named, num, rich, said, sorted, t, within, type Said } from "../lang";
 
 interface Listing {
   id: string;
@@ -38,7 +40,7 @@ interface Offer {
   availability: string;
   /** Those who would take 10% off. */
   dealers: string[];
-  notes: string[];
+  notes: Said[];
 }
 
 /** SR4 characters that are programs. */
@@ -132,10 +134,15 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
   }, [draft, kind, name, id, recipe, career, want, grade, graded, holderId]);
 
   const categories = useMemo(() => [...new Set(list.map((l) => l.category))].filter(Boolean).sort(), [list]);
-  const shown = list.filter(
-    (l) =>
-      (!category || l.category === category) && l.name.toLowerCase().includes(search.toLowerCase()),
-  );
+  // Some things have one name in another language, but two in English, which are then shown too.
+  const times = new Map<string, number>();
+  for (const l of list) times.set(listingShown(kind, l), (times.get(listingShown(kind, l)) ?? 0) + 1);
+  const label = (l: Listing) => {
+    const shown = listingShown(kind, l);
+    return shown !== l.label && times.get(shown)! > 1 ? `${shown} [${l.name}]` : shown;
+  };
+  const matching = list.filter((l) => (!category || l.category === category) && finds(search, l.name, label(l)));
+  const shown = sorted(matching, label);
 
   const pick = (next: string) => {
     setId(next);
@@ -165,10 +172,10 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
       {holder && (
         <div className="flex items-center gap-3 mb-3 text-sm text-cyber-text">
           <span>
-            Adding to <strong>{holder.name}</strong>.
+            {rich("Adding to {name}.", { name: <strong>{named(holder.kind, holder.name)}</strong> })}
           </span>
           <button onClick={() => open(kinds[0], null)} className={TAB(false)}>
-            Done
+            {t("Done")}
           </button>
         </div>
       )}
@@ -176,7 +183,7 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
       <div className="flex gap-2 mb-3 flex-wrap">
         {tabs.map((k) => (
           <button key={k} onClick={() => open(k, holder)} className={TAB(kind === k)}>
-            {KINDS[k]}
+            {t(KINDS[k])}
           </button>
         ))}
       </div>
@@ -189,7 +196,7 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
           }}
           className={`${TAB(recipe !== null)} mb-3`}
         >
-          Make your own
+          {t("Make your own")}
         </button>
       )}
       {recipe && (
@@ -212,12 +219,12 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
             setSearch(e.target.value);
             pick("");
           }}
-          placeholder={`Search ${KINDS[kind].toLowerCase()}…`}
-          className={`${FIELD} w-44`}
+          placeholder={t("Search {what}…", { what: within(t(KINDS[kind])) })}
+          className={`${FIELD} w-56`}
         />
         {categories.length > 1 && (
           <select
-            aria-label="Category"
+            aria-label={t("Category")}
             value={category}
             onChange={(e) => {
               setCategory(e.target.value);
@@ -225,22 +232,22 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
             }}
             className={`${FIELD} w-44`}
           >
-            <option value="">All categories</option>
-            {categories.map((c) => (
-              <option key={c}>{c}</option>
+            <option value="">{t("All categories")}</option>
+            {sorted(categories, (c) => categoryShown(kind, c)).map((c) => (
+              <option key={c} value={c}>{categoryShown(kind, c)}</option>
             ))}
           </select>
         )}
         <select
-          aria-label={KINDS[kind]}
+          aria-label={t(KINDS[kind])}
           value={id}
           onChange={(e) => pick(e.target.value)}
-          className={`${FIELD} flex-1 min-w-48`}
+          className={`${FIELD} flex-1 min-w-72`}
         >
-          <option value="">Choose from {shown.length}…</option>
+          <option value="">{t("Choose from {n}…", { n: shown.length })}</option>
           {shown.map((l) => (
             <option key={l.id} value={l.id}>
-              {l.label}
+              {label(l)}
             </option>
           ))}
         </select>
@@ -249,7 +256,7 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
           disabled={!offer || busy || undecided(offer.pick, want.choice) || (nuyen !== null && offer.cost > nuyen)}
           className="px-4 py-1.5 bg-cyber-green-dim hover:bg-cyber-green/20 border border-cyber-green-dim hover:border-cyber-green rounded text-sm disabled:opacity-50 text-cyber-green font-mono transition-all"
         >
-          Add
+          {t("Add")}
         </button>
       </div>
 
@@ -258,21 +265,21 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
         <div className="flex items-center gap-4 flex-wrap text-xs font-mono text-cyber-text-dim mb-4">
           {offer.grades.length > 0 && (
             <label className="flex items-center gap-2">
-              Grade
+              {t("Grade")}
               <select
                 value={offer.item.grade?.name ?? grade}
                 onChange={(e) => setGrade(e.target.value)}
                 className={FIELD}
               >
                 {offer.grades.map((g) => (
-                  <option key={g}>{g}</option>
+                  <option key={g} value={g}>{gradeShown(g)}</option>
                 ))}
               </select>
             </label>
           )}
           {offer?.rating_range && (
             <label className="flex items-center gap-2">
-              Rating
+              {t("Rating")}
               <input
                 type="number"
                 min={minRating}
@@ -285,7 +292,7 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
           )}
           {ware && hasRule(draft.build, "essence_discount") && (
             <label className="flex items-center gap-2">
-              Essence off, in %
+              {t("Essence off, in %")}
               <input
                 type="number"
                 min={0}
@@ -306,7 +313,7 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
                 checked={want.special.transgenic}
                 onChange={(e) => setWant({ ...want, special: { ...want.special, transgenic: e.target.checked } })}
               />
-              As transgenics
+              {t("As transgenics")}
             </label>
           )}
           {edition === "SR4" && ofPrograms(draft) && /^(Matrix Programs|Skillsofts|Autosofts)/.test(String(offer.item.data.category ?? "")) && (
@@ -316,12 +323,12 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
                 checked={want.special.inherent}
                 onChange={(e) => setWant({ ...want, special: { ...want.special, inherent: e.target.checked } })}
               />
-              Part of the character itself
+              {t("Part of the character itself")}
             </label>
           )}
           {inNumbers(kind, edition) && offer && (
             <label className="flex items-center gap-2">
-              Quantity
+              {t("Quantity")}
               <input
                 type="number"
                 min={1}
@@ -333,7 +340,7 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
           )}
           {offer?.price_range && (
             <label className="flex items-center gap-2">
-              Price ({offer.price_range[0].toLocaleString()}–{offer.price_range[1].toLocaleString()}¥)
+              {t("Price ({least}–{most}¥)", { least: num(offer.price_range[0]), most: num(offer.price_range[1]) })}
               <input
                 type="number"
                 value={want.price ?? offer.price_range[0]}
@@ -344,15 +351,15 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
           )}
           {offer && offer.mounts.length > 0 && (
             <label className="flex items-center gap-2">
-              Mount
+              {t("Mount")}
               <select
                 value={want.mount}
                 onChange={(e) => setWant({ ...want, mount: e.target.value })}
                 className={FIELD}
               >
-                <option value="">Any free one</option>
+                <option value="">{t("Any free one")}</option>
                 {offer.mounts.map((m) => (
-                  <option key={m}>{m}</option>
+                  <option key={m} value={m}>{placeShown(m)}</option>
                 ))}
               </select>
             </label>
@@ -375,32 +382,32 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
           )}
           {offer.dealers.length > 0 && (
             <label className="flex items-center gap-2">
-              10% off from
+              {t("10% off from")}
               <select
                 value={want.dealer}
                 onChange={(e) => setWant({ ...want, dealer: e.target.value })}
                 className={FIELD}
               >
-                <option value="">Nobody</option>
+                <option value="">{t("Nobody")}</option>
                 {offer.dealers.map((d) => (
-                  <option key={d}>{d}</option>
+                  <option key={d} value={d}>{d}</option>
                 ))}
               </select>
             </label>
           )}
           {offer && (
             <span>
-              Cost: <span className="text-cyber-blue">{offer.cost.toLocaleString()}¥</span>
+              {t("Cost")}: <span className="text-cyber-blue">{num(offer.cost)}¥</span>
             </span>
           )}
           {offer?.availability && (
             <span>
-              Availability: <span className="text-cyber-blue">{offer.availability}</span>
+              {t("Availability")}: <span className="text-cyber-blue">{offer.availability}</span>
             </span>
           )}
           {offer && offer.essence !== 0 && (
             <span>
-              Essence: <span className="text-cyber-blue">{(offer.essence / 100).toFixed(2)}</span>
+              {t("Essence")}: <span className="text-cyber-blue">{num(offer.essence / 100, 2)}</span>
             </span>
           )}
         </div>
@@ -408,15 +415,15 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
 
       {offer && offer.also.length > 0 && (
         <p className="text-xs text-cyber-text-dim mb-4">
-          With {[offer.item, ...offer.also].map((i) => [i.name, i.rating > 0 && i.rating].filter(Boolean).join(" ")).join(", ")}
+          {t("With {names}", { names: [offer.item, ...offer.also].map((i) => [named(i.kind, i.name), i.rating > 0 && i.rating].filter(Boolean).join(" ")).join(", ") })}
         </p>
       )}
       {offer && nuyen !== null && offer.cost > nuyen && (
-        <p className="text-cyber-red text-xs font-mono mb-4">Only {nuyen.toLocaleString()}¥ left.</p>
+        <p className="text-cyber-red text-xs font-mono mb-4">{t("Only {nuyen}¥ left.", { nuyen: num(nuyen) })}</p>
       )}
       {offer?.notes.map((n) => (
-        <p key={n} className="text-cyber-yellow text-xs mb-4">
-          {n}
+        <p key={n.english} className="text-cyber-yellow text-xs mb-4">
+          {said(n)}
         </p>
       ))}
 

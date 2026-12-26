@@ -2,7 +2,7 @@
 //! Rules are in section 2 of `docs/parity/creation-sr4.md` and `creation-sr5.md`, and section 3 of
 //! `effects-sr4.md` and `effects-sr5.md`.
 
-use crate::model::said::{Said, k, name};
+use crate::model::said::{Arg, Said, k, name};
 use crate::say;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -447,15 +447,15 @@ fn lessons(base: &CharacterBase) -> i32 {
 
 /// The price of submersion or a complex form, if the rules allow it as the event says. None: the
 /// event is about something else. `c.resonance` must be filled in.
-pub(super) fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<i32>, String> {
+pub(super) fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<i32>, Said> {
     let r = &c.resonance;
-    let priced = |name: &str, right: i32, says: i32| match says == right {
+    let priced = |name: Arg, right: i32, says: i32| match says == right {
         true => Ok(Some(right)),
-        false => Err(format!("{name} costs {right} karma")),
+        false => Err(say!("{name} costs {karma} karma", name, karma = right)),
     };
     match event {
         LedgerEvent::Submerged { .. } | LedgerEvent::FormChanged { .. } if r.persona.is_none() => {
-            Err("Only a technomancer can do that".to_string())
+            Err(say!("Only a technomancer can do that"))
         }
         LedgerEvent::Submerged {
             new_grade,
@@ -467,29 +467,39 @@ pub(super) fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option
             magic::next_grade_allowed(
                 *new_grade,
                 taken,
-                "Resonance",
+                k("Resonance"),
                 c.computed_attributes.resonance,
             )?;
             let right = grade_karma(c.base.rules(), *new_grade, *step);
-            priced(&format!("Grade {new_grade}"), right, *karma_cost)
+            match *karma_cost == right {
+                true => Ok(Some(right)),
+                false => Err(say!(
+                    "Grade {grade} costs {karma} karma",
+                    grade = new_grade,
+                    karma = right
+                )),
+            }
         }
         LedgerEvent::ItemAcquired { item, karma, .. } if item.kind == ECHO => {
             let right = match r.free_lessons > 0 {
                 true => 0,
                 false => c.base.rules().get(Rule::MetamagicKarma),
             };
-            priced(&item.name, right, *karma)
+            priced(name(ECHO, &item.name), right, *karma)
         }
         LedgerEvent::FormChanged { form, karma_cost } => {
-            let name = &form.name;
+            let name = name("programs/programs", &form.name);
             let Some(old) = c.base.complex_forms.iter().find(|f| f.id == form.id) else {
                 let any = c.base.rules().on(Rule::FormsLikeSpells);
                 if form.rating > 1 && !any || !form.options.is_empty() {
-                    return Err(format!("{name} starts at rating 1"));
+                    return Err(say!("{name} starts at rating 1", name));
                 }
                 let right = match form.free {
                     true if r.free_lessons == 0 => {
-                        return Err(format!("{name}: every grade has taught something already"));
+                        return Err(say!(
+                            "{name}: every grade has taught something already",
+                            name
+                        ));
                     }
                     true => 0,
                     false if c.base.edition == Edition::SR4 => {

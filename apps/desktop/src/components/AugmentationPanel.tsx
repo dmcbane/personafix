@@ -1,6 +1,7 @@
 import { useCharacterStore } from "../store/characterStore";
 import DraftItems from "./DraftItems";
 import ItemShop from "./ItemShop";
+import { num, t } from "../lang";
 
 const KINDS = ["cyberware/cyberwares", "bioware/biowares", "cyberware/suites", "bioware/suites"];
 
@@ -9,13 +10,13 @@ export default function AugmentationPanel() {
   return (
     <div>
       <p className="text-sm text-cyber-text-dim mb-4 font-mono">
-        Essence:{" "}
+        {t("Essence")}:{" "}
         <span className={essence <= 0 ? "text-cyber-red" : "text-cyber-blue"}>
-          {(essence / 100).toFixed(2)}
+          {num(essence / 100, 2)}
         </span>
       </p>
       <DraftItems>
-        <ItemShop title="Augmentations" kinds={KINDS} />
+        <ItemShop title={t("Augmentations")} kinds={KINDS} />
       </DraftItems>
     </div>
   );

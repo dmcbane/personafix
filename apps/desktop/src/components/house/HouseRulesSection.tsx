@@ -6,6 +6,7 @@ import DataNotes from "./DataNotes";
 import HouseRulesEditor from "./HouseRulesEditor";
 import ChangedRules from "./ChangedRules";
 import OtherBooks from "./OtherBooks";
+import { t } from "../../lang";
 
 /** The rules a saved character is played by. */
 export default function HouseRulesSection({ saved, applying, apply }: {
@@ -18,11 +19,11 @@ export default function HouseRulesSection({ saved, applying, apply }: {
   return (
     <div className="bg-cyber-card border border-cyber-border rounded-lg p-4 mb-4">
       <div className="flex items-center gap-3">
-        <h2 className="text-lg font-semibold text-cyber-heading font-mono">// House rules</h2>
+        <h2 className="text-lg font-semibold text-cyber-heading font-mono">// {t("House rules")}</h2>
         <span className="flex-1 text-sm text-cyber-text-dim">
-          {plain(house) ? "The rulebook's own rules" : house.name || "Rules without a name"}
+          {plain(house) ? t("The rulebook's own rules") : house.name || t("Rules without a name")}
         </span>
-        <button className={button} disabled={applying} onClick={() => setEditing(true)}>Change rules…</button>
+        <button className={button} disabled={applying} onClick={() => setEditing(true)}>{t("Change rules…")}</button>
       </div>
       <ChangedRules edition={saved.base.edition} rules={{ ...saved.base.build?.rules, ...house.rules }} />
       <DataNotes edition={saved.base.edition} house={house} />
@@ -35,8 +36,8 @@ export default function HouseRulesSection({ saved, applying, apply }: {
             await apply({ HouseRulesChanged: { house: next } });
             setEditing(false);
           }}
-          saveLabel="Change from now on"
-          note="Only this character changes. What it has and what it paid stay as they are."
+          saveLabel={t("Change from now on")}
+          note={t("Only this character changes. What it has and what it paid stay as they are.")}
           onClose={() => setEditing(false)}
         />
       )}

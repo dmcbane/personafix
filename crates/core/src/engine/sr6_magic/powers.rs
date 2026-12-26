@@ -6,37 +6,52 @@ use ts_rs::TS;
 
 use super::{Points, data::rules, foci, grades, has_powers, mentors};
 use crate::engine::sr6_gear::data::rules_of;
+use crate::model::said::{self, Said};
 use crate::model::{
     character::CharacterBase,
     items::OwnedItem,
     magic::{AdeptPower, MagicTradition, power_key},
 };
 use crate::rules::sr6_point_buy::powers_not_bought;
+use crate::say;
 
 const POWER: &str = "powers/powers";
 /// More levels than any power can have. What a file says isn't trusted.
 const LEVELS: u8 = 50;
 
 /// Hundredths of a power point for each level.
-pub fn cost(power: &AdeptPower) -> Result<i32, String> {
+pub fn cost(power: &AdeptPower) -> Result<i32, Said> {
     let name = &power.name;
     let data = power.data.as_ref();
-    let data = data.ok_or_else(|| format!("{name}: the game data doesn't have it"))?;
+    let data = data.ok_or_else(|| {
+        say!(
+            "{name}: the game data doesn't have it",
+            name = said::name("powers/powers", name)
+        )
+    })?;
     each(data, name, &power.choice)
 }
 
 /// The same, for a power that something gives.
-pub fn each(data: &Value, name: &str, choice: &str) -> Result<i32, String> {
+pub fn each(data: &Value, name: &str, choice: &str) -> Result<i32, Said> {
     let magic = rules(Some(data), name)?;
     if magic.points_otherwise > 0 && !magic.skills_at_points.iter().any(|s| s == choice) {
         return match choice {
-            "" => Err(format!("{name}: choose what it is for")),
+            "" => Err(say!(
+                "{name}: choose what it is for",
+                name = said::name("powers/powers", name)
+            )),
             _ => Ok(magic.points_otherwise),
         };
     }
     let points = data["points"].as_str().and_then(|p| p.parse::<f64>().ok());
     let points = points.filter(|p| *p > 0.0 && *p < 100.0);
-    let points = points.ok_or_else(|| format!("{name}: the data doesn't say what it costs"))?;
+    let points = points.ok_or_else(|| {
+        say!(
+            "{name}: the data doesn't say what it costs",
+            name = said::name("powers/powers", name)
+        )
+    })?;
     Ok((points * 100.0).round() as i32)
 }
 
@@ -45,12 +60,12 @@ pub fn has_levels(data: &Value) -> bool {
 }
 
 /// Hundredths of a power point for all levels bought.
-pub fn price(power: &AdeptPower) -> Result<i32, String> {
+pub fn price(power: &AdeptPower) -> Result<i32, Said> {
     Ok(cost(power)?.saturating_mul(power.bought().min(LEVELS.into())))
 }
 
 /// Each with its cost filled in, for the player to see.
-pub fn priced(power: &AdeptPower) -> Result<AdeptPower, String> {
+pub fn priced(power: &AdeptPower) -> Result<AdeptPower, Said> {
     Ok(AdeptPower {
         cost: cost(power)?,
         ..power.clone()
@@ -58,12 +73,12 @@ pub fn priced(power: &AdeptPower) -> Result<AdeptPower, String> {
 }
 
 /// What can't be: a missing choice, a level too many, or a power that is there twice.
-pub fn problems(powers: &[AdeptPower]) -> Vec<String> {
+pub fn problems(powers: &[AdeptPower]) -> Vec<Said> {
     let mut out = vec![];
     for (i, power) in powers.iter().enumerate() {
-        let label = power.key();
+        let (key, name) = (power.key(), power.said());
         let Some(data) = &power.data else {
-            out.push(format!("{label}: the game data doesn't have it"));
+            out.push(say!("{name}: the game data doesn't have it", name));
             continue;
         };
         let known = match rules_of(data, &power.name) {
@@ -76,7 +91,7 @@ pub fn problems(powers: &[AdeptPower]) -> Vec<String> {
         if let Some(pick) = known.pick {
             let listed = pick.options.is_empty() || pick.options.contains(&power.choice);
             if power.choice.is_empty() || !listed {
-                out.push(format!("{label}: choose what it is for"));
+                out.push(say!("{name}: choose what it is for", name = &name));
             }
         }
         let most = match has_levels(data) {
@@ -84,10 +99,10 @@ pub fn problems(powers: &[AdeptPower]) -> Vec<String> {
             false => 1,
         };
         if power.rating > most {
-            out.push(format!("{label} has {most} levels at most"));
+            out.push(say!("{name} has {most} levels at most", name = &name, most));
         }
-        if powers[..i].iter().any(|p| p.key() == label) {
-            out.push(format!("{label} is there twice"));
+        if powers[..i].iter().any(|p| p.key() == key) {
+            out.push(say!("{name} is there twice", name));
         }
         out.extend(cost(power).err());
     }
@@ -136,11 +151,17 @@ pub struct Given {
     pub data: Value,
 }
 
-pub fn given(item: &OwnedItem) -> Result<Vec<Given>, String> {
+pub fn given(item: &OwnedItem) -> Result<Vec<Given>, Said> {
     let given = item.data.get("given");
     given
         .map_or(Ok(vec![]), Vec::<Given>::deserialize)
-        .map_err(|e| format!("{}: the powers it gives can't be read: {e}", item.name))
+        .map_err(|e| {
+            say!(
+                "{name}: the powers it gives can't be read: {problem}",
+                name = said::name(&item.kind, &item.name),
+                problem = e.to_string()
+            )
+        })
 }
 
 /// One power as the character has it now.
@@ -207,11 +228,11 @@ pub fn points(base: &CharacterBase) -> Points {
 }
 
 /// With power points that were spent but aren't there.
-pub fn all_problems(base: &CharacterBase) -> Vec<String> {
+pub fn all_problems(base: &CharacterBase) -> Vec<Said> {
     if !has_powers(base.magic_tradition) {
         return match base.adept_powers.is_empty() {
             true => vec![],
-            false => vec!["Only adepts and mystic adepts have adept powers".to_string()],
+            false => vec![say!("Only adepts and mystic adepts have adept powers")],
         };
     }
     let mut out = problems(&base.adept_powers);
@@ -228,14 +249,21 @@ pub fn all_problems(base: &CharacterBase) -> Vec<String> {
             .iter()
             .any(|s| s.name == power.choice && s.rating > 0);
         if of_skill && !known && !power.choice.is_empty() {
-            out.push(format!("{} needs a rank in that skill", power.key()));
+            out.push(say!(
+                "{name} needs a rank in that skill",
+                name = power.said()
+            ));
         }
     }
     let points = points(base);
     if points.is_over() {
         let shown = |hundredths: i32| f64::from(hundredths) / 100.0;
         let (used, available) = (shown(points.used), shown(points.available));
-        out.push(format!("Powers cost {used} power points, of {available}"));
+        out.push(say!(
+            "Powers cost {used} power points, of {available}",
+            used,
+            available
+        ));
     }
     out
 }

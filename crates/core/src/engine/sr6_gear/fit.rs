@@ -3,6 +3,8 @@
 use super::data::{ItemRules, number, quantity, rules, text};
 use crate::engine::{expr::CapacityUse, fit::capacity::Room};
 use crate::model::items::OwnedItem;
+use crate::model::said::{self, Said};
+use crate::say;
 
 /// Kinds that need no word from the data on what they hold.
 fn usual(kind: &str) -> &'static str {
@@ -23,7 +25,7 @@ pub(super) fn listed(list: &[String], item: &OwnedItem) -> bool {
 }
 
 /// Whether it is meant to go in this holder, room or not.
-pub fn goes_in(part: &OwnedItem, holder: &OwnedItem) -> Result<bool, String> {
+pub fn goes_in(part: &OwnedItem, holder: &OwnedItem) -> Result<bool, Said> {
     let (own, of_holder) = (rules(part)?, rules(holder)?);
     let wanted = places(part);
     let takes = of_holder
@@ -48,18 +50,22 @@ pub fn holds(item: &OwnedItem) -> bool {
     !usual(&item.kind).is_empty() || rules(item).is_ok_and(|r| !r.holds.is_empty())
 }
 
-fn capacity(item: &OwnedItem) -> Result<crate::engine::expr::Capacity, String> {
+fn capacity(item: &OwnedItem) -> Result<crate::engine::expr::Capacity, Said> {
     let vars = [("Rating", f64::from(item.rating))];
     match text(item, "capacity") {
         "" => Ok(Default::default()),
-        text => {
-            crate::engine::expr::capacity(text, &vars).map_err(|e| format!("{}: {e}", item.name))
-        }
+        text => crate::engine::expr::capacity(text, &vars).map_err(|e| {
+            say!(
+                "{name}: {problem}",
+                name = said::name(&item.kind, &item.name),
+                problem = e.to_string()
+            )
+        }),
     }
 }
 
 /// None: there is no limit.
-pub fn room(item: &OwnedItem) -> Result<Option<Room>, String> {
+pub fn room(item: &OwnedItem) -> Result<Option<Room>, Said> {
     let text = text(item, "capacity");
     if text.is_empty() || text.starts_with('[') {
         return Ok(None);
@@ -75,7 +81,7 @@ pub fn room(item: &OwnedItem) -> Result<Option<Room>, String> {
 }
 
 /// Places of a weapon that an accessory could take now. Empty: it needs none, or none is free.
-pub fn open_mounts(weapon: &OwnedItem, part: &OwnedItem) -> Result<Vec<String>, String> {
+pub fn open_mounts(weapon: &OwnedItem, part: &OwnedItem) -> Result<Vec<String>, Said> {
     let Some(mut free) = rules(weapon)?.mounts else {
         return Ok(vec![]);
     };
@@ -97,30 +103,34 @@ pub fn places(part: &OwnedItem) -> Vec<&str> {
     places.filter_map(|m| m.as_str()).collect()
 }
 
-fn weapon_problems(weapon: &OwnedItem, rules: &ItemRules, out: &mut Vec<String>) {
+fn weapon_problems(weapon: &OwnedItem, rules: &ItemRules, out: &mut Vec<Said>) {
     let mut taken: Vec<&str> = vec![];
     for part in weapon.children.iter().filter(|c| !c.included) {
         if places(part).is_empty() {
             continue;
         }
         let Some(mounts) = &rules.mounts else {
-            out.push(format!(
-                "{}: the data doesn't say where accessories go",
-                weapon.name
+            out.push(say!(
+                "{name}: the data doesn't say where accessories go",
+                name = said::name(&weapon.kind, &weapon.name)
             ));
             return;
         };
         let mount = text(part, "mount");
         let own = mounts.iter().filter(|m| *m == mount).count();
         if taken.iter().filter(|t| **t == mount).count() >= own {
-            out.push(format!("{} has no place for {}", weapon.name, part.name));
+            out.push(say!(
+                "{name} has no place for {part}",
+                name = said::name(&weapon.kind, &weapon.name),
+                part = said::name(&part.kind, &part.name)
+            ));
         }
         taken.push(mount);
     }
 }
 
 /// How many weapon mounts a vehicle has room for, and how many it has (p. 200).
-pub fn mounts(vehicle: &OwnedItem) -> Result<(i32, i32), String> {
+pub fn mounts(vehicle: &OwnedItem) -> Result<(i32, i32), Said> {
     let body = number(vehicle, "bodyRating")?;
     // The smallest drones have none.
     let body = body.unwrap_or_default();
@@ -133,15 +143,17 @@ pub fn mounts(vehicle: &OwnedItem) -> Result<(i32, i32), String> {
     Ok(((body as i32).saturating_add(more) / 3, used))
 }
 
-fn vehicle_problem(vehicle: &OwnedItem) -> Result<Option<String>, String> {
+fn vehicle_problem(vehicle: &OwnedItem) -> Result<Option<Said>, Said> {
     let bought = |p: &OwnedItem| !p.included && rules(p).is_ok_and(|r| r.mount_slots > 0);
     let (room, used) = mounts(vehicle)?;
     // Some come with more than the rule allows.
     Ok(
         (used > room && vehicle.children.iter().any(bought)).then(|| {
-            format!(
-                "{} has room for {room} weapon mounts, not {used}",
-                vehicle.name
+            say!(
+                "{name} has room for {room} weapon mounts, not {used}",
+                name = said::name(&vehicle.kind, &vehicle.name),
+                room,
+                used
             )
         }),
     )
@@ -152,19 +164,22 @@ fn within(part: &OwnedItem) -> bool {
 }
 
 /// Accessories that an implanted weapon can't have (p. 291).
-fn not_taken(weapon: &OwnedItem, holder: &OwnedItem) -> Vec<String> {
+fn not_taken(weapon: &OwnedItem, holder: &OwnedItem) -> Vec<Said> {
     let taken = rules(holder).map(|r| r.held_take).unwrap_or_default();
     let mut out = vec![];
     for part in weapon.children.iter().filter(|p| !p.included) {
         if !taken.is_empty() && !taken.contains(&part.catalog_id) {
-            out.push(format!("{} can't be on an implanted weapon", part.name));
+            out.push(say!(
+                "{name} can't be on an implanted weapon",
+                name = said::name(&part.kind, &part.name)
+            ));
         }
     }
     out
 }
 
 /// What doesn't fit in these items, or in anything in them.
-pub fn problems(items: &[OwnedItem]) -> Vec<String> {
+pub fn problems(items: &[OwnedItem]) -> Vec<Said> {
     let mut out = vec![];
     for item in items {
         match rules(item) {
@@ -178,20 +193,28 @@ pub fn problems(items: &[OwnedItem]) -> Vec<String> {
         for part in item.children.iter().filter(|p| !p.included) {
             match goes_in(part, item) {
                 Ok(true) if part.rating > item.rating && within(part) => {
-                    out.push(format!(
-                        "{} is rated above {} {}",
-                        part.name, item.name, item.rating
+                    out.push(say!(
+                        "{name} is rated above {holder} {rating}",
+                        name = said::name(&part.kind, &part.name),
+                        holder = said::name(&item.kind, &item.name),
+                        rating = item.rating
                     ));
                 }
                 Ok(true) => out.extend(not_taken(part, item)),
-                Ok(false) => out.push(format!("{} doesn't go in {}", part.name, item.name)),
+                Ok(false) => out.push(say!(
+                    "{name} doesn't go in {holder}",
+                    name = said::name(&part.kind, &part.name),
+                    holder = said::name(&item.kind, &item.name)
+                )),
                 Err(e) => out.push(e),
             }
         }
         match room(item) {
-            Ok(Some(room)) if room.used > room.total + 1e-6 => out.push(format!(
-                "{} has capacity {}, but its parts take {}",
-                item.name, room.total, room.used
+            Ok(Some(room)) if room.used > room.total + 1e-6 => out.push(say!(
+                "{name} has capacity {total}, but its parts take {used}",
+                name = said::name(&item.kind, &item.name),
+                total = room.total,
+                used = room.used
             )),
             Ok(_) => {}
             Err(e) => out.push(e),

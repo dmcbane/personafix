@@ -4,10 +4,73 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::events::LedgerEvent;
-use crate::model::said::{Said, name, word};
+use crate::model::said::{Said, k, name, word};
 use crate::say;
 
 const QUALITY: &str = "qualities/qualities";
+
+/// What the app itself writes as the reason of a change. It is stored in English; anything else is
+/// the player's own words. `src/store/reasons.ts` has the same list.
+const OWN_REASONS: [&str; 31] = [
+    k("Run reward"),
+    k("Gear"),
+    k("Sold"),
+    k("Lost or given away"),
+    k("Left behind"),
+    k("Forgotten"),
+    k("Used up"),
+    k("New contact"),
+    k("Better contact"),
+    k("Contact changed"),
+    k("Working for the Man"),
+    k("Working for the people"),
+    k("Left over from creation"),
+    k("Comes with a quality"),
+    k("Carried over from Chummer"),
+    k("A favour"),
+    k("More Loyalty for favours"),
+    k("Unnoticed work"),
+    k("After the session"),
+    k("Bribes against heat"),
+    k("Lay low for a month"),
+    k("Better reputation"),
+    k("Drained"),
+    k("Lost over time"),
+    k("Lost to the infection"),
+    k("Rejected by the body"),
+    k("Immunosuppressants for a month"),
+    k("Back in the Resonance"),
+    k("Broken down"),
+    k("Left"),
+    k("Used"),
+];
+
+/// "Starting nuyen: Low lifestyle, rolled 8 on 3d6"
+fn starting(reason: &str) -> Option<Said> {
+    let rest = reason
+        .strip_prefix("Starting nuyen: ")?
+        .strip_suffix("d6")?;
+    let (lifestyle, rolled) = rest.rsplit_once(" lifestyle, rolled ")?;
+    let (n, dice) = rolled.split_once(" on ")?;
+    let (n, dice): (u32, u32) = (n.parse().ok()?, dice.parse().ok()?);
+    Some(say!(
+        "Starting nuyen: {lifestyle} lifestyle, rolled {n} on {dice}d6",
+        lifestyle = name("", lifestyle),
+        n,
+        dice
+    ))
+}
+
+/// A reason as it was stored.
+fn written(reason: &str) -> Said {
+    if let Some(said) = starting(reason) {
+        return said;
+    }
+    match OWN_REASONS.contains(&reason) {
+        true => say!("{name}", name = word(reason)),
+        false => Said::untranslated(reason),
+    }
+}
 
 /// What an event did to the character's karma and nuyen.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -114,19 +177,16 @@ pub fn reason(event: &LedgerEvent) -> Said {
     let raised = |kind: &str, what: &str, from: &u8, to: &u8| {
         say!("{what} {from} → {to}", what = name(kind, what), from, to)
     };
-    // What the player wrote stays as it is.
     let or = |text: &str, other: Said| match text.is_empty() {
         true => other,
-        false => Said::untranslated(text),
+        false => written(text),
     };
     let called = |kind: &str, what: &str| say!("{name}", name = name(kind, what));
     match event {
         E::RunCompleted { name, .. } => say!("Run: {name}", name),
-        E::KarmaReceived { reason, .. } | E::NuyenReceived { reason, .. } => {
-            Said::untranslated(reason)
-        }
+        E::KarmaReceived { reason, .. } | E::NuyenReceived { reason, .. } => written(reason),
         E::KarmaSpent { description, .. } | E::NuyenSpent { description, .. } => {
-            Said::untranslated(description)
+            written(description)
         }
         E::GearAcquired { item_name, .. } => say!("Bought {name}", name = name("", item_name)),
         E::GearLost { item_name, .. } => say!("Lost {name}", name = name("", item_name)),
@@ -223,7 +283,7 @@ pub fn reason(event: &LedgerEvent) -> Said {
             why = or(reason, say!("Contact")),
             name = contact.name.as_str()
         ),
-        E::EntryRecorded { entry } => Said::untranslated(&entry.reason),
+        E::EntryRecorded { entry } => written(&entry.reason),
         E::ReputationChanged { reason, .. } => or(reason, say!("Reputation")),
         E::StreetCredBurned { points } => say!("Burned {points} street cred", points),
         E::WeekSaved { week } => say!(
@@ -500,5 +560,33 @@ mod tests {
         assert_eq!(of(&events, &[]).lines.last().unwrap().karma_left, 10);
         events.push(undo(1));
         assert_eq!(of(&events, &[]).lines.last().unwrap().karma_left, 30);
+    }
+
+    #[test]
+    fn reasons_of_the_app_can_be_translated_and_the_players_own_stay() {
+        let said = |text: &str| {
+            reason(&LedgerEvent::KarmaReceived {
+                amount: 1,
+                reason: text.to_string(),
+                run_id: None,
+            })
+        };
+        assert_eq!(said("Run reward"), "Run reward");
+        assert_eq!(said("Run reward").args()["name"], word("Run reward"));
+        assert_eq!(said("For the cat"), "For the cat");
+        assert!(said("For the cat").args().is_empty());
+        let start = "Starting nuyen: Low lifestyle, rolled 8 on 3d6";
+        assert_eq!(said(start), start);
+        assert_eq!(said(start).args()["lifestyle"], name("", "Low"));
+        let own = "Starting nuyen: Low lifestyle, rolled badly on 3d6";
+        assert!(said(own).args().is_empty());
+    }
+
+    #[test]
+    fn the_app_and_the_rules_know_the_same_reasons() {
+        let there = include_str!("../../../../apps/desktop/src/store/reasons.ts");
+        let there = there.lines().filter_map(|l| l.trim().strip_prefix("k(\""));
+        let there: Vec<&str> = there.filter_map(|l| l.strip_suffix("\"),")).collect();
+        assert_eq!(there, OWN_REASONS);
     }
 }

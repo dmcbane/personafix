@@ -143,7 +143,7 @@ export default function BuilderShell({
       </div>
 
       {/* Tab bar */}
-      <div className="flex border-b border-cyber-border bg-cyber-surface">
+      <div className="flex flex-wrap border-b border-cyber-border bg-cyber-surface">
         {tabs.map((tab) => (
           <button
             key={tab.key}

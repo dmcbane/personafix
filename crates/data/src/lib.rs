@@ -45,7 +45,7 @@ mod xml;
 
 use personafix_core::model::{
     augmentations::Augmentation, edition::Edition, gear::*, magic::*, qualities::Quality,
-    skills::Skill,
+    said::Said, skills::Skill,
 };
 use thiserror::Error;
 
@@ -62,6 +62,30 @@ pub enum DataError {
     Io(#[from] std::io::Error),
     #[error("{0}")]
     Invalid(String),
+    /// The same with its parts, for what a player can meet: `say!("…").into()`.
+    #[error("{0}")]
+    Refused(Box<Said>),
+}
+
+impl From<Said> for DataError {
+    fn from(said: Said) -> Self {
+        DataError::Refused(Box::new(said))
+    }
+}
+
+impl DataError {
+    /// What is wrong with what was asked for or with the data. Other errors stay errors.
+    pub fn problem(self) -> Result<Said, DataError> {
+        match self {
+            DataError::Invalid(text) => Ok(Said::untranslated(text)),
+            DataError::Refused(said) => Ok(*said),
+            other => Err(other),
+        }
+    }
+
+    pub fn is_problem(&self) -> bool {
+        matches!(self, DataError::Invalid(_) | DataError::Refused(_))
+    }
 }
 
 pub type DataResult<T> = Result<T, DataError>;
@@ -80,4 +104,34 @@ pub trait GameDataRepository {
     async fn get_adept_powers(&self, edition: Edition) -> DataResult<Vec<AdeptPower>>;
     async fn get_complex_forms(&self, edition: Edition) -> DataResult<Vec<ComplexForm>>;
     async fn get_vehicles(&self, edition: Edition) -> DataResult<Vec<Vehicle>>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use personafix_core::say;
+
+    #[test]
+    fn what_is_refused_keeps_its_parts_and_other_errors_stay_errors() {
+        let refused = DataError::from(say!("{name} has a fixed price", name = "Rope"));
+        assert!(refused.is_problem());
+        assert_eq!(refused.to_string(), "Rope has a fixed price");
+        let said = refused.problem().unwrap();
+        assert_eq!(said.template(), "{name} has a fixed price");
+        let plain = DataError::Invalid("no such thing".to_string());
+        assert_eq!(plain.problem().unwrap(), "no such thing");
+        let other = DataError::from(sqlx::Error::RowNotFound);
+        assert!(!other.is_problem());
+        assert!(matches!(other.problem(), Err(DataError::Database(_))));
+    }
+
+    #[tokio::test]
+    async fn what_the_game_data_lacks_is_a_problem_with_parts() {
+        let pool = sqlx::SqlitePool::connect("sqlite::memory:").await.unwrap();
+        MIGRATOR.run(&pool).await.unwrap();
+        let missing = shop::entry(&pool, Edition::SR5, "gear/gears", "Rope").await;
+        let problem = missing.unwrap_err().problem().unwrap();
+        assert_eq!(problem, "no SR5 item 'Rope' in gear/gears");
+        assert_eq!(problem.args().len(), 3);
+    }
 }

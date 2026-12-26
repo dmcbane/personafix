@@ -3,6 +3,7 @@ import type { Shaped } from "../../store/editor";
 import Suggest from "../Suggest";
 import { field, RemoveButton } from "../sr6/ui";
 import RawValue from "./RawValue";
+import { said, sorted, t } from "../../lang";
 
 type Fields = Record<string, unknown>;
 
@@ -18,7 +19,7 @@ export default function PlainFields({ edition, shape, data, onChange }: {
     if (value === undefined) delete next[name];
     onChange(next);
   };
-  const there = shape.filter((f) => f.name in data);
+  const there = sorted(shape.filter((f) => f.name in data), (f) => said(f.label));
   const missing = shape.filter((f) => !(f.name in data));
   const first = (f: Shaped): unknown => {
     switch (f.holds) {
@@ -31,27 +32,27 @@ export default function PlainFields({ edition, shape, data, onChange }: {
   };
   return (
     <section>
-      <h3 className="text-cyber-heading font-mono text-xs mb-1">What is written about it</h3>
+      <h3 className="text-cyber-heading font-mono text-xs mb-1">{t("What is written about it")}</h3>
       <div className="grid grid-cols-[10rem_1fr_auto] gap-x-2 gap-y-1 items-center text-sm">
         {there.map((f) => (
           <div key={f.name} className="contents">
-            <span className="text-cyber-text-dim">{f.label}</span>
+            <span className="text-cyber-text-dim">{said(f.label)}</span>
             <Value edition={edition} shaped={f} value={data[f.name]} onChange={(v) => set(f.name, v)} />
-            {f.always ? <span /> : <RemoveButton name={f.label} onClick={() => set(f.name, undefined)} />}
+            {f.always ? <span /> : <RemoveButton name={said(f.label)} onClick={() => set(f.name, undefined)} />}
           </div>
         ))}
       </div>
       <select
         className={`${field} mt-2`}
-        aria-label="Add a field"
+        aria-label={t("Add a field")}
         value=""
         onChange={(e) => {
           const f = shape.find((f) => f.name === e.target.value);
           if (f) set(f.name, first(f));
         }}
       >
-        <option value="">Add a field that others have…</option>
-        {missing.map((f) => <option key={f.name} value={f.name}>{f.label} ({f.share < 1 ? "rare" : `${f.share}% have it`})</option>)}
+        <option value="">{t("Add a field that others have…")}</option>
+        {sorted(missing, (f) => said(f.label)).map((f) => <option key={f.name} value={f.name}>{said(f.label)} ({f.share < 1 ? t("rare") : t("{share}% have it", { share: f.share })})</option>)}
       </select>
     </section>
   );
@@ -63,11 +64,12 @@ function Value({ edition, shaped, value, onChange }: {
   value: unknown;
   onChange: (value: unknown) => void;
 }) {
-  const { holds, label, examples } = shaped;
+  const { holds, examples } = shaped;
+  const label = said(shaped.label);
   // An entry can have more in a field than others do.
   const fits = holds !== "more" && (typeof value !== "object" || (holds === "list" && Array.isArray(value) && value.every((v) => typeof v !== "object" || v === null)));
-  if (!fits) return <RawValue label={`${label}, raw`} rows={3} value={value} onChange={onChange} />;
-  if (holds === "flag") return <span>yes</span>;
+  if (!fits) return <RawValue label={t("{label}, raw", { label })} rows={3} value={value} onChange={onChange} />;
+  if (holds === "flag") return <span>{t("yes")}</span>;
   if (holds === "truth") {
     return <input type="checkbox" className="justify-self-start" aria-label={label} checked={value === true} onChange={(e) => onChange(e.target.checked)} />;
   }
@@ -79,7 +81,7 @@ function Value({ edition, shaped, value, onChange }: {
   const change = (text: string) => onChange(typeof value === "number" && /^-?\d+$/.test(text) ? Number(text) : text);
   return (
     <span className="flex" aria-label={label}>
-      <Suggest value={String(value ?? "")} onChange={change} options={examples} placeholder={examples[0] ? `such as ${examples[0]}` : ""} />
+      <Suggest value={String(value ?? "")} onChange={change} options={examples} placeholder={examples[0] ? t("such as {example}", { example: examples[0] }) : ""} />
     </span>
   );
 }
@@ -94,15 +96,15 @@ function ListValue({ edition, label, examples, value, onChange }: {
 }) {
   const all = Array.isArray(value) ? value : value === "" ? [] : [value];
   const change = (text: string) => {
-    const parts = text === "" ? [] : text.split(",").map((t) => t.trimStart());
+    const parts = text === "" ? [] : text.split(",").map((p) => p.trimStart());
     if (edition !== "SR6") return onChange(parts.length === 1 ? parts[0] : parts);
-    onChange(parts.map((t) => (t.trim() === "-" ? null : /^-?\d+$/.test(t.trim()) ? Number(t) : t)));
+    onChange(parts.map((p) => (p.trim() === "-" ? null : /^-?\d+$/.test(p.trim()) ? Number(p) : p)));
   };
   return (
     <input
       className={field}
       aria-label={label}
-      placeholder={examples[0] ? `such as ${examples[0]}` : "one, two"}
+      placeholder={examples[0] ? t("such as {example}", { example: examples[0] }) : t("one, two")}
       value={all.map((v) => (v === null ? "-" : String(v))).join(", ")}
       onChange={(e) => change(e.target.value)}
     />

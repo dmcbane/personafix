@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useCharacterStore } from "../store/characterStore";
 import type { LifeModule, ModuleGrant } from "../store/types";
 import { fmtErr } from "../utils";
+import { anything, k, name as named, num, said, sorted, t, type Said } from "../lang";
 
 interface Listing {
   id: string;
@@ -10,8 +11,8 @@ interface Listing {
   karma: number;
   source: string;
   page: string;
-  blocked: string[];
-  versions: { id: string; name: string; blocked: string[] }[];
+  blocked: Said[];
+  versions: { id: string; name: string; blocked: Said[] }[];
 }
 
 interface Stage {
@@ -21,34 +22,55 @@ interface Stage {
 
 interface Offer {
   module: LifeModule;
-  questions: { key: string; label: string; options: string[]; otherwise: string | null }[];
+  questions: { key: string; label: Said; options: string[]; otherwise: Said | null }[];
+  notes: Said[];
   complete: boolean;
 }
 
 const FIELD = "bg-cyber-card border border-cyber-border rounded px-3 py-1.5 text-sm text-cyber-text";
 const NONE: LifeModule[] = [];
 
+const QUALITY = "qualities/qualities";
+const ATTRIBUTES: Record<string, string> = {
+  body: k("Body"),
+  agility: k("Agility"),
+  reaction: k("Reaction"),
+  strength: k("Strength"),
+  willpower: k("Willpower"),
+  logic: k("Logic"),
+  intuition: k("Intuition"),
+  charisma: k("Charisma"),
+  edge: k("Edge"),
+  magic: k("Magic"),
+  resonance: k("Resonance"),
+};
+
+const moduleShown = (m: { name: string }) => named("lifemodules/modules", m.name);
+const versionShown = (v: { name: string }) => named(["lifemodules/versions", ""], v.name);
+const stageShown = (stage: string) => named("lifemodules/stages", stage);
+
 /** What a grant is called, and its levels if it has any. */
 function parts(grant: ModuleGrant): [string, number] {
-  const named = (name: string, spec = "") => `${name}${spec ? ` (${spec})` : ""}`;
+  const learned = (name: string, spec = "") => `${name}${spec ? ` (${named(["skills/specs", ""], spec)})` : ""}`;
   if ("Attribute" in grant) {
     const { attribute, levels } = grant.Attribute;
-    return [attribute[0].toUpperCase() + attribute.slice(1), levels];
+    return [t(ATTRIBUTES[attribute] ?? attribute), levels];
   }
-  if ("Skill" in grant) return [named(grant.Skill.name, grant.Skill.specialization), grant.Skill.levels];
-  if ("SkillGroup" in grant) return [`${grant.SkillGroup.name} group`, grant.SkillGroup.levels];
+  if ("Skill" in grant) return [learned(named("skills/skills", grant.Skill.name), grant.Skill.specialization), grant.Skill.levels];
+  if ("SkillGroup" in grant) return [t("{name} group", { name: named("skills/skillgroups", grant.SkillGroup.name) }), grant.SkillGroup.levels];
   if ("Knowledge" in grant) {
-    const k = grant.Knowledge;
-    return k.native ? [`${k.name} (native)`, 0] : [named(k.name, k.specialization), k.levels];
+    const { native, specialization, levels } = grant.Knowledge;
+    const name = named(["skills/knowledgeskills", ""], grant.Knowledge.name);
+    return native ? [t("{name} (native)", { name }), 0] : [learned(name, specialization), levels];
   }
-  if ("KnowledgePoints" in grant) return ["Knowledge points", grant.KnowledgePoints.points];
+  if ("KnowledgePoints" in grant) return [t("Knowledge points"), grant.KnowledgePoints.points];
   if ("Quality" in grant) {
     const { quality, times } = grant.Quality;
-    return [`${quality.name}${times > 1 ? ` ×${times}` : ""}`, 0];
+    return [`${named(QUALITY, quality.name)}${times > 1 ? ` ×${times}` : ""}`, 0];
   }
-  if ("Sinner" in grant) return [grant.Sinner.quality.name, 0];
-  if ("Contact" in grant) return [`${grant.Contact.name} (C${grant.Contact.connection}/L${grant.Contact.loyalty})`, 0];
-  return [`${grant.Nuyen.amount.toLocaleString()}¥`, 0];
+  if ("Sinner" in grant) return [named(QUALITY, grant.Sinner.quality.name), 0];
+  if ("Contact" in grant) return [t("{name} (C{connection}/L{loyalty})", { ...grant.Contact, name: anything(grant.Contact.name) }), 0];
+  return [`${num(grant.Nuyen.amount)}¥`, 0];
 }
 
 /** A module and its version can both raise the same thing; it is shown once. */
@@ -57,7 +79,7 @@ function summary(module: LifeModule): string {
   for (const [name, levels] of module.grants.map(parts)) {
     totals.set(name, (totals.get(name) ?? 0) + levels);
   }
-  return [...totals].map(([name, n]) => (n ? `${name} +${n}` : name)).join(", ") || "Nothing";
+  return [...totals].map(([name, n]) => (n ? `${name} +${n}` : name)).join(", ") || t("Nothing");
 }
 
 export default function LifeModulePanel() {
@@ -125,15 +147,14 @@ export default function LifeModulePanel() {
       setBusy(false);
     }
   };
-  const label = (name: string, blocked: string[]) =>
-    blocked.length > 0 ? `${name} — ${blocked.join("; ")}` : name;
+  const label = (name: string, blocked: Said[]) =>
+    blocked.length > 0 ? `${name} — ${blocked.map(said).join("; ")}` : name;
 
   return (
     <div>
-      <h2 className="text-xl font-semibold mb-2 text-cyber-heading">// Life Modules</h2>
+      <h2 className="text-xl font-semibold mb-2 text-cyber-heading">// {t("Life Modules")}</h2>
       <p className="text-sm text-cyber-text-dim mb-4">
-        Take one module for each stage of life, then as many from the last stage as you can pay for.
-        The rest of the karma is spent on the other tabs.
+        {t("Take one module for each stage of life, then as many from the last stage as you can pay for. The rest of the karma is spent on the other tabs.")}
       </p>
 
       <div className="flex gap-2 mb-3 flex-wrap">
@@ -150,28 +171,28 @@ export default function LifeModulePanel() {
                 : "border-cyber-border text-cyber-text-dim"
             }`}
           >
-            {s.name}
+            {stageShown(s.name)}
           </button>
         ))}
       </div>
 
       <div className="flex gap-2 mb-3 flex-wrap">
         <select
-          aria-label="Life module"
+          aria-label={t("Life module")}
           value={moduleId}
           onChange={(e) => pick(e.target.value)}
           className={`${FIELD} flex-1 min-w-48`}
         >
-          <option value="">Choose from {stage?.modules.length ?? 0}…</option>
-          {stage?.modules.map((m) => (
+          <option value="">{t("Choose from {n}…", { n: stage?.modules.length ?? 0 })}</option>
+          {sorted(stage?.modules ?? [], moduleShown).map((m) => (
             <option key={m.id} value={m.id} disabled={m.blocked.length > 0}>
-              {label(m.name, m.blocked)}
+              {label(moduleShown(m), m.blocked)}
             </option>
           ))}
         </select>
         {module && module.versions.length > 0 && (
           <select
-            aria-label="Version"
+            aria-label={t("Version")}
             value={versionId}
             onChange={(e) => {
               setVersionId(e.target.value);
@@ -180,10 +201,10 @@ export default function LifeModulePanel() {
             }}
             className={`${FIELD} flex-1 min-w-48`}
           >
-            <option value="">Which one?</option>
-            {module.versions.map((v) => (
+            <option value="">{t("Which one?")}</option>
+            {sorted(module.versions, versionShown).map((v) => (
               <option key={v.id} value={v.id} disabled={v.blocked.length > 0}>
-                {label(v.name, v.blocked)}
+                {label(versionShown(v), v.blocked)}
               </option>
             ))}
           </select>
@@ -193,7 +214,7 @@ export default function LifeModulePanel() {
           disabled={!offer?.complete || busy}
           className="px-4 py-1.5 bg-cyber-green-dim border border-cyber-green-dim hover:border-cyber-green rounded text-sm disabled:opacity-50 text-cyber-green font-mono"
         >
-          Add
+          {t("Add")}
         </button>
       </div>
 
@@ -201,36 +222,36 @@ export default function LifeModulePanel() {
       {offer && (
         <div className="border border-cyber-border rounded p-3 mb-4 text-sm text-cyber-text space-y-2">
           <p>
-            <span className="font-mono text-cyber-green">{offer.module.karma} karma</span>{" "}
+            <span className="font-mono text-cyber-green">{t("{n} karma", { n: offer.module.karma })}</span>{" "}
             <span className="text-cyber-text-dim">
               {offer.module.source} {offer.module.page}
             </span>
           </p>
-          <p>Gives: {summary(offer.module)}</p>
-          {offer.module.notes.map((n) => (
-            <p key={n} className="text-cyber-yellow">{n}</p>
+          <p>{t("Gives: {what}", { what: summary(offer.module) })}</p>
+          {offer.notes.map((n) => (
+            <p key={n.english} className="text-cyber-yellow">{said(n)}</p>
           ))}
           {offer.questions.map((q) => (
             <label key={q.key} className="flex items-center gap-2 flex-wrap">
-              <span className="min-w-40">{q.label}</span>
+              <span className="min-w-40">{said(q.label)}</span>
               {q.options.length > 0 ? (
                 <select
                   value={answers[q.key] ?? ""}
                   onChange={(e) => setAnswers({ ...answers, [q.key]: e.target.value })}
                   className={FIELD}
                 >
-                  <option value="">{q.otherwise ?? "Choose…"}</option>
+                  <option value="">{q.otherwise ? said(q.otherwise) : t("Choose…")}</option>
                   {q.options.map((o) => (
-                    <option key={o}>{o}</option>
+                    <option key={o} value={o}>{anything(o)}</option>
                   ))}
                 </select>
               ) : (
                 <input
                   type="text"
                   value={answers[q.key] ?? ""}
-                  placeholder={q.otherwise ?? "Needed"}
+                  placeholder={q.otherwise ? said(q.otherwise) : t("Needed")}
                   onChange={(e) => setAnswers({ ...answers, [q.key]: e.target.value })}
-                  className={`${FIELD} w-80`}
+                  className={`${FIELD} w-[28rem] max-w-full`}
                 />
               )}
             </label>
@@ -244,16 +265,16 @@ export default function LifeModulePanel() {
             <li key={m.id} className="bg-cyber-card border border-cyber-border rounded px-3 py-2 flex gap-3">
               <div className="flex-1">
                 <p className="text-sm text-cyber-heading">
-                  {m.name}
-                  {m.version && `: ${m.version}`}{" "}
+                  {moduleShown(m)}
+                  {m.version && `: ${versionShown({ name: m.version })}`}{" "}
                   <span className="text-cyber-text-dim">
-                    ({m.stage}, {m.karma} karma)
+                    {t("({stage}, {karma} karma)", { stage: stageShown(m.stage), karma: m.karma })}
                   </span>
                 </p>
                 <p className="text-xs text-cyber-text-dim mt-1">{summary(m)}</p>
               </div>
               <button
-                aria-label={`Remove ${m.name}`}
+                aria-label={t("Remove {name}", { name: moduleShown(m) })}
                 disabled={busy}
                 onClick={() => change(taken.filter((t) => t.id !== m.id))}
                 className="text-cyber-red text-sm"
@@ -267,7 +288,7 @@ export default function LifeModulePanel() {
       {warnings
         .filter((w) => w.field === "life_modules")
         .map((w, i) => (
-          <p key={i} className="text-cyber-yellow text-sm mt-2">{w.message}</p>
+          <p key={i} className="text-cyber-yellow text-sm mt-2">{said(w.said ?? w.message)}</p>
         ))}
     </div>
   );

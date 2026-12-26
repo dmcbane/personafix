@@ -7,7 +7,9 @@ use ts_rs::TS;
 
 use super::{data::rules, powers, spells::RITUALS};
 use crate::engine::sr6_gear::data::number;
+use crate::model::said::{self, Said};
 use crate::model::{character::CharacterBase, items::OwnedItem};
+use crate::say;
 
 /// What the Force of a focus is added to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -37,7 +39,7 @@ pub enum Use {
 }
 
 /// What it does, and the kind of spell or spirit it is made for.
-fn purpose(item: &OwnedItem) -> Result<Option<(Use, &str)>, String> {
+fn purpose(item: &OwnedItem) -> Result<Option<(Use, &str)>, Said> {
     let uses: BTreeMap<String, Use> = rules(Some(&item.data), &item.name)?.focus;
     if uses.is_empty() {
         return Ok(None);
@@ -47,7 +49,12 @@ fn purpose(item: &OwnedItem) -> Result<Option<(Use, &str)>, String> {
     }
     let (what, of) = item.choice.split_once(": ").unwrap_or((&item.choice, ""));
     let found = uses.get(what);
-    let found = found.ok_or_else(|| format!("{}: choose what it is for", item.name))?;
+    let found = found.ok_or_else(|| {
+        say!(
+            "{name}: choose what it is for",
+            name = said::name(&item.kind, &item.name)
+        )
+    })?;
     Ok(Some((*found, of)))
 }
 
@@ -66,12 +73,15 @@ pub fn is_told(item: &OwnedItem) -> bool {
 }
 
 /// Karma to bond it.
-pub fn bonding(item: &OwnedItem) -> Result<i32, String> {
+pub fn bonding(item: &OwnedItem) -> Result<i32, Said> {
     let price = number(item, "bondingKarma")?;
     let price = price.filter(|p| (1.0..=10_000.0).contains(p));
-    price
-        .map(|p| p as i32)
-        .ok_or_else(|| format!("{}: the data doesn't say what bonding it costs", item.name))
+    price.map(|p| p as i32).ok_or_else(|| {
+        say!(
+            "{name}: the data doesn't say what bonding it costs",
+            name = said::name(&item.kind, &item.name)
+        )
+    })
 }
 
 /// All foci someone has along or at home.
@@ -99,34 +109,41 @@ pub fn karma(items: &[OwnedItem]) -> i32 {
 }
 
 /// Levels of the power in a qi focus: its Force is four times the points that they cost.
-fn levels(item: &OwnedItem, each: i32) -> Result<i32, String> {
+fn levels(item: &OwnedItem, each: i32) -> Result<i32, Said> {
     let force = item.rating.clamp(0, 100) * 100;
     match each > 0 && force > 0 && force % (4 * each) == 0 {
         true => Ok(force / (4 * each)),
-        false => Err(format!(
-            "{} ({}): its Force must be a multiple of {}",
-            item.name,
-            item.choice,
-            f64::from(4 * each) / 100.0
+        false => Err(say!(
+            "{name} ({choice}): its Force must be a multiple of {each}",
+            name = said::name(&item.kind, &item.name),
+            choice = said::name("", &item.choice),
+            each = f64::from(4 * each) / 100.0
         )),
     }
 }
 
 /// The power that a focus holds, with its levels.
-pub fn held(item: &OwnedItem) -> Result<Vec<(powers::Given, i32)>, String> {
+pub fn held(item: &OwnedItem) -> Result<Vec<(powers::Given, i32)>, Said> {
     if !matches!(purpose(item)?, Some((Use::Power, _))) {
         return Ok(vec![]);
     }
     let given = powers::given(item)?;
     if given.is_empty() {
-        return Err(format!("{}: choose the power in it", item.name));
+        return Err(say!(
+            "{name}: choose the power in it",
+            name = said::name(&item.kind, &item.name)
+        ));
     }
     let with_levels = |g: powers::Given| {
         let each = powers::each(&g.data, &g.name, &g.choice)?;
         let levels = levels(item, each)?;
         if levels > 1 && !powers::has_levels(&g.data) {
             let force = each * 4 / 100;
-            return Err(format!("{} takes a focus of Force {force}", g.name));
+            return Err(say!(
+                "{name} takes a focus of Force {force}",
+                name = said::name("powers/powers", &g.name),
+                force
+            ));
         }
         Ok((g, levels))
     };
@@ -219,23 +236,34 @@ impl<'a> Awake<'a> {
     }
 
     /// Foci that give Edge against weaker spirits of one kind.
-    pub fn banishing(&self) -> Vec<String> {
+    pub fn banishing(&self) -> Vec<Said> {
         let all = self.0.iter().filter(|f| f.0 == Use::Banishing);
-        all.map(|(_, of, force)| format!("1 Edge against {of} below Force {force}"))
-            .collect()
+        all.map(|(_, of, force)| {
+            say!(
+                "1 Edge against {of} below Force {force}",
+                of = said::name("", *of),
+                force
+            )
+        })
+        .collect()
     }
 }
 
 /// What can't be, with what Essence leaves of Magic.
-pub fn problems(base: &CharacterBase) -> Vec<String> {
+pub fn problems(base: &CharacterBase) -> Vec<Said> {
     let all = all(&base.items);
     let bonded = all.iter().filter(|i| i.bonded);
     let magic = i32::from(super::grades::magic(base));
     let mut out = vec![];
     for item in bonded.clone() {
-        let (name, force) = (item.label(), item.rating);
+        let force = item.rating;
         if force > magic {
-            out.push(format!("{name}: Force {force} is above Magic {magic}"));
+            out.push(say!(
+                "{name}: Force {force} is above Magic {magic}",
+                name = item.said(),
+                force,
+                magic
+            ));
         }
         out.extend(bonding(item).err());
     }
@@ -243,17 +271,25 @@ pub fn problems(base: &CharacterBase) -> Vec<String> {
         out.extend(held(item).err());
         let for_adepts = matches!(purpose(item), Ok(Some((Use::Power, _))));
         if item.bonded && for_adepts && !super::has_powers(base.magic_tradition) {
-            out.push(format!("{} only works for adepts", item.label()));
+            out.push(say!("{name} only works for adepts", name = item.said()));
         }
     }
     let count = bonded.clone().count();
     if count as i64 > i64::from(magic) {
-        out.push(format!("{count} foci are bonded; Magic allows {magic}"));
+        out.push(say!(
+            "{count} foci are bonded; Magic allows {magic}",
+            count,
+            magic
+        ));
     }
     let force = bonded.map(|i| i.rating).fold(0, i32::saturating_add);
     if force > magic * 5 {
         let most = magic * 5;
-        out.push(format!("The bonded foci have Force {force} of {most}"));
+        out.push(say!(
+            "The bonded foci have Force {force} of {most}",
+            force,
+            most
+        ));
     }
     out
 }

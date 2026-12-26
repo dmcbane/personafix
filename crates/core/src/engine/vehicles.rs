@@ -9,7 +9,7 @@ use ts_rs::TS;
 use super::arms::{self, Facts, WeaponStats};
 use super::expr;
 use super::pools::{Pools, SkillPool};
-use crate::model::said::{Said, k, names, skill_name, word};
+use crate::model::said::{Said, k, name, names, skill_name, word};
 use crate::model::{
     character::ComputedCharacter,
     edition::Edition,
@@ -73,7 +73,7 @@ pub struct VehicleSheet {
     pub weapons: Vec<VehicleWeapon>,
     pub pools: Vec<VehiclePool>,
     /// What couldn't be worked out, worded for display.
-    pub problems: Vec<String>,
+    pub problems: Vec<Said>,
 }
 
 /// The `offroad` values are for rough ground in SR5. In SR4, `offroad_accel` is the running
@@ -142,11 +142,12 @@ pub struct VehiclePool {
 // -- Numbers --
 
 /// Vehicles keep "4/3" in the game data and two fields in saved files.
-fn pair(item: &OwnedItem, field: &str, second: &str, problems: &mut Vec<String>) -> (i32, i32) {
+fn pair(item: &OwnedItem, field: &str, second: &str, problems: &mut Vec<Said>) -> (i32, i32) {
     let mut parts = item.field(field).split('/').map(str::trim);
     let mut read = |text: &str| {
         text.parse().unwrap_or_else(|_| {
-            problems.push(format!("{field} of {} is '{text}'", item.name));
+            let name = name(&item.kind, &item.name);
+            problems.push(say!("{field} of {name} is '{text}'", field, name, text));
             0
         })
     };
@@ -162,7 +163,7 @@ fn pair(item: &OwnedItem, field: &str, second: &str, problems: &mut Vec<String>)
     (first, other)
 }
 
-fn whole(item: &OwnedItem, field: &str, problems: &mut Vec<String>) -> i32 {
+fn whole(item: &OwnedItem, field: &str, problems: &mut Vec<Said>) -> i32 {
     pair(item, field, "", problems).0
 }
 
@@ -190,7 +191,7 @@ fn text(node: &Value) -> &str {
 /// The bonuses of mods that count: fitted, and not part of the vehicle's own numbers already.
 struct Bonuses<'a> {
     mods: Vec<&'a OwnedItem>,
-    problems: Vec<String>,
+    problems: Vec<Said>,
 }
 
 impl<'a> Bonuses<'a> {
@@ -209,8 +210,9 @@ impl<'a> Bonuses<'a> {
 
     fn evaluate(&mut self, m: &OwnedItem, formula: &str, name: &str, value: i32) -> f64 {
         let vars = [("Rating", f64::from(m.rating)), (name, f64::from(value))];
-        expr::evaluate(formula, &vars).unwrap_or_else(|e| {
-            self.problems.push(format!("{}: {e}", m.name));
+        expr::evaluate(formula, &vars).unwrap_or_else(|problem| {
+            let name = self::name(&m.kind, &m.name);
+            self.problems.push(say!("{name}: {problem}", name, problem));
             0.0
         })
     }
@@ -261,7 +263,7 @@ fn stats<'a>(
     vehicle: &OwnedItem,
     rules: impl Into<Rules<'a>>,
     without: Option<&str>,
-) -> (Stats, Vec<String>) {
+) -> (Stats, Vec<Said>) {
     let rules = rules.into();
     let edition = rules.edition;
     let mut problems = vec![];
@@ -391,7 +393,7 @@ fn sr4(vehicle: &OwnedItem, base: &Stats, b: &mut Bonuses, rules: Rules) -> Stat
 }
 
 /// The highest a fitted mod gives, if above `base`. SR4 mods have such values as fields.
-fn best(vehicle: &OwnedItem, field: &str, base: i32, problems: &mut Vec<String>) -> i32 {
+fn best(vehicle: &OwnedItem, field: &str, base: i32, problems: &mut Vec<Said>) -> i32 {
     let fitted = mods(vehicle).filter(|m| m.equipped);
     let values = fitted.map(|m| whole(m, field, problems));
     values.fold(base, i32::max)
@@ -466,14 +468,18 @@ pub fn highest_rating(vehicle: &OwnedItem, data: &Value) -> Option<f64> {
 // -- Room --
 
 /// Slots a mod or weapon mount takes. Negative: it makes room.
-fn slots_of(vehicle: &OwnedItem, part: &OwnedItem, edition: Edition) -> Result<i32, String> {
+fn slots_of(vehicle: &OwnedItem, part: &OwnedItem, edition: Edition) -> Result<i32, Said> {
     let mut sum = match part.field("slots") {
         "" => 0,
         formula => {
             let mut vars = variables(vehicle, edition, Some(&part.id)).to_vec();
             vars.push(("Rating", part.rating.into()));
             let value = expr::evaluate(formula, vars.as_slice());
-            value.map_err(|e| format!("{}: {e}", part.name))? as i32
+            let named = |problem| {
+                let name = name(&part.kind, &part.name);
+                say!("{name}: {problem}", name, problem)
+            };
+            value.map_err(named)? as i32
         }
     };
     if part.kind == MOUNT {
@@ -490,7 +496,7 @@ fn slots_of(vehicle: &OwnedItem, part: &OwnedItem, edition: Edition) -> Result<i
 }
 
 /// The room a vehicle has for modifications, and what is taken.
-pub fn slots(vehicle: &OwnedItem, edition: Edition) -> Result<Vec<Slots>, String> {
+pub fn slots(vehicle: &OwnedItem, edition: Edition) -> Result<Vec<Slots>, Said> {
     let fitted = vehicle
         .children
         .iter()
@@ -589,14 +595,14 @@ fn sheet(vehicle: &OwnedItem, c: &ComputedCharacter, facts: &Facts) -> VehicleSh
             match tag.as_str() {
                 "armor" | "selecttext" => {}
                 // Chummer swaps the sensor for a bigger one when this is added.
-                "improvesensor" => problems.push(format!(
-                    "{}: fit the next bigger sensor yourself, if it isn't there yet",
-                    m.name
+                "improvesensor" => problems.push(say!(
+                    "{name}: fit the next bigger sensor yourself, if it isn't there yet",
+                    name = name(&m.kind, &m.name)
                 )),
                 tag if applies(tag, edition) => {}
-                _ => problems.push(format!(
-                    "{}: part of what it does isn't counted yet",
-                    m.name
+                _ => problems.push(say!(
+                    "{name}: part of what it does isn't counted yet",
+                    name = name(&m.kind, &m.name)
                 )),
             }
         }

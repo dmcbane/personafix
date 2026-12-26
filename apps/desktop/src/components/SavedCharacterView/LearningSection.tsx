@@ -1,3 +1,5 @@
+import { name as named, said, sorted, t } from "../../lang";
+import { attributeShown, skillShown, specShown } from "../../store/helpers";
 import { useState } from "react";
 import type { ComputedCharacter, LedgerEvent, Raise } from "../../store/types";
 import MartialArtsPanel from "../MartialArtsPanel";
@@ -7,7 +9,12 @@ const button =
   "text-xs px-2 py-0.5 border border-cyber-border hover:border-cyber-green text-cyber-text hover:text-cyber-green rounded transition-colors disabled:opacity-30";
 const heading = "text-xs font-mono text-cyber-text-dim mb-2 mt-4";
 
+/** As its key, in English. */
 const label = (r: Raise) => (r.subject ? `${r.name} (${r.subject})` : r.name);
+
+/** The same, for showing. */
+const shown = (r: Raise) => (r.subject ? `${skillShown(r.name)} (${specShown(r.subject)})` : skillShown(r.name));
+const groupShown = (group: string) => named("skills/skillgroups", group);
 
 /** Raises and learns with karma. Prices, limits and what stands in the way come with the character. */
 export default function LearningSection({
@@ -38,13 +45,14 @@ export default function LearningSection({
 
   return (
     <>
-      <h3 className={heading}>Attributes</h3>
+      <h3 className={heading}>{t("Attributes")}</h3>
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
         {learning.attributes.map((r) => (
           <div key={r.name} className="bg-cyber-surface border border-cyber-border rounded px-2 py-1.5 flex items-center justify-between">
-            <span className="text-xs font-mono text-cyber-blue">{r.attribute} {r.from}</span>
+            <span className="text-xs font-mono text-cyber-blue">{t(r.attribute)} {r.from}</span>
             <RaiseButton
               raise={r}
+              called={attributeShown(r.name)}
               {...shared}
               onRaise={() =>
                 apply({ AttributeImproved: { attribute: r.name, from: r.from, to: r.from + 1, karma_cost: r.karma } })
@@ -54,7 +62,7 @@ export default function LearningSection({
         ))}
       </div>
 
-      <h3 className={heading}>Skills</h3>
+      <h3 className={heading}>{t("Skills")}</h3>
       <Rows>
         {learning.skills
           .filter((r) => r.from > 0)
@@ -104,7 +112,7 @@ export default function LearningSection({
         }
       />
 
-      {!sr6 && <h3 className={heading}>Skill groups</h3>}
+      {!sr6 && <h3 className={heading}>{t("Skill groups")}</h3>}
       {!sr6 && <Groups
         groups={learning.groups}
         owned={base.skill_groups.map((g) => g.name)}
@@ -118,7 +126,7 @@ export default function LearningSection({
         }
       />}
 
-      <h3 className={heading}>Knowledge and languages</h3>
+      <h3 className={heading}>{t("Knowledge and languages")}</h3>
       <Rows>
         {learning.knowledge.map((r) => (
           <Row
@@ -148,12 +156,12 @@ export default function LearningSection({
         }
       />
 
-      {!sr6 && <h3 className={heading}>Martial arts</h3>}
+      {!sr6 && <h3 className={heading}>{t("Martial arts")}</h3>}
       {!sr6 && <MartialArtsPanel
         edition={base.edition}
         items={base.items}
         prices={learning.martial_arts}
-        unit="karma"
+        unit={t("karma")}
         left={left}
         busy={applying}
         onAdd={(item, parent_id, karma) => void apply({ ItemAcquired: { item, parent_id, nuyen: 0, karma } })}
@@ -175,14 +183,14 @@ function Rows({ children }: { children: React.ReactNode }) {
   return <div className="space-y-1 max-h-64 overflow-y-auto">{children}</div>;
 }
 
-function RaiseButton({ raise: r, left, applying, onRaise }: Shared & { raise: Raise; onRaise: () => void }) {
-  if (r.blocked) return <span className="text-xs text-cyber-text-dim text-right">{r.blocked}</span>;
+function RaiseButton({ raise: r, called, left, applying, onRaise }: Shared & { raise: Raise; called: string; onRaise: () => void }) {
+  if (r.blocked.english) return <span className="text-xs text-cyber-text-dim text-right">{said(r.blocked)}</span>;
   return (
     <button
       onClick={onRaise}
       disabled={applying || r.karma > left}
-      aria-label={`Raise ${label(r)} in play`}
-      title={r.karma > left ? `Not enough karma: ${r.karma}` : `${r.karma} karma to reach ${r.from + 1}`}
+      aria-label={t("Raise {name} in play", { name: called })}
+      title={r.karma > left ? t("Not enough karma: {karma}", { karma: r.karma }) : t("{karma} karma to reach {rating}", { karma: r.karma, rating: r.from + 1 })}
       className={button}
     >
       +{r.karma}k
@@ -214,37 +222,37 @@ function Row({
   const price = r.specialization;
   const warning = r.breaks && (
     <p className="text-xs text-cyber-red">
-      This breaks the {r.breaks} group for good: from then on its skills are raised one by one.
+      {t("This breaks the {group} group for good: from then on its skills are raised one by one.", { group: groupShown(r.breaks) })}
     </p>
   );
   return (
     <div className="bg-cyber-surface border border-cyber-border rounded px-2 py-1">
       <div className="flex items-center gap-2">
         <span className="flex-1 text-sm text-cyber-text">
-          {label(r)}
-          {has.length > 0 && <span className="text-xs font-mono text-cyber-blue/70 ml-2">{has.join(", ")}</span>}
+          {shown(r)}
+          {has.length > 0 && <span className="text-xs font-mono text-cyber-blue/70 ml-2">{has.map(specShown).join(", ")}</span>}
         </span>
         <span className="text-xs font-mono text-cyber-blue">{r.from}</span>
-        <RaiseButton raise={r} onRaise={r.breaks ? () => setAsked(true) : onRaise} {...shared} />
+        <RaiseButton raise={r} called={shown(r)} onRaise={r.breaks ? () => setAsked(true) : onRaise} {...shared} />
         {r.expertise !== null && experts.map((s) => (
           <button
             key={s}
-            aria-label={`Expert in ${s}`}
-            title={`Make ${s} an expertise, for ${r.expertise} karma`}
+            aria-label={t("Expert in {name}", { name: specShown(s) })}
+            title={t("Make {name} an expertise, for {karma} karma", { name: specShown(s), karma: r.expertise ?? 0 })}
             disabled={shared.applying || (r.expertise ?? 0) > shared.left}
             onClick={() => void onExpert?.(s)}
             className={button}
           >
-            Expert
+            {t("Expert")}
           </button>
         ))}
         {price !== null && (
           <button
-            aria-label={`Specialize ${r.name} in play`}
+            aria-label={t("Specialize {name} in play", { name: skillShown(r.name) })}
             onClick={() => setOpen((o) => !o)}
             className={button}
           >
-            Spec
+            {t("Spec")}
           </button>
         )}
       </div>
@@ -259,9 +267,9 @@ function Row({
             }}
             className={button}
           >
-            Raise {r.name} alone
+            {t("Raise {name} alone", { name: skillShown(r.name) })}
           </button>
-          <button onClick={() => setAsked(false)} className={button}>Keep the group</button>
+          <button onClick={() => setAsked(false)} className={button}>{t("Keep the group")}</button>
         </div>
       )}
       {open && price !== null && warning}
@@ -271,7 +279,7 @@ function Row({
             value={name}
             onChange={setName}
             options={r.suggestions.filter((s) => !has.includes(s))}
-            placeholder="Specialization…"
+            placeholder={t("Specialization…")}
           />
           <button
             disabled={shared.applying || !name.trim() || price > shared.left}
@@ -282,7 +290,7 @@ function Row({
             }}
             className={button}
           >
-            Learn for {price}k
+            {t("Learn for {price}k", { price })}
           </button>
         </div>
       )}
@@ -305,20 +313,20 @@ function NewSkill({
   return (
     <div className="flex gap-2 mt-1 flex-wrap">
       <select value={skill ? name : ""} onChange={(e) => setName(e.target.value)} className={picker}>
-        <option value="">Learn a new skill…</option>
-        {skills.map((r) => (
-          <option key={r.name} value={r.name} disabled={!!r.blocked}>
-            {r.name} ({r.blocked || `${r.karma}k`})
+        <option value="">{t("Learn a new skill…")}</option>
+        {sorted(skills, shown).map((r) => (
+          <option key={r.name} value={r.name} disabled={!!r.blocked.english}>
+            {shown(r)} ({said(r.blocked) || `${r.karma}k`})
           </option>
         ))}
       </select>
       {skill?.exotic && (
-        <Suggest value={subject} onChange={setSubject} options={skill.suggestions} placeholder="For which one?" />
+        <Suggest value={subject} onChange={setSubject} options={skill.suggestions} placeholder={t("For which one?")} />
       )}
       <button
-        aria-label="Learn the skill"
+        aria-label={t("Learn the skill")}
         disabled={!skill || applying || skill.karma > left || (skill.exotic && !subject.trim())}
-        title={skill && skill.karma > left ? "Not enough karma" : undefined}
+        title={skill && skill.karma > left ? t("Not enough karma") : undefined}
         onClick={() => {
           if (!skill) return;
           void onLearn(skill, skill.exotic ? subject.trim() : "");
@@ -327,7 +335,7 @@ function NewSkill({
         }}
         className={button}
       >
-        Learn
+        {t("Learn")}
       </button>
     </div>
   );
@@ -350,30 +358,30 @@ function Groups({
         {mine.map((g) => (
           <div key={g.name} className="bg-cyber-surface border border-cyber-border rounded px-2 py-1 flex items-center gap-2">
             <span className="flex-1 text-sm text-cyber-text">
-              {g.name} <span className="text-xs text-cyber-text-dim">{g.members.join(", ")}</span>
+              {groupShown(g.name)} <span className="text-xs text-cyber-text-dim">{g.members.map(skillShown).join(", ")}</span>
             </span>
             <span className="text-xs font-mono text-cyber-blue">{g.from}</span>
-            <RaiseButton raise={g} onRaise={() => void onRaise(g)} {...shared} />
+            <RaiseButton raise={g} called={groupShown(g.name)} onRaise={() => void onRaise(g)} {...shared} />
           </div>
         ))}
       </Rows>
       <div className="flex gap-2 mt-1">
         <select value={group ? name : ""} onChange={(e) => setName(e.target.value)} className={picker}>
-          <option value="">Learn a skill group…</option>
-          {others.map((g) => (
-            <option key={g.name} value={g.name} disabled={!!g.blocked}>
-              {g.name} ({g.blocked || `${g.karma}k`})
+          <option value="">{t("Learn a skill group…")}</option>
+          {sorted(others, (g) => groupShown(g.name)).map((g) => (
+            <option key={g.name} value={g.name} disabled={!!g.blocked.english}>
+              {groupShown(g.name)} ({said(g.blocked) || `${g.karma}k`})
             </option>
           ))}
         </select>
         <button
-          aria-label="Learn the group"
+          aria-label={t("Learn the group")}
           disabled={!group || shared.applying || group.karma > shared.left}
-          title={group && group.karma > shared.left ? "Not enough karma" : undefined}
+          title={group && group.karma > shared.left ? t("Not enough karma") : undefined}
           onClick={() => group && void onRaise(group)}
           className={button}
         >
-          Learn
+          {t("Learn")}
         </button>
       </div>
     </>
@@ -392,30 +400,30 @@ function NewKnowledge({
   if (!raise) return null;
   return (
     <div className="flex gap-2 mt-1 flex-wrap">
-      <Suggest value={name} onChange={setName} options={raise.suggestions} placeholder="New knowledge or language…" />
+      <Suggest value={name} onChange={setName} options={raise.suggestions} placeholder={t("New knowledge or language…")} />
       <select
-        aria-label="Kind of knowledge"
+        aria-label={t("Kind of knowledge")}
         value={category}
         onChange={(e) => setCategory(e.target.value)}
         className="bg-cyber-surface border border-cyber-border rounded px-2 py-1 text-sm text-cyber-text"
       >
         {categories.map((r) => (
           <option key={r.category} value={r.category}>
-            {r.category} ({r.karma}k)
+            {named("skills/categories", r.category)} ({r.karma}k)
           </option>
         ))}
       </select>
       <button
-        aria-label="Learn the knowledge"
+        aria-label={t("Learn the knowledge")}
         disabled={!name.trim() || applying || raise.karma > left}
-        title={raise.karma > left ? "Not enough karma" : undefined}
+        title={raise.karma > left ? t("Not enough karma") : undefined}
         onClick={() => {
           void onLearn(raise, name.trim());
           setName("");
         }}
         className={button}
       >
-        Learn
+        {t("Learn")}
       </button>
     </div>
   );

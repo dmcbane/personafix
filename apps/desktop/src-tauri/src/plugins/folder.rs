@@ -5,6 +5,8 @@
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
 
+use personafix_core::model::said::Said;
+use personafix_core::say;
 use serde::{Deserialize, Serialize};
 
 use super::manifest::is_id;
@@ -22,7 +24,7 @@ struct Switch {
     plugin: String,
     /// Of the files the player has seen. Others have to be switched on anew.
     print: String,
-    /// Why the app has switched it off.
+    /// Why the app has switched it off, in English.
     #[serde(default)]
     stopped: Option<String>,
 }
@@ -34,7 +36,7 @@ pub enum State {
     On,
     /// Its files aren't those that were switched on.
     Changed,
-    Stopped(String),
+    Stopped(Said),
 }
 
 /// All in one place: the app's folder, or a test's.
@@ -61,7 +63,7 @@ impl Plugins {
     pub fn folder(&self, id: &str) -> Result<PathBuf, AppError> {
         match is_id(id) {
             true => Ok(self.all().join(id)),
-            false => Err(AppError::validation("No plugin can have this id")),
+            false => Err(AppError::validation(say!("No plugin can have this id"))),
         }
     }
 
@@ -86,7 +88,9 @@ impl Plugins {
     pub fn get(&self, id: &str) -> Result<Package, AppError> {
         let found = package::read(&self.folder(id)?).map_err(AppError::validation)?;
         if found.manifest.id != id {
-            return Err(AppError::validation("Its id isn't the name of its folder"));
+            return Err(AppError::validation(say!(
+                "Its id isn't the name of its folder"
+            )));
         }
         Ok(found)
     }
@@ -97,8 +101,8 @@ impl Plugins {
         let place = self.folder(&package.manifest.id)?;
         let there = place.exists();
         if !there && self.ids()?.len() >= MOST_PLUGINS {
-            let message = format!("There can be {MOST_PLUGINS} plugins at most");
-            return Err(AppError::validation(message));
+            let told = say!("There can be {n} plugins at most", n = MOST_PLUGINS);
+            return Err(AppError::validation(told));
         }
         std::fs::create_dir_all(self.all())?;
         let work = tempfile::Builder::new()
@@ -186,7 +190,7 @@ impl Plugins {
                 Some(s) if s.print != package.print => State::Changed,
                 Some(Switch {
                     stopped: Some(why), ..
-                }) => State::Stopped(why),
+                }) => State::Stopped(Said::untranslated(why)),
                 Some(_) => State::On,
             },
         )
@@ -239,7 +243,10 @@ mod tests {
         assert_eq!(plugins.state("c1", &two).unwrap(), State::Changed);
         let why = "it takes too long".to_string();
         plugins.switch_on("c1", &one, Some(why.clone())).unwrap();
-        assert_eq!(plugins.state("c1", &one).unwrap(), State::Stopped(why));
+        assert_eq!(
+            plugins.state("c1", &one).unwrap(),
+            State::Stopped(Said::untranslated(why))
+        );
         plugins.switch_on("c1", &two, None).unwrap();
         assert_eq!(plugins.state("c1", &two).unwrap(), State::On);
         plugins.switch_off("c1", "my-plugin").unwrap();

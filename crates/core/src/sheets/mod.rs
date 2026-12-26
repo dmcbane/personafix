@@ -153,8 +153,8 @@ impl Table {
     }
 }
 
-/// Words the game data describes things with. Others stay as they are.
-const TERMS: [&str; 45] = [
+/// Words the game data describes things with.
+const TERMS: [&str; 49] = [
     k("Active"),
     k("Always"),
     k("Area"),
@@ -200,6 +200,91 @@ const TERMS: [&str; 45] = [
     k("Touch"),
     k("Contractual"),
     k("Anchored"),
+    k("Cyberware"),
+    k("IC"),
+    k("Icon"),
+    k("Interrupt"),
+];
+
+/// The parts of short codes such as "10P" or "15(c)", for the list of texts.
+#[allow(dead_code)]
+const CODES: [&str; 76] = [
+    k("P @damage"),
+    k("S @damage"),
+    k("As @damage"),
+    k("Chemical @damage"),
+    k("Drug @damage"),
+    k("Fire @damage"),
+    k("Grenade @damage"),
+    k("Mortar @damage"),
+    k("Missile @damage"),
+    k("Rocket @damage"),
+    k("Toxin @damage"),
+    k("as @damage"),
+    k("chemical @damage"),
+    k("drone @damage"),
+    k("fire @damage"),
+    k("grenade @damage"),
+    k("half @damage"),
+    k("meters @damage"),
+    k("mines @damage"),
+    k("missile @damage"),
+    k("or @damage"),
+    k("round @damage"),
+    k("special @damage"),
+    k("then @damage"),
+    k("SS @mode"),
+    k("SA @mode"),
+    k("BF @mode"),
+    k("FA @mode"),
+    k("External @ammo"),
+    k("Source @ammo"),
+    k("battery @ammo"),
+    k("belt @ammo"),
+    k("box @ammo"),
+    k("c @ammo"),
+    k("cy @ammo"),
+    k("d @ammo"),
+    k("b @ammo"),
+    k("ml @ammo"),
+    k("energy @ammo"),
+    k("Energy @ammo"),
+    k("external @ammo"),
+    k("or @ammo"),
+    k("source @ammo"),
+    k("tank @ammo"),
+    k("LOS @range"),
+    k("T @range"),
+    k("S @range"),
+    k("A @range"),
+    k("MAG @range"),
+    k("None @range"),
+    k("Node @range"),
+    k("Varies @range"),
+    k("or @range"),
+    k("I @duration"),
+    k("S @duration"),
+    k("P @duration"),
+    k("E @duration"),
+    k("Indefinate @duration"),
+    k("None @duration"),
+    k("F @formula"),
+    k("L @formula"),
+    k("DV @formula"),
+    k("Damage @formula"),
+    k("Value @formula"),
+    k("Disease @formula"),
+    k("Overflow @formula"),
+    k("Power @formula"),
+    k("Radiation @formula"),
+    k("Toxin @formula"),
+    k("damage @formula"),
+    k("Per Spell @range"),
+    k("As ritual @range"),
+    k("Per Spell @duration"),
+    k("As ritual @duration"),
+    k("Predetermined by Sprite @duration"),
+    k("F x 10 Combat Turns @duration"),
 ];
 
 impl Subject<'_> {
@@ -208,7 +293,7 @@ impl Subject<'_> {
         let one = |term: &str| match term {
             "LOS(A)" => self.t("LOS (A)"),
             term if TERMS.contains(&term) => self.t(term),
-            term => term.to_string(),
+            term => self.codes("range", term),
         };
         if self.language.is_english() {
             return all.to_string();
@@ -251,6 +336,11 @@ impl Subject<'_> {
         }
     }
 
+    /// Short codes such as "10P". What they are for tells the letters apart: see [`CODES`].
+    fn codes(&self, context: &str, text: &str) -> String {
+        self.language.codes(context, text)
+    }
+
     /// The same for each of them, as one line.
     fn names<'a>(&self, kind: &str, all: impl IntoIterator<Item = &'a String>) -> String {
         let all = all.into_iter().map(|n| self.name(&[kind], n));
@@ -265,12 +355,16 @@ impl Subject<'_> {
     fn chosen(&self, kind: &str, name: &str, choice: &str) -> String {
         match choice {
             "" => self.name(&[kind], name),
-            // What was picked can be of any kind, or the player's own words.
-            choice => format!(
-                "{} ({})",
-                self.name(&[kind], name),
-                self.name(&[""], choice)
-            ),
+            choice => format!("{} ({})", self.name(&[kind], name), self.picked(choice)),
+        }
+    }
+
+    /// It can be of any kind, or the player's own words.
+    fn picked(&self, choice: &str) -> String {
+        match choice {
+            "Left" => self.t_in("side", "Left"),
+            "Right" => self.t_in("side", "Right"),
+            choice => self.name(&[""], choice),
         }
     }
 

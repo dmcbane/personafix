@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { cameWith, qualityLabel } from "../../store/helpers";
+import { cameWith, qualityLabel, qualityShown } from "../../store/helpers";
 import { canLeave, priceInPlay, rulesOf } from "../../store/sr6Qualities";
 import type { ComputedCharacter, Condition, LedgerEvent, Quality } from "../../store/types";
 import StatBox from "../SavedCharacterView/StatBox";
@@ -18,15 +18,16 @@ import { RemoveButton, row } from "./ui";
 import { byLimb, LimbSkills, useLimb } from "./Limbs";
 import Vehicles from "./Vehicles";
 import Weapons from "./Weapons";
+import { anything, name, rich, said, t } from "../../lang";
 
 export function sr6Stats({ sr6 }: ComputedCharacter): [string, string | number][] {
   if (!sr6) return [];
   return [
-    ["Defense Rating", sr6.defense_rating],
-    ["Unarmed Attack Rating", sr6.unarmed_attack_rating],
-    ["Major / Minor Actions", `${sr6.major_actions} / ${sr6.minor_actions}`],
-    ["Lift / Overhead", `${sr6.lift_kg} / ${sr6.lift_overhead_kg} kg`],
-    ...sr6.limbs.map((l): [string, string] => [`${l.name}: AGI / STR`, `${l.agility} / ${l.strength}`]),
+    [t("Defense Rating"), sr6.defense_rating],
+    [t("Unarmed Attack Rating"), sr6.unarmed_attack_rating],
+    [t("Major / Minor Actions"), `${sr6.major_actions} / ${sr6.minor_actions}`],
+    [t("Lift / Overhead"), `${sr6.lift_kg} / ${sr6.lift_overhead_kg} kg`],
+    ...sr6.limbs.map((l): [string, string] => [`${anything(l.name)}: ${t("AGI")} / ${t("STR")}`, `${l.agility} / ${l.strength}`]),
   ];
 }
 
@@ -61,7 +62,7 @@ export function PlayCard({
     <>
     <Tests saved={saved} wounds={wounds} sustained={sustained} change={change} roll={onRoll} />
     <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4 space-y-3">
-      <h2 className="text-sm font-semibold text-cyber-heading font-mono">// Combat</h2>
+      <h2 className="text-sm font-semibold text-cyber-heading font-mono">// {t("Combat")}</h2>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
         {sr6Stats(saved).map(([label, value]) => <StatBox key={label} label={label} value={value} />)}
       </div>
@@ -72,7 +73,7 @@ export function PlayCard({
       <Reminders saved={saved} change={change} at={["Attacks", "Vehicles"]} />
     </div>
     <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4">
-      <h2 className="text-sm font-semibold text-cyber-heading font-mono mb-3">// Matrix</h2>
+      <h2 className="text-sm font-semibold text-cyber-heading font-mono mb-3">// {t("Matrix")}</h2>
       <Matrix saved={saved} wounds={hindered + state("LOG")} busy={busy} apply={apply} onRoll={onRoll} change={change} dumpshock={<Dumpshock saved={saved} change={change} roll={onRoll} />} />
       <Reminders saved={saved} change={change} at={["Matrix"]} />
     </div>
@@ -101,10 +102,10 @@ export function Qualities({
   const inPlay = (q: Quality, removing: boolean) => priceInPlay(q, removing, saved.base);
   const arts = saved.sr6?.arts;
   const blocked = (q: Quality) => {
-    if (qualities.some((own) => own.id === q.id)) return "The character has it already.";
+    if (qualities.some((own) => own.id === q.id)) return t("The character has it already.");
     // An infection comes whether it can be paid for or not.
-    if (rulesOf(q).infection) return arts?.infected ? "There can only be one kind of infection." : "";
-    return inPlay(q, false) > left ? "Not enough karma." : "";
+    if (rulesOf(q).infection) return arts?.infected ? t("There can only be one kind of infection.") : "";
+    return inPlay(q, false) > left ? t("Not enough karma.") : "";
   };
   return (
     <div className="bg-cyber-card border border-cyber-border rounded-lg p-4 mb-4">
@@ -112,13 +113,13 @@ export function Qualities({
         onClick={() => setOpen((o) => !o)}
         className="text-lg font-semibold text-cyber-heading font-mono flex items-center gap-2 w-full text-left"
       >
-        // Change Qualities
-        <span className="text-xs text-cyber-text-dim ml-auto">{open ? "▲ collapse" : "▼ expand"}</span>
+        // {t("Change Qualities")}
+        <span className="text-xs text-cyber-text-dim ml-auto">{open ? t("▲ collapse") : t("▼ expand")}</span>
       </button>
       {open && (
         <div className="mt-4">
           <p className="text-xs text-cyber-text-dim font-mono mb-3">
-            Available: <span className="text-cyber-green">{left}</span> karma
+            {rich("Available: {karma} karma", { karma: <span className="text-cyber-green">{left}</span> })}
           </p>
           <QualityPicker
             price={(q) => inPlay(q, false)}
@@ -137,10 +138,10 @@ export function Qualities({
           />
           {leaving && (
             <div className="flex gap-4 mb-2 text-sm border border-cyber-red/50 rounded p-3">
-              <span className="flex-1">Remove {qualityLabel(leaving)} for {inPlay(leaving, true)} karma?</span>
+              <span className="flex-1">{t("Remove {name} for {cost} karma?", { name: qualityShown(leaving), cost: inPlay(leaving, true) })}</span>
               <button
                 disabled={applying || inPlay(leaving, true) > left}
-                title={inPlay(leaving, true) > left ? "Not enough karma" : undefined}
+                title={inPlay(leaving, true) > left ? t("Not enough karma") : undefined}
                 onClick={() => {
                   void apply({
                     QualityRemoved: {
@@ -151,25 +152,25 @@ export function Qualities({
                 }}
                 className="text-cyber-red font-mono disabled:opacity-30"
               >
-                Remove
+                {t("Remove")}
               </button>
-              <button onClick={() => setLeaving(null)} className="text-cyber-text-dim font-mono">Keep</button>
+              <button onClick={() => setLeaving(null)} className="text-cyber-text-dim font-mono">{t("Keep")}</button>
             </div>
           )}
           <div className="space-y-1">
             {qualities.map((q) => (
               <div key={q.id} className={row}>
                 <span className="flex-1 text-cyber-text">
-              {qualityLabel(q)} {q.option && <span className="text-xs text-cyber-text-dim">{q.option}</span>}
+              {qualityShown(q)} {q.option && <span className="text-xs text-cyber-text-dim">{anything(q.option)}</span>}
             </span>
                 {q.free
                   ? <span className="text-xs font-mono text-cyber-text-dim">{cameWith(q)}</span>
-                  : canLeave(q) && <RemoveButton name={q.name} onClick={() => setLeaving(q)} />}
+                  : canLeave(q) && <RemoveButton name={name("qualities/qualities", q.name)} onClick={() => setLeaving(q)} />}
               </div>
             ))}
           </div>
           <PathSteps saved={saved} applying={applying} apply={apply} />
-          {arts?.warnings.map((w) => <p key={w} className="text-xs text-cyber-yellow mt-1">{w}</p>)}
+          {arts?.warnings.map((w) => <p key={w.english} className="text-xs text-cyber-yellow mt-1">{said(w)}</p>)}
           <Unapplied unapplied={saved.unapplied} />
         </div>
       )}

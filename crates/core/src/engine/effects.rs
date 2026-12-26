@@ -14,8 +14,9 @@ use serde_json::Value;
 use ts_rs::TS;
 
 use super::expr::{self, Variables};
-use crate::model::said::k;
+use crate::model::said::{Said, k};
 use crate::model::{edition::Edition, rule_table::Rules};
+use crate::say;
 
 mod critter;
 mod magic;
@@ -353,7 +354,7 @@ pub struct Compiled {
     /// Tags needing a player choice that `Context::choice` didn't supply.
     pub choices_needed: Vec<String>,
     /// Tags or values that couldn't be used, worded for display.
-    pub problems: Vec<String>,
+    pub problems: Vec<Said>,
 }
 
 pub struct Context<'a, V: Variables + ?Sized> {
@@ -654,7 +655,11 @@ impl<V: Variables + ?Sized> Compiler<'_, V> {
                             self.attribute(tag, pick, name);
                         }
                     } else {
-                        self.problem(format!("{tag}: can't match '{choice}' to its choices"));
+                        self.problem(say!(
+                            "{tag}: can't match '{choice}' to its choices",
+                            tag,
+                            choice
+                        ));
                     }
                 }
             }
@@ -676,7 +681,7 @@ impl<V: Variables + ?Sized> Compiler<'_, V> {
                     let e = Effect::new(K::LimbSynergy, name, 0.0);
                     self.out.effects.push(e);
                 }
-                None => self.problem(format!("{tag}: no attribute named")),
+                None => self.problem(say!("{tag}: no attribute named", tag)),
             },
             "enabletab" => {
                 for name in node.get("name").map(each).unwrap_or_default() {
@@ -734,7 +739,7 @@ impl<V: Variables + ?Sized> Compiler<'_, V> {
                     }
                 }
                 if node.get("sharedthresholdoffset").is_some() {
-                    self.problem(format!("{tag}: sharedthresholdoffset is not supported"));
+                    self.problem(say!("{tag}: sharedthresholdoffset is not supported", tag));
                 }
             }
             "specificskill" => self.skill(tag, node, K::Skill, "bonus", None),
@@ -783,7 +788,13 @@ impl<V: Variables + ?Sized> Compiler<'_, V> {
                     "Physical" => K::PhysicalLimit,
                     "Mental" => K::MentalLimit,
                     "Social" => K::SocialLimit,
-                    _ => return self.problem(format!("{tag}: there is no '{limit}' limit")),
+                    _ => {
+                        return self.problem(say!(
+                            "{tag}: there is no '{limit}' limit",
+                            tag,
+                            limit
+                        ));
+                    }
                 };
                 let mut e = Effect::new(kind, "", self.number(tag, node, &["value"]));
                 // These are listed beside the limit, never added to it.
@@ -839,7 +850,7 @@ impl<V: Variables + ?Sized> Compiler<'_, V> {
     }
 
     fn unsupported(&mut self, tag: &str) {
-        self.problem(format!("'{tag}' is not supported yet"));
+        self.problem(say!("'{tag}' is not supported yet", tag));
     }
 
     fn named(&mut self, kind: EffectKind, node: &Value) {
@@ -851,14 +862,15 @@ impl<V: Variables + ?Sized> Compiler<'_, V> {
     fn attribute(&mut self, tag: &str, node: &Value, name: &str) {
         let name = name.trim();
         if name.is_empty() {
-            return self.problem(format!("{tag}: no attribute named"));
+            return self.problem(say!("{tag}: no attribute named", tag));
         }
         let mut e = Effect::new(EffectKind::Attribute, name, 0.0);
         e.value = self.number(tag, node, &["val", "value"]);
         e.min = self.number(tag, node, &["min"]);
         e.max = if text(node, "max").ends_with("-natural") {
-            self.problem(format!(
-                "{tag}: maximum relative to the metatype is not supported"
+            self.problem(say!(
+                "{tag}: maximum relative to the metatype is not supported",
+                tag
             ));
             0.0
         } else {
@@ -904,7 +916,7 @@ impl<V: Variables + ?Sized> Compiler<'_, V> {
             Ok(v) if self.ctx.edition == Edition::SR4 => v.floor(),
             Ok(v) => v,
             Err(e) => {
-                self.problem(format!("{tag}: {e}"));
+                self.problem(say!("{tag}: {problem}", tag, problem = e));
                 0.0
             }
         }
@@ -928,7 +940,7 @@ impl<V: Variables + ?Sized> Compiler<'_, V> {
         self.precedence(node).or_else(|| self.unique.clone())
     }
 
-    fn problem(&mut self, message: String) {
+    fn problem(&mut self, message: Said) {
         self.out.problems.push(message);
     }
 }

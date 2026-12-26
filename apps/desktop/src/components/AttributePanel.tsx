@@ -9,17 +9,18 @@ import {
   sr5StartingMagic,
   type AttributeName,
 } from "../store/characterStore";
+import { k, rich, t } from "../lang";
 
 const ATTR_LABELS: Record<AttributeName, string> = {
-  body: "BOD",
-  agility: "AGI",
-  reaction: "REA",
-  strength: "STR",
-  willpower: "WIL",
-  logic: "LOG",
-  intuition: "INT",
-  charisma: "CHA",
-  edge: "EDG",
+  body: k("BOD"),
+  agility: k("AGI"),
+  reaction: k("REA"),
+  strength: k("STR"),
+  willpower: k("WIL"),
+  logic: k("LOG"),
+  intuition: k("INT"),
+  charisma: k("CHA"),
+  edge: k("EDG"),
 };
 
 export default function AttributePanel() {
@@ -61,27 +62,23 @@ export default function AttributePanel() {
   return (
     <div>
       <h2 className="text-xl font-semibold mb-4 text-cyber-heading">
-        // Attributes
+        // {t("Attributes")}
       </h2>
       {!isSR5 && !critter && (
         <p className="text-sm text-cyber-text-dim mb-4 font-mono">
-          {pointBuy || draft.build?.method === "Karma" ? "Karma" : "BP"} spent:{" "}
-          <span className="text-cyber-green">{line("attributes")?.spent ?? 0}</span>
+          {rich(pointBuy || draft.build?.method === "Karma" ? "Karma spent: {spent}" : "BP spent: {spent}", {
+            spent: <span className="text-cyber-green">{line("attributes")?.spent ?? 0}</span>,
+          })}
         </p>
       )}
       {isSR5 && (
         <p className="text-sm text-cyber-text-dim mb-4 font-mono">
-          Attribute points:{" "}
-          <span
-            className={
-              sr5AttrSpent > sr5AttrAlloc ? "text-cyber-red" : "text-cyber-green"
-            }
-          >
-            {sr5AttrSpent}
-          </span>{" "}
-          / {sr5AttrAlloc}
+          {rich("Attribute points: {spent} / {available}", {
+            spent: <span className={sr5AttrSpent > sr5AttrAlloc ? "text-cyber-red" : "text-cyber-green"}>{sr5AttrSpent}</span>,
+            available: sr5AttrAlloc,
+          })}
           <span className="text-xs ml-3 text-cyber-text-dim">
-            (Edge from metatype pool — not counted here)
+            {t("(Edge from metatype pool — not counted here)")}
           </span>
         </p>
       )}
@@ -98,7 +95,7 @@ export default function AttributePanel() {
               className="flex items-center gap-3 bg-cyber-card border border-cyber-border rounded px-3 py-2"
             >
               <span className="text-cyber-blue font-mono w-10 text-sm font-semibold">
-                {ATTR_LABELS[attr]}
+                {t(ATTR_LABELS[attr])}
               </span>
               <button
                 onClick={() => handleChange(attr, Math.max(min, value - 1))}
@@ -122,7 +119,7 @@ export default function AttributePanel() {
               </span>
               {isSR5 && (
                 <KarmaStepper
-                  name={ATTR_LABELS[attr]}
+                  name={t(ATTR_LABELS[attr])}
                   value={attributeKarma[attr] ?? 0}
                   canRaise={value < max}
                   onChange={(change) => changeKarma(attr, change)}
@@ -138,7 +135,8 @@ export default function AttributePanel() {
       {/* Magic / Resonance row */}
       {magicPriorityMax > 0 && (() => {
         const isTech = critter ? !!critter.resonance : draft.magic_tradition === "Technomancer";
-        const attrLabel = isTech ? "RES" : "MAG";
+        const attrLabel = isTech ? t("RES") : t("MAG");
+        const limitsOf = { name: isTech ? t("Resonance") : t("Magic"), least: magicStarting, most: magicPriorityMax };
         const curVal = isTech
           ? (draft.attributes.resonance ?? magicStarting)
           : (draft.attributes.magic ?? magicStarting);
@@ -148,8 +146,8 @@ export default function AttributePanel() {
         return (
         <div className="mt-4">
           <h3 className="text-sm font-mono text-cyber-text-dim mb-2">
-            {isTech ? "Resonance" : "Magic"} — {critter ? "from" : "starting"} {magicStarting}, max {magicPriorityMax}
-            {isSR5 && ` (raises above ${magicStarting} cost special attribute points)`}
+            {critter ? t("{name} — from {least}, max {most}", limitsOf) : t("{name} — starting {least}, max {most}", limitsOf)}
+            {isSR5 && ` ${t("(raises above {n} cost special attribute points)", { n: magicStarting })}`}
           </h3>
           <div className="flex items-center gap-3 bg-cyber-card border border-cyber-border rounded px-3 py-2">
             <span className="text-cyber-purple font-mono w-10 text-sm font-semibold">
@@ -194,9 +192,9 @@ export default function AttributePanel() {
           )}
           {isSR5 && (
             <p className="text-xs text-cyber-text-dim font-mono mt-1">
-              Special pool: <span className={sr5SpecialSpent > sr5SpecialPool ? "text-cyber-red" : "text-cyber-green"}>
-                {sr5SpecialSpent}/{sr5SpecialPool}
-              </span> spent (includes Edge above racial min)
+              {rich("Special pool: {pool} spent (includes Edge above racial min)", {
+                pool: <span className={sr5SpecialSpent > sr5SpecialPool ? "text-cyber-red" : "text-cyber-green"}>{sr5SpecialSpent}/{sr5SpecialPool}</span>,
+              })}
             </p>
           )}
         </div>
@@ -204,7 +202,7 @@ export default function AttributePanel() {
       })()}
       {isSR5 && magicPriorityMax === 0 && !limits.depth && (
         <p className="mt-3 text-xs text-cyber-text-dim font-mono">
-          Mundane priority — no magic or resonance attribute
+          {t("Mundane priority — no magic or resonance attribute")}
         </p>
       )}
     </div>

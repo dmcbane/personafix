@@ -72,7 +72,7 @@ pub(super) fn of(c: &ComputedCharacter, career: &Career) -> Vec<Score> {
     };
     let given = |what: Standing| {
         let by = career.changes.get(&(what, String::new()));
-        ("From play".to_string(), by.copied().unwrap_or(0))
+        (k("From play").to_string(), by.copied().unwrap_or(0))
     };
     let label = |text: &str, value: i32| (text.to_string(), value);
 
@@ -140,7 +140,7 @@ fn sixth(career: &Career) -> Vec<Score> {
             if *of != what {
                 continue;
             }
-            let own = score(what, least, vec![("From play".to_string(), *by)]);
+            let own = score(what, least, vec![(k("From play").to_string(), *by)]);
             match faction.is_empty() {
                 true => {
                     let all = out.iter_mut().rfind(|s| s.faction.is_empty());

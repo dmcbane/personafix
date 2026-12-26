@@ -18,7 +18,7 @@ use super::{
     effects::{EffectKind, stack, total},
     pools, sheet,
 };
-use crate::model::said::k;
+use crate::model::said::{Said, k};
 use crate::model::{
     attributes::RacialLimits, character::ComputedCharacter, edition::Edition, items::OwnedItem,
 };
@@ -91,7 +91,7 @@ pub struct WeaponStats {
     /// Owned ammunition that fits.
     pub loadable: Vec<Ammunition>,
     /// What couldn't be worked out.
-    pub problems: Vec<String>,
+    pub problems: Vec<Said>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, TS)]

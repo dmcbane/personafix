@@ -6,6 +6,8 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 use serde_json::Value;
 
+use crate::model::said::{self, Said};
+use crate::say;
 use crate::{
     engine::expr,
     model::items::{MADE_UP, OwnedItem},
@@ -30,32 +32,54 @@ fn value<'a>(item: &'a OwnedItem, field: &str) -> Option<&'a Value> {
 }
 
 /// A number or formula. None: the data has no such field.
-pub fn number(item: &OwnedItem, field: &str) -> Result<Option<f64>, String> {
+pub fn number(item: &OwnedItem, field: &str) -> Result<Option<f64>, Said> {
     match value(item, field) {
         None | Some(Value::Null) => Ok(None),
         Some(value) => read(item, value).map(Some),
     }
 }
 
-pub(super) fn read(item: &OwnedItem, value: &Value) -> Result<f64, String> {
+pub(super) fn read(item: &OwnedItem, value: &Value) -> Result<f64, Said> {
     let vars = [("Rating", f64::from(item.rating))];
     match value {
-        Value::Number(n) => n.as_f64().ok_or_else(|| format!("{}: {n}", item.name)),
+        Value::Number(n) => n.as_f64().ok_or_else(|| {
+            say!(
+                "{name}: {problem}",
+                name = said::name(&item.kind, &item.name),
+                problem = n.to_string()
+            )
+        }),
         Value::String(text) => match expr::cost(text, &vars) {
             Ok(expr::Cost::Fixed(value) | expr::Cost::Variable { min: value, .. }) => Ok(value),
-            Ok(_) => Err(format!("{}: '{text}' isn't a number", item.name)),
-            Err(e) => Err(format!("{}: {e}", item.name)),
+            Ok(_) => Err(say!(
+                "{name}: '{text}' isn't a number",
+                name = said::name(&item.kind, &item.name),
+                text
+            )),
+            Err(e) => Err(say!(
+                "{name}: {problem}",
+                name = said::name(&item.kind, &item.name),
+                problem = e.to_string()
+            )),
         },
-        other => Err(format!("{}: {other} isn't a number", item.name)),
+        other => Err(say!(
+            "{name}: {other} isn't a number",
+            name = said::name(&item.kind, &item.name),
+            other = other.to_string()
+        )),
     }
 }
 
 /// How many there are, if that can be.
-pub fn quantity(item: &OwnedItem) -> Result<f64, String> {
+pub fn quantity(item: &OwnedItem) -> Result<f64, Said> {
     let quantity = item.quantity;
     match quantity.is_finite() && (0.0..=MOST).contains(&quantity) {
         true => Ok(quantity),
-        false => Err(format!("{}: there can't be {quantity}", item.name)),
+        false => Err(say!(
+            "{name}: there can't be {quantity}",
+            name = said::name(&item.kind, &item.name),
+            quantity
+        )),
     }
 }
 
@@ -140,30 +164,35 @@ pub struct ItemRules {
     pub partly: bool,
 }
 
-pub fn rules(item: &OwnedItem) -> Result<ItemRules, String> {
+pub fn rules(item: &OwnedItem) -> Result<ItemRules, Said> {
     rules_of(&item.data, &item.name)
 }
 
-pub fn rules_of(data: &Value, name: &str) -> Result<ItemRules, String> {
+pub fn rules_of(data: &Value, name: &str) -> Result<ItemRules, Said> {
     match data.get("rules") {
         None => Ok(ItemRules::default()),
-        Some(rules) => ItemRules::deserialize(rules)
-            .map_err(|e| format!("{name}: its rules can't be read: {e}")),
+        Some(rules) => ItemRules::deserialize(rules).map_err(|e| {
+            say!(
+                "{name}: its rules can't be read: {problem}",
+                name = said::name("", name),
+                problem = e.to_string()
+            )
+        }),
     }
 }
 
 /// Weapons, armor and vehicles from game data that was made without the corrections for gear:
 /// they lack what the sheet needs, such as a weapon's skill.
-pub fn without_rules(items: &[OwnedItem]) -> Vec<String> {
+pub fn without_rules(items: &[OwnedItem]) -> Vec<Said> {
     let mut out = vec![];
     for item in items {
         let kind = item.kind.as_str();
         let needs = ["weapons/weapons", "armor/armors", "vehicles/vehicles"].contains(&kind);
         if needs && item.data.get("rules").is_none() {
-            let name = &item.name;
-            out.push(format!(
+            out.push(say!(
                 "{name}: the game data doesn't say how it is used, so the sheet can be wrong. \
-                 Build the data again and buy it anew"
+                 Build the data again and buy it anew",
+                name = said::name(&item.kind, &item.name)
             ));
         }
         out.extend(without_rules(&item.children));
@@ -257,9 +286,15 @@ pub struct Effect {
 }
 
 /// The data has one effect, or a list of them.
-pub fn effects(item: &OwnedItem) -> Result<Vec<Effect>, String> {
-    let read = |effects: &Value| -> Result<Vec<Effect>, String> {
-        let wrong = |e| format!("{}: its effects can't be read: {e}", item.name);
+pub fn effects(item: &OwnedItem) -> Result<Vec<Effect>, Said> {
+    let read = |effects: &Value| -> Result<Vec<Effect>, Said> {
+        let wrong = |e: serde_json::Error| {
+            say!(
+                "{name}: its effects can't be read: {problem}",
+                name = said::name(&item.kind, &item.name),
+                problem = e.to_string()
+            )
+        };
         match effects {
             Value::Null => Ok(vec![]),
             Value::Array(_) => Vec::deserialize(effects).map_err(wrong),

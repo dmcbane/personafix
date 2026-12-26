@@ -7,9 +7,14 @@ use serde_json::Value;
 use ts_rs::TS;
 
 use super::{data::rules, has_powers, powers::Given, tradition::MENTOR};
+use crate::model::said::{self, Said};
 use crate::model::{
-    attributes::Attributes, character::CharacterBase, items::OwnedItem, magic::MagicTradition,
+    attributes::Attributes,
+    character::CharacterBase,
+    items::OwnedItem,
+    magic::{AdeptPower, MagicTradition},
 };
+use crate::{say, say_n};
 
 /// Alternatives of which the player takes one are lists.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
@@ -87,16 +92,18 @@ pub fn ways(mentor: &Mentor, talent: Option<MagicTradition>) -> Vec<Way<'_>> {
 }
 
 /// What the book says about it.
-pub fn read(data: &Value, name: &str) -> Result<Mentor, String> {
+pub fn read(data: &Value, name: &str) -> Result<Mentor, Said> {
     let mentor = rules(Some(data), name)?.mentor;
-    mentor.ok_or_else(|| format!("{name}: the data doesn't say what this mentor gives"))
+    mentor.ok_or_else(|| {
+        say!(
+            "{name}: the data doesn't say what this mentor gives",
+            name = said::name("mentors/mentors", name)
+        )
+    })
 }
 
 /// Powers given for nothing, with their levels.
-pub fn gifts(
-    item: &OwnedItem,
-    talent: Option<MagicTradition>,
-) -> Result<Vec<(Given, i32)>, String> {
+pub fn gifts(item: &OwnedItem, talent: Option<MagicTradition>) -> Result<Vec<(Given, i32)>, Said> {
     if item.kind != MENTOR {
         return Ok(vec![]);
     }
@@ -104,16 +111,33 @@ pub fn gifts(
     let mentor = read(&item.data, name)?;
     let ways = ways(&mentor, talent);
     let way = ways.iter().find(|w| w.label == item.choice);
-    let way = way.ok_or_else(|| format!("{name}: choose its advantage"))?;
+    let way = way.ok_or_else(|| {
+        say!(
+            "{name}: choose its advantage",
+            name = said::name("mentors/mentors", name)
+        )
+    })?;
     // The shop fills them in.
     let known: BTreeMap<String, Value> = match item.data.get("powers") {
         None => BTreeMap::new(),
-        Some(powers) => BTreeMap::deserialize(powers).map_err(|e| format!("{name}: {e}"))?,
+        Some(powers) => BTreeMap::deserialize(powers).map_err(|e| {
+            say!(
+                "{name}: {problem}",
+                name = said::name("mentors/mentors", name),
+                problem = e.to_string()
+            )
+        })?,
     };
     let gifts = way.gifts.into_iter().flatten();
     let each = gifts.map(|g| {
         let data = known.get(&g.name);
-        let data = data.ok_or_else(|| format!("{name}: {} isn't known", g.name))?;
+        let data = data.ok_or_else(|| {
+            say!(
+                "{name}: {power} isn't known",
+                name = said::name("mentors/mentors", name),
+                power = said::name("powers/powers", &g.name)
+            )
+        })?;
         let given = Given {
             name: g.name.clone(),
             choice: g.choice.clone(),
@@ -135,16 +159,16 @@ fn has_quality(base: &CharacterBase) -> bool {
     all.any(|q| rules(q.data.as_ref(), &q.name).is_ok_and(|r| r.has_mentor))
 }
 
-pub fn problems(base: &CharacterBase) -> Vec<String> {
+pub fn problems(base: &CharacterBase) -> Vec<Said> {
     let mut out = vec![];
     if own(base).count() > 1 {
-        out.push("Only one mentor spirit can be had".to_string());
+        out.push(say!("Only one mentor spirit can be had"));
     }
     for item in own(base) {
         if !has_quality(base) {
-            out.push(format!(
-                "{} takes the quality for mentor spirits",
-                item.name
+            out.push(say!(
+                "{name} takes the quality for mentor spirits",
+                name = said::name(&item.kind, &item.name)
             ));
         }
         out.extend(gifts(item, base.magic_tradition).err());
@@ -169,7 +193,7 @@ pub fn knowledge(items: &[OwnedItem]) -> i32 {
 #[ts(export)]
 pub struct MentorLine {
     pub name: String,
-    pub advantages: Vec<String>,
+    pub advantages: Vec<Said>,
     pub drawback: String,
     /// Dice against it.
     pub resist: Option<i32>,
@@ -181,28 +205,37 @@ pub fn line(base: &CharacterBase, a: &Attributes) -> Option<MentorLine> {
     let mentor = read(&item.data, &item.name).ok()?;
     let ways = ways(&mentor, base.magic_tradition);
     let way = ways.iter().find(|w| w.label == item.choice)?;
-    let cheaper = |what: &str| format!("Edge Boosts cost 1 less: {what}");
+    let cheaper = |what: &str| {
+        say!(
+            "Edge Boosts cost 1 less: {what}",
+            what = said::name("", what)
+        )
+    };
     let mut advantages = vec![];
     advantages.extend(way.edge.map(|e| cheaper(e)));
     if mentor.knowledge > 0 {
-        let count = mentor.knowledge;
-        advantages.push(format!("{count} free Knowledge skills about magic"));
+        advantages.push(say_n!(
+            mentor.knowledge,
+            "{n} free Knowledge skill about magic",
+            "{n} free Knowledge skills about magic"
+        ));
     }
     if !mentor.more.is_empty() {
-        advantages.push(mentor.more.clone());
+        // From the game data, which has no translations.
+        advantages.push(Said::untranslated(mentor.more.clone()));
     }
     match way.gifts {
         None => advantages.push(cheaper(&mentor.magician)),
         Some(gifts) => advantages.extend(gifts.iter().map(|g| {
-            let choice = match g.choice.as_str() {
-                "" => String::new(),
-                choice => format!(" ({choice})"),
+            let power = AdeptPower {
+                name: g.name.clone(),
+                choice: g.choice.clone(),
+                ..Default::default()
             };
-            let levels = match g.levels {
-                0 => String::new(),
-                levels => format!(" {levels}"),
-            };
-            format!("{}{choice}{levels} for free", g.name)
+            match g.levels {
+                0 => say!("{power} for free", power = power.said()),
+                level => say!("{power} {level} for free", power = power.said(), level),
+            }
         })),
     }
     let dice = i32::from(a.willpower) + i32::from(a.charisma);

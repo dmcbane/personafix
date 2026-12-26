@@ -1,5 +1,6 @@
+import { t } from "../lang";
 
-import { t } from "../lang";/** Levels bought with karma on top of points. Not shown in karma builds, where all levels are. */
+/** Levels bought with karma on top of points. Not shown in karma builds, where all levels are. */
 export default function KarmaStepper({
   name,
   value,

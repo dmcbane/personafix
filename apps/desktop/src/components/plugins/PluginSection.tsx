@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { PanelPart, PluginPanel } from "../../store/plugins";
 import { button, field } from "../sr6/ui";
 import type { usePlugins } from "./usePlugins";
+import { num, rich, said, t } from "../../lang";
 
 type Field = Extract<PanelPart, { kind: "field" }>;
 
@@ -12,7 +13,7 @@ export default function PluginSection({ plugins }: { plugins: ReturnType<typeof 
   if (panels.length === 0 && gone.length === 0 && !error) return null;
   return (
     <div className="bg-cyber-card border border-cyber-border rounded-lg p-4 mb-4 space-y-4">
-      <h2 className="text-lg font-semibold text-cyber-heading font-mono">// Plugins</h2>
+      <h2 className="text-lg font-semibold text-cyber-heading font-mono">// {t("Plugins")}</h2>
       {error && <p className="text-sm text-cyber-red">{error}</p>}
       {panels.map((panel) => (
         <Panel key={panel.id} panel={panel} plugins={plugins} />
@@ -20,10 +21,10 @@ export default function PluginSection({ plugins }: { plugins: ReturnType<typeof 
       {gone.map(([id, name]) => (
         <p key={id} className="text-xs text-cyber-text-dim flex items-center gap-2">
           <span className="flex-1">
-            The plugin <q>{name}</q> has kept data about this character, but isn't switched on.
+            {rich("The plugin {name} has kept data about this character, but isn't switched on.", { name: <q>{name}</q> })}
           </span>
-          <button className={button} disabled={busy} aria-label={`Delete the data of ${name}`} onClick={() => forget(id)}>
-            Delete its data
+          <button className={button} disabled={busy} aria-label={t("Delete the data of {name}", { name })} onClick={() => forget(id)}>
+            {t("Delete its data")}
           </button>
         </p>
       ))}
@@ -42,14 +43,14 @@ function Panel({ panel, plugins }: { panel: PluginPanel; plugins: ReturnType<typ
     if (done) setTyped({});
   };
   return (
-    <section aria-label={`Plugin ${panel.name}`} className="border border-cyber-border rounded p-3 space-y-3 overflow-hidden">
-      <h3 className="text-xs font-mono text-cyber-text-dim">Plugin: {panel.name}</h3>
+    <section aria-label={t("Plugin {name}", { name: panel.name })} className="border border-cyber-border rounded p-3 space-y-3 overflow-hidden">
+      <h3 className="text-xs font-mono text-cyber-text-dim">{t("Plugin: {name}", { name: panel.name })}</h3>
       {panel.stopped !== null && (
         <p className="text-sm text-cyber-red break-words">
-          Switched off, because {panel.stopped}. You can switch it on again under Plugins in the campaign.
+          {t("Switched off, because {stopped}. You can switch it on again under Plugins in the campaign.", { stopped: said(panel.stopped) })}
         </p>
       )}
-      {panel.message !== null && <p className="text-sm text-cyber-yellow break-words">{panel.message}</p>}
+      {panel.message !== null && <p className="text-sm text-cyber-yellow break-words">{said(panel.message)}</p>}
       {panel.panel.map((part, i) => (
         <Drawn
           key={i}
@@ -61,18 +62,21 @@ function Panel({ panel, plugins }: { panel: PluginPanel; plugins: ReturnType<typ
         />
       ))}
       {panel.proposal && (
-        <div role="alertdialog" aria-label={`Changes by ${panel.name}`} className="border border-cyber-yellow/60 rounded p-3 text-sm space-y-2">
-          <p className="text-cyber-yellow">{panel.name} wants to change the character:</p>
+        <div role="alertdialog" aria-label={t("Changes by {name}", { name: panel.name })} className="border border-cyber-yellow/60 rounded p-3 text-sm space-y-2">
+          <p className="text-cyber-yellow">{t("{name} wants to change the character:", { name: panel.name })}</p>
           <ul className="list-disc ml-5 space-y-1">
             {panel.proposal.changes.map((c, i) => (
               <li key={i}>
-                {c.what}
+                {said(c.what)}
                 {c.quote && <q className="block whitespace-pre-wrap break-words text-cyber-text-dim">{c.quote}</q>}
               </li>
             ))}
           </ul>
           <p className="font-mono text-xs">
-            Karma left: {panel.proposal.karma.join(" → ")} · Nuyen: {panel.proposal.nuyen.map((n) => n.toLocaleString()).join(" → ")}
+            {t("Karma left: {karma} · Nuyen: {nuyen}", {
+              karma: panel.proposal.karma.join(" → "),
+              nuyen: panel.proposal.nuyen.map((n) => num(n)).join(" → "),
+            })}
           </p>
           <div className="flex gap-2">
             <button
@@ -83,10 +87,10 @@ function Panel({ panel, plugins }: { panel: PluginPanel; plugins: ReturnType<typ
                 setTyped({});
               }}
             >
-              Make these changes
+              {t("Make these changes")}
             </button>
             <button className={button} disabled={plugins.busy} onClick={() => plugins.decline(panel)}>
-              Change nothing
+              {t("Change nothing")}
             </button>
           </div>
         </div>

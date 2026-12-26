@@ -101,9 +101,7 @@ async fn names_are_searched_and_filtered() {
     // What it is called exactly, then what starts with it.
     assert_eq!(names(&ropes), ["Rope", "Rope Vest", "Ropes", "Big Rope"]);
     assert_eq!(ropes.total, 4);
-    let kinds: Vec<(&str, usize)> = (ropes.kinds.iter())
-        .map(|k| (k.label.as_str(), k.count))
-        .collect();
+    let kinds: Vec<(&str, usize)> = (ropes.kinds.iter()).map(|k| (&*k.label, k.count)).collect();
     assert_eq!(kinds, [("Armor", 1), ("Gear", 2), ("Gear: categories", 1)]);
 
     let armor = Query {
@@ -148,16 +146,16 @@ async fn an_entry_is_explained() {
         explain(&pool, Edition::SR5, "gear/gears", id, folder).await
     };
     let rope = told("g1", None).await.unwrap();
-    assert_eq!(
-        (rope.kind.as_str(), rope.book.as_str()),
-        ("Gear", "Book of Toys")
-    );
-    let facts = |e: &Explained| -> Vec<(String, String, Option<String>)> {
+    assert_eq!((&*rope.kind, rope.book.as_str()), ("Gear", "Book of Toys"));
+    let facts = |e: &Explained| -> Vec<(Said, Said, Option<Said>)> {
         let all = e.facts.iter();
         all.map(|f| (f.label.clone(), f.value.clone(), f.was.clone()))
             .collect()
     };
-    let fact = |l: &str, v: &str, w: Option<&str>| (l.into(), v.into(), w.map(str::to_string));
+    let fact = |l: &str, v: &str, w: Option<&str>| {
+        let said = |text: &str| Said::untranslated(text);
+        (said(l), said(v), w.map(said))
+    };
     assert_eq!(
         facts(&rope),
         [

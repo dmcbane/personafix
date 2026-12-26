@@ -1,6 +1,8 @@
 //! SR6 qualities that bring others along: collectives of changelings and the Infected. And the
 //! steps of quality paths.
 
+use personafix_core::model::said::{self, Said};
+use personafix_core::say;
 use personafix_core::{
     engine::people::heat,
     engine::sr6_arts::{
@@ -36,13 +38,15 @@ pub struct Named {
     pub name: String,
 }
 
-fn invalid(problem: String) -> DataError {
-    DataError::Invalid(problem)
-}
-
 fn find<'a>(all: &'a [Value], id: &str, whose: &str) -> DataResult<&'a Value> {
     let found = all.iter().find(|e| e["id"] == id);
-    found.ok_or_else(|| invalid(format!("{whose}: the game data has no {id}")))
+    found.ok_or_else(|| {
+        DataError::from(say!(
+            "{name}: the game data has no {id}",
+            name = said::name("", whose),
+            id
+        ))
+    })
 }
 
 fn named(all: &[Value], ids: &[String], whose: &str) -> DataResult<Vec<Named>> {
@@ -57,7 +61,7 @@ fn named(all: &[Value], ids: &[String], whose: &str) -> DataResult<Vec<Named>> {
 
 /// The free powers that one of the Infected chooses from.
 pub async fn free_powers(pool: &SqlitePool, q: &Quality) -> DataResult<Vec<Named>> {
-    let Some(infection) = rules(q).map_err(invalid)?.infection else {
+    let Some(infection) = rules(q)?.infection else {
         return Ok(vec![]);
     };
     named(&load(pool, POWERS).await?, &infection.free, &q.name)
@@ -70,7 +74,7 @@ pub async fn powers(pool: &SqlitePool) -> DataResult<Vec<QualityOffer>> {
         let karma: i32 = number(item, "karma")?;
         let quality = power(item);
         // Without rules there is no telling what it is.
-        let rules = rules(&quality).map_err(invalid)?;
+        let rules = rules(&quality)?;
         if !rules.infected_power {
             continue;
         }
@@ -102,7 +106,7 @@ fn power(item: &Value) -> Quality {
 
 /// What has to be named for a quality.
 pub(crate) fn asked(item: &Value) -> DataResult<Option<String>> {
-    let own = rules(&quality(item)).map_err(invalid)?.asks;
+    let own = rules(&quality(item))?.asks;
     let printed = split_name(text(item, "name")).1;
     Ok(printed.or((!own.is_empty()).then_some(own)))
 }
@@ -116,7 +120,7 @@ pub async fn collectives(pool: &SqlitePool) -> DataResult<Vec<QualityOffer>> {
         item["metagenic"] = json!(true);
         item["collective"] = json!(true);
         let quality = quality(&item);
-        let picks = rules(&quality).map_err(invalid)?.parts;
+        let picks = rules(&quality)?.parts;
         // One answer for all that is open.
         let mut options: Vec<String> = vec![];
         for (i, pick) in picks.iter().enumerate() {
@@ -153,7 +157,7 @@ pub async fn brought(pool: &SqlitePool, q: &Quality) -> DataResult<Vec<Quality>>
         return Ok(vec![]);
     };
     let mut parts = vec![];
-    let own = rules(q).map_err(invalid)?;
+    let own = rules(q)?;
     if data["collective"] == true {
         let all = load(pool, QUALITIES).await?;
         let lists = ["positiveQualities", "negativeQualities"];
@@ -166,7 +170,12 @@ pub async fn brought(pool: &SqlitePool, q: &Quality) -> DataResult<Vec<Quality>>
                     let answer = q.choice.split(AND).nth(at).unwrap_or_default();
                     let chosen = options.into_iter().find(|o| o.name == answer);
                     let Some(chosen) = chosen else {
-                        return Err(invalid(format!("{}: choose {}", q.name, pick.part)));
+                        return Err(say!(
+                            "{name}: choose {part}",
+                            name = said::name(QUALITIES, &q.name),
+                            part = said::name("", &pick.part)
+                        )
+                        .into());
                     };
                     find(&all, &chosen.id, &q.name)?
                 }
@@ -208,19 +217,18 @@ pub async fn settle(
     qualities: &mut Vec<Quality>,
     metatype: &str,
     talent: Option<personafix_core::model::magic::MagicTradition>,
-) -> DataResult<Vec<String>> {
+) -> DataResult<Vec<Said>> {
     let racial = format!("{GRANTED}metatype:");
     qualities.retain(|q| !q.id.starts_with(GRANTED) || q.id.starts_with(&racial));
     let talent = infected::first_talent(qualities, talent);
     let (mut more, mut notes) = (vec![], vec![]);
     for q in qualities.iter_mut().filter(|q| !q.free) {
         if infected::read(q).is_some() {
-            q.cost = infected::price(q, metatype, talent).map_err(invalid)?;
+            q.cost = infected::price(q, metatype, talent)?;
         }
         match brought(pool, q).await {
             Ok(parts) => more.extend(parts),
-            Err(DataError::Invalid(problem)) => notes.push(problem),
-            Err(e) => return Err(e),
+            Err(e) => notes.push(e.problem()?),
         }
     }
     qualities.extend(more);
@@ -241,7 +249,7 @@ pub struct GainOffer {
 pub struct StepOffer {
     pub name: String,
     pub path: String,
-    pub place: String,
+    pub place: Said,
     /// The entry, for the history.
     pub data: Value,
     pub when: String,
@@ -266,18 +274,18 @@ pub async fn steps(
     let mut offers = vec![];
     for data in offered(pool, PATHS).await? {
         let name = text(&data, "name").to_string();
-        let step = paths::step(&data, &name).map_err(invalid)?;
+        let step = paths::step(&data, &name)?;
         if !paths::blocked(base, &step).is_empty() {
             continue;
         }
-        let Some(for_heat) = heat::price(&data, heat).map_err(invalid)? else {
+        let Some(for_heat) = heat::price(&data, heat)? else {
             continue;
         };
         let mut gains = vec![];
         for gain in paths::gains(base, &step) {
             let item = find(&all, &gain.id, &name)?;
             let q = quality(item);
-            let own = rules(&q).map_err(invalid)?;
+            let own = rules(&q)?;
             // Steps and events have no price of their own.
             let each: i32 = match item.get("karma") {
                 Some(_) if !own.pays_later => number(item, "karma")?,
@@ -303,7 +311,11 @@ pub async fn steps(
         };
         offers.push(StepOffer {
             path: text(&data, "path").to_string(),
-            place: format!("{} p. {}", text(&data, "source"), text(&data, "page")),
+            place: say!(
+                "{source} p. {page}",
+                source = text(&data, "source"),
+                page = text(&data, "page")
+            ),
             karma: paths::karma(base, &step),
             when: step.when,
             asks: step.asks,
@@ -320,17 +332,17 @@ pub async fn steps(
 }
 
 /// Whether it can be chosen from the list of qualities, or why not.
-pub(crate) fn unavailable(q: &Quality) -> DataResult<Option<String>> {
-    let own = rules(q).map_err(invalid)?;
+pub(crate) fn unavailable(q: &Quality) -> DataResult<Option<Said>> {
+    let own = rules(q)?;
     if own.infection.is_some() || own.pays_later {
         return Ok(None);
     }
     let data = q.data.as_ref();
     let is = |field: &str| data.is_some_and(|d| d.get(field).is_some());
     Ok(if is("qualityPath") {
-        Some("it is a step of a quality path, taken in play".to_string())
+        Some(say!("it is a step of a quality path, taken in play"))
     } else if is("infected") && q.quality_type == QualityType::Positive {
-        Some("the game data doesn't say what the infection does".to_string())
+        Some(say!("the game data doesn't say what the infection does"))
     } else {
         None
     })
@@ -396,7 +408,9 @@ mod tests {
         let list = qualities(&pool).await.unwrap();
         let otter = list.offers.into_iter().find(|o| o.quality.name == "Otter");
         let mut otter = otter.unwrap().quality;
-        assert!(brought(&pool, &otter).await.is_err());
+        let refused = brought(&pool, &otter).await.unwrap_err().problem().unwrap();
+        assert_eq!(refused.template(), "{name}: choose {part}");
+        assert!(refused.starts_with("Otter: choose "), "{refused}");
         otter.choice = "Fur + Tail".to_string();
         let mut all = vec![otter];
         for _ in 0..2 {

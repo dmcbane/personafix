@@ -16,9 +16,15 @@ use crate::engine::sr6::{ATTRIBUTES, attribute, range};
 use crate::engine::sr6_gear::essence;
 use crate::engine::sr6_magic::grades;
 use crate::model::{
-    attributes::RacialLimits, character::CharacterBase, items::OwnedItem, magic::MagicTradition,
-    qualities::Quality, skills::KnowledgeSkill,
+    attributes::RacialLimits,
+    character::CharacterBase,
+    items::OwnedItem,
+    magic::MagicTradition,
+    qualities::Quality,
+    said::{self, Said, word},
+    skills::KnowledgeSkill,
 };
+use crate::say;
 
 /// Points for the physical attributes, and as many for the mental ones.
 const FREE_POINTS: usize = 2;
@@ -130,11 +136,16 @@ pub struct Infected<'a> {
     pub picks: InfectedPicks,
 }
 
-fn picks(q: &Quality) -> Result<InfectedPicks, String> {
+fn picks(q: &Quality) -> Result<InfectedPicks, Said> {
     match q.data.as_ref().and_then(|d| d.get("picks")) {
         None => Ok(InfectedPicks::default()),
-        Some(p) => InfectedPicks::deserialize(p)
-            .map_err(|e| format!("{}: what was picked can't be read: {e}", q.name)),
+        Some(p) => InfectedPicks::deserialize(p).map_err(|e| {
+            say!(
+                "{name}: what was picked can't be read: {problem}",
+                name = said::name("qualities/qualities", &q.name),
+                problem = e.to_string()
+            )
+        }),
     }
 }
 
@@ -207,13 +218,18 @@ impl Infected<'_> {
 }
 
 /// Karma for becoming one, which play doesn't double (p. 105).
-pub fn price(q: &Quality, metatype: &str, talent: Option<MagicTradition>) -> Result<i32, String> {
+pub fn price(q: &Quality, metatype: &str, talent: Option<MagicTradition>) -> Result<i32, Said> {
     let printed = q.data.as_ref().map(|d| &d["karma"]);
     let printed = printed.and_then(|k| {
         let number = k.as_i64().or_else(|| k.as_str()?.parse().ok());
         i32::try_from(number?).ok()
     });
-    let printed = printed.ok_or_else(|| format!("{}: it has no price", q.name))?;
+    let printed = printed.ok_or_else(|| {
+        say!(
+            "{name}: it has no price",
+            name = said::name("qualities/qualities", &q.name)
+        )
+    })?;
     let infection = rules(q)?.infection.unwrap_or_default();
     let magic = match awakened(talent) {
         true => infection.if_awakened,
@@ -227,7 +243,7 @@ pub fn price(q: &Quality, metatype: &str, talent: Option<MagicTradition>) -> Res
 }
 
 /// The same in play, less what the qualities cost that it ends (p. 106).
-pub fn price_in_play(base: &CharacterBase, q: &Quality) -> Result<i32, String> {
+pub fn price_in_play(base: &CharacterBase, q: &Quality) -> Result<i32, Said> {
     let ends = rules(q)?.infection.unwrap_or_default().ends;
     let own = base.qualities.iter().filter(|q| !q.free);
     let ended = own.filter(|q| ends.iter().any(|e| e == entry(q)));
@@ -396,19 +412,25 @@ fn lose_resonance(base: &mut CharacterBase) {
 }
 
 /// Another amount of Essence, by draining it or by not doing so.
-pub fn drain(base: &mut CharacterBase, now: i32) -> Result<(), String> {
+pub fn drain(base: &mut CharacterBase, now: i32) -> Result<(), Said> {
     let found = base.qualities.iter().position(|q| read(q).is_some());
-    let at = found.ok_or("Only the Infected live on Essence")?;
-    let infected = read(&base.qualities[at]).ok_or("Only the Infected live on Essence")?;
+    let at = found.ok_or_else(|| say!("Only the Infected live on Essence"))?;
+    let infected =
+        read(&base.qualities[at]).ok_or_else(|| say!("Only the Infected live on Essence"))?;
     let most = infected.most_essence();
-    let most = most.ok_or_else(|| format!("{} drains no Essence", infected.quality.name))?;
+    let most = most.ok_or_else(|| {
+        say!(
+            "{name} drains no Essence",
+            name = said::name("qualities/qualities", &infected.quality.name)
+        )
+    })?;
     if !(0..=most).contains(&now) {
         let most = f64::from(most) / 100.0;
-        return Err(format!("Essence goes from 0 to {most}"));
+        return Err(say!("Essence goes from 0 to {most}", most));
     }
     let mut picks = infected.picks.clone();
     picks.essence = Some(now);
-    let picks = serde_json::to_value(picks).map_err(|e| e.to_string())?;
+    let picks = serde_json::to_value(picks).map_err(|e| Said::untranslated(e.to_string()))?;
     if let Some(Value::Object(data)) = &mut base.qualities[at].data {
         data.insert("picks".to_string(), picks);
     }
@@ -416,7 +438,7 @@ pub fn drain(base: &mut CharacterBase, now: i32) -> Result<(), String> {
 }
 
 pub(super) fn check(base: &CharacterBase, creation: bool, out: &mut Findings) {
-    let mut error = |problem: String| out.errors.push(problem);
+    let mut error = |problem: Said| out.errors.push(problem);
     let read_rules = |q: &Quality| -> QualityRules { rules(q).unwrap_or_default() };
     let all: Vec<&Quality> = base.qualities.iter().collect();
     let infecting: Vec<&&Quality> = all
@@ -426,12 +448,15 @@ pub(super) fn check(base: &CharacterBase, creation: bool, out: &mut Findings) {
     let powers = all.iter().filter(|q| read_rules(q).infected_power);
     let Some(q) = infecting.first() else {
         for power in powers {
-            error(format!("{}: only the Infected have it", power.label()));
+            error(say!(
+                "{name}: only the Infected have it",
+                name = power.said()
+            ));
         }
         return;
     };
     if infecting.len() > 1 {
-        error("There can only be one kind of infection".to_string());
+        error(say!("There can only be one kind of infection"));
     }
     if let Err(problem) = picks(q) {
         return error(problem);
@@ -442,48 +467,77 @@ pub(super) fn check(base: &CharacterBase, creation: bool, out: &mut Findings) {
     let known = q.data.as_ref().map(|d| &d["infectedMaximums"]);
     let usual = known.is_some_and(|k| k.get(metatype).is_some());
     if !usual && !infection.others.iter().any(|m| m == metatype) {
-        error(format!(
-            "{name}: the virus does something else to {metatype}"
+        error(say!(
+            "{name}: the virus does something else to {metatype}",
+            name = said::name("qualities/qualities", name),
+            metatype = said::name("metatypes/metatypes", metatype)
         ));
     }
-    for (what, picked, at) in [
-        ("physical", &infected.picks.physical, 0..4),
-        ("mental", &infected.picks.mental, 4..8),
-    ] {
+    let spent = |picked: &[String], at: std::ops::Range<usize>| {
         let fits = |p: &String| ATTRIBUTES[at.clone()].iter().any(|a| a.0 == p);
-        if picked.len() != FREE_POINTS || !picked.iter().all(fits) {
-            error(format!(
-                "{name}: choose where its {FREE_POINTS} {what} points go"
-            ));
-        }
+        picked.len() == FREE_POINTS && picked.iter().all(fits)
+    };
+    if !spent(&infected.picks.physical, 0..4) {
+        error(say!(
+            "{name}: choose where its {points} physical points go",
+            name = said::name("qualities/qualities", name),
+            points = FREE_POINTS
+        ));
+    }
+    if !spent(&infected.picks.mental, 4..8) {
+        error(say!(
+            "{name}: choose where its {points} mental points go",
+            name = said::name("qualities/qualities", name),
+            points = FREE_POINTS
+        ));
     }
     let free = &infected.picks.power;
     if free.is_empty() != infection.free.is_empty()
         || !free.is_empty() && !infection.free.contains(free)
     {
-        error(format!("{name}: choose its free power"));
+        error(say!(
+            "{name}: choose its free power",
+            name = said::name("qualities/qualities", name)
+        ));
     }
     for power in powers.filter(|p| !p.free) {
         if creation {
-            error(format!("{}: such powers come in play", power.label()));
+            error(say!(
+                "{name}: such powers come in play",
+                name = power.said()
+            ));
         }
         if !infection.optional.iter().any(|o| o == entry(power)) {
-            error(format!("{}: not a power of {name}", power.label()));
+            error(say!(
+                "{name}: not a power of {infection}",
+                name = power.said(),
+                infection = said::name("qualities/qualities", name)
+            ));
         }
     }
     if creation {
         let Some(magic) = base.attributes.magic else {
-            return error(format!("{name}: it has Magic"));
+            return error(say!(
+                "{name}: it has Magic",
+                name = said::name("qualities/qualities", name)
+            ));
         };
         let most = CARRIER_ESSENCE / 100;
         if !infection.drains() && i32::from(magic) > most {
-            error(format!("{name}: Magic can be {most} at most"));
+            error(say!(
+                "{name}: Magic can be {most} at most",
+                name = said::name("qualities/qualities", name),
+                most
+            ));
         }
         if infected.talent(infected.picks.was) != base.magic_tradition {
-            error(format!("{name}: its magic doesn't fit the talent"));
+            error(say!(
+                "{name}: its magic doesn't fit the talent",
+                name = said::name("qualities/qualities", name)
+            ));
         }
         if infected.picks.was == Some(MagicTradition::Technomancer) {
-            error("The virus doesn't go with Resonance".to_string());
+            error(say!("The virus doesn't go with Resonance"));
         }
         let limits = base.racial_limits.as_ref();
         for (field, _, label) in ATTRIBUTES {
@@ -493,20 +547,30 @@ pub(super) fn check(base: &CharacterBase, creation: bool, out: &mut Findings) {
             let before = i32::from(value) - i32::from(karma.unwrap_or(0)) - infected.change(field);
             let most = i32::from(range(limits, field).1);
             if before > most {
-                error(format!(
-                    "{name}: before it, {label} can only be raised to {most}"
+                error(say!(
+                    "{name}: before it, {label} can only be raised to {most}",
+                    name = said::name("qualities/qualities", name),
+                    label = word(label),
+                    most
                 ));
             }
         }
         if infected.picks.essence.is_some() {
-            error(format!("{name}: Essence is drained in play"));
+            error(say!(
+                "{name}: Essence is drained in play",
+                name = said::name("qualities/qualities", name)
+            ));
         }
     }
     for q in all
         .iter()
         .filter(|q| infection.ends.iter().any(|e| e == entry(q)))
     {
-        let problem = format!("{}: {name} rules it out", q.label());
+        let problem = say!(
+            "{name}: {infection} rules it out",
+            name = q.said(),
+            infection = said::name("qualities/qualities", name)
+        );
         match q.free {
             true => out.warnings.push(problem),
             false => out.errors.push(problem),
@@ -602,9 +666,9 @@ mod tests {
         draft
     }
 
-    fn problems(draft: &CharacterDraft) -> Vec<String> {
+    fn problems(draft: &CharacterDraft) -> Vec<Said> {
         let all = SR6Rules.validate_creation(draft);
-        let mine = all.into_iter().map(|p| String::from(p.message));
+        let mine = all.into_iter().map(|p| p.message);
         mine.filter(|p| p.contains("Rot") || p.contains("Magic") || p.contains("infect"))
             .collect()
     }

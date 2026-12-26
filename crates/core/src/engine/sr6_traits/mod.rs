@@ -11,7 +11,9 @@ use super::{
     sr6_gear::data::rules_of,
     sr6_magic::{foci, powers},
 };
+use crate::model::said::{self, Said, k, word};
 use crate::model::{character::CharacterBase, items::OwnedItem, qualities::Quality};
+use crate::say;
 
 const QUALITY: &str = "qualities/qualities";
 const WEAPON: &str = "weapons/weapons";
@@ -76,38 +78,45 @@ pub fn weapons(base: &CharacterBase) -> Vec<OwnedItem> {
 }
 
 /// Says what isn't applied, and where to read about it. None: everything is.
-pub fn note(item: &OwnedItem) -> Option<String> {
+pub fn note(item: &OwnedItem) -> Option<Said> {
+    let what = left_out(item)?;
+    let name = said::name(&item.kind, &item.name);
+    Some(say!("{name}: {what}", name, what))
+}
+
+/// The same without the name of the item.
+pub fn left_out(item: &OwnedItem) -> Option<Said> {
     // What can't be read is reported where it is used.
     let rules = rules_of(&item.data, &item.name).ok()?;
     let of = |field: &str| item.data[field].as_str().unwrap_or_default();
     let source = match of("source") {
-        "" => "the book",
-        source => source,
+        "" => word(k("the book")),
+        source => said::name("", source),
     };
-    let what = if item.kind == QUALITY && data::kind_missing(item) {
-        "it isn't saved which kind it is"
+    let page = of("page");
+    Some(if item.kind == QUALITY && data::kind_missing(item) {
+        say!(
+            "it isn't saved which kind it is, see {source} p. {page}",
+            source,
+            page
+        )
     } else if rules.partly {
-        "only partly applied"
+        say!("only partly applied, see {source} p. {page}", source, page)
     } else if item.data["effectInProse"] == true
         && (!rules.plain || foci::is_told(item))
         && ["effects", "play"]
             .iter()
             .all(|f| item.data.get(f).is_none())
     {
-        "not applied"
+        say!("not applied, see {source} p. {page}", source, page)
     } else {
         return None;
-    };
-    Some(format!(
-        "{}: {what}, see {source} p. {}",
-        item.name,
-        of("page")
-    ))
+    })
 }
 
 /// Choices that are missing, and qualities that are there too often. Those of the metatype aren't
 /// the player's to choose.
-pub fn picks(qualities: &[Quality]) -> Vec<String> {
+pub fn picks(qualities: &[Quality]) -> Vec<Said> {
     let mut out = vec![];
     for (i, q) in qualities.iter().enumerate().filter(|(_, q)| !q.free) {
         let data = q.data.as_ref().unwrap_or(&Value::Null);
@@ -116,23 +125,36 @@ pub fn picks(qualities: &[Quality]) -> Vec<String> {
         if let Some(pick) = rules.pick {
             let listed = pick.open || pick.options.is_empty() || pick.options.contains(&q.choice);
             if q.choice.is_empty() || !listed {
-                out.push(format!("{}: choose what it is for", q.name));
+                out.push(say!(
+                    "{name}: choose what it is for",
+                    name = said::name("qualities/qualities", &q.name)
+                ));
             }
         }
         let before = qualities[..i].iter().filter(|o| o.name == q.name).count();
         if rules.times.is_some_and(|most| before == most) {
             let most = rules.times.unwrap_or_default();
-            out.push(format!("{} can be taken {most} time(s) at most", q.name));
+            out.push(say!(
+                "{name} can be taken {most} time(s) at most",
+                name = said::name("qualities/qualities", &q.name),
+                most
+            ));
         }
     }
     out
 }
 
 /// For something that is part of a weapon, or loaded in it: what to remember when it is used.
-pub fn weapon_notes(item: &OwnedItem) -> Result<Vec<String>, String> {
+pub fn weapon_notes(item: &OwnedItem) -> Result<Vec<Said>, Said> {
     let lines = data::play(item)?.lines.into_iter();
-    let mut out: Vec<String> = lines
-        .map(|l| format!("{}: {}", item.name, l.text))
+    let mut out: Vec<Said> = lines
+        .map(|l| {
+            say!(
+                "{name}: {text}",
+                name = said::name(&item.kind, &item.name),
+                text = &l.text
+            )
+        })
         .collect();
     out.extend(note(item));
     Ok(out)

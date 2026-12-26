@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { metatypeLabel, saveCondition, useCharacterStore } from "../store/characterStore";
-import { oneMonitor, sustainPenalty, woundModifier } from "../store/helpers";
+import { initiativeShown, oneMonitor, sustainPenalty, woundModifier } from "../store/helpers";
 import Kept from "./magic/Kept";
 import Casting from "./magic/Casting";
 import type { Condition, LedgerEvent, Sustained, WeaponStats } from "../store/types";
@@ -11,18 +11,18 @@ import { PowerLines } from "./CritterPowers";
 import LoadLine from "./LoadLine";
 import MovementLines from "./MovementLines";
 import Threading from "./resonance/Threading";
-import { initiativeLine } from "./resonance/text";
 import Edge from "./sr6/Edge";
 import { PlayCard } from "./sr6/Sheet";
 import { EdgeBlocked, Reminders, States } from "./sr6/Traits";
 import { boxesFrom, shiftOf } from "./sr6/states";
-import VehicleCard from "./VehicleCard";
+import VehicleCard, { vehicleShown } from "./VehicleCard";
 import { rollPool, DieIcon, type RollResult } from "./DiceRoller";
 import WeaponList from "./WeaponList";
 import { fmtErr } from "../utils";
+import { k, rich, t, within } from "../lang";
 
 /** Where projecting magicians act. */
-const ASTRAL = "Astral plane";
+const ASTRAL = k("Astral plane");
 
 interface Props {
   onBack: () => void;
@@ -95,7 +95,7 @@ export default function PlayView({ onBack }: Props) {
   const rollInitiative = () => {
     // SR4 rolls its Initiative and adds the hits; SR5 adds up its dice.
     const dice = sr4 ? initiative : here.dice;
-    const r = rollPool(dice, `${here.name === ASTRAL ? "Astral initiative" : here.name ? "Matrix initiative" : "Initiative"} (${dice}d6)`);
+    const r = rollPool(dice, `${here.name === ASTRAL ? t("Astral initiative") : here.name ? t("Matrix initiative") : t("Initiative")} (${t("{dice}d6", { dice })})`);
     const score = initiative + (sr4 ? r.hits : r.dice.reduce((sum, d) => sum + d, 0));
     setInitScore(score);
     setInitPass(1);
@@ -118,7 +118,7 @@ export default function PlayView({ onBack }: Props) {
   const load = (weapon: WeaponStats, loaded: string) =>
     void apply([{ ItemChanged: { item_id: weapon.id, item_name: weapon.name, change: { loaded }, nuyen: 0, karma: 0 } }]);
 
-  const rollDice = (label = `${dicePool}d6`, dice = dicePool) => {
+  const rollDice = (label = t("{dice}d6", { dice: dicePool }), dice = dicePool) => {
     const r = rollPool(dice, label, glitches);
     setRollResults((prev) => [...prev, r]);
     setTimeout(() => rollScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" }), 50);
@@ -135,14 +135,14 @@ export default function PlayView({ onBack }: Props) {
         <div>
           <h1 className="text-2xl font-bold text-cyber-heading">{saved.base.name}</h1>
           <p className="text-cyber-text-dim text-sm font-mono">
-            {saved.base.edition} {metatypeLabel(saved.base.metatype, saved.base.racial_limits?.metavariant)} // Play Mode
+            {t("{edition} {metatype} // Play Mode", { edition: saved.base.edition, metatype: metatypeLabel(saved.base.metatype, saved.base.racial_limits?.metavariant) })}
           </p>
         </div>
         <button
           onClick={onBack}
           className="px-4 py-2 bg-cyber-card border border-cyber-border hover:border-cyber-border-bright rounded text-sm text-cyber-text transition-colors"
         >
-          ← Sheet
+          ← {t("Sheet")}
         </button>
       </div>
 
@@ -153,14 +153,14 @@ export default function PlayView({ onBack }: Props) {
           {/* Physical CM */}
           <div className="bg-cyber-card border border-cyber-border rounded-lg p-4">
             <div className="flex items-center justify-between mb-3">
-              <h2 className="text-sm font-semibold text-cyber-heading font-mono">// {saved.ai ? "Core" : "Physical"}</h2>
+              <h2 className="text-sm font-semibold text-cyber-heading font-mono">// {saved.ai ? t("Core") : t("Physical")}</h2>
               <span className="text-xs font-mono text-cyber-text-dim">
                 {physFilled}/{physBoxes}
               </span>
             </div>
             <div className="flex flex-wrap gap-1 mb-2">
               {Array.from({ length: physBoxes }).map((_, i) => (
-                <button key={i} aria-label={`Physical damage box ${i + 1}`} onClick={() => togglePhys(i)}>
+                <button key={i} aria-label={t("Physical damage box {n}", { n: i + 1 })} onClick={() => togglePhys(i)}>
                   <ConditionBox filled={i < physFilled} />
                 </button>
               ))}
@@ -169,7 +169,7 @@ export default function PlayView({ onBack }: Props) {
               onClick={() => change({ physical: 0 })}
               className="text-xs font-mono text-cyber-text-dim hover:text-cyber-text transition-colors"
             >
-              Clear
+              {t("Clear")}
             </button>
           </div>
 
@@ -177,14 +177,14 @@ export default function PlayView({ onBack }: Props) {
           {!oneMonitor(saved) && (
             <div className="bg-cyber-card border border-cyber-border rounded-lg p-4">
               <div className="flex items-center justify-between mb-3">
-                <h2 className="text-sm font-semibold text-cyber-heading font-mono">// {saved.ai ? "Matrix" : "Stun"}</h2>
+                <h2 className="text-sm font-semibold text-cyber-heading font-mono">// {saved.ai ? t("Matrix") : t("Stun")}</h2>
                 <span className="text-xs font-mono text-cyber-text-dim">
                   {stunFilled}/{stunBoxes}
                 </span>
               </div>
               <div className="flex flex-wrap gap-1 mb-2">
                 {Array.from({ length: stunBoxes }).map((_, i) => (
-                  <button key={i} aria-label={`Stun damage box ${i + 1}`} onClick={() => toggleStun(i)}>
+                  <button key={i} aria-label={t("Stun damage box {n}", { n: i + 1 })} onClick={() => toggleStun(i)}>
                     <ConditionBox filled={i < stunFilled} />
                   </button>
                 ))}
@@ -193,21 +193,21 @@ export default function PlayView({ onBack }: Props) {
                 onClick={() => change({ stun: 0 })}
                 className="text-xs font-mono text-cyber-text-dim hover:text-cyber-text transition-colors"
               >
-                Clear
+                {t("Clear")}
               </button>
             </div>
           )}
 
           {sr6 && <Reminders saved={saved} change={change} at={["Damage", "Healing"]} />}
           {play && physFilled >= physBoxes && (
-            <p className="text-xs font-mono text-cyber-red">Dies at {play.overflow} boxes of Overflow</p>
+            <p className="text-xs font-mono text-cyber-red">{t("Dies at {n} boxes of Overflow", { n: play.overflow })}</p>
           )}
 
           {/* Wound modifier */}
           {woundMod < 0 && (
             <div className="bg-cyber-red-dim/20 border border-cyber-red/30 rounded p-3 text-center">
               <span className="text-cyber-red font-mono font-bold text-lg">{woundMod}</span>
-              <p className="text-cyber-red text-xs font-mono">wound modifier</p>
+              <p className="text-cyber-red text-xs font-mono">{t("wound modifier")}</p>
             </div>
           )}
         </div>
@@ -216,35 +216,35 @@ export default function PlayView({ onBack }: Props) {
         <div className="space-y-4">
           {/* Initiative */}
           <div className="bg-cyber-card border border-cyber-border rounded-lg p-4">
-            <h2 className="text-sm font-semibold text-cyber-heading font-mono mb-3">// Initiative</h2>
+            <h2 className="text-sm font-semibold text-cyber-heading font-mono mb-3">// {t("Initiative")}</h2>
             <div className="text-xs text-cyber-text-dim font-mono mb-3">
-              {sr4 && "Initiative "}{initiativeLine({ ...here, score: initiative }, saved.base.edition)}
+              {sr4 && `${t("Initiative")} `}{initiativeShown(saved.base.edition, initiative, here.dice)}
             </div>
             {places.length > 0 && (
               <select
-                aria-label="Where initiative is rolled"
+                aria-label={t("Where initiative is rolled")}
                 value={where}
                 onChange={(e) => { setWhere(e.target.value); setInitScore(null); }}
                 className="w-full mb-3 bg-cyber-card border border-cyber-border rounded px-2 py-1 text-xs font-mono text-cyber-text"
               >
-                <option value="">Physical world</option>
-                {places.map((i) => <option key={i.name} value={i.name}>{i.name === ASTRAL ? ASTRAL : `Matrix, ${i.name.toLowerCase()}`}</option>)}
+                <option value="">{t("Physical world")}</option>
+                {places.map((i) => <option key={i.name} value={i.name}>{i.name === ASTRAL ? t(ASTRAL) : t("Matrix, {mode}", { mode: within(t(i.name)) })}</option>)}
               </select>
             )}
             <button
               onClick={rollInitiative}
               className="w-full px-4 py-2 bg-cyber-green-dim hover:bg-cyber-green/20 border border-cyber-green-dim hover:border-cyber-green rounded text-sm font-mono text-cyber-green transition-all mb-3"
             >
-              Roll Initiative
+              {t("Roll Initiative")}
             </button>
             {initScore !== null && (
               <div className="space-y-2">
                 <div className="text-center">
                   <span className="text-2xl font-bold font-mono text-cyber-green">{initScore}</span>
-                  <span className="text-cyber-text-dim text-sm font-mono ml-2">score</span>
+                  <span className="text-cyber-text-dim text-sm font-mono ml-2">{t("score")}</span>
                 </div>
                 {!sr6 && <><div className="flex items-center justify-between">
-                  <span className="text-xs text-cyber-text-dim font-mono">Pass</span>
+                  <span className="text-xs text-cyber-text-dim font-mono">{t("Pass")}</span>
                   <div className="flex items-center gap-2">
                     <button
                       onClick={() => setInitPass((p) => Math.max(1, p - 1))}
@@ -265,7 +265,7 @@ export default function PlayView({ onBack }: Props) {
                   <span className="text-lg font-bold font-mono text-cyber-blue">
                     {sr4 ? (initPass <= here.dice ? initScore : 0) : Math.max(0, initScore - (initPass - 1) * 10)}
                   </span>
-                  <span className="text-cyber-text-dim text-xs font-mono ml-1">this pass</span>
+                  <span className="text-cyber-text-dim text-xs font-mono ml-1">{t("this pass")}</span>
                 </div></>}
               </div>
             )}
@@ -278,7 +278,7 @@ export default function PlayView({ onBack }: Props) {
             <Reminders saved={saved} change={change} at={["Edge"]} />
           </Edge> : <div className="bg-cyber-card border border-cyber-border rounded-lg p-4">
             <div className="flex items-center justify-between mb-3">
-              <h2 className="text-sm font-semibold text-cyber-heading font-mono">// Edge</h2>
+              <h2 className="text-sm font-semibold text-cyber-heading font-mono">// {t("Edge")}</h2>
               <span className="text-xs font-mono text-cyber-text-dim">
                 {edgeRemaining}/{edgeMax}
               </span>
@@ -287,7 +287,7 @@ export default function PlayView({ onBack }: Props) {
               {Array.from({ length: edgeMax }).map((_, i) => (
                 <button
                   key={i}
-                  aria-label={`Edge ${i + 1}`}
+                  aria-label={t("Edge {n}", { n: i + 1 })}
                   onClick={() => change({ edge_spent: i < edgeSpent ? i : i + 1 })}
                 >
                   <ConditionBox filled={i < edgeSpent} />
@@ -298,14 +298,14 @@ export default function PlayView({ onBack }: Props) {
               onClick={() => change({ edge_spent: 0 })}
               className="text-xs font-mono text-cyber-text-dim hover:text-cyber-text transition-colors"
             >
-              Reset
+              {t("Reset")}
             </button>
           </div>}
         </div>
 
         {/* Column 3: Dice Roller */}
         <div className="bg-cyber-card border border-cyber-border rounded-lg p-4">
-          <h2 className="text-sm font-semibold text-cyber-heading font-mono mb-3">// Dice Roller</h2>
+          <h2 className="text-sm font-semibold text-cyber-heading font-mono mb-3">// {t("Dice Roller")}</h2>
           <div className="flex items-center gap-2 mb-3">
             <input
               type="number"
@@ -315,12 +315,12 @@ export default function PlayView({ onBack }: Props) {
               onChange={(e) => setDicePool(Math.max(1, Math.min(30, Number(e.target.value))))}
               className="w-16 bg-cyber-card border border-cyber-border rounded px-2 py-1 text-sm font-mono text-center"
             />
-            <span className="text-cyber-text-dim text-xs font-mono">dice</span>
+            <span className="text-cyber-text-dim text-xs font-mono">{t("dice")}</span>
             <button
               onClick={() => rollDice()}
               className="px-4 py-1 bg-cyber-green-dim hover:bg-cyber-green/20 border border-cyber-green-dim hover:border-cyber-green rounded text-sm font-mono text-cyber-green transition-all"
             >
-              Roll
+              {t("Roll")}
             </button>
           </div>
 
@@ -339,8 +339,8 @@ export default function PlayView({ onBack }: Props) {
                             : "text-cyber-green"
                       }`}
                     >
-                      {r.hits}h
-                      {r.isCriticalGlitch ? " CG" : r.isGlitch ? " G" : ""}
+                      {t("{n}h", { n: r.hits })}
+                      {r.isCriticalGlitch ? ` ${t("CG")}` : r.isGlitch ? ` ${t("G")}` : ""}
                     </span>
                   </div>
                   <div className="flex flex-wrap gap-1">
@@ -378,7 +378,7 @@ export default function PlayView({ onBack }: Props) {
         roll={(dice, label) => rollDice(label, dice)}
       />
       <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4">
-        <h2 className="text-sm font-semibold text-cyber-heading font-mono mb-3">// Weapons</h2>
+        <h2 className="text-sm font-semibold text-cyber-heading font-mono mb-3">// {t("Weapons")}</h2>
         {error && <p className="text-cyber-red text-xs font-mono mb-2">{error}</p>}
         <WeaponList arms={saved.arms} wounds={lessDice} busy={loading} onRoll={(dice, label) => rollDice(label, dice)} onLoad={load} />
       </div>
@@ -390,7 +390,7 @@ export default function PlayView({ onBack }: Props) {
       )}
       {saved.matrix.devices.length > 0 && (
         <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4">
-          <h2 className="text-sm font-semibold text-cyber-heading font-mono mb-3">// Matrix</h2>
+          <h2 className="text-sm font-semibold text-cyber-heading font-mono mb-3">// {t("Matrix")}</h2>
           <MatrixCard
             saved={saved}
             wounds={lessDice}
@@ -404,20 +404,20 @@ export default function PlayView({ onBack }: Props) {
       )}
       {saved.critter.powers.length > 0 && (
         <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4">
-          <h2 className="text-sm font-semibold text-cyber-heading font-mono mb-3">// Critter Powers</h2>
+          <h2 className="text-sm font-semibold text-cyber-heading font-mono mb-3">// {t("Critter Powers")}</h2>
           <PowerLines powers={saved.critter.powers} />
         </div>
       )}
       {saved.drugs.length > 0 && (
         <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4">
-          <h2 className="text-sm font-semibold text-cyber-heading font-mono mb-3">// Drugs</h2>
+          <h2 className="text-sm font-semibold text-cyber-heading font-mono mb-3">// {t("Drugs")}</h2>
           <DrugList drugs={saved.drugs} busy={loading} apply={(events) => void apply(events)} />
           {sr6 && <Reminders saved={saved} change={change} at={["Drugs"]} />}
         </div>
       )}
       {saved.vehicles.length > 0 && (
         <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4 space-y-3">
-          <h2 className="text-sm font-semibold text-cyber-heading font-mono">// Vehicles</h2>
+          <h2 className="text-sm font-semibold text-cyber-heading font-mono">// {t("Vehicles")}</h2>
           {saved.vehicles.map((v) => {
             const filled = condition.vehicles[v.item_id] ?? v.damage;
             const fill = (boxes: number) => change({ vehicles: { ...condition.vehicles, [v.item_id]: boxes } });
@@ -428,14 +428,14 @@ export default function PlayView({ onBack }: Props) {
                     <button
                       key={i}
                       onClick={() => fill(filled === i + 1 ? i : i + 1)}
-                      aria-label={`${v.name}: damage box ${i + 1}`}
+                      aria-label={t("{name}: damage box {n}", { name: vehicleShown(v.name), n: i + 1 })}
                     >
                       <ConditionBox filled={i < filled} />
                     </button>
                   ))}
                   <span className="ml-2 text-xs font-mono text-cyber-text-dim">
                     {filled}/{v.condition_monitor}
-                    {filled >= v.condition_monitor && " wrecked"}
+                    {filled >= v.condition_monitor && ` ${t("wrecked")}`}
                   </span>
                 </div>
               </VehicleCard>
@@ -464,12 +464,12 @@ export default function PlayView({ onBack }: Props) {
             ] as [string, number][]
           ).map(([label, val]) => (
             <span key={label} className="text-cyber-text-dim">
-              {label} <span className="text-cyber-text font-bold">{val}</span>
+              {t(label)} <span className="text-cyber-text font-bold">{val}</span>
             </span>
           ))}
           {woundMod < 0 && (
             <span className="text-cyber-red">
-              Wound <span className="font-bold">{woundMod}</span>
+              {rich("Wound {dice}", { dice: <span className="font-bold">{woundMod}</span> })}
             </span>
           )}
         </div>

@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use personafix_core::model::edition::Edition;
+use personafix_core::say;
 use personafix_data::{
     custom,
     editor::{self, Brought, Explained, Found, Query},
@@ -59,7 +60,7 @@ pub async fn brought(
 }
 
 pub(super) async fn original(state: &AppState) -> Result<SqlitePool, AppError> {
-    let none = || AppError::validation("No game data is loaded");
+    let none = || AppError::validation(say!("No game data is loaded"));
     state.original_data().await.ok_or_else(none)
 }
 
@@ -102,7 +103,7 @@ pub(super) async fn explained(
     };
     let from = folders.iter().find(|f| f.id == folder);
     if from.is_none() && !folder.is_empty() {
-        return Err(AppError::validation("This folder can't be used"));
+        return Err(AppError::validation(say!("This folder can't be used")));
     }
     Ok(editor::explain(&pool, edition, kind, id, from).await?)
 }

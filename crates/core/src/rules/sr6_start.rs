@@ -2,7 +2,7 @@
 //! rules read nothing else. Page numbers are those of the core rulebook.
 
 use crate::engine::{sr6::attribute, sr6_arts::infected};
-use crate::model::said::Said;
+use crate::model::said::{Said, name};
 use crate::model::{
     attributes::PriorityGrant,
     build::BuildSettings,
@@ -183,8 +183,11 @@ fn priority_problems(
     let rows = rows(build, chosen);
     if grant(draft, &rows).is_none() {
         let limits = draft.racial_limits.as_ref();
-        let name = limits.and_then(|l| l.metavariant.as_deref());
-        let name = name.unwrap_or(draft.metatype.name());
+        let variant = limits.and_then(|l| l.metavariant.as_deref());
+        let name = name(
+            "metatypes/metatypes",
+            variant.unwrap_or(draft.metatype.name()),
+        );
         let level = chosen.metatype;
         out.push((
             "priority.metatype",

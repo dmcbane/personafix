@@ -7,6 +7,8 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use super::{foci::Use, mentors::Mentor};
+use crate::model::said::Said;
+use crate::say;
 
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
@@ -67,11 +69,16 @@ pub struct MagicRules {
     pub mentor: Option<Mentor>,
 }
 
-pub fn rules(data: Option<&Value>, name: &str) -> Result<MagicRules, String> {
+pub fn rules(data: Option<&Value>, name: &str) -> Result<MagicRules, Said> {
     match data.and_then(|d| d.get("magic")) {
         None => Ok(MagicRules::default()),
-        Some(rules) => MagicRules::deserialize(rules)
-            .map_err(|e| format!("{name}: its rules can't be read: {e}")),
+        Some(rules) => MagicRules::deserialize(rules).map_err(|e| {
+            say!(
+                "{name}: its rules can't be read: {problem}",
+                name,
+                problem = e.to_string()
+            )
+        }),
     }
 }
 

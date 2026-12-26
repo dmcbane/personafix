@@ -2,6 +2,9 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { MartialArtPrices, MartialArts, OwnedItem } from "../store/types";
 import { fmtErr } from "../utils";
+import { name as named, sorted, t } from "../lang";
+
+const itemShown = (item: OwnedItem) => named(item.kind, item.name);
 
 export const ART = "martialarts/martialarts";
 export const MANEUVER = "martialarts/maneuvers";
@@ -58,12 +61,12 @@ export default function MartialArtsPanel({
   const artPrice = (art: OwnedItem) => (granted(art) ? 0 : Number(art.data.cost ?? prices.art));
   const add = (item: OwnedItem, artId: string | null, price: number) =>
     onAdd({ ...item, id: crypto.randomUUID() }, artId, price);
-  const shown = (price: number) => (price ? `${price} ${unit}` : "free");
+  const shown = (price: number) => (price ? `${price} ${unit}` : t("free"));
 
   const removal = (item: OwnedItem) =>
     onRemove && (
       <button
-        aria-label={`Remove ${item.name}`}
+        aria-label={t("Remove {name}", { name: itemShown(item) })}
         onClick={() => onRemove(item)}
         className="text-cyber-red hover:text-cyber-red/80 ml-1"
       >
@@ -75,7 +78,7 @@ export default function MartialArtsPanel({
   return (
     <div className="space-y-2">
       <Choose
-        label="Learn a martial art"
+        label={t("Learn a martial art")}
         options={known.arts
           .map((a) => a.item)
           .filter((a) => !learned(arts, a) && (a.data.isquality !== "True" || granted(a)))}
@@ -92,14 +95,14 @@ export default function MartialArtsPanel({
           <div key={art.id} className="bg-cyber-card border border-cyber-border rounded px-3 py-2 space-y-1.5">
             <div className="flex items-center gap-2 text-sm">
               <span className="flex-1 text-cyber-text">
-                {art.name}
+                {itemShown(art)}
                 {removal(art)}
               </span>
               {sr4 && (
                 <>
                   {onRemove && (
                     <button
-                      aria-label={`Lower ${art.name}`}
+                      aria-label={t("Lower {name}", { name: itemShown(art) })}
                       disabled={art.rating <= 1}
                       onClick={() => onRate(art, art.rating - 1, 0)}
                       className={small}
@@ -109,9 +112,9 @@ export default function MartialArtsPanel({
                   )}
                   <span className="font-mono text-cyber-heading">{art.rating}</span>
                   <button
-                    aria-label={`Raise ${art.name}`}
+                    aria-label={t("Raise {name}", { name: itemShown(art) })}
                     disabled={busy || art.rating >= MOST_SR4 || prices.art > left}
-                    title={art.rating >= MOST_SR4 ? `${MOST_SR4} is the highest` : `${prices.art} ${unit}`}
+                    title={art.rating >= MOST_SR4 ? t("{most} is the highest", { most: MOST_SR4 }) : `${prices.art} ${unit}`}
                     onClick={() => onRate(art, art.rating + 1, prices.art)}
                     className={small}
                   >
@@ -120,21 +123,21 @@ export default function MartialArtsPanel({
                 </>
               )}
             </div>
-            {art.children.map((t) => (
-              <div key={t.id} className="text-xs font-mono text-cyber-blue ml-3">
-                ↳ {t.name}
-                {removal(t)}
+            {art.children.map((technique) => (
+              <div key={technique.id} className="text-xs font-mono text-cyber-blue ml-3">
+                ↳ {itemShown(technique)}
+                {removal(technique)}
               </div>
             ))}
             {full ? (
-              <p className="text-xs text-cyber-text-dim ml-3">Raise it to choose another advantage.</p>
+              <p className="text-xs text-cyber-text-dim ml-3">{t("Raise it to choose another advantage.")}</p>
             ) : (
               <Choose
-                label={sr4 ? `Advantage of ${art.name}` : `Technique of ${art.name}`}
+                label={sr4 ? t("Advantage of {name}", { name: itemShown(art) }) : t("Technique of {name}", { name: itemShown(art) })}
                 options={options.filter((o) => !learned(art.children, o))}
                 price={() => price}
                 {...{ shown, left, busy }}
-                onPick={(t) => add(t, art.id, price)}
+                onPick={(technique) => add(technique, art.id, price)}
               />
             )}
           </div>
@@ -144,12 +147,12 @@ export default function MartialArtsPanel({
         <div className="space-y-1">
           {maneuvers.map((m) => (
             <div key={m.id} className="text-sm text-cyber-text">
-              Maneuver: {m.name}
+              {t("Maneuver: {name}", { name: itemShown(m) })}
               {removal(m)}
             </div>
           ))}
           <Choose
-            label="Learn a maneuver"
+            label={t("Learn a maneuver")}
             options={known.maneuvers.filter((m) => !learned(maneuvers, m))}
             price={() => prices.maneuver}
             {...{ shown, left, busy }}
@@ -185,16 +188,16 @@ function Choose({
     <div className="flex gap-2">
       <select aria-label={label} value={item ? name : ""} onChange={(e) => setName(e.target.value)} className={picker}>
         <option value="">{label}…</option>
-        {options.map((o) => (
+        {sorted(options, itemShown).map((o) => (
           <option key={o.name} value={o.name}>
-            {o.name} ({shown(price(o))})
+            {itemShown(o)} ({shown(price(o))})
           </option>
         ))}
       </select>
       <button
-        aria-label={`Confirm: ${label}`}
+        aria-label={t("Confirm: {label}", { label })}
         disabled={!item || busy || price(item) > left}
-        title={item && price(item) > left ? "Not enough karma" : undefined}
+        title={item && price(item) > left ? t("Not enough karma") : undefined}
         onClick={() => {
           if (!item) return;
           onPick(item);
@@ -202,7 +205,7 @@ function Choose({
         }}
         className={small}
       >
-        Learn
+        {t("Learn")}
       </button>
     </div>
   );

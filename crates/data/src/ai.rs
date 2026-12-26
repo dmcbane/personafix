@@ -5,7 +5,8 @@ use personafix_core::{
         ai::{self, PROGRAM},
         requirements::{Facts, check},
     },
-    model::character::CharacterDraft,
+    model::{character::CharacterDraft, said::Said},
+    say,
 };
 use serde::Serialize;
 use sqlx::SqlitePool;
@@ -18,7 +19,7 @@ pub struct ProgramOffer {
     pub category: String,
     pub karma: i32,
     /// Why it can't be learned.
-    pub blocked: Vec<String>,
+    pub blocked: Vec<Said>,
 }
 
 pub async fn programs(pool: &SqlitePool, draft: &CharacterDraft) -> DataResult<Vec<ProgramOffer>> {
@@ -26,10 +27,9 @@ pub async fn programs(pool: &SqlitePool, draft: &CharacterDraft) -> DataResult<V
     let known = ai::known(draft);
     let all = shop::catalogue(pool, draft.edition, PROGRAM).await?;
     let offers = all.into_iter().map(|(listing, data)| {
-        let blocked = check(&data, "program", &facts).blocked;
-        let mut blocked: Vec<_> = blocked.into_iter().map(String::from).collect();
+        let mut blocked = check(&data, "program", &facts).blocked;
         if known.contains(&listing.name) {
-            blocked.push("It knows that already".to_string());
+            blocked.push(say!("It knows that already"));
         }
         ProgramOffer {
             karma: ai::karma(&listing.category, draft.rules()),

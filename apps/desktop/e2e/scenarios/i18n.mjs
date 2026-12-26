@@ -2,20 +2,12 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-
-const folder = new URL("../../src/lang/de/", import.meta.url);
-const german = Object.assign({}, ...readdirSync(folder).map((f) => JSON.parse(readFileSync(new URL(f, folder), "utf8"))));
-const words = {
-  en: (text) => text,
-  de: (text) => {
-    if (typeof german[text] !== "string") throw new Error(`No German for "${text}"`);
-    return german[text];
-  },
-};
+import { inWords, words } from "../words.mjs";
 
 /** All that a campaign's file has, without what is new each time: ids, times and dice. */
 function stored(path) {
   const file = new DatabaseSync(path, { readOnly: true });
+  file.exec("PRAGMA busy_timeout = 5000");
   const tables = file.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name != '_sqlx_migrations' ORDER BY name").all();
   const rows = tables.map(({ name }) => `${name}: ${JSON.stringify(file.prepare(`SELECT * FROM "${name}"`).all())}`);
   file.close();
@@ -40,14 +32,7 @@ function same(what, english, other) {
 }
 
 export default ({ page, shot, home, temp }) => {
-  const create = async (edition, w = words.en) => {
-    await page.click(edition);
-    await page.fill(w("Campaign name"), `${edition} campaign`);
-    await page.click(w("Create"));
-    await page.text(w("New Character"));
-    await page.text(w("Loaded game data from {path} ({n} skills)").split(" {")[0]);
-    await page.select(w("The rulebook's own rules, with every book"));
-  };
+  const { create, expectMarked } = inWords(page);
   /** Chooses an option by what is stored for it. */
   const pick = (value) =>
     page.until(`option of "${value}"`, (v) => {
@@ -62,19 +47,11 @@ export default ({ page, shot, home, temp }) => {
     }, value);
   const invoke = (cmd, args) =>
     page.evaluate((cmd, args) => window.__TAURI_INTERNALS__.invoke(cmd, args), cmd, args);
-  const expectMarked = async (where, own) => {
-    // Sets of house rules have the names that players gave them.
-    const sets = await page.evaluate(() => window.__TAURI_INTERNALS__.invoke("list_rule_sets", { edition: "SR5" }));
-    own = [...own, ...sets.map((s) => s.name)];
-    const left = await page.evaluate(() => window.unmarked());
-    const odd = left.filter((text) => !own.some((o) => (o instanceof RegExp ? o.test(text) : o === text)));
-    if (odd.length) throw new Error(`Can't be translated ${where}:\n${odd.join("\n")}`);
-  };
-
   /** Waits for what was done in play. */
   const changedInPlay = async (path) => {
     for (let i = 0; i < 100; i++) {
       const file = new DatabaseSync(path, { readOnly: true });
+      file.exec("PRAGMA busy_timeout = 5000");
       const found = file.prepare(`SELECT c.id AS character, c.campaign_id AS campaign FROM characters c
         JOIN ledger l ON l.character_id = c.id WHERE l.payload_json LIKE '%Will to Live%'`).get();
       file.close();
@@ -114,9 +91,13 @@ export default ({ page, shot, home, temp }) => {
       for (const [language, w] of Object.entries(words)) {
         await home(language);
         await create("SR5", w);
+        const german = (await invoke("list_names", { edition: "SR5", language: "de" }))["cyberware/cyberwares"];
+        // Another thing has the same German name, so the English one stands beside it.
+        const wired = language === "de" ? `${german["Wired Reflexes"]} [Wired Reflexes]` : "Wired Reflexes";
         await page.select("Elf"); // the same word in both
         await page.fill(w("Character name"), "Same");
         await page.click(w("Start Building"));
+        await page.click(language === "de" ? "275.000¥" : "275,000¥");
         await page.click(w("Qualities"));
         for (const quality of ["Ambidextrous", "Allergy (Common, Mild)"]) {
           await pick(quality);
@@ -127,8 +108,25 @@ export default ({ page, shot, home, temp }) => {
         await page.click(w("Contacts"));
         await page.click(w("Attributes"));
         await page.click("+", 0);
+        await page.click(w("Skills"));
+        await pick("Pistols");
+        await page.click(w("Add"));
+        await page.click(w("Augs"));
+        // Its grade, its rating and the way it is used are chosen among translated words.
+        await page.select(wired);
+        await pick("Alphaware");
+        await page.text(w("Availability"));
+        await page.click(w("Add"));
+        await page.click(w("Gear"));
+        await page.click(w("Drugs"));
+        await page.click(w("Make your own"));
+        await page.fill(w("Name of the drug"), "Mix");
+        await pick("Genius");
+        await page.text(w("Availability"));
+        await page.click(w("Add"));
+        await page.text("Mix");
         await page.click(w("Save Character"));
-        await page.click("// Change Qualities");
+        await page.click(`// ${w("Change Qualities")}`);
         await pick("Will to Live");
         await page.click(w("Add"));
 
@@ -150,6 +148,9 @@ export default ({ page, shot, home, temp }) => {
         };
       }
       if (!made.en["What is stored"].includes("Pollen")) throw new Error("The allergy isn't stored");
+      for (const bought of ["Alphaware", "Pistols", "Genius"]) {
+        if (!made.en["What is stored"].includes(bought)) throw new Error(`${bought} isn't stored`);
+      }
       for (const [what, english] of Object.entries(made.en)) same(what, english, made.de[what]);
     },
 
@@ -175,7 +176,7 @@ export default ({ page, shot, home, temp }) => {
         if (!found.includes(shown)) throw new Error(`Searching for "${search}" finds ${found}`);
       }
       await page.click(words.de("Save Character"));
-      await page.click("⎙ Sheets");
+      await page.click(words.de("⎙ Sheets"));
       await page.text(words.de("Character Sheets"));
       await page.until("the pages", () => {
         const all = [...document.querySelectorAll("main img")];

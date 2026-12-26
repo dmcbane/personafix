@@ -4,16 +4,17 @@ import type { LifeAny, LifeChoice, LifePick, LifeStep } from "../../store/types"
 import Suggest from "../Suggest";
 import ContactShares from "./ContactShares";
 import LifeQualities from "./LifeQualities";
-import { button, field, RemoveButton } from "./ui";
+import { attributeShown, button, field, pageShown, RemoveButton } from "./ui";
+import { name, num, t } from "../../lang";
 
 const PHYSICAL = ["body", "agility", "reaction", "strength"];
 const MENTAL = ["willpower", "logic", "intuition", "charisma"];
 const SPECIAL = ["edge", "magic", "resonance"];
 
 function label(pick: LifePick): string {
-  if ("attribute" in pick) return pick.attribute[0].toUpperCase() + pick.attribute.slice(1);
-  if ("skill" in pick) return pick.skill;
-  return `${pick.nuyen.toLocaleString()}¥`;
+  if ("attribute" in pick) return attributeShown(pick.attribute);
+  if ("skill" in pick) return name("skills/skills", pick.skill);
+  return `${num(pick.nuyen)}¥`;
 }
 
 const same = (a: LifePick, b: LifePick) => JSON.stringify(a) === JSON.stringify(b);
@@ -68,7 +69,7 @@ export default function LifeStepCard({ step, index, last, onChange, onMove, onRe
   const offers = useOffers();
   const tooHigh = useTooHigh();
   const { module: m, picks } = step;
-  const place = `module ${index + 1}`;
+  const place = t("module {n}", { n: index + 1 });
 
   const setPick = (choice: number, slot: number, value: string) => {
     const chosen = [...(picks[choice] ?? [])];
@@ -86,12 +87,12 @@ export default function LifeStepCard({ step, index, last, onChange, onMove, onRe
     return (
       <select
         key={`${c}-${n}`}
-        aria-label={`Choice ${c + 1}${choice.choose > 1 ? `.${n + 1}` : ""} of ${place}`}
+        aria-label={t("Choice {n} of {place}", { n: `${c + 1}${choice.choose > 1 ? `.${n + 1}` : ""}`, place })}
         value={chosen ? JSON.stringify(shown.find((o) => same(o, chosen))) : ""}
         onChange={(e) => setPick(c, n, e.target.value)}
         className={field}
       >
-        <option value="">+{choice.bonus} to…</option>
+        <option value="">{t("+{bonus} to…", { bonus: choice.bonus })}</option>
         {shown.map((o) => (
           <option key={label(o)} value={JSON.stringify(o)} disabled={taken(o) || (!(chosen && same(o, chosen)) && tooHigh(o, choice.bonus))}>
             {label(o)}{!("nuyen" in o) && ` +${choice.bonus}`}
@@ -112,22 +113,22 @@ export default function LifeStepCard({ step, index, last, onChange, onMove, onRe
   const learned = (n: number) => {
     const k = step.knowledge[n];
     return (
-      <span key={n} className="flex items-center gap-2">
+      <span key={n} className="flex items-center gap-2 min-w-[22rem]">
         <Suggest
           value={k?.name ?? ""} onChange={(name) => setKnown(n, { name })}
           options={k?.language ? [] : m.knowledge_suggestions}
-          placeholder={n >= m.knowledge ? "Language" : `Knowledge or language, ${place}`}
+          placeholder={n >= m.knowledge ? t("Language") : t("Knowledge or language, {place}", { place })}
         />
         {n < m.knowledge && (
           <label className="flex items-center gap-1 text-xs text-cyber-text-dim">
             <input
-              type="checkbox" aria-label={`Language, ${place}`} checked={k?.language ?? false}
+              type="checkbox" aria-label={t("Language, {place}", { place })} checked={k?.language ?? false}
               onChange={(e) => setKnown(n, { language: e.target.checked })}
             />
-            language
+            {t("language")}
           </label>
         )}
-        {k && <RemoveButton name={`knowledge from ${place}`} onClick={() => onChange({ knowledge: step.knowledge.filter((_, i) => i !== n) })} />}
+        {k && <RemoveButton name={t("knowledge from {place}", { place })} onClick={() => onChange({ knowledge: step.knowledge.filter((_, i) => i !== n) })} />}
       </span>
     );
   };
@@ -136,14 +137,14 @@ export default function LifeStepCard({ step, index, last, onChange, onMove, onRe
   return (
     <div className="bg-cyber-card border border-cyber-border rounded px-3 py-2 text-sm space-y-2">
       <div className={line}>
-        <span className="text-cyber-heading font-semibold">{index + 1}. {m.name}</span>
+        <span className="text-cyber-heading font-semibold">{index + 1}. {name("", m.name)}</span>
         <span className="text-xs font-mono text-cyber-text-dim">
-          {m.source} p. {m.page}{m.nuyen > 0 && ` · ${m.nuyen.toLocaleString()}¥`}
-          {m.preceded_by.length > 0 && ` · usually after ${m.preceded_by.join(" or ")}`}
+          {m.source} {pageShown(m.page)}{m.nuyen > 0 && ` · ${num(m.nuyen)}¥`}
+          {m.preceded_by.length > 0 && ` · ${t("usually after {modules}", { modules: m.preceded_by.map((before) => name("", before)).join(t(" or ")) })}`}
         </span>
         <span className="ml-auto flex items-center gap-2">
-          <button aria-label={`Earlier: ${place}`} disabled={index === 0} onClick={() => onMove(index - 1)} className={button}>Earlier</button>
-          <button aria-label={`Later: ${place}`} disabled={last} onClick={() => onMove(index + 1)} className={button}>Later</button>
+          <button aria-label={t("Earlier: {place}", { place })} disabled={index === 0} onClick={() => onMove(index - 1)} className={button}>{t("Earlier")}</button>
+          <button aria-label={t("Later: {place}", { place })} disabled={last} onClick={() => onMove(index + 1)} className={button}>{t("Later")}</button>
           <RemoveButton name={place} onClick={onRemove} />
         </span>
       </div>
@@ -151,11 +152,11 @@ export default function LifeStepCard({ step, index, last, onChange, onMove, onRe
         {m.choices.flatMap((choice, c) => Array.from({ length: choice.choose }, (_, n) => slot(choice, c, n)))}
         {m.alignments.length > 0 && (
           <select
-            aria-label={`Alignment of ${place}`} value={step.alignment}
+            aria-label={t("Alignment of {place}", { place })} value={step.alignment}
             onChange={(e) => onChange({ alignment: e.target.value })} className={field}
           >
-            <option value="">Alignment…</option>
-            {m.alignments.map((a) => <option key={a} value={a}>{a}</option>)}
+            <option value="">{t("Alignment…")}</option>
+            {m.alignments.map((a) => <option key={a} value={a}>{name("", a)}</option>)}
           </select>
         )}
       </div>
@@ -171,12 +172,11 @@ export default function LifeStepCard({ step, index, last, onChange, onMove, onRe
         />
       )}
       {m.martial_arts && (
-        <Later label="Martial arts to buy" value={step.martial_arts} onChange={(martial_arts) => onChange({ martial_arts })} />
+        <Later label={t("Martial arts to buy")} value={step.martial_arts} onChange={(martial_arts) => onChange({ martial_arts })} />
       )}
       {m.quality_path && (
         <p className="text-xs text-cyber-text-dim">
-          The quality path {m.quality_path} can start here. Add its first quality under Qualities: it doesn't count
-          towards the six that you can start with.
+          {t("The quality path {quality_path} can start here. Add its first quality under Qualities: it doesn't count towards the six that you can start with.", { quality_path: name("", m.quality_path) })}
         </p>
       )}
     </div>
@@ -189,7 +189,7 @@ function Later({ label, value, onChange }: { label: string; value: string; onCha
     <label className="flex items-center gap-2 text-xs text-cyber-text-dim">
       {label}
       <input aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className={field} />
-      <span className="text-cyber-yellow">Kept as a note: the app doesn't apply it.</span>
+      <span className="text-cyber-yellow">{t("Kept as a note: the app doesn't apply it.")}</span>
     </label>
   );
 }

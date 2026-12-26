@@ -10,6 +10,7 @@ use super::{
     devices::{Setup, persona},
 };
 use crate::engine::{pools::SkillFacts, sr6_gear::data::text, sr6_magic};
+use crate::model::said::{self, Said, k};
 use crate::model::{
     character::ComputedCharacter,
     condition::Sr6Sustained,
@@ -17,6 +18,7 @@ use crate::model::{
     magic::{ComplexForm, MagicTradition},
     skills::Specialization,
 };
+use crate::say;
 
 pub const SPRITE: &str = "streams/spirits";
 pub const ECHO: &str = "echoes/echoes";
@@ -76,7 +78,7 @@ pub struct Sr6Resonance {
     /// Karma for the next grade.
     pub next_grade: i32,
     /// Why it can't be had now.
-    pub blocked: String,
+    pub blocked: Said,
     /// Echoes that its grades still give.
     pub echoes_left: i32,
 }
@@ -168,7 +170,7 @@ pub fn echoes(c: &ComputedCharacter) -> impl Iterator<Item = &OwnedItem> {
 }
 
 /// A sprite's number, such as "L + 7" or "(L x 2) +5 + 3D6", and its dice.
-fn formula(text: &str, level: i32) -> Result<(i32, i32), String> {
+fn formula(text: &str, level: i32) -> Result<(i32, i32), Said> {
     let plain: String = text.chars().filter(|c| !c.is_whitespace()).collect();
     let (mut value, mut dice) = (0i32, 0i32);
     for term in plain.replace('-', "+-").split('+') {
@@ -177,7 +179,7 @@ fn formula(text: &str, level: i32) -> Result<(i32, i32), String> {
                 .parse::<i32>()
                 .ok()
                 .filter(|n| (-MOST..=MOST).contains(n));
-            number.ok_or_else(|| format!("'{text}' in '{}' isn't a number", plain))
+            number.ok_or_else(|| say!("'{text}' in '{plain}' isn't a number", text, plain))
         };
         match term {
             "L" => value += level,
@@ -191,9 +193,15 @@ fn formula(text: &str, level: i32) -> Result<(i32, i32), String> {
     Ok((value, dice))
 }
 
-fn sprite(item: &OwnedItem) -> Result<Sr6Sprite, String> {
+fn sprite(item: &OwnedItem) -> Result<Sr6Sprite, Said> {
     let level = item.rating.clamp(1, MOST);
-    let wrong = |e: String| format!("{}: {e}", item.name);
+    let wrong = |e: Said| {
+        say!(
+            "{name}: {problem}",
+            name = said::name(&item.kind, &item.name),
+            problem = e
+        )
+    };
     let get = |field: &str| formula(text(item, field), level).map_err(wrong);
     let mut attributes = vec![];
     for (field, _) in ATTRIBUTES {
@@ -202,8 +210,10 @@ fn sprite(item: &OwnedItem) -> Result<Sr6Sprite, String> {
     let (initiative, initiative_dice) = get("initiative")?;
     let names = item.data["skillList"].as_array().into_iter().flatten();
     let powers = match item.data.get("powers") {
-        Some(powers) => Vec::deserialize(powers).map_err(|e| wrong(e.to_string()))?,
-        None => return Err(wrong("the game data doesn't say what its powers do".into())),
+        Some(powers) => {
+            Vec::deserialize(powers).map_err(|e| wrong(Said::untranslated(e.to_string())))?
+        }
+        None => return Err(wrong(say!("the game data doesn't say what its powers do"))),
     };
     Ok(Sr6Sprite {
         id: item.id.clone(),
@@ -224,15 +234,21 @@ fn sprite(item: &OwnedItem) -> Result<Sr6Sprite, String> {
 }
 
 /// What the book says of a form. None: the character has it from older game data.
-pub fn form_facts(form: &ComplexForm) -> Result<FormFacts, String> {
+pub fn form_facts(form: &ComplexForm) -> Result<FormFacts, Said> {
     let facts = form.data.as_ref().and_then(|d| d.get("form"));
     let facts = facts.ok_or_else(|| {
-        format!(
-            "{}: the game data doesn't say what it does. Build the data again",
-            form.name
+        say!(
+            "{name}: the game data doesn't say what it does. Build the data again",
+            name = said::name("complexforms/complexforms", &form.name)
         )
     })?;
-    FormFacts::deserialize(facts).map_err(|e| format!("{}: what it does: {e}", form.name))
+    FormFacts::deserialize(facts).map_err(|e| {
+        say!(
+            "{name}: what it does: {problem}",
+            name = said::name("complexforms/complexforms", &form.name),
+            problem = e.to_string()
+        )
+    })
 }
 
 fn field_of(name: &str) -> Option<&'static str> {
@@ -245,12 +261,18 @@ fn sustained(
     hits: i32,
     base: &[i32],
     known: &Facts,
-) -> Result<Option<(String, MatrixEffect)>, String> {
+) -> Result<Option<(String, MatrixEffect)>, Said> {
     let facts = form_facts(form)?;
     let mut out = MatrixEffect::default();
     if facts.raises {
         let at = ATTRIBUTES.iter().position(|a| a.1 == form.choice);
-        let at = at.ok_or_else(|| format!("{}: no attribute '{}'", form.name, form.choice))?;
+        let at = at.ok_or_else(|| {
+            say!(
+                "{name}: no attribute '{choice}'",
+                name = said::name("complexforms/complexforms", &form.name),
+                choice = &form.choice
+            )
+        })?;
         // Up to twice what it was.
         let more = hits.min(base[at]);
         out.attributes = [(ATTRIBUTES[at].0.to_string(), more)].into();
@@ -264,15 +286,20 @@ fn sustained(
             return match known.autosofts.iter().any(|(n, _)| n == name) {
                 // It does something for drones, and nothing for the persona.
                 true => Ok(None),
-                false => Err(format!("{}: no autosoft '{name}'", form.name)),
+                false => Err(say!(
+                    "{name}: no autosoft '{autosoft}'",
+                    name = said::name("complexforms/complexforms", &form.name),
+                    autosoft = name
+                )),
             };
         }
         let known = known.programs.iter().find(|(name, _)| *name == form.choice);
         return match known {
             Some((_, effect)) => Ok(Some((form.choice.clone(), effect.clone()))),
-            None => Err(format!(
-                "{} ({}): what this program does isn't applied",
-                form.name, form.choice
+            None => Err(say!(
+                "{name} ({choice}): what this program does isn't applied",
+                name = said::name("complexforms/complexforms", &form.name),
+                choice = &form.choice
             )),
         };
     }
@@ -280,7 +307,7 @@ fn sustained(
 }
 
 /// The points on each attribute: no more of them than there can be.
-fn spread(bonus: &[u8], base: &[i32], points: i32, notes: &mut Vec<String>) -> Vec<i32> {
+fn spread(bonus: &[u8], base: &[i32], points: i32, notes: &mut Vec<Said>) -> Vec<i32> {
     let mut left = points;
     let mut out = vec![];
     for (at, base) in base.iter().enumerate() {
@@ -288,8 +315,11 @@ fn spread(bonus: &[u8], base: &[i32], points: i32, notes: &mut Vec<String>) -> V
         let now = wanted.min(most_bonus(*base)).min(left);
         if now < wanted {
             let name = ATTRIBUTES[at].1;
-            notes.push(format!(
-                "Living persona: only {now} of the {wanted} points on {name} count"
+            notes.push(say!(
+                "Living persona: only {now} of the {wanted} points on {name} count",
+                now,
+                wanted,
+                name
             ));
         }
         left -= now;
@@ -309,7 +339,7 @@ pub fn of(
     skills: &[SkillFacts],
     in_use: bool,
     facts: &Facts,
-    notes: &mut Vec<String>,
+    notes: &mut Vec<Said>,
 ) -> Option<(Sr6Resonance, Setup)> {
     let resonance = i32::from(c.computed_attributes.resonance?);
     if !is_technomancer(c) {
@@ -332,9 +362,10 @@ pub fn of(
     let grades = grade(c).max(0) as usize;
     for (i, echo) in echoes(c).enumerate().skip(grades) {
         let needed = i + 1;
-        notes.push(format!(
-            "{}: not there until grade {needed} of submersion is bought again",
-            echo.name
+        notes.push(say!(
+            "{name}: not there until grade {needed} of submersion is bought again",
+            name = said::name(&echo.kind, &echo.name),
+            needed
         ));
     }
     for echo in echoes(c).take(grades) {
@@ -343,7 +374,10 @@ pub fn of(
                 if e.chosen_attribute != 0 {
                     match field_of(&echo.choice) {
                         Some(field) => drop(e.attributes.insert(field.into(), e.chosen_attribute)),
-                        None => notes.push(format!("{}: choose an attribute", echo.name)),
+                        None => notes.push(say!(
+                            "{name}: choose an attribute",
+                            name = said::name(&echo.kind, &echo.name)
+                        )),
                     }
                 }
                 setup.gives.extend(e.gives.iter().cloned());
@@ -362,7 +396,10 @@ pub fn of(
             match sustained(form, hits, &own, facts) {
                 Ok(effect) => {
                     if let Some((name, _)) = effect.as_ref().filter(|(_, e)| e.partly) {
-                        notes.push(format!("{name}: only partly applied, see the program"));
+                        notes.push(say!(
+                            "{name}: only partly applied, see the program",
+                            name = said::name("programs/programs", name)
+                        ));
                     }
                     setup.effects.extend(effect);
                 }
@@ -373,7 +410,7 @@ pub fn of(
     let gives = ["hot sim", "neural interface", "quick perception"];
     let gives = gives.iter().chain(&["Matrix Edge", "Resonance"]);
     setup.gives.extend(gives.map(|g| g.to_string()));
-    let name = "Living persona".to_string();
+    let name = k("Living persona").to_string();
     let living = persona(name, vec![], &own, &setup.effects);
     let running = forms
         .iter()
@@ -402,8 +439,10 @@ pub fn of(
     let rank = |name: &str| skill(name).map_or(0, |s| s.rating + s.bonus);
     let grades = i32::from(c.submersion_grade);
     if grades > resonance {
-        notes.push(format!(
-            "Submersion grade {grades}: only {resonance} count, because Resonance is lower"
+        notes.push(say!(
+            "Submersion grade {grades}: only {resonance} count, because Resonance is lower",
+            grades,
+            resonance
         ));
     }
     // p. 71: the limit is that of spells, with fading in place of drain.
@@ -452,8 +491,8 @@ pub fn of(
             sustaining: (mine - free).max(0) * SUSTAINING,
             next_grade: 10 + grades + 1,
             blocked: match grades < resonance {
-                true => String::new(),
-                false => format!("Grade {} needs Resonance {}", grades + 1, grades + 1),
+                true => Said::default(),
+                false => say!("Grade {grade} needs Resonance {grade}", grade = grades + 1),
             },
             echoes_left: (grade(c) - count(echoes(c).count())).max(0),
         },
@@ -469,21 +508,28 @@ fn form_line(
     c: &ComputedCharacter,
     skills: &[SkillFacts],
     form: &ComplexForm,
-) -> Result<Sr6Form, String> {
+) -> Result<Sr6Form, Said> {
     let resonance = i32::from(c.computed_attributes.resonance.unwrap_or(0));
     let facts = form_facts(form)?;
     let skill = c.pools.skills.iter().find(|s| s.name == facts.skill);
     if skill.is_none() && !facts.skill.is_empty() && !c.pools.skills.is_empty() {
-        return Err(format!("{}: no skill '{}'", form.name, facts.skill));
+        return Err(say!(
+            "{name}: no skill '{skill}'",
+            name = said::name("complexforms/complexforms", &form.name),
+            skill = said::skill_name(&facts.skill)
+        ));
     }
     let data = form.data.as_ref().unwrap_or(&Value::Null);
     let fade = match data.get("fadeValue") {
         None => None,
         Some(fade) => {
             let fade = fade.as_i64().filter(|f| (0..=i64::from(MOST)).contains(f));
-            Some(
-                fade.ok_or_else(|| format!("{}: its fade value isn't a number", form.name))? as i32,
-            )
+            Some(fade.ok_or_else(|| {
+                say!(
+                    "{name}: its fade value isn't a number",
+                    name = said::name("complexforms/complexforms", &form.name)
+                )
+            })? as i32)
         }
     };
     let untrained = skills.iter().any(|f| f.name == facts.skill && f.defaults);
@@ -728,7 +774,7 @@ pub(super) mod tests {
         assert!(formula("", 1).is_err());
     }
 
-    fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<(), String> {
+    fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<(), Said> {
         let mut c = c.clone();
         c.learning = sr6_learning::of(&c, &skills(), false);
         sr6_learning::check(&c, event)

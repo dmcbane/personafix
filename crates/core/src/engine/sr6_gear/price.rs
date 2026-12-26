@@ -2,10 +2,12 @@
 
 use super::data::{number, quantity};
 use crate::engine::sr6_magic::tradition::is_magical;
+use crate::model::said::{self, Said};
 use crate::model::{
     attributes::Metatype,
     items::{Grade, MADE_UP, OwnedItem},
 };
+use crate::say;
 
 /// Who pays more, because most things are made for human sizes (p. 246-247).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -69,12 +71,12 @@ impl Size {
 }
 
 /// The error says what has no price.
-pub fn total(item: &OwnedItem, buyer: impl Into<Buyer>) -> Result<f64, String> {
+pub fn total(item: &OwnedItem, buyer: impl Into<Buyer>) -> Result<f64, Said> {
     within(item, buyer.into(), None)
 }
 
 /// Implants in an implant are of its grade (p. 282).
-fn within(item: &OwnedItem, buyer: Buyer, grade: Option<&Grade>) -> Result<f64, String> {
+fn within(item: &OwnedItem, buyer: Buyer, grade: Option<&Grade>) -> Result<f64, Said> {
     let grade = item.grade.as_ref().or(grade).filter(|_| item.is_ware());
     let quantity = quantity(item)?;
     let own = match item.included {
@@ -85,7 +87,12 @@ fn within(item: &OwnedItem, buyer: Buyer, grade: Option<&Grade>) -> Result<f64, 
                 Some(price) => Some(price.into()),
                 None => number(item, "cost")?,
             };
-            let cost = cost.ok_or_else(|| format!("{}: the data has no price", item.name))?;
+            let cost = cost.ok_or_else(|| {
+                say!(
+                    "{name}: the data has no price",
+                    name = said::name(&item.kind, &item.name)
+                )
+            })?;
             let each = cost / number(item, "costPer")?.unwrap_or(1.0).max(1.0);
             let grade = grade.map_or(1.0, |g| g.cost);
             each * grade * buyer.markup(item)
@@ -95,7 +102,11 @@ fn within(item: &OwnedItem, buyer: Buyer, grade: Option<&Grade>) -> Result<f64, 
     let price = (own + parts.sum::<Result<f64, _>>()?) * quantity;
     match price.is_finite() && price >= 0.0 {
         true => Ok(price),
-        false => Err(format!("{}: {price} isn't a price", item.name)),
+        false => Err(say!(
+            "{name}: {price} isn't a price",
+            name = said::name(&item.kind, &item.name),
+            price
+        )),
     }
 }
 
@@ -141,7 +152,7 @@ mod tests {
 
     #[test]
     fn size_can_make_things_dearer() {
-        let near = |a: Result<f64, String>, b: f64| assert!((a.unwrap() - b).abs() < 1e-6);
+        let near = |a: Result<f64, Said>, b: f64| assert!((a.unwrap() - b).abs() < 1e-6);
         let (coat, hammer) = (
             item("armor/armors", json!(200)),
             item("weapons/weapons", json!(200)),

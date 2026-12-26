@@ -7,13 +7,14 @@ use ts_rs::TS;
 
 use super::effects::{Effect, EffectKind, stack, total};
 use super::load::{self, Load};
-use super::{knowledge, learning, magic, resonance, sheet};
-use crate::model::said::k;
+use super::{conditions, knowledge, learning, magic, resonance, sheet};
+use crate::model::said::{Said, k, name, word};
 use crate::model::{
     character::ComputedCharacter, edition::Edition, items::OwnedItem, rule_table::Rule,
     skills::Specialization,
 };
 use crate::rules::martial_arts::ART;
+use crate::say;
 
 /// A skill as the game data has it.
 #[derive(Debug, Clone, Default)]
@@ -94,7 +95,7 @@ pub struct Pool {
 #[ts(export)]
 pub struct Situational {
     pub value: i32,
-    pub when: String,
+    pub when: Said,
     pub source: String,
 }
 
@@ -363,36 +364,11 @@ fn natural(c: &ComputedCharacter, code: &str) -> i32 {
     own.map(|(_, value)| i32::from(value)).sum()
 }
 
-/// The game data's condition in words. Some are written out, others are keys such as
-/// `LimitCondition_SkillsActiveSwimming`.
-fn words(condition: &str) -> String {
-    let Some(key) = condition.strip_prefix("LimitCondition_") else {
-        return condition.to_string();
-    };
-    let key = ["SkillsActive", "SkillsKnowledge", "SkillGroup"]
-        .iter()
-        .find_map(|p| key.strip_prefix(p))
-        .unwrap_or(key);
-    let mut out = String::new();
-    for ch in key.chars() {
-        if ch.is_uppercase() && out.chars().last().is_some_and(char::is_lowercase) {
-            out.push(' ');
-        }
-        out.push(ch);
-    }
-    // Leave abbreviations such as INT alone.
-    let lower = |w: &str| match w.chars().nth(1) {
-        Some(c) if c.is_uppercase() => w.to_string(),
-        _ => w.to_lowercase(),
-    };
-    out.split(' ').map(lower).collect::<Vec<_>>().join(" ")
-}
-
 fn situational<'a>(effects: impl IntoIterator<Item = &'a Effect>) -> Vec<Situational> {
     let some = effects.into_iter().filter(|e| !e.condition.is_empty());
     some.map(|e| Situational {
         value: e.value as i32,
-        when: words(&e.condition),
+        when: conditions::said(&e.condition),
         source: e.source.clone(),
     })
     .collect()
@@ -633,8 +609,12 @@ fn other_attributes(c: &ComputedCharacter, skill: &str, usual: &str) -> Vec<Situ
     let better = mine.filter(|e| e.name == skill).map(|e| Situational {
         value: attribute(c, &e.detail) - attribute(c, usual),
         when: match e.condition.as_str() {
-            "" => format!("rolled with {}", e.detail),
-            spec => format!("{spec}, rolled with {}", e.detail),
+            "" => say!("rolled with {attribute}", attribute = word(&e.detail)),
+            spec => say!(
+                "{spec}, rolled with {attribute}",
+                spec = name("skills/specs", spec),
+                attribute = word(&e.detail)
+            ),
         },
         source: e.source.clone(),
     });
@@ -1007,11 +987,5 @@ mod tests {
         assert_eq!((p.wound_step, p.wound_offset), (4, 2));
         let p = pools(Edition::SR5, &[]);
         assert_eq!((p.wound_step, p.wound_offset), (3, 0));
-    }
-
-    #[test]
-    fn abbreviations_in_conditions_are_kept() {
-        assert_eq!(words("LimitCondition_AttribSkillINT"), "attrib skill INT");
-        assert_eq!(words("Urban"), "Urban");
     }
 }

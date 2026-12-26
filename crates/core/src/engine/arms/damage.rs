@@ -3,6 +3,7 @@
 use std::fmt;
 
 use crate::engine::expr::{self, Variables};
+use crate::model::said::Said;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Damage {
@@ -105,14 +106,14 @@ impl Damage {
     }
 
     /// Adds what an accessory or ammunition does: "1", "-2" or "-2S(e)".
-    pub fn add(&mut self, text: &str, rating: f64) -> Result<(), String> {
+    pub fn add(&mut self, text: &str, rating: f64) -> Result<(), Said> {
         let vars = [("Rating", rating)];
         if let Some(more) = read(text, &vars) {
             self.amount += more.amount;
             self.change_kind(&more.kind);
             return Ok(());
         }
-        self.amount += expr::evaluate(text, &vars).map_err(|e| e.to_string())?;
+        self.amount += expr::evaluate(text, &vars).map_err(|e| e.said())?;
         Ok(())
     }
 }

@@ -5,6 +5,7 @@ use serde_json::Value;
 use super::{Compiler, Effect, EffectKind as K, Support, text};
 use crate::engine::expr::Variables;
 use crate::model::edition::Edition;
+use crate::say;
 
 pub(super) fn support(tag: &str, edition: Edition) -> Option<Support> {
     let known = match edition {
@@ -54,7 +55,7 @@ impl<V: Variables + ?Sized> Compiler<'_, V> {
                 .to_vec(),
             "movementreplace" => vec![effect(K::MovementRate, &way, value, 0.0)],
             _ if way.is_empty() => {
-                self.problem(format!("{tag}: it doesn't say how the character moves"));
+                self.problem(say!("{tag}: it doesn't say how the character moves", tag));
                 vec![]
             }
             _ => vec![effect(K::Movement, &way, value, percent)],

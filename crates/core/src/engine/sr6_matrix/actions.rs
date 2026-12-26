@@ -15,8 +15,9 @@ use crate::engine::{
     sr6::{self, attribute},
     sr6_gear::bonuses::MOST_DICE,
 };
-use crate::model::said::k;
+use crate::model::said::{self, Said, k};
 use crate::model::{attributes::Attributes, character::ComputedCharacter, skills::Specialization};
+use crate::say;
 
 /// An entry's `action`.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
@@ -103,7 +104,7 @@ pub struct Sr6MatrixDefense {
     pub name: String,
     pub value: i32,
     pub against: Vec<String>,
-    pub note: String,
+    pub note: Said,
 }
 
 /// A way of being in the Matrix.
@@ -152,12 +153,12 @@ impl Surfer<'_> {
     }
 
     /// Dice for a skill with any attribute. None: it can't be tried.
-    pub fn pool(&self, skill: &str, code: &str) -> Result<Option<i32>, String> {
+    pub fn pool(&self, skill: &str, code: &str) -> Result<Option<i32>, Said> {
         let value = attribute(self.attributes(), code);
-        let value = i32::from(value.ok_or_else(|| format!("no attribute '{code}'"))?);
+        let value = i32::from(value.ok_or_else(|| say!("no attribute '{code}'", code))?);
         let own = self
             .skill(skill)
-            .ok_or_else(|| format!("no skill '{skill}'"))?;
+            .ok_or_else(|| say!("no skill '{skill}'", skill))?;
         if own.rating > 0 {
             return Ok(Some(value + own.rating + own.bonus));
         }
@@ -172,7 +173,7 @@ impl Surfer<'_> {
     }
 
     /// Dice of a sum such as "Willpower + Firewall".
-    fn sum(&self, text: &str) -> Result<i32, String> {
+    fn sum(&self, text: &str) -> Result<i32, Said> {
         let part = |name: &str| {
             let own = sr6::ATTRIBUTES.iter().find(|a| a.2 == name);
             let own = own
@@ -180,7 +181,7 @@ impl Surfer<'_> {
                 .map(i32::from);
             let matrix = ATTRIBUTES.iter().position(|a| a.1 == name);
             let value = own.or(matrix.map(|at| self.matrix(at)));
-            value.ok_or_else(|| format!("'{name}' in '{text}' isn't an attribute"))
+            value.ok_or_else(|| say!("'{name}' in '{text}' isn't an attribute", name, text))
         };
         text.split(" + ").map(part).sum()
     }
@@ -201,16 +202,16 @@ impl Surfer<'_> {
         let own = i32::from(self.character.initiative_dice);
         let mut out = vec![mode(k("AR"), self.character.initiative, own, &[])];
         if cold {
-            let needs = ["cold sim", "neural interface"];
+            let needs = [k("cold sim"), k("neural interface")];
             out.push(mode(k("Cold-sim VR"), rank, 2 + self.vr_dice, &needs));
         }
-        let needs = ["hot sim", "neural interface"];
+        let needs = [k("hot sim"), k("neural interface")];
         let more: i32 = self.effects.iter().map(|(_, e)| e.hot_sim_dice).sum();
         out.push(mode(k("Hot-sim VR"), rank, 3 + self.vr_dice + more, &needs));
         out
     }
 
-    fn action(&self, fact: &ActionFacts) -> Result<Sr6Action, String> {
+    fn action(&self, fact: &ActionFacts) -> Result<Sr6Action, Said> {
         let less = less(self.persona, &fact.link);
         let any = !fact.skill.is_empty();
         let used = |e: &MatrixEffect| {
@@ -255,7 +256,7 @@ impl Surfer<'_> {
             "" => None,
             "attack" => Some((self.matrix(ATTACK) + 1) / 2),
             "flat" => Some(1),
-            other => return Err(format!("no damage '{other}'")),
+            other => return Err(say!("no damage '{other}'", other)),
         };
         let needs = fact.needs.iter().filter(|n| !self.gives.contains(*n));
         Ok(Sr6Action {
@@ -286,14 +287,18 @@ impl Surfer<'_> {
     pub fn actions(
         &self,
         facts: &[ActionFacts],
-        notes: &mut Vec<String>,
+        notes: &mut Vec<Said>,
     ) -> (Vec<Sr6Action>, Vec<Sr6MatrixDefense>) {
         let mut actions = vec![];
         let mut defenses: Vec<Sr6MatrixDefense> = vec![];
         for fact in facts {
             match self.action(fact) {
                 Ok(action) => actions.push(action),
-                Err(e) => notes.push(format!("{}: {e}", fact.name)),
+                Err(e) => notes.push(say!(
+                    "{name}: {problem}",
+                    name = said::name("", &fact.name),
+                    problem = e
+                )),
             }
             if fact.defense.is_empty() {
                 continue;
@@ -309,36 +314,44 @@ impl Surfer<'_> {
                     against: vec![fact.name.clone()],
                     ..Default::default()
                 }),
-                Err(e) => notes.push(format!("{}: {e}", fact.name)),
+                Err(e) => notes.push(say!(
+                    "{name}: {problem}",
+                    name = said::name("", &fact.name),
+                    problem = e
+                )),
             }
         }
         // p. 179
         let filters: i32 = self.effects.iter().map(|(_, e)| e.biofeedback).sum();
         let willpower = i32::from(self.attributes().willpower) + filters;
         let more: i32 = self.effects.iter().map(|(_, e)| e.more_damage).sum();
-        let resist = |name: &str, value: i32, note: String| Sr6MatrixDefense {
-            name: format!("Resist {name}"),
+        let resist = |name: &str, value: i32, note: Said| Sr6MatrixDefense {
+            name: name.to_string(),
             value,
             against: vec![],
             note,
         };
         let note = match more {
-            0 => String::new(),
-            more => format!("and {more} more that can't be resisted"),
+            0 => Said::default(),
+            more => say!("and {more} more that can't be resisted", more),
         };
-        defenses.push(resist("Matrix damage", self.matrix(FIREWALL), note));
-        defenses.push(resist("biofeedback", willpower, String::new()));
+        defenses.push(resist(
+            k("Resist Matrix damage"),
+            self.matrix(FIREWALL),
+            note,
+        ));
+        defenses.push(resist(k("Resist biofeedback"), willpower, Said::default()));
         // p. 198
         let rigger: i32 = self.effects.iter().map(|(_, e)| e.rigger_dice).sum();
         if rigger > 0 && self.gives.contains(RIG) {
-            let name = "biofeedback, rigging in hot sim";
-            defenses.push(resist(name, willpower + rigger, String::new()));
+            let name = k("Resist biofeedback, rigging in hot sim");
+            defenses.push(resist(name, willpower + rigger, Said::default()));
         }
         // p. 184
         let tough = self.device_rating.max(i32::from(self.attributes().body));
         for (program, effect) in self.effects.iter().filter(|(_, e)| !e.resists.is_empty()) {
-            let name = format!("{} with {program}", effect.resists);
-            defenses.push(resist(&name, tough, String::new()));
+            let name = format!("Resist {} with {program}", effect.resists);
+            defenses.push(resist(&name, tough, Said::default()));
         }
         (actions, defenses)
     }
@@ -424,7 +437,7 @@ mod tests {
             numbers.collect::<Vec<_>>(),
             [(7, 1, 2), (10, 3, 4), (10, 4, 5)]
         );
-        assert_eq!(modes[1].needs, ["cold sim", "neural interface"]);
+        assert_eq!(modes[1].needs, [k("cold sim"), k("neural interface")]);
         assert_eq!(modes[2].needs, ["neural interface"]);
     }
 
@@ -546,7 +559,7 @@ mod tests {
         let defenses = |gives: &[&str]| {
             surf(1, &effects, gives, |s| s.actions(&[], &mut vec![]).1)
                 .into_iter()
-                .map(|d| (d.name, d.value, d.note))
+                .map(|d| (d.name, d.value, d.note.to_string()))
                 .collect::<Vec<_>>()
         };
         let line = |name: &str, value, note: &str| (name.to_string(), value, note.to_string());

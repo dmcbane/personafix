@@ -1,5 +1,6 @@
 import { type Belongings } from "../../store/types";
 import { partsOf } from "./items";
+import { anything, t } from "../../lang";
 
 /** An item's name, with what is fitted in it below. */
 export default function ItemName({
@@ -12,9 +13,9 @@ export default function ItemName({
   const parts = partsOf(belongings, item.id);
   return (
     <span className="flex-1 min-w-0 text-cyber-text">
-      {item.name}
+      {anything(item.name)}
       {parts.length > 0 && (
-        <span className="block text-xs text-cyber-text-dim">with {parts.join(", ")}</span>
+        <span className="block text-xs text-cyber-text-dim">{t("with {names}", { names: parts.map(anything).join(", ") })}</span>
       )}
     </span>
   );

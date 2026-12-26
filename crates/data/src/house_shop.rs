@@ -7,6 +7,7 @@ use personafix_core::model::{
     items::{OwnedItem, find},
     rule_table::Rule,
 };
+use personafix_core::say;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
@@ -37,28 +38,25 @@ impl Special {
         data: &mut Value,
     ) -> DataResult<()> {
         let rules = draft.rules();
-        let refuse = |what: &str| {
-            Err(DataError::Invalid(format!(
-                "the rules of the table don't allow {what}"
-            )))
-        };
         if self.less_essence > 0 {
             let ware = ["cyberware/cyberwares", "bioware/biowares"].contains(&kind);
             if !rules.on(Rule::EssenceDiscount) || !ware {
-                return refuse("less Essence for this");
+                return Err(
+                    say!("the rules of the table don't allow less Essence for this").into(),
+                );
             }
             data["essdiscount"] = json!(self.less_essence.min(100).to_string());
         }
         if self.transgenic {
             if !rules.on(Rule::CustomTransgenics) || kind != "bioware/biowares" {
-                return refuse("this as transgenics");
+                return Err(say!("the rules of the table don't allow this as transgenics").into());
             }
             data["category"] = json!("Genetech: Transgenics");
         }
         if self.inherent && !(ai::is_one(&draft.as_base()) && is_program(draft, data)) {
-            return Err(DataError::Invalid(
-                "only a program can be part of a character, and only of an A.I.".to_string(),
-            ));
+            return Err(
+                say!("only a program can be part of a character, and only of an A.I.").into(),
+            );
         }
         Ok(())
     }

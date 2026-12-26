@@ -1,4 +1,8 @@
 import { useId } from "react";
+import { anything } from "../lang";
+
+/** What is written is stored, so the English name is offered, with the other one beside it. */
+export const shownBeside = (option: string) => (anything(option) === option ? undefined : anything(option));
 
 /** A text field that offers what the game data lists; anything else can be written too. */
 export default function Suggest({
@@ -25,7 +29,7 @@ export default function Suggest({
       />
       <datalist id={list}>
         {options.map((o) => (
-          <option key={o} value={o} />
+          <option key={o} value={o} label={shownBeside(o)} />
         ))}
       </datalist>
     </>

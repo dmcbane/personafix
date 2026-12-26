@@ -1,12 +1,15 @@
 //! Metatypes and metavariants from the game-data catalogue.
 
 use personafix_core::engine::movement::Rates;
+use personafix_core::model::said;
 use personafix_core::model::{
     attributes::{Metatype, PriorityGrant, RacialLimits},
     character::CharacterBase,
     critter::Critter,
     edition::Edition,
+    said::k,
 };
+use personafix_core::say;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::SqlitePool;
@@ -201,9 +204,11 @@ pub async fn rates(pool: &SqlitePool, edition: Edition, race: Race<'_>) -> DataR
         None => with_variant(pool, edition, race).await?,
     };
     let Some((data, variant)) = found else {
-        return Err(DataError::Invalid(format!(
-            "How fast it moves: {metatype} isn't in the game data"
-        )));
+        return Err(say!(
+            "How fast it moves: {name} isn't in the game data",
+            name = said::name("metatypes/metatypes", metatype)
+        )
+        .into());
     };
     // Few metavariants say; the rest move like their metatype.
     let own = variant.as_ref();
@@ -265,7 +270,10 @@ fn sr5_rates(speeds: [Option<&Value>; 3]) -> Result<Vec<Rates>, String> {
         ..rates
     };
     Ok(match (set("$text")?, set("@alt")?) {
-        (Some(own), Some(other)) => vec![named(own, "Animal form"), named(other, "Metahuman form")],
+        (Some(own), Some(other)) => vec![
+            named(own, k("Animal form")),
+            named(other, k("Metahuman form")),
+        ],
         (own, _) => own.into_iter().collect(),
     })
 }

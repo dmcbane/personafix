@@ -1,5 +1,6 @@
 //! Gear and implants that come with a quality or another implant.
 
+use personafix_core::model::said::Said;
 use personafix_core::model::{character::CharacterDraft, items::OwnedItem, qualities::GRANTED};
 use serde_json::Value;
 use sqlx::SqlitePool;
@@ -82,7 +83,7 @@ pub(crate) fn ids(character: &CharacterDraft) -> Vec<String> {
 pub(crate) async fn missing(
     pool: &SqlitePool,
     character: &CharacterDraft,
-    notes: &mut Vec<String>,
+    notes: &mut Vec<Said>,
 ) -> DataResult<Vec<OwnedItem>> {
     let mut out: Vec<OwnedItem> = vec![];
     for Present { id, order, parts } in wanted(character) {
@@ -96,8 +97,7 @@ pub(crate) async fn missing(
         }
         match make(pool, character, &id, &order, &parts).await {
             Ok(item) => out.push(item),
-            Err(DataError::Invalid(problem)) => notes.push(problem),
-            Err(e) => return Err(e),
+            Err(e) => notes.push(e.problem()?),
         }
     }
     Ok(out)

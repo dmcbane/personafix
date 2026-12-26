@@ -10,7 +10,7 @@ use crate::engine::{
     sr6_gear::bonuses::Bonuses,
 };
 use crate::model::items::OwnedItem;
-use crate::model::said::{Said, k};
+use crate::model::said::{self, Said, k};
 use crate::say;
 
 /// Where a line can be shown besides skills, attributes and tests.
@@ -53,7 +53,7 @@ pub struct Sr6Reminder {
     /// Names of skills and tests, codes of attributes, and places.
     pub at: Vec<String>,
     pub source: String,
-    pub text: String,
+    pub text: Said,
     pub edge: i32,
     pub no_edge: bool,
 }
@@ -103,12 +103,12 @@ pub struct Sr6Wounds {
 /// Everything in use with what it says about play.
 fn lines<'a>(
     bonuses: &'a Bonuses,
-) -> impl Iterator<Item = (&'a OwnedItem, Result<super::data::Play, String>)> {
+) -> impl Iterator<Item = (&'a OwnedItem, Result<super::data::Play, Said>)> {
     bonuses.used.iter().map(|item| (*item, play(item)))
 }
 
 /// Skills and tests that are meant, and what is left as it is. Err: nobody knows it.
-fn targets(item: &OwnedItem, names: &[String], pools: &Pools) -> Result<Vec<String>, String> {
+fn targets(item: &OwnedItem, names: &[String], pools: &Pools) -> Result<Vec<String>, Said> {
     let mut out: Vec<String> = vec![];
     for at in names {
         let at = match at.as_str() {
@@ -125,7 +125,11 @@ fn targets(item: &OwnedItem, names: &[String], pools: &Pools) -> Result<Vec<Stri
         {
             out.push(at.to_string());
         } else {
-            return Err(format!("{}: there is no test '{at}'", item.name));
+            return Err(say!(
+                "{name}: there is no test '{at}'",
+                name = said::name(&item.kind, &item.name),
+                at
+            ));
         }
     }
     out.dedup();
@@ -147,7 +151,7 @@ pub fn add_to(bonuses: &Bonuses, pools: &mut Pools) {
             };
             let more = Situational {
                 value: dice,
-                when: line.text.clone(),
+                when: Said::untranslated(&line.text),
                 source: item.name.clone(),
             };
             let has = |name: &str| targets.iter().any(|t| t == name);
@@ -174,7 +178,7 @@ pub fn add_to(bonuses: &Bonuses, pools: &mut Pools) {
     }
 }
 
-pub fn of(bonuses: &Bonuses, pools: &Pools, body: i32, notes: &mut Vec<String>) -> Sr6Play {
+pub fn of(bonuses: &Bonuses, pools: &Pools, body: i32, notes: &mut Vec<Said>) -> Sr6Play {
     let mut out = Sr6Play {
         wounds: bonuses.wounds(),
         // p. 121
@@ -204,7 +208,8 @@ pub fn of(bonuses: &Bonuses, pools: &Pools, body: i32, notes: &mut Vec<String>) 
                 out.reminders.push(Sr6Reminder {
                     at,
                     source: item.name.clone(),
-                    text: line.text,
+                    // From the game data, which has no translations.
+                    text: Said::untranslated(line.text),
                     edge: line.edge,
                     no_edge: line.no_edge,
                 });
@@ -224,7 +229,10 @@ pub fn of(bonuses: &Bonuses, pools: &Pools, body: i32, notes: &mut Vec<String>) 
             let shifts = match shifts.collect::<Option<Vec<_>>>() {
                 Some(shifts) => shifts,
                 None => {
-                    notes.push(format!("{}: a state changes no known attribute", item.name));
+                    notes.push(say!(
+                        "{name}: a state changes no known attribute",
+                        name = said::name(&item.kind, &item.name)
+                    ));
                     continue;
                 }
             };
@@ -259,19 +267,28 @@ fn shift(code: &str, by: i32) -> Option<Sr6Shift> {
 pub fn boosts() -> Vec<Sr6State> {
     /// The most points in one attribute.
     const MOST: u32 = 4;
-    let codes = ATTRIBUTES.iter().take(8).map(|a| (a.1, a.2));
-    let all = codes.chain([("MAG", "Magic")]);
+    let all = [
+        ("BOD", k("Body from Essence")),
+        ("AGI", k("Agility from Essence")),
+        ("REA", k("Reaction from Essence")),
+        ("STR", k("Strength from Essence")),
+        ("WIL", k("Willpower from Essence")),
+        ("LOG", k("Logic from Essence")),
+        ("INT", k("Intuition from Essence")),
+        ("CHA", k("Charisma from Essence")),
+        ("MAG", k("Magic from Essence")),
+    ];
     let state = |(code, label): (&str, &str)| {
         Some(Sr6State {
             id: format!("boost:{code}"),
             source: "p. 224".to_string(),
-            label: format!("{label} from Essence"),
+            label: label.to_string(),
             most: MOST,
             shifts: vec![shift(code, 1)?],
             ..Default::default()
         })
     };
-    all.filter_map(state).collect()
+    all.into_iter().filter_map(state).collect()
 }
 
 /// States that anyone can get into and that have to do with Edge.
@@ -384,7 +401,7 @@ mod tests {
             {"at": ["Money"], "text": text}, {"at": ["Money"], "levels": [1], "text": "low"}]}})
         };
         let c = one(2, "Cats", data("{choice} cost {Rating * 50}"));
-        let texts: Vec<&str> = play(&c).reminders.iter().map(|r| r.text.as_str()).collect();
+        let texts: Vec<&str> = play(&c).reminders.iter().map(|r| &*r.text).collect();
         assert_eq!(texts, ["Cats cost 100"]);
         let before = c.unapplied.len();
         for wrong in ["{Rating", "{Rating +}"] {

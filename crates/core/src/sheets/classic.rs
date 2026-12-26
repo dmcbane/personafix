@@ -1,6 +1,6 @@
 //! Weapons, magic, Matrix and vehicles in SR4 and SR5.
 
-use super::common::{initiative, own_note, things, tree};
+use super::common::{initiative_shown, own_note, things, tree};
 use super::{Block, Row, Section, Stat, Subject, Table, dice, joined, place, signed};
 use crate::engine::{
     arms::WeaponStats,
@@ -8,10 +8,12 @@ use crate::engine::{
     resonance::{ECHO, PARAGON, SPRITE, STREAM},
     vehicles::{VehiclePool, VehicleSheet},
 };
+use crate::language::key;
 use crate::model::{
     edition::Edition,
     items::OwnedItem,
     magic::{CHOICE, SpellType},
+    said::Said,
 };
 
 /// Kinds of things that aren't things, but learned or followed.
@@ -29,9 +31,17 @@ pub(super) const LEARNED: [&str; 9] = [
 
 /// "Brute Force (1 Mark)" in SR5, "Hacking + Exploit" in SR4.
 fn rolled(s: &Subject, name: &str) -> String {
+    if s.language.has(&key("matrix", name)) {
+        return s.t_in("matrix", name);
+    }
     let kinds = ["actions/actions", "skills/skills", "programs/programs"];
     let parts = name.split(" + ").map(|part| s.name(&kinds, part));
     parts.collect::<Vec<_>>().join(" + ")
+}
+
+fn problems(s: &Subject, all: &[Said]) -> String {
+    let all = all.iter().map(|p| s.language.said(p));
+    all.collect::<Vec<_>>().join("\n")
 }
 
 /// "Short", or "Medium (-1)" with what it does to the dice.
@@ -70,19 +80,19 @@ fn weapon(s: &Subject, w: &WeaponStats) -> Row {
         ),
     ];
     details.extend(ranges);
-    details.extend(w.problems.iter().cloned());
+    details.extend(w.problems.iter().map(|p| s.language.said(p)));
     details.push(own_note(s, &w.id));
     Row {
         cells: vec![
             s.name(&["weapons/weapons", ""], &w.name),
             dice(w.pool),
-            w.damage.clone(),
-            w.ap.clone(),
+            s.codes("damage", &w.damage),
+            s.codes("damage", &w.ap),
             w.accuracy.clone(),
             w.reach.map_or(String::new(), |r| r.to_string()),
-            w.modes.clone(),
+            s.codes("mode", &w.modes),
             recoil.unwrap_or_default(),
-            w.ammo.clone(),
+            s.codes("ammo", &w.ammo),
             if w.conceal == 0 {
                 String::new()
             } else {
@@ -249,11 +259,11 @@ fn spells(s: &Subject) -> Section {
                 s.chosen("spells/spells", &spell.name, &spell.choice),
                 s.name(&["spells/categories"], spell.category.name()),
                 kind,
-                s.terms(&spell.range),
-                s.terms(&spell.duration),
-                spell.damage.trim_start_matches('0').to_string(),
+                s.codes("range", &spell.range),
+                s.codes("duration", &spell.duration),
+                s.codes("damage", spell.damage.trim_start_matches('0')),
                 casting.map_or(String::new(), |m| dice(m.pool)),
-                casting.map_or(&spell.drain, |m| &m.drain).clone(),
+                s.codes("formula", casting.map_or(&spell.drain, |m| &m.drain)),
                 place(&spell.source, &spell.page),
             ],
             details: vec![
@@ -395,7 +405,12 @@ fn bound(s: &Subject, id: &str, title: &str, kind: &str) -> Section {
 fn foci(s: &Subject) -> Section {
     let rows = s.character.magic.foci.iter().map(|f| Row {
         cells: vec![
-            s.name(&["gear/gears"], &f.name),
+            // Those stacked have the names of all.
+            f.name
+                .split(" + ")
+                .map(|one| s.name(&["gear/gears"], one))
+                .collect::<Vec<_>>()
+                .join(" + "),
             f.force.to_string(),
             if f.bonded {
                 s.t("bonded")
@@ -483,7 +498,8 @@ fn forms(s: &Subject) -> Section {
         let options = options
             .into_iter()
             .flatten()
-            .filter_map(|o| o["name"].as_str());
+            .filter_map(|o| o["name"].as_str())
+            .map(|o| s.name(&["programs/options"], o));
         Row {
             cells: vec![
                 s.chosen(
@@ -501,9 +517,9 @@ fn forms(s: &Subject) -> Section {
                     String::new()
                 },
                 s.terms(&f.target),
-                s.terms(&f.duration),
+                s.codes("duration", &f.duration),
                 now.map_or(String::new(), |d| dice(d.pool)),
-                now.map_or(&f.fading, |d| &d.fading).clone(),
+                s.codes("formula", now.map_or(&f.fading, |d| &d.fading)),
                 place(&f.source, &f.page),
             ],
             details: vec![
@@ -545,7 +561,7 @@ fn persona(s: &Subject) -> Section {
         let starts = p.initiatives.iter().map(move |i| Stat {
             id: format!("initiative_{}", i.name.to_lowercase().replace(' ', "_")),
             label: format!("{}, {}", s.t("Initiative"), s.t(&i.name)),
-            value: initiative(edition, i.score, i.dice),
+            value: initiative_shown(s, edition, i.score, i.dice),
             note: String::new(),
         });
         let monitor = s.stat("monitor", "Boxes", p.monitor);
@@ -598,7 +614,7 @@ fn devices(s: &Subject) -> Section {
     let starts = c.matrix.initiative.iter().map(|i| Stat {
         id: format!("initiative_{}", i.mode.to_lowercase().replace(' ', "_")),
         label: format!("{}, {}", s.t("Initiative"), s.t(&i.mode)),
-        value: initiative(edition, i.score, i.dice),
+        value: initiative_shown(s, edition, i.score, i.dice),
         note: String::new(),
     });
     let starts: Vec<Stat> = starts.collect();
@@ -619,7 +635,7 @@ fn devices(s: &Subject) -> Section {
         Table::block("", columns, rows.collect()),
         (!starts.is_empty()).then_some(Block::Stats { stats: starts }),
         Table::block("", actions, pools.collect()),
-        super::text("", &c.matrix.problems.join("\n")),
+        super::text("", &problems(s, &c.matrix.problems)),
     ];
     s.section("matrix", "Matrix", blocks.into_iter().flatten())
 }
@@ -702,7 +718,7 @@ fn vehicle(s: &Subject, v: &VehicleSheet) -> Block {
             blocks.push(Block::Table(table));
         }
     }
-    blocks.extend(super::text("", &v.problems.join("\n")));
+    blocks.extend(super::text("", &problems(s, &v.problems)));
     let own = s.character.base.items.iter().find(|i| i.id == v.item_id);
     if let Some(own) = own {
         blocks.extend(parts(s, own));

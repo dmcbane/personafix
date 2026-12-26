@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { ComputedCharacter, Contact, LedgerEvent, Score, Standing } from "../../store/types";
 import { Button, Count, FIELD, Text } from "../magic/parts";
 import { nameOf } from "../people/contact";
+import { num, t } from "../../lang";
 
 /** What a score does while it is in a range. */
 export interface Band {
@@ -46,13 +47,14 @@ export function StandingActions({ saved, applying, apply }: Props) {
   const roll = async () => {
     // So low that nothing can be noticed, which speaks well of the team.
     if (modifier <= -4) {
-      setRolled("Nothing was noticed: +1 reputation");
+      setRolled(t("Nothing was noticed: +1 reputation"));
       return apply(changed("Reputation", 1, "Unnoticed work"));
     }
     const dice = [d6(), d6()];
     const sum = dice[0] + dice[1] + modifier;
     const by = sum >= 15 ? 2 : sum >= 9 ? 1 : 0;
-    setRolled(`Rolled ${dice.join(" + ")}, ${sum} in all: ${by ? `+${by} heat` : "no more heat"}`);
+    const all = { dice: dice.join(" + "), sum, by };
+    setRolled(by ? t("Rolled {dice}, {sum} in all: +{by} heat", all) : t("Rolled {dice}, {sum} in all: no more heat", all));
     if (by) await apply(changed("Heat", by, "After the session"));
   };
   // Negative reputation costs by its size.
@@ -64,40 +66,40 @@ export function StandingActions({ saved, applying, apply }: Props) {
   return (
     <div className="space-y-2 my-3">
       {factions.length > 0 && (
-        <select aria-label="With whom" value={faction} onChange={(e) => setFaction(e.target.value)} className={FIELD}>
-          <option value="">Everyone</option>
-          {factions.map((f) => <option key={f}>{f}</option>)}
+        <select aria-label={t("With whom")} value={faction} onChange={(e) => setFaction(e.target.value)} className={FIELD}>
+          <option value="">{t("Everyone")}</option>
+          {factions.map((f) => <option key={f} value={f}>{f}</option>)}
         </select>
       )}
       <div className="flex gap-3 flex-wrap items-center">
-        <Count label="Heat modifier of the session" value={modifier} min={-10} max={10} onChange={setModifier} />
-        <Button disabled={applying} onClick={roll}>Roll for heat</Button>
-        <Text>{rolled || "What counts: p. 236"}</Text>
+        <Count label={t("Heat modifier of the session")} value={modifier} min={-10} max={10} onChange={setModifier} />
+        <Button disabled={applying} onClick={roll}>{t("Roll for heat")}</Button>
+        <Text>{rolled || t("What counts: p. {page}", { page: 236 })}</Text>
       </div>
       <div className="flex gap-3 flex-wrap items-center">
-        <Count label="Bribes of 1,000¥" value={bribes} min={1} max={100} onChange={setBribes} />
+        <Count label={t("Bribes of 1,000¥")} value={bribes} min={1} max={100} onChange={setBribes} />
         <Button
           disabled={applying || bribes > heat || saved.nuyen < bribes * BRIBE}
           onClick={() => apply(changed("Heat", -bribes, "Bribes against heat", { nuyen: bribes * BRIBE }))}
         >
-          Pay the bribes
+          {t("Pay the bribes")}
         </Button>
         <Button disabled={applying || heat === 0} onClick={() => apply(changed("Heat", -1, "Lay low for a month"))}>
-          Lie low for a month
+          {t("Lie low for a month")}
         </Button>
-        <Text>at most three times a year</Text>
+        <Text>{t("at most three times a year")}</Text>
       </div>
       {helpers.length > 0 && (
         <div className="flex gap-3 flex-wrap items-center">
-          <select aria-label="Who helps" value={helper} onChange={(e) => setHelper(e.target.value)} className={FIELD}>
-            <option value="">A contact in law enforcement or security…</option>
+          <select aria-label={t("Who helps")} value={helper} onChange={(e) => setHelper(e.target.value)} className={FIELD}>
+            <option value="">{t("A contact in law enforcement or security…")}</option>
             {helpers.map((c) => <option key={c.id} value={c.id}>{nameOf(c)}</option>)}
           </select>
           <Button
             disabled={applying || !by || heat === 0}
-            onClick={() => by && apply(changed("Heat", -2, `${nameOf(by)} helped`, { helper: by.id }))}
+            onClick={() => by && apply(changed("Heat", -2, `${by.name || by.archetype || "Unnamed contact"} helped`, { helper: by.id }))}
           >
-            Ask for 2 less heat, for 1 Loyalty
+            {t("Ask for 2 less heat, for 1 Loyalty")}
           </Button>
         </div>
       )}
@@ -106,9 +108,9 @@ export function StandingActions({ saved, applying, apply }: Props) {
           disabled={applying || karma < 1 || saved.nuyen < price}
           onClick={() => apply(changed("Reputation", 1, "Better reputation", { karma: 1, nuyen: price }))}
         >
-          Work on your reputation for {price.toLocaleString()}¥ and 1 karma
+          {t("Work on your reputation for {cost}¥ and 1 karma", { cost: num(price) })}
         </Button>
-        <Text>takes two weeks</Text>
+        <Text>{t("takes two weeks")}</Text>
       </div>
     </div>
   );
@@ -125,15 +127,15 @@ export function Favours({ contact, saved, applying, apply }: Props & { contact: 
   const next = loyalty + 1;
   return (
     <>
-      <Button label={`Favour of ${name} for karma`} disabled={applying || karma < 1} onClick={() => save({ favors: favors + 1 }, 1, 0, "A favour")}>
-        Favour: 1 karma
+      <Button label={t("Favour of {name} for karma", { name })} disabled={applying || karma < 1} onClick={() => save({ favors: favors + 1 }, 1, 0, "A favour")}>
+        {t("Favour: 1 karma")}
       </Button>
-      <Button label={`Favour of ${name} for nuyen`} disabled={applying || saved.nuyen < price} onClick={() => save({ favors: favors + 1 }, 0, price, "A favour")}>
-        or {price.toLocaleString()}¥
+      <Button label={t("Favour of {name} for nuyen", { name })} disabled={applying || saved.nuyen < price} onClick={() => save({ favors: favors + 1 }, 0, price, "A favour")}>
+        {t("or {cost}¥", { cost: num(price) })}
       </Button>
       {favors >= next && next <= (contact.group ? 8 : 12) && (
-        <Button label={`More Loyalty of ${name}`} disabled={applying} onClick={() => save({ loyalty: next, favors: favors - next }, 0, 0, "More Loyalty for favours")}>
-          Loyalty {next} for {next} favours
+        <Button label={t("More Loyalty of {name}", { name })} disabled={applying} onClick={() => save({ loyalty: next, favors: favors - next }, 0, 0, "More Loyalty for favours")}>
+          {t("Loyalty {next} for {next} favours", { next })}
         </Button>
       )}
     </>

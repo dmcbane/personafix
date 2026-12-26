@@ -1,4 +1,13 @@
 import type { ComputedCharacter, LedgerEvent, MatrixDevice, OwnedItem } from "../store/types";
+import { initiativeShown } from "../store/helpers";
+import { name as named, said, t, tIn } from "../lang";
+
+const deviceShown = (device: string) => named(["", "gear/gears", "cyberware/cyberwares"], device);
+const programShown = (program: string) => named(["programs/programs", "gear/gears"], program);
+
+/** "Matrix Search (Data)" in SR5, "Hacking + Exploit" in SR4. */
+const rolledShown = (action: string) =>
+  !action.includes(" + ") ? tIn("matrix", action) : action.split(" + ").map((part) => named(["skills/skills", "programs/programs"], part)).join(" + ");
 
 type Change = Extract<LedgerEvent, { ItemChanged: unknown }>["ItemChanged"]["change"];
 
@@ -56,19 +65,19 @@ export default function MatrixCard({
   return (
     <div className="space-y-2 text-xs font-mono text-cyber-text-dim">
       <label className="flex items-center gap-2">
-        Using
+        {t("Using")}
         <select
-          aria-label="Matrix device in use"
+          aria-label={t("Matrix device in use")}
           value={device?.item_id ?? ""}
           disabled={busy}
           onChange={(e) => use(e.target.value)}
           className={FIELD}
         >
           {(!device || saved.resonance.persona) && (
-            <option value="">{saved.resonance.persona ? "Living persona" : "No device"}</option>
+            <option value="">{saved.resonance.persona ? t("Living persona") : t("No device")}</option>
           )}
           {matrix.devices.map((d) => (
-            <option key={d.item_id} value={d.item_id}>{d.name}</option>
+            <option key={d.item_id} value={d.item_id}>{deviceShown(d.name)}</option>
           ))}
         </select>
       </label>
@@ -78,39 +87,39 @@ export default function MatrixCard({
             {device.attributes.map((a, i) => (
               <span key={a.name} className="flex items-center gap-1">
                 <span>
-                  {a.name} <span className="text-cyber-blue font-bold">{a.value}</span>
+                  {t(a.name)} <span className="text-cyber-blue font-bold">{a.value}</span>
                 </span>
                 {device.can_swap && (
                   <select
-                    aria-label={`Swap ${a.name}`}
+                    aria-label={t("Swap {name}", { name: t(a.name) })}
                     value=""
                     disabled={busy}
                     onChange={(e) => swap(device, i, Number(e.target.value))}
-                    className={`${FIELD} w-16`}
+                    className={`${FIELD} w-28`}
                   >
-                    <option value="">swap</option>
-                    {device.attributes.map((b, j) => j !== i && <option key={b.name} value={j}>{`with ${b.name}`}</option>)}
+                    <option value="">{t("swap")}</option>
+                    {device.attributes.map((b, j) => j !== i && <option key={b.name} value={j}>{t("with {name}", { name: t(b.name) })}</option>)}
                   </select>
                 )}
               </span>
             ))}
             {device.device_rating > 0 && (
               <span>
-                Device rating <span className="text-cyber-blue font-bold">{device.device_rating}</span>
+                {t("Device rating")} <span className="text-cyber-blue font-bold">{device.device_rating}</span>
               </span>
             )}
             {device.overclocked !== null && (
               <label className="flex items-center gap-1">
-                Overclocked
+                {t("Overclocked")}
                 <select
                   value={device.overclocked}
                   disabled={busy}
                   onChange={(e) => set(device, { overclocked: e.target.value })}
                   className={FIELD}
                 >
-                  <option value="">Nothing</option>
+                  <option value="">{t("Nothing")}</option>
                   {device.attributes.map((a) => (
-                    <option key={a.name}>{a.name}</option>
+                    <option key={a.name} value={a.name}>{t(a.name)}</option>
                   ))}
                 </select>
               </label>
@@ -118,12 +127,12 @@ export default function MatrixCard({
           </div>
           {onDamage ? (
             <div className="flex flex-wrap items-center gap-1">
-              <span className="mr-1">Matrix damage</span>
+              <span className="mr-1">{t("Matrix damage")}</span>
               {Array.from({ length: device.boxes }).map((_, i) => (
                 <button
                   key={i}
                   onClick={() => onDamage(device.item_id, filled === i + 1 ? i : i + 1)}
-                  aria-label={`${device.name}: Matrix damage box ${i + 1}`}
+                  aria-label={t("{name}: Matrix damage box {n}", { name: deviceShown(device.name), n: i + 1 })}
                   className={`w-5 h-5 border rounded ${
                     i < filled ? "bg-cyber-red/20 border-cyber-red text-cyber-red" : "border-cyber-border"
                   }`}
@@ -133,59 +142,59 @@ export default function MatrixCard({
               ))}
               <span className="ml-1">
                 {filled}/{device.boxes}
-                {filled >= device.boxes && " destroyed"}
+                {filled >= device.boxes && ` ${t("destroyed")}`}
               </span>
             </div>
           ) : (
-            <p>Matrix damage boxes {device.boxes}</p>
+            <p>{t("Matrix damage boxes {n}", { n: device.boxes })}</p>
           )}
           {device.programs.length > 0 && (
             <div className="flex flex-wrap gap-x-4 gap-y-1">
               <span>
-                Running {device.running.length}
-                {sr4 ? `, slower from ${device.program_limit + 1}` : `/${device.program_limit}`}
+                {sr4
+                  ? t("Running {n}, slower from {from}", { n: device.running.length, from: device.program_limit + 1 })
+                  : t("Running {n}/{most}", { n: device.running.length, most: device.program_limit })}
               </span>
               {device.programs.map((p) => (
                 <label key={p.item_id} className="flex items-center gap-1 text-cyber-text">
                   <input
                     type="checkbox"
-                    aria-label={`Run ${p.name}`}
+                    aria-label={t("Run {name}", { name: programShown(p.name) })}
                     checked={p.running}
                     disabled={busy}
                     onChange={(e) => apply([changed(p.item_id, p.name, { equipped: e.target.checked })])}
                   />
-                  {p.name}
+                  {programShown(p.name)}
                 </label>
               ))}
             </div>
           )}
           {!sr4 && device.running.length > device.program_limit && (
-            <p className="text-cyber-yellow">More programs are running than {device.name} can run.</p>
+            <p className="text-cyber-yellow">{t("More programs are running than {name} can run.", { name: deviceShown(device.name) })}</p>
           )}
           <div className="flex flex-wrap gap-x-4">
             {matrix.initiative.map((m) => (
               <span key={m.mode}>
-                {m.mode} initiative{" "}
-                <span className="text-cyber-blue font-bold">
-                  {sr4 ? `${m.score}, ${m.dice} passes` : `${m.score} + ${m.dice}d6`}
-                </span>
+                {t("{mode} initiative", { mode: t(m.mode) })}{" "}
+                <span className="text-cyber-blue font-bold">{initiativeShown(base.edition, m.score, m.dice)}</span>
               </span>
             ))}
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6">
             {matrix.pools.map((p) => {
               const dice = Math.max(0, p.dice + wounds);
+              const name = rolledShown(p.name);
               return (
                 <div key={p.name} className="flex items-center gap-2">
-                  <span className="flex-1 text-cyber-text">{p.name}</span>
-                  {p.limit_name && <span>[{p.limit_name} {p.limit}]</span>}
+                  <span className="flex-1 text-cyber-text">{name}</span>
+                  {p.limit_name && <span>[{t(p.limit_name)} {p.limit}]</span>}
                   <button
                     disabled={dice === 0}
-                    onClick={() => onRoll(dice, `${p.name} (${dice})`)}
-                    aria-label={`Roll ${p.name}`}
+                    onClick={() => onRoll(dice, `${name} (${dice})`)}
+                    aria-label={t("Roll {name}", { name })}
                     className="text-cyber-green font-bold hover:underline disabled:opacity-50"
                   >
-                    {dice} dice
+                    {t("{dice} dice", { dice })}
                   </button>
                 </div>
               );
@@ -194,7 +203,7 @@ export default function MatrixCard({
         </>
       )}
       {matrix.problems.map((p) => (
-        <p key={p} className="text-cyber-yellow">Not worked out: {p}</p>
+        <p key={p.english} className="text-cyber-yellow">{t("Not worked out: {problem}", { problem: said(p) })}</p>
       ))}
     </div>
   );

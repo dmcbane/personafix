@@ -7,7 +7,9 @@ use ts_rs::TS;
 
 use super::tradition::SPIRIT;
 use crate::engine::{expr::evaluate, pools::Pools, sr6::ATTRIBUTES};
+use crate::model::said::{self, Said};
 use crate::model::{character::CharacterBase, items::OwnedItem, magic::MagicTradition};
+use crate::say;
 
 /// Full points of Force for each optional power.
 const FORCE_PER_POWER: i32 = 3;
@@ -65,38 +67,56 @@ struct Formulas<'a> {
 }
 
 impl Formulas<'_> {
-    fn number(&self, text: &str) -> Result<i32, String> {
+    fn number(&self, text: &str) -> Result<i32, Said> {
         let force = f64::from(self.force);
         let text = text.replace(" x ", " * ").replace('–', "-");
         let value = evaluate(&text, &[("F", force), ("Force", force)][..]);
         // Halves are rounded up.
-        let value = value.map_err(|e| format!("{}: {e}", self.spirit.name))?;
+        let value = value.map_err(|e| {
+            say!(
+                "{name}: {problem}",
+                name = said::name(&self.spirit.kind, &self.spirit.name),
+                problem = e.to_string()
+            )
+        })?;
         Ok(value.ceil().clamp(-1e6, 1e6) as i32)
     }
 
-    fn text(&self, field: &str) -> Result<&str, String> {
+    fn text(&self, field: &str) -> Result<&str, Said> {
         let text = self.spirit.data[field].as_str();
-        text.ok_or_else(|| format!("{}: the data has no {field}", self.spirit.name))
+        text.ok_or_else(|| {
+            say!(
+                "{name}: the data has no {field}",
+                name = said::name(&self.spirit.kind, &self.spirit.name),
+                field
+            )
+        })
     }
 
     /// "(F x 2) + 4 + 2D6": what is added to the roll, and the dice.
-    fn initiative(&self, field: &str) -> Result<(i32, i32), String> {
+    fn initiative(&self, field: &str) -> Result<(i32, i32), Said> {
         let text = self.text(field)?;
-        let wrong = || format!("{}: '{text}' isn't an initiative", self.spirit.name);
+        let wrong = || {
+            say!(
+                "{name}: '{text}' isn't an initiative",
+                name = said::name(&self.spirit.kind, &self.spirit.name),
+                text
+            )
+        };
         let (score, dice) = text.rsplit_once('+').ok_or_else(wrong)?;
         let dice = dice.trim().strip_suffix("D6").ok_or_else(wrong)?;
         Ok((self.number(score)?, dice.parse().map_err(|_| wrong())?))
     }
 
     /// "(F + 2)S + Fatigue": the number is worked out and the rest kept.
-    fn damage(&self, text: &str) -> Result<String, String> {
+    fn damage(&self, text: &str) -> Result<String, Said> {
         match text.strip_prefix('(').and_then(|t| t.split_once(')')) {
             Some((formula, rest)) => Ok(format!("{}{rest}", self.number(formula)?)),
             None => Ok(text.to_string()),
         }
     }
 
-    fn attack(&self, attack: &Value) -> Result<SpiritAttack, String> {
+    fn attack(&self, attack: &Value) -> Result<SpiritAttack, Said> {
         let ratings = attack["attackRatings"].as_array().into_iter().flatten();
         let ratings = ratings.map(|r| match r.as_str() {
             Some(formula) => self.number(formula).map(|r| Some(r.max(0))),
@@ -115,7 +135,7 @@ fn chosen(item: &OwnedItem) -> Vec<&str> {
     all.map(str::trim).filter(|c| !c.is_empty()).collect()
 }
 
-pub fn sheet(item: &OwnedItem, pools: &Pools) -> Result<SpiritSheet, String> {
+pub fn sheet(item: &OwnedItem, pools: &Pools) -> Result<SpiritSheet, Said> {
     // More than any spirit has, so that a file can't ask for absurd numbers.
     let force = item.rating.clamp(1, 1_000);
     let read = Formulas {
@@ -187,27 +207,36 @@ pub fn all(base: &CharacterBase, pools: &Pools) -> Vec<SpiritSheet> {
     own(base).filter_map(|s| sheet(s, pools).ok()).collect()
 }
 
-pub fn problems(base: &CharacterBase) -> Vec<String> {
+pub fn problems(base: &CharacterBase) -> Vec<Said> {
     let mut out = vec![];
     for item in own(base) {
-        let name = &item.name;
+        let name = said::name(&item.kind, &item.name);
         if !summons(base.magic_tradition) {
-            out.push(format!("{name}: this kind of character doesn't summon"));
+            out.push(say!(
+                "{name}: this kind of character doesn't summon",
+                name = &name
+            ));
         }
         if item.rating < 1 || !(0.0..=1e6).contains(&item.quantity) {
-            out.push(format!("{name}: it needs a Force, and services"));
+            out.push(say!("{name}: it needs a Force, and services", name = &name));
         }
         let (can, own) = (list(&item.data, "optionalPowerList"), chosen(item));
         let most = item.rating / FORCE_PER_POWER;
         if own.len() as i64 > i64::from(most) {
-            out.push(format!(
-                "{name}: Force {} gives {most} optional powers",
-                item.rating
+            out.push(say!(
+                "{name}: Force {rating} gives {most} optional powers",
+                name = &name,
+                rating = item.rating,
+                most
             ));
         }
         for (i, power) in own.iter().enumerate() {
             if !can.iter().any(|c| c == power) || own[..i].contains(power) {
-                out.push(format!("{name}: '{power}' can't be chosen"));
+                out.push(say!(
+                    "{name}: '{power}' can't be chosen",
+                    name = &name,
+                    power = said::name("", *power)
+                ));
             }
         }
         out.extend(sheet(item, &Pools::default()).err());
@@ -215,7 +244,7 @@ pub fn problems(base: &CharacterBase) -> Vec<String> {
     let force = force(base);
     if force.is_over() {
         let (used, most) = (force.used, force.available);
-        out.push(format!("The spirits have Force {used} of {most}"));
+        out.push(say!("The spirits have Force {used} of {most}", used, most));
     }
     out
 }

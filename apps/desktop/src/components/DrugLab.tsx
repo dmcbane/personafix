@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { fmtErr } from "../utils";
+import { gradeShown } from "../store/helpers";
+import { name as named, said, sorted, t, type Said } from "../lang";
 
 export interface Recipe {
   /** Component names with their levels from 0. */
@@ -9,9 +11,11 @@ export interface Recipe {
 }
 
 interface Lab {
-  components: { name: string; category: string; levels: string[]; most: number }[];
+  components: { name: string; category: string; levels: Said[]; most: number }[];
   grades: string[];
 }
+
+const partShown = (part: string) => named("drugcomponents/drugcomponents", part);
 
 const FIELD = "bg-cyber-card border border-cyber-border rounded px-2 py-1 text-sm text-cyber-text";
 
@@ -55,18 +59,18 @@ export default function DrugLab({
           type="text"
           value={name}
           onChange={(e) => onChange(e.target.value, recipe)}
-          placeholder="Name of the drug"
+          placeholder={t("Name of the drug")}
           className={`${FIELD} w-48`}
         />
         <label className="flex items-center gap-2">
-          Made as
+          {t("Made as")}
           <select
             value={recipe.grade}
             onChange={(e) => onChange(name, { ...recipe, grade: e.target.value })}
             className={FIELD}
           >
             {lab?.grades.map((g) => (
-              <option key={g}>{g}</option>
+              <option key={g} value={g}>{gradeShown(g)}</option>
             ))}
           </select>
         </label>
@@ -75,24 +79,24 @@ export default function DrugLab({
         const levels = lab?.components.find((c) => c.name === part)?.levels ?? [];
         return (
           <div key={i} className="flex items-center gap-3 flex-wrap">
-            <span className="text-cyber-text">{part}</span>
+            <span className="text-cyber-text">{partShown(part)}</span>
             {levels.length > 1 ? (
               <select
-                aria-label={`Level of ${part}`}
+                aria-label={t("Level of {name}", { name: partShown(part) })}
                 value={level}
                 onChange={(e) => setParts(parts.map((p, j) => (j === i ? [part, Number(e.target.value)] : p)))}
                 className={FIELD}
               >
                 {levels.map((does, l) => (
-                  <option key={l} value={l}>{`Level ${l + 1}: ${does}`}</option>
+                  <option key={l} value={l}>{t("Level {n}: {does}", { n: l + 1, does: said(does) })}</option>
                 ))}
               </select>
             ) : (
-              <span className="text-xs">{levels[0]}</span>
+              <span className="text-xs">{levels[0] && said(levels[0])}</span>
             )}
             <button
               onClick={() => setParts(parts.filter((_, j) => j !== i))}
-              aria-label={`Leave out ${part}`}
+              aria-label={t("Leave out {name}", { name: partShown(part) })}
               className="text-cyber-red"
             >
               X
@@ -101,14 +105,14 @@ export default function DrugLab({
         );
       })}
       <select
-        aria-label="Component"
+        aria-label={t("Component")}
         value=""
         onChange={(e) => e.target.value && setParts([...parts, [e.target.value, 0]])}
         className={FIELD}
       >
-        <option value="">{founded ? "Add a block or enhancer…" : "Choose a foundation…"}</option>
-        {open.map((c) => (
-          <option key={c.name}>{c.name}</option>
+        <option value="">{founded ? t("Add a block or enhancer…") : t("Choose a foundation…")}</option>
+        {sorted(open, (c) => partShown(c.name)).map((c) => (
+          <option key={c.name} value={c.name}>{partShown(c.name)}</option>
         ))}
       </select>
     </div>

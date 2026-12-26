@@ -58,6 +58,7 @@ test("what was picked can be of any kind", () => {
   w.use("de", words);
   w.setNames({ ...names, "": { Baking: "Ährenkunde" } });
   assert.deepEqual(["Baking", "Skill", "My own"].map(w.anything), ["Ährenkunde", "Fertigkeit", "My own"]);
+  assert.equal(w.anything("Baking + Skill"), "Ährenkunde + Fertigkeit");
 });
 
 test("messages from Rust are said with their parts", () => {

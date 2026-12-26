@@ -12,7 +12,9 @@ use crate::engine::{
     },
     sr6_traits::{note, play::Sr6Wounds},
 };
+use crate::model::said::{self, Said, word};
 use crate::model::{attributes::Attributes, items::OwnedItem};
+use crate::say;
 
 /// No attribute or skill can be raised by more (p. 37, 39).
 const MOST: i32 = 4;
@@ -26,22 +28,35 @@ pub struct Bonuses<'a> {
     /// What it wears, has implanted or carries, with the parts.
     pub used: Vec<&'a OwnedItem>,
     /// Data that couldn't be read, and effects that aren't applied.
-    pub notes: Vec<String>,
+    pub notes: Vec<Said>,
 }
 
 /// Drugs list what they change by name.
-fn drug(item: &OwnedItem) -> Result<Vec<Effect>, String> {
+fn drug(item: &OwnedItem) -> Result<Vec<Effect>, Said> {
     let mut e = Effect::default();
     for change in item.data["modifiers"].as_array().into_iter().flatten() {
         let target = change["target"].as_str().unwrap_or_default();
         let by = change["value"].as_i64();
-        let by = by.ok_or_else(|| format!("{}: {change} has no number", item.name))?;
+        let by = by.ok_or_else(|| {
+            say!(
+                "{name}: {change} has no number",
+                name = said::name(&item.kind, &item.name),
+                change = change.to_string()
+            )
+        })?;
         let by = by.clamp(-100, 100) as i32;
         match ATTRIBUTES.iter().find(|a| a.2 == target) {
             Some(a) => drop(e.attributes.insert(a.0.to_string(), by)),
             None if target == "Initiative Dice" => e.initiative_dice = by,
             None if target == "Perception" => drop(e.skills.insert(target.to_string(), by)),
-            None => return Err(format!("{}: {by} to {target} isn't applied", item.name)),
+            None => {
+                return Err(say!(
+                    "{name}: {by} to {target} isn't applied",
+                    name = said::name(&item.kind, &item.name),
+                    by,
+                    target = word(target)
+                ));
+            }
         }
     }
     Ok(vec![e])
@@ -306,7 +321,7 @@ impl<'a> Bonuses<'a> {
                     always,
                     Situational {
                         value: value - always,
-                        when: e.situation.clone(),
+                        when: Said::of(said::name("", &e.situation)),
                         source: item.name.clone(),
                     },
                 );

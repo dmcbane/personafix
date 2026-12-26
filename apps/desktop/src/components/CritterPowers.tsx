@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import type { CharacterDraft, CritterPower, CritterPowers, OwnedItem } from "../store/types";
 import ChoiceField, { undecided, type Pick } from "./ChoiceField";
 import { Block, Button, canPay, FIELD, Finder, Line, Problem, Remove, useAnswer } from "./magic/parts";
-import { anything, name as named, t, tn } from "../lang";
+import { anything, name as named, said, t, tn, type Said } from "../lang";
 
 const POWER = "critterpowers/powers";
 
@@ -16,7 +16,7 @@ interface PowerOffer {
   choice: string;
   /** Critters of this kind usually have some of these. */
   optional: boolean;
-  blocked: string[];
+  blocked: Said[];
 }
 
 /** Several can be the same power for different things. */
@@ -70,7 +70,7 @@ export default function CritterPowersBlock({
 
   const { answer } = offer;
   const cost = (o: PowerOffer) => (o.points === null ? t("{n} karma", { n: o.karma }) : tn(o.points, "{n} power point", "{n} power points"));
-  const why = power?.blocked.join("; ") ?? "";
+  const why = power?.blocked.map(said).join("; ") ?? "";
   const take = () => {
     if (!answer || !power) return;
     add({ ...answer.item, choice }, power.karma);
@@ -83,7 +83,7 @@ export default function CritterPowersBlock({
         <>
           <Finder
             what={t("critter powers")}
-            options={all.map((o) => ({ value: keyOf(o), name: nameOf(o), shown: shownOf(o), details: o.blocked.length > 0 ? o.blocked.join("; ") : `${o.optional ? t("optional") : named("critterpowers/categories", o.category)}, ${cost(o)}` }))}
+            options={all.map((o) => ({ value: keyOf(o), name: nameOf(o), shown: shownOf(o), details: o.blocked.length > 0 ? o.blocked.map(said).join("; ") : `${o.optional ? t("optional") : named("critterpowers/categories", o.category)}, ${cost(o)}` }))}
             value={chosen}
             onChange={(key) => { setChosen(key); setChoice(all.find((o) => keyOf(o) === key)?.choice ?? ""); setRating(1); }}
           >

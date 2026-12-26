@@ -8,6 +8,8 @@ use serde_json::Value;
 
 use super::infected::Infection;
 use crate::model::qualities::Quality;
+use crate::model::said::Said;
+use crate::say;
 
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
@@ -89,11 +91,16 @@ pub struct PartPick {
     pub options: Vec<String>,
 }
 
-pub fn rules(q: &Quality) -> Result<QualityRules, String> {
+pub fn rules(q: &Quality) -> Result<QualityRules, Said> {
     match q.data.as_ref().and_then(|d| d.get("arts")) {
         None => Ok(QualityRules::default()),
-        Some(rules) => QualityRules::deserialize(rules)
-            .map_err(|e| format!("{}: its rules can't be read: {e}", q.label())),
+        Some(rules) => QualityRules::deserialize(rules).map_err(|e| {
+            say!(
+                "{name}: its rules can't be read: {problem}",
+                name = q.said(),
+                problem = e.to_string()
+            )
+        }),
     }
 }
 

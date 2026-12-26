@@ -5,6 +5,7 @@ use serde_json::Value;
 use super::{Compiler, Effect, EffectKind as K, Support, text};
 use crate::engine::expr::Variables;
 use crate::model::edition::Edition;
+use crate::say;
 
 pub(super) fn support(tag: &str, edition: Edition) -> Option<Support> {
     match edition {
@@ -52,7 +53,10 @@ impl<V: Variables + ?Sized> Compiler<'_, V> {
                 self.choice(tag);
                 let forced = ["forcedloyalty", "free", "forcegroup"];
                 if forced.iter().any(|f| node.get(f).is_some()) {
-                    self.problem(format!("{tag}: what it does to the contact isn't applied"));
+                    self.problem(say!(
+                        "{tag}: what it does to the contact isn't applied",
+                        tag
+                    ));
                 }
                 return true;
             }

@@ -7,7 +7,6 @@ use crate::engine::sr6_gear::{
     bonuses::{Bonuses, MOST_DICE},
 };
 use crate::engine::sr6_traits;
-use crate::model::said::Said;
 use crate::model::{
     attributes::{Metatype, RacialLimits},
     belongings::Belongings,
@@ -18,6 +17,7 @@ use crate::model::{
 };
 
 use super::{critters, sr6_creation, traits::CharacterRules};
+use crate::say;
 
 /// Highest rank of a skill in play (p. 92).
 pub const MOST_IN_PLAY: u8 = 9;
@@ -85,7 +85,11 @@ impl CharacterRules for SR6Rules {
         let dice = i32::from(own) + bonuses.initiative_dice();
         let dice = dice.clamp(1, MOST_DICE) as u8;
         let mut unapplied = sr6::unapplied(base);
-        unapplied.extend(improvements.iter().map(|i| format!("{i:?}: not applied")));
+        unapplied.extend(
+            improvements
+                .iter()
+                .map(|i| say!("{name}: not applied", name = format!("{i:?}"))),
+        );
         let armor = armor::rating(&bonuses, &mut unapplied);
         let mut sheet = sr6::sheet(&attributes, &traits, &bonuses, armor, dice);
         if let Some(critter) = critter {
@@ -111,7 +115,7 @@ impl CharacterRules for SR6Rules {
             critter: Default::default(),
             other_books: books::others(base),
             condition: Default::default(),
-            unapplied: unapplied.into_iter().map(Said::untranslated).collect(),
+            unapplied,
             pools: Default::default(),
             magic: Default::default(),
             resonance: Default::default(),

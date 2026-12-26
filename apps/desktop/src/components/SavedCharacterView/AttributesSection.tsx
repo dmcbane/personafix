@@ -1,4 +1,5 @@
 import { type ComputedCharacter } from "../../store/characterStore";
+import { t } from "../../lang";
 
 export default function AttributesSection({
   attrs,
@@ -10,7 +11,7 @@ export default function AttributesSection({
 }) {
   return (
     <div className="bg-cyber-card border border-cyber-border rounded-lg p-4 mb-4">
-      <h2 className="text-lg font-semibold mb-3 text-cyber-heading font-mono">// Attributes</h2>
+      <h2 className="text-lg font-semibold mb-3 text-cyber-heading font-mono">// {t("Attributes")}</h2>
       <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
         {(
           [
@@ -26,10 +27,10 @@ export default function AttributesSection({
           ] as const
         ).map(([label, field]) => (
           <div key={label} className="bg-cyber-surface border border-cyber-border rounded px-3 py-2 text-center">
-            <div className="text-cyber-blue text-xs font-mono">{label}</div>
+            <div className="text-cyber-blue text-xs font-mono">{t(label)}</div>
             <div className="text-xl font-bold text-cyber-heading">{attrs[field]}</div>
             {natural && natural[field] !== attrs[field] && (
-              <div className="text-xs font-mono text-cyber-text-dim">natural {natural[field]}</div>
+              <div className="text-xs font-mono text-cyber-text-dim">{t("natural {n}", { n: natural[field] })}</div>
             )}
           </div>
         ))}

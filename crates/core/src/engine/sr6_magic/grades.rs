@@ -5,11 +5,13 @@ use ts_rs::TS;
 
 use super::{data::rules, has_powers, tradition::METAMAGIC};
 use crate::engine::sr6_arts::infected;
+use crate::model::said::{self, Said};
 use crate::model::{
     character::{CharacterBase, CharacterDraft},
     items::OwnedItem,
 };
 use crate::rules::{sr6::SR6Rules, traits::CharacterRules};
+use crate::say;
 
 /// What another grade takes.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
@@ -18,7 +20,7 @@ pub struct NextGrade {
     pub grade: u8,
     pub karma: i32,
     /// Why it can't be reached now. Empty: it can.
-    pub blocked: String,
+    pub blocked: Said,
 }
 
 /// What Essence leaves of Magic.
@@ -66,8 +68,8 @@ pub fn next(base: &CharacterBase) -> NextGrade {
         grade,
         karma: SR6Rules.initiation_karma_cost(grade) as i32,
         blocked: match grade > magic {
-            true => format!("Grade {grade} takes Magic {grade}"),
-            false => String::new(),
+            true => say!("Grade {grade} takes Magic {grade}", grade),
+            false => Said::default(),
         },
     }
 }
@@ -85,17 +87,21 @@ pub fn count(base: &CharacterBase, what: fn(&super::data::MagicRules) -> bool) -
     all.filter(what).count() as i32
 }
 
-pub fn problems(base: &CharacterBase) -> Vec<String> {
+pub fn problems(base: &CharacterBase) -> Vec<Said> {
     let mut out = vec![];
     let all: Vec<&OwnedItem> = base.items.iter().filter(|i| i.kind == METAMAGIC).collect();
     let grades = usize::from(taken(base));
     for (i, item) in all.iter().enumerate().skip(grades) {
-        let (name, needed) = (&item.name, i + 1);
-        out.push(format!("{name} needs grade {needed} of initiation"));
+        let needed = i + 1;
+        out.push(say!(
+            "{name} needs grade {needed} of initiation",
+            name = said::name(&item.kind, &item.name),
+            needed
+        ));
     }
     for (i, item) in all.iter().enumerate() {
-        let name = &item.name;
-        let own = match rules(Some(&item.data), name) {
+        let name = said::name(&item.kind, &item.name);
+        let own = match rules(Some(&item.data), &item.name) {
             Ok(own) => own,
             Err(e) => {
                 out.push(e);
@@ -103,15 +109,19 @@ pub fn problems(base: &CharacterBase) -> Vec<String> {
             }
         };
         if item.data["adeptsOnly"] == true && !has_powers(base.magic_tradition) {
-            out.push(format!("{name} is only for adepts"));
+            out.push(say!("{name} is only for adepts", name = &name));
         }
-        if !own.repeatable && all[..i].iter().any(|o| o.name == *name) {
-            out.push(format!("{name} is there twice"));
+        if !own.repeatable && all[..i].iter().any(|o| o.name == item.name) {
+            out.push(say!("{name} is there twice", name = &name));
         }
         for q in &base.qualities {
             let forbids = rules(q.data.as_ref(), &q.name).map(|r| r.forbids);
             if forbids.is_ok_and(|f| f.contains(&item.catalog_id)) {
-                out.push(format!("{} rules out {name}", q.label()));
+                out.push(say!(
+                    "{quality} rules out {name}",
+                    quality = q.said(),
+                    name = &name
+                ));
             }
         }
     }
@@ -119,9 +129,9 @@ pub fn problems(base: &CharacterBase) -> Vec<String> {
 }
 
 /// Everybody starts at grade 0 (p. 70).
-pub fn at_creation(draft: &CharacterDraft) -> Option<String> {
+pub fn at_creation(draft: &CharacterDraft) -> Option<Said> {
     let taken = !draft.purchases.initiations.is_empty();
-    taken.then(|| "Nobody starts as an initiate".to_string())
+    taken.then(|| say!("Nobody starts as an initiate"))
 }
 
 #[cfg(test)]
@@ -154,9 +164,13 @@ pub(crate) mod tests {
     fn grades_never_exceed_magic() {
         let mut c = initiate(2, 1);
         let two = next(&c);
-        assert_eq!((two.grade, two.karma, two.blocked.as_str()), (2, 12, ""));
+        assert_eq!((two.grade, two.karma, &*two.blocked), (2, 12, ""));
         c.purchases.initiations.push(Default::default());
-        assert!(next(&c).blocked.contains("Magic 3"));
+        assert_eq!(next(&c).blocked, "Grade 3 takes Magic 3");
+        assert_eq!(
+            next(&c).blocked.template(),
+            "Grade {grade} takes Magic {grade}"
+        );
         c.essence_hole = 100;
         assert_eq!((taken(&c), grade(&c)), (2, 1));
         c.items = vec![lesson("a", json!({})), lesson("b", json!({}))];

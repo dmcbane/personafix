@@ -1,11 +1,13 @@
 //! Changing something already owned: its rating, its grade, and what it is kept in.
 
 use personafix_core::engine::{availability, by_hand::bonus_counts, fit, market};
+use personafix_core::model::said::{self, Said};
 use personafix_core::model::{
     character::CharacterDraft,
     edition::Edition,
     items::{Grade, OwnedItem, find, find_mut, move_to},
 };
+use personafix_core::say;
 use serde::Serialize;
 use sqlx::SqlitePool;
 
@@ -49,7 +51,7 @@ pub struct Alteration {
     pub cost: f64,
     /// Hundredths that it takes of the character's Essence.
     pub essence: i32,
-    pub notes: Vec<String>,
+    pub notes: Vec<Said>,
     /// SR4: what takes the place of a flaw of an old vehicle, and the price of the vehicle.
     pub modernized: Option<(OwnedItem, f64)>,
 }
@@ -124,7 +126,7 @@ pub async fn alter(
     if draft.edition == Edition::SR6 {
         return sr6_shop::alter(pool, draft, id, rating, grade, career).await;
     }
-    let gone = || DataError::Invalid("the item isn't there any more".to_string());
+    let gone = shop::gone;
     let edition = draft.edition;
     let item = find(&draft.items, id).ok_or_else(gone)?;
     let holder = holder_of(&draft.items, id);
@@ -152,16 +154,17 @@ pub async fn alter(
     let mut after = draft.clone();
     let changed = find_mut(&mut after.items, id).ok_or_else(gone)?;
     if let Some(rating) = rating {
-        let (min, max) = rating_range
-            .ok_or_else(|| DataError::Invalid(format!("{} has no rating to change", item.name)))?;
+        let (min, max) = rating_range.ok_or_else(|| {
+            DataError::from(say!(
+                "{name} has no rating to change",
+                name = said::name(&item.kind, &item.name)
+            ))
+        })?;
         changed.rating = rating.clamp(min, max).into();
     }
     if let Some(grade) = grade {
         if !grades.iter().any(|g| g == grade) {
-            return Err(DataError::Invalid(format!(
-                "{} can't be of the grade {grade}",
-                item.name
-            )));
+            return Err(shop::no_grade(item, grade));
         }
         let key = (item.file().to_string(), grade.to_string());
         let grade = all.get(&key).cloned();
@@ -178,7 +181,7 @@ pub async fn alter(
     let (before, known) = draft.items_price();
     let (cost, problems) = after.items_price();
     if let Some(problem) = problems.into_iter().find(|p| !known.contains(p)) {
-        return Err(DataError::Invalid(format!("no price for {problem}")));
+        return Err(shop::no_price(&problem));
     }
     let mut notes = fit::problems(&after.items, after.rules());
     let full = fit::problems(&draft.items, draft.rules());
@@ -230,7 +233,7 @@ pub async fn alter(
         cost: (cost - before).max(0.0),
         // In play, Essence that was lost doesn't come back.
         essence: if career { essence.max(0) } else { essence },
-        notes: notes.into_iter().map(String::from).collect(),
+        notes,
         modernized: house_shop::modernized(pool, draft, id).await?,
     })
 }

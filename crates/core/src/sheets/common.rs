@@ -21,6 +21,7 @@ use crate::model::{
     skills::Specialization,
 };
 use crate::rules::martial_arts::{ART, MANEUVER};
+use crate::say;
 
 /// The short names of attributes, for the list of texts.
 #[allow(dead_code)]
@@ -91,9 +92,9 @@ pub(super) fn tradition_name(s: &Subject, tradition: MagicTradition) -> String {
 /// "+2 climbing (Gloves)"
 pub(super) fn situational(s: &Subject, all: &[Situational]) -> String {
     let one = |x: &Situational| {
-        // What it counts for is one of the words that the rules have yet to give in parts.
         let source = s.name(&["", "qualities/qualities"], &x.source);
-        format!("{} {} ({source})", signed(x.value), x.when)
+        let when = s.language.said(&x.when);
+        format!("{} {when} ({source})", signed(x.value))
     };
     all.iter().map(one).collect::<Vec<_>>().join("; ")
 }
@@ -251,10 +252,18 @@ pub(super) fn initiative(edition: Edition, score: i32, dice: i32) -> String {
     }
 }
 
+/// The same with the dice of the player's language.
+pub(super) fn initiative_shown(s: &Subject, edition: Edition, score: i32, dice: i32) -> String {
+    match edition {
+        Edition::SR4 => initiative(edition, score, dice),
+        _ => s.language.said(&say!("{score} + {dice}d6", score, dice)),
+    }
+}
+
 pub(super) fn values(s: &Subject) -> Section {
     let c = s.character;
     let edition = c.base.edition;
-    let start = initiative(edition, c.initiative, c.initiative_dice.into());
+    let start = initiative_shown(s, edition, c.initiative, c.initiative_dice.into());
     let mut all = vec![match edition {
         Edition::SR4 => s.stat("initiative", "Initiative / passes", start),
         _ => s.stat("initiative", "Initiative", start),
@@ -425,13 +434,13 @@ pub(super) fn movement(s: &Subject) -> Section {
         };
         let metres = |n: f64| {
             if n > 0.0 {
-                format!("{n} m")
+                s.language.said(&say!("{n} m", n))
             } else {
                 String::new()
             }
         };
         let sprint = metres(m.sprint);
-        let name = joined([way, m.form.clone()]);
+        let name = joined([way, s.t(&m.form)]);
         let sprint = if sprint.is_empty() {
             sprint
         } else {
@@ -587,7 +596,7 @@ fn quality_name(s: &Subject, q: &crate::model::qualities::Quality) -> String {
         out += &format!(" {}", q.level);
     }
     if !q.choice.is_empty() && !q.name.ends_with(&format!("({})", q.choice)) {
-        out += &format!(" ({})", s.name(&[""], &q.choice));
+        out += &format!(" ({})", s.picked(&q.choice));
     }
     out
 }
@@ -702,7 +711,7 @@ pub(super) fn tree(
             _ => item.title(),
         };
         if !item.choice.is_empty() {
-            name += &format!(" ({})", s.name(&[""], &item.choice));
+            name += &format!(" ({})", s.picked(&item.choice));
         }
         let loaded = |rounds: i32| match rounds {
             0 => String::new(),
@@ -877,7 +886,14 @@ pub(super) fn drugs(s: &Subject) -> Section {
             d.quantity.to_string(),
             if d.taken { s.t("taken") } else { String::new() },
         ],
-        details: vec![d.facts.join("; "), own_note(s, &d.item_id)],
+        details: vec![
+            d.facts
+                .iter()
+                .map(|f| s.language.said(f))
+                .collect::<Vec<_>>()
+                .join("; "),
+            own_note(s, &d.item_id),
+        ],
         depth: 0,
     });
     let columns = vec![
@@ -1209,7 +1225,7 @@ pub(super) fn other_things(s: &Subject) -> Section {
     let weapons = weapons.map(|w| {
         (
             s.name(&["weapons/weapons"], &w.name),
-            w.damage.clone(),
+            s.codes("damage", &w.damage),
             place(&w.source, &w.page),
         )
     });
@@ -1247,14 +1263,17 @@ pub(super) fn reminders(s: &Subject) -> Section {
                 signed(r.edge)
             };
             let from = s.name(&[""], &r.source);
-            add(&from, joined([r.text.clone(), s.named("Edge", edge)]));
+            add(
+                &from,
+                joined([s.language.said(&r.text), s.named("Edge", edge)]),
+            );
         }
         // Those from a page of the rules are open to anyone.
         let now = |id: &str| c.condition.states.get(id).is_some_and(|n| *n > 0);
         let states = sr6.play.states.iter();
         for state in states.filter(|s| !s.source.starts_with("p. ") || now(&s.id)) {
             add(
-                &state.source,
+                &s.name(&[""], &state.source),
                 joined([s.t(&state.label), s.language.said(&state.text)]),
             );
         }

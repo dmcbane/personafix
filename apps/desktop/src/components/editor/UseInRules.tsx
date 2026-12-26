@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { BOOK_RULES, type CustomData, type RuleSet } from "../../store/houseRules";
 import { fmtErr } from "../../utils";
 import { button } from "../sr6/ui";
+import { t } from "../../lang";
 
 /** Which of the player's house rules use a folder. */
 export default function UseInRules({ folder }: { folder: CustomData }) {
@@ -34,7 +35,7 @@ export default function UseInRules({ folder }: { folder: CustomData }) {
 
   return (
     <div>
-      <p className="text-xs text-cyber-text-dim">Characters use it when their house rules do:</p>
+      <p className="text-xs text-cyber-text-dim">{t("Characters use it when their house rules do:")}</p>
       <div className="flex flex-wrap items-center gap-3 my-1">
         {sets.map((set) => (
           <label key={set.name} className="flex items-center gap-1">
@@ -43,7 +44,7 @@ export default function UseInRules({ folder }: { folder: CustomData }) {
           </label>
         ))}
         {!sets.some((s) => s.name === data.name) && (
-          <button className={button} onClick={make}>New house rules with it</button>
+          <button className={button} onClick={make}>{t("New house rules with it")}</button>
         )}
       </div>
       {error && <p className="text-cyber-red">{error}</p>}

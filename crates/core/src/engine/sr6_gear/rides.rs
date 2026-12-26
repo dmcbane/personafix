@@ -9,6 +9,7 @@ use super::{
     bonuses::Bonuses,
     data::{number, rules, text},
 };
+use crate::model::said::{Said, k};
 use crate::{engine::sr6_matrix::devices::Sr6Program, model::items::OwnedItem};
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
@@ -85,7 +86,7 @@ pub struct Sr6Driver {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct Sr6DroneTest {
-    pub name: String,
+    pub name: Said,
     pub dice: i32,
 }
 
@@ -94,10 +95,10 @@ const MOST_BODY: i32 = 200;
 /// Dice of a drone that acts alone.
 const DRONE_DICE: i32 = 4;
 
-fn vehicle(item: &OwnedItem, user: &User) -> Result<Sr6Vehicle, String> {
+fn vehicle(item: &OwnedItem, user: &User) -> Result<Sr6Vehicle, Said> {
     let get = |field: &str| number(item, field).map(|v| v.map(|v| v.clamp(0.0, 1e6) as i32));
     let whole = |field: &str| get(field).map(|v| v.unwrap_or(0));
-    let both = |one: &str, more: &str, between: &str| -> Result<String, String> {
+    let both = |one: &str, more: &str, between: &str| -> Result<String, Said> {
         let shown = |v: Option<i32>| v.map(|v| v.to_string());
         let all = [shown(get(one)?), shown(get(more)?)];
         Ok(all.into_iter().flatten().collect::<Vec<_>>().join(between))
@@ -109,21 +110,21 @@ fn vehicle(item: &OwnedItem, user: &User) -> Result<Sr6Vehicle, String> {
     let drone = item.data["isDrone"] == true;
     let mut stats = vec![
         (
-            "Handling",
+            k("Handling"),
             both("handlingThreshold", "handlingThresholdOffRoad", "/")?,
         ),
-        ("Acceleration", both("acceleration", "", "")?),
-        ("Speed interval", both("speedInterval", "", "")?),
-        ("Top speed", both("topSpeed", "", "")?),
-        ("Body", body.to_string()),
-        ("Armor", armor.to_string()),
-        ("Pilot", pilot.to_string()),
-        ("Sensor", sensor.to_string()),
-        ("Seats", both("seatCount", "seatCountSecond", "+")?),
+        (k("Acceleration"), both("acceleration", "", "")?),
+        (k("Speed interval"), both("speedInterval", "", "")?),
+        (k("Top speed"), both("topSpeed", "", "")?),
+        (k("Body"), body.to_string()),
+        (k("Armor"), armor.to_string()),
+        (k("Pilot"), pilot.to_string()),
+        (k("Sensor"), sensor.to_string()),
+        (k("Seats"), both("seatCount", "seatCountSecond", "+")?),
     ];
     if drone {
         // p. 201
-        stats.push(("Device", sensor.to_string()));
+        stats.push((k("Device"), sensor.to_string()));
     }
     let category = text(item, "category");
     let skill = user.pools.skills.iter().find(|s| s.name == "Piloting");
@@ -193,7 +194,7 @@ fn vehicle(item: &OwnedItem, user: &User) -> Result<Sr6Vehicle, String> {
     })
 }
 
-pub fn of(user: &User, notes: &mut Vec<String>) -> Vec<Sr6Vehicle> {
+pub fn of(user: &User, notes: &mut Vec<Said>) -> Vec<Sr6Vehicle> {
     let mut out = vec![];
     for item in user.items {
         if item.kind != "vehicles/vehicles" || !item.in_use() {
@@ -244,7 +245,7 @@ mod tests {
         }
     }
 
-    fn of_items(items: &[OwnedItem]) -> (Vec<Sr6Vehicle>, Vec<String>) {
+    fn of_items(items: &[OwnedItem]) -> (Vec<Sr6Vehicle>, Vec<Said>) {
         let attributes = base(Edition::SR6).attributes;
         let skill = |name: &str, special: &str, rating| SkillPool {
             name: name.to_string(),
@@ -283,7 +284,7 @@ mod tests {
         let handling = &cart.stats[0];
         assert_eq!(
             (handling.name.as_str(), handling.value.as_str()),
-            ("Handling", "1/8")
+            (k("Handling"), "1/8")
         );
         assert_eq!((cart.condition_monitor, cart.ram.as_str()), (11, "3P"));
         assert_eq!(

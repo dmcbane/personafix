@@ -8,7 +8,7 @@ import { fmtErr } from "../utils";
 import Header from "./SavedCharacterView/Header";
 import AttributesSection from "./SavedCharacterView/AttributesSection";
 import DerivedStatsSection from "./SavedCharacterView/DerivedStatsSection";
-import CareerSection from "./SavedCharacterView/CareerSection";
+import CareerSection, { EXPENSE, REWARD } from "./SavedCharacterView/CareerSection";
 import DiceRollerSection from "./SavedCharacterView/DiceRollerSection";
 import BelongingsSection from "./SavedCharacterView/BelongingsSection";
 import QualitiesSection from "./SavedCharacterView/QualitiesSection";
@@ -27,6 +27,7 @@ import Companions from "./Companions";
 import SheetView from "./sheets/SheetView";
 import PluginSection from "./plugins/PluginSection";
 import { usePlugins } from "./plugins/usePlugins";
+import { num, said, t } from "../lang";
 
 interface Props {
   onPlayMode?: () => void;
@@ -47,11 +48,11 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
   const updateNotes = useCharacterStore((s) => s.updateNotes);
 
   const [karmaAmount, setKarmaAmount] = useState(5);
-  const [karmaReason, setKarmaReason] = useState("Run reward");
+  const [karmaReason, setKarmaReason] = useState<string | null>(null);
   const [nuyenReceiveAmount, setNuyenReceiveAmount] = useState(5000);
-  const [nuyenReceiveReason, setNuyenReceiveReason] = useState("Run reward");
+  const [nuyenReceiveReason, setNuyenReceiveReason] = useState<string | null>(null);
   const [nuyenSpendAmount, setNuyenSpendAmount] = useState(1000);
-  const [nuyenSpendReason, setNuyenSpendReason] = useState("Gear");
+  const [nuyenSpendReason, setNuyenSpendReason] = useState<string | null>(null);
   const [applying, setApplying] = useState(false);
   const [eventError, setEventError] = useState<string | null>(null);
   const [showImprove, setShowImprove] = useState(false);
@@ -97,7 +98,7 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
     setExportError(null);
     try {
       const outPath = await save({
-        title: "Export Character JSON",
+        title: t("Export Character JSON"),
         filters: [{ name: "JSON", extensions: ["json"] }],
         defaultPath: `${base.name.replace(/\s+/g, "_")}.json`,
       });
@@ -115,8 +116,8 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
     const extension = base.edition === "SR4" ? "chum" : "chum5";
     try {
       const outPath = await save({
-        title: "Export to Chummer",
-        filters: [{ name: "Chummer File", extensions: [extension] }],
+        title: t("Export to Chummer"),
+        filters: [{ name: t("Chummer File"), extensions: [extension] }],
         defaultPath: `${base.name.replace(/\s+/g, "_")}.${extension}`,
       });
       if (!outPath) return;
@@ -151,17 +152,17 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
   };
 
   const handleKarmaReceived = () =>
-    applyWithReload({ KarmaReceived: { amount: karmaAmount, reason: karmaReason, run_id: null } });
+    applyWithReload({ KarmaReceived: { amount: karmaAmount, reason: karmaReason ?? REWARD, run_id: null } });
 
   const handleNuyenReceived = () =>
-    applyWithReload({ NuyenReceived: { amount: nuyenReceiveAmount, reason: nuyenReceiveReason, run_id: null } });
+    applyWithReload({ NuyenReceived: { amount: nuyenReceiveAmount, reason: nuyenReceiveReason ?? REWARD, run_id: null } });
 
   const handleNuyenSpent = () => {
     if (nuyenSpendAmount <= 0 || nuyenSpendAmount > saved.nuyen) {
-      setEventError(`Cannot spend ¥${nuyenSpendAmount.toLocaleString()} (available: ¥${saved.nuyen.toLocaleString()})`);
+      setEventError(t("Cannot spend ¥{amount} (available: ¥{left})", { amount: num(nuyenSpendAmount), left: num(saved.nuyen) }));
       return;
     }
-    applyWithReload({ NuyenSpent: { amount: nuyenSpendAmount, description: nuyenSpendReason } });
+    applyWithReload({ NuyenSpent: { amount: nuyenSpendAmount, description: nuyenSpendReason ?? EXPENSE } });
   };
 
   const handleRoll = (pool: number, label: string) => {
@@ -212,7 +213,7 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
         {saved.validation_errors.length + plugins.problems.length > 0 && (
           <ul className="border border-cyber-yellow/40 rounded p-3 text-cyber-yellow text-sm mb-4 space-y-1">
             {saved.validation_errors.map((e, i) => (
-              <li key={i}>{e.message}</li>
+              <li key={i}>{said(e.said ?? e.message)}</li>
             ))}
             {plugins.problems.map((p, i) => (
               <li key={`plugin ${i}`}>{p}</li>

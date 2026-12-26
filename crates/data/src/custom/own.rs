@@ -6,7 +6,8 @@ use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use personafix_core::model::edition::Edition;
+use personafix_core::model::{edition::Edition, said::Said};
+use personafix_core::say;
 use quick_xml::escape::escape;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -24,8 +25,8 @@ const MANIFEST: &str = "manifest.xml";
 const FORMAT: u32 = 1;
 const MOST_FILES: usize = 300;
 
-fn invalid(text: impl Into<String>) -> DataError {
-    DataError::Invalid(text.into())
+fn invalid(text: String) -> DataError {
+    DataError::Invalid(text)
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -49,22 +50,24 @@ impl About {
     fn check(&self) -> DataResult<()> {
         let name = self.name.trim();
         if name.is_empty() {
-            return Err(invalid("Give the folder a name"));
+            return Err(DataError::from(say!("Give the folder a name")));
         }
         let odd = |text: &str| {
             text.chars()
                 .any(|c| c.is_control() && c != '\n' && c != '\t')
         };
         if name.chars().count() > LONGEST_NAME || self.version.chars().count() > 30 {
-            return Err(invalid("The name or the version is too long"));
+            return Err(DataError::from(say!("The name or the version is too long")));
         }
         if self.description.chars().count() > 2000 {
-            return Err(invalid("The description is longer than 2000 characters"));
+            return Err(DataError::from(say!(
+                "The description is longer than 2000 characters"
+            )));
         }
         if odd(name) || odd(&self.version) || odd(&self.description) {
-            return Err(invalid(
-                "There are characters in the text that can't be kept",
-            ));
+            return Err(DataError::from(say!(
+                "There are characters in the text that can't be kept"
+            )));
         }
         Ok(())
     }
@@ -239,21 +242,26 @@ impl Own {
     }
 
     fn mark(folder: &Path) -> DataResult<Mark> {
-        let not_ours = || invalid("The app only writes into folders that it made itself");
+        let not_ours =
+            || DataError::from(say!("The app only writes into folders that it made itself"));
         if std::fs::symlink_metadata(folder).map_or(true, |m| !m.is_dir()) {
             return Err(not_ours());
         }
         let text = std::fs::read_to_string(folder.join(MARK)).map_err(|_| not_ours())?;
         let mark: Mark = serde_json::from_str(&text).map_err(|_| not_ours())?;
         if mark.format > FORMAT {
-            return Err(invalid("A newer version of the app made this folder"));
+            return Err(DataError::from(say!(
+                "A newer version of the app made this folder"
+            )));
         }
         Ok(mark)
     }
 
     pub fn place(&self, id: &str) -> DataResult<PathBuf> {
         if !is_id(id) {
-            return Err(invalid("This isn't one of the app's own folders"));
+            return Err(DataError::from(say!(
+                "This isn't one of the app's own folders"
+            )));
         }
         let place = self.root.join(id);
         Own::mark(&place)?;
@@ -301,13 +309,17 @@ impl Own {
         replace: bool,
     ) -> DataResult<PathBuf> {
         if !is_id(id) {
-            return Err(invalid("The id of a folder has to be like a GUID"));
+            return Err(DataError::from(say!(
+                "The id of a folder has to be like a GUID"
+            )));
         }
         let place = self.root.join(id);
         let there = std::fs::symlink_metadata(&place).is_ok();
         if there {
             if !replace {
-                return Err(invalid("There is a folder with this id already"));
+                return Err(DataError::from(say!(
+                    "There is a folder with this id already"
+                )));
             }
             Own::mark(&place)?;
         }
@@ -324,7 +336,7 @@ impl Own {
             write(new.path(), name, content)?;
         }
         if let Some(problem) = read(new.path())?.problems.first() {
-            return Err(invalid(problem.clone()));
+            return Err(DataError::from(problem.clone()));
         }
         let gone = self.root.join(format!("{GONE}{id}"));
         if there {
@@ -383,7 +395,7 @@ impl Own {
         let changed = change(dir.path(), was, new)?;
         let folder = read(dir.path())?;
         if let Some(problem) = folder.problems.first() {
-            return Err(invalid(problem.clone()));
+            return Err(DataError::from(problem.clone()));
         }
         Ok(Draft {
             place,
@@ -400,7 +412,7 @@ impl Own {
         id: &str,
         edition: Edition,
         about: &About,
-    ) -> DataResult<(PathBuf, Vec<String>)> {
+    ) -> DataResult<(PathBuf, Vec<Said>)> {
         about.check()?;
         let (mut files, mut left) = (vec![], from.problems.clone());
         let mut count: BTreeMap<(Does, &str), usize> = BTreeMap::new();
@@ -410,7 +422,7 @@ impl Own {
         let mut at: BTreeMap<(Does, &str), usize> = BTreeMap::new();
         for file in &from.files {
             if edition == Edition::SR6 && matches!(file.content, Content::Xml(_)) {
-                left.push(format!("{}: SR6 only takes JSON files", file.name));
+                left.push(say!("{file}: SR6 only takes JSON files", file = &file.name));
                 continue;
             }
             let (start, ending) = match file.does {
@@ -428,7 +440,7 @@ impl Own {
             };
             let name = format!("{start}{number}_{}.{ending}", file.about);
             if !is_file(&name) {
-                left.push(format!("{}: its name can't be kept", file.name));
+                left.push(say!("{file}: its name can't be kept", file = &file.name));
                 continue;
             }
             let content = match file.does {
@@ -439,7 +451,7 @@ impl Own {
                 _ => match entries(file) {
                     Ok(all) => pretty(&grouped(all))?,
                     Err(e) => {
-                        left.push(format!("{}: {e}", file.name));
+                        left.push(say!("{file}: {what}", file = &file.name, what = e));
                         continue;
                     }
                 },
@@ -465,7 +477,7 @@ impl Own {
         let place = self.place(id)?;
         let folder = read(&place)?;
         if let Some(problem) = folder.problems.first() {
-            return Err(invalid(problem.clone()));
+            return Err(DataError::from(problem.clone()));
         }
         let mut files = BTreeMap::new();
         for file in &folder.files {
@@ -499,13 +511,19 @@ impl Own {
     pub fn export_to(&self, id: &str, path: &Path) -> DataResult<()> {
         let text = self.export(id)?;
         if path.exists() && Bundle::read(path).is_err() {
-            return Err(invalid("There is another file with this name already"));
+            return Err(DataError::from(say!(
+                "There is another file with this name already"
+            )));
         }
         let name = path.file_name().and_then(|n| n.to_str());
-        let name = name.ok_or_else(|| invalid("Say how the file is to be called"))?;
+        let name = name.ok_or_else(|| DataError::from(say!("Say how the file is to be called")))?;
         let folder = match path.parent() {
             Some(folder) if !folder.as_os_str().is_empty() => folder,
-            _ => return Err(invalid("Say in which folder the file is to be")),
+            _ => {
+                return Err(DataError::from(say!(
+                    "Say in which folder the file is to be"
+                )));
+            }
         };
         write(folder, name, text.as_bytes())
     }
@@ -539,36 +557,44 @@ impl Bundle {
         let mut bytes = vec![];
         let file = std::fs::File::open(path)?;
         if !file.metadata()?.is_file() {
-            return Err(invalid("This isn't a file"));
+            return Err(DataError::from(say!("This isn't a file")));
         }
         file.take(BIGGEST_FOLDER + 1).read_to_end(&mut bytes)?;
         if bytes.len() as u64 > BIGGEST_FOLDER {
-            return Err(invalid("The file is too big"));
+            return Err(DataError::from(say!("The file is too big")));
         }
         Bundle::parse(&bytes)
     }
 
     fn parse(bytes: &[u8]) -> DataResult<Bundle> {
-        let bundle: Bundle = serde_json::from_slice(bytes)
-            .map_err(|e| invalid(format!("This isn't custom data exported by this app: {e}")))?;
+        let bundle: Bundle = serde_json::from_slice(bytes).map_err(|e| {
+            say!(
+                "This isn't custom data exported by this app: {why}",
+                why = e.to_string()
+            )
+        })?;
         if bundle.personafix != KNOWN_AS {
-            return Err(invalid("This isn't custom data exported by this app"));
+            return Err(DataError::from(say!(
+                "This isn't custom data exported by this app"
+            )));
         }
         if bundle.format > FORMAT {
-            return Err(invalid("A newer version of the app made this file"));
+            return Err(DataError::from(say!(
+                "A newer version of the app made this file"
+            )));
         }
         if !is_id(&bundle.id) {
-            return Err(invalid("The id in the file has to be like a GUID"));
+            return Err(DataError::from(say!(
+                "The id in the file has to be like a GUID"
+            )));
         }
         bundle.about.check()?;
         if bundle.files.len() > MOST_FILES {
-            return Err(invalid("There are too many files in it"));
+            return Err(DataError::from(say!("There are too many files in it")));
         }
         for (name, content) in &bundle.files {
             if !is_file(name) {
-                return Err(invalid(format!(
-                    "{name} isn't the name of a file with entries"
-                )));
+                return Err(say!("{name} isn't the name of a file with entries", name).into());
             }
             let fits = match content {
                 Value::String(text) => name.ends_with(".xml") && parse_xml(text).is_ok(),
@@ -576,7 +602,7 @@ impl Bundle {
                 _ => false,
             };
             if !fits {
-                return Err(invalid(format!("{name} can't be read")));
+                return Err(say!("{name} can't be read", name).into());
             }
         }
         Ok(bundle)
@@ -628,20 +654,20 @@ fn change(
 ) -> DataResult<(String, Vec<u8>)> {
     let one = was
         .or(new)
-        .ok_or_else(|| invalid("There is nothing to do"))?;
+        .ok_or_else(|| DataError::from(say!("There is nothing to do")))?;
     let word = |t: &str| !t.is_empty() && t.bytes().all(|b| b.is_ascii_alphanumeric());
     let (about, container) = one
         .kind
         .split_once('/')
         .filter(|(about, container)| word(about) && word(container))
-        .ok_or_else(|| invalid("An entry needs a kind"))?;
+        .ok_or_else(|| DataError::from(say!("An entry needs a kind")))?;
     if new.is_some_and(|n| n.kind != one.kind || n.adds != one.adds) {
-        return Err(invalid("An entry stays of its kind"));
+        return Err(DataError::from(say!("An entry stays of its kind")));
     }
     if let Some(new) = new
         && identify(&new.kind, &new.data).is_none()
     {
-        return Err(invalid("Give it a name"));
+        return Err(DataError::from(say!("Give it a name")));
     }
     let name = match (was, one.adds) {
         (Some(was), _) => was.file.clone(),
@@ -649,7 +675,7 @@ fn change(
         (None, false) => format!("override_{about}.json"),
     };
     if !is_file(&name) || !name.ends_with(".json") {
-        return Err(invalid(format!("{name} can't be a file with entries")));
+        return Err(say!("{name} can't be a file with entries", name).into());
     }
     let path = folder.join(&name);
     let mut content = match std::fs::read(&path) {
@@ -658,7 +684,7 @@ fn change(
         Err(e) => return Err(e.into()),
     };
     let Value::Object(containers) = &mut content else {
-        return Err(invalid(format!("{name} can't be read")));
+        return Err(say!("{name} can't be read", name).into());
     };
     let list = containers
         .entry(container)
@@ -669,7 +695,9 @@ fn change(
         (Some(was), new) => {
             let at = list.iter().position(|e| *e == was.data);
             let at = at.ok_or_else(|| {
-                invalid("The entry isn't as it was when you opened it. Open it again.")
+                DataError::from(say!(
+                    "The entry isn't as it was when you opened it. Open it again."
+                ))
             })?;
             match new {
                 Some(new) => list[at] = new.data.clone(),

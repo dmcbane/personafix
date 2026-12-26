@@ -9,7 +9,9 @@ use super::{
 };
 use crate::engine::{effects::EffectKind as K, expr, pools::SkillPool};
 use crate::model::rule_table::Rule;
+use crate::model::said::{Said, k, name, word};
 use crate::model::{edition::Edition, items::OwnedItem};
+use crate::say;
 
 /// Skills SR4's smartlinks help with.
 const SMART_SKILLS: [&str; 5] = [
@@ -46,7 +48,7 @@ struct Weapon<'a> {
     vars: Vec<(&'static str, f64)>,
     strength: i32,
     agility: Option<i32>,
-    problems: Vec<String>,
+    problems: Vec<Said>,
 }
 
 impl User<'_> {
@@ -64,7 +66,7 @@ impl User<'_> {
             ..Default::default()
         };
         if !item.field("missing").is_empty() {
-            out.problems = vec!["it isn't in the game data".to_string()];
+            out.problems = vec![say!("it isn't in the game data")];
             return out;
         }
         let parts = item.children.iter();
@@ -127,9 +129,10 @@ impl User<'_> {
                 (out.pool, out.specialization) = weapon.pool(&skill);
             }
             None if weapon.ordnance() => {}
-            None => weapon
-                .problems
-                .push(format!("no skill is known for {}", out.category)),
+            None => weapon.problems.push(say!(
+                "no skill is known for {category}",
+                category = name("weapons/categories", &out.category)
+            )),
         }
         out.loaded = loaded.map(|a| a.id.clone()).unwrap_or_default();
         out.loadable = loadable.into_iter().map(ammo::listed).collect();
@@ -172,6 +175,11 @@ impl Weapon<'_> {
         self.item.field("type") == "Melee" && !self.thrown
     }
 
+    fn problem(&mut self, what: &str, problem: Said) {
+        let name = word(what);
+        self.problems.push(say!("{name}: {problem}", name, problem));
+    }
+
     /// A formula's value. One that can't be worked out is noted and counts as 0.
     fn number(&mut self, what: &str, formula: &str, rating: f64) -> i32 {
         // "-" is none.
@@ -184,7 +192,7 @@ impl Weapon<'_> {
         match expr::evaluate(formula, vars.as_slice()) {
             Ok(value) => away_from_zero(value),
             Err(e) => {
-                self.problems.push(format!("{what}: {e}"));
+                self.problem(what, e.said());
                 0
             }
         }
@@ -279,7 +287,7 @@ impl Weapon<'_> {
                 && replaced.is_none()
                 && let Err(e) = damage.add(&amount, rating)
             {
-                self.problems.push(format!("damage: {e}"));
+                self.problem(k("damage"), e);
             }
             if !kind.is_empty() {
                 damage.change_kind(&kind);
@@ -305,7 +313,7 @@ impl Weapon<'_> {
             },
         };
         let fists = self.unarmed() || (self.sr4() && self.item.field("category") == "Cyberware");
-        let mut more = self.added("ap") + self.added("apbonus");
+        let mut more = self.added(k("ap")) + self.added("apbonus");
         if fists {
             more += self.user.sum(K::UnarmedPenetration, |_| true);
         }
@@ -343,7 +351,7 @@ impl Weapon<'_> {
         entries.extend(of_ammo.map(|(b, r)| ("", text(b, "accuracy").to_string(), *r)));
         let entries = entries
             .into_iter()
-            .map(|(group, formula, rating)| (group, self.number("accuracy", &formula, rating)));
+            .map(|(group, formula, rating)| (group, self.number(k("accuracy"), &formula, rating)));
         let mut total = away_from_zero(base) + grouped(entries.collect());
         let name = &self.item.name;
         let skill = self.skill.as_ref().map_or("", |s| s.name.as_str());
@@ -375,7 +383,7 @@ impl Weapon<'_> {
         if self.unarmed() {
             more += self.user.sum(K::UnarmedReach, |_| true);
         }
-        self.number("reach", &own, 0.0) + self.added("reach") + more
+        self.number(k("reach"), &own, 0.0) + self.added("reach") + more
     }
 
     fn modes(&self) -> String {
@@ -422,11 +430,11 @@ impl Weapon<'_> {
             entries.push(("1", "2".to_string(), false, 0.0));
         }
         let (own, own_folded) = read(&own);
-        let base = self.number("recoil", &own, 0.0);
+        let base = self.number(k("recoil"), &own, 0.0);
         let mut normal = vec![];
         let mut deployed = vec![];
         for (group, rc, folded, rating) in entries {
-            let rc = self.number("recoil", &rc, rating);
+            let rc = self.number(k("recoil"), &rc, rating);
             deployed.push((group, rc));
             if !folded {
                 normal.push((group, rc));
@@ -475,7 +483,7 @@ impl Weapon<'_> {
                 expr::evaluate(&format!("{rounds} {change}"), &vars)
             };
             if let Err(e) = after(1) {
-                self.problems.push(format!("ammunition: {e}"));
+                self.problem(k("ammunition"), e.said());
                 continue;
             }
             text = ammo::scale(&text, |rounds| after(rounds).map_or(rounds, away_from_zero));
@@ -492,7 +500,7 @@ impl Weapon<'_> {
 
     fn conceal(&mut self) -> i32 {
         let own = self.item.field("conceal").to_string();
-        let mut total = self.number("concealability", &own, 0.0) + self.added("conceal");
+        let mut total = self.number(k("concealability"), &own, 0.0) + self.added("conceal");
         if self.sr4() {
             let fitted = self.item.children.iter();
             let fitted = fitted.filter(|c| c.kind == "weapons/weapons" && c.equipped);
@@ -525,8 +533,10 @@ impl Weapon<'_> {
 
     fn range(&mut self, name: &str) -> Option<RangeLine> {
         let Some(table) = self.user.facts.ranges.get(name) else {
-            self.problems
-                .push(format!("the game data has no ranges for {name}"));
+            self.problems.push(say!(
+                "the game data has no ranges for {name}",
+                name = self::name("ranges/ranges", name)
+            ));
             return None;
         };
         let multiply = match self.item.data.pointer("/range/@multiply") {
@@ -537,7 +547,7 @@ impl Weapon<'_> {
             "" => 1.0,
             times => times.parse().unwrap_or_else(|_| {
                 self.problems
-                    .push(format!("ranges are multiplied by '{times}'"));
+                    .push(say!("ranges are multiplied by '{times}'", times));
                 1.0
             }),
         };
@@ -557,7 +567,7 @@ impl Weapon<'_> {
                     ends.push(away_from_zero(end));
                 }
                 Err(e) => {
-                    self.problems.push(format!("ranges: {e}"));
+                    self.problem(k("ranges"), e.said());
                     return None;
                 }
             }

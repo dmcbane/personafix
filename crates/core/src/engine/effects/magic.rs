@@ -8,6 +8,7 @@ use crate::model::{
     edition::Edition,
     magic::{SpellCategory, power_key},
 };
+use crate::say;
 
 pub(super) fn support(tag: &str, edition: Edition) -> Option<Support> {
     Some(match tag {
@@ -63,7 +64,7 @@ impl<V: Variables + ?Sized> Compiler<'_, V> {
                 let known = self.out.effects.len();
                 self.out.effects.extend(picked);
                 if self.out.effects.len() == known && !named.is_empty() {
-                    self.problem(format!("{tag}: '{named}' names no kind of spell"));
+                    self.problem(say!("{tag}: '{named}' names no kind of spell", tag, named));
                 }
             }
             "allowspellcategory" => self.named(K::SpellCategoryAllowed, node),

@@ -6,7 +6,9 @@ use std::path::{Path, PathBuf};
 use personafix_core::model::{
     edition::Edition,
     house_rules::{CustomRef, HouseRules},
+    said::Said,
 };
+use personafix_core::say;
 use personafix_data::{
     custom::{self, Folder, Own, Report},
     layer::{self, Book, Change},
@@ -79,9 +81,9 @@ pub async fn add(
             description: folder.description,
         };
         if !new.own && own.has(&new.data.id) {
-            return Err(AppError::validation(format!(
-                "{} is a copy of a folder that you keep in the app",
-                new.data.name
+            return Err(AppError::validation(say!(
+                "{name} is a copy of a folder that you keep in the app",
+                name = &new.data.name
             )));
         }
         let is_it = |c: &&mut CustomData| c.edition == edition && c.data.id == new.data.id;
@@ -119,7 +121,7 @@ pub fn found(
 pub struct Chosen {
     /// Those that can be used, in the order of the choice.
     pub usable: Vec<CustomData>,
-    pub notes: Vec<String>,
+    pub notes: Vec<Said>,
 }
 
 pub fn chosen(list: &Path, edition: Edition, wanted: &[CustomRef]) -> Result<Chosen, AppError> {
@@ -131,25 +133,27 @@ pub fn chosen(list: &Path, edition: Edition, wanted: &[CustomRef]) -> Result<Cho
     for want in wanted {
         let is_it = |c: &&CustomData| c.edition == edition && c.is(want);
         let Some(found) = all.iter().find(is_it) else {
-            out.notes.push(format!(
-                "The custom data \"{}\" isn't on this computer. What the character has of it stays; \
-                 the lists are without it. Add its folder in the house rules, under Custom data.",
-                want.name
+            out.notes.push(say!(
+                "The custom data \"{name}\" isn't on this computer. What the character has of it \
+                 stays; the lists are without it. Add its folder in the house rules, under Custom \
+                 data.",
+                name = &want.name
             ));
             continue;
         };
         if let Some(why) = &found.report.refused {
-            out.notes.push(format!(
-                "The custom data \"{}\" can't be used: {why}",
-                want.name
+            out.notes.push(say!(
+                "The custom data \"{name}\" can't be used: {why}",
+                name = &want.name,
+                why
             ));
             continue;
         }
         // Of an own folder the player knows.
         if !want.print.is_empty() && found.data.print != want.print && !found.own {
-            out.notes.push(format!(
-                "The custom data \"{}\" isn't the same as when it was chosen.",
-                want.name
+            out.notes.push(say!(
+                "The custom data \"{name}\" isn't the same as when it was chosen.",
+                name = &want.name
             ));
         }
         out.usable.push(found.clone());
@@ -158,17 +162,22 @@ pub fn chosen(list: &Path, edition: Edition, wanted: &[CustomRef]) -> Result<Cho
 }
 
 /// The folders themselves. One that has changed on the disk has to be checked again first.
-pub fn folders(usable: &[CustomData]) -> (Vec<Folder>, Vec<String>) {
+pub fn folders(usable: &[CustomData]) -> (Vec<Folder>, Vec<Said>) {
     let (mut folders, mut notes) = (vec![], vec![]);
     for one in usable {
         let name = &one.data.name;
         match custom::read(&one.path) {
             Ok(folder) if folder.print == one.data.print => folders.push(folder),
-            Ok(_) => notes.push(format!(
+            Ok(_) => notes.push(say!(
                 "The files of the custom data \"{name}\" have changed. It isn't used until you \
-                 check it again."
+                 check it again.",
+                name
             )),
-            Err(e) => notes.push(format!("The custom data \"{name}\" can't be read: {e}")),
+            Err(e) => notes.push(say!(
+                "The custom data \"{name}\" can't be read: {why}",
+                name,
+                why = e.to_string()
+            )),
         }
     }
     notes.extend(custom::clashes(&folders));
@@ -186,7 +195,7 @@ pub async fn changes(
 }
 
 fn no_data() -> AppError {
-    AppError::validation("No game data is loaded")
+    AppError::validation(say!("No game data is loaded"))
 }
 
 #[tauri::command]
@@ -225,10 +234,7 @@ pub(super) fn forget(list: &Path, edition: Edition, id: &str) -> Result<(), AppE
 
 /// What the player should know about the custom data of these rules.
 #[tauri::command]
-pub async fn custom_data_notes(
-    edition: String,
-    house: HouseRules,
-) -> Result<Vec<String>, AppError> {
+pub async fn custom_data_notes(edition: String, house: HouseRules) -> Result<Vec<Said>, AppError> {
     let mut chosen = chosen(&own_file(LIST)?, parse_edition(&edition)?, &house.data)?;
     chosen.notes.extend(folders(&chosen.usable).1);
     Ok(chosen.notes)

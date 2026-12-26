@@ -2,9 +2,7 @@ import { useId } from "react";
 import { useCharacterStore } from "../store/characterStore";
 import type { Contact } from "../store/types";
 import { anything, t } from "../lang";
-
-/** What is written is stored, so the list offers the English name with the other one beside it. */
-const shownBeside = (o: string) => (anything(o) === o ? undefined : anything(o));
+import { shownBeside } from "./Suggest";
 
 const NOBODY: Contact[] = [];
 

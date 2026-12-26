@@ -1,5 +1,5 @@
 [
-  { "code": "de", "name": "Deutsch", "complete": false },
+  { "code": "de", "name": "Deutsch", "complete": true },
   { "code": "fr", "name": "Français", "complete": false },
   { "code": "ja", "name": "日本語", "complete": false },
   { "code": "pt-BR", "name": "Português (Brasil)", "complete": false },

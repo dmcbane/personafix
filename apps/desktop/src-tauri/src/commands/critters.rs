@@ -3,7 +3,7 @@ use sqlx::SqlitePool;
 use tauri::State;
 
 use personafix_core::model::{
-    character::CharacterDraft, edition::Edition, house_rules::HouseRules,
+    character::CharacterDraft, edition::Edition, house_rules::HouseRules, said::Said,
 };
 use personafix_core::{engine::changed, ledger::events::LedgerEvent};
 use personafix_data::critters::{self, CritterOption, CritterOrder};
@@ -56,7 +56,7 @@ pub async fn list_critters(
 pub struct BuiltCritter {
     pub draft: CharacterDraft,
     /// What it should have but couldn't be given.
-    pub notes: Vec<String>,
+    pub notes: Vec<Said>,
 }
 
 /// A critter as a draft, to change and save like any new character.

@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { finds, sorted, t } from "../../lang";
+import { anything, finds, name as named, sorted, t } from "../../lang";
 import { fmtErr } from "../../utils";
 
 export const FIELD = "bg-cyber-card border border-cyber-border rounded px-2 py-1 text-sm text-cyber-text";
@@ -127,7 +127,7 @@ export function Finder(props: { what: string; options: Option[]; value: string; 
           onChange("");
         }}
         placeholder={t("Search {what}…", { what })}
-        className={`${FIELD} w-40`}
+        className={`${FIELD} w-60`}
       />
       <select aria-label={what} value={value} onChange={(e) => onChange(e.target.value)} className={`${FIELD} flex-1 min-w-48`}>
         <option value="">{t("Choose from {n}…", { n: shown.length })}</option>
@@ -169,8 +169,12 @@ export const Problem = ({ text }: { text: string }) =>
 export function useNames(edition: string, kind: string) {
   const { answer, error } = useAnswer<{ name: string }[]>("list_items", { edition, kind });
   const names = [...new Set((answer ?? []).map((a) => a.name))];
-  return { options: names.map((name) => ({ name, details: "" })), error };
+  return { options: names.map((name) => ({ name, shown: named(kind, name), details: "" })), error };
 }
+
+/** What was learned, with what was picked for it. In the player's language, as everything here. */
+export const learnedName = (kind: string | string[], english: string, choice?: string) =>
+  choice ? `${named(kind, english)} (${anything(choice)})` : named(kind, english);
 
 /** Whether something can be paid for; a draft's karma is checked elsewhere. */
 export const canPay = (karma: number | null, cost: number) => karma === null || cost <= karma;

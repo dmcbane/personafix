@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { field } from "../sr6/ui";
+import { t } from "../../lang";
 
 /** Any value as JSON. Only what can be read is handed on. */
 export default function RawValue({ label, value, rows = 4, onChange }: {
@@ -30,7 +31,7 @@ export default function RawValue({ label, value, rows = 4, onChange }: {
       onChange(JSON.parse(text));
       setError("");
     } catch (err) {
-      setError(`Not used yet: ${err instanceof Error ? err.message : err}`);
+      setError(t("Not used yet: {why}", { why: err instanceof Error ? err.message : `${err}` }));
     }
   };
   return (

@@ -1,4 +1,4 @@
-import { anything, name } from "../lang/words";
+import { anything, k, name, num, said, t, tn } from "../lang/words";
 import type { ComputedCharacter, KnowledgeSkill, MagicTradition, OwnedItem, Pools, Sustained, Quality, Situational, Sr6Wounds } from "./types";
 
 const QUALITY = "qualities/qualities";
@@ -22,33 +22,73 @@ export function qualityLabel({ name, choice, level }: Quality): string {
   return choice && !name.endsWith(`(${choice})`) ? `${label} (${choice})` : label;
 }
 
-const TRADITIONS: Partial<Record<MagicTradition, string>> = {
-  MysticAdept: "Mystic Adept",
-  AspectedSorcery: "Aspected Magician: Sorcery",
-  AspectedConjuring: "Aspected Magician: Conjuring",
-  AspectedEnchanting: "Aspected Magician: Enchanting",
+const TRADITIONS: Record<MagicTradition, string> = {
+  Magician: k("Magician"),
+  Adept: k("Adept"),
+  Technomancer: k("Technomancer"),
+  MysticAdept: k("Mystic Adept"),
+  AspectedSorcery: k("Aspected Magician: Sorcery"),
+  AspectedConjuring: k("Aspected Magician: Conjuring"),
+  AspectedEnchanting: k("Aspected Magician: Enchanting"),
 };
 
-export const traditionLabel = (t: MagicTradition): string => TRADITIONS[t] ?? t;
+export const traditionLabel = (tradition: MagicTradition): string => t(TRADITIONS[tradition]);
+
+/** For showing: a skill. Exotic ones have what they cover in the name, "Exotic Melee Weapon (Whip)". */
+export function skillShown(skill: string): string {
+  const [, exotic, subject] = /^((?:Pilot )?Exotic .+) \((.+)\)$/.exec(skill) ?? [];
+  return exotic ? `${skillShown(exotic)} (${specShown(subject)})` : name(["skills/skills", "skills/knowledgeskills", ""], skill);
+}
+
+export const knowledgeShown = (skill: string) => name(["skills/knowledgeskills", ""], skill);
+export const specShown = (specialization: string) => name(["skills/specs", ""], specialization);
+
+const ATTRIBUTES = [
+  k("body"),
+  k("agility"),
+  k("reaction"),
+  k("strength"),
+  k("willpower"),
+  k("logic"),
+  k("intuition"),
+  k("charisma"),
+  k("edge"),
+  k("magic"),
+  k("resonance"),
+  k("depth"),
+];
+
+/** For showing: an attribute as the ledger calls it. */
+export const attributeShown = (attribute: string) => (ATTRIBUTES.includes(attribute) ? t(attribute) : attribute);
+
+/** For showing: a grade of an implant or a drug. */
+export const gradeShown = (grade: string) => name(["cyberware/grades", "bioware/grades", "drugs/grades"], grade);
+
+/** For showing: "Medkit 3", or "Sensor 2 (Camera)". */
+export const itemShown = ({ kind, name: english, rating, choice }: Pick<OwnedItem, "kind" | "name" | "rating" | "choice">): string =>
+  [name(kind, english), rating > 0 && num(rating), choice && `(${anything(choice)})`].filter(Boolean).join(" ");
 
 /** SR6 knowledge has no ratings, and languages have named levels. */
 export function sr6Knowledge({ category, native, rating }: KnowledgeSkill): string {
-  if (native) return "Native";
-  if (category !== "Language") return "Known";
-  return ["Basic", "Basic", "Specialist"][rating] ?? "Expert";
+  if (native) return t("Native");
+  if (category !== "Language") return t("Known");
+  return [t("Basic"), t("Basic"), t("Specialist")][rating] ?? t("Expert");
 }
 
 /** SR4 rolls Initiative itself and acts several times; SR5 adds dice to it. */
-export function initiativeText({ base, initiative, initiative_dice: dice }: ComputedCharacter): string {
-  if (base.edition !== "SR4") return `${initiative} + ${dice}d6`;
-  return `${initiative}, ${dice} pass${dice === 1 ? "" : "es"}`;
+export const initiativeText = ({ base, initiative, initiative_dice }: ComputedCharacter): string =>
+  initiativeShown(base.edition, initiative, initiative_dice);
+
+export function initiativeShown(edition: string, score: number, dice: number): string {
+  if (edition !== "SR4") return t("{score} + {dice}d6", { score, dice });
+  return tn(dice, "{score}, {n} pass", "{score}, {n} passes", { score });
 }
 
 const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`);
 
 /** Bonuses to add by hand when they apply, e.g. "+2 climbing (Gecko gloves)". */
 export function situationalText(list: Situational[]): string {
-  return list.map((s) => `${signed(s.value)} ${s.when} (${s.source})`).join("; ");
+  return list.map((s) => `${signed(s.value)} ${said(s.when)} (${name(["", QUALITY], s.source)})`).join("; ");
 }
 
 /** Dice lost to damage. Each monitor counts on its own. */
@@ -77,8 +117,8 @@ export function martialArts(items: OwnedItem[]): { id: string; name: string; tea
   const mine = items.filter((i) => i.kind.startsWith("martialarts/"));
   return mine.map((i) => ({
     id: i.id,
-    name: i.kind === "martialarts/maneuvers" ? `Maneuver: ${i.name}` : [i.name, i.rating || ""].join(" ").trim(),
-    teaches: i.children.map((c) => c.name).join(", "),
+    name: i.kind === "martialarts/maneuvers" ? t("Maneuver: {name}", { name: name(i.kind, i.name) }) : [name(i.kind, i.name), i.rating || ""].join(" ").trim(),
+    teaches: i.children.map((c) => name(c.kind, c.name)).join(", "),
   }));
 }
 
@@ -87,19 +127,19 @@ export function softwareKnowledge({ base, pools }: ComputedCharacter) {
   return pools.skills.filter((s) => s.knowledge && !base.knowledge_skills.some((k) => k.name === s.name));
 }
 
-/** Adept powers at the level and price they have now, without those nothing gives any more. */
+/** For showing: adept powers at the level and price they have now, without those nothing gives any more. */
 export function powersNow({ base, magic }: ComputedCharacter) {
   return base.adept_powers.flatMap((p) => {
     const now = magic.powers.find((m) => m.id === p.id);
     if (now?.level === 0) return [];
-    const name = p.choice ? `${p.name} (${p.choice})` : p.name;
-    return [{ ...p, name, level: now?.level ?? p.rating, cost: now?.cost ?? p.cost }];
+    const shown = name("powers/powers", p.name);
+    return [{ ...p, name: p.choice ? `${shown} (${anything(p.choice)})` : shown, level: now?.level ?? p.rating, cost: now?.cost ?? p.cost }];
   });
 }
 
 /** Where a quality that costs nothing comes from. */
 export const cameWith = (q: Quality) =>
-  q.id.startsWith("granted:metatype:") ? "from the metatype" : "comes with something else";
+  q.id.startsWith("granted:metatype:") ? t("from the metatype") : t("comes with something else");
 
 /** Spirits and animals can have a single condition monitor, and so have SR4's A.I.s. */
 export const oneMonitor = (saved: ComputedCharacter) => saved.stun_condition_monitor === 0;

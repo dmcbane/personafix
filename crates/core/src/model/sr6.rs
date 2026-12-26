@@ -9,7 +9,9 @@ use super::{
     magic::MagicTradition,
     priority::PriorityLevel,
     qualities::{Quality, QualityType},
+    said::Said,
 };
+use crate::say;
 
 /// The columns of the priority table that no other field holds. Saved with the character.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
@@ -73,12 +75,17 @@ pub struct Sr6Effects {
 }
 
 /// Err: the data has effects that aren't known.
-pub fn effects(quality: &Quality) -> Result<Sr6Effects, String> {
+pub fn effects(quality: &Quality) -> Result<Sr6Effects, Said> {
     let Some(effects) = quality.data.as_ref().and_then(|d| d.get("effects")) else {
         return Ok(Sr6Effects::default());
     };
-    let mut e: Sr6Effects = serde_json::from_value(effects.clone())
-        .map_err(|e| format!("{}: its effects can't be read: {e}", quality.label()))?;
+    let mut e: Sr6Effects = serde_json::from_value(effects.clone()).map_err(|e| {
+        say!(
+            "{name}: its effects can't be read: {problem}",
+            name = quality.said(),
+            problem = e.to_string()
+        )
+    })?;
     let levels = i32::from(quality.level.max(1));
     e.skill_maximum *= levels;
     e.attribute_maximum *= levels;

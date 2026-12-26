@@ -3,12 +3,14 @@
 use serde_json::{Value, json};
 
 use super::{critter::POWER, expr};
+use crate::model::said::Said;
 use crate::model::{character::CharacterBase, items::OwnedItem};
+use crate::say;
 
 const NATURAL: &str = "Natural Weapon";
 
 /// A weapon like those of the catalogue. The error is what couldn't be read.
-fn read(text: &str) -> Result<Value, String> {
+fn read(text: &str) -> Result<Value, Said> {
     let (name, rest) = match text.split_once(':') {
         Some((name, rest)) => (name.trim(), rest),
         None => (NATURAL, text),
@@ -20,14 +22,14 @@ fn read(text: &str) -> Result<Value, String> {
         if let Some(ap) = part.strip_prefix("AP") {
             let vars: &[(&str, f64)] = &[];
             let ap = expr::evaluate(ap.trim().trim_start_matches('+'), vars);
-            let ap = ap.map_err(|_| format!("{name}: armor penetration '{part}'"))?;
+            let ap = ap.map_err(|_| say!("{name}: armor penetration '{part}'", name, part))?;
             out["ap"] = json!(format!("{ap}"));
         } else if part.contains("Reach") {
             let reach = part.replace("Reach", "").replace('+', "");
             let reach: i32 = reach
                 .trim()
                 .parse()
-                .map_err(|_| format!("{name}: '{part}'"))?;
+                .map_err(|_| say!("{name}: '{part}'", name, part))?;
             out["reach"] = json!(reach.to_string());
         } else if damage.is_none() {
             damage = Some(part);
@@ -43,7 +45,7 @@ fn read(text: &str) -> Result<Value, String> {
     let kind = &damage[formula.len()..];
     let kind = if kind.is_empty() { "P" } else { kind };
     if expr::evaluate(formula, &[("STR", 1.0)]).is_err() {
-        return Err(format!("{name}: damage '{damage}'"));
+        return Err(say!("{name}: damage '{damage}'", name, damage));
     }
     let formula = formula.replace("{STR}", "STR").replace("STR", "{STR}");
     out["damage"] = json!(format!("({formula}){kind}"));
@@ -73,7 +75,7 @@ pub(super) fn of(base: &CharacterBase) -> Vec<Value> {
 }
 
 /// Those whose text says too little.
-pub(super) fn problems(base: &CharacterBase) -> Vec<String> {
+pub(super) fn problems(base: &CharacterBase) -> Vec<Said> {
     powers(base).filter_map(|p| read(&p.choice).err()).collect()
 }
 

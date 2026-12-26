@@ -354,10 +354,10 @@ pub fn project(
             LedgerEvent::PathStepped { step } => {
                 let before = essence_left(&working);
                 if let Err(problem) = paths::take(&mut working, step) {
-                    problems.push(Said::untranslated(problem));
+                    problems.push(problem);
                 }
                 if let Err(problem) = career.step(step) {
-                    problems.push(Said::untranslated(problem));
+                    problems.push(problem);
                 }
                 if working.edition == Edition::SR6 {
                     keep_essence_loss(&mut working, before);
@@ -371,13 +371,13 @@ pub fn project(
 
             LedgerEvent::EssenceDrained { now, .. } => {
                 if let Err(problem) = infected::drain(&mut working, *now) {
-                    problems.push(Said::untranslated(problem));
+                    problems.push(problem);
                 }
             }
 
             LedgerEvent::CyberzombieMade { items } => {
                 if let Err(problem) = changed::become_zombie(&mut working, items) {
-                    problems.push(Said::untranslated(problem));
+                    problems.push(problem);
                 }
             }
 

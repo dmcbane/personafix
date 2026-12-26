@@ -350,6 +350,6 @@ Ground rules for every item and every agent brief:
 
 ## PD — Platform (last)
 - id: PD-1  status: done   deps: [PC-13] desc: Data editor. **0.87.0.** Left: notes on qualities, spells and powers can not be seen or edited; bonuses by hand that bring qualities or powers; trying spells, lifestyles and critters on a character.
-- id: PD-2  status: doing  deps: [PC-14] desc: Translations. **0.89.0:** foundation, names and part of German. Left: the other screens, then fr, ja, pt-BR, zh-CN.
+- id: PD-2  status: doing  deps: [PC-14] desc: Translations. **0.89.0:** foundation, names and part of German. **0.90.0:** all of German. Left: fr, ja, pt-BR, zh-CN.
 - id: PD-3  status: done   deps: [PC-14] desc: Plugin system. **0.86.0.** Left: proposals for gear, qualities, spells, damage and new skills; plugins during creation; `make test-plugins` in CI.
 - id: PD-4  status: todo   deps: [PC-14] desc: Online character hub. HUMAN CHECKPOINT: hosting, accounts, privacy. Must stay optional.

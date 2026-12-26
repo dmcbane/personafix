@@ -135,7 +135,7 @@ async fn what_is_not_applied_only_gets_less() {
                         // The other lines are about using it.
                         let mut lines = weapon_notes(&item).unwrap();
                         lines.retain(|l| l.contains("applied, see"));
-                        lines
+                        lines.into_iter().map(String::from).collect()
                     }
                     "powers/powers" => {
                         draft.adept_powers = vec![AdeptPower {

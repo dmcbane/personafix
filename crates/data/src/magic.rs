@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use personafix_core::engine::{
     effects::EffectKind, magic::SPIRIT, resonance::ECHO, sheet, spell_limits,
 };
+use personafix_core::model::said::Said;
 use personafix_core::model::{
     character::CharacterDraft,
     edition::Edition,
@@ -30,7 +31,7 @@ pub struct Gifts {
     pub items: Vec<OwnedItem>,
     pub spells: Vec<Spell>,
     /// What the game data doesn't have.
-    pub notes: Vec<String>,
+    pub notes: Vec<Said>,
 }
 
 const METAMAGIC: &str = "metamagic/metamagics";
@@ -59,14 +60,13 @@ fn powers_wanted(character: &CharacterDraft) -> BTreeMap<String, usize> {
 }
 
 /// What a lookup found. None: the game data doesn't have it, which is noted.
-fn found<T>(looked_up: DataResult<T>, notes: &mut Vec<String>) -> DataResult<Option<T>> {
+fn found<T>(looked_up: DataResult<T>, notes: &mut Vec<Said>) -> DataResult<Option<T>> {
     match looked_up {
         Ok(found) => Ok(Some(found)),
-        Err(DataError::Invalid(problem)) => {
-            notes.push(problem);
+        Err(e) => {
+            notes.push(e.problem()?);
             Ok(None)
         }
-        Err(e) => Err(e),
     }
 }
 
@@ -174,11 +174,11 @@ pub async fn missing(pool: &SqlitePool, character: &CharacterDraft) -> DataResul
         // "Improved Ability (skill)" is a name; "Improved Ability (skill) (Pistols)" isn't.
         let (name, choice) = match shop::describe(pool, edition, "powers/powers", &wanted).await {
             Ok(_) => (wanted.as_str(), ""),
-            Err(DataError::Invalid(_)) => {
+            Err(e) => {
+                e.problem()?;
                 let split = wanted.strip_suffix(')').and_then(|w| w.rsplit_once(" ("));
                 split.unwrap_or((&wanted, ""))
             }
-            Err(e) => return Err(e),
         };
         let entry = shop::describe(pool, edition, "powers/powers", name).await;
         let Some(entry) = found(entry, &mut gifts.notes)? else {
@@ -207,7 +207,7 @@ pub async fn missing(pool: &SqlitePool, character: &CharacterDraft) -> DataResul
 
 /// Gives a draft what comes with what it has, and takes back what no longer does. Says what the
 /// game data doesn't have.
-pub async fn settle(pool: &SqlitePool, draft: &mut CharacterDraft) -> DataResult<Vec<String>> {
+pub async fn settle(pool: &SqlitePool, draft: &mut CharacterDraft) -> DataResult<Vec<Said>> {
     let mut ids: Vec<String> = vec![];
     for tag in ["addmetamagic", "addecho", "addspell"] {
         ids.extend(brought(draft, tag).into_iter().map(|b| b.id));

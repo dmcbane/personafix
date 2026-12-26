@@ -497,3 +497,25 @@ async fn poor_entries_do_no_harm_or_are_refused() {
         }
     }
 }
+
+#[test]
+fn reports_of_older_versions_can_still_be_read() {
+    let old = r#"{"applied":3,"problems":["a.xml: odd"],"idle":["b.xml: idle"],"refused":"no"}"#;
+    let old: Report = serde_json::from_str(old).unwrap();
+    assert_eq!(old.applied, 3);
+    assert_eq!(
+        (&*old.problems[0], &*old.idle[0]),
+        ("a.xml: odd", "b.xml: idle")
+    );
+    assert_eq!(old.refused.as_deref(), Some("no"));
+    // What is written now comes back with its parts.
+    let told = say!("{name} needs {other}", name = "Mine", other = "Yours");
+    let new = Report {
+        problems: vec![told],
+        ..old
+    };
+    let text = serde_json::to_string(&new).unwrap();
+    let again: Report = serde_json::from_str(&text).unwrap();
+    assert_eq!(again.problems[0].template(), "{name} needs {other}");
+    assert_eq!((again.refused, again.idle), (new.refused, new.idle));
+}

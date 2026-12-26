@@ -14,6 +14,7 @@ use personafix_core::engine::{
         tradition::{MENTOR, SPIRIT, is_magical},
     },
 };
+use personafix_core::model::said::{self, Said};
 use personafix_core::model::{
     character::CharacterDraft,
     edition::Edition,
@@ -21,6 +22,7 @@ use personafix_core::model::{
     magic::power_key,
     skills::Skill,
 };
+use personafix_core::say;
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
 
@@ -47,6 +49,15 @@ fn invalid(message: impl Into<String>) -> DataError {
     DataError::Invalid(message.into())
 }
 
+fn not_picked(kind: &str, name: &str, choice: &str) -> DataError {
+    say!(
+        "{name}: '{choice}' can't be picked",
+        name = said::name(kind, name),
+        choice = said::name("", choice)
+    )
+    .into()
+}
+
 /// Printed headings, and what only comes with something else or goes in it.
 fn sold(data: &Value) -> bool {
     let price = ["cost", "costOfFocusMultiplier", "byRating"].map(|f| data.get(f));
@@ -64,10 +75,7 @@ pub async fn list(pool: &SqlitePool, kind: &str) -> DataResult<Vec<Listing>> {
             }
             continue;
         }
-        let only_in = !rules_of(&data, &listing.name)
-            .map_err(invalid)?
-            .fits
-            .is_empty();
+        let only_in = !rules_of(&data, &listing.name)?.fits.is_empty();
         let ware = kind.starts_with("cyberware") || kind.starts_with("bioware");
         // Without Essence it only goes in another implant.
         if sold(&data) && !only_in && !(ware && data.get("ess").is_none()) {
@@ -95,11 +103,11 @@ pub async fn list_parts(
     holder: &str,
 ) -> DataResult<Vec<Listing>> {
     let holder = find(&draft.items, holder);
-    let holder = holder.ok_or_else(|| invalid("the item it would go in isn't there any more"))?;
+    let holder = holder.ok_or_else(shop::no_holder)?;
     let mut out = vec![];
     for (listing, data) in shop::catalogue(pool, SR6, kind).await? {
         let whole = sold(&data) || (data.get("cost").is_some() && data.get("partOf").is_some());
-        if whole && fit::goes_in(&part(kind, &listing, &data), holder).map_err(invalid)? {
+        if whole && fit::goes_in(&part(kind, &listing, &data), holder)? {
             out.push(listing);
         }
     }
@@ -135,14 +143,14 @@ async fn grades(pool: &SqlitePool) -> DataResult<Vec<Grade>> {
 /// Lowest and highest rating. None: it has none.
 fn rating_range(item: &OwnedItem) -> DataResult<Option<(u8, u8)>> {
     let bound = |field| {
-        let value = number(item, field).map_err(invalid)?;
+        let value = number(item, field)?;
         Ok::<_, DataError>(value.map(|v| v.clamp(0.0, 255.0) as u8))
     };
     let least = bound("minrating")?.unwrap_or(1).max(1);
     let most = match bound("rating")? {
         Some(most) => most,
         None if item.data["rated"] == true || item.data.get("ratingIs").is_some() => {
-            let known = rules(item).map_err(invalid)?.highest_rating;
+            let known = rules(item)?.highest_rating;
             known.unwrap_or(RATINGS)
         }
         None => return Ok(None),
@@ -160,7 +168,7 @@ async fn picks_for(
     if wanted.kind == AUTOSOFTS {
         pick.options.clear();
         for (listing, data) in &entries {
-            let names = autosofts::names(draft, &listing.name, data).map_err(invalid)?;
+            let names = autosofts::names(draft, &listing.name, data)?;
             pick.options.extend(names);
         }
     }
@@ -233,7 +241,7 @@ async fn each_power(
 ) -> DataResult<Vec<(Listing, Value)>> {
     let mut out = vec![];
     for (listing, data) in entries.into_iter().filter(|e| e.1["notInBook"] != true) {
-        let wanted = rules_of(&data, &listing.name).map_err(invalid)?.pick;
+        let wanted = rules_of(&data, &listing.name)?.pick;
         let Some(wanted) = wanted else {
             let given = json!({"name": listing.name, "data": data});
             out.push((listing, given));
@@ -312,7 +320,7 @@ async fn included(
     new_id: &mut (dyn FnMut() -> String + Send),
 ) -> DataResult<Vec<OwnedItem>> {
     let mut out = vec![];
-    for one in rules(item).map_err(invalid)?.includes {
+    for one in rules(item)?.includes {
         let (catalog_id, data) = shop::entry(pool, SR6, &one.kind, &one.name).await?;
         let mut child = OwnedItem {
             id: new_id(),
@@ -340,7 +348,7 @@ async fn mentor(
     order: &Order,
     item: &mut OwnedItem,
 ) -> DataResult<Option<Pick>> {
-    let rules = mentors::read(&item.data, &item.name).map_err(invalid)?;
+    let rules = mentors::read(&item.data, &item.name)?;
     let mut powers = json!({});
     for (listing, data) in shop::every(pool, SR6, POWERS).await? {
         let data = unmarked(data);
@@ -358,7 +366,7 @@ async fn mentor(
     let known = options.contains(&order.choice);
     if !order.choice.is_empty() && !known {
         let (name, choice) = (&item.name, &order.choice);
-        return Err(invalid(format!("{name}: '{choice}' can't be picked")));
+        return Err(not_picked(&item.kind, name, choice));
     }
     item.choice = order.choice.clone();
     Ok((options != [""]).then(|| Pick {
@@ -379,13 +387,15 @@ pub async fn offer(
 ) -> DataResult<Offer> {
     let name = &order.name;
     let mut after = draft.clone();
-    let mut holder =
-        match holder_id {
-            None => None,
-            Some(id) => Some(find_mut(&mut after.items, id).ok_or_else(|| {
-                invalid(format!("the item {name} would go in isn't there any more"))
-            })?),
-        };
+    let mut holder = match holder_id {
+        None => None,
+        Some(id) => Some(find_mut(&mut after.items, id).ok_or_else(|| {
+            DataError::from(say!(
+                "the item {name} would go in isn't there any more",
+                name = said::name(&order.kind, name)
+            ))
+        })?),
+    };
     let (catalog_id, data) = shop::ordered(pool, SR6, &order.kind, order).await?;
     let mut item = OwnedItem {
         id: new_id(),
@@ -398,17 +408,14 @@ pub async fn offer(
         data,
         ..Default::default()
     };
-    let rules = rules_of(&item.data, name).map_err(invalid)?;
+    let rules = rules_of(&item.data, name)?;
 
     let mut pick = None;
     if let Some(wanted) = &rules.pick {
         let (options, entries) = picks_for(pool, draft, wanted).await?;
         let known = options.options.contains(&order.choice);
         if !order.choice.is_empty() && !known && !options.open {
-            return Err(invalid(format!(
-                "{name}: '{}' can't be picked",
-                order.choice
-            )));
+            return Err(not_picked(&order.kind, name, &order.choice));
         }
         item.choice = order.choice.clone();
         if let Some((_, data)) = picked(&entries, &order.choice) {
@@ -449,10 +456,10 @@ pub async fn offer(
 
     let price_range = variable(&item)?;
     if let Some(price) = order.price {
-        let (min, max) = price_range.ok_or_else(|| invalid(format!("{name} has a fixed price")))?;
+        let (min, max) = price_range.ok_or_else(|| shop::fixed_price(&order.kind, name))?;
         item.data["cost"] = json!((price as f64).clamp(min, max));
     }
-    let lot = number(&item, "costPer").map_err(invalid)?.unwrap_or(1.0);
+    let lot = number(&item, "costPer")?.unwrap_or(1.0);
     if lot > 1.0 && item.quantity.is_finite() {
         item.quantity = (item.quantity / lot).ceil().max(1.0) * lot;
     }
@@ -460,12 +467,12 @@ pub async fn offer(
 
     let weapon = holder.as_deref().filter(|h| h.kind == "weapons/weapons");
     let mut mounts = match weapon {
-        Some(weapon) => fit::open_mounts(weapon, &item).map_err(invalid)?,
+        Some(weapon) => fit::open_mounts(weapon, &item)?,
         None => vec![],
     };
     if !order.mount.is_empty() && !mounts.contains(&order.mount) {
         let mount = &order.mount;
-        return Err(invalid(format!("{name} can't go on the mount {mount}")));
+        return Err(shop::no_mount(&item, mount));
     }
     let mount = match order.mount.as_str() {
         "" => mounts.first().cloned().unwrap_or_default(),
@@ -483,7 +490,7 @@ pub async fn offer(
         None => after.items.push(item.clone()),
     }
     let holder = holder_id.and_then(|id| find(&draft.items, id));
-    let availability = availability::total(&item, holder).map_err(invalid)?;
+    let availability = availability::total(&item, holder)?;
     Ok(Offer {
         cost: added_cost(draft, &after)?,
         essence: draft.essence().essence.0 - after.essence().essence.0,
@@ -517,7 +524,7 @@ fn added_cost(before: &CharacterDraft, after: &CharacterDraft) -> DataResult<f64
     let (old, known) = before.items_price();
     let (new, problems) = after.items_price();
     match problems.into_iter().find(|p| !known.contains(p)) {
-        Some(problem) => Err(invalid(format!("no price for {problem}"))),
+        Some(problem) => Err(shop::no_price(&problem)),
         None => Ok(new - old),
     }
 }
@@ -528,11 +535,12 @@ fn notes(
     after: &CharacterDraft,
     item: &OwnedItem,
     career: bool,
-) -> Vec<String> {
+) -> Vec<Said> {
     let all = |draft: &CharacterDraft| {
-        let mut all = fit::problems(&draft.items);
+        let fit = fit::problems(&draft.items).into_iter();
+        let mut all: Vec<Said> = fit.collect();
         if !career {
-            all.extend(limits::problems(draft).into_iter().map(String::from));
+            all.extend(limits::problems(draft));
         }
         all
     };
@@ -541,17 +549,22 @@ fn notes(
     out.retain(|p| !known.contains(p));
     let amount = |field: &str| item.data[field].as_f64();
     if let Some(pieces) = amount("costPer") {
-        out.push(format!("The price is for {pieces}."));
+        out.push(say!("The price is for {pieces}.", pieces));
     }
     if let Some(metres) = amount("costPerMeters") {
-        out.push(format!("The price is for {metres} metres."));
+        out.push(say!("The price is for {metres} metres.", metres));
     }
     if item.data.get("costPerMonth").is_some() || item.file() == "lifestyles" {
-        out.push("The price is for a month: the quantity is the number of months.".to_string());
+        out.push(say!(
+            "The price is for a month: the quantity is the number of months."
+        ));
     }
     let more = text(&item.data, "costExtra");
     if !more.is_empty() {
-        out.push(format!("Buy this as well: {}.", more.to_lowercase()));
+        out.push(say!(
+            "Buy this as well: {more}.",
+            more = more.to_lowercase()
+        ));
     }
     out
 }
@@ -565,7 +578,7 @@ pub async fn alter(
     grade: Option<&str>,
     career: bool,
 ) -> DataResult<Alteration> {
-    let gone = || invalid("the item isn't there any more");
+    let gone = shop::gone;
     let item = find(&draft.items, id).ok_or_else(gone)?;
     let holder = holder_of(&draft.items, id);
     let rating_range = match item.included {
@@ -582,13 +595,17 @@ pub async fn alter(
     let changed = find_mut(&mut after.items, id).ok_or_else(gone)?;
     if let Some(rating) = rating {
         let range = rating_range;
-        let range = range.ok_or_else(|| invalid(format!("{} has no rating", item.name)))?;
+        let range = range.ok_or_else(|| {
+            DataError::from(say!(
+                "{name} has no rating",
+                name = said::name(&item.kind, &item.name)
+            ))
+        })?;
         changed.rating = rating.clamp(range.0, range.1).into();
     }
     if let Some(grade) = grade {
         let found = all.iter().find(|g| g.name == grade);
-        let found =
-            found.ok_or_else(|| invalid(format!("{} can't be of the grade {grade}", item.name)))?;
+        let found = found.ok_or_else(|| shop::no_grade(item, grade))?;
         changed.grade = Some(found.clone());
     }
     let (rating, new_grade) = (changed.rating, changed.grade.clone());
@@ -600,7 +617,7 @@ pub async fn alter(
     Ok(Alteration {
         rating_range,
         grades: all.into_iter().map(|g| g.name).collect(),
-        pick: match rules(item).map_err(invalid)?.pick {
+        pick: match rules(item)?.pick {
             // It is another thing to buy.
             Some(p) if !item.included && p.kind.is_empty() => {
                 Some(picks_for(pool, draft, &p).await?.0)
@@ -637,7 +654,7 @@ fn places(draft: &CharacterDraft, item: &OwnedItem) -> DataResult<Vec<Place>> {
     all(&draft.items, &mut holders);
     let mut out = vec![];
     for holder in holders {
-        if Some(holder.id.as_str()) == now || !fit::goes_in(item, holder).map_err(invalid)? {
+        if Some(holder.id.as_str()) == now || !fit::goes_in(item, holder)? {
             continue;
         }
         let mut after = draft.items.clone();

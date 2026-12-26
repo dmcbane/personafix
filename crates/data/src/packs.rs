@@ -4,6 +4,9 @@
 use std::collections::HashMap;
 
 use personafix_core::engine::{availability, books, fit, magic::SPIRIT, vehicles::VEHICLE};
+use personafix_core::model::said::{
+    Arg, IntoArg, Joint, Said, list as joined, name, skill_name, word,
+};
 use personafix_core::model::{
     attributes::RacialLimits,
     build::BuildMethod,
@@ -16,6 +19,7 @@ use personafix_core::model::{
 use personafix_core::rules::{
     martial_arts::ART, sr4::SR4Rules, sr5::SR5Rules, traits::CharacterRules,
 };
+use personafix_core::say;
 use serde::Serialize;
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
@@ -27,6 +31,9 @@ use crate::{
 };
 
 const PACK: &str = "packs/packs";
+const QUALITY: &str = "qualities/qualities";
+const SPELL: &str = "spells/spells";
+const ADEPT: &str = "powers/powers";
 /// Kits are lists of a few things. This is for data that isn't.
 const MOST: usize = 500;
 
@@ -54,7 +61,7 @@ pub async fn list(pool: &SqlitePool, edition: Edition) -> DataResult<Vec<Pack>> 
 pub struct PackOffer {
     pub draft: CharacterDraft,
     /// What is in it, in words.
-    pub contents: Vec<String>,
+    pub contents: Vec<Said>,
     /// Nuyen for all of it.
     pub cost: f64,
     /// In hundredths.
@@ -63,9 +70,9 @@ pub struct PackOffer {
     pub costs: HashMap<String, f64>,
     /// Martial arts to choose one from.
     pub arts: Vec<String>,
-    pub notes: Vec<String>,
+    pub notes: Vec<Said>,
     /// Why it can't be had.
-    pub refused: Vec<String>,
+    pub refused: Vec<Said>,
 }
 
 /// One entry, a list of them, or none.
@@ -93,20 +100,28 @@ fn number(node: &Value, field: &str) -> Option<u8> {
     text(node, field).parse().ok()
 }
 
-fn shown(item: &OwnedItem) -> String {
-    let count = match item.quantity {
-        1.0 => String::new(),
-        n => format!("{n} × "),
-    };
-    let rating = match item.rating {
-        0 => String::new(),
-        r => format!(" {r}"),
-    };
-    let choice = match item.choice.as_str() {
-        "" => String::new(),
-        choice => format!(" ({choice})"),
-    };
-    format!("{count}{}{rating}{choice}", item.name)
+fn shown(item: &OwnedItem) -> Said {
+    let count = (item.quantity != 1.0).then(|| say!("{n} ×", n = item.quantity).into_arg());
+    let rating = (item.rating != 0).then(|| item.rating.into_arg());
+    let choice = (!item.choice.is_empty()).then(|| picked(&item.choice));
+    let name = Some(name(&item.kind, &item.name));
+    in_a_row([count, name, rating, choice])
+}
+
+fn picked(choice: &str) -> Arg {
+    say!("({choice})", choice = name("", choice)).into_arg()
+}
+
+/// Such as a name and a rating.
+fn in_a_row<const N: usize>(parts: [Option<Arg>; N]) -> Said {
+    say!(
+        "{name}",
+        name = joined(parts.into_iter().flatten(), Joint::Space)
+    )
+}
+
+fn rated(kind: &str, called: &str, rating: impl IntoArg) -> Said {
+    in_a_row([Some(name(kind, called)), Some(rating.into_arg())])
 }
 
 /// What is listed where, and its kind.
@@ -127,8 +142,8 @@ struct Filling<'a> {
     pool: &'a SqlitePool,
     draft: CharacterDraft,
     new_id: &'a mut (dyn FnMut() -> String + Send),
-    contents: Vec<String>,
-    notes: Vec<String>,
+    contents: Vec<Said>,
+    notes: Vec<Said>,
     arts: Vec<String>,
     /// In play, where there is no limit on availability.
     career: bool,
@@ -136,14 +151,22 @@ struct Filling<'a> {
 
 impl Filling<'_> {
     /// Notes what isn't in the game data; other errors go on.
-    fn found<T>(&mut self, name: &str, result: DataResult<T>) -> DataResult<Option<T>> {
+    fn found<T>(
+        &mut self,
+        kind: &str,
+        called: &str,
+        result: DataResult<T>,
+    ) -> DataResult<Option<T>> {
         match result {
             Ok(found) => Ok(Some(found)),
-            Err(DataError::Invalid(why)) => {
-                self.notes.push(format!("It comes without {name}: {why}."));
+            Err(e) => {
+                self.notes.push(say!(
+                    "It comes without {name}: {why}.",
+                    name = name(kind, called),
+                    why = e.problem()?
+                ));
                 Ok(None)
             }
-            Err(e) => Err(e),
         }
     }
 
@@ -182,7 +205,11 @@ impl Filling<'_> {
             for field in ["rating", "qty", "months"] {
                 let written = text(node, field);
                 if !written.is_empty() && written.parse::<f64>().is_err() {
-                    let note = format!("{name}: {written} isn't a number, so it is 1.");
+                    let note = say!(
+                        "{name}: {written} isn't a number, so it is 1.",
+                        name = self::name(kind, &name),
+                        written
+                    );
                     self.notes.push(note);
                 }
             }
@@ -232,7 +259,11 @@ impl Filling<'_> {
         match mount {
             Some(mount) => mount.id.clone(),
             None => {
-                let note = format!("{} has no mount for {weapon}.", vehicle.name);
+                let note = say!(
+                    "{vehicle} has no mount for {weapon}.",
+                    vehicle = name(VEHICLE, &vehicle.name),
+                    weapon = name("weapons/weapons", weapon)
+                );
                 self.notes.push(note);
                 id
             }
@@ -264,16 +295,18 @@ impl Filling<'_> {
     ) -> DataResult<Option<String>> {
         // Some name a mount the weapon doesn't have; it goes wherever there is room then.
         let mut offer = shop::offer(self.pool, &self.draft, &order, holder, self.new_id).await;
-        if !order.mount.is_empty() && matches!(offer, Err(DataError::Invalid(_))) {
+        if !order.mount.is_empty() && offer.as_ref().is_err_and(DataError::is_problem) {
             order.mount.clear();
             offer = shop::offer(self.pool, &self.draft, &order, holder, self.new_id).await;
         }
-        let Some(offer) = self.found(&order.name, offer)? else {
+        let Some(offer) = self.found(&order.kind, &order.name, offer)? else {
             return Ok(None);
         };
         if offer.pick.is_some() && order.choice.is_empty() {
-            self.notes
-                .push(format!("{} still needs a choice.", order.name));
+            self.notes.push(say!(
+                "{name} still needs a choice.",
+                name = name(&order.kind, &order.name)
+            ));
         }
         let mut item = offer.item;
         item.bonded = bonded.eq_ignore_ascii_case("true");
@@ -302,7 +335,8 @@ impl Filling<'_> {
         self.arts = all.iter().map(|a| a.name.clone()).collect();
         if let Some(mut art) = all.into_iter().find(|a| a.name == name) {
             art.id = (self.new_id)();
-            self.contents.push(art.name.clone());
+            self.contents
+                .push(say!("{name}", name = self::name(ART, &art.name)));
             self.draft.items.push(art);
         }
         Ok(())
@@ -321,20 +355,25 @@ impl Filling<'_> {
             {
                 continue;
             }
-            let found = shop::describe(self.pool, self.draft.edition, "qualities/qualities", &name);
+            let found = shop::describe(self.pool, self.draft.edition, QUALITY, &name);
             let found = found.await;
-            let Some(found) = self.found(&name, found)? else {
+            let Some(found) = self.found(QUALITY, &name, found)? else {
                 continue;
             };
             if found.pick.is_some() && choice.is_empty() {
-                self.notes.push(format!("{name} still needs a choice."));
+                self.notes.push(say!(
+                    "{name} still needs a choice.",
+                    name = self::name(QUALITY, &name)
+                ));
             }
             let outside_limit = matches!(text(&found.data, "contributetolimit"), "False" | "no");
             let mut quality = grants::quality(self.draft.edition, found.data, choice)?;
             quality.id = (self.new_id)();
             quality.free = false;
             quality.outside_limit = outside_limit;
-            self.contents.push(quality.label());
+            let choice = (!quality.choice.is_empty()).then(|| picked(&quality.choice));
+            let called = Some(self::name(QUALITY, &quality.name));
+            self.contents.push(in_a_row([called, choice]));
             self.draft.qualities.push(quality);
             self.awaken(&name);
         }
@@ -375,7 +414,7 @@ impl Filling<'_> {
         });
         let Some(limits) = limits else {
             self.notes
-                .push("Attributes: the limits of this metatype aren't known".to_string());
+                .push(say!("Attributes: the limits of this metatype aren't known"));
             return;
         };
         let RacialLimits {
@@ -393,46 +432,53 @@ impl Filling<'_> {
         let a = &mut self.draft.attributes;
         let mut said = vec![];
         for (code, value, (min, max)) in [
-            ("bod", &mut a.body, body),
-            ("agi", &mut a.agility, agility),
-            ("rea", &mut a.reaction, reaction),
-            ("str", &mut a.strength, strength),
-            ("cha", &mut a.charisma, charisma),
-            ("int", &mut a.intuition, intuition),
-            ("log", &mut a.logic, logic),
-            ("wil", &mut a.willpower, willpower),
-            ("edg", &mut a.edge, edge),
+            ("BOD", &mut a.body, body),
+            ("AGI", &mut a.agility, agility),
+            ("REA", &mut a.reaction, reaction),
+            ("STR", &mut a.strength, strength),
+            ("CHA", &mut a.charisma, charisma),
+            ("INT", &mut a.intuition, intuition),
+            ("LOG", &mut a.logic, logic),
+            ("WIL", &mut a.willpower, willpower),
+            ("EDG", &mut a.edge, edge),
         ] {
-            let Some(rating) = wanted.get(code).and_then(Value::as_str) else {
+            let Some(rating) = wanted.get(&code.to_lowercase()).and_then(Value::as_str) else {
                 continue;
             };
             let rating: i32 = rating.parse().unwrap_or(1);
             let rating = rating.saturating_add(i32::from(max) - 6);
             *value = rating.clamp(min.into(), max.max(min).into()) as u8;
-            said.push(format!("{} {value}", code.to_uppercase()));
+            said.push(in_a_row([Some(word(code)), Some(value.into_arg())]));
         }
-        for (code, value) in [("mag", &mut a.magic), ("res", &mut a.resonance)] {
-            let Some(rating) = wanted.get(code).and_then(Value::as_str) else {
+        for (code, value) in [("MAG", &mut a.magic), ("RES", &mut a.resonance)] {
+            let Some(rating) = wanted.get(&code.to_lowercase()).and_then(Value::as_str) else {
                 continue;
             };
             let rating = rating.parse::<u8>().unwrap_or(1).clamp(1, 6);
             match value {
                 Some(value) => {
                     *value = rating;
-                    said.push(format!("{} {rating}", code.to_uppercase()));
+                    said.push(in_a_row([Some(word(code)), Some(rating.into_arg())]));
                 }
-                None => self.notes.push(format!(
-                    "Its {} {rating} is for someone with the talent for it.",
-                    if code == "mag" { "Magic" } else { "Resonance" }
+                None => self.notes.push(say!(
+                    "Its {attribute} {rating} is for someone with the talent for it.",
+                    attribute = word(if code == "MAG" { "Magic" } else { "Resonance" }),
+                    rating
                 )),
             }
         }
-        self.contents.push(said.join(", "));
+        self.contents
+            .push(say!("{name}", name = joined(said, Joint::Comma)));
     }
 
-    fn lowered(&mut self, name: &str, had: Option<u8>, now: u8) {
+    fn lowered(&mut self, called: Arg, had: Option<u8>, now: u8) {
         if let Some(had) = had.filter(|had| *had > now) {
-            let note = format!("{name} goes down from {had} to {now}.");
+            let note = say!(
+                "{name} goes down from {had} to {now}.",
+                name = called,
+                had,
+                now
+            );
             self.notes.push(note);
         }
     }
@@ -458,16 +504,20 @@ impl Filling<'_> {
             }
             if members.is_empty() {
                 self.notes
-                    .push(format!("{name}: there is no such skill group"));
+                    .push(say!("{name}: there is no such skill group", name));
                 continue;
             }
             let rating = number(node, "rating").unwrap_or(1).min(6);
             // The group covers its skills, so they aren't also bought one by one.
             self.draft.skills.retain(|s| !members.contains(&s.name));
             let had = self.draft.skill_groups.iter().find(|g| g.name == name);
-            self.lowered(&name, had.map(|g| g.rating), rating);
+            self.lowered(self::name("", &name), had.map(|g| g.rating), rating);
             self.draft.skill_groups.retain(|g| g.name != name);
-            self.contents.push(format!("{name} group {rating}"));
+            self.contents.push(say!(
+                "{name} group {rating}",
+                name = self::name("", &name),
+                rating
+            ));
             self.draft.skill_groups.push(SkillGroup {
                 name,
                 skills: members,
@@ -480,27 +530,29 @@ impl Filling<'_> {
         for node in single {
             let (name, _) = named(node);
             let Some(fact) = facts.iter().find(|f| !f.knowledge && f.name == name) else {
-                self.notes.push(format!("{name}: there is no such skill"));
+                self.notes
+                    .push(say!("{name}: there is no such skill", name));
                 continue;
             };
             let covered = |g: &&SkillGroup| g.skills.contains(&name);
             if let Some(group) = self.draft.skill_groups.iter().find(covered) {
-                self.notes
-                    .push(format!("{name} is in the group {} already.", group.name));
+                self.notes.push(say!(
+                    "{name} is in the group {group} already.",
+                    name = skill_name(&name),
+                    group = self::name("", &group.name)
+                ));
                 continue;
             }
             let rating = number(node, "rating").unwrap_or(1).min(6);
             let spec = text(node, "spec");
             if !fact.exotic {
                 let had = self.draft.skills.iter().find(|s| s.name == name);
-                self.lowered(&name, had.map(|s| s.rating), rating);
+                self.lowered(skill_name(&name), had.map(|s| s.rating), rating);
                 self.draft.skills.retain(|s| s.name != name);
             }
-            let shown = match spec {
-                "" => format!("{name} {rating}"),
-                spec => format!("{name} ({spec}) {rating}"),
-            };
-            self.contents.push(shown);
+            let special = (!spec.is_empty()).then(|| picked(spec));
+            let shown = [Some(skill_name(&name)), special, Some(rating.into_arg())];
+            self.contents.push(in_a_row(shown));
             let specializations = (!spec.is_empty()).then(|| Specialization {
                 name: spec.to_string(),
                 bonus: 2,
@@ -536,18 +588,19 @@ impl Filling<'_> {
             {
                 continue;
             }
-            let found = shop::describe(self.pool, edition, "spells/spells", &name).await;
-            let Some(found) = self.found(&name, found)? else {
+            let found = shop::describe(self.pool, edition, SPELL, &name).await;
+            let Some(found) = self.found(SPELL, &name, found)? else {
                 continue;
             };
             let spell = Spell::new((self.new_id)(), found.data).map_err(DataError::Invalid)?;
-            self.contents.push(name);
+            self.contents
+                .push(say!("{name}", name = self::name(SPELL, &name)));
             self.draft.spells.push(Spell { choice, ..spell });
         }
         for node in many(data, "/powers/power") {
             let (name, choice) = named(node);
-            let found = shop::describe(self.pool, edition, "powers/powers", &name).await;
-            let Some(found) = self.found(&name, found)? else {
+            let found = shop::describe(self.pool, edition, ADEPT, &name).await;
+            let Some(found) = self.found(ADEPT, &name, found)? else {
                 continue;
             };
             let power = AdeptPower::new((self.new_id)(), found.data).map_err(DataError::Invalid)?;
@@ -562,12 +615,11 @@ impl Filling<'_> {
             };
             let same = |p: &AdeptPower| p.name == power.name && p.choice == power.choice;
             let had = self.draft.adept_powers.iter().find(|p| same(p));
-            self.lowered(&name, had.map(|p| p.rating), rating);
+            self.lowered(self::name(ADEPT, &name), had.map(|p| p.rating), rating);
             self.draft.adept_powers.retain(|p| !same(p));
-            self.contents.push(match power.levels {
-                true => format!("{name} {rating}"),
-                false => name,
-            });
+            let levels = power.levels.then(|| rating.into_arg());
+            let called = Some(self::name(ADEPT, &name));
+            self.contents.push(in_a_row([called, levels]));
             self.draft.adept_powers.push(power);
         }
         for node in many(data, "/programs/program") {
@@ -577,7 +629,7 @@ impl Filling<'_> {
                 _ => "complexforms/complexforms",
             };
             let found = shop::describe(self.pool, edition, kind, &name).await;
-            let Some(found) = self.found(&name, found)? else {
+            let Some(found) = self.found(kind, &name, found)? else {
                 continue;
             };
             let form = ComplexForm::new((self.new_id)(), found.data).map_err(DataError::Invalid)?;
@@ -587,11 +639,11 @@ impl Filling<'_> {
             };
             let mut had = self.draft.complex_forms.iter();
             let had = had.find(|f| f.name == name && f.choice == choice);
-            self.lowered(&name, had.map(|f| f.rating), rating);
+            self.lowered(self::name(kind, &name), had.map(|f| f.rating), rating);
             self.draft
                 .complex_forms
                 .retain(|f| f.name != name || f.choice != choice);
-            self.contents.push(format!("{name} {rating}"));
+            self.contents.push(rated(kind, &name, rating));
             self.draft.complex_forms.push(ComplexForm {
                 choice,
                 rating,
@@ -607,8 +659,12 @@ impl Filling<'_> {
             };
             let force = number(node, "force").unwrap_or(1);
             let services = number(node, "services").unwrap_or(1);
-            self.contents
-                .push(format!("{name} {force}, services: {services}"));
+            self.contents.push(say!(
+                "{name} {force}, services: {services}",
+                name = self::name("", &name),
+                force,
+                services
+            ));
             self.draft.items.push(OwnedItem {
                 id: (self.new_id)(),
                 kind: SPIRIT.to_string(),
@@ -635,20 +691,24 @@ impl Filling<'_> {
         };
         let known = problems(before);
         let now = problems(after).into_iter();
-        self.notes
-            .extend(now.filter(|n| !known.contains(n)).map(String::from));
+        self.notes.extend(now.filter(|n| !known.contains(n)));
         let known = books::others(&before.as_base());
         let others = books::others(&after.as_base()).into_iter();
         let others = others.filter(|o| !known.contains(o));
-        let others =
-            others.map(|o| format!("{} is from {}, which isn't in use.", o.name, o.source));
-        let mut refused: Vec<String> = others.collect();
+        let others = others.map(|o| {
+            say!(
+                "{name} is from {book}, which isn't in use.",
+                name = name("", o.name),
+                book = o.source
+            )
+        });
+        let mut refused: Vec<Said> = others.collect();
         if self.contents.is_empty() {
-            refused.push("There is nothing in it.".to_string());
+            refused.push(say!("There is nothing in it."));
         }
-        let art = |i: &&OwnedItem| i.kind == ART && self.contents.contains(&i.name);
+        let art = |i: &&OwnedItem| i.kind == ART && self.contents.iter().any(|c| *c == i.name);
         if !self.arts.is_empty() && !after.items.iter().any(|i| art(&i)) {
-            refused.push("Choose its martial art.".to_string());
+            refused.push(say!("Choose its martial art."));
         }
         let mut costs = after.item_costs();
         costs.retain(|id, _| !before.items.iter().any(|i| i.id == *id));

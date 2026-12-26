@@ -3,7 +3,9 @@
 
 use personafix_core::engine::learning::Raise;
 use personafix_core::ledger::events::LedgerEvent;
+use personafix_core::model::said::{self, Arg, IntoArg, Said, k, skill_name, word};
 use personafix_core::model::{character::ComputedCharacter, people::Week};
+use personafix_core::say;
 use serde::{Deserialize, Serialize};
 
 use super::{is_line, odd};
@@ -76,48 +78,73 @@ pub enum Change {
 /// A change in words: ours, and those the plugin has written.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Told {
-    pub what: String,
+    pub what: Said,
     pub quote: String,
 }
 
-fn short(text: &str) -> Result<&str, String> {
+fn short(text: &str) -> Result<&str, Said> {
     let text = text.trim();
     match !text.is_empty() && is_line(text, 100) {
         true => Ok(text),
-        false => Err("A change needs a short reason or name in one line".to_string()),
+        false => Err(say!("A change needs a short reason or name in one line")),
     }
 }
 
-fn notes(text: &str) -> Result<&str, String> {
+fn notes(text: &str) -> Result<&str, Said> {
     match odd(text) || text.chars().count() > 2000 {
-        true => Err("The notes are too long, or have characters that can't be shown".to_string()),
+        true => Err(say!(
+            "The notes are too long, or have characters that can't be shown"
+        )),
         false => Ok(text),
     }
 }
 
 /// Whether so much can be gained, or is there to be spent.
-fn amount(by: i64, most: i64, left: i64, what: &str) -> Result<(), String> {
-    match by {
-        0 => Err(format!("A change is about no {what} at all")),
-        _ if !(-most..=most).contains(&by) => {
-            Err(format!("One change can be about {most} {what} at most"))
-        }
-        _ if by < 0 && -by > left => Err(format!("That costs {} {what}, and {left} is left", -by)),
-        _ => Ok(()),
+fn amount(by: i64, most: i64, left: i64, nuyen: bool) -> Result<(), Said> {
+    let too_much = !(-most..=most).contains(&by);
+    Err(match by {
+        0 if nuyen => say!("A change is about no nuyen at all"),
+        0 => say!("A change is about no karma at all"),
+        _ if too_much && nuyen => say!("One change can be about {n} nuyen at most", n = most),
+        _ if too_much => say!("One change can be about {n} karma at most", n = most),
+        _ if by > 0 || -by <= left => return Ok(()),
+        _ if nuyen => say!("That costs {n} nuyen, and {left} is left", n = -by, left),
+        _ => say!("That costs {n} karma, and {left} is left", n = -by, left),
+    })
+}
+
+/// As the ledger calls attributes.
+fn attribute(code: &str) -> Arg {
+    let known = [
+        k("body"),
+        k("agility"),
+        k("reaction"),
+        k("strength"),
+        k("willpower"),
+        k("logic"),
+        k("intuition"),
+        k("charisma"),
+        k("edge"),
+        k("magic"),
+        k("resonance"),
+    ];
+    match known.contains(&code) {
+        true => word(code),
+        false => code.into_arg(),
     }
 }
 
 impl Change {
     /// The event for a character as it is now, and what the player is told.
-    pub fn event(&self, c: &ComputedCharacter) -> Result<(LedgerEvent, Told), String> {
-        let told = |what: String, quote: &str| Told {
+    pub fn event(&self, c: &ComputedCharacter) -> Result<(LedgerEvent, Told), Said> {
+        let told = |what: Said, quote: &str| Told {
             what,
             quote: quote.to_string(),
         };
         Ok(match self {
             Change::Karma { amount: by, reason } => {
                 let left = c.total_karma_earned - c.total_karma_spent;
-                amount((*by).into(), MOST_KARMA.into(), left.into(), "karma")?;
+                amount((*by).into(), MOST_KARMA.into(), left.into(), false)?;
                 let reason = short(reason)?;
                 let event = match *by > 0 {
                     true => LedgerEvent::KarmaReceived {
@@ -130,10 +157,13 @@ impl Change {
                         description: reason.to_string(),
                     },
                 };
-                (event, told(format!("{by:+} karma"), reason))
+                (
+                    event,
+                    told(say!("{change} karma", change = format!("{by:+}")), reason),
+                )
             }
             Change::Nuyen { amount: by, reason } => {
-                amount(*by, MOST_NUYEN, c.nuyen, "nuyen")?;
+                amount(*by, MOST_NUYEN, c.nuyen, true)?;
                 let reason = short(reason)?;
                 let event = match *by > 0 {
                     true => LedgerEvent::NuyenReceived {
@@ -146,7 +176,10 @@ impl Change {
                         description: reason.to_string(),
                     },
                 };
-                (event, told(format!("{by:+} nuyen"), reason))
+                (
+                    event,
+                    told(say!("{change} nuyen", change = format!("{by:+}")), reason),
+                )
             }
             Change::Run {
                 name,
@@ -155,7 +188,7 @@ impl Change {
             } => {
                 let (name, text) = (short(name)?, notes(text)?);
                 if !is_line(date, 30) {
-                    return Err("The date of a run is too long or odd".to_string());
+                    return Err(say!("The date of a run is too long or odd"));
                 }
                 let event = LedgerEvent::RunCompleted {
                     run_id: uuid::Uuid::new_v4().to_string(),
@@ -165,7 +198,7 @@ impl Change {
                 };
                 let parts = [name, date, text].into_iter().filter(|p| !p.is_empty());
                 let quote = parts.collect::<Vec<_>>().join("\n");
-                (event, told("A run in the history".to_string(), &quote))
+                (event, told(say!("A run in the history"), &quote))
             }
             Change::Week {
                 year,
@@ -174,14 +207,18 @@ impl Change {
             } => {
                 let text = notes(text)?;
                 if !(1..=52).contains(week) || !(1..=9999).contains(year) {
-                    return Err("There is no such week".to_string());
+                    return Err(say!("There is no such week"));
                 }
                 let mut there = c.people.calendar.iter();
                 let there = there.any(|w| w.year == *year && w.week == *week);
-                let mut what = format!("Week {week} of {year} in the calendar");
-                if there {
-                    what += ", instead of what is written there";
-                }
+                let what = match there {
+                    false => say!("Week {week} of {year} in the calendar", week, year),
+                    true => say!(
+                        "Week {week} of {year} in the calendar, instead of what is written there",
+                        week,
+                        year
+                    ),
+                };
                 let event = LedgerEvent::WeekSaved {
                     week: Week {
                         year: *year,
@@ -198,7 +235,8 @@ impl Change {
             } => {
                 let mut all = what.list(c).iter();
                 let found = all.find(|r| r.name == *name && r.subject == *subject && r.from > 0);
-                let r = found.ok_or("The character doesn't have what is to be raised")?;
+                let r =
+                    found.ok_or_else(|| say!("The character doesn't have what is to be raised"))?;
                 let to = r.from.saturating_add(1);
                 let event = match what {
                     Kind::Attribute => LedgerEvent::AttributeImproved {
@@ -229,14 +267,34 @@ impl Change {
                         karma_cost: r.karma,
                     },
                 };
-                let of = match r.subject.is_empty() {
-                    true => r.name.clone(),
-                    false => format!("{} ({})", r.name, r.subject),
+                let mut name = match what {
+                    Kind::Attribute => attribute(&r.name),
+                    Kind::Skill => skill_name(&r.name),
+                    Kind::SkillGroup => said::name("skills/skillgroups", &r.name),
+                    Kind::Knowledge => (&r.name).into_arg(),
                 };
-                let mut what = format!("{of} from {} to {to}, for {} karma", r.from, r.karma);
-                if !r.breaks.is_empty() {
-                    what += &format!(". This breaks the {} group for good", r.breaks);
+                if !r.subject.is_empty() {
+                    name = say!("{name} ({subject})", name, subject = &r.subject).into_arg();
                 }
+                let (from, n) = (r.from, r.karma);
+                let what = match r.breaks.as_str() {
+                    "" => say!(
+                        "{name} from {from} to {to}, for {n} karma",
+                        name,
+                        from,
+                        to,
+                        n
+                    ),
+                    group => say!(
+                        "{name} from {from} to {to}, for {n} karma. This breaks the {group} group \
+                         for good",
+                        name,
+                        from,
+                        to,
+                        n,
+                        group = said::name("skills/skillgroups", group)
+                    ),
+                };
                 (event, told(what, ""))
             }
         })

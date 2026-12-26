@@ -12,11 +12,13 @@ use super::{
     tradition::Tradition,
 };
 use crate::engine::pools::Pools;
+use crate::model::said::{self, Said};
 use crate::model::{
     character::CharacterDraft,
     magic::{MagicTradition, Spell},
 };
 use crate::rules::sr6_start::Start;
+use crate::say;
 
 /// Karma for a spell, a ritual or a formula in play (p. 68).
 pub const LEARN: i32 = 5;
@@ -44,15 +46,19 @@ fn field<'a>(spell: &'a Spell, name: &str) -> &'a str {
 }
 
 /// Why the character can't learn it.
-pub fn blocked(talent: Option<MagicTradition>, spell: &Spell) -> Option<String> {
+pub fn blocked(talent: Option<MagicTradition>, spell: &Spell) -> Option<Said> {
     let name = &spell.name;
     match () {
         _ if casts(talent) => None,
-        _ if !enchants(talent) => Some(format!(
-            "{name}: this kind of character doesn't learn spells"
+        _ if !enchants(talent) => Some(say!(
+            "{name}: this kind of character doesn't learn spells",
+            name = said::name("spells/spells", name)
         )),
         // An enchanter needs a formula for preparations; those are made of spells.
-        _ if is_ritual(spell) => Some(format!("{name}: enchanters don't perform rituals")),
+        _ if is_ritual(spell) => Some(say!(
+            "{name}: enchanters don't perform rituals",
+            name = said::name("spells/spells", name)
+        )),
         _ => None,
     }
 }
@@ -87,12 +93,15 @@ pub fn start(draft: &CharacterDraft) -> MagicStart {
 }
 
 /// What can't be: spells that someone can't learn or has twice.
-pub fn problems(talent: Option<MagicTradition>, spells: &[Spell]) -> Vec<String> {
+pub fn problems(talent: Option<MagicTradition>, spells: &[Spell]) -> Vec<Said> {
     let mut out = vec![];
     for (i, spell) in spells.iter().enumerate() {
         out.extend(blocked(talent, spell));
         if spells[..i].iter().any(|s| s.name == spell.name) {
-            out.push(format!("{} is there twice", spell.name));
+            out.push(say!(
+                "{name} is there twice",
+                name = said::name("spells/spells", &spell.name)
+            ));
         }
         if let Err(e) = drain(spell) {
             out.push(e);
@@ -149,10 +158,16 @@ pub enum OnObjects {
     Always,
 }
 
-fn on_objects(spell: &Spell) -> Result<OnObjects, String> {
+fn on_objects(spell: &Spell) -> Result<OnObjects, Said> {
     let known = spell.data.as_ref().and_then(|d| d.get("objectResistance"));
     known.map_or(Ok(OnObjects::Never), |k| {
-        let problem = |e| format!("{}: objectResistance: {e}", spell.name);
+        let problem = |e: serde_json::Error| {
+            say!(
+                "{name}: objectResistance: {problem}",
+                name = said::name("spells/spells", &spell.name),
+                problem = e.to_string()
+            )
+        };
         OnObjects::deserialize(k).map_err(problem)
     })
 }
@@ -172,16 +187,20 @@ pub struct Sr6Ritual {
     pub drain_dice: i32,
 }
 
-fn whole(spell: &Spell, name: &str) -> Result<i32, String> {
+fn whole(spell: &Spell, name: &str) -> Result<i32, Said> {
     let value = spell.data.as_ref().and_then(|d| d[name].as_i64());
     let value = value.filter(|v| (0..=1_000).contains(v));
-    value
-        .map(|v| v as i32)
-        .ok_or_else(|| format!("{}: the data has no {name}", spell.name))
+    value.map(|v| v as i32).ok_or_else(|| {
+        say!(
+            "{name}: the data has no {field}",
+            name = said::name("spells/spells", &spell.name),
+            field = name
+        )
+    })
 }
 
 /// Its drain, or a ritual's threshold.
-fn drain(spell: &Spell) -> Result<i32, String> {
+fn drain(spell: &Spell) -> Result<i32, Said> {
     match is_ritual(spell) {
         true => whole(spell, "threshold"),
         false => whole(spell, "drainValue"),
@@ -224,7 +243,7 @@ impl Caster<'_> {
         self.tradition.map(|t| self.magic + t.rating)
     }
 
-    pub(super) fn spell(&self, spell: &Spell) -> Result<Sr6Spell, String> {
+    pub(super) fn spell(&self, spell: &Spell) -> Result<Sr6Spell, Said> {
         let magical = rules(spell.data.as_ref(), &spell.name)?;
         let keywords = keywords(spell);
         let category = field(spell, "category");
@@ -268,7 +287,7 @@ impl Caster<'_> {
         })
     }
 
-    fn ritual(&self, spell: &Spell) -> Result<Sr6Ritual, String> {
+    fn ritual(&self, spell: &Spell) -> Result<Sr6Ritual, Said> {
         let threshold = drain(spell)?;
         let of = rules(spell.data.as_ref(), &spell.name)?.ritual_of;
         let used = match keywords(spell).contains(&"Spell") {

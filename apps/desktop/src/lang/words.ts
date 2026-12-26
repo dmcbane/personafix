@@ -20,8 +20,8 @@ type Arg =
   | number
   | { number: number; digits: number }
   | { name: string; kind: string }
-  | { word: string }
-  | { list: Arg[]; with: "comma" | "semicolon" | "space" | "and" | "or" }
+  | { word: string; context?: string }
+  | { list: Arg[]; with: "comma" | "semicolon" | "space" | "lines" | "and" | "or" }
   | Said;
 
 /** A made-up language for tests, which puts marks around every text that can be translated. */
@@ -131,6 +131,9 @@ export function num(n: number, digits?: number): string {
   return n.toLocaleString(code, { minimumFractionDigits: digits, maximumFractionDigits: digits });
 }
 
+/** As it is in English, and with the comma of the language in others: 7.5 or 7,5. */
+export const decimal = (n: number): string => (english() ? `${n}` : num(n));
+
 function named(kind: string | string[], name: string): string {
   for (const one of Array.isArray(kind) ? kind : [kind]) {
     const found = own(own(names, one), name);
@@ -145,12 +148,31 @@ export function name(kind: string | string[], name: string): string {
   return shown(named(kind, name));
 }
 
-/** Something that can be of any kind, such as what was picked for a quality: a skill, an attribute,
- *  or the player's own words. */
-export function anything(name: string): string {
-  const found = named("", name);
-  return shown(found === name ? template(name) : found);
+/** The game data's short codes, such as "10P" or "SA/BF". They are translated word by word, as one
+ *  letter means something else in every context. The list is `CODES` in sheets/mod.rs. */
+export function codes(context: string, text: string): string {
+  const one = (part: string) => {
+    const found = own(words, `${part} @${context}`) ?? own(words, part);
+    return typeof found === "string" ? found : undefined;
+  };
+  return shown(one(text) ?? text.replace(/[A-Za-z]+/g, (word) => one(word) ?? word));
 }
+
+/** Something that can be of any kind, such as what was picked for a quality: a skill, an attribute,
+ *  or the player's own words. Of a sum such as "Logic + Firewall", each part. */
+export function anything(name: string): string {
+  // Where an implant of a pair is.
+  if (name === "Left") return tIn("side", "Left");
+  if (name === "Right") return tIn("side", "Right");
+  const found = named("", name);
+  if (found !== name) return shown(found);
+  const word = template(name);
+  if (word === name && name.includes(" + ")) return name.split(" + ").map(anything).join(" + ");
+  return shown(word);
+}
+
+/** A word as it stands within a sentence, where English has no capital: `within(t("Weapons"))`. */
+export const within = (word: string) => (english() ? word.toLowerCase() : word);
 
 /** Whether a search means something: by its English name or by the one shown. */
 export function finds(search: string, ...names: string[]): boolean {
@@ -163,13 +185,13 @@ export function sorted<T>(list: T[], by: (item: T) => string): T[] {
   return english() ? list : [...list].sort((a, b) => order.compare(by(a), by(b)));
 }
 
-const JOINTS = { comma: ", ", semicolon: "; ", space: " " };
+const JOINTS = { comma: ", ", semicolon: "; ", space: " ", lines: "\n- " };
 
 function part(arg: Arg): string {
   if (typeof arg !== "object") return value(arg);
   if ("english" in arg) return said(arg);
   if ("name" in arg) return name(arg.kind, arg.name);
-  if ("word" in arg) return t(arg.word);
+  if ("word" in arg) return arg.context ? tIn(arg.context, arg.word) : t(arg.word);
   if ("list" in arg) {
     const between = arg.with === "and" || arg.with === "or" ? t(` ${arg.with} `) : JOINTS[arg.with];
     return arg.list.map(part).join(between);

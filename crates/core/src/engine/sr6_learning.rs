@@ -9,6 +9,7 @@ use super::sr6_arts;
 use super::sr6_magic::{self, foci, grades, tradition::is_magical};
 use super::sr6_matrix::{emerged::raised_limit, learning as resonance};
 use crate::ledger::events::LedgerEvent;
+use crate::model::said::{self, Arg, Said, k, skill_name, word};
 use crate::model::{
     character::ComputedCharacter,
     skills::{Skill, Specialization},
@@ -17,6 +18,7 @@ use crate::rules::{
     sr6::MOST_IN_PLAY,
     sr6_creation::{EXPERTISE, KNOWLEDGE, MOST_AT_CREATION, SPECIALIZATION, levels},
 };
+use crate::say;
 
 /// Ranks it takes to become an expert.
 const EXPERT_FROM: u8 = 5;
@@ -25,9 +27,9 @@ fn has(all: &[Specialization], bonus: u8) -> bool {
     all.iter().any(|s| s.bonus == bonus)
 }
 
-fn raise(name: &str, from: u8, most: i32, reason: Option<String>) -> Raise {
+fn raise(name: &str, from: u8, most: i32, reason: Option<Said>) -> Raise {
     let at_most = i32::from(from) >= most;
-    let at_most = at_most.then(|| "at its highest".to_string());
+    let at_most = at_most.then(|| say!("at its highest"));
     Raise {
         name: name.to_string(),
         from,
@@ -121,24 +123,49 @@ pub fn of(c: &ComputedCharacter, facts: &[SkillFacts], creation: bool) -> Learni
     }
 }
 
+/// The name of a skill or an attribute.
+fn called(name: &str) -> Arg {
+    let all = [
+        k("body"),
+        k("agility"),
+        k("reaction"),
+        k("strength"),
+        k("willpower"),
+        k("logic"),
+        k("intuition"),
+        k("charisma"),
+        k("edge"),
+        k("magic"),
+        k("resonance"),
+    ];
+    let known = all.into_iter().find(|a| *a == name);
+    known.map_or_else(|| skill_name(name), word)
+}
+
 /// What an event may cost. None: it has no price in the rules.
-fn price(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<(i32, i32)>, String> {
+fn price(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<(i32, i32)>, Said> {
     let l = &c.learning;
-    let find = |all: &[Raise], name: &str| -> Result<Raise, String> {
+    let find = |all: &[Raise], name: &str| -> Result<Raise, Said> {
         let found = all.iter().find(|r| r.name == name).cloned();
-        found.ok_or_else(|| format!("{name} can't be raised"))
+        found.ok_or_else(|| say!("{name} can't be raised", name = called(name)))
     };
     let next = |r: Raise, from: u8, to: u8| match () {
-        _ if !r.blocked.is_empty() => Err(format!("{}: {}", r.name, r.blocked)),
-        _ if (from, to) != (r.from, r.from + 1) => {
-            Err(format!("{} goes from {} to {}", r.name, r.from, r.from + 1))
-        }
+        _ if !r.blocked.is_empty() => Err(say!(
+            "{name}: {blocked}",
+            name = called(&r.name),
+            blocked = &r.blocked
+        )),
+        _ if (from, to) != (r.from, r.from + 1) => Err(say!(
+            "{name} goes from {from} to {to}",
+            name = called(&r.name),
+            from = r.from,
+            to = r.from + 1
+        )),
         _ => Ok(r.karma),
     };
     if let Some(paid) = sr6_magic::events::price(c, event)? {
         return Ok(Some(paid));
     }
-    let unavailable = |what: &str| Err(format!("{what} isn't available for SR6 yet"));
     let paid = match event {
         // Burned for good (p. 48).
         LedgerEvent::AttributeImproved {
@@ -149,7 +176,7 @@ fn price(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<(i32, i32)
         } if attribute == "edge" && to < from => {
             let now = c.base.attributes.edge;
             if *from != now || *to + 1 != now {
-                return Err(format!("Burning Edge takes one point of {now}"));
+                return Err(say!("Burning Edge takes one point of {now}", now));
             }
             (0, *karma_cost)
         }
@@ -189,16 +216,22 @@ fn price(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<(i32, i32)
             let name = skill.name.trim().to_lowercase();
             let mut known = c.base.knowledge_skills.iter();
             if name.is_empty() {
-                return Err("Name the skill".to_string());
+                return Err(say!("Name the skill"));
             }
             if known.any(|k| k.name.to_lowercase() == name) {
-                return Err(format!("{} is known already", skill.name));
+                return Err(say!(
+                    "{name} is known already",
+                    name = skill_name(&skill.name)
+                ));
             }
             if skill.native {
-                return Err("Native languages are only learned as a child".to_string());
+                return Err(say!("Native languages are only learned as a child"));
             }
             if skill.rating != 1 || !skill.specializations.is_empty() {
-                return Err(format!("{} starts at its first level", skill.name));
+                return Err(say!(
+                    "{name} starts at its first level",
+                    name = skill_name(&skill.name)
+                ));
             }
             let new = l
                 .new_knowledge
@@ -213,17 +246,25 @@ fn price(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<(i32, i32)
             karma_cost,
         } => {
             if *knowledge {
-                return Err("Knowledge skills have no specializations".to_string());
+                return Err(say!("Knowledge skills have no specializations"));
             }
             let price = find(&l.skills, skill_name)?.specialization;
-            let price = price
-                .ok_or_else(|| format!("{skill_name} can't have another specialization now"))?;
+            let price = price.ok_or_else(|| {
+                say!(
+                    "{name} can't have another specialization now",
+                    name = said::skill_name(skill_name)
+                )
+            })?;
             if specialization.trim().is_empty() {
-                return Err("Name the specialization".to_string());
+                return Err(say!("Name the specialization"));
             }
             let mut own = c.base.skills.iter().filter(|s| s.name == *skill_name);
             if own.any(|s| s.specializations.iter().any(|s| s.name == *specialization)) {
-                return Err(format!("{skill_name} ({specialization}) is known already"));
+                return Err(say!(
+                    "{name} ({specialization}) is known already",
+                    name = said::skill_name(skill_name),
+                    specialization = said::name("", specialization)
+                ));
             }
             (price, *karma_cost)
         }
@@ -234,8 +275,10 @@ fn price(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<(i32, i32)
         } => {
             let price = find(&l.skills, skill_name)?.expertise;
             let price = price.ok_or_else(|| {
-                format!(
-                    "An expertise in {skill_name} needs a specialization and rank {EXPERT_FROM}"
+                say!(
+                    "An expertise in {name} needs a specialization and rank {rank}",
+                    name = said::skill_name(skill_name),
+                    rank = EXPERT_FROM
                 )
             })?;
             (price, *karma_cost)
@@ -255,9 +298,9 @@ fn price(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<(i32, i32)
         } => {
             let mut all = c.base.qualities.iter();
             let q = all.find(|q| q.id == *quality_id);
-            let q = q.ok_or("The character doesn't have this quality")?;
+            let q = q.ok_or_else(|| say!("The character doesn't have this quality"))?;
             if q.free {
-                return Err(format!("{} comes with the metatype", q.label()));
+                return Err(say!("{name} comes with the metatype", name = q.said()));
             }
             (sr6_arts::price(&c.base, q, true)?.unwrap_or(0), *karma_cost)
         }
@@ -267,7 +310,7 @@ fn price(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<(i32, i32)
             let most = sr6_arts::infected::most_now(&c.base).unwrap_or(0);
             if *now > most {
                 let most = f64::from(most) / 100.0;
-                return Err(format!("There can't be more than {most} Essence"));
+                return Err(say!("There can't be more than {most} Essence", most));
             }
             return Ok(None);
         }
@@ -275,14 +318,14 @@ fn price(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<(i32, i32)
             let left = c.base.essence().essence.0;
             return match (1..=left.max(0)).contains(amount) {
                 true => Ok(None),
-                false => Err(format!(
-                    "There are only {:.2} points of Essence left",
-                    f64::from(left) / 100.0
+                false => Err(say!(
+                    "There are only {left} points of Essence left",
+                    left = f64::from(left) / 100.0
                 )),
             };
         }
         LedgerEvent::QualityAdded { quality: None, .. } => {
-            return Err("Choose the quality from the game data".to_string());
+            return Err(say!("Choose the quality from the game data"));
         }
         LedgerEvent::RunCompleted { .. }
         | LedgerEvent::KarmaReceived { .. }
@@ -299,7 +342,7 @@ fn price(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<(i32, i32)
         | LedgerEvent::HouseRulesChanged { .. }
         | LedgerEvent::Undone { .. } => return Ok(None),
         LedgerEvent::CyberzombieMade { .. } => {
-            return Err("Only SR4 has cyberzombies".to_string());
+            return Err(say!("Only SR4 has cyberzombies"));
         }
         LedgerEvent::ContactSaved { contact, .. } => {
             return loyal(c, &contact.id, contact.loyalty);
@@ -311,10 +354,10 @@ fn price(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<(i32, i32)
             ..
         } => return loyal(c, contact_id, *new_loyalty),
         LedgerEvent::SkillGroupImproved { .. } => {
-            return Err("SR6 has no skill groups".to_string());
+            return Err(say!("SR6 has no skill groups"));
         }
         LedgerEvent::GearAcquired { .. } | LedgerEvent::GearLost { .. } => {
-            return Err("SR6 gear is kept as items".to_string());
+            return Err(say!("SR6 gear is kept as items"));
         }
         LedgerEvent::ItemMoved { .. } => return Ok(None),
         LedgerEvent::ItemAcquired {
@@ -322,10 +365,16 @@ fn price(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<(i32, i32)
         } => {
             check_nuyen(*nuyen)?;
             if is_magical(&item.kind) {
-                return Err(format!("{} is only for the Awakened", item.name));
+                return Err(say!(
+                    "{name} is only for the Awakened",
+                    name = said::name(&item.kind, &item.name)
+                ));
             }
             if foci::has_bonded(item) {
-                return Err(format!("{}: bond it once you have it", item.name));
+                return Err(say!(
+                    "{name}: bond it once you have it",
+                    name = said::name(&item.kind, &item.name)
+                ));
             }
             resonance::gain(c, item)?;
             (0, *karma)
@@ -340,7 +389,7 @@ fn price(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<(i32, i32)
             check_nuyen(*nuyen)?;
             resonance::change(c, item_id, change)?;
             if change.bonded == Some(true) && !resonance::is_sprite(c, item_id) {
-                return Err("Only the Awakened bond foci".to_string());
+                return Err(say!("Only the Awakened bond foci"));
             }
             (0, *karma)
         }
@@ -364,43 +413,52 @@ fn price(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<(i32, i32)
         | LedgerEvent::PowerChanged { .. }
         | LedgerEvent::PowerRemoved { .. }
         | LedgerEvent::GroupMembershipChanged { .. }
-        | LedgerEvent::PowerPointsChanged { .. } => return unavailable("Magic"),
+        | LedgerEvent::PowerPointsChanged { .. } => {
+            return Err(say!("Magic isn't available for SR6 yet"));
+        }
     };
     Ok(Some(paid))
 }
 
 /// Prices can be haggled over, but not to less than nothing.
-fn check_nuyen(nuyen: i64) -> Result<(), String> {
+fn check_nuyen(nuyen: i64) -> Result<(), Said> {
     match nuyen >= 0 {
         true => Ok(()),
-        false => Err(format!("{nuyen} nuyen isn't a price")),
+        false => Err(say!("{nuyen} nuyen isn't a price", nuyen)),
     }
 }
 
 /// It is learned at its first rank, and specialized afterwards.
-fn check_new_skill(skill: &Skill) -> Result<(), String> {
+fn check_new_skill(skill: &Skill) -> Result<(), Said> {
     match skill.specializations.is_empty() {
         true => Ok(()),
-        false => Err(format!("{}: learn the skill first", skill.name)),
+        false => Err(say!(
+            "{name}: learn the skill first",
+            name = skill_name(&skill.name)
+        )),
     }
 }
 
 /// Refuses to raise a contact's Loyalty above what a quality allows.
-fn loyal(c: &ComputedCharacter, id: &str, loyalty: u8) -> Result<Option<(i32, i32)>, String> {
+fn loyal(c: &ComputedCharacter, id: &str, loyalty: u8) -> Result<Option<(i32, i32)>, Said> {
     let most = Traits::of(&c.base.qualities).loyalty_maximum();
     let known = c.base.contacts.iter().find(|k| k.id == id);
     let had = known.map_or(0, |k| k.loyalty);
     match most.filter(|most| loyalty > *most && loyalty > had) {
-        Some(most) => Err(format!("A quality keeps Loyalty at {most} or less")),
+        Some(most) => Err(say!("A quality keeps Loyalty at {most} or less", most)),
         None => Ok(None),
     }
 }
 
 /// Refuses what the rules don't allow, or at another price.
-pub fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<(), String> {
+pub fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<(), Said> {
     let left = c.total_karma_earned - c.total_karma_spent;
     if let Some(karma) = super::people::check(c, event)?.filter(|k| *k > left) {
-        return Err(format!("That costs {karma} karma, and {left} is left"));
+        return Err(say!(
+            "That costs {karma} karma, and {left} is left",
+            karma,
+            left
+        ));
     }
     let price = price(c, event)?;
     sr6_arts::check(c, event)?;
@@ -408,10 +466,14 @@ pub fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<(), String> {
         return Ok(());
     };
     if price != paid {
-        return Err(format!("That costs {price} karma, not {paid}"));
+        return Err(say!("That costs {price} karma, not {paid}", price, paid));
     }
     if price > left && !sr6_arts::can_owe(event) {
-        return Err(format!("That costs {price} karma, and {left} is left"));
+        return Err(say!(
+            "That costs {price} karma, and {left} is left",
+            price,
+            left
+        ));
     }
     Ok(())
 }
@@ -651,5 +713,25 @@ mod tests {
         };
         let c = play(&miner(1), &[buy(12, 0), sold]).unwrap();
         assert_eq!((c.nuyen, c.base.items.len()), (-7, 0));
+    }
+
+    #[test]
+    fn what_is_refused_can_be_said_in_other_languages() {
+        let mut c = project(&miner(4), &[], &SR6Rules);
+        c.pools = pools(&c, &facts());
+        c.learning = of(&c, &facts(), false);
+        let refused = |event: &LedgerEvent| super::check(&c, event).unwrap_err();
+        let said = refused(&expert("Sand"));
+        assert_eq!(
+            said,
+            "An expertise in Dig needs a specialization and rank 5"
+        );
+        assert_eq!(
+            said.template(),
+            "An expertise in {name} needs a specialization and rank {rank}"
+        );
+        // The ledger's own message is the same in English.
+        let all = crate::engine::learning::check(&c, &expert("Sand"));
+        assert_eq!(all.unwrap_err(), said.to_string());
     }
 }

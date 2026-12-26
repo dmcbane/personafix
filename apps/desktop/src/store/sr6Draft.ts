@@ -74,7 +74,7 @@ export function withResult(draft: CharacterDraft, result: LifeResult): Character
 }
 
 /** Whether a character like this can learn the skill at all; one at its highest was learned. */
-export const learnable = (s: Raise) => !s.blocked || s.from >= s.most;
+export const learnable = (s: Raise) => !s.blocked.english || s.from >= s.most;
 
 /** How a life refers to a quality. */
 export const lifeQuality = (q: Quality) => (q.choice ? `${q.name} (${q.choice})` : q.name);

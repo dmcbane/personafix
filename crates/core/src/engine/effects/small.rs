@@ -5,6 +5,7 @@ use serde_json::Value;
 use super::{Compiler, Effect, EffectKind as K, Support, text};
 use crate::engine::expr::Variables;
 use crate::model::edition::Edition;
+use crate::say;
 
 pub(super) fn support(tag: &str, edition: Edition) -> Option<Support> {
     match edition {
@@ -54,7 +55,7 @@ impl<V: Variables + ?Sized> Compiler<'_, V> {
                     "Mental" => K::MentalLimit,
                     "Social" => K::SocialLimit,
                     _ => {
-                        self.problem(format!("{tag}: there is no '{choice}' limit"));
+                        self.problem(say!("{tag}: there is no '{choice}' limit", tag, choice));
                         return true;
                     }
                 };

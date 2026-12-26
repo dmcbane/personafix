@@ -150,13 +150,21 @@ const BACKEND = [
   [/\.(?:wide|number|stat|section)\(/g, 1],
 ];
 
+/** Tables of labels, and what takes a label in them. */
+const TABLES = {
+  "bonus_guide/table.rs": [[/\brow\(/g, 2], [/\brow\(/g, 3], [/\.asks\(/g, 0], [/(?<![\w.])(?:num|txt|flag|of|one)\(/g, 1]],
+  "bonus_guide/needs.rs": [[/(?<![\w.])(?:need|field)\(/g, 1]],
+  "bonus_guide/sr6.rs": [[/(?<![\w.])part\(/g, 1]],
+};
+
 /** The house rules are a table: `Name "Label" Number …;` in groups, `"Group" {`. */
 const RULES = /(?<=\n {8}\w+ )" *"(?= (?:Number|Switch|Percent|Nuyen) )|(?<=\n {4})" *"(?= \{)/g;
 
 export function fromRust(path, text) {
   const { code, strings } = rust(text);
   const out = { keys: [], untranslated: (code.match(/Said::untranslated/g) ?? []).length };
-  for (const [call, at, how] of BACKEND)
+  const table = Object.keys(TABLES).find((file) => path.endsWith(file));
+  for (const [call, at, how] of [...BACKEND, ...(table ? TABLES[table] : [])])
     for (const found of code.matchAll(call)) {
       const args = [];
       // The arguments, as the places where they start.

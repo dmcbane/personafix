@@ -4,7 +4,7 @@ import type { CharacterDraft, ComputedCharacter, LedgerEvent, OwnedItem, Quality
 import KarmaStepper from "./KarmaStepper";
 import { Block, Button, FIELD, Finder, Line, Problem, Remove, Value, useAnswer } from "./magic/parts";
 import { STARTING_DEPTH } from "../store/rulesTables";
-import { anything, name as named, t } from "../lang";
+import { anything, name as named, said, t, type Said } from "../lang";
 
 const PROGRAM = "programs/programs";
 
@@ -12,7 +12,7 @@ interface ProgramOffer {
   name: string;
   category: string;
   karma: number;
-  blocked: string[];
+  blocked: Said[];
 }
 
 /** Depth, which A.I.s have instead of a body. */
@@ -64,12 +64,12 @@ export function AiPrograms({ character, known, karma, busy, add, remove }: {
   const program = list.answer?.find((p) => p.name === name);
   const mine = character.items.filter((i) => i.kind === PROGRAM);
   const item = offer.answer?.item;
-  const why = program?.blocked.join("; ") ?? "";
+  const why = program?.blocked.map(said).join("; ") ?? "";
   return (
     <Block title={t("A.I. Programs")}>
       <Finder
         what={t("programs")}
-        options={(list.answer ?? []).map((p) => ({ name: p.name, shown: named(PROGRAM, p.name), details: `${named("programs/categories", p.category)}, ${t("{n} karma", { n: p.karma })}${p.blocked.length > 0 ? `; ${p.blocked.join("; ")}` : ""}` }))}
+        options={(list.answer ?? []).map((p) => ({ name: p.name, shown: named(PROGRAM, p.name), details: `${named("programs/categories", p.category)}, ${t("{n} karma", { n: p.karma })}${p.blocked.length > 0 ? `; ${p.blocked.map(said).join("; ")}` : ""}` }))}
         value={name}
         onChange={setName}
       >

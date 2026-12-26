@@ -13,15 +13,17 @@ use crate::engine::sr6_gear::{
     data::number,
     rides::{Sr6Driver, Sr6DroneMatrix, Sr6DroneTest, Sr6Vehicle},
 };
+use crate::model::said::{self, Said, k, word};
 use crate::model::{
     character::{CharacterDraft, ComputedCharacter},
     items::{OwnedItem, find},
 };
+use crate::say;
 
 /// What the data says of a part with which the vehicle can be jumped into.
 const INTERFACE: &str = "jump in";
-pub const RIG: &str = "control rig";
-const JUMPED: &str = "jumped in";
+pub const RIG: &str = k("control rig");
+const JUMPED: &str = k("jumped in");
 /// What a drone is slaved to when that is the living persona and no console.
 pub const LIVING: &str = "living persona";
 /// No rating in the books is near this.
@@ -56,19 +58,19 @@ impl Rigger<'_> {
             .or(vr.clone().next());
         let mut needs = match mode {
             Some(mode) => mode.needs.clone(),
-            None => vec!["a persona".to_string()],
+            None => vec![k("a persona").to_string()],
         };
         if jumped && !self.gives.contains(RIG) {
             needs.push(RIG.to_string());
         }
         if jumped && !interface {
-            needs.push("a vehicle that can be jumped into".to_string());
+            needs.push(k("a vehicle that can be jumped into").to_string());
         }
         Sr6Driver {
             handling: own.handling.map(|h| h + swap + rig),
             initiative: mode.map(|m| m.initiative),
             initiative_dice: mode.map_or(0, |m| m.dice),
-            vr: if jumped { JUMPED } else { "remote" }.to_string(),
+            vr: if jumped { JUMPED } else { k("remote") }.to_string(),
             easier: rig,
             needs,
             ..own.clone()
@@ -85,7 +87,7 @@ fn is_for(choice: &str, name: &str) -> bool {
 
 /// What can be picked for an entry. An autosoft for one drone or weapon is offered for each that
 /// the character has; anything else has only its name.
-pub fn names(draft: &CharacterDraft, name: &str, data: &Value) -> Result<Vec<String>, String> {
+pub fn names(draft: &CharacterDraft, name: &str, data: &Value) -> Result<Vec<String>, Said> {
     let specific = autosoft(data, name)?
         .map(|a| a.specific)
         .unwrap_or_default();
@@ -115,7 +117,7 @@ pub fn names(draft: &CharacterDraft, name: &str, data: &Value) -> Result<Vec<Str
 
 /// An autosoft that runs for a drone.
 struct Soft {
-    label: String,
+    label: Said,
     /// With what it is for after a colon.
     choice: String,
     rating: i32,
@@ -123,14 +125,18 @@ struct Soft {
 }
 
 impl Soft {
-    fn of(item: &OwnedItem) -> Result<Soft, String> {
+    fn of(item: &OwnedItem) -> Result<Soft, Said> {
         let facts = autosoft(&item.data, &item.name)?;
         Ok(Soft {
-            label: item.label(),
+            label: item.said(),
             choice: item.choice.clone(),
             rating: item.rating.clamp(0, MOST),
-            facts: facts
-                .ok_or_else(|| format!("{}: the game data has no such autosoft", item.label()))?,
+            facts: facts.ok_or_else(|| {
+                say!(
+                    "{name}: the game data has no such autosoft",
+                    name = item.said()
+                )
+            })?,
         })
     }
 }
@@ -142,26 +148,34 @@ fn tests(
     vehicle: &Sr6Vehicle,
     (pilot, sensor): (i32, i32),
     softs: &[Soft],
-    notes: &mut Vec<String>,
+    notes: &mut Vec<Said>,
 ) -> Vec<Sr6DroneTest> {
-    let test = |name: String, dice: i32| Sr6DroneTest {
+    let test = |name: Said, dice: i32| Sr6DroneTest {
         name,
         dice: dice.max(0),
     };
     // Without an autosoft it only has its Pilot, or its Sensor - 1 to shoot (p. 201).
     let mut out = vec![
-        test("Handling".to_string(), pilot),
-        test("Avoid attacks".to_string(), pilot),
+        test(say!("Handling"), pilot),
+        test(say!("Avoid attacks"), pilot),
     ];
-    let shoot = |weapon: &str| format!("Shoot {weapon}");
+    let shoot = |weapon: &str| {
+        say!(
+            "Shoot {weapon}",
+            weapon = said::name("weapons/weapons", weapon)
+        )
+    };
     for weapon in &vehicle.weapons {
         out.push(test(shoot(&weapon.name), sensor - 1));
     }
     for soft in softs {
         let facts = &soft.facts;
         if !facts.specific.is_empty() && !soft.choice.contains(':') {
-            let label = &soft.label;
-            notes.push(format!("{label}: say which {} it is for", facts.specific));
+            let name = &soft.label;
+            notes.push(match facts.specific.as_str() {
+                "drone" => say!("{name}: say which drone it is for", name),
+                _ => say!("{name}: say which weapon it is for", name),
+            });
             continue;
         }
         let dice = soft.rating
@@ -169,7 +183,7 @@ fn tests(
                 "pilot" => pilot,
                 _ => sensor,
             };
-        let names: Vec<String> = match facts.specific.as_str() {
+        let names: Vec<Said> = match facts.specific.as_str() {
             "weapon" => {
                 let fits = vehicle.weapons.iter();
                 fits.filter(|w| {
@@ -180,7 +194,7 @@ fn tests(
                 .collect()
             }
             "drone" if !is_for(&soft.choice, &item.name) => vec![],
-            _ => vec![facts.test.clone()],
+            _ => vec![say!("{name}", name = word(&facts.test))],
         };
         for name in names {
             match out.iter_mut().find(|t| t.name == name) {
@@ -192,7 +206,7 @@ fn tests(
     out
 }
 
-fn autosofts(item: &OwnedItem, notes: &mut Vec<String>) -> Vec<Soft> {
+fn autosofts(item: &OwnedItem, notes: &mut Vec<Said>) -> Vec<Soft> {
     let own = item.children.iter().filter(|p| is_autosoft(p));
     let mut out = vec![];
     for part in own.filter(|p| p.in_use() && p.active) {
@@ -213,7 +227,7 @@ fn emulated(matrix: &Sr6Matrix, known: &[(String, AutosoftFacts)]) -> Vec<Soft> 
         // Those that aren't known are noted with the form.
         let (_, facts) = known.iter().find(|(n, _)| n == name)?;
         Some(Soft {
-            label: soft.clone(),
+            label: say!("{name}", name = said::name("programs/programs", soft)),
             choice: soft.clone(),
             rating: rating.clamp(0, MOST),
             facts: facts.clone(),
@@ -252,7 +266,7 @@ pub fn fill(
     gives: &BTreeSet<String>,
     facts: &Facts,
     vehicles: &mut [Sr6Vehicle],
-    notes: &mut Vec<String>,
+    notes: &mut Vec<Said>,
 ) {
     let living = matrix.resonance.as_ref().is_some_and(|r| r.in_use);
     let rigger = Rigger { c, matrix, gives };
@@ -290,14 +304,20 @@ pub fn fill(
                 });
                 let line = program_line(part, does.as_ref());
                 if line.running && by_itself {
-                    let (name, program) = (&vehicle.name, &line.name);
+                    let name = said::name(&item.kind, &vehicle.name);
+                    let program = &line.name;
+                    let of_program = said::name("programs/programs", program);
                     match does {
-                        _ if effects.iter().any(|(n, _)| n == program) => notes.push(format!(
-                            "{name}: {program} runs twice, which does nothing more"
+                        _ if effects.iter().any(|(n, _)| n == program) => notes.push(say!(
+                            "{name}: {program} runs twice, which does nothing more",
+                            name,
+                            program = of_program
                         )),
                         Some(does) => effects.push((program.clone(), does)),
-                        None => notes.push(format!(
-                            "{name}: the game data doesn't say what {program} does"
+                        None => notes.push(say!(
+                            "{name}: the game data doesn't say what {program} does",
+                            name,
+                            program = of_program
                         )),
                     }
                 }
@@ -315,9 +335,12 @@ pub fn fill(
             vehicle.matrix = by_itself.then(|| alone(pilot, sensor, &effects));
             let running = vehicle.programs.iter().filter(|p| p.running).count();
             if by_itself && running > slots.max(0) as usize {
-                let name = &vehicle.name;
-                notes.push(format!(
-                    "{name}: {running} programs run, and it has room for {slots}"
+                let name = said::name(&item.kind, &vehicle.name);
+                notes.push(say!(
+                    "{name}: {running} programs run, and it has room for {slots}",
+                    name,
+                    running,
+                    slots
                 ));
             }
             let tests = tests(item, vehicle, (pilot, sensor), &softs, notes);
@@ -340,17 +363,21 @@ pub fn fill(
         let most = persona.attributes[DATA_PROCESSING].value;
         let slaves = vehicles.iter().filter(|v| v.console == LIVING).count();
         if slaves > most.max(0) as usize {
-            notes.push(format!(
-                "Living persona: {slaves} vehicles slaved, of {most}"
+            notes.push(say!(
+                "Living persona: {slaves} vehicles slaved, of {most}",
+                slaves,
+                most
             ));
         }
     }
     for device in matrix.devices.iter().filter(|d| d.console) {
         let slaves = vehicles.iter().filter(|v| v.console == device.id).count();
         if slaves > device.most_slaves.max(0) as usize {
-            notes.push(format!(
-                "{}: {slaves} vehicles slaved, of {}",
-                device.name, device.most_slaves
+            notes.push(say!(
+                "{name}: {slaves} vehicles slaved, of {most}",
+                name = said::name("gear/gears", &device.name),
+                slaves,
+                most = device.most_slaves
             ));
         }
     }
@@ -485,11 +512,7 @@ mod tests {
 
     fn dice(c: &ComputedCharacter) -> Vec<(&str, i32)> {
         let alone = vehicles(c)[0].drivers.iter().find(|d| d.itself).unwrap();
-        alone
-            .tests
-            .iter()
-            .map(|t| (t.name.as_str(), t.dice))
-            .collect()
+        alone.tests.iter().map(|t| (&*t.name, t.dice)).collect()
     }
 
     #[test]

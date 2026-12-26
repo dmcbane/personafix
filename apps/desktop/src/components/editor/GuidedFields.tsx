@@ -4,6 +4,7 @@ import Suggest from "../Suggest";
 import { field } from "../sr6/ui";
 import { read, write, type Node } from "./node";
 import { useNames } from "./useNames";
+import { t } from "../../lang";
 
 /** The fields of a bonus or a requirement. */
 export default function GuidedFields({ edition, fields, attributes, node, onChange }: {
@@ -36,7 +37,8 @@ function One({ edition, guide, attributes, value, onChange }: {
   value: Node;
   onChange: (value: string | undefined) => void;
 }) {
-  const { holds, needed, label } = guide;
+  const { holds, needed } = guide;
+  const label = t(guide.label);
   const { names, error } = useNames(edition, holds.is === "name_of" ? holds.kind : "");
   const text = typeof value === "string" ? value : "";
   // What may be left out goes when it is empty.
@@ -58,15 +60,15 @@ function One({ edition, guide, attributes, value, onChange }: {
         <select className={field} value={text} onChange={(e) => set(e.target.value)}>
           {(!needed || text === "") && <option value="">-</option>}
           {text && !options.some(([v]) => v === text) && <option value={text}>{text}</option>}
-          {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          {options.map(([v, l]) => <option key={v} value={v}>{t(l)}</option>)}
         </select>
       ) : holds.is === "name_of" ? (
-        <Suggest value={text} onChange={set} options={names} placeholder="Name" />
+        <Suggest value={text} onChange={set} options={names} placeholder={t("Name")} />
       ) : (
         <input
-          className={`${field} ${holds.is === "number" ? "w-28" : "w-56"}`}
+          className={`${field} ${holds.is === "number" ? "w-32" : "w-56"}`}
           value={text}
-          placeholder={holds.is === "number" ? "2 or Rating" : ""}
+          placeholder={holds.is === "number" ? t("2 or Rating") : ""}
           onChange={(e) => set(e.target.value)}
         />
       )}

@@ -19,13 +19,19 @@ const choose = (page, path) =>
     tauri.invoke = async (cmd, args) => (cmd.startsWith("plugin:dialog|") ? p : tauri.asked(cmd, args));
   }, path);
 
-/** Waits until all pages are drawn, and the first isn't `old`. Returns their number. */
-export const drawn = (page, old = "") =>
-  page.until("the pages", (o) => {
+/** Waits until all pages are drawn, and the first isn't `old`. Returns their number. Marked texts
+ *  take longer, as the marks come from other fonts. */
+export async function drawn(page, old = "") {
+  const patience = page.patience;
+  page.patience = 30;
+  const pages = await page.until("the pages", (o) => {
     const all = [...document.querySelectorAll('img[alt^="Page "]')];
     const ready = all.length > 0 && all.every((i) => i.complete && i.naturalWidth > 0);
     return document.querySelector('main[aria-busy="false"]') && ready && all[0].src !== o && all.length;
   }, old);
+  page.patience = patience;
+  return pages;
+}
 
 /** Does something that changes the pages. */
 async function change(page, action) {

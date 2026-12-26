@@ -1,4 +1,4 @@
-import { said } from "../../lang";
+import { anything, k, num, said, t } from "../../lang";
 import { useEffect, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { Accounts, ComputedCharacter, Contact, Entry, LedgerEvent, Score, Standing, Week } from "../../store/types";
@@ -18,10 +18,10 @@ interface Props {
 export default function PeopleSection(props: Props) {
   return (
     <>
-      <Card title="Contacts"><Contacts {...props} /></Card>
-      <Card title="Reputation"><Reputation {...props} /></Card>
-      <Card title="Calendar"><Calendar {...props} /></Card>
-      <Card title="Accounts"><AccountList {...props} /></Card>
+      <Card title={t("Contacts")}><Contacts {...props} /></Card>
+      <Card title={t("Reputation")}><Reputation {...props} /></Card>
+      <Card title={t("Calendar")}><Calendar {...props} /></Card>
+      <Card title={t("Accounts")}><AccountList {...props} /></Card>
     </>
   );
 }
@@ -35,7 +35,7 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
         className="text-lg font-semibold text-cyber-heading font-mono flex items-center gap-2 w-full text-left"
       >
         // {title}
-        <span className="text-xs text-cyber-text-dim ml-auto">{open ? "▲ collapse" : "▼ expand"}</span>
+        <span className="text-xs text-cyber-text-dim ml-auto">{open ? t("▲ collapse") : t("▼ expand")}</span>
       </button>
       {open && <div className="mt-4">{children}</div>}
     </div>
@@ -68,13 +68,13 @@ function Contacts({ saved, applying, apply }: Props) {
       {base.contacts.map((c) => (
         <div key={c.id}>
           <Line name={nameOf(c)} details={describe(c)}>
-            <Value>Connection {c.connection}</Value>
-            <Value>Loyalty {c.loyalty}</Value>
+            <Value>{t("Connection {connection}", { connection: c.connection })}</Value>
+            <Value>{t("Loyalty {loyalty}", { loyalty: c.loyalty })}</Value>
             {details(c).length > 0 && (
-              <Button label={`About ${nameOf(c)}`} onClick={() => setShown(shown === c.id ? "" : c.id)}>About</Button>
+              <Button label={t("About {name}", { name: nameOf(c) })} onClick={() => setShown(shown === c.id ? "" : c.id)}>{t("About")}</Button>
             )}
             {base.edition === "SR6" && <Favours contact={c} saved={saved} applying={applying} apply={apply} />}
-            <Button label={`Change ${nameOf(c)}`} onClick={() => setContact(c)}>Change</Button>
+            <Button label={t("Change {name}", { name: nameOf(c) })} onClick={() => setContact(c)}>{t("Change")}</Button>
             {!c.brought_by && <Remove name={nameOf(c)} disabled={applying} onClick={() => setLosing(c)} />}
           </Line>
           {shown === c.id && (
@@ -88,8 +88,8 @@ function Contacts({ saved, applying, apply }: Props) {
       ))}
       {losing && (
         <div className="flex gap-2 items-center flex-wrap my-3 text-sm">
-          Lose {nameOf(losing)}?
-          <input type="text" value={why} onChange={(e) => setWhy(e.target.value)} placeholder="What happened" className={FIELD} />
+          {t("Lose {name}?", { name: nameOf(losing) })}
+          <input type="text" value={why} onChange={(e) => setWhy(e.target.value)} placeholder={t("What happened")} className={FIELD} />
           <Button
             disabled={applying}
             onClick={async () => {
@@ -97,9 +97,9 @@ function Contacts({ saved, applying, apply }: Props) {
               setLosing(null);
             }}
           >
-            Lose contact
+            {t("Lose contact")}
           </Button>
-          <Button onClick={() => setLosing(null)}>Keep</Button>
+          <Button onClick={() => setLosing(null)}>{t("Keep")}</Button>
         </div>
       )}
       {contact ? (
@@ -111,19 +111,19 @@ function Contacts({ saved, applying, apply }: Props) {
             enemies={base.edition === "SR4" || hasRule(base.build, "enemies")}
           >
             <Button disabled={applying || (!contact.name.trim() && !contact.archetype.trim())} onClick={() => save(0)}>
-              {raised > 0 ? "Save as a reward" : "Save contact"}
+              {raised > 0 ? t("Save as a reward") : t("Save contact")}
             </Button>
             {price > 0 && (
               <Button disabled={applying || price > left} onClick={() => save(price)}>
-                Save for {price} karma
+                {t("Save for {price} karma", { price })}
               </Button>
             )}
-            <Button onClick={() => setContact(null)}>Cancel</Button>
+            <Button onClick={() => setContact(null)}>{t("Cancel")}</Button>
           </ContactForm>
         </div>
       ) : (
         <div className="mt-3">
-          <Button onClick={() => setContact(newContact(1, 1))}>New contact</Button>
+          <Button onClick={() => setContact(newContact(1, 1))}>{t("New contact")}</Button>
         </div>
       )}
     </>
@@ -131,20 +131,20 @@ function Contacts({ saved, applying, apply }: Props) {
 }
 
 const STANDINGS: Record<Standing, string> = {
-  StreetCred: "Street cred",
-  Notoriety: "Notoriety",
-  PublicAwareness: "Public awareness",
-  Astral: "Astral reputation",
-  Wild: "Wild reputation",
-  Reputation: "Reputation",
-  Heat: "Heat",
+  StreetCred: k("Street cred"),
+  Notoriety: k("Notoriety"),
+  PublicAwareness: k("Public awareness"),
+  Astral: k("Astral reputation"),
+  Wild: k("Wild reputation"),
+  Reputation: k("Reputation"),
+  Heat: k("Heat"),
 };
 
 const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`);
 
 function ScoreLine({ score, effects }: { score: Score; effects: string[] }) {
-  const parts = score.parts.map((p) => `${p.label} ${signed(p.value)}`).join(", ");
-  const name = STANDINGS[score.what] + (score.faction && `: ${score.faction}`);
+  const parts = score.parts.map((p) => `${anything(p.label)} ${signed(p.value)}`).join(", ");
+  const name = t(STANDINGS[score.what]) + (score.faction && `: ${score.faction}`);
   return (
     <>
       <Line name={`${name}: ${score.total}`} details={parts} />
@@ -158,33 +158,33 @@ function Reputation({ saved, applying, apply }: Props) {
   const sixth = saved.base.edition === "SR6";
   const { answer, error } = useAnswer<Band[]>("list_bands", { edition: saved.base.edition });
   const kinds = [...new Set(scores.map((s) => s.what))];
-  const all: Standing[] = saved.base.edition === "SR5" ? [...kinds.filter((k) => k !== "Wild"), "Wild"] : kinds;
+  const all: Standing[] = saved.base.edition === "SR5" ? [...kinds.filter((one) => one !== "Wild"), "Wild"] : kinds;
   const [what, setWhat] = useState<Standing>(all[0]);
   const [by, setBy] = useState(1);
   const [faction, setFaction] = useState("");
   const [reason, setReason] = useState("");
   return (
     <>
-      {!sixth && <Text>{career_karma} karma earned in play</Text>}
+      {!sixth && <Text>{t("{karma} karma earned in play", { karma: career_karma })}</Text>}
       <Problem text={error} />
       {scores.map((s) => <ScoreLine key={s.what + s.faction} score={s} effects={effectsOf(answer ?? [], s)} />)}
       {sixth && <StandingActions saved={saved} applying={applying} apply={apply} />}
       {can_burn && (
         <Button disabled={applying} onClick={() => apply({ StreetCredBurned: { points: 2 } })}>
-          Burn 2 street cred to lose 1 notoriety
+          {t("Burn 2 street cred to lose 1 notoriety")}
         </Button>
       )}
       <div className="flex gap-2 flex-wrap items-center mt-3">
-        <select aria-label="What changes" value={what} onChange={(e) => setWhat(e.target.value as Standing)} className={FIELD}>
-          {all.map((k) => <option key={k} value={k}>{STANDINGS[k]}</option>)}
+        <select aria-label={t("What changes")} value={what} onChange={(e) => setWhat(e.target.value as Standing)} className={FIELD}>
+          {all.map((one) => <option key={one} value={one}>{t(STANDINGS[one])}</option>)}
         </select>
-        <input type="number" aria-label="By how much" value={by} onChange={(e) => setBy(Math.round(Number(e.target.value)))} className={`${FIELD} w-20`} />
+        <input type="number" aria-label={t("By how much")} value={by} onChange={(e) => setBy(Math.round(Number(e.target.value)))} className={`${FIELD} w-20`} />
         {sixth && (
-          <input type="text" value={faction} onChange={(e) => setFaction(e.target.value)} placeholder="With whom (empty: everyone)" className={FIELD} />
+          <input type="text" value={faction} onChange={(e) => setFaction(e.target.value)} placeholder={t("With whom (empty: everyone)")} className={`${FIELD} w-60`} />
         )}
-        <input type="text" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="What for" className={`${FIELD} flex-1 min-w-32`} />
+        <input type="text" value={reason} onChange={(e) => setReason(e.target.value)} placeholder={t("What for")} className={`${FIELD} flex-1 min-w-32`} />
         <Button disabled={applying || by === 0} onClick={() => apply({ ReputationChanged: { what, by, faction: faction.trim(), reason } })}>
-          Change reputation
+          {t("Change reputation")}
         </Button>
       </div>
     </>
@@ -212,19 +212,19 @@ function Calendar({ saved, applying, apply }: Props) {
     <>
       <div className="max-h-80 overflow-y-auto">
         {[...calendar].reverse().map((w) => (
-          <Line key={`${w.year}/${w.week}`} name={`Week ${w.week} of ${w.year}`} details={w.notes}>
-            <Button label={`Change week ${w.week} of ${w.year}`} onClick={() => setWeek(w)}>Change</Button>
-            <Remove name={`week ${w.week} of ${w.year}`} disabled={applying} onClick={() => apply({ WeekRemoved: { year: w.year, week: w.week } })} />
+          <Line key={`${w.year}/${w.week}`} name={t("Week {week} of {year}", { week: w.week, year: w.year })} details={w.notes}>
+            <Button label={t("Change week {week} of {year}", { week: w.week, year: w.year })} onClick={() => setWeek(w)}>{t("Change")}</Button>
+            <Remove name={t("week {week} of {year}", { week: w.week, year: w.year })} disabled={applying} onClick={() => apply({ WeekRemoved: { year: w.year, week: w.week } })} />
           </Line>
         ))}
       </div>
       <div className="flex gap-2 flex-wrap items-center mt-3">
         <label className="flex items-center gap-1 text-xs text-cyber-text-dim">
-          Year
+          {t("Year")}
           <input type="number" value={week.year} onChange={(e) => setWeek({ ...week, year: Math.round(Number(e.target.value)) })} className={`${FIELD} w-24`} />
         </label>
         <label className="flex items-center gap-1 text-xs text-cyber-text-dim">
-          Week
+          {t("Week")}
           <input
             type="number"
             min={1}
@@ -237,11 +237,11 @@ function Calendar({ saved, applying, apply }: Props) {
         <textarea
           value={week.notes}
           onChange={(e) => setWeek({ ...week, notes: e.target.value })}
-          placeholder="What happened that week"
+          placeholder={t("What happened that week")}
           rows={2}
           className={`${FIELD} w-full`}
         />
-        <Button disabled={applying} onClick={save}>{known ? "Save week" : "Add week"}</Button>
+        <Button disabled={applying} onClick={save}>{known ? t("Save week") : t("Add week")}</Button>
       </div>
     </>
   );
@@ -256,12 +256,12 @@ function Exchange({ prices, saved, applying, apply }: Props & { prices: [number,
     apply({ EntryRecorded: { entry: { ...NO_ENTRY, reason, karma, nuyen } } });
   return (
     <div className="flex gap-2 flex-wrap items-center mt-3">
-      <Count label="Karma" value={karma} min={1} max={99} onChange={setKarma} />
+      <Count label={t("Karma")} value={karma} min={1} max={99} onChange={setKarma} />
       <Button disabled={applying || karma > left} onClick={() => record("Working for the Man", -karma, given)}>
-        Work for the Man for {given.toLocaleString()}¥
+        {t("Work for the Man for {nuyen}¥", { nuyen: num(given) })}
       </Button>
       <Button disabled={applying || asked > saved.nuyen} onClick={() => record("Working for the people", karma, -asked)}>
-        Work for the people for {asked.toLocaleString()}¥
+        {t("Work for the people for {nuyen}¥", { nuyen: num(asked) })}
       </Button>
     </div>
   );
@@ -301,17 +301,17 @@ function AccountList({ saved, applying, apply }: Props) {
       <div className="max-h-96 overflow-y-auto">
         <table className="w-full text-xs font-mono">
           <thead className="text-cyber-text-dim text-left">
-            <tr><th>Day</th><th>What</th><th className="text-right">Karma</th><th className="text-right">left</th><th className="text-right">Nuyen</th><th className="text-right">left</th></tr>
+            <tr><th>{t("Day")}</th><th>{t("What")}</th><th className="text-right pl-2">{t("Karma")}</th><th className="text-right pl-2">{t("left")}</th><th className="text-right pl-2">{t("Nuyen")}</th><th className="text-right pl-2">{t("left")}</th></tr>
           </thead>
           <tbody>
             {[...(accounts?.lines ?? [])].reverse().map((l) => (
               <tr key={l.position} className="border-t border-cyber-border text-cyber-text">
                 <td className="pr-2 whitespace-nowrap">{l.date.slice(0, 10)}</td>
-                <td className="pr-2">{said(l.reason)}{l.refund && " (not earned)"}</td>
+                <td className="pr-2">{said(l.reason)}{l.refund && ` ${t("(not earned)")}`}</td>
                 <td className="text-right">{l.karma ? signed(l.karma) : ""}</td>
                 <td className="text-right text-cyber-text-dim">{l.karma ? l.karma_left : ""}</td>
                 <td className="text-right">{l.nuyen ? signed(l.nuyen) : ""}</td>
-                <td className="text-right text-cyber-text-dim">{l.nuyen ? l.nuyen_left.toLocaleString() : ""}</td>
+                <td className="text-right text-cyber-text-dim">{l.nuyen ? num(l.nuyen_left) : ""}</td>
               </tr>
             ))}
           </tbody>
@@ -323,17 +323,17 @@ function AccountList({ saved, applying, apply }: Props) {
             disabled={applying || last.blocked.english !== ""}
             onClick={() => apply({ Undone: { position: last.position, what: last.what.english } })}
           >
-            Take back: {said(last.what)}
+            {t("Take back: {what}", { what: said(last.what) })}
           </Button>
           {last.blocked.english && <Text>{said(last.blocked)}</Text>}
         </div>
       )}
       <div className="flex gap-2 flex-wrap items-center mt-3">
-        <input type="date" aria-label="Day" value={entry.date} onChange={(e) => setEntry({ ...entry, date: e.target.value })} className={FIELD} />
-        <input type="text" value={entry.reason} onChange={(e) => setEntry({ ...entry, reason: e.target.value })} placeholder="What it was for" className={`${FIELD} flex-1 min-w-32`} />
-        {number("karma", "Karma ±")}
-        {number("nuyen", "Nuyen ±")}
-        <Check checked={entry.refund} onChange={(refund) => setEntry({ ...entry, refund })}>Given back, not earned</Check>
+        <input type="date" aria-label={t("Day")} value={entry.date} onChange={(e) => setEntry({ ...entry, date: e.target.value })} className={FIELD} />
+        <input type="text" value={entry.reason} onChange={(e) => setEntry({ ...entry, reason: e.target.value })} placeholder={t("What it was for")} className={`${FIELD} flex-1 min-w-32`} />
+        {number("karma", t("Karma ±"))}
+        {number("nuyen", t("Nuyen ±"))}
+        <Check checked={entry.refund} onChange={(refund) => setEntry({ ...entry, refund })}>{t("Given back, not earned")}</Check>
         <Button
           disabled={applying || (!entry.karma && !entry.nuyen)}
           onClick={async () => {
@@ -341,7 +341,7 @@ function AccountList({ saved, applying, apply }: Props) {
             setEntry({ ...NO_ENTRY, date: entry.date });
           }}
         >
-          Add entry
+          {t("Add entry")}
         </Button>
       </div>
       {saved.people.exchange && (

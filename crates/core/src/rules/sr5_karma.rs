@@ -4,6 +4,7 @@
 //! rest, less anything free, was bought with priority points. A karma build has no points, so there
 //! everything that isn't free is karma.
 
+use crate::model::said::k;
 use crate::model::{
     attributes::{Attributes, RacialLimits},
     build::{BuildMethod, BuildSettings},
@@ -117,10 +118,10 @@ pub fn accounts(
         effects: learning::effects_of(draft),
     };
     let mut out = Accounts::default();
-    out.karma.push(("metatype", "Metatype", metatype_karma));
+    out.karma.push(("metatype", k("Metatype"), metatype_karma));
     if build.method == BuildMethod::LifeModules {
         let modules = calc.modules().map(|m| m.karma).sum();
-        out.karma.push(("life_modules", "Life modules", modules));
+        out.karma.push(("life_modules", k("Life modules"), modules));
     }
     calc.attributes(&mut out);
     calc.skills(&mut out);
@@ -129,7 +130,7 @@ pub fn accounts(
     calc.contacts(&mut out);
     calc.nuyen(&mut out);
     let arts = martial_arts::cost(&draft.items, &calc.effects, draft.rules(), true);
-    out.karma.push(("martial_arts", "Martial arts", arts));
+    out.karma.push(("martial_arts", k("Martial arts"), arts));
     // Older imported characters have what an art cost here as well.
     let listed = |name: &str| {
         draft
@@ -140,7 +141,7 @@ pub fn accounts(
     let other = draft.purchases.other.iter();
     let other = other.filter(|o| !(o.kind == "Martial art" && listed(&o.name)));
     let other = other.map(|o| o.karma).sum();
-    out.karma.push(("other", "Other", other));
+    out.karma.push(("other", k("Other"), other));
     out
 }
 
@@ -235,7 +236,7 @@ impl Calculator<'_> {
             out.special_points += levels.points;
             karma += cost;
         }
-        out.karma.push(("attributes", "Attributes", karma));
+        out.karma.push(("attributes", k("Attributes"), karma));
     }
 
     /// The second Magic of a mystic adept, if the table has it.
@@ -328,7 +329,7 @@ impl Calculator<'_> {
             karma += round_up(cost).max(0);
         }
         karma += self.raised_together();
-        out.karma.push(("skills", "Skills", karma));
+        out.karma.push(("skills", k("Skills"), karma));
 
         let mut karma = 0;
         for group in &self.draft.skill_groups {
@@ -345,7 +346,7 @@ impl Calculator<'_> {
             let what = Trait::Group(&group.categories);
             karma += round_up(self.karma(what, top - levels.karma, top));
         }
-        out.karma.push(("skill_groups", "Skill groups", karma));
+        out.karma.push(("skill_groups", k("Skill groups"), karma));
     }
 
     /// The difference when levels that all skills of a group were raised to with karma cost what
@@ -445,7 +446,7 @@ impl Calculator<'_> {
         };
         let own = self.rule(Rule::FreeKnowledge) * minds;
         out.knowledge_pool = own + extra.sum::<i32>() + more;
-        out.karma.push(("knowledge", "Knowledge", karma));
+        out.karma.push(("knowledge", k("Knowledge"), karma));
     }
 
     fn qualities_and_magic(&self, out: &mut Accounts) {
@@ -487,9 +488,9 @@ impl Calculator<'_> {
         let each = self.rule(Rule::QualityKarma);
         (positive, negative) = (positive * each, negative * each);
         out.karma
-            .push(("qualities.positive", "Positive qualities", positive));
+            .push(("qualities.positive", k("Positive qualities"), positive));
         out.karma
-            .push(("qualities.negative", "Negative qualities", -negative));
+            .push(("qualities.negative", k("Negative qualities"), -negative));
 
         let draft = self.draft;
         let level = draft.priority_selection.as_ref();
@@ -510,15 +511,15 @@ impl Calculator<'_> {
         let mastery = sum(&mut paid(QualityType::Positive).filter(|q| q.spell_points));
         let swapped = spells.min(mastery / 5).max(0);
         spells -= swapped;
-        out.karma.push(("mastery", "Mastery", -5 * swapped));
+        out.karma.push(("mastery", k("Mastery"), -5 * swapped));
         let now = SR5Rules.apply_improvements(&draft.as_base(), &[]);
         let karma = magic::spell_karma(&now, spells, self.rule(Rule::SpellKarma));
-        out.karma.push(("spells", "Spells", karma));
+        out.karma.push(("spells", k("Spells"), karma));
         let paid = draft.complex_forms.iter().filter(|f| !f.free);
         let extra = (paid.count() as i32 - forms).max(0);
         out.karma.push((
             "complex_forms",
-            "Complex forms",
+            k("Complex forms"),
             self.rule(Rule::NewFormKarma) * extra,
         ));
         if draft.magic_tradition == Some(MagicTradition::MysticAdept)
@@ -527,7 +528,7 @@ impl Calculator<'_> {
             let chosen = draft.purchases.power_points;
             let points = i32::from(chosen.unwrap_or_else(|| magic::points_needed(&now)));
             let karma = self.rule(Rule::PowerPointKarma) * points;
-            out.karma.push(("power_points", "Power points", karma));
+            out.karma.push(("power_points", k("Power points"), karma));
         }
         let (services, fettered) = magic::services(&now.base);
         let (tasks, kept) = resonance::services(&now.base);
@@ -535,28 +536,32 @@ impl Calculator<'_> {
         let service = self.rule(Rule::SpiritKarma);
         let fettering = self.rule(Rule::FetteringKarma);
         for (key, label, karma) in [
-            ("foci", "Bonded foci", magic::bonding_karma(&now)),
+            ("foci", k("Bonded foci"), magic::bonding_karma(&now)),
             (
                 "spirits",
-                "Spirits",
+                k("Spirits"),
                 service * services + fettering * fettered,
             ),
             (
                 "initiation",
-                "Initiation",
+                k("Initiation"),
                 magic::grades_karma(draft.rules(), steps) + magic::learned_karma(&now.base),
             ),
             (
                 "critter_powers",
-                "Critter powers",
+                k("Critter powers"),
                 critter::karma_spent(&now.base),
             ),
-            ("ai_programs", "A.I. programs", ai::karma_spent(&now.base)),
+            (
+                "ai_programs",
+                k("A.I. programs"),
+                ai::karma_spent(&now.base),
+            ),
             // Keeping a sprite costs less than keeping a spirit.
-            ("sprites", "Sprites", service * tasks + kept),
+            ("sprites", k("Sprites"), service * tasks + kept),
             (
                 "submersion",
-                "Submersion",
+                k("Submersion"),
                 resonance::submersion_karma(&now.base),
             ),
         ] {
@@ -589,9 +594,9 @@ impl Calculator<'_> {
             counted * self.rule(Rule::FreeContacts) + self.rule(Rule::FreeContactPoints);
         let beyond = (ordinary - out.contact_pool).max(0) + (high - charisma * 4).max(0);
         let karma = self.rule(Rule::ContactKarma) * beyond;
-        out.karma.push(("contacts", "Contacts", karma));
+        out.karma.push(("contacts", k("Contacts"), karma));
         let enemies = contacts::enemy_karma(&self.draft.contacts, self.draft.rules());
-        out.karma.push(("enemies", "Enemies", -enemies));
+        out.karma.push(("enemies", k("Enemies"), -enemies));
     }
 
     fn nuyen(&self, out: &mut Accounts) {
@@ -615,6 +620,6 @@ impl Calculator<'_> {
             )
         });
         out.nuyen = granted + i64::from(karma) * each;
-        out.karma.push(("nuyen", "Nuyen", karma));
+        out.karma.push(("nuyen", k("Nuyen"), karma));
     }
 }

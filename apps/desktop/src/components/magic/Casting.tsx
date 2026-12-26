@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { ComputedCharacter, Sustained } from "../../store/types";
 import { lasts } from "./Kept";
 import { FIELD } from "./parts";
+import { codes, name, t } from "../../lang";
 
 const SPIRIT_SKILLS = ["Summoning", "Binding", "Banishing"];
 
@@ -25,10 +26,10 @@ export default function Casting({ saved, wounds, keep, roll }: { saved: Computed
   return (
     <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4">
       <div className="flex flex-wrap items-center gap-4 mb-3">
-        <h2 className="text-sm font-semibold text-cyber-heading font-mono">// Magic</h2>
+        <h2 className="text-sm font-semibold text-cyber-heading font-mono">// {t("Magic")}</h2>
         {magic.spells.length > 0 && (
           <label className="flex items-center gap-2 text-xs font-mono text-cyber-text-dim">
-            Force
+            {t("Force")}
             <input
               type="number"
               min={1}
@@ -39,25 +40,27 @@ export default function Casting({ saved, wounds, keep, roll }: { saved: Computed
             />
           </label>
         )}
-        {resist && die(resist.value, "Resist drain", false)}
-        {skills.map((s) => s.pool !== null && die(s.pool, s.name))}
+        {resist && die(resist.value, t("Resist drain"), false)}
+        {skills.map((s) => s.pool !== null && die(s.pool, name("skills/skills", s.name)))}
       </div>
       <div className="space-y-1">
         {base.spells.map((s) => {
           const casting = magic.spells.find((c) => c.id === s.id);
           if (!casting) return null;
+          const shown = name("spells/spells", s.name);
+          const skill = name("skills/skills", casting.skill);
           return (
             <div key={s.id} className="flex items-center gap-3 text-xs font-mono text-cyber-text-dim">
-              <span className="flex-1 text-cyber-text">{s.name}{s.alchemical ? " (preparation)" : ""}</span>
-              <span>drain {casting.drain_by_force[force - 1] ?? casting.drain}</span>
-              {casting.pool === null ? <span>needs {casting.skill}</span> : die(casting.pool, `${casting.skill}: ${s.name}`)}
+              <span className="flex-1 text-cyber-text">{s.alchemical ? t("{name} (preparation)", { name: shown }) : shown}</span>
+              <span>{t("drain {drain}", { drain: casting.drain_by_force[force - 1] ?? codes("formula", casting.drain) })}</span>
+              {casting.pool === null ? <span>{t("needs {skill}", { skill })}</span> : die(casting.pool, `${skill}: ${shown}`)}
               {lasts(s.duration) && (
                 <button
-                  aria-label={`Keep up ${s.name}`}
+                  aria-label={t("Keep up {name}", { name: shown })}
                   onClick={() => keep({ name: s.name, category: s.category, drain: 0, focus: "", force: force })}
                   className="px-2 py-0.5 border border-cyber-border rounded hover:border-cyber-blue hover:text-cyber-blue"
                 >
-                  Keep up
+                  {t("Keep up")}
                 </button>
               )}
             </div>

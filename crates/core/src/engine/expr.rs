@@ -6,24 +6,40 @@
 
 use std::fmt;
 
+use crate::model::said::{Arg, IntoArg, Said};
+use crate::say;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ExprError {
     UnknownVariable { name: String, expr: String },
     RatingOutOfRange { rating: i64, expr: String },
-    Syntax { reason: String, expr: String },
+    Syntax { reason: Said, expr: String },
+}
+
+impl ExprError {
+    pub fn said(&self) -> Said {
+        match self {
+            Self::UnknownVariable { name, expr } => {
+                say!("unknown value '{name}' in formula '{expr}'", name, expr)
+            }
+            Self::RatingOutOfRange { rating, expr } => {
+                say!("rating {rating} is not listed in '{expr}'", rating, expr)
+            }
+            Self::Syntax { reason, expr } => say!("{reason} in formula '{expr}'", reason, expr),
+        }
+    }
 }
 
 impl fmt::Display for ExprError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::UnknownVariable { name, expr } => {
-                write!(f, "unknown value '{name}' in formula '{expr}'")
-            }
-            Self::RatingOutOfRange { rating, expr } => {
-                write!(f, "rating {rating} is not listed in '{expr}'")
-            }
-            Self::Syntax { reason, expr } => write!(f, "{reason} in formula '{expr}'"),
-        }
+        f.write_str(&self.said())
+    }
+}
+
+/// As a part of another sentence.
+impl IntoArg for ExprError {
+    fn into_arg(self) -> Arg {
+        Arg::Said(self.said())
     }
 }
 
@@ -85,10 +101,10 @@ pub fn evaluate<V: Variables + ?Sized>(expr: &str, vars: &V) -> Result<f64, Expr
     };
     let value = p.comparison()?;
     if p.pos != tokens.len() {
-        return Err(p.error("unexpected text"));
+        return Err(p.error(say!("unexpected text")));
     }
     if !value.is_finite() {
-        return Err(p.error("result is not a number"));
+        return Err(p.error(say!("result is not a number")));
     }
     Ok(value)
 }
@@ -120,7 +136,7 @@ pub fn cost<V: Variables + ?Sized>(expr: &str, vars: &V) -> Result<Cost, ExprErr
         });
     }
     let (min, max) = range.split_once('-').ok_or_else(|| ExprError::Syntax {
-        reason: "expected a price range".to_string(),
+        reason: say!("expected a price range"),
         expr: expr.to_string(),
     })?;
     Ok(Cost::Variable {
@@ -205,7 +221,7 @@ pub fn capacity<V: Variables + ?Sized>(expr: &str, vars: &V) -> Result<Capacity,
     let inner = e[open + 1..]
         .strip_suffix(']')
         .ok_or_else(|| ExprError::Syntax {
-            reason: "unbalanced '['".to_string(),
+            reason: say!("unbalanced '{brace}'", brace = "["),
             expr: expr.to_string(),
         })?;
     let uses = if inner.trim() == "*" {
@@ -268,7 +284,7 @@ const SYMBOLS: [&str; 14] = [
 ];
 
 fn tokenize(expr: &str) -> Result<Vec<Token>, ExprError> {
-    let syntax = |reason: String| ExprError::Syntax {
+    let syntax = |reason: Said| ExprError::Syntax {
         reason,
         expr: expr.to_string(),
     };
@@ -279,7 +295,7 @@ fn tokenize(expr: &str) -> Result<Vec<Token>, ExprError> {
         if c == '{' {
             let end = rest
                 .find('}')
-                .ok_or_else(|| syntax("unbalanced '{'".to_string()))?;
+                .ok_or_else(|| syntax(say!("unbalanced '{brace}'", brace = "{")))?;
             tokens.push(Token::Name(rest[1..end].trim().to_string()));
             len = end + 1;
         } else if c.is_ascii_digit() || c == '.' {
@@ -288,7 +304,7 @@ fn tokenize(expr: &str) -> Result<Vec<Token>, ExprError> {
                 .unwrap_or(rest.len());
             let n = rest[..len]
                 .parse()
-                .map_err(|_| syntax(format!("bad number '{}'", &rest[..len])))?;
+                .map_err(|_| syntax(say!("bad number '{number}'", number = &rest[..len])))?;
             tokens.push(Token::Number(n));
         } else if c.is_alphabetic() {
             len = rest
@@ -315,12 +331,12 @@ fn tokenize(expr: &str) -> Result<Vec<Token>, ExprError> {
             tokens.push(Token::Op(s));
             len = s.len();
         } else {
-            return Err(syntax(format!("unexpected '{c}'")));
+            return Err(syntax(say!("unexpected '{c}'", c = c.to_string())));
         }
         rest = rest[len..].trim_start();
     }
     if tokens.is_empty() {
-        return Err(syntax("empty formula".to_string()));
+        return Err(syntax(say!("empty formula")));
     }
     Ok(tokens)
 }
@@ -339,9 +355,9 @@ struct Parser<'a, V: Variables + ?Sized> {
 }
 
 impl<V: Variables + ?Sized> Parser<'_, V> {
-    fn error(&self, reason: &str) -> ExprError {
+    fn error(&self, reason: Said) -> ExprError {
         ExprError::Syntax {
-            reason: reason.to_string(),
+            reason,
             expr: self.expr.to_string(),
         }
     }
@@ -359,7 +375,7 @@ impl<V: Variables + ?Sized> Parser<'_, V> {
     fn comparison(&mut self) -> Result<f64, ExprError> {
         self.depth += 1;
         if self.depth > MAX_DEPTH {
-            return Err(self.error("too deeply nested"));
+            return Err(self.error(say!("too deeply nested")));
         }
         let left = self.sum()?;
         let value = match self.take_op(&[">=", "<=", "!=", ">", "<", "="]) {
@@ -395,7 +411,7 @@ impl<V: Variables + ?Sized> Parser<'_, V> {
         while let Some(op) = self.take_op(&["*", "/", "mod", "%"]) {
             let right = self.unary()?;
             if op != "*" && right == 0.0 {
-                return Err(self.error("division by zero"));
+                return Err(self.error(say!("division by zero")));
             }
             match op {
                 "*" => total *= right,
@@ -420,7 +436,7 @@ impl<V: Variables + ?Sized> Parser<'_, V> {
             let value = self.comparison()?;
             return match self.take_op(&[")"]) {
                 Some(_) => Ok(value),
-                None => Err(self.error("missing ')'")),
+                None => Err(self.error(say!("missing ')'"))),
             };
         }
         match self.tokens.get(self.pos).cloned() {
@@ -440,7 +456,7 @@ impl<V: Variables + ?Sized> Parser<'_, V> {
                         expr: self.expr.to_string(),
                     })
             }
-            _ => Err(self.error("expected a value")),
+            _ => Err(self.error(say!("expected a value"))),
         }
     }
 
@@ -450,7 +466,7 @@ impl<V: Variables + ?Sized> Parser<'_, V> {
             args.push(self.comparison()?);
         }
         if self.take_op(&[")"]).is_none() {
-            return Err(self.error("missing ')'"));
+            return Err(self.error(say!("missing ')'")));
         }
         match (name.to_ascii_lowercase().as_str(), args.as_slice()) {
             ("number", [a]) => Ok(*a),
@@ -459,7 +475,7 @@ impl<V: Variables + ?Sized> Parser<'_, V> {
             ("round", [a]) => Ok((a + 0.5).floor()),
             ("min", all) => Ok(all.iter().copied().fold(f64::INFINITY, f64::min)),
             ("max", all) => Ok(all.iter().copied().fold(f64::NEG_INFINITY, f64::max)),
-            _ => Err(self.error(&format!("unknown function '{name}'"))),
+            _ => Err(self.error(say!("unknown function '{name}'", name))),
         }
     }
 }

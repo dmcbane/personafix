@@ -20,7 +20,7 @@ use super::sr6_traits::{
     self,
     play::{self, Sr6Play},
 };
-use crate::model::said::Said;
+use crate::model::said::{Said, k};
 use crate::model::{
     attributes::{Attributes, RacialLimits},
     character::{CharacterBase, ComputedCharacter},
@@ -30,6 +30,7 @@ use crate::model::{
     sr6::{Sr6Effects, effects},
 };
 use crate::rules::{sr6_creation::KNOWLEDGE, sr6_life_path};
+use crate::say;
 
 pub const LANGUAGE: &str = "Language";
 /// Levels of a language: known, specialist, expert.
@@ -39,19 +40,19 @@ pub const EXPERT: u8 = 3;
 
 /// Physical and mental attributes: field, code and name.
 pub const ATTRIBUTES: [(&str, &str, &str); 8] = [
-    ("body", "BOD", "Body"),
-    ("agility", "AGI", "Agility"),
-    ("reaction", "REA", "Reaction"),
-    ("strength", "STR", "Strength"),
-    ("willpower", "WIL", "Willpower"),
-    ("logic", "LOG", "Logic"),
-    ("intuition", "INT", "Intuition"),
-    ("charisma", "CHA", "Charisma"),
+    ("body", "BOD", k("Body")),
+    ("agility", "AGI", k("Agility")),
+    ("reaction", "REA", k("Reaction")),
+    ("strength", "STR", k("Strength")),
+    ("willpower", "WIL", k("Willpower")),
+    ("logic", "LOG", k("Logic")),
+    ("intuition", "INT", k("Intuition")),
+    ("charisma", "CHA", k("Charisma")),
 ];
 pub const SPECIAL: [(&str, &str, &str); 3] = [
-    ("edge", "EDG", "Edge"),
-    ("magic", "MAG", "Magic"),
-    ("resonance", "RES", "Resonance"),
+    ("edge", "EDG", k("Edge")),
+    ("magic", "MAG", k("Magic")),
+    ("resonance", "RES", k("Resonance")),
 ];
 
 /// Numbers that only SR6 has.
@@ -124,7 +125,7 @@ pub struct Traits {
     /// Highest ratings of the Infected, by metatype.
     infected: Option<Quality>,
     /// Effects that couldn't be read.
-    pub problems: Vec<String>,
+    pub problems: Vec<Said>,
 }
 
 impl Traits {
@@ -255,33 +256,33 @@ pub fn skill_blocked(
     traits: &Traits,
     name: &str,
     attribute: &str,
-) -> Option<String> {
+) -> Option<Said> {
     use MagicTradition::*;
     if traits.forbids(name) {
-        return Some("a quality rules it out".to_string());
+        return Some(say!("a quality rules it out"));
     }
     match (attribute, tradition) {
         ("RES", Some(Technomancer)) => None,
-        ("RES", _) => Some("only technomancers can learn it".to_string()),
+        ("RES", _) => Some(say!("only technomancers can learn it")),
         ("MAG", Some(Magician | MysticAdept)) => None,
         // p. 159
         ("MAG", Some(t)) if t.aspect() == Some(name) => None,
         ("MAG", Some(t)) if t.aspect().is_some() => {
-            Some("aspected magicians have only one magical skill".to_string())
+            Some(say!("aspected magicians have only one magical skill"))
         }
-        ("MAG", _) => Some("only magicians can learn it".to_string()),
+        ("MAG", _) => Some(say!("only magicians can learn it")),
         _ => None,
     }
 }
 
 /// How a language is spoken, or that the character knows about something (p. 97-99).
-pub fn knowledge_level(k: &KnowledgeSkill) -> &'static str {
-    match (k.category.as_str(), k.native, k.rating) {
-        (_, true, _) => "native",
-        (LANGUAGE, _, 0 | 1) => "basic",
-        (LANGUAGE, _, 2) => "specialist",
-        (LANGUAGE, _, 3) => "expert",
-        (LANGUAGE, _, _) => "native",
+pub fn knowledge_level(own: &KnowledgeSkill) -> &'static str {
+    match (own.category.as_str(), own.native, own.rating) {
+        (_, true, _) => k("native"),
+        (LANGUAGE, _, 0 | 1) => k("basic"),
+        (LANGUAGE, _, 2) => k("specialist"),
+        (LANGUAGE, _, 3) => k("expert"),
+        (LANGUAGE, _, _) => k("native"),
         _ => "",
     }
 }
@@ -317,22 +318,22 @@ fn skill_pool(c: &ComputedCharacter, fact: &SkillFacts, own: Option<&Skill>) -> 
 
 /// Tests made with attributes alone, with their codes.
 const TESTS: [(&str, &[&str]); 10] = [
-    ("Defense", &["REA", "INT"]),
+    (k("Defense"), &["REA", "INT"]),
     // p. 108
-    ("Surprise", &["REA", "INT"]),
-    ("Resist damage", &["BOD"]),
+    (k("Surprise"), &["REA", "INT"]),
+    (k("Resist damage"), &["BOD"]),
     // p. 67-68
-    ("Composure", &["WIL", "CHA"]),
-    ("Judge intentions", &["WIL", "INT"]),
-    ("Memory", &["LOG", "INT"]),
-    ("Lift and carry", &["BOD", "WIL"]),
+    (k("Composure"), &["WIL", "CHA"]),
+    (k("Judge intentions"), &["WIL", "INT"]),
+    (k("Memory"), &["LOG", "INT"]),
+    (k("Lift and carry"), &["BOD", "WIL"]),
     // p. 121
     (TOXINS, &["BOD", "WIL"]),
     // p. 120
-    ("Healing: Stun", &["BOD", "WIL"]),
-    ("Healing: Physical", &["BOD", "BOD"]),
+    (k("Healing: Stun"), &["BOD", "WIL"]),
+    (k("Healing: Physical"), &["BOD", "BOD"]),
 ];
-const TOXINS: &str = "Toxin resistance";
+const TOXINS: &str = k("Toxin resistance");
 
 /// The tests that an attribute counts for, by its code.
 pub fn tests_with(code: &str) -> impl Iterator<Item = &'static str> {
@@ -410,8 +411,7 @@ pub fn arm(c: &mut ComputedCharacter) {
     let mut weapons = arms::of(&user, &mut notes);
     weapons.extend(sr6_arts::weapons(&c.base, &user, &mut notes));
     let vehicles = rides::of(&user, &mut notes);
-    c.unapplied
-        .extend(notes.into_iter().map(Said::untranslated));
+    c.unapplied.extend(notes);
     let magic = sr6_magic::of(c);
     let arts = sr6_arts::sheet(c);
     if let Some(sheet) = &mut c.sr6 {
@@ -451,14 +451,14 @@ pub fn sheet(
 }
 
 /// Notes on what the app can't apply, with where to read about it.
-pub fn unapplied(base: &CharacterBase) -> Vec<String> {
+pub fn unapplied(base: &CharacterBase) -> Vec<Said> {
     let mut notes = Traits::of(&base.qualities).problems;
     let extras = sr6_traits::extras(base);
     notes.extend(Bonuses::of(&base.items).with(&extras).notes);
     notes.extend(without_rules(&base.items));
     notes.extend(sr6_life_path::unapplied(base));
     let unknown = base.qualities.iter().filter(|q| q.data.is_none());
-    notes.extend(unknown.map(|q| format!("{}: the game data doesn't have it", q.label())));
+    notes.extend(unknown.map(|q| say!("{name}: the game data doesn't have it", name = q.said())));
     notes
 }
 

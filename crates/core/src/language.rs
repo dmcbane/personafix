@@ -114,6 +114,29 @@ impl Language {
         }
     }
 
+    /// Short codes of the game data, such as "10P" or "SA/BF". They are translated word by word,
+    /// as one letter means something else in every context.
+    pub fn codes(&self, context: &str, text: &str) -> String {
+        let one = |text: &str| {
+            let keys = [key(context, text), text.to_string()];
+            let mut found = keys.iter().filter_map(|key| self.words.get(key));
+            match found.next() {
+                Some(Translation::Text(text)) => Some(text.clone()),
+                _ => None,
+            }
+        };
+        let made = one(text).unwrap_or_else(|| {
+            let mut made = String::new();
+            for part in text.split_inclusive(|c: char| !c.is_ascii_alphabetic()) {
+                let word = part.trim_end_matches(|c: char| !c.is_ascii_alphabetic());
+                made += &one(word).unwrap_or_else(|| word.to_string());
+                made += &part[word.len()..];
+            }
+            made
+        });
+        self.shown(made)
+    }
+
     /// The name of something of the game data. Kinds are asked in turn; without any that has the
     /// name, it stays as it is.
     pub fn name(&self, kinds: &[&str], english: &str) -> String {
@@ -167,7 +190,8 @@ impl Language {
             Arg::Text(text) => text.clone(),
             Arg::Decimal { number, digits } => self.number(*number, *digits),
             Arg::Name { name, kind } => self.name(&[kind.as_str()], name),
-            Arg::Word { word } => self.t(word),
+            Arg::Word { word, context } if context.is_empty() => self.t(word),
+            Arg::Word { word, context } => self.t_in(context, word),
             Arg::Said(said) => self.said(said),
             Arg::List { list, with } => {
                 let with = match with {
@@ -229,10 +253,11 @@ pub(crate) mod tests {
     pub(crate) fn german() -> Language {
         let words = json!({
             "Skill": "Fertigkeit", "Skills": "Fertigkeiten", "Force @spirit": "Kraftstufe",
-            "Needs {what}": "Braucht {what}", " or ": " oder ",
+            "Needs {what}": "Braucht {what}", " or ": " oder ", "Grenade": "Granate",
+            "Right @side": "rechts", "P @damage": "K", "S @damage": "B", "S @duration": "A", "Per Spell @range": "wie Zauber",
             "{n} point left | {n} points left": {"one": "Noch {n} Punkt", "other": "Noch {n} Punkte"},
         });
-        let names = json!({"skills/skills": {"Baking": "Ährenkunde", "Juggling": "Balancieren"}});
+        let names = json!({"gear/gears": {"Small box": "Kistchen"}, "skills/skills": {"Baking": "Ährenkunde", "Juggling": "Balancieren"}});
         Language::new(
             "de",
             serde_json::from_value(words).unwrap(),
@@ -264,6 +289,17 @@ pub(crate) mod tests {
         );
         assert!(de.order("Ährenkunde", "Balancieren").is_lt());
         assert_eq!((en.code(), de.code()), ("en", "de"));
+    }
+
+    #[test]
+    fn codes_are_translated_word_by_word() {
+        let de = german();
+        assert_eq!(de.codes("damage", "(9P(f)/5S"), "(9K(f)/5B");
+        assert_eq!(de.codes("damage", "Grenade"), "Granate");
+        assert_eq!(de.codes("duration", "S"), "A");
+        assert_eq!(de.codes("range", "Per Spell"), "wie Zauber");
+        assert_eq!(de.codes("damage", "PS 3 m"), "PS 3 m");
+        assert_eq!(Language::default().codes("damage", "9P"), "9P");
     }
 
     #[test]

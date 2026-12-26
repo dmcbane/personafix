@@ -1,3 +1,4 @@
+import { t } from "../lang/words";
 import type { CharacterDraft, MagicTradition, Quality, Sr6InfectedPicks } from "./types";
 
 /** `arts` of a quality's game data, as far as the choices need it. */
@@ -100,8 +101,8 @@ export function asBefore(draft: CharacterDraft, next: (d: CharacterDraft) => Cha
 /** Why a new character can't be infected; empty if it can. */
 export function infectionBlocked(draft: CharacterDraft, q: Quality): string {
   if (!rulesOf(q).infection) return "";
-  if (infection(draft)) return "There can only be one kind of infection.";
-  return draft.magic_tradition === "Technomancer" ? "The virus doesn't go with Resonance." : "";
+  if (infection(draft)) return t("There can only be one kind of infection.");
+  return draft.magic_tradition === "Technomancer" ? t("The virus doesn't go with Resonance.") : "";
 }
 
 /** Karma for becoming one of them. */

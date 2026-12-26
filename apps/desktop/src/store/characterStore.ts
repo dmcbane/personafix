@@ -1,4 +1,4 @@
-import type { Said } from "../lang/words";
+import { t, type Said } from "../lang/words";
 import { fmtErr } from "../utils";
 import { create } from "zustand";
 import { invoke } from "@tauri-apps/api/core";
@@ -159,7 +159,7 @@ interface CharacterState {
   applyEvents: (characterId: string, events: LedgerEvent[]) => Promise<void>;
   /** Damage and spent Edge: shown at once, and saved after a moment without changes. */
   /** Makes what a plugin has proposed, and says what went wrong beside that. */
-  acceptPluginChanges: (token: string) => Promise<string | null>;
+  acceptPluginChanges: (token: string) => Promise<Said | null>;
   setCondition: (condition: Condition) => void;
   /** Why the last one couldn't be saved. */
   conditionError: string;
@@ -580,7 +580,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
     const modules = get().draft?.purchases.life_modules;
     if (!modules?.length) return;
     get().setLifeModules(modules).catch((err) => {
-      const message = `Couldn't apply the life modules: ${fmtErr(err)}`;
+      const message = t("Couldn't apply the life modules: {error}", { error: fmtErr(err) });
       set({ validationErrors: [{ severity: "Error", field: "life_modules", message }] });
     });
   },
@@ -881,7 +881,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
       if (get().draft !== draft) return;
       set({
         validationErrors: [
-          { severity: "Error", field: "validation", message: `Couldn't check the character: ${fmtErr(err)}` },
+          { severity: "Error", field: "validation", message: t("Couldn't check the character: {error}", { error: fmtErr(err) }) },
         ],
         budget: [],
       });
@@ -967,7 +967,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
         await invoke("record_condition", { characterId: savedCharacter.base.id, condition });
         set({ conditionError: "" });
       } catch (err) {
-        set({ conditionError: `Damage and Edge couldn't be saved: ${fmtErr(err)}` });
+        set({ conditionError: t("Damage and Edge couldn't be saved: {error}", { error: fmtErr(err) }) });
       }
     };
     unsaved = { save, timer: setTimeout(() => void save(), 1000) };
@@ -975,7 +975,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
 
   acceptPluginChanges: async (token) => {
     await saveCondition();
-    const done = await invoke<{ character: ComputedCharacter; problem: string | null }>("accept_plugin_changes", { token });
+    const done = await invoke<{ character: ComputedCharacter; problem: Said | null }>("accept_plugin_changes", { token });
     set({ savedCharacter: withUnsaved(done.character) });
     return done.problem;
   },

@@ -4,6 +4,7 @@ import type { RollResult } from "../DiceRoller";
 import { Button, FIELD, Line, Text } from "../magic/parts";
 import Rejection from "./Rejection";
 import { flatDice, shifted, shiftOf } from "./states";
+import { anything, num, rich, said, t, tn } from "../../lang";
 
 export interface PowersProps {
   saved: ComputedCharacter;
@@ -24,14 +25,14 @@ export default function Powers(props: PowersProps) {
   if (notes.length === 0 && tests.length === 0 && !infected?.essence && !infected?.at_risk.length) return null;
   return (
     <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4 text-sm">
-      <h2 className="text-sm font-semibold text-cyber-heading font-mono mb-3">// Powers</h2>
+      <h2 className="text-sm font-semibold text-cyber-heading font-mono mb-3">// {t("Powers")}</h2>
       {infected?.essence && <Essence {...props} store={infected.essence} months={infected.months} />}
       {infected && infected.at_risk.length > 0 && <Rejection {...props} infected={infected} />}
-      {tests.map((t) => <Test key={t.name} {...props} of={t} heal={(boxes) => change(healed(saved, boxes))} />)}
+      {tests.map((test) => <Test key={test.name} {...props} of={test} heal={(boxes) => change(healed(saved, boxes))} />)}
       {notes.map((n, i) => (
         <details key={i} className="mb-1">
           <summary className="cursor-pointer text-cyber-text">
-            {n.name} <span className="text-xs text-cyber-text-dim">{n.place}</span>
+            {anything(n.name)} <span className="text-xs text-cyber-text-dim">{said(n.place)}</span>
           </summary>
           <ul className="ml-4 mt-1 list-disc text-xs text-cyber-text-dim">
             {n.lines.map((line) => <li key={line}>{line}</li>)}
@@ -48,19 +49,20 @@ function healed({ condition }: ComputedCharacter, boxes: number): Partial<Condit
   return { physical: condition.physical - physical, stun: Math.max(0, condition.stun - (boxes - physical)) };
 }
 
-function Test({ of: t, saved, wounds, roll, heal }: PowersProps & { of: Sr6PowerTest; heal: (boxes: number) => void }) {
-  const attributes = t.dice + t.times * shifted(saved, t.attributes);
-  const flat = t.kind === "value" ? 0 : flatDice(saved, t.attributes);
-  const pool = Math.max(0, attributes + flat + (t.kind === "action" ? wounds : 0));
+function Test({ of: test, saved, wounds, roll, heal }: PowersProps & { of: Sr6PowerTest; heal: (boxes: number) => void }) {
+  const attributes = test.dice + test.times * shifted(saved, test.attributes);
+  const flat = test.kind === "value" ? 0 : flatDice(saved, test.attributes);
+  const pool = Math.max(0, attributes + flat + (test.kind === "action" ? wounds : 0));
+  const shown = anything(test.name);
   const act = () => {
-    const { hits } = roll(pool, `${t.name} (${pool})`);
-    if (t.kind === "heals") heal(hits + saved.computed_attributes.body + shiftOf(saved, "BOD"));
+    const { hits } = roll(pool, `${shown} (${pool})`);
+    if (test.kind === "heals") heal(hits + saved.computed_attributes.body + shiftOf(saved, "BOD"));
   };
   return (
-    <Line name={t.name} details={[t.against && `against ${t.against}`, t.text].filter(Boolean).join(" · ")}>
-      {t.kind === "value"
+    <Line name={shown} details={[test.against && t("against {what}", { what: anything(test.against) }), test.text].filter(Boolean).join(" · ")}>
+      {test.kind === "value"
         ? <Text>{pool}</Text>
-        : <Button label={`Use ${t.name}`} disabled={pool === 0} onClick={act}>{pool} dice</Button>}
+        : <Button label={t("Use {name}", { name: shown })} disabled={pool === 0} onClick={act}>{t("{dice} dice", { dice: pool })}</Button>}
     </Line>
   );
 }
@@ -83,30 +85,32 @@ function Essence({ saved, busy, apply, store: [now, most], months }: PowersProps
     <div className="mb-3 space-y-2">
       <div className="flex flex-wrap items-center gap-3">
         <span className="text-cyber-text">
-          Essence: <span className="font-mono text-cyber-green">{(now / 100).toFixed(2)}</span> of {most / 100}
+          {rich("Essence: {now} of {most}", {
+            now: <span className="font-mono text-cyber-green">{num(now / 100, 2)}</span>, most: num(most / 100),
+          })}
         </span>
-        <Button disabled={busy || now >= most} onClick={() => apply([drained(100, "Drained")])}>Drain a point</Button>
-        <Button disabled={busy || now <= 0} onClick={() => apply([drained(-100, "Lost over time")])}>Lose a point</Button>
+        <Button disabled={busy || now >= most} onClick={() => apply([drained(100, "Drained")])}>{t("Drain a point")}</Button>
+        <Button disabled={busy || now <= 0} onClick={() => apply([drained(-100, "Lost over time")])}>{t("Lose a point")}</Button>
         <Text>
-          A point goes every {months === 1 ? "month" : `${months} months`}, a week sooner for each power used.
+          {tn(months, "A point goes every month, a week sooner for each power used.", "A point goes every {n} months, a week sooner for each power used.")}
         </Text>
       </div>
-      {now <= 0 && <p className="text-xs text-cyber-red">Dies in {body + willpower} days without new Essence.</p>}
+      {now <= 0 && <p className="text-xs text-cyber-red">{t("Dies in {days} days without new Essence.", { days: body + willpower })}</p>}
       {to && (
         <div className="flex flex-wrap items-center gap-3">
-          <select aria-label="Attribute to boost" value={to.id} onChange={(e) => setInto(e.target.value)} className={FIELD}>
-            {boosts.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+          <select aria-label={t("Attribute to boost")} value={to.id} onChange={(e) => setInto(e.target.value)} className={FIELD}>
+            {boosts.map((s) => <option key={s.id} value={s.id}>{anything(s.label)}</option>)}
           </select>
           <Button
-            label="Boost it"
+            label={t("Boost it")}
             disabled={busy || now < 100 || (states[to.id] ?? 0) >= to.most}
             onClick={() => apply([drained(-100, to.label), put({ [to.id]: (states[to.id] ?? 0) + 1 })])}
           >
-            Boost it for a point
+            {t("Boost it for a point")}
           </Button>
           {on.length > 0 && (
-            <Button label="End of the boosts" disabled={busy} onClick={() => apply([put(Object.fromEntries(on.map((s) => [s.id, 0])))])}>
-              12 hours are over
+            <Button label={t("End of the boosts")} disabled={busy} onClick={() => apply([put(Object.fromEntries(on.map((s) => [s.id, 0])))])}>
+              {t("12 hours are over")}
             </Button>
           )}
         </div>

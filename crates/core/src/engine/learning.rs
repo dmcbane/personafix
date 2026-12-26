@@ -2,7 +2,7 @@
 //! `docs/parity/creation-sr4.md` and `creation-sr5.md`; the prices of levels are shared with
 //! creation.
 
-use crate::model::said::{Said, name};
+use crate::model::said::{Arg, Joint, Said, list, name, word};
 use crate::say;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -41,7 +41,7 @@ pub struct Raise {
     /// Price of the next level.
     pub karma: i32,
     /// Why it can't be raised. Empty: it can.
-    pub blocked: String,
+    pub blocked: Said,
     /// Price of a specialization. None: it can't have another.
     pub specialization: Option<i32>,
     /// The skill group that raising or specializing it alone breaks for good. Empty: none.
@@ -478,11 +478,11 @@ impl Learner<'_> {
         most.max(critter.into())
     }
 
-    fn at_most(&self, rating: u8, most: i32) -> String {
+    fn at_most(&self, rating: u8, most: i32) -> Said {
         match i32::from(rating) >= most {
-            true if most <= 0 => "Can't be learned".to_string(),
-            true => format!("{most} is the highest"),
-            false => String::new(),
+            true if most <= 0 => say!("Can't be learned"),
+            true => say!("{most} is the highest", most),
+            false => Said::default(),
         }
     }
 
@@ -609,7 +609,7 @@ impl Learner<'_> {
         let shut = self.has(EffectKind::SkillDisabled, &fact.name)
             || (!fact.group.is_empty() && self.has(EffectKind::SkillGroupDisabled, &fact.group));
         let blocked = if shut {
-            "Can't be learned".to_string()
+            say!("Can't be learned")
         } else if !unlocked(
             &self.c.base,
             &self.c.effects,
@@ -617,7 +617,7 @@ impl Learner<'_> {
             &fact.category,
             &fact.group,
         ) {
-            "Needs the talent for it".to_string()
+            say!("Needs the talent for it")
         } else {
             self.at_most(from, self.most(&fact.name, from))
         };
@@ -764,15 +764,15 @@ impl Learner<'_> {
         categories.dedup();
         let barred = categories.iter().any(|c| self.has(EffectKind::NoGroups, c));
         let blocked = if usable.is_empty() {
-            "Needs the talent for it".to_string()
+            say!("Needs the talent for it")
         } else if self.has(EffectKind::SkillGroupDisabled, name) || barred {
-            "Can't be learned as a group".to_string()
+            say!("Can't be learned as a group")
         } else if alone {
-            "Broken: its skills are raised one by one".to_string()
+            say!("Broken: its skills are raised one by one")
         } else if apart {
-            "Broken until its skills are equal again".to_string()
+            say!("Broken until its skills are equal again")
         } else if special {
-            "Broken by a specialization".to_string()
+            say!("Broken by a specialization")
         } else {
             self.at_most(from, self.usual_most())
         };
@@ -793,12 +793,12 @@ impl Learner<'_> {
 
 /// Whether the rules allow an event, at the price it says. `c.learning` and
 /// `c.resonance` must be filled in.
-pub fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<(), String> {
+pub fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<(), Said> {
     if let LedgerEvent::HouseRulesChanged { house } = event {
         let problems = house.problems(c.base.edition);
         return match problems.is_empty() {
             true => Ok(()),
-            false => Err(problems.join("; ")),
+            false => Err(say!("{name}", name = list(problems, Joint::Semicolon))),
         };
     }
     if c.base.edition == Edition::SR6 {
@@ -806,17 +806,27 @@ pub fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<(), String> {
     }
     let left = c.total_karma_earned - c.total_karma_spent;
     let afford = |karma: i32| match karma > left {
-        true => Err(format!("That costs {karma} karma, and {left} is left")),
+        true => Err(say!(
+            "That costs {karma} karma, and {left} is left",
+            karma,
+            left
+        )),
         false => Ok(()),
     };
-    let raise = |found: Option<&Raise>, name: &str, from: u8, to: u8, karma: i32| {
-        let r = found.ok_or_else(|| format!("{name} can't be raised"))?;
+    let raise = |found: Option<&Raise>, name: Arg, from: u8, to: u8, karma: i32| {
+        let r = found.ok_or_else(|| say!("{name} can't be raised", name))?;
         if !r.blocked.is_empty() {
-            return Err(format!("{name}: {}", r.blocked));
+            return Err(say!("{name}: {problem}", name, problem = &r.blocked));
         }
         if (from, to) != (r.from, r.from + 1) || karma != r.karma {
             let (from, to, karma) = (r.from, r.from + 1, r.karma);
-            return Err(format!("{name} goes from {from} to {to} for {karma} karma"));
+            return Err(say!(
+                "{name} goes from {from} to {to} for {karma} karma",
+                name,
+                from,
+                to,
+                karma
+            ));
         }
         afford(karma)
     };
@@ -833,7 +843,7 @@ pub fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<(), String> {
             karma_cost,
         } => {
             let found = named(&l.attributes, attribute, "");
-            raise(found.as_ref(), attribute, *from, *to, *karma_cost)
+            raise(found.as_ref(), word(attribute), *from, *to, *karma_cost)
         }
         LedgerEvent::SkillImproved {
             skill_name,
@@ -844,18 +854,37 @@ pub fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<(), String> {
             ..
         } => {
             let found = named(&l.skills, skill_name, subject);
-            raise(found.as_ref(), skill_name, *from, *to, *karma_cost)
+            raise(
+                found.as_ref(),
+                name("", skill_name),
+                *from,
+                *to,
+                *karma_cost,
+            )
         }
         LedgerEvent::SkillLearned { skill, karma_cost } => {
             let subject = skill.subject();
             if skill.exotic && subject.is_empty() {
-                return Err(format!("{}: say what it is for", skill.name));
+                return Err(say!(
+                    "{name}: say what it is for",
+                    name = name("", &skill.name)
+                ));
             }
             if skill.exotic && named(&l.skills, &skill.name, subject).is_some() {
-                return Err(format!("{} ({subject}) is known already", skill.name));
+                return Err(say!(
+                    "{name} ({subject}) is known already",
+                    name = name("", &skill.name),
+                    subject = name("", subject)
+                ));
             }
             let found = named(&l.skills, &skill.name, "");
-            raise(found.as_ref(), &skill.name, 0, skill.rating, *karma_cost)
+            raise(
+                found.as_ref(),
+                name("", &skill.name),
+                0,
+                skill.rating,
+                *karma_cost,
+            )
         }
         LedgerEvent::SkillGroupImproved {
             group_name,
@@ -865,7 +894,13 @@ pub fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<(), String> {
             ..
         } => {
             let found = named(&l.groups, group_name, "");
-            raise(found.as_ref(), group_name, *from, *to, *karma_cost)
+            raise(
+                found.as_ref(),
+                name("skills/skillgroups", group_name),
+                *from,
+                *to,
+                *karma_cost,
+            )
         }
         LedgerEvent::KnowledgeSkillImproved {
             skill_name,
@@ -874,23 +909,32 @@ pub fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<(), String> {
             karma_cost,
         } => {
             let found = named(&l.knowledge, skill_name, "");
-            raise(found.as_ref(), skill_name, *from, *to, *karma_cost)
+            raise(
+                found.as_ref(),
+                name("", skill_name),
+                *from,
+                *to,
+                *karma_cost,
+            )
         }
         LedgerEvent::KnowledgeSkillLearned { skill, karma_cost } => {
             let known = c.base.knowledge_skills.iter();
             let mut known = known.map(|k| k.name.to_lowercase());
             if skill.name.trim().is_empty() {
-                return Err("Name the skill".to_string());
+                return Err(say!("Name the skill"));
             }
             if known.any(|k| k == skill.name.to_lowercase()) {
-                return Err(format!("{} is known already", skill.name));
+                return Err(say!(
+                    "{name} is known already",
+                    name = name("", &skill.name)
+                ));
             }
             if skill.native {
-                return Err("Native languages are only learned as a child".to_string());
+                return Err(say!("Native languages are only learned as a child"));
             }
             let mut found = l.new_knowledge.iter();
             let found = found.find(|r| r.category == skill.category);
-            raise(found, &skill.name, 0, skill.rating, *karma_cost)
+            raise(found, name("", &skill.name), 0, skill.rating, *karma_cost)
         }
         LedgerEvent::SpecializationLearned {
             skill_name,
@@ -900,10 +944,14 @@ pub fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<(), String> {
         } => {
             let all = if *knowledge { &l.knowledge } else { &l.skills };
             let price = named(all, skill_name, "").and_then(|r| r.specialization);
-            let price = price
-                .ok_or_else(|| format!("{skill_name} can't have another specialization now"))?;
+            let price = price.ok_or_else(|| {
+                say!(
+                    "{name} can't have another specialization now",
+                    name = name("", skill_name)
+                )
+            })?;
             if specialization.trim().is_empty() {
-                return Err("Name the specialization".to_string());
+                return Err(say!("Name the specialization"));
             }
             let has = |all: &[Specialization]| all.iter().any(|s| s.name == *specialization);
             let twice = match knowledge {
@@ -917,16 +965,22 @@ pub fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<(), String> {
                 }
             };
             if twice {
-                return Err(format!("{skill_name} ({specialization}) is known already"));
+                return Err(say!(
+                    "{name} ({subject}) is known already",
+                    name = name("", skill_name),
+                    subject = name("", specialization)
+                ));
             }
             if price != *karma_cost {
-                return Err(format!(
-                    "A specialization of {skill_name} costs {price} karma"
+                return Err(say!(
+                    "A specialization of {name} costs {price} karma",
+                    name = name("", skill_name),
+                    price
                 ));
             }
             afford(price)
         }
-        LedgerEvent::ExpertiseLearned { .. } => Err("Only SR6 has expertises".to_string()),
+        LedgerEvent::ExpertiseLearned { .. } => Err(say!("Only SR6 has expertises")),
         LedgerEvent::CyberzombieMade { .. } => match changed::zombie_problem(&c.base) {
             Some(problem) => Err(problem),
             None => Ok(()),
@@ -1103,7 +1157,7 @@ mod tests {
             Some(build)
         };
         c.build = rules(&[(Rule::SpecializationBreaksGroup, 0)]);
-        assert_eq!((group(&c).blocked.as_str(), group(&c).from), ("", 2));
+        assert_eq!((&*group(&c).blocked, group(&c).from), ("", 2));
         c.build = rules(&[(Rule::SpecializationBreaksGroup, 0), (Rule::Regroup, 0)]);
         assert!(group(&c).blocked.contains("one by one"));
     }
@@ -1177,7 +1231,9 @@ mod tests {
         let mut c = base(Edition::SR4);
         c.skills = vec![skill("Pistols", 6, &[]), skill("Con", 5, &["Fast Talk"])];
         let l = computed(&c).learning;
-        assert!(find(&l.skills, "Pistols").blocked.contains('6'));
+        let blocked = &find(&l.skills, "Pistols").blocked;
+        assert_eq!(*blocked, "6 is the highest");
+        assert_eq!(blocked.template(), "{most} is the highest");
         assert_eq!(find(&l.skills, "Con").blocked, "");
         // SR4 has one specialization for each skill.
         assert_eq!(find(&l.skills, "Con").specialization, None);
@@ -1303,7 +1359,7 @@ mod tests {
         c.skills = vec![skill("Pistols", 3, &[])];
         assert!(group(&c).blocked.contains("equal"));
         c.skills = vec![skill("Pistols", 3, &[]), skill("Longarms", 3, &[])];
-        assert_eq!((group(&c).blocked.as_str(), group(&c).karma), ("", 20));
+        assert_eq!((&*group(&c).blocked, group(&c).karma), ("", 20));
         c.skills[0] = skill("Pistols", 3, &["Tasers"]);
         assert!(group(&c).blocked.contains("specialization"));
         // SR4 groups never come back.

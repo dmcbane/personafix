@@ -4,7 +4,7 @@ import { useCharacterStore, type CharacterSummary, type Edition } from "../store
 import type { CharacterDraft, CritterOwner, HouseRules } from "../store/types";
 import { fmtErr } from "../utils";
 import { Button, FIELD, Finder, Problem, useAnswer } from "./magic/parts";
-import { name as named, sorted, t } from "../lang";
+import { name as named, said, sorted, t, type Said } from "../lang";
 
 interface CritterOption {
   id: string;
@@ -39,8 +39,8 @@ export interface CritterOrder {
 
 /** Makes a critter and opens it in the builder. */
 export async function startCritter(edition: Edition, order: CritterOrder, house: HouseRules) {
-  const { draft, notes } = await invoke<{ draft: CharacterDraft; notes: string[] }>("build_critter", { edition, order, house });
-  if (notes.length > 0) throw new Error(notes.join("; "));
+  const { draft, notes } = await invoke<{ draft: CharacterDraft; notes: Said[] }>("build_critter", { edition, order, house });
+  if (notes.length > 0) throw new Error(notes.map(said).join("; "));
   useCharacterStore.getState().openDraft(draft);
 }
 

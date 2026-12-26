@@ -3,6 +3,7 @@ import type { Contact, Edition, GroupReach } from "../../store/types";
 import Suggest from "../Suggest";
 import { Check, Count, FIELD, Problem, Text, useAnswer } from "../magic/parts";
 import { REACH, most, reachTotal } from "./contact";
+import { t } from "../../lang";
 
 interface Suggestions {
   known: { name: string; page: string; connection: number; relation: string; also: string; reach: GroupReach | null }[];
@@ -45,7 +46,7 @@ export default function ContactForm({
     set(edition === "SR4" ? { reach, group_rating: total } : { reach, connection: Math.min(connection, Math.max(1, total)) });
   };
   const setRole = (archetype: string) => {
-    const known = answer?.known.find((k) => k.name === archetype);
+    const known = answer?.known.find((one) => one.name === archetype);
     if (edition !== "SR6" || !known) return set({ archetype });
     set({
       archetype,
@@ -55,7 +56,7 @@ export default function ContactForm({
       ...(known.reach && { reach: known.reach }),
     });
   };
-  const picked = answer?.known.find((k) => k.name === contact.archetype);
+  const picked = answer?.known.find((one) => one.name === contact.archetype);
 
   const text = (key: "metatype" | "gender" | "age" | "payment" | "hobby" | "personal_life" | "location" | "group_name" | "file" | "relation", label: string, options: string[] = []) => (
     <Suggest value={contact[key]} onChange={(value) => set({ [key]: value })} options={options} placeholder={label} />
@@ -69,21 +70,21 @@ export default function ContactForm({
           type="text"
           value={contact.name}
           onChange={(e) => set({ name: e.target.value })}
-          placeholder="Contact name"
+          placeholder={t("Contact name")}
           className={`${FIELD} flex-1 min-w-40`}
         />
-        <Suggest value={contact.archetype} onChange={setRole} options={answer?.known.map((k) => k.name) ?? []} placeholder="What the contact does" />
+        <Suggest value={contact.archetype} onChange={setRole} options={answer?.known.map((one) => one.name) ?? []} placeholder={t("What the contact does")} />
       </div>
       {picked?.page.trim() && (
         <Text>
           {picked.page}
-          {picked.also && `. Can also be: ${picked.also}`}
+          {picked.also && t(". Can also be: {also}", { also: picked.also })}
         </Text>
       )}
       <div className="flex gap-4 flex-wrap">
         {!sr6Group && (
           <Count
-            label="Connection"
+            label={t("Connection")}
             value={contact.connection}
             min={least}
             max={Math.max(limit ?? connection, 1)}
@@ -91,38 +92,38 @@ export default function ContactForm({
           />
         )}
         {contact.fixed_loyalty > 0 ? (
-          <Text>Loyalty {contact.loyalty}, which can't change</Text>
+          <Text>{t("Loyalty {loyalty}, which can't change", { loyalty: contact.loyalty })}</Text>
         ) : (
-          <Count label="Loyalty" value={contact.loyalty} min={least} max={Math.max(limit ?? loyalty, 1)} onChange={(n) => set({ loyalty: n })} />
+          <Count label={t("Loyalty")} value={contact.loyalty} min={least} max={Math.max(limit ?? loyalty, 1)} onChange={(n) => set({ loyalty: n })} />
         )}
-        {edition === "SR6" && <Count label="Favours owed to you" value={contact.favors} min={-24} max={48} onChange={(favors) => set({ favors })} />}
-        {(enemies || contact.enemy) && <Check checked={contact.enemy} onChange={(enemy) => set({ enemy, pet: false })}>Enemy</Check>}
+        {edition === "SR6" && <Count label={t("Favours owed to you")} value={contact.favors} min={-24} max={48} onChange={(favors) => set({ favors })} />}
+        {(enemies || contact.enemy) && <Check checked={contact.enemy} onChange={(enemy) => set({ enemy, pet: false })}>{t("Enemy")}</Check>}
         {edition === "SR5" && (
           <>
-            <Check checked={contact.family} onChange={(family) => set({ family })}>Family</Check>
-            <Check checked={contact.blackmail} onChange={(blackmail) => set({ blackmail })}>Blackmail</Check>
+            <Check checked={contact.family} onChange={(family) => set({ family })}>{t("Family")}</Check>
+            <Check checked={contact.blackmail} onChange={(blackmail) => set({ blackmail })}>{t("Blackmail")}</Check>
           </>
         )}
         {edition !== "SR4" && (
           <Check checked={contact.group} disabled={!!contact.brought_by} onChange={(group) => set({ group })}>
-            Group
+            {t("Group")}
           </Check>
         )}
         {edition !== "SR6" && (
           <>
-            <Check checked={contact.pet} onChange={(pet) => set({ pet, enemy: false })}>Pet</Check>
-            <Check checked={contact.free} disabled={!!contact.brought_by} onChange={(free) => set({ free })}>Free</Check>
+            <Check checked={contact.pet} onChange={(pet) => set({ pet, enemy: false })}>{t("Pet")}</Check>
+            <Check checked={contact.free} disabled={!!contact.brought_by} onChange={(free) => set({ free })}>{t("Free")}</Check>
           </>
         )}
       </div>
       {(sr6Group || edition === "SR4") && (
         <div className="flex gap-3 flex-wrap items-center">
-          <Text>{sr6Group ? `Group, Connection ${contact.connection}:` : `Group, +${contact.group_rating}:`}</Text>
+          <Text>{sr6Group ? t("Group, Connection {connection}:", { connection: contact.connection }) : t("Group, +{n}:", { n: contact.group_rating })}</Text>
           {REACH.filter((r) => sr6Group || r.sr4.length > 0).map((r) => (
             <label key={r.key} className="flex items-center gap-1 text-xs font-mono text-cyber-text-dim">
-              {r.label}
+              {t(r.label)}
               <select
-                aria-label={r.label}
+                aria-label={t(r.label)}
                 value={contact.reach[r.key]}
                 onChange={(e) => setReach(r.key, Number(e.target.value))}
                 className={FIELD}
@@ -134,26 +135,26 @@ export default function ContactForm({
         </div>
       )}
       <button onClick={() => setMore(!more)} className="text-xs font-mono text-cyber-text-dim hover:text-cyber-green">
-        {more ? "▲ less" : "▼ more about the contact"}
+        {more ? t("▲ less") : t("▼ more about the contact")}
       </button>
       {more && (
         <>
           <div className="flex gap-2 flex-wrap">
-            {text("relation", edition === "SR6" ? "Type, or two with a comma" : "How you know each other", answer?.relations)}
-            {text("metatype", "Metatype")}
-            {text("gender", "Gender", answer?.genders)}
-            {text("age", "Age", answer?.ages)}
-            {text("payment", "Preferred payment", answer?.payments)}
-            {text("hobby", "Hobby or vice", answer?.hobbies)}
-            {text("personal_life", "Personal life", answer?.lives)}
-            {text("location", "Location")}
-            {text("group_name", "Name of the group")}
-            {text("file", "Its character file")}
+            {text("relation", edition === "SR6" ? t("Type, or two with a comma") : t("How you know each other"), answer?.relations)}
+            {text("metatype", t("Metatype"))}
+            {text("gender", t("Gender"), answer?.genders)}
+            {text("age", t("Age"), answer?.ages)}
+            {text("payment", t("Preferred payment"), answer?.payments)}
+            {text("hobby", t("Hobby or vice"), answer?.hobbies)}
+            {text("personal_life", t("Personal life"), answer?.lives)}
+            {text("location", t("Location"))}
+            {text("group_name", t("Name of the group"))}
+            {text("file", t("Its character file"))}
           </div>
           <textarea
             value={contact.notes}
             onChange={(e) => set({ notes: e.target.value })}
-            placeholder="Notes about the contact"
+            placeholder={t("Notes about the contact")}
             rows={3}
             className={`${FIELD} w-full`}
           />

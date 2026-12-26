@@ -5,18 +5,20 @@ use super::{
     emerged::{ECHO, FORM, SPRITE, echoes, grade, is_technomancer},
 };
 use crate::ledger::events::ItemChange;
+use crate::model::said::{self, Said};
 use crate::model::{
     character::ComputedCharacter,
     items::OwnedItem,
     magic::{ComplexForm, GradeStep},
 };
+use crate::say;
 
-type Allowed = Result<(), String>;
+type Allowed = Result<(), Said>;
 
 fn technomancer(c: &ComputedCharacter) -> Allowed {
     match is_technomancer(c) {
         true => Ok(()),
-        false => Err("Only technomancers have Resonance".to_string()),
+        false => Err(say!("Only technomancers have Resonance")),
     }
 }
 
@@ -30,26 +32,33 @@ pub fn submersion(
     new_grade: u8,
     step: &GradeStep,
     nuyen: i64,
-) -> Result<i32, String> {
+) -> Result<i32, Said> {
     technomancer(c)?;
     let next = usize::from(c.submersion_grade) + 1;
     if usize::from(new_grade) != next {
-        return Err(format!("The next grade is {next}, not {new_grade}"));
+        return Err(say!(
+            "The next grade is {next}, not {new_grade}",
+            next,
+            new_grade
+        ));
     }
     if next > resonance(c) {
-        return Err(format!("Grade {next} needs Resonance {next}"));
+        return Err(say!("Grade {next} needs Resonance {next}", next));
     }
     if *step != GradeStep::default() || nuyen != 0 {
-        return Err("SR6 submersion has only one price".to_string());
+        return Err(say!("SR6 submersion has only one price"));
     }
     Ok(10 + next as i32)
 }
 
 /// Karma for a new complex form.
-pub fn form(c: &ComputedCharacter, form: &ComplexForm) -> Result<i32, String> {
+pub fn form(c: &ComputedCharacter, form: &ComplexForm) -> Result<i32, Said> {
     technomancer(c)?;
     if c.base.complex_forms.iter().any(|f| f.id == form.id) {
-        return Err(format!("{} can't be changed", form.name));
+        return Err(say!(
+            "{name} can't be changed",
+            name = said::name("complexforms/complexforms", &form.name)
+        ));
     }
     check_form(form, &c.base.complex_forms)?;
     Ok(FORM)
@@ -57,41 +66,44 @@ pub fn form(c: &ComputedCharacter, form: &ComplexForm) -> Result<i32, String> {
 
 /// The same form can be learned again with another choice.
 pub fn check_form(form: &ComplexForm, known: &[ComplexForm]) -> Allowed {
-    let name = &form.name;
+    let name = said::name("complexforms/complexforms", &form.name);
     if form.rating != 0 {
-        return Err(format!("{name}: SR6 forms have no rating"));
+        return Err(say!("{name}: SR6 forms have no rating", name));
     }
     if form.free {
-        return Err(format!("{name}: submersion teaches echoes, not forms"));
+        return Err(say!("{name}: submersion teaches echoes, not forms", name));
     }
     let pick = form.data.as_ref().and_then(|d| d.pointer("/rules/pick"));
     if pick.is_some() && form.choice.trim().is_empty() {
-        return Err(format!("{name}: choose what it is for"));
+        return Err(say!("{name}: choose what it is for", name));
     }
-    let same = |f: &&ComplexForm| f.name == *name && f.choice == form.choice;
+    let same = |f: &&ComplexForm| f.name == form.name && f.choice == form.choice;
     match known.iter().any(|f| same(&f)) {
-        true => Err(format!("{name} is known already")),
+        true => Err(say!("{name} is known already", name)),
         false => Ok(()),
     }
 }
 
 fn echo(c: &ComputedCharacter, item: &OwnedItem) -> Allowed {
     technomancer(c)?;
-    let name = &item.name;
+    let name = said::name(&item.kind, &item.name);
     if echoes(c).count() >= grade(c).max(0) as usize {
-        return Err(format!("{name}: each grade of submersion gives one echo"));
+        return Err(say!(
+            "{name}: each grade of submersion gives one echo",
+            name
+        ));
     }
     // Checks that it can be read before it is paid for.
-    effect(&item.data, name)?;
+    effect(&item.data, &item.name)?;
     if item.data.pointer("/rules/pick").is_some() && item.choice.trim().is_empty() {
-        return Err(format!("{name}: choose what it is for"));
+        return Err(say!("{name}: choose what it is for", name));
     }
     let most = item.data["most"].as_u64();
-    let most = most.ok_or_else(|| format!("{name} isn't an echo that can be chosen"))?;
-    let same = echoes(c).filter(|e| e.name == *name && e.choice == item.choice);
+    let most = most.ok_or_else(|| say!("{name} isn't an echo that can be chosen", name))?;
+    let same = echoes(c).filter(|e| e.name == item.name && e.choice == item.choice);
     match (same.count() as u64) < most {
         true => Ok(()),
-        false => Err(format!("{name} can't be had again")),
+        false => Err(say!("{name} can't be had again", name)),
     }
 }
 
@@ -107,8 +119,11 @@ fn room(c: &ComputedCharacter, registered: bool) -> Allowed {
         return Ok(());
     }
     Err(match registered {
-        true => format!("Only {most} sprites can be registered: as many as Resonance"),
-        false => "Only one sprite can be there without being registered".to_string(),
+        true => say!(
+            "Only {most} sprites can be registered: as many as Resonance",
+            most
+        ),
+        false => say!("Only one sprite can be there without being registered"),
     })
 }
 
@@ -119,7 +134,10 @@ pub fn gain(c: &ComputedCharacter, item: &OwnedItem) -> Allowed {
         SPRITE => {
             technomancer(c)?;
             if item.rating < 1 {
-                return Err(format!("{}: choose a level", item.name));
+                return Err(say!(
+                    "{name}: choose a level",
+                    name = said::name(&item.kind, &item.name)
+                ));
             }
             room(c, item.bonded)
         }
@@ -137,8 +155,14 @@ pub fn change(c: &ComputedCharacter, id: &str, change: &ItemChange) -> Allowed {
         return Ok(());
     };
     match item.kind.as_str() {
-        ECHO => Err(format!("{} stays as it is", item.name)),
-        SPRITE if change.rating.is_some() => Err(format!("{} keeps its level", item.name)),
+        ECHO => Err(say!(
+            "{name} stays as it is",
+            name = said::name(&item.kind, &item.name)
+        )),
+        SPRITE if change.rating.is_some() => Err(say!(
+            "{name} keeps its level",
+            name = said::name(&item.kind, &item.name)
+        )),
         SPRITE if change.bonded == Some(true) && !item.bonded => room(c, true),
         _ => Ok(()),
     }
@@ -147,7 +171,10 @@ pub fn change(c: &ComputedCharacter, id: &str, change: &ItemChange) -> Allowed {
 pub fn lose(c: &ComputedCharacter, id: &str) -> Allowed {
     let echo = echoes(c).find(|e| e.id == id);
     match echo {
-        Some(echo) => Err(format!("{} can't be given back", echo.name)),
+        Some(echo) => Err(say!(
+            "{name} can't be given back",
+            name = said::name(&echo.kind, &echo.name)
+        )),
         None => Ok(()),
     }
 }

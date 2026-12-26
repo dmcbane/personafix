@@ -10,8 +10,10 @@ use crate::model::{
     items::{OwnedItem, find},
     magic::MagicTradition,
     qualities::{Quality, QualityType},
+    said::{Said, name},
 };
 use crate::rules::{sr4::SR4Rules, sr5::SR5Rules, traits::CharacterRules};
+use crate::say;
 
 const MUTANT: &str = "Mutant Critters";
 pub const ZOMBIE: &str = "Cyberzombie";
@@ -85,18 +87,21 @@ pub fn is_zombie(base: &CharacterBase) -> bool {
 }
 
 /// Why this character can't become one.
-pub fn zombie_problem(base: &CharacterBase) -> Option<String> {
+pub fn zombie_problem(base: &CharacterBase) -> Option<Said> {
     if base.edition != Edition::SR4 {
-        return Some("Only SR4 characters can become cyberzombies".to_string());
+        return Some(say!("Only SR4 characters can become cyberzombies"));
     }
     if is_zombie(base) {
-        return Some("The character is a cyberzombie already".to_string());
+        return Some(say!("The character is a cyberzombie already"));
     }
     if base.essence().essence.0 >= 0 {
-        return Some("A cyberzombie needs an Essence below 0".to_string());
+        return Some(say!("A cyberzombie needs an Essence below 0"));
     }
     if !base.items.iter().any(|i| i.name == STIMULATOR) {
-        return Some(format!("A cyberzombie needs the implant {STIMULATOR}"));
+        return Some(say!(
+            "A cyberzombie needs the implant {name}",
+            name = name("cyberware/cyberwares", STIMULATOR)
+        ));
     }
     None
 }
@@ -137,7 +142,7 @@ fn zombie_effects(base: &CharacterBase) -> Vec<Effect> {
 }
 
 /// It loses Resonance, and its Magic becomes 1, which only initiation raises. `items` came with the change.
-pub fn become_zombie(base: &mut CharacterBase, items: &[OwnedItem]) -> Result<(), String> {
+pub fn become_zombie(base: &mut CharacterBase, items: &[OwnedItem]) -> Result<(), Said> {
     if let Some(problem) = zombie_problem(base) {
         return Err(problem);
     }
@@ -152,7 +157,7 @@ pub fn become_zombie(base: &mut CharacterBase, items: &[OwnedItem]) -> Result<()
 }
 
 /// Written down, for a character that uses those of its metatype.
-fn own_limits(base: &mut CharacterBase) -> Result<&mut RacialLimits, String> {
+fn own_limits(base: &mut CharacterBase) -> Result<&mut RacialLimits, Said> {
     if base.racial_limits.is_none() {
         let rules: &dyn CharacterRules = match base.edition {
             Edition::SR4 => &SR4Rules,
@@ -160,7 +165,12 @@ fn own_limits(base: &mut CharacterBase) -> Result<&mut RacialLimits, String> {
         };
         base.racial_limits = rules.racial_limits(&base.metatype);
     }
-    let unknown = || format!("Nothing is known about {}", base.metatype);
+    let unknown = || {
+        say!(
+            "Nothing is known about {name}",
+            name = name("metatypes/metatypes", base.metatype.to_string())
+        )
+    };
     base.racial_limits.as_mut().ok_or_else(unknown)
 }
 
@@ -172,16 +182,19 @@ pub fn possess(
     spirit: &CharacterBase,
     vessel: &CharacterBase,
     immunity: OwnedItem,
-) -> Result<CharacterBase, String> {
+) -> Result<CharacterBase, Said> {
     if spirit.edition != vessel.edition || spirit.edition == Edition::SR6 {
-        return Err("Spirits only possess characters of their own edition".to_string());
+        return Err(say!("Spirits only possess characters of their own edition"));
     }
     if spirit.id == vessel.id {
-        return Err("A spirit can't possess itself".to_string());
+        return Err(say!("A spirit can't possess itself"));
     }
     let takes_over = ["Possession", "Inhabitation"];
     if !has_power(spirit, |p| takes_over.contains(&p.name.as_str())) {
-        return Err(format!("{} can't possess anyone", spirit.name));
+        return Err(say!(
+            "{name} can't possess anyone",
+            name = spirit.name.as_str()
+        ));
     }
     let mut out = spirit.clone();
     out.name = format!("{} (Possessed)", vessel.name);

@@ -1,11 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
-import { qualityLabel } from "../../store/helpers";
+import { qualityShown } from "../../store/helpers";
 import type { ComputedCharacter, LedgerEvent, Quality, Sr6StepOffer } from "../../store/types";
 import { fmtErr } from "../../utils";
 import Suggest from "../Suggest";
 import QualityPicker from "./QualityPicker";
 import { button, field, row } from "./ui";
+import { anything, name, said, sorted, t, tIn } from "../../lang";
 
 /** Takes steps on quality paths. */
 export default function PathSteps({ saved, applying, apply }: {
@@ -28,15 +29,15 @@ export default function PathSteps({ saved, applying, apply }: {
   const chosen = offers.find((o) => key(o) === open);
   return (
     <div className="mt-4">
-      <h3 className="text-sm font-semibold text-cyber-heading font-mono mb-2">// Quality Paths</h3>
+      <h3 className="text-sm font-semibold text-cyber-heading font-mono mb-2">// {t("Quality Paths")}</h3>
       {offers.length === 0 && (
-        <p className="text-sm text-cyber-text-dim">No step can be taken now. Some need a certain quality, or enough Heat.</p>
+        <p className="text-sm text-cyber-text-dim">{t("No step can be taken now. Some need a certain quality, or enough Heat.")}</p>
       )}
-      <select aria-label="Path step" value={chosen ? open : ""} onChange={(e) => setOpen(e.target.value)} className={`${field} w-full`}>
-        <option value="">Take a step ({offers.length})…</option>
+      <select aria-label={t("Path step")} value={chosen ? open : ""} onChange={(e) => setOpen(e.target.value)} className={`${field} w-full`}>
+        <option value="">{t("Take a step ({n})…", { n: offers.length })}</option>
         {[...new Set(offers.map((o) => o.path))].map((path) => (
-          <optgroup key={path} label={path}>
-            {offers.filter((o) => o.path === path).map((o) => <option key={key(o)} value={key(o)}>{o.name}</option>)}
+          <optgroup key={path} label={name("qualities/paths", path)}>
+            {offers.filter((o) => o.path === path).map((o) => <option key={key(o)} value={key(o)}>{name("qualities/paths", o.name)}</option>)}
           </optgroup>
         ))}
       </select>
@@ -74,51 +75,51 @@ function Step({ offer, saved, applying, onTake }: {
   return (
     <div className="mt-2 border border-cyber-border rounded p-3 space-y-2 text-sm">
       <p className="text-cyber-text-dim">
-        {offer.when && `When: ${offer.when}. `}({offer.place})
-        {["by", "half"].some((key) => key in ((offer.data.heat ?? {}) as object)) && " The app changes your Heat."}
+        {offer.when && `${t("When: {when}.", { when: offer.when })} `}({said(offer.place)})
+        {["by", "half"].some((key) => key in ((offer.data.heat ?? {}) as object)) && ` ${t("The app changes your Heat.")}`}
       </p>
       <div className="flex flex-wrap gap-2 items-center">
         {offer.asks && (offer.options.length > 0 ? (
-          <select aria-label="About" value={choice} onChange={(e) => setChoice(e.target.value)} className={field}>
-            <option value="">{offer.asks}…</option>
-            {offer.options.map((o) => <option key={o}>{o}</option>)}
+          <select aria-label={tIn("topic", "About")} value={choice} onChange={(e) => setChoice(e.target.value)} className={field}>
+            <option value="">{anything(offer.asks)}…</option>
+            {sorted(offer.options, anything).map((o) => <option key={o} value={o}>{anything(o)}</option>)}
           </select>
-        ) : <Suggest value={choice} onChange={setChoice} options={[]} placeholder={offer.asks} />)}
+        ) : <Suggest value={choice} onChange={setChoice} options={[]} placeholder={offer.asks && anything(offer.asks)} />)}
         {offer.gains.map(({ qualities }, i) => qualities.length > 1 && (
-          <select key={i} aria-label={`Level of ${qualities[0].name}`} value={levels[i]}
+          <select key={i} aria-label={t("Level of {name}", { name: name("qualities/qualities", qualities[0].name) })} value={levels[i]}
             onChange={(e) => setLevels(levels.map((l, at) => (at === i ? Number(e.target.value) : l)))} className={field}>
-            {qualities.map((q, at) => <option key={at} value={at}>{qualityLabel(q)}</option>)}
+            {qualities.map((q, at) => <option key={at} value={at}>{qualityShown(q)}</option>)}
           </select>
         ))}
         {offer.open_karma && (
-          <label className="text-xs text-cyber-text-dim">Karma <input type="number" min={1} value={karma} onChange={(e) => setKarma(e.target.value)} className={`${field} w-20`} /></label>
+          <label className="text-xs text-cyber-text-dim">{t("Karma")} <input type="number" min={1} value={karma} onChange={(e) => setKarma(e.target.value)} className={`${field} w-20`} /></label>
         )}
         {offer.nuyen_at_least > 0 && (
-          <label className="text-xs text-cyber-text-dim">Nuyen <input type="number" min={offer.nuyen_at_least} value={nuyen} onChange={(e) => setNuyen(e.target.value)} className={`${field} w-28`} /></label>
+          <label className="text-xs text-cyber-text-dim">{t("Nuyen")} <input type="number" min={offer.nuyen_at_least} value={nuyen} onChange={(e) => setNuyen(e.target.value)} className={`${field} w-28`} /></label>
         )}
       </div>
-      {gained.length > 0 && <p className="text-cyber-text">Brings: {gained.map(qualityLabel).join(", ")}</p>}
+      {gained.length > 0 && <p className="text-cyber-text">{t("Brings: {names}", { names: gained.map(qualityShown).join(", ") })}</p>}
       {offer.buys && (reward ? (
         <div className={row}>
-          <span className="flex-1">{bought ? "Buys" : "Rid of"} {qualityLabel(reward)}</span>
-          <button onClick={() => { setBought(null); setLeft(""); }} className={button}>Change</button>
+          <span className="flex-1">{bought ? t("Buys {name}", { name: qualityShown(reward) }) : t("Rid of {name}", { name: qualityShown(reward) })}</span>
+          <button onClick={() => { setBought(null); setLeft(""); }} className={button}>{t("Change")}</button>
         </div>
       ) : (
         <>
           <QualityPicker price={(q) => Math.max(0, q.cost - (offer.buys?.credit ?? 0))}
-            blocked={(q) => (saved.base.qualities.some((own) => own.id === q.id) ? "The character has it already." : "")}
+            blocked={(q) => (saved.base.qualities.some((own) => own.id === q.id) ? t("The character has it already.") : "")}
             offered={(q) => q.quality_type === "Positive" && !q.data?.infected && !(q.data?.arts as { infectedPower?: boolean } | undefined)?.infectedPower}
             metatype={saved.base.metatype} talent={saved.base.magic_tradition} onAdd={setBought} />
           {offer.buys.buyOff && (
-            <select aria-label="Buy off" value={left} onChange={(e) => setLeft(e.target.value)} className={field}>
-              <option value="">Or be rid of…</option>
-              {negative.map((q) => <option key={q.id} value={q.id}>{qualityLabel(q)}</option>)}
+            <select aria-label={t("Buy off")} value={left} onChange={(e) => setLeft(e.target.value)} className={field}>
+              <option value="">{t("Or be rid of…")}</option>
+              {negative.map((q) => <option key={q.id} value={q.id}>{qualityShown(q)}</option>)}
             </select>
           )}
         </>
       ))}
       <button
-        aria-label="Take the step"
+        aria-label={t("Take the step")}
         disabled={applying || !!missing}
         onClick={() => onTake({
           PathStepped: {
@@ -130,7 +131,9 @@ function Step({ offer, saved, applying, onTake }: {
         })}
         className={button}
       >
-        Take the step{cost > 0 && ` for ${cost} karma`}{cost < 0 && ` and get ${-cost} karma`}
+        {cost > 0
+          ? t("Take the step for {cost} karma", { cost })
+          : cost < 0 ? t("Take the step and get {karma} karma", { karma: -cost }) : t("Take the step")}
       </button>
     </div>
   );

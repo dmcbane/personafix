@@ -10,12 +10,13 @@ import {
   type PriorityLevel,
   type MagicTradition,
 } from "../store/characterStore";
+import { k, num, rich, t } from "../lang";
 
 const TRADITIONS: { value: MagicTradition; label: string; desc: string }[] = [
-  { value: "Magician", label: "Magician", desc: "Casts spells and summons spirits" },
-  { value: "Adept", label: "Adept", desc: "Channels magic into physical power (Adept Powers)" },
-  { value: "MysticAdept", label: "Mystic Adept", desc: "Splits magic between spells and Adept Powers" },
-  { value: "Technomancer", label: "Technomancer", desc: "Uses Resonance and Complex Forms instead of magic" },
+  { value: "Magician", label: k("Magician"), desc: k("Casts spells and summons spirits") },
+  { value: "Adept", label: k("Adept"), desc: k("Channels magic into physical power (Adept Powers)") },
+  { value: "MysticAdept", label: k("Mystic Adept"), desc: k("Splits magic between spells and Adept Powers") },
+  { value: "Technomancer", label: k("Technomancer"), desc: k("Uses Resonance and Complex Forms instead of magic") },
 ];
 
 export default function PriorityPanel() {
@@ -30,16 +31,16 @@ export default function PriorityPanel() {
 
   const describe = (category: PriorityCategory, level: PriorityLevel): string => {
     if (category === "resources") {
-      return `${(draft.build?.resources[level] ?? 0).toLocaleString()}¥`;
+      return `${num((draft.build?.resources[level] ?? 0))}¥`;
     }
-    if (category !== "metatype") return PRIORITY_TABLE[category][level];
+    if (category !== "metatype") return t(PRIORITY_TABLE[category][level]);
     const points = limits && sr5SpecialPoints(limits, level);
-    return points == null ? "Not available" : `${points} special`;
+    return points == null ? t("Not available") : t("{n} special", { n: points });
   };
 
   const build = draft.build;
   const sumToTen = build?.method === "SumToTen";
-  const total = PRIORITY_CATEGORIES.reduce((t, c) => t + PRIORITY_VALUE[selection[c.key]], 0);
+  const total = PRIORITY_CATEGORIES.reduce((sum, c) => sum + PRIORITY_VALUE[selection[c.key]], 0);
   const allowed = (level: PriorityLevel) =>
     sumToTen ? 5 : (build?.priority_array ?? PRIORITY_LEVELS).filter((l) => l === level).length;
 
@@ -56,22 +57,18 @@ export default function PriorityPanel() {
   return (
     <div>
       <h2 className="text-xl font-semibold mb-4 text-cyber-heading">
-        // Priority Selection
+        // {t("Priority Selection")}
       </h2>
       <p className="text-sm text-cyber-text-dim mb-4 font-mono">
         {sumToTen ? (
-          <>
-            Choose any levels that add up to {build?.sum_to_ten} (A = 4, B = 3, C = 2, D = 1, E = 0).
-            Total:{" "}
-            <span className={total === build?.sum_to_ten ? "text-cyber-green" : "text-cyber-red"}>
-              {total}
-            </span>
-          </>
+          rich("Choose any levels that add up to {sum} (A = 4, B = 3, C = 2, D = 1, E = 0). Total: {total}", {
+            sum: build?.sum_to_ten,
+            total: <span className={total === build?.sum_to_ten ? "text-cyber-green" : "text-cyber-red"}>{total}</span>,
+          })
         ) : (
-          <>
-            Assign the levels {(build?.priority_array ?? PRIORITY_LEVELS).join(", ")}, one per
-            category. Selecting a level already in use will swap the two categories.
-          </>
+          t("Assign the levels {levels}, one per category. Selecting a level already in use will swap the two categories.", {
+            levels: (build?.priority_array ?? PRIORITY_LEVELS).join(", "),
+          })
         )}
       </p>
 
@@ -80,7 +77,7 @@ export default function PriorityPanel() {
           <thead>
             <tr className="border-b border-cyber-border">
               <th className="text-left py-2 pr-4 text-cyber-text-dim font-mono font-medium text-xs uppercase tracking-wider">
-                Category
+                {t("Category")}
               </th>
               {PRIORITY_LEVELS.map((level) => (
                 <th
@@ -96,7 +93,7 @@ export default function PriorityPanel() {
             {PRIORITY_CATEGORIES.map((cat) => (
               <tr key={cat.key} className="border-b border-cyber-border/50">
                 <td className="py-2 pr-4 font-medium text-cyber-heading">
-                  {cat.label}
+                  {t(cat.label)}
                 </td>
                 {PRIORITY_LEVELS.map((level) => {
                   const isSelected = selection[cat.key] === level;
@@ -136,7 +133,7 @@ export default function PriorityPanel() {
               className="bg-cyber-card border border-cyber-border rounded px-3 py-2"
             >
               <span className="text-cyber-text-dim font-mono">
-                {cat.label}:{" "}
+                {t(cat.label)}:{" "}
               </span>
               <span className="text-cyber-green font-mono font-bold">
                 {level}
@@ -153,20 +150,20 @@ export default function PriorityPanel() {
       {selection.magic_or_resonance !== "E" && !draft.racial_limits?.depth && (
         <div className="mt-6">
           <h3 className="text-base font-semibold text-cyber-heading font-mono mb-2">
-            // Awakened Tradition
+            // {t("Awakened Tradition")}
           </h3>
           <p className="text-xs text-cyber-text-dim font-mono mb-3">
-            Choose your tradition. This determines which abilities you can use.
+            {t("Choose your tradition. This determines which abilities you can use.")}
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {TRADITIONS.map((t) => {
-              const isSelected = draft.magic_tradition === t.value;
-              const starting = sr5StartingMagic(selection.magic_or_resonance, t.value);
+            {TRADITIONS.map((one) => {
+              const isSelected = draft.magic_tradition === one.value;
+              const starting = sr5StartingMagic(selection.magic_or_resonance, one.value);
               return (
                 <button
-                  key={t.value}
+                  key={one.value}
                   disabled={starting === 0}
-                  onClick={() => { setMagicTradition(t.value); }}
+                  onClick={() => { setMagicTradition(one.value); }}
                   className={`text-left px-3 py-2 rounded border text-sm font-mono transition-all ${
                     isSelected
                       ? "bg-cyber-green-dim border-cyber-green text-cyber-green shadow-glow"
@@ -174,19 +171,19 @@ export default function PriorityPanel() {
                   }`}
                 >
                   <div className="font-semibold">
-                    {t.label}
+                    {t(one.label)}
                     {starting > 0
                       ? ` (${starting})`
-                      : ` — not available at priority ${selection.magic_or_resonance}`}
+                      : ` — ${t("not available at priority {level}", { level: selection.magic_or_resonance })}`}
                   </div>
-                  <div className="text-xs mt-0.5 opacity-70">{t.desc}</div>
+                  <div className="text-xs mt-0.5 opacity-70">{t(one.desc)}</div>
                 </button>
               );
             })}
           </div>
           {!draft.magic_tradition && (
             <p className="mt-2 text-cyber-red text-xs font-mono">
-              Tradition required — choose one above.
+              {t("Tradition required — choose one above.")}
             </p>
           )}
         </div>

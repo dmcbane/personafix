@@ -1,3 +1,4 @@
+import { t } from "../../lang";
 import type { LedgerEvent, Sr6Magic } from "../../store/types";
 
 /** Takes drams from what the character has. What is lacking isn't taken; `lacking` says so. */
@@ -22,4 +23,4 @@ export const dramsOf = (magic: Sr6Magic) => magic.reagents.reduce((sum, r) => su
 
 /** Why that many can't be spent, or "". */
 export const lacking = (magic: Sr6Magic, wanted: number) =>
-  wanted > dramsOf(magic) ? `This takes ${wanted} drams of reagents, and you have ${dramsOf(magic)}.` : "";
+  wanted > dramsOf(magic) ? t("This takes {wanted} drams of reagents, and you have {there}.", { wanted, there: dramsOf(magic) }) : "";

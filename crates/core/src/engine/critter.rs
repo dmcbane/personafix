@@ -1,7 +1,7 @@
 //! Powers of critters that characters have: the Infected, shapeshifters, sapient critters, drakes,
 //! free spirits, and those who take certain drugs.
 
-use crate::model::said::Said;
+use crate::model::said::{Said, name};
 use crate::say;
 use std::collections::BTreeMap;
 
@@ -272,7 +272,7 @@ pub fn creation_problems(draft: &CharacterDraft) -> Vec<Said> {
 }
 
 /// The price of a power taken in play. None: the event is about something else.
-pub(super) fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<i32>, String> {
+pub(super) fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<i32>, Said> {
     let LedgerEvent::ItemAcquired {
         item, karma: paid, ..
     } = event
@@ -282,34 +282,30 @@ pub(super) fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option
     if item.kind != POWER {
         return Ok(None);
     }
+    let name = name(POWER, &item.name);
     let now = of(c);
     if !now.open {
-        return Err(format!(
-            "{} is only for some kinds of characters",
-            item.name
-        ));
+        return Err(say!("{name} is only for some kinds of characters", name));
     }
     let category = item.field("category").to_string();
     if !now.categories.is_empty() && !now.categories.contains(&category) {
-        return Err(format!(
-            "{} isn't a power this character can take",
-            item.name
-        ));
+        return Err(say!("{name} isn't a power this character can take", name));
     }
     if let Some((used, all)) = now.points {
         let cost = cost_in_points(item);
         if used + cost > f64::from(all) {
-            return Err(format!(
-                "{} takes {cost} power points, and {} are left",
-                item.name,
-                f64::from(all) - used
+            return Err(say!(
+                "{name} takes {cost} power points, and {left} are left",
+                name,
+                cost,
+                left = f64::from(all) - used
             ));
         }
     }
     let price = karma(&item.data, c.base.edition);
     match *paid == price {
         true => Ok(Some(price)),
-        false => Err(format!("{} costs {price} karma", item.name)),
+        false => Err(say!("{name} costs {karma} karma", name, karma = price)),
     }
 }
 

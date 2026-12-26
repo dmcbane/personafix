@@ -2,6 +2,8 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::improvements::Improvement;
+use super::said::{Arg, IntoArg, Joint, Said, list, name};
+use crate::say;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -62,6 +64,22 @@ impl Quality {
             false => format!("{} ({})", self.name, details.join(", ")),
         }
     }
+
+    /// The label, for a sentence that is translated.
+    pub fn said(&self) -> Said {
+        let own = name("qualities/qualities", &self.name);
+        let level = (self.level > 0).then(|| self.level.into_arg());
+        let choice = (!self.choice.is_empty()).then(|| name("", &self.choice));
+        let details: Vec<Arg> = level.into_iter().chain(choice).collect();
+        match details.is_empty() {
+            true => say!("{name}", name = own),
+            false => say!(
+                "{name} ({details})",
+                name = own,
+                details = list(details, Joint::Comma)
+            ),
+        }
+    }
 }
 
 /// How the ids of qualities start that came with something else: then the id of that, and a number.
@@ -90,6 +108,21 @@ pub fn remove_from(qualities: &mut Vec<Quality>, id: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn its_label_can_be_translated() {
+        let mut q = Quality {
+            name: "Tall".to_string(),
+            ..Default::default()
+        };
+        assert_eq!(q.said(), q.label());
+        q.level = 2;
+        assert_eq!(q.said(), "Tall (2)");
+        q.choice = "Hats".to_string();
+        assert_eq!(q.said(), "Tall (2, Hats)");
+        assert_eq!(q.said(), q.label());
+        assert_eq!(q.said().args()["name"], name("qualities/qualities", "Tall"));
+    }
 
     #[test]
     fn what_a_quality_brought_goes_with_it() {

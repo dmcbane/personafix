@@ -11,7 +11,9 @@ use super::{
     fit::listed,
 };
 use crate::engine::{expr, pools::Pools, sr6::attribute, sr6_traits::weapon_notes};
+use crate::model::said::{self, Said, k};
 use crate::model::{attributes::Attributes, items::OwnedItem};
+use crate::say;
 
 pub const RANGES: usize = 5;
 /// What lets someone choose between Stun and Physical damage without a weapon.
@@ -52,7 +54,7 @@ pub struct Sr6Weapon {
     /// It is gone when it is used: how many there are.
     pub thrown: Option<i32>,
     pub parts: Vec<String>,
-    pub notes: Vec<String>,
+    pub notes: Vec<Said>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
@@ -186,7 +188,7 @@ struct Damage {
 }
 
 impl Damage {
-    fn of(item: &OwnedItem) -> Result<Self, String> {
+    fn of(item: &OwnedItem) -> Result<Self, Said> {
         let value = number(item, "damageValue")?;
         Ok(Damage {
             value: value.map(|v| v.clamp(-100.0, 100.0).ceil() as i32),
@@ -236,12 +238,7 @@ struct Changes {
     recoil: Vec<Effect>,
 }
 
-fn changes(
-    weapon: &OwnedItem,
-    shoots: bool,
-    bonuses: &Bonuses,
-    notes: &mut Vec<String>,
-) -> Changes {
+fn changes(weapon: &OwnedItem, shoots: bool, bonuses: &Bonuses, notes: &mut Vec<Said>) -> Changes {
     let mut out = Changes::default();
     let mut found: Vec<(Effect, bool)> = vec![];
     for part in &weapon.children {
@@ -275,7 +272,11 @@ fn changes(
             if on && (e.needs.is_empty() || bonuses.gives(&e.needs)) {
                 found.push((e, true));
             } else if on && e.attack_rating != 0 {
-                notes.push(format!("{} needs a {}", part.name, e.needs));
+                notes.push(say!(
+                    "{name} needs a {needs}",
+                    name = said::name(&part.kind, &part.name),
+                    needs = said::name("", &e.needs)
+                ));
             }
         }
     }
@@ -307,7 +308,7 @@ fn at(e: &Effect, range: usize) -> bool {
 }
 
 /// The attack ratings in the data.
-pub fn own_ratings(weapon: &OwnedItem) -> Result<AttackRatings, String> {
+pub fn own_ratings(weapon: &OwnedItem) -> Result<AttackRatings, Said> {
     let mut out = [None; RANGES];
     let given = weapon.data["attackRatings"]
         .as_array()
@@ -381,7 +382,7 @@ pub fn weapon(
     user: &User,
     // Skill and dice of who fires it, if it is mounted on something.
     mounted: Option<(&str, &str, Option<i32>)>,
-) -> Result<Option<Sr6Weapon>, String> {
+) -> Result<Option<Sr6Weapon>, Said> {
     let rules = rules(item)?;
     if rules.skill.is_empty() {
         return Ok(None);
@@ -398,7 +399,13 @@ pub fn weapon(
     let attributes = rules.attack_attribute.split('+');
     for name in attributes.filter(|a| !a.is_empty()) {
         let more = attribute(user.attributes, name);
-        let more = more.ok_or_else(|| format!("{}: {name}?", item.name))?;
+        let more = more.ok_or_else(|| {
+            say!(
+                "{name}: {attribute}?",
+                name = said::name(&item.kind, &item.name),
+                attribute = name
+            )
+        })?;
         ratings[0] = ratings[0].map(|r| r + i32::from(more));
     }
     let fitting = loadable(item, &rules, user.items);
@@ -446,11 +453,16 @@ pub fn weapon(
     }
     let least = match rules.least_strength.as_str() {
         "" => 0.0,
-        formula => expr::evaluate(formula, &[("Rating", f64::from(item.rating))])
-            .map_err(|e| format!("{}: {e}", item.name))?,
+        formula => expr::evaluate(formula, &[("Rating", f64::from(item.rating))]).map_err(|e| {
+            say!(
+                "{name}: {problem}",
+                name = said::name(&item.kind, &item.name),
+                problem = e.to_string()
+            )
+        })?,
     };
     if mounted.is_none() && f64::from(user.strength()) < least {
-        notes.push(format!("It takes Strength {least}"));
+        notes.push(say!("It takes Strength {least}", least));
     }
     let magazines = item.data["magazines"].as_array().into_iter().flatten();
     let magazines: Vec<(i32, &str)> = magazines
@@ -509,11 +521,11 @@ pub fn weapon(
 }
 
 /// Everything the character can attack with, bare hands first.
-pub fn of(user: &User, notes: &mut Vec<String>) -> Vec<Sr6Weapon> {
+pub fn of(user: &User, notes: &mut Vec<Said>) -> Vec<Sr6Weapon> {
     let skill = "Close Combat";
     let kind = "Unarmed Combat";
     let mut out = vec![Sr6Weapon {
-        name: "Unarmed".to_string(),
+        name: k("Unarmed").to_string(),
         skill: skill.to_string(),
         specialization: kind.to_string(),
         pool: user.pool(skill, kind, kind),
@@ -526,7 +538,7 @@ pub fn of(user: &User, notes: &mut Vec<String>) -> Vec<Sr6Weapon> {
         holder: &str,
         user: &User,
         out: &mut Vec<Sr6Weapon>,
-        notes: &mut Vec<String>,
+        notes: &mut Vec<Said>,
     ) {
         if !item.in_use() || item.file() == "vehicles" {
             return;

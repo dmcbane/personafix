@@ -5,6 +5,7 @@ import type { Form } from "../store/editor";
 import { fmtErr } from "../utils";
 import BonusList from "./editor/BonusList";
 import EffectList from "./editor/EffectList";
+import { t } from "../lang";
 
 /** What the player adds by hand has this kind. */
 export const MADE_UP = "custom/bonuses";
@@ -34,6 +35,6 @@ export default function BonusEditor({ edition, kind, value, onChange }: {
   return edition === "SR6" ? (
     <EffectList edition={edition} kind={kind} form={form} value={value} onChange={onChange} />
   ) : (
-    <BonusList edition={edition} kind={MADE_UP} category="" title="What it does" form={form} value={value} onChange={onChange} />
+    <BonusList edition={edition} kind={MADE_UP} category="" title={t("What it does")} form={form} value={value} onChange={onChange} />
   );
 }

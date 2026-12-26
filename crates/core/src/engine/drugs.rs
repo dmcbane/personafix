@@ -13,7 +13,9 @@ use crate::model::{
     character::{CharacterBase, ComputedCharacter},
     edition::Edition,
     items::OwnedItem,
+    said::{Arg, IntoArg, Joint, Said, k, list, name, word},
 };
+use crate::{say, say_n};
 
 pub const DRUG: &str = "drugs/drugs";
 pub const CUSTOM: &str = "Custom Drugs";
@@ -27,7 +29,7 @@ pub struct DrugSheet {
     pub quantity: f64,
     pub taken: bool,
     /// Lines for display: what it does, how it is taken, how addictive it is and how it ends.
-    pub facts: Vec<String>,
+    pub facts: Vec<Said>,
 }
 
 pub fn is_drug(item: &OwnedItem) -> bool {
@@ -52,101 +54,124 @@ fn each(data: &Value, field: &str) -> Vec<Value> {
     }
 }
 
-fn signed(name: &str, value: &str) -> String {
-    match value.starts_with('-') {
-        true => format!("{name} {value}"),
-        false => format!("{name} +{value}"),
-    }
+fn signed(name: Arg, value: &str) -> Said {
+    let sign = if value.starts_with('-') { "" } else { "+" };
+    say!("{name} {value}", name, value = format!("{sign}{value}"))
 }
 
 /// "3 hours", from a number of seconds or a formula of one.
-fn time(formula: &str, body: i32) -> Result<String, String> {
+fn time(formula: &str, body: i32) -> Result<Said, String> {
     if let Some(seconds) = formula.strip_prefix("{D6}*") {
-        return time(seconds, body).map(|each| format!("1D6 × {each}"));
+        return time(seconds, body).map(|time| say!("1D6 × {time}", time));
     }
     let vars = [("BOD", f64::from(body))];
     let seconds = expr::evaluate(formula, &vars).map_err(|e| e.to_string())?;
     let seconds = seconds.max(0.0) as i64;
-    let (amount, unit) = match seconds {
-        0..3 => return Ok("at once".to_string()),
-        s if s % 86400 == 0 => (s / 86400, "day"),
-        s if s % 3600 == 0 => (s / 3600, "hour"),
-        s if s % 60 == 0 => (s / 60, "minute"),
-        s if s % 3 == 0 => (s / 3, "combat turn"),
-        s => (s, "second"),
-    };
-    let plural = if amount == 1 { "" } else { "s" };
-    Ok(format!("{amount} {unit}{plural}"))
+    Ok(match seconds {
+        0..3 => say!("at once"),
+        s if s % 86400 == 0 => say_n!(s / 86400, "{n} day", "{n} days"),
+        s if s % 3600 == 0 => say_n!(s / 3600, "{n} hour", "{n} hours"),
+        s if s % 60 == 0 => say_n!(s / 60, "{n} minute", "{n} minutes"),
+        s if s % 3 == 0 => say_n!(s / 3, "{n} combat turn", "{n} combat turns"),
+        s => say_n!(s, "{n} second", "{n} seconds"),
+    })
 }
 
 /// The good and the bad of it: "REA +1".
-fn does(bonus: &Value) -> Vec<String> {
+fn does(bonus: &Value) -> Vec<Said> {
     let mut does = vec![];
     for change in each(bonus, "attribute") {
-        does.push(signed(&text(&change, "name"), &text(&change, "value")));
+        does.push(signed(word(text(&change, "name")), &text(&change, "value")));
     }
     for change in each(bonus, "limit") {
-        let name = format!("{} limit", text(&change, "name"));
-        does.push(signed(&name, &text(&change, "value")));
+        let name = match text(&change, "name").as_str() {
+            "Physical" => word(k("Physical limit")),
+            "Mental" => word(k("Mental limit")),
+            "Social" => word(k("Social limit")),
+            other => format!("{other} limit").into_arg(),
+        };
+        does.push(signed(name, &text(&change, "value")));
     }
     for (field, name) in [
-        ("initiative", "Initiative"),
-        ("initiativedice", "initiative dice"),
+        ("initiative", k("Initiative")),
+        ("initiativedice", k("initiative dice")),
     ] {
         if !text(bonus, field).is_empty() {
-            does.push(signed(name, &text(bonus, field)));
+            does.push(signed(word(name), &text(bonus, field)));
         }
     }
     for quality in each(bonus, "quality") {
         let one = json!({ "it": quality });
         let level = quality["@rating"].as_str().unwrap_or_default();
-        does.push(format!("{} {level}", text(&one, "it")).trim().to_string());
+        let quality = name("qualities/qualities", text(&one, "it"));
+        does.push(match level {
+            "" => say!("{name}", name = quality),
+            level => say!("{name} {level}", name = quality, level),
+        });
     }
     does
 }
 
-fn facts(item: &OwnedItem, body: i32) -> Vec<String> {
+fn facts(item: &OwnedItem, body: i32) -> Vec<Said> {
     let data = &item.data;
-    let bonus = &data["bonus"];
-    let does = does(bonus);
     let mut out = vec![];
-    let mut add = |label: &str, value: String| {
-        if !value.is_empty() {
-            out.push(format!("{label}: {value}"));
-        }
-    };
-    add("Effect", does.join(", "));
-    add("Taken by", text(data, "vectors").replace(',', ", "));
-    for (label, field) in [("Starts after", "speed"), ("Lasts", "duration")] {
-        if !text(data, field).is_empty() {
-            let shown = time(&text(data, field), body);
-            add(label, shown.unwrap_or_else(|_| text(data, field)));
-        }
+    let does = does(&data["bonus"]);
+    if !does.is_empty() {
+        out.push(say!("Effect: {what}", what = list(does, Joint::Comma)));
     }
-    let rating = match text(data, "rating") {
-        none if none == "0" => String::new(),
-        rating => rating,
+    let ways = text(data, "vectors");
+    if !ways.is_empty() {
+        let ways = ways.split(',').map(|way| match way.trim() {
+            "Ingestion" => word(k("Ingestion")),
+            "Inhalation" => word(k("Inhalation")),
+            "Injection" => word(k("Injection")),
+            // Not the word for people.
+            other => other.into_arg(),
+        });
+        out.push(say!("Taken by: {ways}", ways = list(ways, Joint::Comma)));
+    }
+    let shown = |field: &str| {
+        let written = text(data, field);
+        let shown = time(&written, body).unwrap_or_else(|_| Said::untranslated(&written));
+        (!written.is_empty()).then_some(shown)
     };
-    if !rating.is_empty() {
-        let kind = match text(data, "addictiontype").as_str() {
-            "" => String::new(),
-            "Both" => " (physiological and psychological)".to_string(),
-            kind => format!(" ({})", kind.to_lowercase()),
-        };
+    out.extend(shown("speed").map(|time| say!("Starts after: {time}", time)));
+    out.extend(shown("duration").map(|time| say!("Lasts: {time}", time)));
+    let rating = text(data, "rating");
+    if !matches!(rating.as_str(), "" | "0") {
         let threshold = text(data, "threshold");
-        add(
-            "Addiction",
-            format!("rating {rating}, threshold {threshold}{kind}"),
-        );
+        let kind = match text(data, "addictiontype").as_str() {
+            "" => None,
+            "Both" => Some(word(k("physiological and psychological"))),
+            "Physiological" => Some(word(k("physiological"))),
+            "Psychological" => Some(word(k("psychological"))),
+            kind => Some(kind.to_lowercase().into_arg()),
+        };
+        out.push(match kind {
+            None => say!(
+                "Addiction: rating {rating}, threshold {threshold}",
+                rating,
+                threshold
+            ),
+            Some(kind) => say!(
+                "Addiction: rating {rating}, threshold {threshold} ({kind})",
+                rating,
+                threshold,
+                kind
+            ),
+        });
     }
-    add("When it wears off", {
-        let crash = text(data, "crashdamage");
-        match crash.as_str() {
-            "" | "0" => String::new(),
-            damage => format!("{damage} boxes of Stun damage"),
-        }
-    });
-    add("Also", text(data, "info"));
+    let crash = text(data, "crashdamage");
+    if !matches!(crash.as_str(), "" | "0") {
+        out.push(say!(
+            "When it wears off: {damage} boxes of Stun damage",
+            damage = crash
+        ));
+    }
+    let info = text(data, "info");
+    if !info.is_empty() {
+        out.push(say!("Also: {info}", info));
+    }
     out
 }
 
@@ -156,7 +181,7 @@ pub fn of(c: &ComputedCharacter) -> Vec<DrugSheet> {
             if is_drug(item) {
                 let mut facts = facts(item, body);
                 if item.data["bonus"].is_null() {
-                    facts.insert(0, "The game data has no effects for it.".to_string());
+                    facts.insert(0, say!("The game data has no effects for it."));
                 }
                 out.push(DrugSheet {
                     item_id: item.id.clone(),
@@ -197,16 +222,22 @@ pub(super) fn strengthen(effects: &mut [Effect], from: &[(usize, String)]) {
 }
 
 /// What drugs that were taken should do and don't, worded for display.
-pub(super) fn problems(base: &CharacterBase) -> Vec<String> {
+pub(super) fn problems(base: &CharacterBase) -> Vec<Said> {
     let missing = |item: &OwnedItem| {
         let named = each(&item.data["bonus"], "quality").len();
         let known = item.data["brings"].as_array().map_or(0, Vec::len);
         match item.data["bonus"].is_null() {
-            true => Some("the game data has no effects for it"),
-            false if known < named => Some("a quality it gives isn't known"),
+            true => Some(say!("the game data has no effects for it")),
+            false if known < named => Some(say!("a quality it gives isn't known")),
             false => None,
         }
-        .map(|why| format!("{}: {why}", item.name))
+        .map(|problem| {
+            say!(
+                "{name}: {problem}",
+                name = name(&item.kind, &item.name),
+                problem
+            )
+        })
     };
     taken(base).into_iter().filter_map(missing).collect()
 }
@@ -259,7 +290,7 @@ impl Component {
     }
 
     /// What it does at a level.
-    pub fn describe(&self, level: usize) -> String {
+    pub fn describe(&self, level: usize) -> Said {
         let one = Component {
             data: self.data.clone(),
             level,
@@ -267,16 +298,22 @@ impl Component {
         let effect = one.effect().unwrap_or_default();
         let mut does = does(&effect);
         for (field, name) in [
-            ("duration", "Duration"),
-            ("speed", "Speed"),
-            ("crashdamage", "Crash damage"),
+            ("duration", k("Duration")),
+            ("speed", k("Speed")),
+            ("crashdamage", k("Crash damage")),
         ] {
             if !matches!(text(&effect, field).as_str(), "" | "0") {
-                does.push(signed(name, &text(&effect, field)));
+                does.push(signed(word(name), &text(&effect, field)));
             }
         }
-        does.extend(Some(text(&effect, "info")).filter(|i| !i.is_empty()));
-        does.join(", ")
+        let info = text(&effect, "info");
+        if !info.is_empty() {
+            does.push(say!("{info}", info));
+        }
+        match does.is_empty() {
+            true => Said::default(),
+            false => say!("{what}", what = list(does, Joint::Comma)),
+        }
     }
 
     /// Its effect at its level. Enhancers have one, without a level.
@@ -525,6 +562,8 @@ mod tests {
                 "Addiction: rating 8, threshold 3 (physiological and psychological)",
             ]
         );
+        assert_eq!(facts[3].template(), "Lasts: {time}");
+        assert_eq!(facts[1].template(), "Taken by: {ways}");
         let cram = "(((12-{BOD}) >= 1)*(12-{BOD}) + ((12-{BOD}) < 1)*1)*3600";
         assert_eq!(time(cram, 3).unwrap(), "9 hours");
         assert_eq!(time(cram, 14).unwrap(), "1 hour");

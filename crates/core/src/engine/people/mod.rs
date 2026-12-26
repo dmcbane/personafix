@@ -11,6 +11,7 @@ use ts_rs::TS;
 
 use crate::engine::sr6_arts::paths::{self, StepTaken};
 use crate::ledger::events::LedgerEvent;
+use crate::model::said::{Said, name};
 use crate::model::{
     character::{CharacterBase, ComputedCharacter},
     contacts::Contact,
@@ -18,6 +19,7 @@ use crate::model::{
     people::{Standing, Week},
     qualities::Quality,
 };
+use crate::say;
 
 pub use reputation::{Part, Score};
 
@@ -61,7 +63,7 @@ impl Career {
     }
 
     /// What a step of a quality path does to heat.
-    pub fn step(&mut self, step: &StepTaken) -> Result<(), String> {
+    pub fn step(&mut self, step: &StepTaken) -> Result<(), Said> {
         let now = self.changes.get(&(Standing::Heat, String::new()));
         match heat::change(&step.data, now.copied().unwrap_or(0))? {
             0 => {}
@@ -105,7 +107,7 @@ pub fn of(c: &ComputedCharacter, career: Career) -> People {
 }
 
 /// Contacts that qualities ask for, and augmentations an ex-convict would have lost in prison.
-pub fn problems(base: &CharacterBase) -> Vec<String> {
+pub fn problems(base: &CharacterBase) -> Vec<Said> {
     if base.edition != Edition::SR5 {
         return vec![];
     }
@@ -121,15 +123,25 @@ pub fn problems(base: &CharacterBase) -> Vec<String> {
             i.file() == "cyberware" && grade && i.field("avail").ends_with(['R', 'F'])
         });
         out.extend(taken.map(|i| {
-            let (what, why) = (&i.name, &quality.name);
-            format!("{why}: {what} is restricted or forbidden, so it would have been taken out")
+            say!(
+                "{why}: {what} is restricted or forbidden, so it would have been taken out",
+                why = name("qualities/qualities", &quality.name),
+                what = name(&i.kind, &i.name)
+            )
         }));
     }
     out
 }
 
 /// Refuses what the rules don't allow. None: it is something else.
-pub fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<i32>, String> {
+pub fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<i32>, Said> {
+    let dear = |nuyen: &i64| {
+        say!(
+            "That costs {nuyen}¥, and {left}¥ is left",
+            nuyen,
+            left = c.nuyen
+        )
+    };
     match event {
         LedgerEvent::ContactSaved {
             contact,
@@ -139,27 +151,28 @@ pub fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<i32>, 
         } => {
             contacts::check(c, contact, *karma)?;
             if *nuyen < 0 || *nuyen > c.nuyen.max(0) {
-                return Err(format!("That costs {nuyen}¥, and {}¥ is left", c.nuyen));
+                return Err(dear(nuyen));
             }
             Ok(Some(*karma))
         }
         LedgerEvent::ContactLost { contact_id, .. } => {
             let mut all = c.base.contacts.iter();
             match all.find(|contact| contact.id == *contact_id) {
-                None => Err("There is no such contact".to_string()),
-                Some(contact) if contacts::is_brought(&c.base, contact) => {
-                    Err(format!("{} comes with a quality", contact.name))
-                }
+                None => Err(say!("There is no such contact")),
+                Some(contact) if contacts::is_brought(&c.base, contact) => Err(say!(
+                    "{name} comes with a quality",
+                    name = contact.name.as_str()
+                )),
                 Some(_) => Ok(None),
             }
         }
         LedgerEvent::StreetCredBurned { points } => match c.people.can_burn {
             true if *points == reputation::BURN => Ok(None),
-            true => Err(format!(
-                "Street cred is burned {} points at a time",
-                reputation::BURN
+            true => Err(say!(
+                "Street cred is burned {points} points at a time",
+                points = reputation::BURN
             )),
-            false => Err("There isn't enough street cred to burn".to_string()),
+            false => Err(say!("There isn't enough street cred to burn")),
         },
         LedgerEvent::ReputationChanged {
             what,
@@ -170,11 +183,11 @@ pub fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<i32>, 
             ..
         } => {
             if *karma < 0 || *nuyen < 0 || *nuyen > c.nuyen.max(0) {
-                return Err(format!("That costs {nuyen}¥, and {}¥ is left", c.nuyen));
+                return Err(dear(nuyen));
             }
             let helps = |k: &&Contact| k.id == *helper && k.loyalty > 1;
             if !helper.is_empty() && !c.base.contacts.iter().any(|k| helps(&k)) {
-                return Err("That contact has no Loyalty to spare".to_string());
+                return Err(say!("That contact has no Loyalty to spare"));
             }
             let fits = match (what, c.base.edition) {
                 (Standing::StreetCred | Standing::Notoriety | Standing::PublicAwareness, e) => {
@@ -184,29 +197,32 @@ pub fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<i32>, 
                 (Standing::Reputation | Standing::Heat, e) => e == Edition::SR6,
             };
             match fits {
-                false => Err("This edition doesn't have that".to_string()),
-                true if *by == 0 => Err("Say by how much it changes".to_string()),
+                false => Err(say!("This edition doesn't have that")),
+                true if *by == 0 => Err(say!("Say by how much it changes")),
                 true => Ok(Some(*karma)),
             }
         }
         LedgerEvent::PathStepped { step } => {
-            let name = &step.name;
+            let called = || name("", &step.name);
             let more = heat::price(&step.data, reputation::heat(c))?;
-            let more = more.ok_or(format!("{name}: not with this much Heat"))?;
-            let least = paths::step(&step.data, name)?.nuyen_at_least;
+            let more =
+                more.ok_or_else(|| say!("{name}: not with this much Heat", name = called()))?;
+            let least = paths::step(&step.data, &step.name)?.nuyen_at_least;
             match least.saturating_add(more) {
-                least if step.nuyen < least => {
-                    Err(format!("{name}: it takes {least} nuyen or more"))
-                }
+                least if step.nuyen < least => Err(say!(
+                    "{name}: it takes {least} nuyen or more",
+                    name = called(),
+                    least
+                )),
                 _ => Ok(None),
             }
         }
         LedgerEvent::WeekSaved { week } if !(1..=52).contains(&week.week) => {
-            Err("A year has 52 weeks".to_string())
+            Err(say!("A year has 52 weeks"))
         }
         LedgerEvent::EntryRecorded { entry } => {
             if entry.karma == 0 && entry.nuyen == 0 {
-                return Err("Say how much it was".to_string());
+                return Err(say!("Say how much it was"));
             }
             Ok(None)
         }

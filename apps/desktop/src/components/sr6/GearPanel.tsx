@@ -4,6 +4,7 @@ import ItemShop from "../ItemShop";
 import MadeUp from "../MadeUp";
 import Homes from "../people/Homes";
 import { change, Stepper } from "./ui";
+import { num, rich, t, within } from "../../lang";
 
 const KINDS = [
   "weapons/weapons",
@@ -25,14 +26,13 @@ export default function GearPanel() {
     <div>
       <div className="flex items-center gap-4 mb-4 text-sm">
         <span>
-          Nuyen left:{" "}
-          <span className={`font-mono ${left < 0 ? "text-cyber-red" : "text-cyber-green"}`}>
-            {left.toLocaleString()}¥
-          </span>
+          {rich("Nuyen left: {left}", {
+            left: <span className={`font-mono ${left < 0 ? "text-cyber-red" : "text-cyber-green"}`}>{num(left)}¥</span>,
+          })}
         </span>
         <Stepper
-          name="nuyen"
-          unit="karma turned into nuyen"
+          name={within(t("Nuyen"))}
+          unit={t("karma turned into nuyen")}
           value={karma}
           canRaise
           onChange={(by) =>
@@ -41,7 +41,7 @@ export default function GearPanel() {
         />
       </div>
       <DraftItems>
-        <ItemShop title="Gear" kinds={KINDS} />
+        <ItemShop title={t("Gear")} kinds={KINDS} />
         <Homes />
         <MadeUp />
       </DraftItems>

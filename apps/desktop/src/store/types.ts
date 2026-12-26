@@ -655,10 +655,10 @@ export interface Sr6Sheet {
 
 export interface Sr6Arts {
   /** What to remember about qualities in play. */
-  notes: { name: string; place: string; lines: string[] }[];
+  notes: { name: string; place: Said; lines: string[] }[];
   infected: Sr6Infected | null;
   tests: Sr6PowerTest[];
-  warnings: string[];
+  warnings: Said[];
 }
 
 /** What takes a roll, or is only a number. */
@@ -712,7 +712,7 @@ export interface Sr6InfectedPicks {
 export interface Sr6StepOffer {
   name: string;
   path: string;
-  place: string;
+  place: Said;
   data: Record<string, unknown>;
   when: string;
   asks: string;
@@ -753,7 +753,7 @@ export interface Sr6Reminder {
   /** Names of skills and tests, codes of attributes, and places. */
   at: string[];
   source: string;
-  text: string;
+  text: Said;
   edge: number;
   no_edge: boolean;
 }
@@ -792,7 +792,7 @@ export interface Sr6Matrix {
   modes: Sr6MatrixMode[];
   actions: Sr6Action[];
   /** Dice that the persona defends itself with, and against which actions. */
-  defenses: { name: string; value: number; against: string[]; note: string }[];
+  defenses: { name: string; value: number; against: string[]; note: Said }[];
   /** Edge actions of the Matrix can be used. */
   edge_actions: boolean;
   /** null: no technomancer. */
@@ -822,7 +822,7 @@ export interface Sr6Resonance {
   autosoft_rating: number;
   next_grade: number;
   /** Why the next grade can't be had. */
-  blocked: string;
+  blocked: Said;
   echoes_left: number;
 }
 
@@ -973,11 +973,11 @@ export interface Sr6Magic {
   lost: number;
   grade: number;
   /** `blocked`: why it can't be reached now, or "". */
-  next_grade: { grade: number; karma: number; blocked: string };
+  next_grade: { grade: number; karma: number; blocked: Said };
   grade_drain: number;
   grade_shield: number;
   tradition: string | null;
-  mentor: { name: string; advantages: string[]; drawback: string; resist: number | null } | null;
+  mentor: { name: string; advantages: Said[]; drawback: string; resist: number | null } | null;
   /** Dice against drain. */
   drain: number | null;
   attack_rating: number | null;
@@ -989,7 +989,7 @@ export interface Sr6Magic {
   sustains_drain: number;
   astral: Sr6Astral | null;
   /** `by_kind`: more dice for one kind of spell or spirit. */
-  rolls: { name: string; pool: number; by_kind: [string, number][]; notes: string[] }[];
+  rolls: { name: string; pool: number; by_kind: [string, number][]; notes: Said[] }[];
   foci: Sr6Focus[];
   preparations: Sr6Preparation[];
   spirits: Sr6Spirit[];
@@ -1002,7 +1002,7 @@ export interface Sr6Magic {
   power_points: Sr6Points | null;
   powers: Sr6Power[];
   power_drain: number | null;
-  problems: string[];
+  problems: Said[];
 }
 
 export interface Sr6Spell {
@@ -1171,7 +1171,7 @@ export interface Sr6Driver {
   easier: number;
   needs: string[];
   /** Of a drone: what it can do by itself. */
-  tests: { name: string; dice: number }[];
+  tests: { name: Said; dice: number }[];
 }
 
 /** From close to extreme range; null: it can't be used there. */
@@ -1195,7 +1195,7 @@ export interface Sr6Weapon {
   ammunition: { id: string; name: string; left: number }[];
   thrown: number | null;
   parts: string[];
-  notes: string[];
+  notes: Said[];
 }
 
 export interface Sr6QualityList {
@@ -1206,7 +1206,7 @@ export interface Sr6QualityList {
     /** Of the Infected: one of these is free. */
     powers: { id: string; name: string }[];
   }[];
-  unavailable: { name: string; reason: string }[];
+  unavailable: { name: string; reason: Said }[];
 }
 
 export interface BuildPreset {
@@ -1313,7 +1313,7 @@ export interface Belongings {
 /** A bonus for some uses only, so not included in the total. */
 export interface Situational {
   value: number;
-  when: string;
+  when: Said;
   source: string;
 }
 
@@ -1378,7 +1378,7 @@ export interface WeaponStats {
   conceal: number;
   loaded: string;
   loadable: { id: string; label: string }[];
-  problems: string[];
+  problems: Said[];
 }
 
 export interface Arms {
@@ -1435,7 +1435,7 @@ export interface VehicleSheet {
     pools: VehiclePool[];
   }[];
   pools: VehiclePool[];
-  problems: string[];
+  problems: Said[];
 }
 
 export interface MatrixDevice {
@@ -1458,7 +1458,7 @@ export interface Matrix {
   devices: MatrixDevice[];
   initiative: { mode: string; score: number; dice: number }[];
   pools: { name: string; dice: number; limit_name: string; limit: number }[];
-  problems: string[];
+  problems: Said[];
 }
 
 export interface DrugSheet {
@@ -1466,7 +1466,7 @@ export interface DrugSheet {
   name: string;
   quantity: number;
   taken: boolean;
-  facts: string[];
+  facts: Said[];
 }
 
 /** Something karma can raise by one level. */
@@ -1482,8 +1482,8 @@ export interface Raise {
   from: number;
   most: number;
   karma: number;
-  /** Why it can't be raised; empty if it can. */
-  blocked: string;
+  /** Why it can't be raised; `english` is empty if it can. */
+  blocked: Said;
   /** Price of a specialization; null if it can't have another. */
   specialization: number | null;
   /** The skill group that raising or specializing it alone breaks for good; empty if none. */

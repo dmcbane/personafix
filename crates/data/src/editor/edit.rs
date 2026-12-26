@@ -3,7 +3,11 @@
 use std::collections::{BTreeMap, HashMap};
 
 use personafix_core::engine::bonus_guide::{Meaning, average, needs};
-use personafix_core::model::edition::Edition;
+use personafix_core::model::{
+    edition::Edition,
+    said::{Joint, Said, list},
+};
+use personafix_core::say;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 use sqlx::SqlitePool;
@@ -39,7 +43,7 @@ pub enum Holds {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Shaped {
     pub name: String,
-    pub label: String,
+    pub label: Said,
     pub holds: Holds,
     /// Every entry has it.
     pub always: bool,
@@ -51,7 +55,7 @@ pub struct Shaped {
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Shape {
-    pub label: String,
+    pub label: Said,
     /// Its entries are just words.
     pub words: bool,
     pub fields: Vec<Shaped>,
@@ -127,10 +131,9 @@ fn joined(value: &Value) -> String {
 /// Learns from what there is.
 pub async fn shape(pool: &SqlitePool, edition: Edition, kind: &str) -> DataResult<Shape> {
     let all = everything(pool, edition, kind).await?;
-    let blocks = BLOCKS.map(|(b, _)| b);
     let mut fields = vec![];
     for (name, values) in by_field(&all) {
-        if name.starts_with(['@', '$']) || OWN.contains(&name) || blocks.contains(&name) {
+        if name.starts_with(['@', '$']) || OWN.contains(&name) || BLOCKS.contains(&name) {
             continue;
         }
         let holds = holds(&values);
@@ -170,7 +173,7 @@ pub async fn blank(pool: &SqlitePool, edition: Edition, kind: &str, id: &str) ->
     out.insert("id".to_string(), json!(id));
     out.insert("name".to_string(), json!(""));
     for (name, values) in by_field(&all) {
-        let own = OWN.contains(&name) || BLOCKS.iter().any(|(b, _)| *b == name);
+        let own = OWN.contains(&name) || BLOCKS.contains(&name);
         let shown = matches!(name, "source" | "page" | "effectInProse");
         // Some of SR6 have the words of the book beside the number.
         let printed = name.ends_with("Text");
@@ -231,11 +234,11 @@ async fn marked(
         return Ok(data);
     }
     if text(&old.data, "id").is_empty() && text(&data, "name") != old.name {
-        return Err(DataError::Invalid(
+        return Err(say!(
             "The entries of this kind are known by their names, so this one keeps its name. \
              Make a new one from it instead."
-                .to_string(),
-        ));
+        )
+        .into());
     }
     let same: Vec<String> = (old.data.as_object().into_iter().flatten())
         .filter(|(field, value)| {
@@ -250,24 +253,24 @@ async fn marked(
             return Ok(data);
         }
     }
-    Err(DataError::Invalid(
+    Err(say!(
         "The game data has several of this name, and nothing that you left as it was tells them \
          apart. Make a new one instead."
-            .to_string(),
-    ))
+    )
+    .into())
 }
 
 /// How an entry does.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct Checked {
     /// Why it can't be kept.
-    pub stops: Vec<String>,
+    pub stops: Vec<Said>,
     /// What the player should know.
-    pub notes: Vec<String>,
-    pub needs: Vec<String>,
+    pub notes: Vec<Said>,
+    pub needs: Vec<Said>,
     pub meaning: Meaning,
-    /// As a shop would have it. "": it isn't sold by itself.
-    pub price: String,
+    /// As a shop would have it. None: it isn't sold by itself.
+    pub price: Option<Said>,
 }
 
 /// An entry that is being written.
@@ -298,7 +301,7 @@ pub struct With {
 }
 
 async fn written(pool: &SqlitePool, edition: Edition, work: &Work) -> DataResult<Entry> {
-    let gone = || DataError::Invalid("The entry it changes isn't there anymore".to_string());
+    let gone = || DataError::from(say!("The entry it changes isn't there anymore"));
     let data = match &work.changes {
         None => work.data.clone(),
         Some(id) => {
@@ -324,15 +327,12 @@ pub async fn check(
     work: &Work,
 ) -> DataResult<Tried> {
     let mut out = Checked::default();
-    let refused = |mut checked: Checked, e: DataError| match e {
-        DataError::Invalid(problem) => {
-            checked.stops.push(problem);
-            Ok(Tried {
-                checked,
-                with: None,
-            })
-        }
-        e => Err(e),
+    let refused = |mut checked: Checked, e: DataError| -> DataResult<Tried> {
+        checked.stops.push(e.problem()?);
+        Ok(Tried {
+            checked,
+            with: None,
+        })
     };
     let entry = match written(pool, edition, work).await {
         Ok(entry) => entry,
@@ -343,7 +343,7 @@ pub async fn check(
         Err(e) => return refused(out, e),
     };
     let (report, layer, changes) = tried(pool, edition, &draft.folder).await?;
-    let new = |all: &[String], known: &[String]| -> Vec<String> {
+    let new = |all: &[Said], known: &[Said]| -> Vec<Said> {
         let all = all.iter().filter(|p| !known.contains(p));
         all.cloned().collect()
     };
@@ -361,8 +361,9 @@ pub async fn check(
         let all = everything(&layer.pool, edition, &work.kind).await?;
         if all.iter().filter(same).count() > 1 {
             // The app looks many things up by name.
-            out.stops.push(format!(
-                "There is another {name} already. Give it a name of its own."
+            out.stops.push(say!(
+                "There is another {name} already. Give it a name of its own.",
+                name
             ));
         }
     }
@@ -375,7 +376,7 @@ pub async fn check(
     let Some(item) = item.filter(|_| out.stops.is_empty()) else {
         layer.pool.close().await;
         if out.stops.is_empty() {
-            out.stops.push("Nothing is changed yet".to_string());
+            out.stops.push(say!("Nothing is changed yet"));
         }
         return Ok(Tried {
             checked: out,
@@ -409,11 +410,11 @@ async fn alive(
     out: &mut Checked,
 ) -> DataResult<()> {
     let all = match critters::list(&layer.pool, edition).await {
-        Err(DataError::Invalid(problem)) => {
-            out.stops.push(problem);
+        Ok(all) => all,
+        Err(e) => {
+            out.stops.push(e.problem()?);
             return Ok(());
         }
-        all => all?,
     };
     let kinds = [critters::KIND, "traditions/spirits"];
     let one = all.into_iter().find(|c| c.id == item.id);
@@ -427,8 +428,7 @@ async fn alive(
     };
     match critters::build(&layer.pool, edition, &order).await {
         Ok((_, left_out)) => out.notes.extend(left_out),
-        Err(DataError::Invalid(problem)) => out.stops.push(problem),
-        Err(e) => return Err(e),
+        Err(e) => out.stops.push(e.problem()?),
     }
     Ok(())
 }
@@ -455,19 +455,18 @@ async fn priced(
     let buyer = average(edition).as_draft();
     match shop::offer(&layer.pool, &buyer, &order, None, &mut id).await {
         Ok(offer) => {
-            let essence = match offer.essence {
-                0 => String::new(),
-                e => format!(", Essence {}", f64::from(e) / 100.0),
-            };
-            let availability = match offer.availability.as_str() {
-                "" => String::new(),
-                a => format!(", availability {a}"),
-            };
-            out.price = format!("{} nuyen{availability}{essence}", offer.cost);
+            let mut price = vec![say!("{n} nuyen", n = offer.cost)];
+            if !offer.availability.is_empty() {
+                let availability = &offer.availability;
+                price.push(say!("availability {availability}", availability));
+            }
+            if offer.essence != 0 {
+                price.push(say!("Essence {n}", n = f64::from(offer.essence) / 100.0));
+            }
+            out.price = Some(Said::of(list(price, Joint::Comma)));
             out.notes.extend(offer.notes);
         }
-        Err(DataError::Invalid(problem)) => out.notes.push(problem),
-        Err(e) => return Err(e),
+        Err(e) => out.notes.push(e.problem()?),
     }
     Ok(())
 }
@@ -483,9 +482,7 @@ pub async fn without(
     let draft = own.draft(folder, Some(entry), None)?;
     let report = custom::check(pool, edition, &draft.folder).await?;
     if let Some(why) = report.refused {
-        return Err(DataError::Invalid(format!(
-            "The rest of the folder needs it: {why}"
-        )));
+        return Err(say!("The rest of the folder needs it: {why}", why).into());
     }
     draft.keep()
 }

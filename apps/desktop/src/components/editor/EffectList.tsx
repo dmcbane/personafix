@@ -5,6 +5,7 @@ import { button, field, RemoveButton } from "../sr6/ui";
 import { Says } from "./BonusList";
 import RawValue from "./RawValue";
 import { useNames } from "./useNames";
+import { rich, sorted, t } from "../../lang";
 
 type Effect = Record<string, unknown>;
 
@@ -26,7 +27,7 @@ export default function EffectList({ edition, kind, form, value, onChange }: {
   const set = (next: Effect[]) => onChange(next.length ? next : null);
   return (
     <section>
-      <h3 className="text-cyber-heading font-mono text-xs">What it does</h3>
+      <h3 className="text-cyber-heading font-mono text-xs">{t("What it does")}</h3>
       {all.map((effect, i) => (
         <One
           key={i}
@@ -39,7 +40,7 @@ export default function EffectList({ edition, kind, form, value, onChange }: {
           onRemove={() => set(all.filter((_, at) => at !== i))}
         />
       ))}
-      <button className={`${button} mt-1`} onClick={() => set([...all, {}])}>Add an effect</button>
+      <button className={`${button} mt-1`} onClick={() => set([...all, {}])}>{t("Add an effect")}</button>
     </section>
   );
 }
@@ -78,34 +79,37 @@ function One({ edition, kind, form, skills, effect, onChange, onRemove }: {
         );
       })}
       <div className="flex flex-wrap items-center gap-2 text-xs">
-        <select className={field} aria-label="Add to the effect" value="" onChange={(e) => add(e.target.value)}>
-          <option value="">It changes…</option>
-          {offered.map((p) => <option key={p.field} value={p.field}>{p.label}</option>)}
+        <select className={field} aria-label={t("Add to the effect")} value="" onChange={(e) => add(e.target.value)}>
+          <option value="">{t("It changes…")}</option>
+          {sorted(offered, (p) => t(p.label)).map((p) => <option key={p.field} value={p.field}>{t(p.label)}</option>)}
         </select>
         <label className="flex items-center gap-1">
           <input type="checkbox" checked={effect.perRating === true} onChange={(e) => set("perRating", e.target.checked || undefined)} />
-          For each point of rating
+          {t("For each point of rating")}
         </label>
         <label className="flex items-center gap-1">
-          It counts
-          <select className={field} value={String(effect.when ?? "")} onChange={(e) => set("when", e.target.value)}>
-            <option value="">always</option>
-            <option value="wireless">when wireless</option>
-            <option value="active">while it is on</option>
-          </select>
+          {rich("It counts {when}", {
+            when: (
+              <select className={field} value={String(effect.when ?? "")} onChange={(e) => set("when", e.target.value)}>
+                <option value="">{t("always")}</option>
+                <option value="wireless">{t("when wireless")}</option>
+                <option value="active">{t("while it is on")}</option>
+              </select>
+            ),
+          })}
         </label>
         <input
           className={field}
-          aria-label="Only in this situation"
-          placeholder="Only in this situation"
+          aria-label={t("Only in this situation")}
+          placeholder={t("Only in this situation")}
           value={String(effect.situation ?? "")}
           onChange={(e) => set("situation", e.target.value)}
         />
-        <button className={button} onClick={onRemove}>Remove effect</button>
+        <button className={button} onClick={onRemove}>{t("Remove effect")}</button>
       </div>
       {more.length > 0 && (
         <RawValue
-          label="More of the effect, raw"
+          label={t("More of the effect, raw")}
           value={Object.fromEntries(more.map((f) => [f, effect[f]]))}
           onChange={(v) => {
             const rest = Object.fromEntries(Object.entries(effect).filter(([f]) => !more.includes(f)));
@@ -125,15 +129,16 @@ function PartField({ part, value, form, skills, onChange }: {
   skills: string[];
   onChange: (value: unknown) => void;
 }) {
+  const label = t(part.label);
   if (part.takes === "flag") {
-    return <p className="flex items-center gap-2">{part.label}<RemoveButton name={part.label} onClick={() => onChange(undefined)} /></p>;
+    return <p className="flex items-center gap-2">{label}<RemoveButton name={label} onClick={() => onChange(undefined)} /></p>;
   }
   if (part.takes === "number") {
     return (
       <p className="flex items-center gap-2">
-        {part.label}
-        <Amount label={part.label} value={value} onChange={onChange} />
-        <RemoveButton name={part.label} onClick={() => onChange(undefined)} />
+        {label}
+        <Amount label={label} value={value} onChange={onChange} />
+        <RemoveButton name={label} onClick={() => onChange(undefined)} />
       </p>
     );
   }
@@ -146,17 +151,17 @@ function PartField({ part, value, form, skills, onChange }: {
         const put = (row: [string, unknown]) => set(all.map((old, at) => (at === i ? row : old)));
         return (
           <p key={i} className="flex items-center gap-2">
-            {part.label}
+            {label}
             {part.takes === "by_attribute" ? (
-              <select className={field} aria-label="Attribute" value={name} onChange={(e) => put([e.target.value, amount])}>
+              <select className={field} aria-label={t("Attribute")} value={name} onChange={(e) => put([e.target.value, amount])}>
                 <option value="">-</option>
-                {form.attributes.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                {form.attributes.map(([v, l]) => <option key={v} value={v}>{t(l)}</option>)}
               </select>
             ) : (
-              <Suggest value={name} onChange={(n) => put([n, amount])} options={options} placeholder="Which" />
+              <Suggest value={name} onChange={(n) => put([n, amount])} options={options} placeholder={t("Which")} />
             )}
-            <Amount label={part.label} value={amount} onChange={(n) => put([name, n])} />
-            <RemoveButton name={`${part.label} ${name}`} onClick={() => set(all.filter((_, at) => at !== i))} />
+            <Amount label={label} value={amount} onChange={(n) => put([name, n])} />
+            <RemoveButton name={`${label} ${name}`} onClick={() => set(all.filter((_, at) => at !== i))} />
           </p>
         );
       })}
@@ -169,7 +174,7 @@ function Amount({ label, value, onChange }: { label: string; value: unknown; onC
     <input
       type="number"
       className={`${field} w-20`}
-      aria-label={`${label}: how much`}
+      aria-label={t("{label}: how much", { label })}
       value={Number(value)}
       onChange={(e) => onChange(Math.trunc(Number(e.target.value)))}
     />

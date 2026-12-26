@@ -255,8 +255,7 @@ pub fn problems(draft: &CharacterDraft) -> Vec<Said> {
     let edition = draft.edition;
     let limit = limit(draft);
     if edition == Edition::SR6 {
-        let found = sr6_gear::availability::problems(&draft.items, limit);
-        return found.into_iter().map(Said::untranslated).collect();
+        return sr6_gear::availability::problems(&draft.items, limit);
     }
     let (mut entries, mut out) = (vec![], vec![]);
     gather(&draft.items, None, None, edition, &mut entries, &mut out);

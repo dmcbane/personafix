@@ -1,5 +1,6 @@
 //! Character sheets for reading, printing and saving.
 
+use personafix_core::say;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -148,9 +149,9 @@ async fn in_language(
 
 async fn read(pool: &SqlitePool, game: Data<'_>, wanted: Wanted) -> Result<Asked, AppError> {
     match wanted.characters.len() {
-        0 => return Err(AppError::validation("Choose a character")),
+        0 => return Err(AppError::validation(say!("Choose a character"))),
         n if n > MOST_CHARACTERS => {
-            let message = format!("Choose {MOST_CHARACTERS} characters at most");
+            let message = say!("Choose {most} characters at most", most = MOST_CHARACTERS);
             return Err(AppError::validation(message));
         }
         _ => {}
