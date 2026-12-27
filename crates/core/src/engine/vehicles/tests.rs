@@ -456,6 +456,103 @@ fn a_console_shares_its_software() {
 }
 
 #[test]
+fn sr5_p267_a_drone_with_its_own_software_has_none_from_the_console() {
+    let soft =
+        |name: &str, rating| item("gear/gears", name, rating, json!({"category": "Autosofts"}));
+    let desk = json!({"category": "Rigger Command Consoles", "devicerating": "4"});
+    let console = with(
+        item("gear/gears", "Console", 0, desk),
+        vec![soft("Clearsight Autosoft", 5)],
+    );
+    let own = with(drone(), vec![soft("[Model] Evasion Autosoft", 2)]);
+    let mut c = owner(Edition::SR5, vec![own, console]);
+    let notice = |c: &ComputedCharacter| pool(&sheets(c)[0].pools, "Notice, by itself").dice;
+    assert_eq!(notice(&c), Some(2));
+    // What it doesn't run doesn't count.
+    c.base.items[0].children[0].equipped = false;
+    assert_eq!(notice(&c), Some(8));
+    assert_eq!(sheets(&c)[0].console, "Console-0");
+    let sharing = &mut c.condition.sr5_matrix.sharing;
+    sharing.insert("Console-0".to_string(), 1);
+    assert_eq!(sheets(&c)[0].noise_reduction, Some(3));
+    let slaved = &mut c.condition.sr5_matrix.slaved;
+    slaved.insert("Drone-0".to_string(), String::new());
+    assert_eq!((notice(&c), sheets(&c)[0].console.as_str()), (Some(2), ""));
+}
+
+#[test]
+fn sr5_p270_and_sr4a_p245_drones_have_an_initiative() {
+    let initiative = |edition, vehicle| {
+        let found = sheets(&owner(edition, vec![vehicle]));
+        found[0].initiative.as_ref().map(|i| (i.score, i.dice))
+    };
+    assert_eq!(initiative(Edition::SR5, drone()), Some((6, 4)));
+    // Pilot 2 and Response 3, with two more passes.
+    assert_eq!(initiative(Edition::SR4, sr4_car()), Some((5, 3)));
+    let mut plain = car();
+    plain.data["pilot"] = json!("0");
+    assert_eq!(initiative(Edition::SR5, plain), None);
+}
+
+#[test]
+fn sr5_p231_noise_is_for_what_is_done_from_afar() {
+    let skill = |name: &str| SkillPool {
+        name: name.to_string(),
+        attribute: "REA".to_string(),
+        rating: 4,
+        pool: Some(9),
+        ..Default::default()
+    };
+    let by = |vehicle: OwnedItem, name: &str| {
+        let mut c = owner(Edition::SR5, vec![vehicle]);
+        c.pools.skills = vec![skill("Pilot Ground Craft")];
+        let found = pool(&sheets(&c)[0].pools, name).clone();
+        (found.by, found.defense)
+    };
+    assert_eq!(by(car(), "Pilot Ground Craft"), (By::Driver, false));
+    assert_eq!(by(drone(), "Pilot Ground Craft"), (By::Remote, false));
+    assert_eq!(by(drone(), "Defense, steered"), (By::Driver, true));
+    assert_eq!(by(drone(), "Notice, by itself"), (By::Itself, false));
+}
+
+#[test]
+fn r5_p127_smartsoft_uses_a_smartgun() {
+    let gun = |smart| {
+        let gun = item(
+            "weapons/weapons",
+            "Gun",
+            0,
+            json!({"type": "Ranged", "accuracy": "5"}),
+        );
+        let gun = OwnedItem {
+            wireless: true,
+            ..gun
+        };
+        let system = item(
+            "weapons/accessories",
+            "Smartgun System, Internal",
+            0,
+            json!({}),
+        );
+        let system = OwnedItem {
+            wireless: smart,
+            ..system
+        };
+        with(gun, vec![system])
+    };
+    let armed = |smart, soft: &str| {
+        let soft = item("gear/gears", soft, 3, json!({"category": "Autosofts"}));
+        let c = owner(Edition::SR5, vec![with(drone(), vec![gun(smart), soft])]);
+        pool(&sheets(&c)[0].weapons[0].pools, "By itself")
+            .dice
+            .unwrap()
+    };
+    let without = armed(true, "Other");
+    assert_eq!(armed(true, "Smartsoft"), without + 1);
+    assert_eq!(armed(false, "Smartsoft"), without);
+}
+
+#[test]
 fn driving_uses_the_skill_and_handling() {
     let skill = SkillPool {
         name: "Pilot Ground Craft".to_string(),

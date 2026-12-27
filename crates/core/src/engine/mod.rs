@@ -9,6 +9,7 @@ pub mod by_hand;
 pub mod changed;
 pub mod compare;
 mod conditions;
+pub mod consoles;
 pub mod critter;
 pub mod drugs;
 pub mod effects;

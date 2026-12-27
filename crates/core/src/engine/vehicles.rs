@@ -7,6 +7,7 @@ use serde_json::Value;
 use ts_rs::TS;
 
 use super::arms::{self, Facts, WeaponStats};
+use super::consoles;
 use super::expr;
 use super::pools::{Pools, SkillPool};
 use crate::model::said::{Said, k, name, names, skill_name, word};
@@ -67,6 +68,15 @@ pub struct VehicleSheet {
     pub condition_monitor: i32,
     /// None before SR5.
     pub matrix_monitor: Option<i32>,
+    /// When it acts by itself. None: it has no Pilot.
+    #[serde(default)]
+    pub initiative: Option<VehicleInitiative>,
+    /// SR5: a drone's console, by id. Empty: none.
+    #[serde(default)]
+    pub console: String,
+    /// SR5: what reduces noise for a drone on a console. None: that of the device in use counts.
+    #[serde(default)]
+    pub noise_reduction: Option<i32>,
     /// Boxes filled when it was imported.
     pub damage: i32,
     pub slots: Vec<Slots>,
@@ -130,6 +140,27 @@ pub struct VehicleWeapon {
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
+pub struct VehicleInitiative {
+    pub score: i32,
+    /// SR5: dice. SR4: passes.
+    pub dice: i32,
+}
+
+/// Who makes a test, so what takes dice from it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub enum By {
+    /// The vehicle, which has no wounds.
+    #[default]
+    Itself,
+    /// Someone in it.
+    Driver,
+    /// Someone connected to it: noise counts too.
+    Remote,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
 pub struct VehiclePool {
     pub name: Said,
     /// None: it can't be tried; `made_of` says why.
@@ -137,6 +168,11 @@ pub struct VehiclePool {
     /// SR5: what limits the hits, such as "Handling 4".
     pub limit: Said,
     pub made_of: Said,
+    #[serde(default)]
+    pub by: By,
+    /// Noise takes no dice from it.
+    #[serde(default)]
+    pub defense: bool,
 }
 
 // -- Numbers --
@@ -638,8 +674,24 @@ fn sheet(vehicle: &OwnedItem, c: &ComputedCharacter, facts: &Facts) -> VehicleSh
         vehicle,
         stats: &stats,
         facts,
-        softs: autosofts(vehicle, &c.base.items),
+        softs: autosofts(vehicle, c),
     };
+    let console = match edition == Edition::SR5 && is_drone(vehicle) {
+        true => consoles::of_drone(c, &vehicle.id),
+        false => None,
+    };
+    let initiative = (stats.pilot > 0).then(|| match &matrix {
+        // SR4A p. 245.
+        Some(matrix) => VehicleInitiative {
+            score: stats.pilot + matrix.response,
+            dice: 3,
+        },
+        // SR5 p. 270.
+        None => VehicleInitiative {
+            score: 2 * stats.pilot,
+            dice: 4,
+        },
+    });
     let weapons = rolls.weapons();
     let pools = rolls.pools();
     problems.sort();
@@ -655,6 +707,12 @@ fn sheet(vehicle: &OwnedItem, c: &ComputedCharacter, facts: &Facts) -> VehicleSh
         matrix,
         condition_monitor,
         matrix_monitor: (edition != Edition::SR4).then(|| 8 + half_up(stats.device_rating)),
+        initiative,
+        noise_reduction: console.map(|i| {
+            let all = consoles::noise_reduction(c, Some(i));
+            all.iter().map(|n| n.value).sum()
+        }),
+        console: console.map(|i| i.id.clone()).unwrap_or_default(),
         damage: whole(vehicle, "physicalcmfilled", &mut ignored),
         slots,
         weapons,
@@ -666,26 +724,15 @@ fn sheet(vehicle: &OwnedItem, c: &ComputedCharacter, facts: &Facts) -> VehicleSh
 
 // -- Dice --
 
-/// The software a drone runs, or a command console runs for it.
-fn autosofts<'a>(vehicle: &'a OwnedItem, owned: &'a [OwnedItem]) -> Vec<&'a OwnedItem> {
-    fn within<'a>(items: &'a [OwnedItem], out: &mut Vec<&'a OwnedItem>) {
-        for item in items
-            .iter()
-            .filter(|i| i.kind == "gear/gears" && i.in_use())
-        {
-            if item.field("category").starts_with("Autosofts") {
-                out.push(item);
-            }
-            within(&item.children, out);
-        }
+/// The software a drone runs, or its console runs for it. In SR5 a drone with any of its own has
+/// none from the console (core p. 267).
+fn autosofts<'a>(vehicle: &'a OwnedItem, c: &'a ComputedCharacter) -> Vec<&'a OwnedItem> {
+    let own = consoles::autosofts(&vehicle.children);
+    if !own.is_empty() || c.base.edition != Edition::SR5 {
+        return own;
     }
-    let mut out = vec![];
-    within(&vehicle.children, &mut out);
-    let console = |i: &&OwnedItem| i.field("category") == "Rigger Command Consoles" && i.in_use();
-    for console in owned.iter().filter(console) {
-        within(&console.children, &mut out);
-    }
-    out
+    let console = consoles::of_drone(c, &vehicle.id);
+    console.map_or(vec![], |i| consoles::autosofts(&i.children))
 }
 
 /// The skills that could steer it. What a drone or military craft moves on isn't in the data.
@@ -736,6 +783,7 @@ impl Rolls<'_> {
             dice: dice.map(|d| d.max(0)),
             limit: if self.sr4() { Said::default() } else { limit },
             made_of,
+            ..Default::default()
         }
     }
 
@@ -856,12 +904,22 @@ impl Rolls<'_> {
                 say!("needs training")
             };
             let name = say!("{name}", name = skill_name(s.name.as_str()));
-            out.push(self.pool(name, dice, self.handling(0), made_of));
+            let steered = match is_drone(self.vehicle) {
+                true => By::Remote,
+                false => By::Driver,
+            };
+            out.push(VehiclePool {
+                by: steered,
+                ..self.pool(name, dice, self.handling(0), made_of)
+            });
             let rig = self.rig(s);
             if let (Some(dice), true) = (dice, rig > 0) {
                 let made_of = with(say!("{own} + control rig {rig}", own, rig));
                 let name = say!("{name}, jumped in", name = skill_name(s.name.as_str()));
-                out.push(self.pool(name, Some(dice + rig), self.handling(rig), made_of));
+                out.push(VehiclePool {
+                    by: By::Remote,
+                    ..self.pool(name, Some(dice + rig), self.handling(rig), made_of)
+                });
             }
         }
         let a = &self.c.computed_attributes;
@@ -870,7 +928,7 @@ impl Rolls<'_> {
             true => say!("Defense, steered"),
             false => say!("Defense, driving"),
         };
-        out.push(match self.sr4() {
+        let defense = match self.sr4() {
             true => self.pool(
                 defense,
                 Some(rea),
@@ -881,6 +939,11 @@ impl Rolls<'_> {
                 let made_of = say!("Reaction {rea} + Intuition {int}", rea, int);
                 self.pool(defense, Some(rea + int), Said::default(), made_of)
             }
+        };
+        out.push(VehiclePool {
+            by: By::Driver,
+            defense: true,
+            ..defense
         });
         let (body, armor) = (self.stats.body, self.stats.armor);
         let made_of = say!("Body {body} + Armor {armor}", body, armor);
@@ -992,16 +1055,24 @@ impl Rolls<'_> {
                 0 => say!("untrained"),
                 rating => say!("{skill} {rating}", skill = skill_name("Gunnery"), rating),
             };
-            out.push(self.pool(
+            let by_hand = self.pool(
                 say!("{name}", name = skill_name("Gunnery")),
                 Some(dice),
                 limit.clone(),
                 say!("{own} + {by}", own = own.clone(), by = word("Agility")),
-            ));
+            );
+            out.push(VehiclePool {
+                by: By::Driver,
+                ..by_hand
+            });
             let dice = dice - agility + logic;
             if !self.sr4() {
                 let made_of = say!("{own} + {by}", own = own.clone(), by = word("Logic"));
-                out.push(self.pool(say!("Gunnery, remote"), Some(dice), limit.clone(), made_of));
+                let remote = self.pool(say!("Gunnery, remote"), Some(dice), limit.clone(), made_of);
+                out.push(VehiclePool {
+                    by: By::Remote,
+                    ..remote
+                });
             }
             let rig = self.rig(gunnery);
             if rig > 0 {
@@ -1010,12 +1081,16 @@ impl Rolls<'_> {
                     false => (dice, "Logic"),
                 };
                 let made_of = say!("{own} + {by} + control rig {rig}", own, by = word(by), rig);
-                out.push(self.pool(
+                let jumped = self.pool(
                     say!("Gunnery, jumped in"),
                     Some(dice + rig),
                     limit.clone(),
                     made_of,
-                ));
+                );
+                out.push(VehiclePool {
+                    by: By::Remote,
+                    ..jumped
+                });
             }
         }
         if is_drone(self.vehicle) {
@@ -1032,13 +1107,25 @@ impl Rolls<'_> {
                 // SR4 software is for a kind of weapon, SR5 software for one model.
                 choice == name || sr4 && (choice.is_empty() || category.contains(choice))
             };
-            out.push(self.alone(
+            let mut alone = self.alone(
                 say!("By itself"),
                 (k("Pilot"), self.stats.pilot),
                 soft,
                 &fits,
                 limit,
-            ));
+            );
+            // Rigger 5.0 p. 127. No Essence was paid for it, so it gives one die (core p. 433).
+            let smart = |p: &OwnedItem| p.equipped && p.wireless && p.name.starts_with("Smartgun");
+            if let Some(dice) = alone.dice
+                && !melee
+                && self.softs.iter().any(|s| s.name == "Smartsoft")
+                && weapon.wireless
+                && weapon.children.iter().any(smart)
+            {
+                alone.dice = Some(dice + 1);
+                alone.made_of = say!("{made_of} + Smartsoft 1", made_of = alone.made_of);
+            }
+            out.push(alone);
         }
         out
     }

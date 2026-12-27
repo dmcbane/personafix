@@ -473,7 +473,7 @@ pub fn project(
                 nuyen += received;
             }
 
-            LedgerEvent::ConditionChanged { now } => condition.clone_from(now),
+            LedgerEvent::ConditionChanged { now } => condition.clone_from(&**now),
 
             LedgerEvent::HouseRulesChanged { house } => {
                 let standard = || BuildSettings::standard(base.edition);
@@ -751,11 +751,11 @@ mod tests {
     #[test]
     fn the_last_condition_counts() {
         let hurt = |physical, edge_spent| LedgerEvent::ConditionChanged {
-            now: Condition {
+            now: Box::new(Condition {
                 physical,
                 edge_spent,
                 ..Default::default()
-            },
+            }),
         };
         let computed = project(&make_base(), &[hurt(3, 1), hurt(5, 0)], &SR4Rules);
         assert_eq!(

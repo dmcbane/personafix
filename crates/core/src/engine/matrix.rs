@@ -1,5 +1,5 @@
 //! Commlinks, cyberdecks and consoles with everything in them, and what the character rolls and
-//! acts at in the Matrix with the one in use. Technomancers' living personas aren't here.
+//! acts at in the Matrix with the one in use or a living persona.
 
 use std::collections::HashMap;
 
@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::{
+    consoles::{self, Console, NoiseReduction},
     effects::{Effect, EffectKind, total},
     expr, pools,
 };
@@ -35,6 +36,8 @@ pub struct Action {
     pub dice: String,
     /// "{Icon: Sleaze}"
     pub limit: String,
+    /// Rolled against what others do.
+    pub defense: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
@@ -45,6 +48,14 @@ pub struct Matrix {
     pub initiative: Vec<MatrixInitiative>,
     pub pools: Vec<MatrixPool>,
     pub problems: Vec<Said>,
+    /// What doesn't follow the rules, or doesn't count in full.
+    #[serde(default)]
+    pub notes: Vec<Said>,
+    /// SR5 only, as what follows.
+    #[serde(default)]
+    pub noise_reduction: Vec<NoiseReduction>,
+    #[serde(default)]
+    pub consoles: Vec<Console>,
 }
 
 /// Something to use the Matrix with.
@@ -106,6 +117,9 @@ pub struct MatrixPool {
     /// SR5: "Sleaze", and its value. Empty if there is none.
     pub limit_name: String,
     pub limit: i32,
+    /// SR5: noise takes no dice from it, and Full Matrix Defense adds some.
+    #[serde(default)]
+    pub defense: bool,
 }
 
 const ATTACK: usize = 0;
@@ -219,7 +233,15 @@ fn from_array(item: &OwnedItem, field: &str, index: usize) -> Option<String> {
     array.get(from).map(|v| v.to_string())
 }
 
-fn sr4_device(item: &OwnedItem, rules: Rules, problems: &mut Vec<Said>) -> Device {
+/// The most that an upgrade adds to what a device had (SR4A p. 222).
+const MOST_UPGRADE: i32 = 2;
+
+fn sr4_device(
+    item: &OwnedItem,
+    rules: Rules,
+    problems: &mut Vec<Said>,
+    notes: &mut Vec<Said>,
+) -> Device {
     /// The best of what is in it, counting upgrades within an operating system.
     fn best(item: &OwnedItem, field: &str, only: &[&str], problems: &mut Vec<Said>) -> i32 {
         let mut highest = 0;
@@ -236,14 +258,36 @@ fn sr4_device(item: &OwnedItem, rules: Rules, problems: &mut Vec<Said>) -> Devic
         "Commlink Operating System",
         "Commlink Operating System Upgrade",
     ];
-    let own = |field: &str, only: &[&str], problems: &mut Vec<Said>| {
+    let mut own = |field: &str, only: &[&str], problems: &mut Vec<Said>| {
         let own = number(item, item.field(field), problems).unwrap_or(0);
-        own.max(best(item, field, only, problems))
+        let systems = item.children.iter();
+        let systems = systems.filter(|c| c.equipped && c.field("category") == software[0]);
+        let bought = match only == software {
+            true => systems.filter_map(|c| c.field(field).parse().ok()).max(),
+            false => None,
+        };
+        let original = own.max(bought.unwrap_or(0));
+        let found = own.max(best(item, field, only, problems));
+        let most = original + MOST_UPGRADE;
+        if original == 0 || found <= most {
+            return found;
+        }
+        notes.push(say!(
+            "{name}: an upgrade to {found} counts only as {most}",
+            name = name(&item.kind, &item.name),
+            found = found,
+            most = most
+        ));
+        most
     };
     let mut response = own("response", &hardware, problems);
     let signal = own("signal", &hardware, problems);
     let firewall = own("firewall", &software, problems);
-    let system = own("system", &software, problems);
+    // More than the hardware can carry is lost (SR4A p. 222), before programs slow it down.
+    let mut system = own("system", &software, problems);
+    if response > 0 {
+        system = system.min(response);
+    }
     let running = running(item, Edition::SR4);
     let ergonomic = rules.on(Rule::ErgonomicPrograms);
     let light = |p: &OwnedItem| ergonomic && p.children.iter().any(|c| c.name == "Ergonomic");
@@ -457,10 +501,15 @@ const ACTIONS: [&str; 59] = [
     k("Watchdog @matrix"),
 ];
 
-fn sr5_pools(c: &ComputedCharacter, device: &Device, facts: &Facts) -> Vec<MatrixPool> {
+/// `attributes` are those of the device in use, or of a living persona.
+fn sr5_pools(
+    c: &ComputedCharacter,
+    attributes: &[(String, i32)],
+    facts: &Facts,
+) -> Vec<MatrixPool> {
     let icon = |name: &str| {
-        let known = SR5.iter().any(|(own, _)| *own == name);
-        known.then(|| attribute(device, name))
+        let own = attributes.iter().find(|(own, _)| own == name);
+        own.map(|(_, value)| *value)
     };
     let named = |name: &str| -> Option<i32> {
         if let Some(own) = name.strip_prefix("Icon: ") {
@@ -495,12 +544,13 @@ fn sr5_pools(c: &ComputedCharacter, device: &Device, facts: &Facts) -> Vec<Matri
             dice: dice.max(0.0) as i32,
             limit_name: limit.map_or(String::new(), |_| limit_name.to_string()),
             limit: limit.unwrap_or(0),
+            defense: action.defense,
         })
     };
     facts.actions.iter().filter_map(pool).collect()
 }
 
-/// `c` needs its pools.
+/// `c` needs its pools, and its living persona if it has one.
 pub fn of(c: &ComputedCharacter, facts: &Facts) -> Matrix {
     let edition = c.base.edition;
     if !matches!(edition, Edition::SR4 | Edition::SR5) {
@@ -516,7 +566,7 @@ pub fn of(c: &ComputedCharacter, facts: &Facts) -> Matrix {
     let active = active.or((!technomancer && !items.is_empty()).then_some(0));
     for (i, item) in items.iter().enumerate() {
         let device = match edition {
-            Edition::SR4 => sr4_device(item, c.base.rules(), &mut out.problems),
+            Edition::SR4 => sr4_device(item, c.base.rules(), &mut out.problems, &mut out.notes),
             _ => sr5_device(item, overclocker, &mut out.problems),
         };
         out.devices.push(Device {
@@ -532,10 +582,38 @@ pub fn of(c: &ComputedCharacter, facts: &Facts) -> Matrix {
         out.initiative = initiative(c, device);
         out.pools = match edition {
             Edition::SR4 => sr4_pools(c, device, items[i], facts),
-            _ => sr5_pools(c, device, facts),
+            _ => {
+                let values = device.attributes.iter();
+                let values: Vec<_> = values.map(|a| (a.name.clone(), a.value)).collect();
+                sr5_pools(c, &values, facts)
+            }
         };
+    } else if edition == Edition::SR5
+        && let Some(persona) = &c.resonance.persona
+    {
+        let values = persona.attributes.iter();
+        let values: Vec<_> = values.map(|a| (a.name.clone(), a.value)).collect();
+        out.pools = sr5_pools(c, &values, facts);
+    }
+    if edition == Edition::SR5 {
+        let device = active.map(|i| items[i]);
+        out.noise_reduction = consoles::noise_reduction(c, device);
+        out.consoles = consoles::of(c, &mut out.notes);
     }
     out
+}
+
+/// An attribute of the device in use, or of the living persona without one.
+pub fn icon(c: &ComputedCharacter, name: &str) -> Option<i32> {
+    if let Some(device) = c.matrix.devices.iter().find(|d| d.active) {
+        return device
+            .attributes
+            .iter()
+            .find(|a| a.name == name)
+            .map(|a| a.value);
+    }
+    let all = &c.resonance.persona.as_ref()?.attributes;
+    all.iter().find(|a| a.name == name).map(|a| a.value)
 }
 
 /// The effect of a tag about using the Matrix.
@@ -660,7 +738,7 @@ mod tests {
         let hot = || json!({"matrixinitiative": "1", "matrixinitiativepass": "2", "matrixinitiativepassadd": "1"});
         let run = |parts: &[OwnedItem]| matrix(Edition::SR4, vec![link(parts)], hot(), &facts);
         let m = run(&parts);
-        assert_eq!(values(&m.devices[0]), [4, 3, 5, 3]); // two of three programs count
+        assert_eq!(values(&m.devices[0]), [4, 3, 4, 3]); // two of three programs count
         assert_eq!((m.devices[0].boxes, m.devices[0].running.len()), (10, 3));
         // INT 3 + Response 4 + 1; passes 1 + 2 + 1
         assert_eq!((m.initiative[0].score, m.initiative[0].dice), (8, 4));
@@ -670,6 +748,72 @@ mod tests {
         assert_eq!(values(&run(&parts).devices[0])[0], 3);
         parts[2].equipped = false; // stopped
         assert_eq!(values(&run(&parts).devices[0])[0], 4);
+    }
+
+    #[test]
+    fn sr4a_p222_a_system_is_no_better_than_the_hardware() {
+        let link = |response: &str| {
+            let numbers =
+                json!({"response": response, "signal": "3", "firewall": "2", "system": "5"});
+            gear("Link", "Commlink", 0, numbers, vec![])
+        };
+        let run = |response| {
+            let found = matrix(
+                Edition::SR4,
+                vec![link(response)],
+                json!({}),
+                &Facts::default(),
+            );
+            (values(&found.devices[0])[3], found.devices[0].boxes)
+        };
+        assert_eq!(run("3"), (3, 10));
+        assert_eq!(run("6"), (5, 11));
+    }
+
+    #[test]
+    fn sr4a_p222_upgrades_add_no_more_than_two() {
+        let part = |response: &str| {
+            let numbers = json!({"response": response, "signal": "0"});
+            gear("Chip", "Commlink Upgrade", 0, numbers, vec![])
+        };
+        let run = |response| {
+            let numbers = json!({"response": "2", "signal": "3"});
+            let link = gear("Link", "Commlink", 0, numbers, vec![part(response)]);
+            let found = matrix(Edition::SR4, vec![link], json!({}), &Facts::default());
+            (values(&found.devices[0])[0], found.notes.len())
+        };
+        assert_eq!(run("4"), (4, 0));
+        assert_eq!(run("6"), (4, 1));
+    }
+
+    #[test]
+    fn a_living_persona_acts_with_its_own_attributes() {
+        let mut base = base(Edition::SR5);
+        base.attributes.resonance = Some(4);
+        let mut c = SR5Rules.apply_improvements(&base, &[]);
+        c.pools = pools::of(&c, &[]);
+        c.resonance = crate::engine::resonance::of(&c);
+        let action = |name: &str, defense| Action {
+            name: name.to_string(),
+            dice: "{WIL} + {Icon: Firewall}".to_string(),
+            limit: "{Icon: Attack}".to_string(),
+            defense,
+        };
+        let facts = Facts {
+            actions: vec![action("Hit", false), action("Defense", true)],
+            ..Default::default()
+        };
+        let found = of(&c, &facts);
+        let (will, charisma) = (pools::attribute(&c, "WIL"), pools::attribute(&c, "CHA"));
+        let pools: Vec<_> = found
+            .pools
+            .iter()
+            .map(|p| (p.dice, p.limit, p.defense))
+            .collect();
+        assert_eq!(
+            pools,
+            [(2 * will, charisma, false), (2 * will, charisma, true)]
+        );
     }
 
     #[test]
@@ -702,21 +846,25 @@ mod tests {
                     name: "Hack on the Fly".to_string(),
                     dice: "{LOG} + {Hacking} - 4 v. {Action: INT Firewall Defense}".to_string(),
                     limit: "{Icon: Sleaze}".to_string(),
+                    defense: false,
                 },
                 Action {
                     name: "Defense".to_string(),
                     dice: "{INT} + {Icon: Firewall}".to_string(),
                     limit: String::new(),
+                    defense: false,
                 },
                 Action {
                     name: "Compile".to_string(),
                     dice: "{RES} + {Hacking}".to_string(),
                     limit: String::new(),
+                    defense: false,
                 },
                 Action {
                     name: "Jump".to_string(),
                     dice: "Varies".to_string(),
                     limit: String::new(),
+                    defense: false,
                 },
             ],
             ..Default::default()

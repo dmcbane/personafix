@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::arms::WeaponStats;
-use super::{expr, pools};
+use super::{expr, matrix, pools};
 use crate::model::{character::ComputedCharacter, edition::Edition, items::OwnedItem, said::k};
 use crate::rules::martial_arts::TECHNIQUE;
 
@@ -360,6 +360,9 @@ impl Reader<'_> {
             let found = all.find(|l| l.name == name)?;
             Some((name.to_string(), found.value))
         };
+        if let Some(icon) = name.strip_prefix("Icon: ") {
+            return Some((icon.to_string(), matrix::icon(self.c, icon)?));
+        }
         if !name.starts_with("Weapon: ") {
             return own(name);
         }
@@ -806,5 +809,16 @@ mod tests {
         });
         let found = one(&c, wall);
         assert_eq!(found.adds.unwrap().against, Against::Matrix);
+        // A limit of the device in use counts.
+        let device = c.matrix.devices.last_mut().unwrap();
+        device.attributes.push(matrix::MatrixAttribute {
+            name: "Firewall".to_string(),
+            value: 3,
+        });
+        let mut help = test("Help", "{WIL} + 1", "{Icon: Firewall}");
+        help.matrix = true;
+        help.initiative = 5;
+        let way = one(&c, help).ways.remove(0);
+        assert_eq!((way.limit_name.as_str(), way.limit), ("Firewall", 3));
     }
 }

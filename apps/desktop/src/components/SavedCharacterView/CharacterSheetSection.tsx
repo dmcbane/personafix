@@ -313,7 +313,7 @@ export default function CharacterSheetSection({
             <SheetSection title={t("Vehicles")}>
               <div className="space-y-2">
                 {saved.vehicles.map((v) => (
-                  <VehicleCard key={v.item_id} vehicle={v} parts={partsOf(belongings, v.item_id)} busy={applying} onLoad={onLoad} />
+                  <VehicleCard key={v.item_id} vehicle={v} edition={saved.base.edition} parts={partsOf(belongings, v.item_id)} busy={applying} onLoad={onLoad} />
                 ))}
               </div>
             </SheetSection>
@@ -327,7 +327,7 @@ export default function CharacterSheetSection({
           )}
 
           {/* Matrix */}
-          {saved.matrix.devices.length > 0 && (
+          {(saved.matrix.devices.length > 0 || saved.matrix.pools.length > 0) && (
             <SheetSection title={t("Matrix")}>
               <MatrixCard saved={saved} busy={applying} apply={apply} onRoll={onRoll} />
             </SheetSection>

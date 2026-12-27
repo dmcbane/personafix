@@ -9,6 +9,8 @@ import type { Condition, LedgerEvent, Sustained, WeaponStats } from "../store/ty
 import DrugList from "./DrugList";
 import { HomeNode } from "./Ai";
 import MatrixCard from "./MatrixCard";
+import Matrix5, { Consoles, Slaving } from "./Matrix5";
+import { defending, noiseLeft, vehicleDice } from "../matrix5";
 import { PowerLines } from "./CritterPowers";
 import LoadLine from "./LoadLine";
 import MovementLines from "./MovementLines";
@@ -74,6 +76,8 @@ export default function PlayView({ onBack }: Props) {
   const [initRoll, setInitRoll] = useState<RollResult | null>(null);
   const [luck, setLuck] = useState(NO_LUCK);
   const [turn, setTurn] = useState(NEW_TURN);
+  /** Initiative Scores of drones that act by themselves. */
+  const [flying, setFlying] = useState<Record<string, number>>({});
   const rollScrollRef = useRef<HTMLDivElement>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -91,6 +95,9 @@ export default function PlayView({ onBack }: Props) {
     { ...test, name: t(test.name), pool: Math.max(fewest, test.value + (test.unhurt ? -loadDice : lessDice)) }));
   const keep = (one: Sustained) => change({ sustained: [...sustained, one] });
   const sr4 = saved.base.edition === "SR4";
+  const sr5 = saved.base.edition === "SR5";
+  const noise = sr5 ? condition.sr5_matrix.noise : 0;
+  const reduction = saved.matrix.noise_reduction.reduce((all, n) => all + n.value, 0);
   // Another initiative counts in VR: a living persona's, or that of the device in use.
   const device = saved.matrix.initiative.filter((i) => i.mode !== "AR").map((i) => ({ ...i, name: i.mode }));
   const vr = saved.sr6?.matrix.modes.filter((m) => m.name !== "AR").map((m) => ({ name: m.name, score: m.initiative, dice: m.dice }));
@@ -166,6 +173,13 @@ export default function PlayView({ onBack }: Props) {
     setRollResults((prev) => [...prev, r]);
     setTimeout(() => rollScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" }), 50);
     return r;
+  };
+
+  /** Dice that are added up. Edge has no part in it. */
+  const addUp = (dice: number, label: string) => {
+    const r = rollSum(dice, label);
+    setRollResults((prev) => [...prev, r]);
+    return r.hits;
   };
 
   /** Edge changed the last roll. */
@@ -363,7 +377,7 @@ export default function PlayView({ onBack }: Props) {
               {t("Reset")}
             </button>
             <EdgeUses
-              sr4={sr4} rating={edgeMax} left={edgeRemaining} luck={luck} setLuck={setLuck} spend={() => spendEdge()}
+              sr4={sr4} rating={edgeMax} left={edgeRemaining} luck={luck} setLuck={setLuck} spend={(points) => spendEdge(points)} combat={saved.actions.some((a) => a.source === "RG")}
               passes={here.dice} rolled={initScore !== null} blitz={() => rollInitiative(true)}
               deadMan={() => {
                 spendEdge();
@@ -493,7 +507,7 @@ export default function PlayView({ onBack }: Props) {
           <HomeNode saved={saved} busy={loading} apply={(events) => void apply(events)} />
         </div>
       )}
-      {saved.matrix.devices.length > 0 && (
+      {(saved.matrix.devices.length > 0 || saved.matrix.pools.length > 0) && (
         <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4">
           <h2 className="text-sm font-semibold text-cyber-heading font-mono mb-3">// {t("Matrix")}</h2>
           <MatrixCard
@@ -505,7 +519,11 @@ export default function PlayView({ onBack }: Props) {
             lucky={luck.next && !sr6}
             damage={condition.matrix}
             onDamage={(id, boxes) => change({ matrix: { ...condition.matrix, [id]: boxes } })}
-          />
+            noise={noiseLeft(noise, reduction)}
+            defending={defending(turn)}
+          >
+            {sr5 && <Matrix5 saved={saved} change={(sr5_matrix) => change({ sr5_matrix })} sum={addUp} />}
+          </MatrixCard>
         </div>
       )}
       {saved.critter.powers.length > 0 && (
@@ -524,11 +542,15 @@ export default function PlayView({ onBack }: Props) {
       {saved.vehicles.length > 0 && (
         <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4 space-y-3">
           <h2 className="text-sm font-semibold text-cyber-heading font-mono">// {t("Vehicles")}</h2>
+          {sr5 && <Consoles saved={saved} busy={loading} apply={(events) => void apply(events)} />}
           {saved.vehicles.map((v) => {
+            const name = vehicleShown(v.name);
+            const hit = condition.matrix[v.item_id] ?? 0;
+            const left = noiseLeft(noise, v.noise_reduction ?? reduction);
             const filled = condition.vehicles[v.item_id] ?? v.damage;
             const fill = (boxes: number) => change({ vehicles: { ...condition.vehicles, [v.item_id]: boxes } });
             return (
-              <VehicleCard key={v.item_id} vehicle={v} onRoll={rollDice} busy={loading} onLoad={load}>
+              <VehicleCard key={v.item_id} vehicle={v} onRoll={rollDice} busy={loading} onLoad={load} left={(pool) => vehicleDice(pool, lessDice, left)}>
                 <div className="flex flex-wrap items-center gap-1">
                   {Array.from({ length: v.condition_monitor }).map((_, i) => (
                     <button
@@ -544,6 +566,44 @@ export default function PlayView({ onBack }: Props) {
                     {filled >= v.condition_monitor && ` ${t("wrecked")}`}
                   </span>
                 </div>
+                {v.matrix_monitor !== null && (
+                  <div className="flex flex-wrap items-center gap-1">
+                    <span className="mr-1 text-xs font-mono text-cyber-text-dim">{t("Matrix damage")}</span>
+                    {Array.from({ length: v.matrix_monitor }).map((_, i) => (
+                      <button
+                        key={i}
+                        onClick={() => change({ matrix: { ...condition.matrix, [v.item_id]: hit === i + 1 ? i : i + 1 } })}
+                        aria-label={t("{name}: Matrix damage box {n}", { name, n: i + 1 })}
+                      >
+                        <ConditionBox filled={i < hit} />
+                      </button>
+                    ))}
+                    <span className="ml-2 text-xs font-mono text-cyber-text-dim">
+                      {hit}/{v.matrix_monitor}
+                      {hit >= v.matrix_monitor && ` ${t("destroyed")}`}
+                    </span>
+                  </div>
+                )}
+                {v.initiative && (
+                  <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-cyber-text-dim">
+                    {t("Initiative by itself")}
+                    <button
+                      onClick={() => {
+                        const { score, dice } = v.initiative!;
+                        const label = `${name}: ${t("Initiative")}`;
+                        const r = sr4 ? rollPool(score, label, glitches) : rollSum(dice, label);
+                        setRollResults((prev) => [...prev, r]);
+                        setFlying({ ...flying, [v.item_id]: score + r.hits });
+                      }}
+                      aria-label={t("Roll Initiative of {name}", { name })}
+                      className="text-cyber-green font-bold hover:underline"
+                    >
+                      {initiativeShown(saved.base.edition, v.initiative.score, v.initiative.dice)}
+                    </button>
+                    {flying[v.item_id] !== undefined && <span data-flying className="text-cyber-green font-bold">{flying[v.item_id]}</span>}
+                  </div>
+                )}
+                {sr5 && v.drone && <Slaving vehicle={v} name={name} saved={saved} busy={loading} apply={(events) => void apply(events)} />}
               </VehicleCard>
             );
           })}

@@ -228,7 +228,9 @@ fn carried_over(file: &serde_json::Value) -> Result<Vec<LedgerEvent>, AppError> 
         ..Default::default()
     };
     let hurt = condition != Condition::default();
-    let hurt = hurt.then_some(LedgerEvent::ConditionChanged { now: condition });
+    let hurt = hurt.then_some(LedgerEvent::ConditionChanged {
+        now: Box::new(condition),
+    });
     let career = personafix_import_export::people::career(file).map_err(|e| AppError {
         said: None,
         kind: "import".to_string(),

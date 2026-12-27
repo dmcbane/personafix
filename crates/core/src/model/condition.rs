@@ -22,12 +22,39 @@ pub struct Condition {
     /// Boxes of damage, by the vehicle's id.
     pub vehicles: BTreeMap<String, u32>,
     pub sr6_matrix: Sr6MatrixState,
+    pub sr5_matrix: Sr5MatrixState,
     /// Spells that are kept up now, and complex forms before SR6.
     pub sustained: Vec<Sustained>,
     /// SR6: states such as being ill, by id, with their step.
     pub states: BTreeMap<String, u32>,
     /// SR6: boxes of damage, by the spirit's id.
     pub spirits: BTreeMap<String, u32>,
+}
+
+/// How an SR5 character is in the Matrix now, and how its drones are set up.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(default)]
+pub struct Sr5MatrixState {
+    pub noise: u32,
+    pub overwatch: u32,
+    pub marks: Vec<Marks>,
+    /// The console that a drone is slaved to: their ids. "": none. Not said: the first one.
+    pub slaved: BTreeMap<String, String>,
+    /// The Sharing rating of consoles, by id. Not said: all of the Device Rating.
+    pub sharing: BTreeMap<String, u32>,
+}
+
+/// Marks between the character and something in the Matrix.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(default)]
+pub struct Marks {
+    pub name: String,
+    /// The character's on it.
+    pub own: u32,
+    /// Its marks on the character.
+    pub theirs: u32,
 }
 
 /// How an SR6 character is in the Matrix now.

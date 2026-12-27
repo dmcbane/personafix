@@ -1506,6 +1506,10 @@ export interface VehiclePool {
   /** What limits the hits, in SR5. */
   limit: Said;
   made_of: Said;
+  /** Who makes the test. */
+  by: "Itself" | "Driver" | "Remote";
+  /** Noise takes no dice from it. */
+  defense: boolean;
 }
 
 /** A vehicle or drone with its mods counted. */
@@ -1533,6 +1537,12 @@ export interface VehicleSheet {
   matrix: { response: number; system: number; firewall: number; signal: number } | null;
   condition_monitor: number;
   matrix_monitor: number | null;
+  /** When it acts by itself: dice in SR5, passes in SR4. null: it has no Pilot. */
+  initiative: { score: number; dice: number } | null;
+  /** SR5: a drone's console, by id. "": none. */
+  console: string;
+  /** SR5: for a drone on a console. null: that of the device in use counts. */
+  noise_reduction: number | null;
   damage: number;
   slots: { name: string; used: number; total: number }[];
   weapons: {
@@ -1569,8 +1579,22 @@ export interface MatrixDevice {
 export interface Matrix {
   devices: MatrixDevice[];
   initiative: { mode: string; score: number; dice: number }[];
-  pools: { name: string; dice: number; limit_name: string; limit: number }[];
+  pools: { name: string; dice: number; limit_name: string; limit: number; defense: boolean }[];
   problems: Said[];
+  /** What doesn't follow the rules, or doesn't count in full. */
+  notes: Said[];
+  /** SR5 only, as what follows. */
+  noise_reduction: { source: string; value: number }[];
+  consoles: {
+    item_id: string;
+    name: string;
+    rating: number;
+    sharing: number;
+    noise_reduction: number;
+    running: number;
+    drones: number;
+    most_drones: number;
+  }[];
 }
 
 export interface DrugSheet {
@@ -1674,6 +1698,24 @@ export interface Uncounted {
 }
 
 /** What play did to a character that wears off. The maps are by item id. */
+/** Marks between the character and something in the Matrix. */
+export interface Marks {
+  name: string;
+  own: number;
+  theirs: number;
+}
+
+/** How an SR5 character is in the Matrix now, and how its drones are set up. */
+export interface Sr5MatrixState {
+  noise: number;
+  overwatch: number;
+  marks: Marks[];
+  /** The console of a drone: their ids. "": none. Not said: the first one. */
+  slaved: Record<string, string>;
+  /** The Sharing rating of consoles, by id. Not said: all of the Device Rating. */
+  sharing: Record<string, number>;
+}
+
 export interface Condition {
   physical: number;
   stun: number;
@@ -1685,6 +1727,7 @@ export interface Condition {
   matrix: Record<string, number>;
   vehicles: Record<string, number>;
   sr6_matrix: Sr6MatrixState;
+  sr5_matrix: Sr5MatrixState;
   /** Spells kept up now, and complex forms before SR6. */
   sustained?: Sustained[];
   /** SR6: states that are on, with their step. */

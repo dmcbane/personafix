@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.109.0] - 2026-12-27
+
+### Added
+- The SR5 Matrix in play: noise with everything that reduces it, the Overwatch Score with its 2D6 every 15 minutes, and marks on both sides (core p. 230-232, 236). Noise takes dice from actions but not from defenses, and Full Matrix Defense adds to defenses only.
+- Technomancers without a device see their Matrix tests, with the attributes of the living persona.
+- SR5 consoles divide their rating between Sharing and noise reduction, and each drone says which console it is slaved to (core p. 267).
+- Drones roll their own Initiative in SR4 and SR5, and vehicles take Matrix damage.
+- Smartsoft gives a drone a die with a wireless smartgun (Rigger 5.0 p. 127).
+- Four more ways to spend Edge in SR5: Miracle Shot, Lucky Duck, Sixth Sense and Lucky Cover (Run & Gun p. 126).
+
+### Changed
+- An SR5 drone that runs autosofts of its own gets none from a console (core p. 267). Stop its own to use those of the console.
+- Wounds of the rigger count when driving, steering or shooting with a vehicle in play. Noise counts only from afar.
+- SR4 commlinks: System counts no higher than Response, and upgrades add at most 2 to what the device had (SR4A p. 222). What was bought stays, with a note.
+
+### Fixed
+- SR5 interrupts of the Matrix show the limit of the device in use.
+
 ## [0.108.0] - 2026-12-27
 
 ### Added

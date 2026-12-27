@@ -489,7 +489,9 @@ async fn play(game: &Game, draft: &CharacterDraft, notes: &mut Vec<String>) {
 
     let mut hurt: Condition = c.condition.clone();
     (hurt.physical, hurt.edge_spent) = (2, 1);
-    let mut events = vec![LedgerEvent::ConditionChanged { now: hurt }];
+    let mut events = vec![LedgerEvent::ConditionChanged {
+        now: Box::new(hurt),
+    }];
     let skills = c.learning.skills.iter();
     if let Some(s) = skills.clone().find(|s| s.blocked.is_empty() && s.from > 0) {
         events.push(LedgerEvent::SkillImproved {

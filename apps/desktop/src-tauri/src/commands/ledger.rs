@@ -297,14 +297,16 @@ pub async fn record_condition_db(
 ) -> Result<(), AppError> {
     let events = get_ledger_db(pool, character_id).await?;
     let last = events.iter().rev().find_map(|e| match e {
-        LedgerEvent::ConditionChanged { now } => Some(now),
+        LedgerEvent::ConditionChanged { now } => Some(&**now),
         _ => None,
     });
     if last.unwrap_or(&Condition::default()) == now {
         return Ok(());
     }
     let mut db = pool.acquire().await?;
-    let event = LedgerEvent::ConditionChanged { now: now.clone() };
+    let event = LedgerEvent::ConditionChanged {
+        now: Box::new(now.clone()),
+    };
     append_event(&mut db, character_id, &event).await
 }
 

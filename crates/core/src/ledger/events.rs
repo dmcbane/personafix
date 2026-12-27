@@ -258,7 +258,7 @@ pub enum LedgerEvent {
     },
     /// Damage and spent Edge as they are now, all of them, so only the last one counts.
     ConditionChanged {
-        now: Condition,
+        now: Box<Condition>,
     },
     /// A new contact, or one that changed, as it is now.
     ContactSaved {

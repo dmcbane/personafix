@@ -36,6 +36,8 @@ pub async fn facts(pool: &SqlitePool, edition: Edition) -> DataResult<Facts> {
                 name,
                 dice: text("/test/dice"),
                 limit: text("/test/limit"),
+                // Those are no actions, so they take none.
+                defense: text("/type") == "No",
             });
         }
     }

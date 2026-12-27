@@ -2,6 +2,7 @@ import { anything, k, name, said, t, tIn } from "../lang";
 import type { ReactNode } from "react";
 import type { VehiclePool, VehicleSheet, WeaponStats } from "../store/types";
 import Loaded from "./Loaded";
+import { initiativeShown } from "../store/helpers";
 import { weaponNumbers, weaponShown } from "./weaponNumbers";
 
 const pair = (first: number, second: number) => (first === second ? `${first}` : `${first}/${second}`);
@@ -33,8 +34,10 @@ export const vehicleShown = (vehicle: string) => name(["vehicles/vehicles", ""],
 
 type Roll = (label: string, dice: number) => void;
 
-function PoolRow({ pool, of, onRoll }: { pool: VehiclePool; of: string; onRoll?: Roll }) {
-  const { dice } = pool;
+type Left = (pool: VehiclePool) => number | null;
+
+function PoolRow({ pool, of, onRoll, left = (p) => p.dice }: { pool: VehiclePool; of: string; onRoll?: Roll; left?: Left }) {
+  const dice = left(pool);
   const rolled = said(pool.name);
   return (
     <div className="flex items-center gap-2 text-xs font-mono text-cyber-text-dim">
@@ -65,6 +68,8 @@ export default function VehicleCard({
   onRoll,
   busy = false,
   onLoad,
+  left,
+  edition = "",
   children,
 }: {
   vehicle: VehicleSheet;
@@ -73,6 +78,9 @@ export default function VehicleCard({
   onRoll?: Roll;
   busy?: boolean;
   onLoad?: (weapon: WeaponStats, ammunition: string) => void;
+  /** The dice of a test after wounds and noise. */
+  left?: Left;
+  edition?: string;
   children?: ReactNode;
 }) {
   const v = vehicle;
@@ -91,6 +99,9 @@ export default function VehicleCard({
           </span>
         ))}
       </div>
+      {!children && v.initiative && (
+        <p className="text-xs font-mono text-cyber-text-dim">{t("Initiative by itself")} {initiativeShown(edition, v.initiative.score, v.initiative.dice)}</p>
+      )}
       {children ?? (
         <p className="text-xs font-mono text-cyber-text-dim">
           {t("Damage boxes {n}", { n: v.condition_monitor })}
@@ -104,7 +115,7 @@ export default function VehicleCard({
       )}
       <div className="space-y-1">
         {v.pools.map((p) => (
-          <PoolRow key={p.name.english} pool={p} of={vehicleShown(v.name)} onRoll={onRoll} />
+          <PoolRow key={p.name.english} pool={p} of={vehicleShown(v.name)} onRoll={onRoll} left={left} />
         ))}
       </div>
       {v.weapons.map((w) => (
@@ -130,7 +141,7 @@ export default function VehicleCard({
           )}
           {onLoad && <Loaded weapon={w.numbers} busy={busy} onLoad={onLoad} />}
           {w.pools.map((p) => (
-            <PoolRow key={p.name.english} pool={p} of={weaponShown(w.name)} onRoll={onRoll} />
+            <PoolRow key={p.name.english} pool={p} of={weaponShown(w.name)} onRoll={onRoll} left={left} />
           ))}
         </div>
       ))}

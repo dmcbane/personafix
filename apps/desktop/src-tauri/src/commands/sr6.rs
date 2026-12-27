@@ -401,7 +401,9 @@ mod tests {
                 reason: String::new(),
                 run_id: None,
             },
-            LedgerEvent::ConditionChanged { now: hurt },
+            LedgerEvent::ConditionChanged {
+                now: Box::new(hurt),
+            },
         ];
         add_character_db(&pool, &base, &events).await.unwrap();
         let folder = tempfile::tempdir().unwrap();

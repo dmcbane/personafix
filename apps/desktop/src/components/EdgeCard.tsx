@@ -3,7 +3,7 @@ import type { RollResult } from "../dice";
 import { closeCall, type Glitches, pushAfter, secondChance } from "../dice";
 import { Button, Check, Text } from "./magic/parts";
 import { pageShown } from "./sr6/ui";
-import { t } from "../lang";
+import { k, t } from "../lang";
 
 /** The most passes there are in a Combat Turn (SR4 p. 145), and the most Initiative Dice (SR5 p. 159). */
 const MOST_PASSES = 4;
@@ -26,8 +26,10 @@ interface Props {
   left: number;
   luck: Luck;
   setLuck: (luck: Luck) => void;
-  /** Takes a point. */
-  spend: () => void;
+  /** Takes a point, or more. */
+  spend: (points?: number) => void;
+  /** Whether Run & Gun is in use. */
+  combat: boolean;
   /** Passes that the character has in SR4, and Initiative Dice in SR5. */
   passes: number;
   /** Whether Initiative was rolled in this turn. */
@@ -38,11 +40,19 @@ interface Props {
   burn: () => void;
 }
 
-function Line({ text, page, children }: { text: string; page: number; children: React.ReactNode }) {
+/** Run & Gun p. 126. Lucky Move is among the actions. */
+const LUCK_IN_COMBAT = [
+  { name: k("Miracle Shot"), points: 1, text: k("takes up to 4 off the penalty of a called shot") },
+  { name: k("Lucky Duck"), points: 2, text: k("an attack that was announced misses a teammate who can be warned") },
+  { name: k("Sixth Sense"), points: 1, text: k("a defense against an attack that comes as a surprise") },
+  { name: k("Lucky Cover"), points: 1, text: k("finds cover, even against suppressive fire") },
+];
+
+function Line({ text, page, book = "", children }: { text: string; page: number; book?: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
       {children}
-      <Text>{text} ({pageShown(page)})</Text>
+      <Text>{text} ({book && `${book} `}{pageShown(page)})</Text>
     </div>
   );
 }
@@ -88,6 +98,11 @@ export default function EdgeUses(p: Props) {
       <Line page={sr4 ? 163 : 197} text={sr4 ? t("when about to fall, with an action left: Body + Willpower (3) for a last Simple Action") : t("when about to fall, with Initiative left: Body + Willpower (3) for a last action")}>
         <Button disabled={none} onClick={p.deadMan}>{t("Dead Man's Trigger")}</Button>
       </Line>
+      {p.combat && LUCK_IN_COMBAT.map(({ name, points, text }) => (
+        <Line key={name} page={126} book="RG" text={t(text)}>
+          <Button disabled={left < points} onClick={() => p.spend(points)}>{t(name)}{points > 1 && ` (${points})`}</Button>
+        </Line>
+      ))}
       <Line page={sr4 ? 75 : 57} text={sr4 ? t("a critical success at something possible, or to escape certain death; the attribute falls by 1") : t("success with 4 net hits at something possible, or to escape certain death; the attribute falls by 1")}>
         {sure ? (
           <>

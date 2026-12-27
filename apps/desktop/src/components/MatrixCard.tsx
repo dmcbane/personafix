@@ -1,5 +1,7 @@
 import type { ComputedCharacter, LedgerEvent, MatrixDevice, OwnedItem } from "../store/types";
+import type { ReactNode } from "react";
 import { initiativeShown } from "../store/helpers";
+import { matrixDice } from "../matrix5";
 import { name as named, said, t, tIn } from "../lang";
 
 const deviceShown = (device: string) => named(["", "gear/gears", "cyberware/cyberwares"], device);
@@ -30,6 +32,9 @@ export default function MatrixCard({
   onRoll,
   damage,
   onDamage,
+  noise = 0,
+  defending = 0,
+  children,
 }: {
   saved: ComputedCharacter;
   /** Dice lost to wounds, as a negative number. */
@@ -43,6 +48,12 @@ export default function MatrixCard({
   damage?: Record<string, number>;
   /** Marks damage. Without it, only the number of boxes is shown. */
   onDamage?: (id: string, boxes: number) => void;
+  /** SR5: what is left of noise. */
+  noise?: number;
+  /** SR5: dice added to defenses for this turn. */
+  defending?: number;
+  /** What is going on in the Matrix now. */
+  children?: ReactNode;
 }) {
   const { matrix, base } = saved;
   const sr4 = base.edition === "SR4";
@@ -175,36 +186,38 @@ export default function MatrixCard({
           {!sr4 && device.running.length > device.program_limit && (
             <p className="text-cyber-yellow">{t("More programs are running than {name} can run.", { name: deviceShown(device.name) })}</p>
           )}
-          <div className="flex flex-wrap gap-x-4">
-            {matrix.initiative.map((m) => (
-              <span key={m.mode}>
-                {t("{mode} initiative", { mode: t(m.mode) })}{" "}
-                <span className="text-cyber-blue font-bold">{initiativeShown(base.edition, m.score, m.dice)}</span>
-              </span>
-            ))}
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6">
-            {matrix.pools.map((p) => {
-              const dice = Math.max(lucky ? -Infinity : 0, p.dice + wounds);
-              const name = rolledShown(p.name);
-              return (
-                <div key={p.name} className="flex items-center gap-2">
-                  <span className="flex-1 text-cyber-text">{name}</span>
-                  {p.limit_name && <span>[{t(p.limit_name)} {p.limit}]</span>}
-                  <button
-                    disabled={dice === 0 && !lucky}
-                    onClick={() => onRoll(dice, `${name} (${dice})`)}
-                    aria-label={t("Roll {name}", { name })}
-                    className="text-cyber-green font-bold hover:underline disabled:opacity-50"
-                  >
-                    {t("{dice} dice", { dice })}
-                  </button>
-                </div>
-              );
-            })}
-          </div>
         </>
       )}
+      {children}
+      <div className="flex flex-wrap gap-x-4">
+        {matrix.initiative.map((m) => (
+          <span key={m.mode}>
+            {t("{mode} initiative", { mode: t(m.mode) })}{" "}
+            <span className="text-cyber-blue font-bold">{initiativeShown(base.edition, m.score, m.dice)}</span>
+          </span>
+        ))}
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6">
+        {matrix.pools.map((p) => {
+          const dice = Math.max(lucky ? -Infinity : 0, matrixDice(p, { wounds, noise, defending }));
+          const name = rolledShown(p.name);
+          return (
+            <div key={p.name} className="flex items-center gap-2">
+              <span className="flex-1 text-cyber-text">{name}</span>
+              {p.limit_name && <span>[{t(p.limit_name)} {p.limit}]</span>}
+              <button
+                disabled={dice === 0 && !lucky}
+                onClick={() => onRoll(dice, `${name} (${dice})`)}
+                aria-label={t("Roll {name}", { name })}
+                className="text-cyber-green font-bold hover:underline disabled:opacity-50"
+              >
+                {t("{dice} dice", { dice })}
+              </button>
+            </div>
+          );
+        })}
+      </div>
+      {matrix.notes.map((n) => <p key={n.english} className="text-cyber-yellow">{said(n)}</p>)}
       {matrix.problems.map((p) => (
         <p key={p.english} className="text-cyber-yellow">{t("Not worked out: {problem}", { problem: said(p) })}</p>
       ))}
