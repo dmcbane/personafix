@@ -328,8 +328,14 @@ fn stands_alone(event: &LedgerEvent) -> bool {
         E::SkillImproved { karma_cost, .. }
         | E::KnowledgeSkillImproved { karma_cost, .. }
         | E::KnowledgeSkillLearned { karma_cost, .. }
-        | E::SpecializationLearned { karma_cost, .. }
-        | E::AttributeImproved { karma_cost, .. } => *karma_cost > 0,
+        | E::SpecializationLearned { karma_cost, .. } => *karma_cost > 0,
+        // Burned Edge costs nothing, but comes alone.
+        E::AttributeImproved {
+            from,
+            to,
+            karma_cost,
+            ..
+        } => *karma_cost > 0 || to < from,
         // One that was rebuilt for nothing.
         E::ItemAcquired { item, .. } if item.file() == "lifestyles" => true,
         E::ItemAcquired { nuyen, .. } | E::ItemRemoved { nuyen, .. } => *nuyen > 0,
@@ -561,6 +567,19 @@ mod tests {
         assert_eq!(of(&events, &[]).lines.last().unwrap().karma_left, 10);
         events.push(undo(1));
         assert_eq!(of(&events, &[]).lines.last().unwrap().karma_left, 30);
+    }
+
+    #[test]
+    fn burned_edge_can_be_taken_back() {
+        let edge = |from, to| LedgerEvent::AttributeImproved {
+            attribute: "edge".to_string(),
+            from,
+            to,
+            karma_cost: 0,
+        };
+        assert!(stands_alone(&edge(3, 2)));
+        // One for nothing can belong to something bigger.
+        assert!(!stands_alone(&edge(2, 3)));
     }
 
     #[test]

@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.107.0] - 2026-12-27
+
+### Added
+- What Edge does in SR4 and SR5: more dice before or after a roll, with sixes rolled again; misses once more; a glitch made harmless; going first; one more pass (SR4) or Blitz (SR5); Dead Man's Trigger. Each use takes a point, and no roll gets two.
+- Edge can be burned in SR4 and SR5, and burned Edge can be taken back in the accounts, for SR6 too.
+
+### Fixed
+- SR4 glitches: half the dice showing ones are enough (SR4A p. 62). The app wanted more than half, as in SR5.
+- SR5 and SR6 Initiative dice are added up in the list of rolls. They were counted as hits and glitches.
+- The Edge button of the dice roller on the sheet rolls sixes again in SR4 and SR5.
+
 ## [0.106.0] - 2026-12-27
 
 ### Added

@@ -18,7 +18,9 @@ import { OnFoot } from "./sr6/Statuses";
 import { boxesFrom, shiftOf, statusInitiative } from "./sr6/states";
 import { Shortcuts } from "./SavedCharacterView/DiceRollerSection";
 import VehicleCard, { vehicleShown } from "./VehicleCard";
-import { rollPool, DieIcon, type RollResult } from "./DiceRoller";
+import { pushBefore, rollPool, rollSum, type RollResult } from "../dice";
+import { Dice } from "./DiceRoller";
+import EdgeUses, { BLITZ_DICE, EdgeOnRoll, NO_LUCK } from "./EdgeCard";
 import WeaponList from "./WeaponList";
 import { fmtErr } from "../utils";
 import { k, rich, t, within } from "../lang";
@@ -57,13 +59,18 @@ export default function PlayView({ onBack }: Props) {
   const edgeMax = attrs.edge;
 
   const { condition } = saved;
-  const { physical: physFilled, stun: stunFilled, edge_spent: edgeSpent } = condition;
+  const { physical: physFilled, stun: stunFilled } = condition;
+  // Burning Edge can leave less than what was spent.
+  const edgeSpent = Math.min(edgeMax, condition.edge_spent);
   const change = (part: Partial<Condition>) => setCondition({ ...condition, ...part });
   useEffect(() => () => void saveCondition(), []);
   const [dicePool, setDicePool] = useState(saved.initiative);
   const [rollResults, setRollResults] = useState<RollResult[]>([]);
   const [initScore, setInitScore] = useState<number | null>(null);
   const [initPass, setInitPass] = useState(1);
+  /** The roll that the score came from: Edge can still change it. */
+  const [initRoll, setInitRoll] = useState<RollResult | null>(null);
+  const [luck, setLuck] = useState(NO_LUCK);
   const rollScrollRef = useRef<HTMLDivElement>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -75,8 +82,10 @@ export default function PlayView({ onBack }: Props) {
   // What takes dice from every test. Resisting damage loses only those of the load.
   const loadDice = saved.pools.load?.dice ?? 0;
   const lessDice = woundMod + sustainMod - loadDice;
+  // With Edge even what is below nothing counts (SR5 p. 56).
+  const fewest = luck.next && !sr6 ? -Infinity : 0;
   const otherTests = saved.pools.tests.filter((test) => !test.immune).map((test) => (
-    { ...test, name: t(test.name), pool: Math.max(0, test.value + (test.unhurt ? -loadDice : lessDice)) }));
+    { ...test, name: t(test.name), pool: Math.max(fewest, test.value + (test.unhurt ? -loadDice : lessDice)) }));
   const keep = (one: Sustained) => change({ sustained: [...sustained, one] });
   const sr4 = saved.base.edition === "SR4";
   // Another initiative counts in VR: a living persona's, or that of the device in use.
@@ -96,15 +105,33 @@ export default function PlayView({ onBack }: Props) {
   // It counts from now on, also for a score that was rolled before.
   const slowed = sr6 ? statusInitiative(saved) : 0;
   const play = saved.sr6?.play;
-  const glitches = { twos: !!play?.twos_glitch, critical: !!play?.glitches_critical };
+  const glitches = { twos: !!play?.twos_glitch, critical: !!play?.glitches_critical, half: sr4 };
   const edgeRemaining = edgeMax - edgeSpent;
 
-  const rollInitiative = () => {
+  const passes = here.dice + (luck.pass ? 1 : 0);
+  const goToPass = (pass: number) => {
+    setInitPass(pass);
+    // In SR4 going first is for one pass (p. 145).
+    if (sr4) setLuck({ ...luck, first: false });
+  };
+  const spendEdge = () => change({ edge_spent: Math.min(edgeMax, edgeSpent + 1) });
+  /** With Edge, if that was said before. SR6 has its own ways. */
+  const thrown = (dice: number, label: string) => {
+    if (sr6 || !luck.next || edgeRemaining < 1) return rollPool(dice, label, glitches);
+    spendEdge();
+    return pushBefore(dice, edgeMax, label, glitches, sr4);
+  };
+
+  const rollInitiative = (blitz = false) => {
     // SR4 rolls its Initiative and adds the hits; SR5 adds up its dice.
-    const dice = sr4 ? initiative : here.dice;
-    const r = rollPool(dice, `${here.name === ASTRAL ? t("Astral initiative") : here.name ? t("Matrix initiative") : t("Initiative")} (${t("{dice}d6", { dice })})`);
-    const score = initiative + (sr4 ? r.hits : r.dice.reduce((sum, d) => sum + d, 0));
-    setInitScore(score);
+    const dice = sr4 ? initiative : blitz ? BLITZ_DICE : here.dice;
+    const label = `${here.name === ASTRAL ? t("Astral initiative") : here.name ? t("Matrix initiative") : t("Initiative")} (${t("{dice}d6", { dice })})`;
+    const r = sr4 ? thrown(dice, label) : rollSum(dice, label);
+    if (blitz) spendEdge();
+    setInitScore(initiative + r.hits);
+    setInitRoll(r);
+    // A new turn. SR5 adds its dice up, so Edge waits for the next test.
+    setLuck({ ...NO_LUCK, next: !sr4 && luck.next });
     setInitPass(1);
     setRollResults((prev) => [...prev, r]);
     setTimeout(() => rollScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" }), 50);
@@ -126,10 +153,28 @@ export default function PlayView({ onBack }: Props) {
     void apply([{ ItemChanged: { item_id: weapon.id, item_name: weapon.name, change: { loaded }, nuyen: 0, karma: 0 } }]);
 
   const rollDice = (label = t("{dice}d6", { dice: dicePool }), dice = dicePool) => {
-    const r = rollPool(dice, label, glitches);
+    const r = thrown(dice, label);
+    if (luck.next) setLuck({ ...luck, next: false });
     setRollResults((prev) => [...prev, r]);
     setTimeout(() => rollScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" }), 50);
     return r;
+  };
+
+  /** Edge changed the last roll. */
+  const better = (now: RollResult) => {
+    const before = rollResults[rollResults.length - 1];
+    spendEdge();
+    setRollResults((prev) => [...prev.slice(0, -1), now]);
+    if (before === initRoll) {
+      setInitScore((s) => (s ?? 0) + now.hits - before.hits);
+      setInitRoll(now);
+    }
+  };
+
+  /** The burned point is one that is left, if there is one. */
+  const burnEdge = async () => {
+    const { edge } = saved.base.attributes;
+    await apply([{ AttributeImproved: { attribute: "edge", from: edge, to: edge - 1, karma_cost: 0 } }]);
   };
 
   const togglePhys = (i: number) => change({ physical: physFilled === i + 1 ? i : i + 1 });
@@ -239,7 +284,7 @@ export default function PlayView({ onBack }: Props) {
               </select>
             )}
             <button
-              onClick={rollInitiative}
+              onClick={() => rollInitiative()}
               className="w-full px-4 py-2 bg-cyber-green-dim hover:bg-cyber-green/20 border border-cyber-green-dim hover:border-cyber-green rounded text-sm font-mono text-cyber-green transition-all mb-3"
             >
               {t("Roll Initiative")}
@@ -255,14 +300,14 @@ export default function PlayView({ onBack }: Props) {
                   <span className="text-xs text-cyber-text-dim font-mono">{t("Pass")}</span>
                   <div className="flex items-center gap-2">
                     <button
-                      onClick={() => setInitPass((p) => Math.max(1, p - 1))}
+                      onClick={() => goToPass(Math.max(1, initPass - 1))}
                       className="w-6 h-6 border border-cyber-border rounded text-cyber-text-dim hover:text-cyber-text text-sm"
                     >
                       −
                     </button>
                     <span className="font-mono text-cyber-text w-4 text-center">{initPass}</span>
                     <button
-                      onClick={() => setInitPass((p) => p + 1)}
+                      onClick={() => goToPass(initPass + 1)}
                       className="w-6 h-6 border border-cyber-border rounded text-cyber-text-dim hover:text-cyber-text text-sm"
                     >
                       +
@@ -271,7 +316,7 @@ export default function PlayView({ onBack }: Props) {
                 </div>
                 <div className="text-center">
                   <span className="text-lg font-bold font-mono text-cyber-blue">
-                    {sr4 ? (initPass <= here.dice ? initScore : 0) : Math.max(0, initScore - (initPass - 1) * 10)}
+                    {sr4 ? (initPass <= passes ? initScore : 0) : Math.max(0, initScore - (initPass - 1) * 10)}
                   </span>
                   <span className="text-cyber-text-dim text-xs font-mono ml-1">{t("this pass")}</span>
                 </div></>}
@@ -309,6 +354,16 @@ export default function PlayView({ onBack }: Props) {
             >
               {t("Reset")}
             </button>
+            <EdgeUses
+              sr4={sr4} rating={edgeMax} left={edgeRemaining} luck={luck} setLuck={setLuck} spend={spendEdge}
+              passes={here.dice} rolled={initScore !== null} blitz={() => rollInitiative(true)}
+              deadMan={() => {
+                spendEdge();
+                const pool = Math.max(0, attrs.body + attrs.willpower + lessDice);
+                setRollResults((prev) => [...prev, rollPool(pool, `${t("Dead Man's Trigger")} (${pool})`, glitches)]);
+              }}
+              busy={loading} burn={() => void burnEdge()}
+            />
           </div>}
         </div>
 
@@ -318,10 +373,10 @@ export default function PlayView({ onBack }: Props) {
           <div className="flex items-center gap-2 mb-3">
             <input
               type="number"
-              min={1}
+              min={sr6 ? 1 : 0}
               max={30}
               value={dicePool}
-              onChange={(e) => setDicePool(Math.max(1, Math.min(30, Number(e.target.value))))}
+              onChange={(e) => setDicePool(Math.max(sr6 ? 1 : 0, Math.min(30, Number(e.target.value))))}
               className="w-16 bg-cyber-card border border-cyber-border rounded px-2 py-1 text-sm font-mono text-center"
             />
             <span className="text-cyber-text-dim text-xs font-mono">{t("dice")}</span>
@@ -348,13 +403,12 @@ export default function PlayView({ onBack }: Props) {
                             : "text-cyber-green"
                       }`}
                     >
-                      {t("{n}h", { n: r.hits })}
+                      {r.sum ? r.hits : t("{n}h", { n: r.hits })}
                       {r.isCriticalGlitch ? ` ${t("CG")}` : r.isGlitch ? ` ${t("G")}` : ""}
                     </span>
                   </div>
-                  <div className="flex flex-wrap gap-1">
-                    {r.dice.map((d, j) => <DieIcon key={j} value={d} />)}
-                  </div>
+                  <Dice of={r} />
+                  {i === 0 && !sr6 && edgeRemaining > 0 && <EdgeOnRoll of={r} sr4={sr4} rating={edgeMax} glitches={glitches} done={better} />}
                 </div>
               ))}
             </div>
@@ -377,18 +431,20 @@ export default function PlayView({ onBack }: Props) {
         saved={saved}
         wounds={lessDice}
         keep={keep}
+        lucky={luck.next}
         roll={(dice, label) => rollDice(label, dice)}
       />
       <Threading
         saved={saved}
         wounds={lessDice}
         keep={keep}
+        lucky={luck.next}
         roll={(dice, label) => rollDice(label, dice)}
       />
       <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4">
         <h2 className="text-sm font-semibold text-cyber-heading font-mono mb-3">// {t("Weapons")}</h2>
         {error && <p className="text-cyber-red text-xs font-mono mb-2">{error}</p>}
-        <WeaponList arms={saved.arms} wounds={lessDice} busy={loading} onRoll={(dice, label) => rollDice(label, dice)} onLoad={load} />
+        <WeaponList arms={saved.arms} lucky={luck.next} wounds={lessDice} busy={loading} onRoll={(dice, label) => rollDice(label, dice)} onLoad={load} />
       </div>
       <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4">
         <Shortcuts title={t("Other tests")} rolls={otherTests} roll={(r) => rollDice(`${r.name} (${r.pool})`, r.pool)} />
@@ -408,6 +464,7 @@ export default function PlayView({ onBack }: Props) {
             busy={loading}
             apply={(events) => void apply(events)}
             onRoll={(dice, label) => rollDice(label, dice)}
+            lucky={luck.next && !sr6}
             damage={condition.matrix}
             onDamage={(id, boxes) => change({ matrix: { ...condition.matrix, [id]: boxes } })}
           />

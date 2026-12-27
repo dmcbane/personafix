@@ -72,3 +72,7 @@ jobs:
         run: |
           node tools/i18n/check.mjs
           node --test 'tools/i18n/*.test.mjs'
+
+      # Node reads TypeScript by itself.
+      - name: Test the dice
+        run: node --test 'apps/desktop/test/*.test.mjs'

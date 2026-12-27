@@ -12,7 +12,7 @@ const SPRITE_SKILLS = ["Compiling", "Registering", "Decompiling"];
 const formKept = (f: DraftComplexForm) => (f.choice ? `${f.name} (${f.choice})` : f.name);
 
 /** Dice for complex forms and sprites, and the fading at a level, for use at the table. */
-export default function Threading({ saved, wounds, keep, roll }: { saved: ComputedCharacter; wounds: number; keep: (one: Sustained) => void; roll: (dice: number, label: string) => void }) {
+export default function Threading({ saved, wounds, lucky, keep, roll }: { saved: ComputedCharacter; wounds: number; /** Edge goes into the next roll. */ lucky: boolean; keep: (one: Sustained) => void; roll: (dice: number, label: string) => void }) {
   const { base, resonance, pools } = saved;
   const own = saved.computed_attributes.resonance ?? 0;
   const most = Math.max(1, 2 * own);
@@ -26,7 +26,7 @@ export default function Threading({ saved, wounds, keep, roll }: { saved: Comput
   const die = (dice: number, label: string, hurts = true) => (
     <button
       key={label}
-      onClick={() => roll(Math.max(0, dice + (hurts ? wounds : -(pools.load?.dice ?? 0))), label)}
+      onClick={() => roll(Math.max(lucky ? -Infinity : 0, dice + (hurts ? wounds : -(pools.load?.dice ?? 0))), label)}
       className="px-2 py-0.5 text-xs font-mono border border-cyber-border rounded hover:border-cyber-blue hover:text-cyber-blue"
     >
       {label} ({dice})

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 import { magicOf, saveCondition, useCharacterStore, type LedgerEvent } from "../store/characterStore";
-import { type RollResult, rollPool } from "./DiceRoller";
+import { PLAIN, pushBefore, rollPool, type RollResult } from "../dice";
 import { fmtErr } from "../utils";
 import Header from "./SavedCharacterView/Header";
 import AttributesSection from "./SavedCharacterView/AttributesSection";
@@ -173,8 +173,11 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
     applyWithReload({ NuyenSpent: { amount: nuyenSpendAmount, description: nuyenSpendReason ?? EXPENSE } });
   };
 
-  const handleRoll = (pool: number, label: string) => {
-    const result = rollPool(pool, label);
+  const handleRoll = (pool: number, label: string, edge = 0) => {
+    const { edition } = saved.base;
+    const glitches = { ...PLAIN, half: edition === "SR4" };
+    // SR6 has more ways to use Edge; here it is only dice.
+    const result = edge > 0 && edition !== "SR6" ? pushBefore(pool, edge, label, glitches, edition === "SR4") : rollPool(pool + edge, label, glitches);
     setRollResults((prev) => [result, ...prev.slice(0, 9)]);
     setTimeout(() => diceScrollRef.current?.scrollIntoView({ behavior: "smooth" }), 50);
   };

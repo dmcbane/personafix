@@ -24,6 +24,7 @@ function find(items: OwnedItem[], id: string): OwnedItem | undefined {
 export default function MatrixCard({
   saved,
   wounds = 0,
+  lucky = false,
   busy,
   apply,
   onRoll,
@@ -33,6 +34,8 @@ export default function MatrixCard({
   saved: ComputedCharacter;
   /** Dice lost to wounds, as a negative number. */
   wounds?: number;
+  /** Edge goes into the next roll, so no dice are no reason not to try. */
+  lucky?: boolean;
   busy: boolean;
   apply: (events: LedgerEvent[]) => void;
   onRoll: (pool: number, label: string) => void;
@@ -182,14 +185,14 @@ export default function MatrixCard({
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6">
             {matrix.pools.map((p) => {
-              const dice = Math.max(0, p.dice + wounds);
+              const dice = Math.max(lucky ? -Infinity : 0, p.dice + wounds);
               const name = rolledShown(p.name);
               return (
                 <div key={p.name} className="flex items-center gap-2">
                   <span className="flex-1 text-cyber-text">{name}</span>
                   {p.limit_name && <span>[{t(p.limit_name)} {p.limit}]</span>}
                   <button
-                    disabled={dice === 0}
+                    disabled={dice === 0 && !lucky}
                     onClick={() => onRoll(dice, `${name} (${dice})`)}
                     aria-label={t("Roll {name}", { name })}
                     className="text-cyber-green font-bold hover:underline disabled:opacity-50"

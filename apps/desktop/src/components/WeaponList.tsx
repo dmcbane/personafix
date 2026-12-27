@@ -7,6 +7,8 @@ interface Props {
   arms: Arms;
   /** Dice lost to wounds, as a negative number. */
   wounds?: number;
+  /** Edge goes into the next roll, so no dice are no reason not to try. */
+  lucky?: boolean;
   busy: boolean;
   onRoll: (pool: number, label: string) => void;
   /** Puts ammunition in a weapon; "" takes it out. */
@@ -43,12 +45,12 @@ function Ranges({ weapon, bands }: { weapon: WeaponStats; bands: string[] }) {
 }
 
 /** Every weapon the character can use, with its final numbers. */
-export default function WeaponList({ arms, wounds = 0, busy, onRoll, onLoad }: Props) {
+export default function WeaponList({ arms, wounds = 0, lucky = false, busy, onRoll, onLoad }: Props) {
   return (
     <div className="space-y-2">
       {arms.weapons.map((w, i) => {
         const called = weaponShown(w.name);
-        const pool = w.pool === null ? null : Math.max(0, w.pool + wounds);
+        const pool = w.pool === null ? null : Math.max(lucky ? -Infinity : 0, w.pool + wounds);
         return (
           <div key={w.id || i} className="bg-cyber-surface border border-cyber-border rounded px-3 py-2 text-sm">
             <div className="flex items-center gap-2">
@@ -61,7 +63,7 @@ export default function WeaponList({ arms, wounds = 0, busy, onRoll, onLoad }: P
               </span>
               {pool !== null ? (
                 <button
-                  disabled={pool === 0}
+                  disabled={pool === 0 && !lucky}
                   onClick={() => onRoll(pool, `${called} (${pool})`)}
                   aria-label={t("Roll {name}", { name: called })}
                   className="px-2 py-0.5 text-xs font-mono border border-cyber-green-dim text-cyber-green rounded hover:border-cyber-green disabled:opacity-50"

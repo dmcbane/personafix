@@ -868,6 +868,19 @@ pub fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<(), Said> {
         found.cloned()
     };
     match event {
+        // Burned for good (SR4A p. 75, SR5 p. 57).
+        LedgerEvent::AttributeImproved {
+            attribute,
+            from,
+            to,
+            karma_cost,
+        } if attribute == "edge" && to < from => {
+            let now = c.base.attributes.edge;
+            if *from != now || *to + 1 != now || *karma_cost != 0 {
+                return Err(say!("Burning Edge takes one point of {now}", now));
+            }
+            Ok(())
+        }
         LedgerEvent::AttributeImproved {
             attribute,
             from,
@@ -1303,6 +1316,35 @@ mod tests {
         let l = computed(&c).learning;
         assert_eq!(find(&l.attributes, "body").karma, 35);
         assert_eq!(find(&l.attributes, "body").blocked, "");
+    }
+
+    #[test]
+    fn sr4_p75_sr5_p57_edge_can_be_burned_a_point_at_a_time() {
+        for edition in [Edition::SR4, Edition::SR5] {
+            let mut c = base(edition);
+            c.attributes.edge = 2;
+            let burn = |from: u8, to, karma_cost| LedgerEvent::AttributeImproved {
+                attribute: "edge".to_string(),
+                from,
+                to,
+                karma_cost,
+            };
+            let now = computed(&c);
+            assert_eq!(check(&now, &burn(2, 1, 0)), Ok(()));
+            for wrong in [burn(2, 0, 0), burn(3, 2, 0), burn(2, 1, -5)] {
+                assert!(check(&now, &wrong).is_err());
+            }
+            c.attributes.edge = 1;
+            assert_eq!(check(&computed(&c), &burn(1, 0, 0)), Ok(()));
+            // Other attributes don't burn.
+            let body = LedgerEvent::AttributeImproved {
+                attribute: "body".to_string(),
+                from: 3,
+                to: 2,
+                karma_cost: 0,
+            };
+            assert!(check(&computed(&c), &body).is_err());
+        }
     }
 
     #[test]

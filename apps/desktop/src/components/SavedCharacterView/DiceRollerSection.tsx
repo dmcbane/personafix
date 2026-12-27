@@ -2,7 +2,7 @@ import { useState, type Dispatch, type RefObject, type SetStateAction } from "re
 import { type ComputedCharacter } from "../../store/characterStore";
 import { situationalText, skillShown, specShown } from "../../store/helpers";
 import type { Pools, Situational } from "../../store/types";
-import { type RollResult, DieIcon } from "../DiceRoller";
+import { Dice, type RollResult } from "../DiceRoller";
 import { sorted, t, tn } from "../../lang";
 
 export interface Roll {
@@ -46,7 +46,8 @@ export default function DiceRollerSection({
   setDicePool: Dispatch<SetStateAction<number>>;
   rollResults: RollResult[];
   diceScrollRef: RefObject<HTMLDivElement | null>;
-  handleRoll: (pool: number, label: string) => void;
+  /** With Edge if it is given: its rating in dice. */
+  handleRoll: (pool: number, label: string, edge?: number) => void;
   pools: Pools;
 }) {
   const [showAll, setShowAll] = useState(false);
@@ -84,7 +85,7 @@ export default function DiceRollerSection({
               className="px-4 py-1.5 text-sm font-mono border border-cyber-green text-cyber-green hover:bg-cyber-green/10 rounded transition-colors">
               {t("Roll")}
             </button>
-            <button onClick={() => handleRoll(dicePool + (attrs.edge ?? 0), t("{dice}d6 (edge)", { dice: dicePool + (attrs.edge ?? 0) }))}
+            <button onClick={() => handleRoll(dicePool, t("{dice}d6 (edge)", { dice: dicePool + (attrs.edge ?? 0) }), attrs.edge ?? 0)}
               title={t("Roll with +{edge} Edge", { edge: attrs.edge })}
               className="px-4 py-1.5 text-sm font-mono border border-cyber-yellow text-cyber-yellow hover:bg-cyber-yellow/10 rounded transition-colors">
               {t("Edge ({edge})", { edge: attrs.edge })}
@@ -118,9 +119,7 @@ export default function DiceRollerSection({
                     {!r.isCriticalGlitch && r.isGlitch && <span className="text-xs font-mono text-cyber-yellow font-bold">{t("GLITCH")}</span>}
                   </span>
                 </div>
-                <div className="flex flex-wrap gap-1">
-                  {r.dice.map((d, j) => <DieIcon key={j} value={d} />)}
-                </div>
+                <Dice of={r} />
               </div>
             ))}
             {rollResults.length === 0 && (

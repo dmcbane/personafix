@@ -79,7 +79,7 @@ lint: check-deps ## Run clippy, TypeScript type checking and the check of transl
 	cargo clippy -- -D warnings
 	cd $(DESKTOP_DIR) && npx tsc --noEmit
 	node tools/i18n/check.mjs
-	node --test 'tools/i18n/*.test.mjs'
+	node --test 'tools/i18n/*.test.mjs' 'apps/desktop/test/*.test.mjs'
 
 fmt: check-deps ## Format all Rust and check formatting
 	cargo fmt --all
