@@ -347,6 +347,9 @@ fn price(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<(i32, i32)
         | LedgerEvent::WeekRemoved { .. }
         | LedgerEvent::HouseRulesChanged { .. }
         | LedgerEvent::Undone { .. } => return Ok(None),
+        LedgerEvent::Fed { .. } => {
+            return Err(say!("That belongs to SR5"));
+        }
         LedgerEvent::CyberzombieMade { .. } => {
             return Err(say!("Only SR4 has cyberzombies"));
         }

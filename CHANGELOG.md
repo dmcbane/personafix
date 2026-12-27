@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.110.0] - 2026-12-27
+
+### Added
+- SR5 Infected who live on Essence drain it, lose it over time or for good, and put it into attributes for 12 hours (core p. 396-397 and 401). Up to twice the natural maximum fits, less what is gone for good.
+- Their Magic is no higher than Essence and the grade of initiation. Points above that are out of reach until they are reconnected: with karma, with a geas, or by draining beyond the normal (Run Faster p. 141).
+
 ## [0.109.0] - 2026-12-27
 
 ### Added

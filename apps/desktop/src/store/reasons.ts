@@ -28,6 +28,7 @@ export const REASONS = [
   k("Better reputation"),
   k("Drained"),
   k("Lost over time"),
+  k("Lost for good"),
   k("Lost to the infection"),
   k("Rejected by the body"),
   k("Immunosuppressants for a month"),

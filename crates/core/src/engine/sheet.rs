@@ -14,6 +14,7 @@ use super::effects::{
     CUSTOM, Context, Effect, EffectKind, Limits, attribute_total, compile, critter_attribute_total,
     effective_limits, total,
 };
+use super::feeding;
 use super::limbs::{self, LimbAttribute};
 use super::load;
 use super::magic::{self, FETTER, SPIRIT};
@@ -683,6 +684,7 @@ pub fn compute(base: &CharacterBase, limits: Option<&RacialLimits>) -> Sheet {
         drugs::strengthen(&mut effects, &from_drugs);
         effects.extend(super::effects::skills::by_name(&base.qualities));
         effects.extend(changed::effects(base));
+        effects.extend(feeding::effects(base));
         let rules = base.rules();
         let full = limbs_where(base, "Agility", &effects, |slot| match slot {
             "skull" => rules.on(Rule::SkullForSeekers),

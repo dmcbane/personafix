@@ -5,7 +5,7 @@
 //! sheet is always a projection of the creation base + all career events.
 
 use crate::engine::{
-    changed, magic, people, resonance,
+    changed, feeding, magic, people, resonance,
     sr6_arts::{brought, infected, paths},
     sr6_magic, two_forms,
 };
@@ -375,10 +375,19 @@ pub fn project(
             }
 
             LedgerEvent::EssenceDrained { now, .. } => {
-                if let Err(problem) = infected::drain(&mut working, *now) {
+                let done = match working.edition {
+                    Edition::SR6 => infected::drain(&mut working, *now),
+                    _ => feeding::drain(&mut working, *now),
+                };
+                if let Err(problem) = done {
                     problems.push(problem);
                 }
             }
+
+            LedgerEvent::Fed { step } => match feeding::step(&mut working, step) {
+                Ok(karma) => karma_spent += karma,
+                Err(problem) => problems.push(problem),
+            },
 
             LedgerEvent::CyberzombieMade { items } => {
                 if let Err(problem) = changed::become_zombie(&mut working, items) {
@@ -552,6 +561,7 @@ pub fn project(
         if base.edition == Edition::SR6 {
             sr6_magic::grades::lose(&mut working);
         }
+        feeding::settle(&mut working);
     }
 
     // Compute derived stats using the rules engine

@@ -239,7 +239,11 @@ export type LedgerEvent =
   | { PathStepped: { step: Sr6StepTaken } }
   | { EssenceDrained: { now: number; reason: string } }
   | { EssenceLost: { amount: number; reason: string } }
+  | { Fed: { step: FeedStep } }
   | { CyberzombieMade: { items: OwnedItem[] } };
+
+/** SR5: what the Infected do with Essence. No karma: a geas. */
+export type FeedStep = { Boosted: { attribute: string } } | "BoostsOver" | { Reconnected: { karma: number } };
 
 export interface ValidationError {
   severity: "Error" | "Warning";
@@ -1687,6 +1691,20 @@ export interface CritterPowers {
   categories: string[];
   /** Power points used and in all, for SR4 free spirits. */
   points: [number, number] | null;
+  /** SR5: for the Infected who live on Essence. All of it in hundredths. */
+  feeding: {
+    now: number;
+    normal: number;
+    most: number;
+    /** Points of Magic out of reach. */
+    shut: number;
+    /** Karma for the next of them. null: there is none to be had. */
+    reconnect: number | null;
+    /** By code of the attribute. */
+    boosts: [string, number][];
+    most_boost: number;
+    days: number;
+  } | null;
 }
 
 /** What isn't counted against the limits on qualities. */

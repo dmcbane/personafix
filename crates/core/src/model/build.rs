@@ -3,6 +3,8 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use crate::engine::feeding::Fed;
+
 use super::{
     edition::Edition,
     house_rules::HouseRules,
@@ -222,6 +224,9 @@ pub struct Purchases {
     /// SR6: what the Companion's methods need.
     #[serde(default)]
     pub sr6: Sr6Purchases,
+    /// SR5: Essence that one of the Infected drained and lost in play.
+    #[serde(default)]
+    pub fed: Fed,
     /// SR5: anything else karma was spent on, such as bonding a focus.
     #[serde(default)]
     pub other: Vec<OtherPurchase>,

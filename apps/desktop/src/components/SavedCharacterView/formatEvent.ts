@@ -135,6 +135,13 @@ export function formatEvent(evt: LedgerEvent): { label: string; detail: string; 
   if ("CyberzombieMade" in evt) return { label: t("Became a cyberzombie"), detail: evt.CyberzombieMade.items.map((i) => name([i.kind, ""], i.name)).join(", "), color: PURPLE };
   if ("EssenceLost" in evt) return { label: t("Essence lost: {n}", { n: num(evt.EssenceLost.amount / 100, 2) }), detail: reasonShown(evt.EssenceLost.reason), color: PURPLE };
   if ("EssenceDrained" in evt) return { label: t("Essence: {n}", { n: num(evt.EssenceDrained.now / 100, 2) }), detail: reasonShown(evt.EssenceDrained.reason), color: PURPLE };
+  if ("Fed" in evt) {
+    const { step } = evt.Fed;
+    if (step === "BoostsOver") return { label: t("Essence boosts are over"), detail: "", color: PURPLE };
+    if ("Boosted" in step) return { label: t("Essence into {name}", { name: t(step.Boosted.attribute) }), detail: "", color: PURPLE };
+    const { karma } = step.Reconnected;
+    return { label: t("Magic reconnected"), detail: karma > 0 ? `${karma}k` : t("with a geas"), color: PURPLE };
+  }
   return { label: t("Event"), detail: JSON.stringify(evt), color: "text-cyber-text-dim" };
 }
 

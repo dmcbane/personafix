@@ -16,7 +16,7 @@ use crate::say;
 use crate::engine::{
     availability, books, critter,
     effects::{Effect, EffectKind, total},
-    fit,
+    feeding, fit,
     learning::{self, Trait},
     magic, natural_magic,
     people::contacts,
@@ -744,7 +744,7 @@ impl CharacterRules for SR5Rules {
             stacker::apply_improvements_to_attributes(&sheet.attributes, &all_improvements);
 
         let left = base.essence();
-        attributes.essence = left.essence.0;
+        attributes.essence = feeding::essence(base);
         let build = base.build.clone();
         let build = build.unwrap_or_else(|| BuildSettings::standard(Edition::SR5));
         let start = special_start(base, &build);
@@ -766,11 +766,15 @@ impl CharacterRules for SR5Rules {
             let mine = sheet.effects.iter().filter(|e| e.name == code);
             let more: Vec<Effect> = mine.cloned().collect();
             let more = total(&more, EffectKind::Attribute, Edition::SR5) as i32;
+            let shut = match code {
+                "MAG" => base.purchases.fed.shut,
+                _ => 0,
+            };
             *special = special.map(|v| {
                 // Without a starting value the whole rating is at risk.
                 let usual = || special_after_loss(v, start.unwrap_or(v), loss);
                 let left = base.rules().after_loss(v, grades, loss, usual);
-                (i32::from(left) + more).clamp(0, 255) as u8
+                (i32::from(left.saturating_sub(shut)) + more).clamp(0, 255) as u8
             });
         }
 

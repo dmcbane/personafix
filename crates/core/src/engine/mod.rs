@@ -15,6 +15,7 @@ pub mod drugs;
 pub mod effects;
 pub mod essence;
 pub mod expr;
+pub mod feeding;
 pub mod fit;
 pub mod knowledge;
 pub mod learning;

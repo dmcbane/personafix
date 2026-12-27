@@ -12,7 +12,9 @@ use ts_rs::TS;
 use super::{
     drugs::DRUG,
     effects::{Effect, EffectKind, total},
-    expr, sheet,
+    expr,
+    feeding::{self, Feeding},
+    sheet,
 };
 use crate::ledger::events::LedgerEvent;
 use crate::model::{
@@ -60,6 +62,8 @@ pub struct CritterPowers {
     pub categories: Vec<String>,
     /// Power points used and in all. SR5's optional powers are a point each.
     pub points: Option<(f64, i32)>,
+    /// SR5: for those who live on Essence.
+    pub feeding: Option<Feeding>,
 }
 
 pub fn of(c: &ComputedCharacter) -> CritterPowers {
@@ -98,6 +102,7 @@ pub fn of(c: &ComputedCharacter) -> CritterPowers {
         open: is_open(&sheet.effects),
         categories: categories(&sheet.effects),
         points: points(base, &sheet.effects, a),
+        feeding: feeding::of(c),
     }
 }
 

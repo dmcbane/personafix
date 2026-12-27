@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::events::LedgerEvent;
+use crate::engine::feeding::FeedStep;
 use crate::model::said::{Said, k, name, word};
 use crate::say;
 
@@ -11,7 +12,7 @@ const QUALITY: &str = "qualities/qualities";
 
 /// What the app itself writes as the reason of a change. It is stored in English; anything else is
 /// the player's own words. `src/store/reasons.ts` has the same list.
-const OWN_REASONS: [&str; 32] = [
+const OWN_REASONS: [&str; 33] = [
     k("Run reward"),
     k("Monthly income"),
     k("Gear"),
@@ -37,6 +38,7 @@ const OWN_REASONS: [&str; 32] = [
     k("Better reputation"),
     k("Drained"),
     k("Lost over time"),
+    k("Lost for good"),
     k("Lost to the infection"),
     k("Rejected by the body"),
     k("Immunosuppressants for a month"),
@@ -149,6 +151,9 @@ pub fn change(event: &LedgerEvent) -> Change {
         | E::ContactSaved { karma, nuyen, .. }
         | E::ReputationChanged { karma, nuyen, .. } => (-karma, -nuyen),
         E::PathStepped { step } => (-step.karma, -step.nuyen),
+        E::Fed {
+            step: FeedStep::Reconnected { karma },
+        } => (-karma, 0),
         E::ItemRemoved { nuyen, .. } => (0, *nuyen),
         E::EntryRecorded { entry } => (entry.karma, entry.nuyen),
         E::RunCompleted { .. }
@@ -162,6 +167,7 @@ pub fn change(event: &LedgerEvent) -> Change {
         | E::ConditionChanged { .. }
         | E::EssenceDrained { .. }
         | E::EssenceLost { .. }
+        | E::Fed { .. }
         | E::CyberzombieMade { .. }
         | E::StreetCredBurned { .. }
         | E::WeekSaved { .. }
@@ -252,6 +258,13 @@ pub fn reason(event: &LedgerEvent) -> Said {
             say!("Lost {name}", name = name(QUALITY, quality_name))
         }
         E::PathStepped { step } => called("", &step.name),
+        E::Fed { step } => match step {
+            FeedStep::Boosted { attribute } => {
+                say!("Essence into {name}", name = word(attribute))
+            }
+            FeedStep::BoostsOver => say!("Essence boosts are over"),
+            FeedStep::Reconnected { .. } => say!("Magic reconnected"),
+        },
         E::CyberzombieMade { .. } => say!("Became a cyberzombie"),
         E::EssenceDrained { reason, .. } | E::EssenceLost { reason, .. } => {
             or(reason, say!("Essence"))
@@ -317,6 +330,7 @@ fn stands_alone(event: &LedgerEvent) -> bool {
         | E::PathStepped { .. }
         | E::EssenceDrained { .. }
         | E::EssenceLost { .. }
+        | E::Fed { .. }
         | E::CyberzombieMade { .. }
         | E::StreetCredBurned { .. }
         | E::WeekSaved { .. }

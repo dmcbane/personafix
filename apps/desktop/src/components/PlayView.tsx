@@ -14,6 +14,7 @@ import { defending, noiseLeft, vehicleDice } from "../matrix5";
 import { PowerLines } from "./CritterPowers";
 import LoadLine from "./LoadLine";
 import MovementLines from "./MovementLines";
+import Feeding from "./Feeding";
 import Threading from "./resonance/Threading";
 import Edge from "./sr6/Edge";
 import { PlayCard } from "./sr6/Sheet";
@@ -448,6 +449,7 @@ export default function PlayView({ onBack }: Props) {
         onDamage={(id, boxes) => change({ vehicles: { ...condition.vehicles, [id]: boxes } })}
         change={change}
       /> : <>
+      <Feeding saved={saved} busy={loading} apply={(events) => void apply(events)} />
       <Kept saved={saved} sustained={sustained} penalty={sustainMod} change={(sustained) => change({ sustained })} />
       <Casting
         saved={saved}
