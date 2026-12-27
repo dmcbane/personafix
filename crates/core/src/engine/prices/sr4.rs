@@ -227,6 +227,10 @@ fn vehicle(item: &OwnedItem, modifiers: &Modifiers) -> Price {
 }
 
 fn lifestyle(item: &OwnedItem, modifiers: &Modifiers) -> Price {
+    let funded = modifiers.trust_fund.as_ref();
+    if funded.is_some_and(|(_, id)| !id.is_empty() && *id == item.id) {
+        return Ok(0.0);
+    }
     let standard = matches!(item.field("type"), "" | "Standard");
     let changes = modifiers.lifestyles.iter();
     let percent: f64 = changes

@@ -257,3 +257,19 @@ Rating 0 with defaulting allowed: attribute - 1, plus bonuses only if the option
 | equip handling | controllers/clsMainController.cs:963; frmCareer.cs:17689 |
 | vehicle mods | clsEquipment.cs:15118-15805; frmCreate.cs:22373 |
 | quality points, restricted count, essence-loss | frmCreate.cs:4771, 5324, 19562-19934, 16228-16237 |
+
+## Corrections from your own books
+
+Chummer's SR4 data has some qualities, powers, ware and armor only in words. What they do can be added in
+`vendor/sr4-book/corrections/*.json`, which git ignores; `make migrate` applies them. Each file is a list of
+
+- changes: `{"kind", "id", "field", "from", "to"}`. `from` is what the data has now (`null`: no such field),
+  so that a correction the data has caught up with is noticed;
+- copies: `{"kind", "copy", "id", "name", "set": {field: value}}`, for an entry that lets the player choose
+  between bonuses. It becomes one entry for each choice; give the old one the field `hide`, and characters
+  who have it keep it.
+
+`vendor/sr4-book/expected/*.json` says what each one changes on a character; `make test-sr4-book` checks
+that, and that none is forgotten. Without the folder the app works as before, without these bonuses.
+
+Two bonuses are our own: `income` (nuyen every month) and `acidarmor`.

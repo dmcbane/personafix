@@ -90,6 +90,9 @@ pub struct Pool {
     pub bonus: i32,
     /// No need to roll.
     pub immune: bool,
+    /// Wounds take no dice from it.
+    #[serde(default)]
+    pub unhurt: bool,
     pub situational: Vec<Situational>,
 }
 
@@ -295,12 +298,49 @@ const SR5_TESTS: &[(&str, &[&str], &str, &str)] = &[
 ];
 const SPELLS: &str = "Spell resistance";
 
-/// The test an SR5 tag adds dice to.
-pub fn test_for(tag: &str) -> Option<&'static str> {
-    SR5_TESTS.iter().find(|t| t.2 == tag).map(|t| t.0)
+/// The tests SR4 has too, with its own attributes (SR4A p. 165, 204-210, 252-256; Augmentation
+/// p. 130).
+const SR4_TESTS: &[(&str, &[&str])] = &[
+    ("Surprise", &["REA", "INT"]),
+    ("Recover from stun", &["BOD", "WIL"]),
+    ("Recover from injury", &["BOD", "BOD"]),
+    ("Resist toxin: contact", &["BOD"]),
+    ("Resist toxin: ingested", &["BOD"]),
+    ("Resist toxin: inhaled", &["BOD"]),
+    ("Resist toxin: injected", &["BOD"]),
+    ("Resist disease: contact", &["BOD"]),
+    ("Resist disease: ingested", &["BOD"]),
+    ("Resist disease: inhaled", &["BOD"]),
+    ("Resist disease: injected", &["BOD"]),
+    ("Resist physical addiction", &["BOD", "WIL"]),
+    ("Resist mental addiction", &["LOG", "WIL"]),
+    ("Resist direct mana spells", &["WIL"]),
+    (PHYSICAL_SPELLS, &["BOD"]),
+    ("Resist detection spells", &["WIL"]),
+    ("Resist mana illusions", &["WIL"]),
+    ("Resist physical illusions", &["INT"]),
+    ("Resist mental manipulation", &["WIL"]),
+    ("Resist physical manipulation", &["BOD"]),
+    ("Resist Decrease Body", &["BOD"]),
+    ("Resist Decrease Agility", &["AGI"]),
+    ("Resist Decrease Reaction", &["REA"]),
+    ("Resist Decrease Strength", &["STR"]),
+    ("Resist Decrease Charisma", &["CHA"]),
+    ("Resist Decrease Intuition", &["INT"]),
+    ("Resist Decrease Logic", &["LOG"]),
+    ("Resist Decrease Willpower", &["WIL"]),
+];
+const PHYSICAL_SPELLS: &str = k("Resist direct physical spells");
+
+/// The test a tag adds dice to.
+pub fn test_for(tag: &str, edition: Edition) -> Option<&'static str> {
+    let name = SR5_TESTS.iter().find(|t| t.2 == tag)?.0;
+    let has =
+        edition != Edition::SR4 || name == SPELLS || SR4_TESTS.iter().any(|(of, _)| *of == name);
+    has.then_some(name)
 }
 
-/// The test an SR5 tag makes unnecessary.
+/// The test a tag makes unnecessary.
 pub fn immunity_for(tag: &str) -> Option<&'static str> {
     let named = |t: &&(&str, _, _, &str)| !t.3.is_empty() && t.3 == tag;
     SR5_TESTS.iter().find(named).map(|t| t.0)
@@ -678,6 +718,7 @@ fn pool(c: &ComputedCharacter, name: &str, base: i32, matches: impl Fn(&Effect) 
         value: (base + bonus).max(0),
         bonus,
         immune: false,
+        unhurt: false,
         situational: situational(mine),
     }
 }
@@ -708,6 +749,25 @@ pub(crate) fn limits(c: &ComputedCharacter) -> Vec<Pool> {
         });
     }
     out
+}
+
+/// Whether wounds leave a test alone: SR4 (SR4A p. 163) says so of all resistance, SR5 (p. 169) only
+/// of what is about taking fewer boxes.
+fn unhurt(name: &str, edition: Edition) -> bool {
+    let boxes = [
+        "damage",
+        "fatigue",
+        "radiation",
+        "sonic",
+        "toxin",
+        "disease",
+        "direct",
+    ];
+    match name.strip_prefix("Resist ") {
+        None => matches!(name, "Drain" | "Fading"),
+        Some("judged intentions") => false,
+        Some(what) => edition == Edition::SR4 || boxes.iter().any(|b| what.starts_with(b)),
+    }
 }
 
 fn tests(c: &ComputedCharacter) -> Vec<Pool> {
@@ -757,24 +817,27 @@ fn tests(c: &ComputedCharacter) -> Vec<Pool> {
             sum(&["BOD"]) + impact,
             resist,
         ));
-        out.push(of(k("Recover from stun"), sum(&["BOD", "WIL"]), None));
-        out.push(of(k("Recover from injury"), sum(&["BOD", "BOD"]), None));
-        return out;
+    } else {
+        out.push(of(k("Defense"), sum(&["REA", "INT"]), dodge));
+        out.push(of(k("Resist damage"), sum(&["BOD"]) + armor, resist));
     }
-    out.push(of(k("Defense"), sum(&["REA", "INT"]), dodge));
-    out.push(of(k("Resist damage"), sum(&["BOD"]) + armor, resist));
     let against_spells = pool(c, SPELLS, 0, |e| {
         e.kind == EffectKind::Test && e.name == SPELLS
     });
-    for (name, codes, _, _) in SR5_TESTS.iter().filter(|t| !t.1.is_empty()) {
-        let kind = (*name == "Resist judged intentions").then_some(EffectKind::JudgeIntentions);
+    let mut listed: Vec<(&'static str, &[&str])> = SR4_TESTS.to_vec();
+    if !sr4 {
+        listed = SR5_TESTS.iter().map(|t| (t.0, t.1)).collect();
+        listed.retain(|(_, codes)| !codes.is_empty());
+    }
+    for (name, codes) in listed {
+        let kind = (name == "Resist judged intentions").then_some(EffectKind::JudgeIntentions);
         let mut test = of(name, sum(codes), kind);
         let magical = ["spells", "illusions", "manipulation", "Decrease"];
         if magical.iter().any(|m| name.contains(m)) {
             test.value += against_spells.bonus;
             test.bonus += against_spells.bonus;
         }
-        let heals = |e: &Effect| e.kind == EffectKind::EssenceHeals && e.name == *name;
+        let heals = |e: &Effect| e.kind == EffectKind::EssenceHeals && e.name == name;
         if c.effects.iter().any(heals) {
             // Only whole points count.
             let essence = c.computed_attributes.essence.max(0) / 100;
@@ -784,8 +847,11 @@ fn tests(c: &ComputedCharacter) -> Vec<Pool> {
         test.immune = c
             .effects
             .iter()
-            .any(|e| e.kind == EffectKind::Immunity && e.name == *name);
+            .any(|e| e.kind == EffectKind::Immunity && e.name == name);
         out.push(test);
+    }
+    for test in &mut out {
+        test.unhurt = unhurt(&test.name, c.base.edition);
     }
     out
 }
@@ -813,6 +879,28 @@ mod tests {
             f("Medicine", "LOG", "Technical Active", "Biotech", false),
             f("Con", "CHA", "Social Active", "Acting", true),
         ]
+    }
+
+    #[test]
+    fn wounds_leave_resistance_alone() {
+        let hurt = |edition| {
+            let tests = pools(edition, &[]).tests.into_iter();
+            let hurt = tests.filter(|t| !t.unhurt).map(|t| t.name);
+            hurt.collect::<Vec<_>>()
+        };
+        let (sr4, sr5) = (hurt(Edition::SR4), hurt(Edition::SR5));
+        assert!(sr5.iter().any(|n| n == "Resist judged intentions"));
+        for both in ["Defense", "Surprise", "Memory"] {
+            assert!(sr4.iter().any(|n| n == both), "{both}: {sr4:?}");
+            assert!(sr5.iter().any(|n| n == both), "{both}: {sr5:?}");
+        }
+        // Being fooled costs no boxes, and only SR4 leaves out all resistance.
+        assert!(sr5.iter().any(|n| n == "Resist mana illusions"));
+        assert!(!sr4.iter().any(|n| n == "Resist mana illusions"));
+        for none in ["Resist damage", "Resist toxin", "Resist direct"] {
+            assert!(!sr4.iter().any(|n| n.starts_with(none)), "{none}");
+            assert!(!sr5.iter().any(|n| n.starts_with(none)), "{none}");
+        }
     }
 
     /// A character with 3 in everything, Pistols 4, and one quality for each bonus.

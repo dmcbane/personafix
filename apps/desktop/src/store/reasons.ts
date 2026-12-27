@@ -4,6 +4,7 @@ import { anything, k, t } from "../lang/words";
  *  the player's own words. `ledger/accounts.rs` has the same list, and a test that compares them. */
 export const REASONS = [
   k("Run reward"),
+  k("Monthly income"),
   k("Gear"),
   k("Sold"),
   k("Lost or given away"),

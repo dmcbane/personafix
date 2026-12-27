@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use crate::engine::effects::EffectKind;
 use crate::engine::sr6_arts::paths::{self, StepTaken};
 use crate::ledger::events::LedgerEvent;
 use crate::model::said::{Said, name};
@@ -39,6 +40,9 @@ pub struct People {
     /// SR5: nuyen given for a point of karma by the Man, and asked for one by the people.
     #[serde(default)]
     pub exchange: Option<[i32; 2]>,
+    /// Nuyen that comes in every month, from a job or a trust fund.
+    #[serde(default)]
+    pub income: i32,
 }
 
 /// What the events of a career add up to.
@@ -103,6 +107,10 @@ pub fn of(c: &ComputedCharacter, career: Career) -> People {
         calendar: calendar.collect(),
         contact_karma: contacts::karma_in_play(c.base.rules()),
         exchange: c.base.rules().exchange(),
+        income: (c.effects.iter())
+            .filter(|e| e.kind == EffectKind::Income)
+            .map(|e| e.value)
+            .sum::<f64>() as i32,
     }
 }
 

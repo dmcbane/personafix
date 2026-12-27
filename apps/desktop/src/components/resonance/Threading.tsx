@@ -26,7 +26,7 @@ export default function Threading({ saved, wounds, keep, roll }: { saved: Comput
   const die = (dice: number, label: string, hurts = true) => (
     <button
       key={label}
-      onClick={() => roll(Math.max(0, dice + (hurts ? wounds : 0)), label)}
+      onClick={() => roll(Math.max(0, dice + (hurts ? wounds : -(pools.load?.dice ?? 0))), label)}
       className="px-2 py-0.5 text-xs font-mono border border-cyber-border rounded hover:border-cyber-blue hover:text-cyber-blue"
     >
       {label} ({dice})

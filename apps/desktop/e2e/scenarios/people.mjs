@@ -128,6 +128,30 @@ export default ({ page, shot, newCampaign }) => ({
     await page.text("Connection 2");
   },
 
+  async "SR4: qualities bring a contact and money every month"() {
+    await newCampaign("SR4");
+    await page.click("Start Building");
+    await page.click("Qualities");
+    for (const [name, sign] of [["Made Man", "+"], ["Day Job (10 hrs/week)", "-"]]) {
+      await page.select(`${sign} ${name}`);
+      await page.click("Add");
+    }
+    await page.click("Contacts");
+    await page.text("Made Man");
+    await page.click("Save Character");
+    await show(page, "Receive the income of a month");
+    await shot("sr4-income");
+    await page.click("Receive the income of a month");
+    await page.click("// Career Timeline");
+    await page.text("Monthly income");
+    await page.click("// Dice Roller");
+    await page.click("▼ untrained skills and other tests");
+    await page.text("Resist direct physical spells");
+    await page.text("Surprise");
+    await page.click("⚔ Play");
+    await page.text("Resist direct physical spells");
+  },
+
   async "SR4 groups and enemies"() {
     await newCampaign("SR4");
     await page.click("Start Building");

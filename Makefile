@@ -1,4 +1,4 @@
-.PHONY: dev build test test-all test-core test-desktop test-migrate lint fmt clean install migrate extract-sr6-book check-sr6-book test-sr6-book plugins test-plugins help check-deps setup
+.PHONY: dev build test test-all test-core test-desktop test-migrate lint fmt clean install migrate extract-sr6-book check-sr6-book test-sr4-book test-sr6-book plugins test-plugins help check-deps setup
 
 DESKTOP_DIR = apps/desktop
 REQUIRED_TOOLS = cargo rustc node npm
@@ -93,6 +93,9 @@ extract-sr6-book: ## Read SR6 data from your own PDFs in vendor/6e-books/ into v
 check-sr6-book: ## Compare the extracted SR6 data with other sources and list what couldn't be read
 	python3 -I tools/sr6_book/check.py --books vendor/6e-books --data vendor/sr6-book --vendor vendor
 
+test-sr4-book: ## Test the corrections of the SR4 data (requires vendor/sr4-book and game_data.db)
+	cargo test -p personafix-data --test sr4_corrections -- --include-ignored
+
 test-sr6-book: ## Test the SR6 book extractor (invented entries, no PDFs needed)
 	python3 -I tools/sr6_book/test_sr6_book.py
 
@@ -100,6 +103,7 @@ migrate: check-deps ## Run the data migration tool (requires vendor/ repos)
 	cargo run --bin personafix-migrate -- \
 		--sr5-path vendor/chummer5a/Chummer/data \
 		--sr4-path vendor/ChummerGenSR4/bin/data \
+		--sr4-corrections vendor/sr4-book/corrections \
 		--sr6-path vendor/chummer6e/Chummer/data \
 		--sr6-book-path vendor/sr6-book \
 		--output game_data.db

@@ -5,6 +5,7 @@ use personafix_core::model::{
     edition::Edition,
     qualities::{GRANTED, Quality},
 };
+use personafix_core::rules::traits::CharacterRules;
 use personafix_data::{choices::options, grants::settle, metatypes, shop};
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
@@ -193,4 +194,31 @@ async fn every_pick_that_needs_an_answer_has_one_to_give() {
         }
     }
     assert!(asked > 500, "{asked}");
+}
+
+/// SR4 too: it comes free with the quality and goes with it.
+#[tokio::test]
+#[ignore = "needs game_data.db"]
+async fn an_sr4_quality_brings_a_contact() {
+    let pool = game().await;
+    let mut d = draft(&pool, Edition::SR4, "Human", None).await;
+    let before = personafix_core::rules::sr4_bp::cost_contacts(&d);
+    let bonus = json!({"addcontact":
+        {"connection": "5", "forcedloyalty": "2", "free": "", "group": ""}});
+    d.qualities = vec![Quality {
+        id: "member".to_string(),
+        name: "Member".to_string(),
+        data: Some(json!({"name": "Member", "bonus": bonus})),
+        ..Default::default()
+    }];
+    settle(&pool, &mut d, 6.0).await.unwrap();
+    let one = &d.contacts[0];
+    assert_eq!((one.connection, one.loyalty, one.free), (5, 2, true));
+    assert_eq!(personafix_core::rules::sr4_bp::cost_contacts(&d), before);
+    let wrong = personafix_core::rules::sr4::SR4Rules.validate_creation(&d);
+    let wrong: Vec<_> = wrong.iter().map(|w| format!("{w:?}")).collect();
+    assert!(!wrong.iter().any(|w| w.contains("ontact")), "{wrong:?}");
+    d.qualities.clear();
+    settle(&pool, &mut d, 6.0).await.unwrap();
+    assert!(d.contacts.is_empty());
 }

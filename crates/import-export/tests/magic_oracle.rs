@@ -99,6 +99,9 @@ fn our_bonuses(c: &ComputedCharacter) -> Vec<String> {
             K::SkillGroup => "SkillGroup",
             K::SkillCategory => "SkillCategory",
             K::Composure => "Composure",
+            // From the user's own books (see `crates/migrate/src/corrections.rs`); SR4's Chummer
+            // only has these in words.
+            K::Test | K::DamageResistance if c.base.edition == Edition::SR4 => continue,
             other => panic!("{other:?} from {}", e.source),
         };
         // The player picks what a power that came free is for.

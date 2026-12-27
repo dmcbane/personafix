@@ -165,6 +165,8 @@ pub enum EffectKind {
     NuyenMaximum,
     /// Level of a trust fund, which pays for one lifestyle.
     TrustFund,
+    /// Nuyen each month.
+    Income,
     EnableFeature,
     /// Bonus for having several cyberlimbs; see [`super::limbs::seeker_effects`].
     LimbSynergy,
@@ -381,7 +383,7 @@ pub enum Support {
 fn scalar_kind(tag: &str, edition: Edition) -> Option<(EffectKind, Support)> {
     use EffectKind::*;
     use Support::*;
-    if super::pools::test_for(tag).is_some() && edition != Edition::SR4 {
+    if super::pools::test_for(tag, edition).is_some() {
         return Some((Test, Applied));
     }
     Some(match tag {
@@ -406,9 +408,7 @@ fn scalar_kind(tag: &str, edition: Edition) -> Option<(EffectKind, Support)> {
         "throwrange" => (ThrowRange, Applied),
         "throwrangestr" if edition != Edition::SR4 => (ThrowRange, Applied),
         "concealability" => (Concealability, Applied),
-        "firearmor" | "coldarmor" | "electricityarmor" if edition != Edition::SR4 => {
-            (SpecialArmor, Applied)
-        }
+        "firearmor" | "coldarmor" | "electricityarmor" | "acidarmor" => (SpecialArmor, Applied),
         "notoriety" => (Notoriety, Applied),
         "composure" => (Composure, Applied),
         "judgeintentions" => (JudgeIntentions, Applied),
@@ -419,7 +419,9 @@ fn scalar_kind(tag: &str, edition: Edition) -> Option<(EffectKind, Support)> {
         "transgenicsgenetechcost" => (TransgenicsCost, Applied),
         "nuyenamt" => (Nuyen, Applied),
         "nuyenmaxbp" => (NuyenMaximum, Applied),
-        "trustfund" if edition != Edition::SR4 => (TrustFund, Applied),
+        "trustfund" => (TrustFund, Applied),
+        // Our own, for qualities that only say it in words.
+        "income" => (Income, Applied),
         _ => return None,
     })
 }
@@ -430,6 +432,8 @@ fn special_armor(tag: &str) -> Option<&'static str> {
         "firearmor" => k("Fire"),
         "coldarmor" => k("Cold"),
         "electricityarmor" => k("Electricity"),
+        // Our own, as "income" is.
+        "acidarmor" => k("Acid"),
         _ => return None,
     })
 }
@@ -578,7 +582,9 @@ impl<V: Variables + ?Sized> Compiler<'_, V> {
                 }
             }
             if kind == K::Test {
-                e.name = super::pools::test_for(tag).unwrap_or_default().to_string();
+                e.name = super::pools::test_for(tag, self.ctx.edition)
+                    .unwrap_or_default()
+                    .to_string();
             }
             if let Some(lifestyle) = attr(node, "lifestyle") {
                 e.name = lifestyle.to_string();

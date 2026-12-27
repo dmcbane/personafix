@@ -1,4 +1,5 @@
 mod book;
+mod corrections;
 mod db;
 mod error;
 mod names;
@@ -18,6 +19,11 @@ struct Cli {
     /// Path to ChummerGenSR4 data directory (e.g. vendor/ChummerGenSR4/bin/data)
     #[arg(long)]
     sr4_path: Option<PathBuf>,
+
+    /// Path to corrections of the SR4 data made with the user's own books
+    /// (e.g. vendor/sr4-book/corrections)
+    #[arg(long, requires = "sr4_path")]
+    sr4_corrections: Option<PathBuf>,
 
     /// Path to Chummer5a data directory (e.g. vendor/chummer5a/Chummer/data)
     #[arg(long)]
@@ -98,9 +104,19 @@ async fn main() -> MigrateResult<()> {
         ("SR5", &cli.sr5_path, catalog::Filter::Everything),
     ] {
         let Some(path) = path else { continue };
-        let loaded = catalog::load_dir(path, filter)?;
+        let mut loaded = catalog::load_dir(path, filter)?;
         for warning in &loaded.warnings {
             eprintln!("  warning: {warning}");
+        }
+        if let ("SR4", Some(dir)) = (edition, &cli.sr4_corrections) {
+            match corrections::apply_dir(dir, &mut loaded.items)? {
+                Some(done) => println!("  SR4 corrections: {done}"),
+                None => eprintln!(
+                    "  warning: no SR4 corrections in {}. Some qualities, powers and ware will \
+                     have no effect.",
+                    dir.display()
+                ),
+            }
         }
         println!("  {edition} catalogue: {} items", loaded.items.len());
         db::seed_catalog(&cli.output, edition, &loaded.items).await?;

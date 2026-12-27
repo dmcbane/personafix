@@ -1353,6 +1353,8 @@ export interface Pool {
   value: number;
   bonus: number;
   immune: boolean;
+  /** Wounds take no dice from it. */
+  unhurt: boolean;
   situational: Situational[];
 }
 
@@ -1935,6 +1937,8 @@ export interface People {
   contact_karma: number | null;
   /** SR5: nuyen the Man gives for a point of karma, and the people ask for one. */
   exchange: [number, number] | null;
+  /** Nuyen that comes in every month, from a job or a trust fund. */
+  income: number;
 }
 
 export interface Accounts {

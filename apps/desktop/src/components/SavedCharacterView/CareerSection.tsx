@@ -6,6 +6,7 @@ import { num, t } from "../../lang";
 /** Stored in English while the player writes nothing else. */
 export const REWARD = "Run reward";
 export const EXPENSE = "Gear";
+export const INCOME = "Monthly income";
 
 export default function CareerSection({
   saved,
@@ -25,6 +26,7 @@ export default function CareerSection({
   eventError,
   handleKarmaReceived,
   handleNuyenReceived,
+  handleIncome,
   handleNuyenSpent,
 }: {
   saved: ComputedCharacter;
@@ -44,6 +46,7 @@ export default function CareerSection({
   eventError: string | null;
   handleKarmaReceived: () => Promise<void>;
   handleNuyenReceived: () => Promise<void>;
+  handleIncome: () => Promise<void>;
   handleNuyenSpent: () => void;
 }) {
   return (
@@ -97,6 +100,13 @@ export default function CareerSection({
             {t("Apply")}
           </button>
         </div>
+
+        {saved.people.income > 0 && (
+          <button onClick={handleIncome} disabled={applying}
+            className="px-3 py-1.5 text-xs font-mono border border-cyber-green text-cyber-green hover:bg-cyber-green/10 rounded transition-colors disabled:opacity-40">
+            {t("Receive the income of a month (¥{amount})", { amount: num(saved.people.income) })}
+          </button>
+        )}
 
         {/* Nuyen spent */}
         <div className="flex gap-2 items-end">

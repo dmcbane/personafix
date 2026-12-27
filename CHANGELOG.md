@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.96.0] - 2026-12-27
+
+### Added
+- SR4 shows the tests it has without a skill: surprise, and resisting spells, toxins, diseases and
+  addiction, each with SR4's own attributes.
+- The play screen of SR4 and SR5 lists the tests made without a skill. Wounds take no dice from
+  resisting damage, nor in SR4 from any resistance.
+- SR4 armor against fire, cold, electricity and acid.
+- Qualities can bring money every month, in SR4 and SR5; play has a button to receive it. SR4 trust funds
+  pay for a lifestyle, and SR4 qualities can bring a contact.
+- `make migrate` applies corrections of the SR4 data from `vendor/sr4-book/corrections/`, for what your own
+  books say and the data only has in words (see `docs/parity/effects-sr4.md`). A correction that no longer
+  fits the data stops it with a message.
+
 ## [0.95.0] - 2026-12-27
 
 ### Added

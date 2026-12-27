@@ -5,13 +5,13 @@ import type { Pools, Situational } from "../../store/types";
 import { type RollResult, DieIcon } from "../DiceRoller";
 import { sorted, t, tn } from "../../lang";
 
-interface Roll {
+export interface Roll {
   name: string;
   pool: number;
   situational: Situational[];
 }
 
-function Shortcuts({ title, rolls, roll }: { title: string; rolls: Roll[]; roll: (r: Roll) => void }) {
+export function Shortcuts({ title, rolls, roll }: { title: string; rolls: Roll[]; roll: (r: Roll) => void }) {
   if (rolls.length === 0) return null;
   return (
     <div>

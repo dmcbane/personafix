@@ -132,6 +132,10 @@ pub(super) fn identity(s: &Subject) -> Section {
     let d = &s.extras.details;
     let limits = base.racial_limits.as_ref();
     let karma = s.character.total_karma_earned - s.character.total_karma_spent;
+    let income = match s.character.people.income {
+        0 => String::new(),
+        some => s.grouped(some.into()),
+    };
     let own = [
         s.stat("alias", "Alias", &d.alias),
         s.stat("player", "Player", &d.player),
@@ -161,6 +165,7 @@ pub(super) fn identity(s: &Subject) -> Section {
             "Career karma",
             s.character.people.career_karma,
         ),
+        s.stat("income", "Monthly income", income),
     ];
     s.section("identity", "Personal Data", stats(own))
 }
@@ -1339,7 +1344,7 @@ pub(super) fn dossier(s: &Subject) -> Section {
     let base = &s.character.base;
     let mut who = identity(s).blocks;
     if let Some(Block::Stats { stats }) = who.first_mut() {
-        stats.retain(|x| !["karma", "nuyen", "career_karma"].contains(&x.id.as_str()));
+        stats.retain(|x| !["karma", "nuyen", "career_karma", "income"].contains(&x.id.as_str()));
     }
     let list = |all: Vec<String>| all.join("\n");
     let contacts = base.contacts.iter().map(|c| {

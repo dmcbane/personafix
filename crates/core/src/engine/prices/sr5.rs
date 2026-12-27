@@ -416,13 +416,15 @@ pub fn share_once(items: &[OwnedItem], modifiers: &Modifiers) -> Modifiers {
     }
     if let Some((level, paid_for)) = &mut out.trust_fund {
         let covered = match level {
-            2 => "Low",
-            3 => "High",
-            _ => "Medium",
+            2 => &["Low"][..],
+            3 => &["High"],
+            // Called Middle in SR4.
+            _ => &["Medium", "Middle"],
         };
         let homes = items.iter().filter(|i| i.file() == "lifestyles");
         // Files say which one it is. For one bought here, take the first it can pay for.
-        let mut fits = homes.filter(|i| base_name(i) == covered && i.field("trustfund") != "False");
+        let mut fits =
+            homes.filter(|i| covered.contains(&base_name(i)) && i.field("trustfund") != "False");
         *paid_for = fits.next().map(|i| i.id.clone()).unwrap_or_default();
     }
     if let Some((_, item, change)) = best {

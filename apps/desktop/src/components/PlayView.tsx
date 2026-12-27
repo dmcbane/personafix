@@ -15,6 +15,7 @@ import Edge from "./sr6/Edge";
 import { PlayCard } from "./sr6/Sheet";
 import { EdgeBlocked, Reminders, States } from "./sr6/Traits";
 import { boxesFrom, shiftOf } from "./sr6/states";
+import { Shortcuts } from "./SavedCharacterView/DiceRollerSection";
 import VehicleCard, { vehicleShown } from "./VehicleCard";
 import { rollPool, DieIcon, type RollResult } from "./DiceRoller";
 import WeaponList from "./WeaponList";
@@ -70,8 +71,11 @@ export default function PlayView({ onBack }: Props) {
   const sr6 = saved.base.edition === "SR6";
   const sustained = condition.sustained ?? [];
   const sustainMod = sr6 ? 0 : sustainPenalty(saved.pools, sustained);
-  // What takes dice from every test.
-  const lessDice = woundMod + sustainMod - (saved.pools.load?.dice ?? 0);
+  // What takes dice from every test. Resisting damage loses only those of the load.
+  const loadDice = saved.pools.load?.dice ?? 0;
+  const lessDice = woundMod + sustainMod - loadDice;
+  const otherTests = saved.pools.tests.filter((test) => !test.immune).map((test) => (
+    { ...test, name: t(test.name), pool: Math.max(0, test.value + (test.unhurt ? -loadDice : lessDice)) }));
   const keep = (one: Sustained) => change({ sustained: [...sustained, one] });
   const sr4 = saved.base.edition === "SR4";
   // Another initiative counts in VR: a living persona's, or that of the device in use.
@@ -381,6 +385,9 @@ export default function PlayView({ onBack }: Props) {
         <h2 className="text-sm font-semibold text-cyber-heading font-mono mb-3">// {t("Weapons")}</h2>
         {error && <p className="text-cyber-red text-xs font-mono mb-2">{error}</p>}
         <WeaponList arms={saved.arms} wounds={lessDice} busy={loading} onRoll={(dice, label) => rollDice(label, dice)} onLoad={load} />
+      </div>
+      <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4">
+        <Shortcuts title={t("Other tests")} rolls={otherTests} roll={(r) => rollDice(`${r.name} (${r.pool})`, r.pool)} />
       </div>
       </>}
       {saved.ai && (

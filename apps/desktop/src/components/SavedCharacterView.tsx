@@ -8,7 +8,7 @@ import { fmtErr } from "../utils";
 import Header from "./SavedCharacterView/Header";
 import AttributesSection from "./SavedCharacterView/AttributesSection";
 import DerivedStatsSection from "./SavedCharacterView/DerivedStatsSection";
-import CareerSection, { EXPENSE, REWARD } from "./SavedCharacterView/CareerSection";
+import CareerSection, { EXPENSE, INCOME, REWARD } from "./SavedCharacterView/CareerSection";
 import DiceRollerSection from "./SavedCharacterView/DiceRollerSection";
 import BelongingsSection from "./SavedCharacterView/BelongingsSection";
 import QualitiesSection from "./SavedCharacterView/QualitiesSection";
@@ -162,6 +162,9 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
   const handleNuyenReceived = () =>
     applyWithReload({ NuyenReceived: { amount: nuyenReceiveAmount, reason: nuyenReceiveReason ?? REWARD, run_id: null } });
 
+  const handleIncome = () =>
+    applyWithReload({ NuyenReceived: { amount: saved.people.income, reason: INCOME, run_id: null } });
+
   const handleNuyenSpent = () => {
     if (nuyenSpendAmount <= 0 || nuyenSpendAmount > saved.nuyen) {
       setEventError(t("Cannot spend ¥{amount} (available: ¥{left})", { amount: num(nuyenSpendAmount), left: num(saved.nuyen) }));
@@ -260,6 +263,7 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
           eventError={eventError}
           handleKarmaReceived={handleKarmaReceived}
           handleNuyenReceived={handleNuyenReceived}
+          handleIncome={handleIncome}
           handleNuyenSpent={handleNuyenSpent}
         />
 

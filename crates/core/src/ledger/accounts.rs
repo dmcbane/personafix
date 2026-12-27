@@ -11,8 +11,9 @@ const QUALITY: &str = "qualities/qualities";
 
 /// What the app itself writes as the reason of a change. It is stored in English; anything else is
 /// the player's own words. `src/store/reasons.ts` has the same list.
-const OWN_REASONS: [&str; 31] = [
+const OWN_REASONS: [&str; 32] = [
     k("Run reward"),
+    k("Monthly income"),
     k("Gear"),
     k("Sold"),
     k("Lost or given away"),

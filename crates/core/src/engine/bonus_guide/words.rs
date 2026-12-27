@@ -316,6 +316,7 @@ pub fn sentence(e: &Effect, edition: Edition) -> Said {
         K::Nuyen => say!("Nuyen for a new character: {n}", n = plus()),
         K::NuyenMaximum if sr4 => say!("Up to {n} points can become nuyen", n = number(v)),
         K::NuyenMaximum => say!("Karma that can become nuyen: {n}", n = plus()),
+        K::Income => say!("{n} nuyen every month", n = number(v)),
         K::TrustFund => say!(
             "A trust fund of level {n} pays for a lifestyle",
             n = number(v)

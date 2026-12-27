@@ -10,6 +10,7 @@ use crate::say;
 pub(super) fn support(tag: &str, edition: Edition) -> Option<Support> {
     match edition {
         Edition::SR5 => {}
+        Edition::SR4 if matches!(tag, "addcontact" | "mademan") => {}
         Edition::SR4 | Edition::SR6 => return None,
     }
     match tag {

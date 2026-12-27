@@ -1,0 +1,234 @@
+//! Every correction of the SR4 data changes what it should on a character.
+//! What that is stands in the ignored `vendor/sr4-book/expected/`: nothing from the books is here.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
+
+use personafix_core::engine::{arms, people, pools};
+use personafix_core::model::{
+    character::CharacterDraft, edition::Edition, items::OwnedItem, qualities::Quality,
+};
+use personafix_core::rules::{sr4::SR4Rules, traits::CharacterRules};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use sqlx::SqlitePool;
+
+#[derive(Deserialize)]
+struct Expected {
+    kind: String,
+    id: String,
+    #[serde(default)]
+    rating: i32,
+    #[serde(default)]
+    choice: String,
+    /// What is different with it, by the names of [`shown`].
+    changes: BTreeMap<String, i64>,
+}
+
+fn folder(name: &str) -> PathBuf {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../vendor/sr4-book");
+    PathBuf::from(root).join(name)
+}
+
+fn read<T: for<'a> Deserialize<'a>>(name: &str) -> Vec<T> {
+    let mut all = vec![];
+    for file in std::fs::read_dir(folder(name)).unwrap() {
+        let text = std::fs::read_to_string(file.unwrap().path()).unwrap();
+        all.extend(serde_json::from_str::<Vec<T>>(&text).unwrap());
+    }
+    all
+}
+
+async fn game() -> SqlitePool {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../game_data.db");
+    let url = format!("sqlite:{path}?mode=ro");
+    SqlitePool::connect(&url).await.unwrap()
+}
+
+fn plain(magic: bool) -> CharacterDraft {
+    let magic = magic.then_some(3);
+    serde_json::from_value(json!({
+        "id": "", "campaign_id": "", "name": "", "edition": "SR4", "metatype": "Human",
+        "racial_limits": SR4Rules.racial_limits(&"Human".into()),
+        "attributes": {
+            "body": 3, "agility": 3, "reaction": 3, "strength": 3, "willpower": 3, "logic": 3,
+            "intuition": 3, "charisma": 3, "edge": 3, "essence": 600, "magic": magic,
+            "resonance": null,
+        },
+        "skills": [], "skill_groups": [], "qualities": [], "augmentations": [], "spells": [],
+        "adept_powers": [], "complex_forms": [], "contacts": [], "weapons": [], "armor": [],
+        "gear": [], "vehicles": [], "priority_selection": null,
+        "tradition_name": magic.map(|_| "Hermetic"),
+        "creation_points_spent": 0, "nuyen_spent": 0,
+    }))
+    .unwrap()
+}
+
+fn item(kind: &str, name: &str, rating: i32, data: Value) -> OwnedItem {
+    OwnedItem {
+        id: name.to_string(),
+        kind: kind.to_string(),
+        name: name.to_string(),
+        rating: rating as _,
+        quantity: 1.0,
+        equipped: true,
+        data,
+        ..Default::default()
+    }
+}
+
+/// Every number of the character that one of these entries can change.
+fn shown(d: &CharacterDraft) -> BTreeMap<String, i64> {
+    let mut c = SR4Rules.apply_improvements(&d.as_base(), &[]);
+    c.pools = pools::of(&c, &[]);
+    c.arms = arms::of(&c, &Default::default());
+    c.people = people::of(&c, Default::default());
+    assert!(c.unapplied.is_empty(), "{:?}", c.unapplied);
+    let mut out = BTreeMap::new();
+    for test in &c.pools.tests {
+        out.insert(test.name.clone(), test.value.into());
+        for s in &test.situational {
+            out.insert(
+                format!("{}, {:?}", test.name, s.when.to_string()),
+                s.value.into(),
+            );
+        }
+    }
+    for a in &c.arms.special_armor {
+        out.insert(format!("armor: {}", a.against), a.rating.into());
+    }
+    for e in &c.effects {
+        let of_kind = format!("{:?}: {}", e.kind, e.name);
+        *out.entry(of_kind).or_default() += e.value as i64;
+    }
+    for contact in &c.base.contacts {
+        out.insert("connection".to_string(), contact.connection.into());
+        out.insert("loyalty".to_string(), contact.loyalty.into());
+    }
+    out.insert("income".to_string(), c.people.income.into());
+    out.insert("wound offset".to_string(), c.pools.wound_offset.into());
+    // What the lifestyles cost, with whatever changes that.
+    let mut rest = d.clone();
+    rest.items.retain(|i| i.file() != "lifestyles");
+    let ((all, problems), (others, _)) = (d.items_price(), rest.items_price());
+    assert!(problems.is_empty(), "{problems:?}");
+    out.insert("homes".to_string(), (all - others).round() as i64);
+    out
+}
+
+async fn entry(pool: &SqlitePool, kind: &str, id: &str) -> (String, Value) {
+    let found: Option<(String, String)> = sqlx::query_as(
+        "SELECT name, data_json FROM catalog WHERE edition = 'SR4' AND kind = ? AND id = ?",
+    )
+    .bind(kind)
+    .bind(id)
+    .fetch_optional(pool)
+    .await
+    .unwrap();
+    let (name, data) = found.unwrap_or_else(|| panic!("no {kind} {id}"));
+    (name, serde_json::from_str(&data).unwrap())
+}
+
+#[tokio::test]
+#[ignore = "needs game_data.db and vendor/sr4-book"]
+async fn each_correction_changes_what_it_should() {
+    let pool = game().await;
+    let all: Vec<Expected> = read("expected");
+    assert!(!all.is_empty());
+    for e in &all {
+        let (name, data) = entry(&pool, &e.kind, &e.id).await;
+        let mut d = plain(e.changes.contains_key("Drain"));
+        if e.changes.contains_key("Drain") {
+            let own = json!({"drain": "WIL + CHA"});
+            d.items.push(item("traditions/traditions", "Ours", 0, own));
+        }
+        for (home, cost) in [("Middle", "1000"), ("High", "3000")] {
+            let data = json!({"name": home, "cost": cost});
+            d.items.push(item("lifestyles/lifestyles", home, 1, data));
+        }
+        let coat = json!({"name": "Coat", "b": "6", "i": "4"});
+        d.items.push(item("armor/armors", "Coat", 0, coat));
+        let before = shown(&d);
+        let mut new = item(&e.kind, &name, e.rating, data.clone());
+        new.choice = e.choice.clone();
+        match e.kind.as_str() {
+            "qualities/qualities" => d.qualities.push(Quality {
+                id: "it".to_string(),
+                name: name.clone(),
+                data: Some(data),
+                choice: e.choice.clone(),
+                ..Default::default()
+            }),
+            "metatypes/metatypes" => {
+                let mut limits = d.racial_limits.clone().unwrap();
+                limits.bonus = data.get("bonus").cloned();
+                d.racial_limits = Some(limits);
+            }
+            "armor/mods" => d.items.last_mut().unwrap().children.push(new),
+            _ => d.items.push(new),
+        }
+        people::contacts::settle(&mut d.contacts, &d.qualities);
+        let mut changed = shown(&d);
+        changed.retain(|what, now| {
+            *now -= before.get(what).copied().unwrap_or(0);
+            *now != 0
+        });
+        // Bonuses themselves are named only where no number shows them.
+        let bonus = |what: &str| what.contains(": ") && !what.starts_with(['R', 'a']);
+        changed.retain(|what, _| e.changes.contains_key(what) || !bonus(what));
+        assert_eq!(changed, e.changes, "{} {name}", e.kind);
+    }
+}
+
+/// A correction nobody checks could be wrong without anyone noticing.
+#[tokio::test]
+#[ignore = "needs game_data.db and vendor/sr4-book"]
+async fn every_correction_is_expected() {
+    let pool = game().await;
+    let expected: Vec<Expected> = read("expected");
+    let known: BTreeSet<_> = expected.iter().map(|e| (&e.kind, &e.id)).collect();
+    let corrections: Vec<Value> = read("corrections");
+    let mut missing = vec![];
+    for c in &corrections {
+        let text = |field: &str| c[field].as_str().unwrap().to_string();
+        let (kind, id) = (text("kind"), text("id"));
+        if known.contains(&(&kind, &id)) {
+            continue;
+        }
+        let (_, data) = entry(&pool, &kind, &id).await;
+        // Those are replaced by one for each choice, or only have a list to choose from.
+        if data.get("hide").is_none() && !data["bonus"].to_string().contains("@excludecategory") {
+            missing.push(format!("{kind} {id}"));
+        }
+    }
+    assert!(missing.is_empty(), "{missing:?}");
+}
+
+/// A misspelled one would leave out nothing.
+#[tokio::test]
+#[ignore = "needs game_data.db"]
+async fn categories_left_out_of_a_choice_exist() {
+    let pool = game().await;
+    let query = "SELECT name FROM catalog WHERE edition = 'SR4' AND kind = 'skills/categories'";
+    let known: Vec<String> = sqlx::query_scalar(query).fetch_all(&pool).await.unwrap();
+    assert!(!known.is_empty());
+    let query = "SELECT data_json FROM catalog WHERE edition = 'SR4' \
+                 AND data_json LIKE '%@excludecategory%'";
+    let all: Vec<String> = sqlx::query_scalar(query).fetch_all(&pool).await.unwrap();
+    let mut odd = BTreeSet::new();
+    for data in &all {
+        let mut rest = data.as_str();
+        while let Some((_, after)) = rest.split_once("\"@excludecategory\":\"") {
+            let (list, more) = after.split_once('"').unwrap();
+            let named = list.split(',').map(str::trim);
+            odd.extend(
+                named
+                    .filter(|c| !known.iter().any(|k| k == c))
+                    .map(str::to_string),
+            );
+            rest = more;
+        }
+    }
+    assert!(odd.is_empty(), "{odd:?}");
+    assert_eq!(Edition::SR4, plain(false).edition);
+}

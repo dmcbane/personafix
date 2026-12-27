@@ -7,7 +7,7 @@ mod damage;
 mod skill;
 mod weapon;
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -220,10 +220,10 @@ impl User<'_> {
     }
 
     fn special_armor(&self) -> Vec<SpecialArmor> {
-        if self.edition() == Edition::SR4 {
-            return vec![];
-        }
         let effects = &self.c.effects;
+        if self.edition() == Edition::SR4 {
+            return self.elements();
+        }
         let (body, _) = armor::bonus(effects, self.edition());
         let mut found = armor::special(&self.c.base, self.attribute("STR"));
         for e in effects
@@ -246,6 +246,29 @@ impl User<'_> {
             against,
         });
         ratings.collect()
+    }
+
+    /// SR4: half the Impact armor, rounded up, and the whole rating of what is made against that
+    /// element (SR4A p. 163-164, 327).
+    fn elements(&self) -> Vec<SpecialArmor> {
+        let mut best: BTreeMap<String, i32> = BTreeMap::new();
+        // Of armor worn together only the best counts.
+        for (_, against, rating) in armor::linings(&self.c.base) {
+            let most = best.entry(against).or_default();
+            *most = (*most).max(rating);
+        }
+        let others = self.c.effects.iter();
+        for e in others.filter(|e| e.kind == EffectKind::SpecialArmor) {
+            *best.entry(e.name.clone()).or_default() += e.value as i32;
+        }
+        let impact = self.c.impact_armor.unwrap_or(self.c.effective_armor);
+        let half = impact.div_ceil(2) as i32;
+        let all = best.into_iter();
+        all.map(|(against, rating)| SpecialArmor {
+            against,
+            rating: (half + rating).max(0),
+        })
+        .collect()
     }
 
     fn racial_limits(&self) -> Option<RacialLimits> {
