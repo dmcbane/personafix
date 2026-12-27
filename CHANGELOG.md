@@ -7,7 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.92.1] - 2026-12-27
+
 ### Fixed
+- SR5 Damage Compensators work: as many boxes of damage as their rating take no dice, on both monitors
+  together and where that helps most. Before, the sheet only said that this wasn't supported. A bonus made
+  by hand can do the same.
 - `make extract-sr6-book` and `make check-sr6-book` look for the SR6 PDFs in `vendor/6e-books/`, or in
   the folder given with `--books`.
 

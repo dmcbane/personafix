@@ -1,3 +1,5 @@
+import { labelled } from "./houserules.mjs";
+
 /** Scrolls to the heading, so that the shot shows what is under it. */
 const scrollTo = (page, heading) =>
   page.until(heading, (h) => {
@@ -84,5 +86,30 @@ export default ({ page, shot, newCampaign }) => ({
     await page.text("Available: 5 karma");
     await scrollTo(page, "Attributes");
     await shot("skills-sr5-play");
+  },
+
+  async "SR5 bioware ignores boxes of damage, on both monitors together"() {
+    await newCampaign("SR5");
+    await page.click("Start Building");
+    await page.click("Augs");
+    await page.click("Bioware");
+    await page.select("Damage Compensators");
+    await labelled(page, "Rating", 3);
+    await page.click("Add");
+    await page.click("Save Character");
+    await page.click("⚔ Play");
+    const lost = (dice) =>
+      page.until(`wound modifier ${dice}`, (d) => {
+        const shown = document.body.innerText.match(/(-\d+)\s+wound modifier/)?.[1] ?? "0";
+        return shown === d;
+      }, dice);
+    await page.click("Physical damage box 3");
+    await lost("0");
+    await page.click("Stun damage box 4");
+    await lost("0"); // one off the first and two off the second leave 2 and 2
+    await page.click("Physical damage box 5");
+    await page.click("Stun damage box 5");
+    await lost("-1"); // three on each monitor would make it 0
+    await shot("skills-sr5-compensators");
   },
 });

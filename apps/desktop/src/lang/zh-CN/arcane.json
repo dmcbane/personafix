@@ -310,7 +310,6 @@
   "{tag}: there is no '{choice}' limit": "{tag}：没有“{choice}”界限",
   "{tag}: can't match '{choice}' to its choices": "{tag}：无法将“{choice}”与其选项对应",
   "{tag}: no attribute named": "{tag}：未指明属性",
-  "{tag}: sharedthresholdoffset is not supported": "{tag}：不支持 sharedthresholdoffset",
   "{tag}: there is no '{limit}' limit": "{tag}：没有“{limit}”界限",
   "'{tag}' is not supported yet": "尚不支持“{tag}”",
   "{tag}: maximum relative to the metatype is not supported": "{tag}：不支持相对于种族的上限",

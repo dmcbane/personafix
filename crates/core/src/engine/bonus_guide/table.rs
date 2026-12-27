@@ -452,6 +452,7 @@ pub const TABLE: &[Row] = &[
         num("overflow", "Boxes beyond the Physical ones").maybe(),
         num("threshold", "Boxes for each die lost, more or less").maybe(),
         num("thresholdoffset", "First boxes that take no dice").maybe(),
+        num("sharedthresholdoffset", "The same, for both kinds of damage together").maybe(),
     ]),
     row(Sr5, "physicalcmrecovery", "Damage", "Recovering from injury", DICE),
     row(Sr5, "stuncmrecovery", "Damage", "Recovering from stun", DICE),

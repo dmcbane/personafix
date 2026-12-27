@@ -103,6 +103,8 @@ pub enum EffectKind {
     WoundThreshold,
     /// Boxes that can be filled before penalties start.
     WoundOffset,
+    /// The same, shared by both monitors.
+    WoundShared,
     PhysicalLimit,
     MentalLimit,
     SocialLimit,
@@ -731,15 +733,13 @@ impl<V: Variables + ?Sized> Compiler<'_, V> {
                     ("overflow", K::MonitorOverflow),
                     ("threshold", K::WoundThreshold),
                     ("thresholdoffset", K::WoundOffset),
+                    ("sharedthresholdoffset", K::WoundShared),
                 ] {
                     if let Some(child) = node.get(field) {
                         let mut e = Effect::new(kind, "", self.number(tag, node, &[field]));
                         e.group = self.group(child);
                         self.out.effects.push(e);
                     }
-                }
-                if node.get("sharedthresholdoffset").is_some() {
-                    self.problem(say!("{tag}: sharedthresholdoffset is not supported", tag));
                 }
             }
             "specificskill" => self.skill(tag, node, K::Skill, "bonus", None),

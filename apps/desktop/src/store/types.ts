@@ -1346,6 +1346,8 @@ export interface Pools {
   tests: Pool[];
   wound_step: number;
   wound_offset: number;
+  /** Boxes in all that don't count, on whichever monitor that helps most. */
+  wound_shared?: number;
   /** Dice lost for each spell or form that is kept up, and which cost nothing: the most Force, 0 for any, and how many. */
   sustain?: { dice: number; free: [number, number][] };
   /** SR5: in kilograms, if anything has a weight; and the dice lost to it. */

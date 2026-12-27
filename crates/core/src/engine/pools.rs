@@ -43,6 +43,9 @@ pub struct Pools {
     pub wound_step: i32,
     /// Boxes on each monitor that don't count.
     pub wound_offset: i32,
+    /// Boxes in all that don't count, on whichever monitor that helps most.
+    #[serde(default)]
+    pub wound_shared: i32,
     #[serde(default)]
     pub sustain: Sustaining,
     /// SR5: what it carries, if anything has a weight.
@@ -315,6 +318,7 @@ pub fn of(c: &ComputedCharacter, facts: &[SkillFacts]) -> Pools {
         tests: tests(c),
         wound_step: (3 + sum(EffectKind::WoundThreshold)).max(1),
         wound_offset: sum(EffectKind::WoundOffset).max(0),
+        wound_shared: sum(EffectKind::WoundShared).max(0),
         sustain: sustaining(c),
         load: load::of(&c.base, attribute(c, "STR")),
     }
@@ -987,5 +991,14 @@ mod tests {
         assert_eq!((p.wound_step, p.wound_offset), (4, 2));
         let p = pools(Edition::SR5, &[]);
         assert_eq!((p.wound_step, p.wound_offset), (3, 0));
+    }
+
+    /// Core p. 460: a number of boxes in all, not on each monitor.
+    #[test]
+    fn boxes_ignored_on_either_monitor_are_kept_apart() {
+        let bonus = json!({"conditionmonitor": {"sharedthresholdoffset": "3"}});
+        let p = pools(Edition::SR5, &[bonus]);
+        assert_eq!((p.wound_offset, p.wound_shared), (0, 3));
+        assert_eq!(pools(Edition::SR5, &[]).wound_shared, 0);
     }
 }

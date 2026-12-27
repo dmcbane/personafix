@@ -311,7 +311,6 @@
   "{tag}: there is no '{choice}' limit": "{tag}: Ein Limit „{choice}“ gibt es nicht",
   "{tag}: can't match '{choice}' to its choices": "{tag}: „{choice}“ passt zu keiner Auswahl",
   "{tag}: no attribute named": "{tag}: Es ist kein Attribut genannt",
-  "{tag}: sharedthresholdoffset is not supported": "{tag}: sharedthresholdoffset wird nicht unterstützt",
   "{tag}: there is no '{limit}' limit": "{tag}: Ein Limit „{limit}“ gibt es nicht",
   "'{tag}' is not supported yet": "„{tag}“ wird noch nicht unterstützt",
   "{tag}: maximum relative to the metatype is not supported": "{tag}: Ein Höchstwert je nach Metatyp wird nicht unterstützt",

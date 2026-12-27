@@ -49,5 +49,3 @@ Unsupported tags: `addgear` (1), `ambidextrous` (1), `blockspelldescriptor` (1),
 - SR4 True Drake (+4 Powers): specificattribute: maximum relative to the metatype is not supported
 - SR4 True Drake (+5 Powers): specificattribute: maximum relative to the metatype is not supported
 - SR4 True Drake: specificattribute: maximum relative to the metatype is not supported
-- SR5 Damage Compensators (2050): conditionmonitor: sharedthresholdoffset is not supported
-- SR5 Damage Compensators: conditionmonitor: sharedthresholdoffset is not supported

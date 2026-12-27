@@ -92,10 +92,11 @@ export function situationalText(list: Situational[]): string {
 }
 
 /** Dice lost to damage. Each monitor counts on its own. */
-export function woundModifier({ wound_step, wound_offset }: Pools, physical: number, stun: number, wounds?: Sr6Wounds): number {
+export function woundModifier({ wound_step, wound_offset, wound_shared = 0 }: Pools, physical: number, stun: number, wounds?: Sr6Wounds): number {
   if (wounds?.ignored) return 0;
   const lost = (filled: number) => Math.floor(Math.max(0, filled - wound_offset) / wound_step);
-  const { boxes = 0, double = false, less = 0 } = wounds ?? {};
+  const { double = false, less = 0 } = wounds ?? {};
+  const boxes = wound_shared + (wounds?.boxes ?? 0);
   // Boxes that don't count are taken where they help most.
   const ways = Array.from({ length: Math.min(boxes, physical) + 1 }, (_, n) => lost(physical - n) + lost(stun - (boxes - n)));
   return -Math.max(0, Math.min(...ways) * (double ? 2 : 1) - less) || 0;

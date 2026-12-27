@@ -240,6 +240,10 @@ pub fn sentence(e: &Effect, edition: Edition) -> Said {
         K::MonitorOverflow => say!("Boxes beyond the Physical monitor: {n}", n = plus()),
         K::WoundThreshold => say!("Boxes for each die lost to damage: {n}", n = plus()),
         K::WoundOffset => say!("The first {n} boxes of damage take no dice", n = number(v)),
+        K::WoundShared => say!(
+            "{n} boxes of damage take no dice, both kinds together",
+            n = number(v)
+        ),
         K::PhysicalLimit => say!("Physical limit: {n}", n = plus()),
         K::MentalLimit => say!("Mental limit: {n}", n = plus()),
         K::SocialLimit => say!("Social limit: {n}", n = plus()),

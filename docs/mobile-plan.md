@@ -16,12 +16,12 @@ The original plan (phase 3 of the implementation plan) wanted a companion for th
 |---|---|---|---|
 | 1 | Companion or everything? | Companion | Most screens are built for a wide window and a mouse. |
 | 2 | How does it reach people? | APK and TestFlight first, stores later or never | See "Stores" below. |
-| 3 | Is there a Mac and an iPhone or iPad to test on? | Needed before iOS starts | Xcode only runs on macOS. A hosted macOS machine can build, but looking for a fault without a Mac is slow. |
+| 3 | Is there a Mac and an iPhone or iPad to test on? | **Answered 2026-12-27: no.** iOS waits; needed before it starts | Xcode only runs on macOS. A hosted macOS machine can build, but looking for a fault without a Mac is slow. |
 | 4 | Who may change a character when it is on two devices? | One device at a time: hand it over and take it back | Simple and safe. Merging both histories can come later. |
 | 5 | How does it get there? | As a file first; through the hub afterwards | Works without a server. The hub holds read-only pictures of characters today, so moving editable ones is new work on it. |
-| 6 | Before or after the web version (phase 2)? | Before | A phone at the table is of more use than a second way to work at a desk. |
+| 6 | Before or after the web version (phase 2)? | **Answered 2026-12-27: there will be no web version** | A phone at the table is of more use than a second way to work at a desk. |
 
-## A page from the hub (added 2026-12-27, to decide with questions 1, 2, 3 and 6)
+## A page from the hub (added 2026-12-27)
 
 The web version of the first plan (accounts, Axum, Postgres, Next.js) would not help a phone app: that one has the rules
 and its files on the phone, and the hub already moves characters. But the hub is a web server, so it could serve a small page itself.

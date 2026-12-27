@@ -367,8 +367,8 @@ Order: wrong numbers and characters that can't be made (PF-1 to PF-9), Firing Sq
 (PF-21 to PF-28), then small things (PF-29 to PF-35), then what Dale added (PF-40 and up).
 
 ### Wrong now
-- id: PF-1  status: todo   deps: []        desc: SR5 Damage Compensators: wound penalties start later by the rating (core p. 460); `sharedthresholdoffset` in `effects.rs`. Today the sheet only says it isn't supported.
-  accept: rating 3 ignores 3 boxes in all, on one track or split between both as the player chooses; 3 boxes on each track do give a penalty; the line is gone from `coverage.md`.
+- id: PF-1  status: done   deps: []        desc: SR5 Damage Compensators: wound penalties start later by the rating (core p. 460); `sharedthresholdoffset` in `effects.rs`. **0.92.1.**
+  accept: rating 3 ignores 3 boxes in all, on one track or split between both where it helps most: 3 and 4 give no penalty, 5 and 5 give -1; the line is gone from `coverage.md`.
 - id: PF-2  status: todo   deps: []        desc: SR5 natural Magic of mundane Infected, metasapients and shapeshifters (Run Faster p. 102, 141): `EnableAttribute` is compiled but never used. SR4 has the same tag (`addattribute`); read its rule first (Runner's Companion).
   accept: a mundane character of such a metatype has Magic 1, can raise it, and pools with Magic use it; Magic priority replaces it.
 - id: PF-3  status: todo   deps: []        desc: SR5 Aspected Magicians in all build methods (core p. 65, 69): one skill group, free group at priority, no other magical groups. `sr5_priority.rs`, `PriorityPanel.tsx`, `characterStore.ts`.
@@ -453,8 +453,7 @@ printing and Chummer's data differ, **the book wins** (PF-42, above).
 - id: PF-50 status: todo   deps: []        desc: Export to FoundryVTT and Roll20, and import where the format allows it. Look up first which system and sheet each edition has there, their present formats and licences; write it down in `docs/parity/`.
   accept: a character of each edition with a usable target opens there with its attributes, skills, gear and pools; what is lost is listed at export.
 
-### Waiting for Dale
-- id: PF-44 status: parked deps: []        desc: The web version, phase 2 of the first plan. Recommendation of 2026-12-27: not as planned (its own accounts, server and database give the phone app nothing that the hub doesn't); instead perhaps a page for phones served by the hub, see "A page from the hub" in `docs/mobile-plan.md`.
+- id: PF-44 status: dropped deps: []       desc: The web version, phase 2 of the first plan. Dale, 2026-12-27: not wanted; the hub does what phones need from a server.
 
 **Left out, with the reason:** `essencemodifierpostexpression` (Chummer never uses it; reported on import); Chummer's XSL sheets
 (own sheets instead); prices of home-made drugs (on purpose); SR6 tools and sensors without a number (the books give none);
@@ -472,6 +471,6 @@ gear, vehicles and Companion qualities entry by entry; SR4 data printed as prose
 - id: PE-3  status: todo   deps: [PE-2] desc: Reading characters of all three editions on a phone and tablet.
 - id: PE-4  status: todo   deps: [PE-3] desc: Tracking play: damage, Edge, ammunition, karma, nuyen.
 - id: PE-5  status: todo   deps: [PE-4] desc: Handing a character over between devices.
-- id: PE-6  status: todo   deps: [PE-5] desc: iOS. Needs a Mac and Apple's paid developer programme.
+- id: PE-6  status: parked deps: [PE-5] desc: iOS. Needs a Mac and Apple's paid developer programme; Dale has neither Mac nor iPhone or iPad (2026-12-27). A page from the hub is the other way, see `docs/mobile-plan.md`.
 - id: PE-7  status: todo   deps: [PE-5] desc: Hub on phones.
 - id: PE-8  status: todo   deps: [PE-5] desc: Release: CI, signing, guide; stores only if decided.

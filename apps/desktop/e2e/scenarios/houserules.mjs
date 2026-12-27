@@ -419,7 +419,7 @@ const tick = (page, label) =>
   }, label);
 
 /** Types in the input that has these words before it. */
-const labelled = (page, label, value) =>
+export const labelled = (page, label, value) =>
   page.until(`input "${label}"`, (l, v) => {
     const input = [...document.querySelectorAll("label")].find((e) => e.innerText.trim().startsWith(l))?.querySelector("input");
     if (!input) return false;
