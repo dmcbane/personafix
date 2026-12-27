@@ -18,6 +18,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import characters  # noqa: E402
+import firing_squad  # noqa: E402
 import gear  # noqa: E402
 import kinds  # noqa: E402
 import layout  # noqa: E402
@@ -26,6 +27,7 @@ import magic  # noqa: E402
 
 CORE = "Shadowrun_Sixth_World_Core_Rulebook_City_Edition_Hong_Kong.pdf"
 COMPANION = "Shadowrun_Sixth_World_Companion_(Core_Character_Rulebook).pdf"
+COMBAT = "Shadowrun_Firing_Squad_(Core_Combat_Rulebook).pdf"  # may be absent
 BOOKS = Path("vendor/6e-books")  # where the PDFs are
 
 
@@ -99,7 +101,15 @@ def extract(folder, aliases=None):
         if item["kind"] == "metatypes/metatypes":
             more = getattr(extra, "base_details", {}).get(item["name"], {})
             item |= {k: more[k] for k in ("averageHeightM", "averageWeightKg") if k in more}
-    return [core, extra], separate_ids(core.items + extra.items)
+    books = [core, extra]
+    if (folder / COMBAT).is_file():
+        combat = kinds.Book(layout.read_pdf(folder / COMBAT), "FS")
+        combat.core = core.items
+        combat.aliases = aliases or {}
+        for step in firing_squad.STEPS:
+            kinds.run(combat, step)
+        books.append(combat)
+    return books, separate_ids([i for b in books for i in b.items])
 
 
 def separate_ids(items):
@@ -159,17 +169,20 @@ def link_infected(items):
             most[i["metatypeOf"]] = i["maximum"]
 
 
-def apply_corrections(items, problems, folder):
+def apply_corrections(items, problems, folder, without=()):
     """Each correction names the value it replaces, so it fails once that value changes.
 
     {"id": "...", "field": "a.0.b", "from": old, "to": new, "resolves": "text of a problem"}
-    `to: null` removes the field. {"add": {entry with its kind}} adds an entry.
+    `to: null` removes the field. {"add": {entry with its kind}} adds an entry. Those for entries
+    of a book in `without`, which the user doesn't have, are left out.
     """
     by_id = {(i["kind"], i["id"]): i for i in items}
     ids = {i["id"]: i for i in items}
     done = 0
     paths = sorted(p for p in folder.glob("*.json") if p.name != ALIASES)
     files = [(path, json.loads(path.read_text(encoding="utf-8"))) for path in paths]
+    absent = tuple(f"{source.lower()}-" for source in without)
+    files = [(path, [c for c in all_ if not c.get("add", c)["id"].startswith(absent)]) for path, all_ in files]
     # An entry can be corrected by another file than the one that adds it.
     for adding in (True, False):
         for path, c in ((path, c) for path, all_ in files for c in all_ if ("add" in c) == adding):
@@ -261,7 +274,8 @@ def main():
     books, items = extract(args.books, aliases)
     problems = [x for b in books for x in b.problems]
     try:
-        corrected = apply_corrections(items, problems, args.out / "corrections")
+        without = {"FS"} - {b.source for b in books}
+        corrected = apply_corrections(items, problems, args.out / "corrections", without)
     except BadCorrection as e:
         print(f"Correction not applied: {e}", file=sys.stderr)
         return 1

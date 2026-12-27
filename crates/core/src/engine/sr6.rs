@@ -63,6 +63,9 @@ pub struct Sr6Sheet {
     pub defense_rating: i32,
     /// At close range; there is none further away.
     pub unarmed_attack_rating: i32,
+    /// None: nothing that is worn says what others think of it.
+    #[serde(default)]
+    pub social_rating: Option<i32>,
     pub major_actions: i32,
     pub minor_actions: i32,
     pub lift_kg: i32,
@@ -435,6 +438,7 @@ pub fn sheet(
     Sr6Sheet {
         defense_rating: i32::from(a.body) + traits.defense_rating() + worn,
         unarmed_attack_rating: arms::unarmed_attack_rating(a, bonuses),
+        social_rating: None,
         major_actions: 1,
         // p. 40, and no more than 5 at the start of a turn (p. 107)
         minor_actions: (1 + i32::from(initiative_dice) + bonuses.minor_actions()).clamp(0, 5),

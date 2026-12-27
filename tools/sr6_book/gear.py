@@ -93,43 +93,49 @@ def weapons(book):
         marks, last = footnotes(t), None
         category = title_case(t.title)
         for row, name, _ in item_rows(book, t):
-            where = f"p. {t.page - 1} {name}"
-            star = re.search(r"([*†‡])$", name)
-            name = name.rstrip("*†‡ ")
-            fields = merge(
-                shared(book, where, row),
-                book.read(f"{where} damage", v.damage, row["DV"]),
-            )
-            if row["ATTACK RATINGS"] not in v.NONE:
-                fields = merge(fields, book.read(f"{where} attack", v.attack_ratings, row["ATTACK RATINGS"]))
-            if "MODES" in row:
-                fields = merge(fields, book.read(f"{where} modes", v.modes, row["MODES"]))
-            if "AMMO" in row:
-                fields = merge(fields, book.read(f"{where} ammo", v.ammo, row["AMMO"]))
-            if "TYPE" in row:
-                fields["skillSpecialization"] = row["TYPE"]
-            for mark in fields.pop("attackRatingMarks", []):
-                if mark["mark"] in marks:
-                    fields["maxRangeMeters"] = marks[mark["mark"]]
-                else:
-                    book.problem(f"{where}: mark {mark['mark']} has no footnote")
-            if star:
-                fields["footnote"] = True
-                if star[1] in marks:
-                    fields["maxRangeMeters"] = marks[star[1]]
-            if "Rating" in " ".join(row.values()):
-                fields["rated"] = True
-            item_name = name
-            if row.get("AVAILABILITY") in v.NONE and row.get("COST") in v.NONE and last:
-                item_name = f"{last}: {name}"
-                fields["partOf"] = last
-            else:
-                last = name
-            book.add("weapons/weapons", item_name, t.page, category, **fields)
+            last = weapon(book, t, row, name, category, marks, last)
     for t in book.tables(263, title="^explosives$", needs=("GRENADES",)):
         blast_rows(book, t, "Grenades", "{} grenade")
     for t in book.tables(264, title="rockets and missiles"):
         blast_rows(book, t, "Rockets and Missiles", "{}")
+
+
+def weapon(book, t, row, name, category, marks, last):
+    """Add the weapon of a row. Gives the weapon that rows without a price belong to."""
+    where = f"p. {t.page - 1} {name}"
+    star = re.search(r"([*†‡])$", name)
+    name = name.rstrip("*†‡ ")
+    fields = merge(
+        shared(book, where, row),
+        book.read(f"{where} damage", v.damage, row["DV"]),
+    )
+    if row["ATTACK RATINGS"] not in v.NONE:
+        fields = merge(fields, book.read(f"{where} attack", v.attack_ratings, row["ATTACK RATINGS"]))
+    if row.get("MODES", "") not in v.NONE:
+        fields = merge(fields, book.read(f"{where} modes", v.modes, row["MODES"]))
+    if row.get("AMMO", "") not in v.NONE:
+        fields = merge(fields, book.read(f"{where} ammo", v.ammo, row["AMMO"]))
+    if "TYPE" in row:
+        fields["skillSpecialization"] = row["TYPE"]
+    for mark in fields.pop("attackRatingMarks", []):
+        if mark["mark"] in marks:
+            fields["maxRangeMeters"] = marks[mark["mark"]]
+        else:
+            book.problem(f"{where}: mark {mark['mark']} has no footnote")
+    if star:
+        fields["footnote"] = True
+        if star[1] in marks:
+            fields["maxRangeMeters"] = marks[star[1]]
+    if "Rating" in " ".join(row.values()):
+        fields["rated"] = True
+    item_name = name
+    if row.get("AVAILABILITY") in v.NONE and row.get("COST") in v.NONE and last:
+        item_name = f"{last}: {name}"
+        fields["partOf"] = last
+    else:
+        last = name
+    book.add("weapons/weapons", item_name, t.page, category, **fields)
+    return last
 
 
 def blast_rows(book, t, category, pattern):
@@ -147,7 +153,7 @@ def blast_rows(book, t, category, pattern):
             fields["blastDamage"] = blast
         if m := re.fullmatch(r"(\d+)\s*m", row.get("BLAST", "")):
             fields["blastRadiusM"] = int(m[1])
-        elif row.get("BLAST", "") not in v.NONE and not re.match("as ", row["BLAST"]):
+        elif row.get("BLAST", "") not in v.NONE and not re.match("as ", row["BLAST"], re.I):
             book.problem(f"{where} blast: {row['BLAST']!r}")
         note = row.get("NOTES", "")
         if m := re.fullmatch(r"([+-]\d+) to Attack Rating", note):

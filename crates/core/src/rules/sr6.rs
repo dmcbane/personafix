@@ -92,6 +92,11 @@ impl CharacterRules for SR6Rules {
         );
         let armor = armor::rating(&bonuses, &mut unapplied);
         let mut sheet = sr6::sheet(&attributes, &traits, &bonuses, armor, dice);
+        let house = base.build.as_ref().map(|b| &b.house);
+        if house.is_none_or(|h| h.uses_book("FS")) {
+            let worn = armor::social_rating(&bonuses, &mut unapplied);
+            sheet.social_rating = worn.map(|w| w + i32::from(attributes.charisma));
+        }
         if let Some(critter) = critter {
             sheet.major_actions = critter.major_actions.into();
         }
@@ -210,6 +215,36 @@ mod tests {
             data,
             ..Default::default()
         }
+    }
+
+    /// Firing Squad p. 50
+    #[test]
+    fn what_is_worn_counts_for_the_impression() {
+        let mut c = base(Edition::SR6);
+        c.attributes.charisma = 4;
+        let social = |c: &_| {
+            SR6Rules
+                .apply_improvements(c, &[])
+                .sr6
+                .unwrap()
+                .social_rating
+        };
+        c.items = vec![thing("armor/armors", json!({"defenseRating": 7}))];
+        assert_eq!(social(&c), None);
+        for (id, rating) in [("suit", -9), ("hat", 2)] {
+            c.items.push(OwnedItem {
+                id: id.to_string(),
+                ..thing("armor/armors", json!({"socialRating": rating}))
+            });
+        }
+        assert_eq!(social(&c), Some(-3));
+        c.items[1].equipped = false;
+        assert_eq!(social(&c), Some(6));
+        // Only for tables that use the book.
+        let mut build = crate::model::build::BuildSettings::standard(Edition::SR6);
+        build.house.books = Some(vec!["SWC".to_string()]);
+        c.build = Some(build);
+        assert_eq!(social(&c), None);
     }
 
     #[test]

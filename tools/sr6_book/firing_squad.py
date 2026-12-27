@@ -1,0 +1,241 @@
+"""The stat tables of the combat book (source `FS`). See kinds.py.
+
+It prints every weapon twice: in the tables at the back, which are read here, and beside its
+description. The second table gives the class of the weapon, and differences between them are noted.
+"""
+
+import re
+
+import gear
+import layout
+import values as v
+from kinds import PROSE, merge, plain, shared
+
+STATS = (152, 157)  # printed pages of the tables at the back
+ITEMS = (11, 45)  # and of the descriptions
+
+COLUMNS = {"MODE": "MODES", "AVAIL": "AVAILABILITY", "DR": "DEFENSE RATING", "ATTACK RATING": "ATTACK RATINGS"}
+WEAPON = {"WEAPON", "TYPE", "DV", "MODES", "ATTACK RATINGS", "AMMO", "AVAILABILITY", "COST"}
+BLAST = {"WEAPON", "DV GZ", "DV CLOSE", "DV NEAR", "BLAST", "AVAILABILITY", "COST"}
+AMMO = {"TYPE", "WEAPON", "DV", "ATTACK RATINGS", "AVAILABILITY", "COST", "COST MULTIPLIER"}
+ARMOR = {"ITEM", "DEFENSE RATING", "SOCIAL", "CAPACITY", "AVAILABILITY", "COST"}
+MODS = {"GEAR", "CAPACITY", "AVAILABILITY", "COST"}
+
+# How the book names the classes of weapons, and the core book's table for each.
+CLASSES = (
+    (r"(assault |sniper )?rifles?", "Rifles"),
+    (r"shotguns?", "Shotguns"),
+    (r"smg|submachine guns?", "Submachine Guns"),
+    (r"machine pistols?", "Machine Pistols"),
+    (r"light pistols?", "Light Pistols"),
+    (r"heavy pistols?", "Heavy Pistols"),
+    (r"hold-?outs?( pistols?)?", "Hold-Outs"),
+    (r"[lmh]mg|assault cannons?|machine guns?", "Machine Guns/Assault Cannons"),
+    (r"(grenade )?launchers?", "Launchers"),
+    (r"tasers?", "Tasers"),
+    (r"(collapsible cross)?bows?|thrown", "Throwing Weapons/Projectiles"),
+    (r"blades?", "Blades"),
+    (r"clubs?", "Clubs"),
+    (r"unarmed", "Other Melee Weapons"),
+    (r"exotic( melee weapons)?|dart pistol|gun gauntlet|special", "Exotic"),
+)
+
+
+def weapon_class(text):
+    """The table of the core book for the first class the text names, if any."""
+    found = [(m.start(), -len(m[0]), c) for p, c in CLASSES if (m := re.search(rf"\b(?:{p})\b", text, re.I))]
+    return min(found)[2] if found else None
+
+
+def title(page, t):
+    """The small heading above a table."""
+    first, last = t.columns[0][1] - 60, t.columns[-1][2] + 60
+    above = [
+        f for f in page.fragments
+        if 0 < t.top - f.y0 < 45 and layout.overlaps(f.x0, f.x1, first, last)
+        and (f.role == "subtitle" or f.role == "page" and f.y0 < 60 and 30 < f.x0 < 575)
+    ]  # fmt: skip
+    if not above:
+        return ""
+    y = max(f.y0 for f in above)
+    return " ".join(f.text for f in sorted(above, key=lambda f: f.x0) if y - f.y0 < 3)
+
+
+def tables(book, pages):
+    """The tables of some pages, with the titles this book gives them and the core book's column names."""
+    for number in range(pages[0], pages[1] + 1):
+        page = book.page(number)
+        for t in layout.find_tables(page):
+            t.title = title(page, t)
+            t.columns = [(COLUMNS.get(c[0], c[0]), *c[1:]) for c in t.columns]
+            for r in t.rows:
+                cells = {COLUMNS.get(k, k): x for k, x in r.items()}
+                r.clear()
+                r.update(cells)
+            yield t
+
+
+def reads(book, t, columns):
+    """Whether these are the columns of the table. One that is left over would be lost in silence."""
+    if left := [c for c in t.labels if c not in columns]:
+        book.problem(f"p. {t.page - 1} {t.title}: columns nobody reads: {', '.join(left)}")
+
+
+def is_weapons(t):
+    # The table of the book's own ammunition looks like one of melee weapons.
+    return {"WEAPON", "DV", "ATTACK RATINGS"} <= set(t.labels) and not is_ammunition(t)
+
+
+def is_ammunition(t):
+    return "ammo" in t.title.lower().split() and "ATTACK RATINGS" in t.labels
+
+
+def squash(text):
+    text = re.sub(r"[\s*†‡()¥]", "", text.replace("–", "-").replace("—", "-"))
+    return re.sub(r"(?<=\d),(?=\d{3})", "", text).lower()
+
+
+def parts(cell):
+    """The pieces of a cell that may stand on lines of their own: firing modes and magazines."""
+    return cell.split("/") if re.fullmatch(r"[A-Z/]+", cell) else cell.split(" or ")
+
+
+def described(book):
+    """The tables beside the descriptions: page, title, and the text of each row with what it runs into."""
+    found = []
+    for t in tables(book, ITEMS):
+        rows = [" ".join(r.values()) for r in t.rows]
+        whole = " ".join(rows)
+        # A row whose cells don't line up is read as several, so only complete ones stand for themselves.
+        complete = [r for r in rows if re.search(r"/.*/.*/.*/", r) and "¥" in r]
+        found += [(t.page - 1, t.title, r if len(complete) > 1 and r in complete else whole) for r in rows]
+    return found
+
+
+def second_table(row, name, all_):
+    """What the description's table says of the weapon in a row: the one that shares most with it."""
+    words = {plain(w) for w in re.findall(r"\w+", name) if len(w) > 1}
+
+    def score(entry):
+        text = squash(entry[2])
+        same = 3 * (squash(row.get("ATTACK RATINGS", "?")) in text) + (squash(row.get("COST", "?")) in text)
+        titled = {plain(w) for w in re.findall(r"\w+", f"{entry[1]} {entry[2]}")}
+        return same + 4 * len(words & titled) / max(1, len(words))
+
+    best = max(all_, key=score, default=None)
+    return best if best and score(best) >= 4 else None
+
+
+def weapons(book):
+    all_ = described(book)
+    for t in tables(book, STATS):
+        if not is_weapons(t):
+            continue
+        reads(book, t, WEAPON)
+        last, of_table = None, weapon_class(t.title)
+        for row, name, _ in gear.item_rows(book, t):
+            where = f"p. {t.page - 1} {name}"
+            if missing := [c for c in t.labels if c not in row]:
+                book.problem(f"{where}: no {', '.join(missing)}")
+                continue
+            second = second_table(row, name, all_)
+            if second:
+                page, _, text = second
+                cells = [x for k, x in row.items() if k not in ("WEAPON", "TYPE")]
+                wrong = [x for x in cells if not all(squash(p) in squash(text) for p in parts(x))]
+                if wrong:
+                    book.note(f"{where}: p. {page} differs in {'; '.join(wrong)}: {text}")
+            else:
+                book.note(f"{where}: no table beside its description")
+            built_in = row.get("AVAILABILITY", "?") in v.NONE and row["COST"] in v.NONE and last
+            named = weapon_class(name) if built_in else None
+            category = named or weapon_class(row.get("TYPE", "")) or (of_table != "Exotic" and of_table)
+            category = category or weapon_class(second[2] if second else "") or of_table or weapon_class(name)
+            if category == "Exotic":
+                category = "Special Weapons (Exotic)" if "MODES" in row else "Other Melee Weapons"
+            if not category:
+                book.problem(f"{where}: no class of weapon")
+                category = ""
+            kind = row.pop("TYPE", None)
+            last = gear.weapon(book, t, row, name, category, {}, last)
+            if category == "Other Melee Weapons":
+                book.items[-1]["skillSpecialization"] = "Unarmed" if kind and "unarmed" in kind.lower() else "Exotic"
+
+
+def grenades(book):
+    called = {plain(t.title) for t in tables(book, ITEMS) if "GRENADES" in t.labels}
+    for t in tables(book, STATS):
+        if "STATS" in t.labels or "modification" in t.title.lower() and "BLAST" in t.labels:
+            for r in t.rows:
+                book.note(f"p. {t.page - 1} {r.get('WEAPON')}: left out, changes a grenade (PF-13)")
+                book.left_out.append(r.get("WEAPON", ""))
+        elif "BLAST" in t.labels:
+            reads(book, t, BLAST)
+            for r in t.rows:
+                if "COST" not in r and "¥" in r.get("BLAST", ""):  # a row with fewer columns, pushed to the left
+                    size, avail, cost = r.pop("DV CLOSE"), r.pop("DV NEAR"), r.pop("BLAST")
+                    r |= {"BLAST": size, "AVAILABILITY": avail, "COST": cost}
+                name = r["WEAPON"]
+                if plain(f"{name} grenade") in called:
+                    r["WEAPON"] = f"{name} grenade"
+            gear.blast_rows(book, t, "Grenades", "{}")
+
+
+def ammunition(book):
+    for t in tables(book, STATS):
+        if not is_ammunition(t):
+            continue
+        reads(book, t, AMMO)
+        for row in t.rows:
+            name = row[t.labels[0]]
+            where = f"p. {t.page - 1} {name}"
+            by_range = [0 if x.strip() in v.NONE else v.number(x) for x in row["ATTACK RATINGS"].split("/")]
+            if len(by_range) != 5:
+                book.problem(f"{where}: {len(by_range)} attack ratings, not 5")
+            price = row.get("COST MULTIPLIER") or row["COST"]
+            fields = {
+                "attackRatingModifiers": by_range,
+                "damageModifier": 0 if row["DV"] in v.NONE else v.number(row["DV"]),
+                "costMultiplier": v.number(price.strip("x¥ ")),
+            }
+            fields = merge(fields, book.read(f"{where} availability", v.availability, row["AVAILABILITY"]))
+            book.add("weapons/ammunition", name, t.page, "Ammunition", **fields, **PROSE)
+
+
+def armor(book):
+    core = {plain(i["name"]): i for i in book.core if i["kind"].startswith("armor/")}
+    for t in tables(book, STATS):
+        if "SOCIAL" in t.labels:
+            reads(book, t, ARMOR)
+            kind, category = "armor/armors", "Armor"
+        elif t.labels[0] == "GEAR":
+            reads(book, t, MODS)
+            kind, category = "armor/mods", "Armor Modifications"
+        else:
+            continue
+        for row, name, _ in gear.item_rows(book, t):
+            where = f"p. {t.page - 1} {name}"
+            social = row.pop("SOCIAL", "—")
+            fields = shared(book, where, row)
+            if kind == "armor/mods":
+                fields |= PROSE | ({"rated": True} if "Rating" in " ".join(row.values()) else {})
+            elif social not in v.NONE:
+                fields["socialRating"] = v.number(social)
+            if same := core.get(plain(book.aliases.get(name, name))):
+                if "socialRating" in fields:  # the core book has none
+                    same["socialRating"] = fields["socialRating"]
+                other = [k for k in ("defenseRating", "capacity", "cost", "availability") if k in same and same[k] != fields.get(k)]
+                says = ", ".join(f"{k} {fields.get(k)}, not {same[k]}" for k in other)
+                book.note(f"{where}: in the core book too, not added again{f'; differs in {says}' if other else ''}")
+                book.left_out.append(name)
+                continue
+            book.add(kind, name, t.page, category, **fields)
+
+
+def itself(book):
+    """The book in the list that a table chooses from. The fork lists the other two."""
+    book.add("books/books", "Shadowrun: Firing Squad", 2, code=book.source)
+    book.items[-1]["source"] = ""
+
+
+STEPS = (itself, weapons, grenades, ammunition, armor)

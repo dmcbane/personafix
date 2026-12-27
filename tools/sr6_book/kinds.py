@@ -36,6 +36,8 @@ class Book:
         self.pages, self.source = pages, source
         self.items, self.problems, self.notes = [], [], []
         self._tables, self._entries = {}, {}
+        self.left_out = []  # names of rows that are no entry on purpose; a note says why
+        self.core = []  # entries of the core book, for the books that repeat some
         self.aliases = {}  # names the book spells in two ways, from the corrections folder
 
     def page(self, printed):

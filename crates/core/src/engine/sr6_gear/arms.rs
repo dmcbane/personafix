@@ -185,17 +185,40 @@ struct Damage {
     element: String,
     /// At the centre, close and near.
     blast: String,
+    /// The most it can do, if that isn't always the same.
+    up_to: Option<i32>,
+    /// What it can do instead: a value and its kind.
+    other: Option<(i32, String)>,
 }
 
 impl Damage {
     fn of(item: &OwnedItem) -> Result<Self, Said> {
+        let whole = |v: f64| v.clamp(-100.0, 100.0).ceil() as i32;
         let value = number(item, "damageValue")?;
+        let other = match item.data.get("otherDamage") {
+            None => None,
+            Some(other) => Some((
+                whole(read(item, &other["damageValue"])?),
+                other["damageType"].as_str().unwrap_or_default().to_string(),
+            )),
+        };
         Ok(Damage {
-            value: value.map(|v| v.clamp(-100.0, 100.0).ceil() as i32),
+            up_to: number(item, "damageUpTo")?.map(whole),
+            other,
+            value: value.map(whole),
             kind: text(item, "damageType").to_string(),
             element: text(item, "damageElement").to_string(),
             blast: blast(item),
         })
+    }
+
+    /// What changes the value changes everything it can do.
+    fn raise(&mut self, by: i32) {
+        let other = self.other.as_mut().map(|(value, _)| value);
+        let all = [self.value.as_mut(), self.up_to.as_mut(), other];
+        for value in all.into_iter().flatten() {
+            *value = value.saturating_add(by);
+        }
     }
 
     fn shown(&self, more: i32) -> String {
@@ -210,7 +233,17 @@ impl Damage {
             "electricity" => "(e)".to_string(),
             other => format!("({other})"),
         };
-        format!("{}{}{element}", (value + more).max(0), self.kind)
+        let up_to = self.up_to.map_or(String::new(), |most| {
+            format!("\u{2013}{}", (most + more).max(0))
+        });
+        let other = self.other.as_ref().map_or(String::new(), |(other, kind)| {
+            format!("/{}{kind}", (other + more).max(0))
+        });
+        format!(
+            "{}{up_to}{}{element}{other}",
+            (value + more).max(0),
+            self.kind
+        )
     }
 }
 
@@ -393,8 +426,7 @@ pub fn weapon(
     let mut damage = Damage::of(item)?;
     let strong = rules.strong_damage.filter(|_| mounted.is_none());
     if let Some(strong) = strong.filter(|s| user.strength() >= s.strength.into()) {
-        let more = i32::from(strong.damage);
-        damage.value = damage.value.map(|v| v.saturating_add(more));
+        damage.raise(strong.damage.into());
     }
     if rules.thrown {
         // p. 115
@@ -417,27 +449,34 @@ pub fn weapon(
     let loaded = fitting.iter().find(|a| a.id == item.loaded).copied();
     let mut more_dice = changes.dice;
     let mut from_use = 0;
-    let mut chosen = (0, [0; 5]);
+    let mut at_range = [0; RANGES];
+    let mut chosen = (0, [0; RANGES]);
     if mounted.is_none() {
         from_use += user.bonuses.wielded_attack_rating();
         more_dice += user.bonuses.with_weapon(&item.name);
         chosen = user.bonuses.of_weapon(&item.name);
-        damage.value = damage.value.map(|v| v.saturating_add(chosen.0));
+        damage.raise(chosen.0);
         let close = rules.ammunition.is_empty() && ratings[1..].iter().all(Option::is_none);
         if (close || rules.skill == "Close Combat") && !rules.thrown {
-            let more = user.bonuses.melee_damage();
-            damage.value = damage.value.map(|v| v.saturating_add(more));
+            damage.raise(user.bonuses.melee_damage());
         }
     }
     if let Some(ammunition) = loaded.filter(|_| rules.rounds.is_empty()) {
         for part in std::iter::once(ammunition).chain(&ammunition.children) {
             let more = number(part, "attackRatingModifier")?.unwrap_or(0.0);
             from_use += more.clamp(-100.0, 100.0) as i32;
+            let by_range = part.data["attackRatingModifiers"].as_array();
+            for (to, from) in at_range.iter_mut().zip(by_range.into_iter().flatten()) {
+                *to += read(part, from)?.clamp(-100.0, 100.0) as i32;
+            }
             let of_part = effects(part)?;
             more_dice += of_part.iter().map(|e| e.dice).sum::<i32>();
         }
         let more = number(ammunition, "damageModifier")?.unwrap_or(0.0);
-        damage.value = damage.value.map(|v| v + more.clamp(-100.0, 100.0) as i32);
+        damage.raise(more.clamp(-100.0, 100.0) as i32);
+        if !text(ammunition, "damageType").is_empty() {
+            damage.other = None;
+        }
         for (to, field) in [
             (&mut damage.kind, "damageType"),
             (&mut damage.element, "damageElement"),
@@ -453,7 +492,7 @@ pub fn weapon(
         // What a weapon can't reach, nothing makes it reach.
         *rating = rating.map(|r| match r {
             0 => 0,
-            r => (r + changes.ratings[range] + from_use + chosen.1[range]).max(0),
+            r => (r + changes.ratings[range] + from_use + at_range[range] + chosen.1[range]).max(0),
         });
     }
     let least = match rules.least_strength.as_str() {
@@ -719,6 +758,46 @@ mod tests {
         assert_eq!(off(vec![vent.clone()]), [0, 3, 6]);
         assert_eq!(off(vec![stand.clone()]), [1, 1, 4]);
         assert_eq!(off(vec![vent, stand]), [0, 3, 4]);
+    }
+
+    /// Firing Squad p. 155
+    #[test]
+    fn some_ammunition_is_for_one_range() {
+        let kind = item(
+            "weapons/ammunition",
+            "Rain",
+            json!({"attackRatingModifiers": [-2, 0, 5, 7, 7], "damageModifier": 0}),
+        );
+        let mut water = item(
+            "weapons/ammunitionprices",
+            "Water",
+            json!({"category": "Water"}),
+        );
+        (water.quantity, water.children) = (12.0, vec![kind]);
+        let mut gun = hose();
+        gun.loaded = "Water".to_string();
+        let gun = &all(&[gun, water])[1];
+        let ratings = [Some(7), Some(7), Some(8), None, None];
+        assert_eq!(gun.attack_ratings, ratings);
+    }
+
+    #[test]
+    fn some_weapons_do_one_damage_or_another() {
+        let damage = |more: Value| {
+            let mut gun = hose();
+            for (field, value) in more.as_object().unwrap() {
+                gun.data[field] = value.clone();
+            }
+            let gun = all(&[gun])[1].clone();
+            (gun.damage, gun.modes[0].damage.clone())
+        };
+        let both = damage(json!({"otherDamage": {"damageValue": 7, "damageType": "P"}}));
+        assert_eq!(both, ("4S/7P".to_string(), "5S/8P".to_string()));
+        let range = damage(json!({"damageUpTo": 9}));
+        assert_eq!(
+            range,
+            ("4\u{2013}9S".to_string(), "5\u{2013}10S".to_string())
+        );
     }
 
     #[test]

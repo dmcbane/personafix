@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-use personafix_data::catalog::CatalogItem;
+use personafix_data::catalog::{CatalogItem, SR6_BOOKS};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
@@ -11,7 +11,6 @@ use crate::error::{MigrateError, MigrateResult};
 
 /// Kinds the book describes completely. The Chummer fork's version of these has another shape.
 const REPLACED_WHOLE: [&str; 1] = ["priorities/priorities"];
-const BOOKS: [&str; 2] = ["SR6", "SWC"];
 
 #[derive(Deserialize)]
 struct KindFile {
@@ -104,7 +103,7 @@ pub fn merge(fork: Vec<CatalogItem>, book: Vec<CatalogItem>) -> Merged {
             replaced += 1;
             continue;
         }
-        if BOOKS.contains(&item.source.as_str()) {
+        if SR6_BOOKS.contains(&item.source.as_str()) {
             not_in_book.push(format!("{} {}", item.kind, item.name));
             if let Value::Object(data) = &mut item.data {
                 data.insert("notInBook".to_string(), Value::Bool(true));
@@ -203,13 +202,20 @@ mod tests {
             item("q", "Invented", "SR6"),
             item("q", "Elsewhere", "BTB"),
             item("other", "Loud Hum", "SR6"),
+            item("q", "Bang", "FS"),
             item("priorities/priorities", "A - 1", "SR5"),
         ];
         let merged = merge(fork, vec![item("q", "Loud Hum", "SR6")]);
         let names: Vec<_> = merged.items.iter().map(|i| i.name.as_str()).collect();
-        assert_eq!(names, ["Invented", "Elsewhere", "Loud Hum", "Loud Hum"]);
+        assert_eq!(
+            names,
+            ["Invented", "Elsewhere", "Loud Hum", "Bang", "Loud Hum"]
+        );
         assert_eq!(merged.replaced, 2);
-        assert_eq!(merged.not_in_book, ["q Invented", "other Loud Hum"]);
+        assert_eq!(
+            merged.not_in_book,
+            ["q Invented", "other Loud Hum", "q Bang"]
+        );
         assert_eq!(merged.items[0].data["notInBook"], true);
         assert!(merged.items[1].data.get("notInBook").is_none());
     }

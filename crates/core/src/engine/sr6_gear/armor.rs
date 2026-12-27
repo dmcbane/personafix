@@ -27,6 +27,21 @@ pub fn rating(bonuses: &Bonuses, notes: &mut Vec<Said>) -> i32 {
     places.into_values().fold(0, i32::saturating_add)
 }
 
+/// What everything worn adds to Charisma when impressions are compared (Firing Squad p. 50).
+pub fn social_rating(bonuses: &Bonuses, notes: &mut Vec<Said>) -> Option<i32> {
+    let mut total: Option<i32> = None;
+    for item in bonuses.used.iter().filter(|i| i.kind == ARMOR) {
+        match number(item, "socialRating") {
+            Ok(Some(own)) => {
+                total = Some(total.unwrap_or(0) + own.clamp(-1e3, 1e3) as i32);
+            }
+            Ok(None) => {}
+            Err(e) => notes.push(e),
+        }
+    }
+    total
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

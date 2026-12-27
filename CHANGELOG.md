@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.98.0] - 2026-12-27
+
+### Added
+- Firing Squad as a third SR6 book, read from your own PDF (`make extract-sr6-book`): weapons, grenades,
+  ammunition, armor and armor modifications. It is optional, both the PDF and the book: a table that
+  doesn't use it isn't offered anything from it.
+- Social Rating on the SR6 sheet, from Charisma and what is worn, for tables that use Firing Squad.
+- Ammunition with another attack rating at each range, weapons that do one kind of damage or another,
+  weapons whose damage is a range, and batteries for those that need them.
+- Reminders in play for weapons with a wild die, armor that takes damage off every hit, and heavy armor that
+  slows its wearer.
+
+### Changed
+- SR6 grenade launchers take every grenade, also those of other books.
+
 ## [0.97.0] - 2026-12-27
 
 ### Added

@@ -1,8 +1,11 @@
 # SR6 data from the user's own books
 
 The SR6 rows of the `catalog` table come from two sources: the few SR6 entries of the Chummer6e
-fork, and the user's own PDFs of the core book (`SR6`) and the Companion (`SWC`). Where both have
-an entry, the book wins.
+fork, and the user's own PDFs of the core book (`SR6`), the Companion (`SWC`) and Firing Squad (`FS`).
+Where both have an entry, the book wins. Firing Squad is optional: without its PDF the other two are
+read as before. It prints most numbers twice, with the item and in the tables of p. 152-157, and
+repeats armor of the core book. Differences are listed, and settled by a correction. What it repeats
+unchanged is no entry of its own.
 
 The books are copyrighted. **No entry, table or sentence from them may be committed**, in code,
 tests or docs. Extracted files and corrections live in the ignored `vendor/sr6-book/`. This page
@@ -286,14 +289,19 @@ the attribute), `does` with `amount` (what the app does itself: `stun`, `physica
 | `magazines` | List of `{rounds, load}` |
 | `skillSpecialization` | Specialization the weapon falls under |
 | `maxRangeMeters`, `footnote` | Limit from a footnote; there is a footnote |
+| `otherDamage` | `S` or `P` damage that it can do instead, as with `7S/9P` |
+| `damageUpTo` | The most it can do, when a range is printed; `damageValue` is the least |
+| `ammoText`, `firingModesText`, `capacityText` | As printed, when the app can't read it as a list or a number |
+| `magazineCount` | How many magazines of that kind it holds at once |
 | `partOf`, `soldAs` | Built into another weapon; the kind of the entry that carries the price |
 | `blastDamage`, `blastRadiusM` | Damage by distance from the centre, each like the damage fields |
 | `attackRatingModifier` | Added to the launcher's attack ratings |
 
 `weapons/ammunition`: `attackRatingModifier`, `damageModifier`, `damageType`, `damageElement`,
-`costMultiplier` (on the price in `weapons/ammunitionprices`, which has `weaponClasses`).
+`attackRatingModifiers` (one for each range, instead of the single one), `costMultiplier` (on the price in `weapons/ammunitionprices`, which has `weaponClasses`).
 `weapons/accessories`: `mounts`, empty when it needs none.
-`armor/armors`, `armor/mods`: `defenseRating` is added to the wearer's defense rating.
+`armor/armors`, `armor/mods`: `defenseRating` is added to the wearer's defense rating,
+`socialRating` to Charisma for comparing Social Ratings (Firing Squad p. 50).
 
 ## Equipment
 

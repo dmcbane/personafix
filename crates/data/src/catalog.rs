@@ -93,7 +93,8 @@ pub enum Filter {
     SixthEditionOnly,
 }
 
-const SR6_BOOKS: [&str; 2] = ["SR6", "SWC"];
+/// The 6e books that the app can read: the core rules, Companion and Firing Squad.
+pub const SR6_BOOKS: [&str; 3] = ["SR6", "SWC", "FS"];
 
 impl Filter {
     fn keeps(self, item: &CatalogItem) -> bool {

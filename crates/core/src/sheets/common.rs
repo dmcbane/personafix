@@ -331,6 +331,9 @@ pub(super) fn values(s: &Subject) -> Section {
             s.stat("actions", "Major / Minor Actions", actions),
             s.stat("lift", "Lift / overhead", lift),
         ]);
+        if let Some(rating) = sr6.social_rating {
+            all.push(s.stat("social_rating", "Social Rating", rating));
+        }
     }
     for special in &c.arms.special_armor {
         all.push(Stat {

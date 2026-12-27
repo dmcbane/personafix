@@ -52,7 +52,7 @@ Not used yet: none
 
 Unsupported tags: `addgear` (1), `blockspelldescriptor` (1), `limitspellcategory` (1)
 
-Entries of the books say what they do in `effects`, which 99 have. Every field of those is applied or an error (`crates/data/tests/sr6_unapplied.rs`).
+Entries of the books say what they do in `effects`, which 100 have. Every field of those is applied or an error (`crates/data/tests/sr6_unapplied.rs`).
 
 ## Supported tags with values the engine can't use
 

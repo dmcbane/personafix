@@ -656,6 +656,8 @@ export interface Sr6Priorities {
 export interface Sr6Sheet {
   defense_rating: number;
   unarmed_attack_rating: number;
+  /** null: nothing that is worn has one. */
+  social_rating: number | null;
   major_actions: number;
   minor_actions: number;
   lift_kg: number;

@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import characters  # noqa: E402
 import extract  # noqa: E402
+import firing_squad  # noqa: E402
 import gear  # noqa: E402
 import kinds  # noqa: E402
 import layout  # noqa: E402
@@ -180,6 +181,7 @@ class Values(unittest.TestCase):
         self.assertEqual(v.cost("1,250¥")["cost"], "1250")
         self.assertEqual(v.cost("70¥ per 30m")["costPerMeters"], 30)
         self.assertEqual(v.cost("20–400¥")["cost"], "Variable(20-400)")
+        self.assertEqual(v.cost("7,000+¥")["cost"], "Variable(7000+)")
         self.assertNotIn("cost", v.cost("—"))
 
     def test_availability(self):
@@ -195,6 +197,18 @@ class Values(unittest.TestCase):
         self.assertTrue(v.damage("9P + special")["damageSpecial"])
         with self.assertRaises(v.Unreadable):
             v.damage("9P(zz)")
+
+    def test_a_range_is_not_a_subtraction(self):
+        self.assertEqual(v.damage("7–9P"), {"damageText": "7–9P", "damageValue": 7, "damageUpTo": 9, "damageType": "P"})
+        self.assertEqual(v.damage("(7–9) S")["damageUpTo"], 9)
+        for text in ("[7-9]", "7/9"):
+            with self.assertRaises(v.Unreadable):
+                v.capacity(text)
+
+    def test_a_weapon_can_do_damage_in_two_ways(self):
+        both = v.damage("7S/9P")
+        self.assertEqual((both["damageValue"], both["damageType"], both["otherDamage"]), (7, "S", {"damageValue": 9, "damageType": "P"}))
+        self.assertEqual(v.damage("7P/S")["otherDamage"], {"damageValue": 7, "damageType": "S"})
 
     def test_attack_ratings_need_five_ranges(self):
         self.assertEqual(v.attack_ratings("9/8/—/—/—")["attackRatings"], [9, 8, None, None, None])
@@ -233,6 +247,82 @@ class Corrections(unittest.TestCase):
         for c in ({"id": "x", "field": "a", "from": 1, "to": 2}, {"id": "y", "field": "a", "from": 3, "to": 2}):
             with self.assertRaises(extract.BadCorrection):
                 self.apply([c], [{"kind": "k", "id": "x", "a": 3}])
+
+
+GUNS = ("WEAPON", "DV", "MODE", "ATTACK RATINGS", "AMMO", "AVAIL", "COST")
+WIDE = (60, 170, 220, 270, 350, 410, 470)
+
+
+class FiringSquad(unittest.TestCase):
+    """The book prints its tables under small headings, and names some columns otherwise."""
+
+    def items(self, step, *pages, stats=()):
+        """A book of item pages with one page of tables at the back."""
+        b = book(*pages, stats, source="FS")
+        firing_squad.STATS, firing_squad.ITEMS = (len(pages), len(pages)), (0, len(pages) - 1)
+        step(b)
+        return b
+
+    def test_modes_and_built_in_weapons_are_read(self):
+        b = self.items(
+            firing_squad.weapons,
+            [("sub", 60, 50, "zap 9"), *row(80, "TYPE", "DV", "MODE", "ATTACK RATINGS", "AMMO", "AVAIL", "COST", role="head", xs=WIDE),
+             *row(95, "Shotgun", "7P", "SA/BF", "3/3/3/—/—", "77(c)", "7(L)", "777¥", xs=WIDE)],
+            stats=[("sub", 60, 50, "special"), *row(80, *GUNS, role="head", xs=WIDE),
+             *row(95, "Zap 9", "7P", "SA/BF", "3/3/3/—/—", "77(c)", "7(L)", "777¥", xs=WIDE),
+             *row(110, "Pea Shooter", "Per pea", "SS", "9/9/—/—/—", "77(c)", "—", "—", xs=WIDE)],
+        )  # fmt: skip
+        zap, pea = b.items
+        self.assertEqual((zap["firingModes"], zap["category"]), (["SA", "BF"], "Shotguns"))
+        self.assertEqual((pea["partOf"], pea["name"]), ("Zap 9", "Zap 9: Pea Shooter"))
+        self.assertEqual(b.problems, [])
+
+    def test_what_the_two_tables_of_a_weapon_say_differently_is_noted(self):
+        head = row(80, "TYPE", "DV", "MODE", "ATTACK RATINGS", "AMMO", "AVAIL", "COST", role="head", xs=WIDE)
+        b = self.items(
+            firing_squad.weapons,
+            [("sub", 60, 50, "zap 9"), *head, *row(95, "Shotgun", "7P", "SA", "3/3/3/—/—", "77(c)", "7(L)", "999¥", xs=WIDE)],
+            stats=[("sub", 60, 50, "shotguns"), *row(80, *GUNS, role="head", xs=WIDE),
+             *row(95, "Zap 9", "7P", "SA", "3/3/3/—/—", "77(c)", "7(L)", "777¥", xs=WIDE)],
+        )  # fmt: skip
+        self.assertTrue(any("Zap 9" in n and "999¥" in n for n in b.notes), b.notes)
+
+    def test_a_column_nobody_reads_is_a_problem(self):
+        b = self.items(firing_squad.weapons, [], stats=[
+            ("sub", 60, 50, "blades"), *row(80, "WEAPON", "DV", "ATTACK RATINGS", "SMELL", "COST", role="head", xs=WIDE),
+            *row(95, "Zap", "7P", "3/3/3/—/—", "bad", "777¥", xs=WIDE)])  # fmt: skip
+        self.assertTrue(any("SMELL" in p for p in b.problems), b.problems)
+
+    def test_armor_the_core_book_has_is_noted_and_not_added(self):
+        cols = ("ITEM", "DR", "SOCIAL", "CAPACITY", "AVAIL", "COST")
+        b = book([("sub", 60, 50, "armor"), *row(80, *cols, role="head", xs=WIDE),
+                  *row(95, "Tin Hat", "+7", "–7", "7", "7", "777¥", xs=WIDE), *row(110, "Tin Coat", "+9", "+3", "9", "9", "999¥", xs=WIDE)], source="FS")  # fmt: skip
+        b.core = [{"kind": "armor/armors", "name": "Tin hat", "defenseRating": 5, "cost": "777", "capacity": "7"}]
+        firing_squad.STATS = (0, 0)
+        firing_squad.armor(b)
+        self.assertEqual([(i["name"], i["defenseRating"], i["socialRating"]) for i in b.items], [("Tin Coat", 9, 3)])
+        self.assertTrue(any("Tin Hat" in n and "defenseRating" in n for n in b.notes), b.notes)
+        self.assertEqual((b.core[0]["socialRating"], b.core[0]["defenseRating"]), (-7, 5))
+
+    def test_ammunition_has_a_modifier_for_each_range(self):
+        cols = ("TYPE", "DV", "ATTACK RATINGS", "AVAIL", "COST MULTIPLIER")
+        b = self.items(firing_squad.ammunition, [], stats=[
+            ("sub", 60, 50, "ammo"), *row(80, *cols, role="head", xs=WIDE), *row(95, "Peas", "–7", "+7/+9/—/–3/–3", "7(L)", "x7", xs=WIDE)])  # fmt: skip
+        peas = b.items[0]
+        self.assertEqual((peas["attackRatingModifiers"], peas["damageModifier"], peas["costMultiplier"]), ([7, 9, 0, -3, -3], -7, 7))
+
+    def test_the_book_can_be_chosen(self):
+        b = self.items(firing_squad.itself, [], stats=[])
+        self.assertEqual([(i["kind"], i["code"]) for i in b.items], [("books/books", "FS")])
+        self.assertEqual(b.items[0]["source"], "")  # it's no entry of a book
+
+    def test_corrections_of_a_book_that_is_not_there_are_left_out(self):
+        with tempfile.TemporaryDirectory() as d:
+            all_ = [{"id": "fs-k-x", "field": "a", "from": 1, "to": 2}, {"add": {"kind": "k", "id": "fs-k-y"}}]
+            (Path(d) / "a.json").write_text(json.dumps(all_), encoding="utf-8")
+            self.assertEqual(extract.apply_corrections([], [], Path(d), without={"FS"}), 0)
+            with self.assertRaises(extract.BadCorrection):
+                extract.apply_corrections([], [], Path(d))
 
 
 class Links(unittest.TestCase):

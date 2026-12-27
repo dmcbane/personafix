@@ -290,6 +290,9 @@ fn merge(item: &mut OwnedItem, picked: &Value) -> DataResult<()> {
         item.data["cost"] = json!(format!("({cost}) * {times}"));
         for field in [
             "attackRatingModifier",
+            "attackRatingModifiers",
+            "availability",
+            "legality",
             "damageModifier",
             "damageType",
             "damageElement",
@@ -913,7 +916,8 @@ pub(crate) mod tests {
             ),
             (
                 "weapons/ammunition",
-                json!({"name": "Dried", "costMultiplier": 1.5, "damageModifier": 2}),
+                json!({"name": "Dried", "costMultiplier": 1.5, "damageModifier": 2,
+                    "availability": 9, "attackRatingModifiers": [-7, 0, 0, 7, 7]}),
             ),
         ])
         .await;
@@ -928,6 +932,8 @@ pub(crate) mod tests {
             (offer.cost, &offer.item.data["damageModifier"]),
             (27.0, &json!(2))
         );
+        assert_eq!(offer.item.data["availability"], 9);
+        assert_eq!(offer.item.data["attackRatingModifiers"][3], 7);
         peas.choice = "Wet".to_string();
         assert!(ask(&pool, &runner(), &peas, None).await.is_err());
     }

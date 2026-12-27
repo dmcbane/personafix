@@ -22,6 +22,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import extract  # noqa: E402
+import firing_squad  # noqa: E402
 import layout  # noqa: E402
 import values as v  # noqa: E402
 from kinds import plain  # noqa: E402
@@ -33,19 +34,21 @@ FORK = "chummer6e/Chummer/data"
 TABLE_PAGES = {
     "SR6": [(64, 64), (249, 263), (265, 283), (284, 291), (293, 295), (301, 302)],
     "SWC": [(91, 92), (109, 109), (117, 117), (131, 131), (189, 189)],
+    "FS": [firing_squad.STATS],
 }
 # Headings of tables on those pages that hold rules rather than things to buy or choose.
 RULES = r"actions?|results?|modifiers?|threshold|interval|optional powers|bone (lacing|density)"
 # Pages with a few loose table cells that belong to no table an entry comes from.
-IGNORED = {"SR6": {36, 69, 161, 185, 186, 209, 217, 317, *range(304, 310), 319, 320}, "SWC": {5, 158}}
+IGNORED = {"SR6": {36, 69, 161, 185, 186, 209, 217, 317, *range(304, 310), 319, 320}, "SWC": {5, 158}, "FS": {2, 4, 23, 158}}
 
 
 # Printed pages of the chapters whose headings are entries. Section headings are listed as left over.
 CHAPTERS = {
     "SR6": [(70, 79), (92, 97), (121, 125), (127, 128), (132, 142), (144, 148), (156, 158), (162, 168), (184, 184), (189, 195), (220, 228)],
     "SWC": [(33, 48), (114, 114), (132, 142), (162, 172), (179, 189)],
+    "FS": [],
 }  # fmt: skip
-SHOPS = {"SR6": [(247, 302)], "SWC": []}
+SHOPS = {"SR6": [(247, 302)], "SWC": [], "FS": [firing_squad.ITEMS]}
 
 
 class Report:
@@ -104,7 +107,8 @@ def lost_rows(book, items):
                 parts = [key] if key else []
                 if "/" in name:
                     parts.append(plain(name.split("/")[0]))
-                if key not in known and not any(p == n or p in n for p in parts for n in here):
+                left_out = name in book.left_out
+                if not left_out and key not in known and not any(p == n or p in n for p in parts for n in here):
                     out.append(f"p. {printed} {t.title}: {name}")
     return out, count
 
@@ -368,11 +372,12 @@ def main():
 
     aliases = extract.read_aliases(args.data / "corrections")
     books, fresh = extract.extract(args.books, aliases)
-    core, companion = books
+    core = books[0]
     raw = copy.deepcopy(fresh)
     problems = [x for b in books for x in b.problems]
-    extract.apply_corrections(fresh, problems, args.data / "corrections")
+    extract.apply_corrections(fresh, problems, args.data / "corrections", {"FS"} - {b.source for b in books})
     extract.link_qualities(fresh, aliases)
+    extract.link_infected(fresh)
     problems += extract.check_ids(fresh) + extract.check_prose(fresh)
     report.section("Rows that could not be read", problems, f"{len(problems)}", fails=True)
     stale, _ = differences(fresh, items)

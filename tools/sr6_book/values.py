@@ -76,6 +76,8 @@ def cost(text):
         return out | {"cost": _plain(m[1]), "costPerMonth": number(m[1]), "costPerYear": number(m[3])}
     if m := re.fullmatch(r"([\d,]+)¥?\s*[–-]\s*([\d,]+)¥", t):
         return out | {"cost": f"Variable({_plain(m[1])}-{_plain(m[2])})"}
+    if m := re.fullmatch(r"([\d,]+)\+¥", t):
+        return out | {"cost": f"Variable({_plain(m[1])}+)"}
     if m := re.fullmatch(r"x\s*([\d.]+)", t):
         return out | {"costMultiplier": number(m[1])}
     if m := re.fullmatch(r"(.*¥)\s*per (\d+)m", t):
@@ -128,6 +130,11 @@ def damage(text):
         return out
     if m := re.fullmatch(r"(.*[PS].*?)\s*\+\s*special", t, re.I):
         return damage(m[1]) | out | {"damageSpecial": True}
+    if m := re.fullmatch(r"(\d+)([PS])\s*/\s*(\d*)([PS])", t):  # two ways to strike
+        other = {"damageValue": int(m[3] or m[1]), "damageType": m[4]}
+        return out | {"damageValue": int(m[1]), "damageType": m[2], "otherDamage": other}
+    if m := re.fullmatch(r"\(?(\d+)\s*[–-]\s*(\d+)\)?\s*([PS])", t):  # the attacker chooses
+        return out | {"damageValue": int(m[1]), "damageUpTo": int(m[2]), "damageType": m[3]}
     m = re.fullmatch(r"(.*?)\s*([PS])\s*(?:\(([a-z]+)\))?", t)
     if m and re.search(r"\d|Rating|F\b", m[1]):
         out |= {"damageValue": simple(m[1]), "damageType": m[2]}
@@ -197,6 +204,8 @@ def capacity(text):
     t = text.strip()
     if t in NONE:
         return {}
+    if re.fullmatch(r"\[\d+\s*[–-]\s*\d+\]|\d+\s*/\s*\d+", t):
+        raise Unreadable(f"capacity: {text!r}")  # neither a subtraction nor a division
     if m := re.fullmatch(r"\[(.+)\]", t):
         return {"capacity": f"[{formula(m[1])}]"}
     if m := re.fullmatch(r"(\d+)\s*[–-]\s*(\d+)", t):
