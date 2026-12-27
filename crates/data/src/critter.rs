@@ -9,7 +9,7 @@ use personafix_core::engine::{
 use personafix_core::model::{
     character::CharacterDraft,
     edition::Edition,
-    items::OwnedItem,
+    items::{MADE_UP, OwnedItem},
     qualities::GRANTED,
     said::{Said, name},
 };
@@ -106,6 +106,20 @@ fn from_bonus(source: &str, bonus: &Value, choice: &str, out: &mut Vec<Wanted>) 
     }
 }
 
+/// The powers of bonuses that the player wrote, while they count.
+fn by_hand(item: &OwnedItem, out: &mut Vec<Wanted>) {
+    if !item.in_use() {
+        return;
+    }
+    if item.kind == MADE_UP {
+        from_bonus(&item.id, &item.data["bonus"], "", out);
+    }
+    from_bonus(&format!("{}:own", item.id), &item.by_hand.bonus, "", out);
+    for part in &item.children {
+        by_hand(part, out);
+    }
+}
+
 /// The powers the character's metatype and qualities bring. A drug's come and go with it.
 pub async fn brought(pool: &SqlitePool, character: &CharacterDraft) -> DataResult<Vec<Wanted>> {
     let mut out = vec![];
@@ -132,6 +146,7 @@ pub async fn brought(pool: &SqlitePool, character: &CharacterDraft) -> DataResul
         if item.file() == "metamagic" {
             from_bonus(&item.id, &item.data["bonus"], &item.choice, &mut out);
         }
+        by_hand(item, &mut out);
     }
     Ok(out)
 }

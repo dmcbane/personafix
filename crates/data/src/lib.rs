@@ -25,6 +25,7 @@ pub mod packs;
 pub mod people;
 mod presents;
 mod preset_rules;
+pub mod propose;
 pub mod settings_file;
 pub mod shop;
 pub mod skills;

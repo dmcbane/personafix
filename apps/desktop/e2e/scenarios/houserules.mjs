@@ -312,6 +312,7 @@ export default ({ page, shot, newCampaign }) => ({
     await page.fill("Name of the kit", "My things");
     await page.click("Save kit");
     await page.text("My things is saved.");
+    await page.until("the new kit", () => !!document.querySelector('option[value="own:My things"]'));
     await kit(page, 1);
     await page.text("Delete kit");
     await shot("houserules-kits");
@@ -324,6 +325,8 @@ export default ({ page, shot, newCampaign }) => ({
     await page.fill("Name of the kit", "Light");
     await page.click("Save kit");
     await page.text("Light is saved.");
+    // The list is read anew after that. Until then the first is another, too dear to buy.
+    await page.until("the new kit", () => !!document.querySelector('option[value="own:Light"]'));
     await kit(page, 1);
     await page.text("Buy kit");
     await scrollTo(page, "// Kits");

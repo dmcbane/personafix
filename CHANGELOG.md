@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.119.0] - 2026-12-27
+
+### Added
+
+- Bonuses that the player writes, by themselves or on a thing, can bring qualities, powers of critters, metamagics, echoes and spells. These come and go with the bonus, also in play when it is changed or switched off.
+- Plugins can propose to buy things, to take qualities, to learn spells and new skills, and damage or healing. They only name them: the app works out the price, checks the rules and shows what comes along before the player says yes. They are told which skills can be learned.
+
+### Fixed
+
+- When a bonus by hand is changed during character creation, a metamagic, echo or spell that it brought is replaced, too.
+
 ## [0.118.0] - 2026-12-27
 
 ### Added

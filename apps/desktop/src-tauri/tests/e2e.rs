@@ -107,7 +107,9 @@ fn make_plugins(folder: &Path) {
     let press = r#"{"data": {"runs": 1}, "panel": [{"kind": "text", "text": "One run"}], "changes": [
         {"kind": "run", "name": "Milk run", "date": "2080-01-05", "notes": "Nobody\nwas hurt"},
         {"kind": "karma", "amount": 777, "reason": "Milk run"},
-        {"kind": "nuyen", "amount": 50, "reason": "Milk"}]}"#;
+        {"kind": "nuyen", "amount": 50, "reason": "Milk"},
+        {"kind": "buy", "what": "gear/gears", "name": "Flashlight"},
+        {"kind": "damage", "stun": 1}]}"#;
     let log = replies::replies(open, press);
     let broken = replies::replies("<script>alert(1)</script>", "");
     for (id, name, wants, module) in [

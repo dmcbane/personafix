@@ -18,6 +18,7 @@ export const REASONS = [
   k("Working for the people"),
   k("Left over from creation"),
   k("Comes with a quality"),
+  k("Left with what brought it"),
   k("Carried over from Chummer"),
   k("A favour"),
   k("Asked for a favour"),

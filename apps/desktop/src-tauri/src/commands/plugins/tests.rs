@@ -1,12 +1,18 @@
 use super::*;
 use crate::commands::campaign::create_campaign_db;
 use crate::commands::character::create_character_db;
+use crate::commands::character::save_character_base_db;
 use crate::commands::ledger::apply_event_db;
 use crate::commands::test_support::{game_file, setup_test_db};
 use crate::plugins::answer::question;
 use crate::plugins::package::tests::folder;
 use crate::plugins::run::tests::module;
-use personafix_core::model::{attributes::Metatype, house_rules::CustomRef};
+use personafix_core::model::{
+    attributes::{Metatype, RacialLimits},
+    house_rules::CustomRef,
+    magic::MagicTradition,
+};
+use personafix_data::{catalog, metatypes, propose};
 use serde_json::json;
 use tempfile::TempDir;
 
@@ -17,6 +23,7 @@ use replies::replies;
 struct Place {
     home: TempDir,
     pool: SqlitePool,
+    game: Option<SqlitePool>,
 }
 
 const WANTS: &str = r#"["read_character", "propose_changes", "keep_data"]"#;
@@ -27,16 +34,52 @@ fn manifest(id: &str, wants: &str) -> String {
 
 impl Place {
     async fn new() -> Place {
+        Place::of(Edition::SR5, None).await
+    }
+
+    async fn of(edition: Edition, limits: Option<RacialLimits>) -> Place {
         let pool = setup_test_db().await;
-        let made = create_campaign_db(&pool, "c1", "Campaign", "SR5").await;
+        let made = create_campaign_db(&pool, "c1", "Campaign", &edition.to_string()).await;
         made.unwrap();
-        let (sr5, human) = (Edition::SR5, Metatype::Human);
-        let made = create_character_db(&pool, "a", "c1", &sr5, "Razor", &human, None).await;
+        let human = Metatype::Human;
+        let made =
+            create_character_db(&pool, "a", "c1", &edition, "Razor", &human, limits.as_ref()).await;
         made.unwrap();
         Place {
             home: tempfile::tempdir().unwrap(),
             pool,
+            game: None,
         }
+    }
+
+    /// With the game data, for a magician with some money.
+    async fn with_game(edition: Edition) -> Place {
+        let game = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../game_data.db");
+        let game = format!("sqlite:{game}?mode=ro");
+        let game = SqlitePool::connect(&game).await.unwrap();
+        let limits = metatypes::list(&game, edition).await.unwrap().into_iter();
+        let mut limits = limits.map(|m| m.limits);
+        let limits = limits.find(|l| l.metatype == Metatype::Human && l.metavariant.is_none());
+        let mut place = Place::of(edition, limits).await;
+        place.game = Some(game);
+        let mut base = get_character_base_db(&place.pool, "a").await.unwrap();
+        base.magic_tradition = Some(MagicTradition::Magician);
+        base.attributes.magic = Some(4);
+        save_character_base_db(&place.pool, &base).await.unwrap();
+        let earned = LedgerEvent::KarmaReceived {
+            amount: 100,
+            reason: String::new(),
+            run_id: None,
+        };
+        let paid = LedgerEvent::NuyenReceived {
+            amount: 1000,
+            reason: String::new(),
+            run_id: None,
+        };
+        for event in [earned, paid] {
+            apply_event_db(&place.pool, "a", &event).await.unwrap();
+        }
+        place
     }
 
     fn plugins(&self) -> Plugins {
@@ -78,7 +121,7 @@ impl Place {
         Table {
             plugins,
             pool: &self.pool,
-            game: None,
+            game: self.game.as_ref(),
             character: "a",
             limits: Limits {
                 steps: 20_000_000,
@@ -399,6 +442,168 @@ async fn changes_that_are_not_allowed_come_to_nothing() {
     let (panel, _) = place.press("abc").await;
     assert!(panel.stopped.unwrap().contains("hasn't asked"));
     assert_eq!(place.events().await, 1);
+}
+
+#[tokio::test]
+#[ignore = "needs game_data.db"]
+async fn things_of_the_game_data_can_be_proposed() {
+    let place = Place::with_game(Edition::SR5).await;
+    let all = json!([
+        {"kind": "buy", "what": "weapons/weapons", "name": "Colt America L36"},
+        {"kind": "buy", "what": "gear/gears", "name": "Medkit", "rating": 2},
+        {"kind": "quality", "name": "Ex-Con"},
+        {"kind": "quality", "name": "Toughness"},
+        {"kind": "spell", "name": "Stunbolt"},
+        {"kind": "learn", "what": "skill", "name": "Pistols"},
+        {"kind": "learn", "what": "knowledge", "name": "Bars", "subject": "Interest"},
+        {"kind": "damage", "physical": 2, "stun": 1},
+    ]);
+    place.add("abc", WANTS, &changes(all)).await;
+    let (panel, waiting) = place.press("abc").await;
+    let proposed = panel
+        .proposal
+        .unwrap_or_else(|| panic!("{:?}", panel.message));
+    let told: Vec<String> = proposed
+        .changes
+        .iter()
+        .map(|t| t.what.to_string())
+        .collect();
+    assert_eq!(
+        told,
+        [
+            "Buy 1 × Colt America L36, for 320 nuyen",
+            "Buy 1 × Medkit, for 500 nuyen",
+            "Quality: Ex-Con, for 0 karma",
+            "SINner (Criminal)",
+            "Quality: Toughness, for 18 karma",
+            "Learn Stunbolt, for 5 karma",
+            "Learn Pistols, for 2 karma",
+            "Learn Bars, for 1 karma",
+            "Damage: +2 physical, +1 stun",
+        ]
+    );
+    assert_eq!((proposed.karma, proposed.nuyen), ([100, 74], [1000, 180]));
+    // What comes with it is written down when the rest is.
+    let events = waiting.unwrap().events;
+    assert_eq!(events.len(), 8);
+    let game = place.game.as_ref().unwrap();
+    super::super::ledger::apply_with_grants(&place.pool, game, "a", &events)
+        .await
+        .unwrap();
+    let now = get_character_db(&place.pool, "a").await.unwrap();
+    assert_eq!((now.base.qualities.len(), now.base.items.len()), (3, 2));
+    assert_eq!((now.condition.physical, now.condition.stun), (2, 1));
+}
+
+/// Whatever a plugin names, it is told why not or the rules take it.
+#[tokio::test]
+#[ignore = "needs game_data.db"]
+async fn all_kinds_of_things_can_be_proposed_in_all_editions() {
+    for edition in [Edition::SR4, Edition::SR5, Edition::SR6] {
+        let place = Place::with_game(edition).await;
+        let game = place.game.as_ref().unwrap();
+        let plugins = place.plugins();
+        let table = place.table(&plugins);
+        let mut kinds: Vec<(&str, &str)> = propose::GOODS.iter().map(|k| (*k, "buy")).collect();
+        kinds.extend([
+            ("qualities/qualities", "quality"),
+            ("spells/spells", "spell"),
+        ]);
+        let mut had: Vec<&str> = vec![];
+        for (kind, how) in kinds {
+            let all = catalog::everything(game, edition, kind).await.unwrap();
+            let step = all.len() / 12 + 1;
+            for entry in all.iter().step_by(step) {
+                let mut change = json!({"kind": how, "name": entry.name});
+                if how == "buy" {
+                    change["what"] = json!(kind);
+                }
+                let change: Change = serde_json::from_value(change).unwrap();
+                match table.propose(&[change]).await.unwrap() {
+                    Ok((proposed, events, _)) => {
+                        assert!(!proposed.changes.is_empty() && !events.is_empty());
+                        assert!(proposed.nuyen[1] >= 0 && proposed.karma[1] >= 0);
+                        had.push(kind);
+                    }
+                    Err(why) => assert!(!why.is_empty(), "{edition} {kind} {}", entry.name),
+                }
+            }
+        }
+        for kind in ["gear/gears", "qualities/qualities", "spells/spells"] {
+            assert!(had.contains(&kind), "{edition}: no {kind}");
+        }
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs game_data.db"]
+async fn the_app_decides_what_can_be_had() {
+    let place = Place::with_game(Edition::SR5).await;
+    let buy = |what: &str, name: &str| json!({"kind": "buy", "what": what, "name": name});
+    let with = |mut one: Value, field: &str, value: Value| {
+        one[field] = value;
+        one
+    };
+    let pistol = || buy("weapons/weapons", "Colt America L36");
+    let quality = |name: &str| json!({"kind": "quality", "name": name});
+    let damage = |physical: i32| json!({"kind": "damage", "physical": physical});
+    for (all, why) in [
+        (buy("weapons/weapons", "Bow of Nobody"), "Bow of Nobody"),
+        (buy("armor/mods", "Fire Resistance"), "can't be proposed"),
+        (with(pistol(), "quantity", json!(4)), "one at a time"),
+        (
+            with(buy("gear/gears", "Medkit"), "quantity", json!(1000)),
+            "1000 is left",
+        ),
+        (
+            with(buy("gear/gears", "Medkit"), "rating", json!(60)),
+            "can't have rating 60",
+        ),
+        (
+            with(
+                buy("cyberware/cyberwares", "Datajack"),
+                "grade",
+                json!("Golden"),
+            ),
+            "can't be of the grade",
+        ),
+        (with(pistol(), "quantity", json!(0)), "1 to 1000"),
+        (with(pistol(), "choice", json!("Red")), "nothing to choose"),
+        (quality("Aptitude"), "needs a choice"),
+        (quality("Technomancer"), "can't be taken"),
+        (with(quality("Toughness"), "level", json!(3)), "no level 3"),
+        (json!({"kind": "spell", "name": "Nothing"}), "Nothing"),
+        (
+            json!({"kind": "learn", "what": "skill", "name": "Flying"}),
+            "can't be learned",
+        ),
+        (
+            json!({"kind": "learn", "what": "skill", "name": "Exotic Melee Weapon"}),
+            "what it is for",
+        ),
+        (damage(-1), "0 boxes"),
+        (damage(99), "no room"),
+        (damage(0), "no damage"),
+    ] {
+        place.add("abc", WANTS, &changes(json!([all]))).await;
+        let (panel, waiting) = place.press("abc").await;
+        let message = panel
+            .message
+            .unwrap_or_else(|| panic!("{all}: {:?} {:?}", panel.stopped, panel.proposal));
+        assert!(message.contains(why), "{all}: {message}");
+        assert!(waiting.is_none() && panel.stopped.is_none());
+    }
+    let poor = json!([{"kind": "karma", "amount": -90, "reason": "x"}, quality("Toughness")]);
+    place.add("abc", WANTS, &changes(poor)).await;
+    let message = place.press("abc").await.0.message.unwrap();
+    assert!(message.contains("10 is left"), "{message}");
+    // Nothing about a thing itself is taken from a plugin.
+    for field in ["cost", "price", "data", "bonus"] {
+        let all = json!([with(pistol(), field, json!(1))]);
+        place.add("abc", WANTS, &changes(all)).await;
+        let (panel, _) = place.press("abc").await;
+        assert!(panel.stopped.unwrap().contains("unknown field"));
+    }
 }
 
 #[tokio::test]

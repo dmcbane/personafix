@@ -666,7 +666,8 @@ fn apply_attribute_change(base: &mut CharacterBase, attribute: &str, new_value: 
     true
 }
 
-/// Takes an item away, with what is in it and what they brought.
+/// Takes an item away, with what is in it and what they brought. Or a spell that something else
+/// brought and no longer does.
 fn lose_item(working: &mut CharacterBase, id: &str) -> bool {
     fn forget(working: &mut CharacterBase, item: &OwnedItem) {
         qualities::remove_from(&mut working.qualities, &item.id);
@@ -676,7 +677,11 @@ fn lose_item(working: &mut CharacterBase, id: &str) -> bool {
         }
     }
     let Some(item) = items::take(&mut working.items, id) else {
-        return false;
+        let before = working.spells.len();
+        working
+            .spells
+            .retain(|s| s.id != id || !id.starts_with(GRANTED));
+        return working.spells.len() < before;
     };
     forget(working, &item);
     true

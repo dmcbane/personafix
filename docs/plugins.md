@@ -97,6 +97,9 @@ SIMD or tail calls. What Rust makes for `wasm32-unknown-unknown` fits.
     "nuyen": 500,
     "raises": [
       {"what": "attribute", "name": "body", "subject": "", "from": 3, "karma": 20, "blocked": ""}
+    ],
+    "learns": [
+      {"what": "skill", "name": "Pistols", "subject": "", "exotic": false, "karma": 2, "blocked": ""}
     ]
   },
   "data": {"runs": []}
@@ -106,7 +109,9 @@ SIMD or tail calls. What Rust makes for `wasm32-unknown-unknown` fits.
 `event` is `{"kind": "open"}` when the panel is only shown. `character` and `data` are `null` without
 the wish for them; `data` also when it has kept none yet. The parts, numbers and things have the names
 that sheets use, see [own-sheets.md](own-sheets.md). `raises` is what karma can raise by one now, with
-its price, and in `blocked` why it can't be raised.
+its price, and in `blocked` why it can't be raised. `learns` is the same for skills it doesn't have;
+of knowledge skills it only names the category, in `subject`. An `exotic` skill has to be learned for
+something.
 
 ### The answer
 
@@ -148,10 +153,25 @@ answer has changes, it is only kept when the player accepts them.
 | `run` | `name`, `date`, `notes`: a run in the history |
 | `week` | `year`, `week`, `notes`: the notes of a week in the calendar, instead of what is there |
 | `raise` | `what` (`attribute`, `skill`, `skill_group` or `knowledge`), `name`, `subject`, as in `raises` |
+| `learn` | `what` (`skill` or `knowledge`), `name`, `subject`: what an exotic skill is for, or the category of a knowledge skill |
+| `buy` | `what`, `name`, `rating`, `quantity`, `grade`, `choice` |
+| `quality` | `name`, `level`, `choice` |
+| `spell` | `name`, `choice` |
+| `damage` | `physical`, `stun`: boxes more, or healed (below 0) |
+
+`learn`, `buy`, `quality`, `spell` and `damage` came with version 0.119.0 of the app; older ones switch off a
+plugin that proposes them. Fields that a thing doesn't have can be left out.
+
+What is bought or learned is named as in the game data of the table, in English, and nothing else about it
+can be said: its numbers, its price and whether the character can have it come from there. `what` of a
+purchase is one of `weapons/weapons`, `armor/armors`, `gear/gears`, `cyberware/cyberwares`,
+`bioware/biowares`, `vehicles/vehicles` and `drugs/drugs`. A thing that asks for something, such as an
+attribute, needs one of its options as `choice`. What a change brings along, such as the quality that
+comes with an implant, is shown to the player with it.
 
 The app works out the prices and checks each change by the same rules as the player's own. When one
-isn't possible, the player is told why and nothing happens. Plugins can't propose anything else yet,
-such as gear, qualities, spells or damage.
+isn't possible, the player is told why and nothing happens. Things that go into others, such as
+modifications, can't be proposed, nor those whose price the player chooses.
 
 ## Building the sample
 

@@ -138,7 +138,32 @@ async function byHand(page, shot, newCampaign, edition) {
     return Number(text.match(new RegExp(`${l}:? (\\d+)`, "i"))?.[1]) === was - 3;
   }, edition === "SR6" ? "Defense Rating" : "Initiative", all);
   await shot(`editor-played-${edition}`);
+  if (edition !== "SR6") await brings(page, shot, edition);
   await page.click("← Characters");
+}
+
+/** A bonus brings a quality for as long as it counts. */
+async function brings(page, shot, edition) {
+  const count = () =>
+    page.until("its switch", () => {
+      const box = document.querySelector('input[aria-label="Counts: Curse"]');
+      if (!box || box.disabled) return false;
+      box.click();
+      return true;
+    });
+  await page.click("Edit Curse");
+  await choose(page, "Add to What it does", "A quality");
+  await label(page, "Quality", "Guts");
+  await page.click("Keep the bonus");
+  await page.click("// Change Qualities");
+  const has = (on) =>
+    page.until(`Guts ${on ? "there" : "gone"}`, (on) => !!document.querySelector('[aria-label="Remove Guts"]') === on, on);
+  await has(false);
+  await count();
+  await has(true);
+  await shot(`editor-brings-${edition}`);
+  await count();
+  await has(false);
 }
 
 async function write(page, shot, newCampaign, edition, file) {

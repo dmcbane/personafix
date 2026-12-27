@@ -3,7 +3,10 @@
 use personafix_core::model::{
     character::CharacterDraft,
     edition::Edition,
+    items::{ByHand, MADE_UP, OwnedItem},
+    magic::MagicTradition,
     qualities::{GRANTED, Quality},
+    said::Said,
 };
 use personafix_core::rules::traits::CharacterRules;
 use personafix_data::{choices::options, grants::settle, metatypes, shop};
@@ -221,4 +224,62 @@ async fn an_sr4_quality_brings_a_contact() {
     d.qualities.clear();
     settle(&pool, &mut d, 6.0).await.unwrap();
     assert!(d.contacts.is_empty());
+}
+
+/// While the character is made, too, and for all editions that have such bonuses.
+#[tokio::test]
+#[ignore = "needs game_data.db"]
+async fn bonuses_by_hand_bring_qualities_and_powers() {
+    let pool = game().await;
+    for edition in [Edition::SR4, Edition::SR5] {
+        let mut d = draft(&pool, edition, "Human", None).await;
+        d.magic_tradition = Some(MagicTradition::Adept);
+        d.attributes.magic = Some(3);
+        let power = |name: &str| json!({"name": name, "val": "1"});
+        let mut bonus = json!({
+            "@unique": "custom",
+            "addqualities": {"addquality": "Guts"},
+            "critterpowers": {"power": "Fear"},
+        });
+        if edition == Edition::SR5 {
+            bonus["specificpower"] = power("Combat Sense");
+        }
+        d.items = vec![
+            OwnedItem {
+                id: "b".to_string(),
+                kind: MADE_UP.to_string(),
+                name: "Blessing".to_string(),
+                equipped: true,
+                data: json!({"name": "Blessing", "bonus": bonus}),
+                ..Default::default()
+            },
+            OwnedItem {
+                id: "ring".to_string(),
+                kind: "gear/gears".to_string(),
+                name: "Ring".to_string(),
+                equipped: true,
+                by_hand: ByHand {
+                    bonus: json!({"addqualities": {"addquality": "Toughness"}}),
+                    ..Default::default()
+                },
+                data: json!({"name": "Ring"}),
+                ..Default::default()
+            },
+        ];
+        assert_eq!(
+            settle(&pool, &mut d, 6.0).await.unwrap(),
+            Vec::<Said>::new()
+        );
+        assert_eq!(names(&d), ["Guts", "Toughness"], "{edition}");
+        assert!(d.qualities.iter().all(|q| q.free));
+        let fear = |d: &CharacterDraft| d.items.iter().filter(|i| i.name == "Fear").count();
+        assert_eq!(fear(&d), 1);
+        let powers = usize::from(edition == Edition::SR5);
+        assert_eq!(d.adept_powers.len(), powers);
+
+        d.items[0].equipped = false;
+        d.items[1].equipped = false;
+        settle(&pool, &mut d, 6.0).await.unwrap();
+        assert_eq!((names(&d).len(), fear(&d), d.adept_powers.len()), (0, 0, 0));
+    }
 }

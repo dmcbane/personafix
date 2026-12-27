@@ -7,9 +7,10 @@ use personafix_core::ledger::events::LedgerEvent;
 use personafix_core::ledger::projection::project;
 use personafix_core::model::said::Said;
 use personafix_core::model::{
-    character::{CharacterBase, ComputedCharacter},
+    character::{CharacterBase, CharacterDraft, ComputedCharacter},
     condition::Condition,
     edition::Edition,
+    items::MADE_UP,
     qualities::GRANTED,
 };
 use personafix_data::{
@@ -128,6 +129,20 @@ pub async fn add_with_grants(
         return Ok(notes);
     }
     for event in new {
+        let by_hand = match event {
+            LedgerEvent::ItemAcquired { item, .. } if item.kind == MADE_UP => Some(&item.id),
+            LedgerEvent::ItemChanged { item_id, .. } => Some(item_id),
+            LedgerEvent::ItemRemoved { item_id, .. } => Some(item_id),
+            _ => None,
+        };
+        if let Some(id) = by_hand {
+            let before = project(base, events, rules.as_ref()).base.as_draft();
+            events.push(event.clone());
+            // Boxed, as it is large and all that writes events has it on its stack.
+            let done = Box::pin(rewrite(game, base, events, &before, id)).await?;
+            notes.extend(done);
+            continue;
+        }
         events.push(event.clone());
         let new = match event {
             LedgerEvent::ItemAcquired { item, .. } => New::Item(item),
@@ -187,6 +202,64 @@ pub async fn add_with_grants(
     events.extend(powers.map(|power| LedgerEvent::PowerChanged { power }));
 
     Ok(notes)
+}
+
+/// Adds the events for what comes and goes with a bonus that the player wrote on the thing `id`.
+async fn rewrite(
+    game: &SqlitePool,
+    base: &CharacterBase,
+    events: &mut Vec<LedgerEvent>,
+    before: &CharacterDraft,
+    id: &str,
+) -> Result<Vec<Said>, AppError> {
+    let rules = rules_for_edition(&base.edition)?;
+    let after = project(base, events, rules.as_ref());
+    let essence = f64::from(after.computed_attributes.essence) / 100.0;
+    let after = after.base.as_draft();
+    // What other things bring stays when they are put away, as the player has picked some of it.
+    if ![before, &after].iter().any(|c| grants::has_by_hand(c, id)) {
+        return Ok(vec![]);
+    }
+    let changed = grants::rewritten(game, before, &after, id, essence).await?;
+    events.extend(
+        changed
+            .lost
+            .into_iter()
+            .map(|q| LedgerEvent::QualityRemoved {
+                quality_id: q.id,
+                quality_name: q.name,
+                karma_cost: 0,
+            }),
+    );
+    events.extend(
+        changed
+            .gained
+            .into_iter()
+            .map(|q| LedgerEvent::QualityAdded {
+                quality_id: q.id.clone(),
+                quality_name: q.name.clone(),
+                karma_cost: grants::karma_in_play(&q, after.rules()),
+                quality: Some(Box::new(q)),
+            }),
+    );
+    let gone = magic::outdated(game, before, &after).await?;
+    let items = gone.items.into_iter().map(|i| (i.id, i.name));
+    let spells = gone.spells.into_iter().map(|s| (s.id, s.name));
+    events.extend(
+        items
+            .chain(spells)
+            .map(|(item_id, item_name)| LedgerEvent::ItemRemoved {
+                item_id,
+                item_name,
+                nuyen: 0,
+                reason: "Left with what brought it".to_string(),
+            }),
+    );
+    events.extend(gone.powers.into_iter().map(|p| LedgerEvent::PowerRemoved {
+        power_id: p.id,
+        power_name: p.name,
+    }));
+    Ok(changed.notes)
 }
 
 pub async fn get_ledger_db(
@@ -344,7 +417,12 @@ mod tests {
     use crate::commands::campaign::create_campaign_db;
     use crate::commands::character::{create_character_db, get_character_db};
     use crate::commands::test_support::setup_test_db;
-    use personafix_core::model::{attributes::Metatype, items::OwnedItem, qualities::Quality};
+    use personafix_core::ledger::events::ItemChange;
+    use personafix_core::model::{
+        attributes::Metatype,
+        items::{ByHand, OwnedItem},
+        qualities::Quality,
+    };
     use personafix_data::shop;
 
     #[tokio::test]
@@ -669,6 +747,171 @@ mod tests {
             .unwrap();
         let after = get_character_db(&pool, "ch1").await.unwrap();
         assert!(after.base.qualities.is_empty());
+    }
+
+    #[tokio::test]
+    #[ignore = "needs game_data.db"]
+    async fn bonuses_by_hand_bring_things_while_they_count() {
+        let pool = setup_test_db().await;
+        let game = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../game_data.db");
+        let game = format!("sqlite:{game}?mode=ro");
+        let game = SqlitePool::connect(&game).await.unwrap();
+        create_campaign_db(&pool, "c1", "Campaign", "SR5")
+            .await
+            .unwrap();
+        let sr5 = Edition::SR5;
+        create_character_db(&pool, "ch1", "c1", &sr5, "Runner", &Metatype::Human, None)
+            .await
+            .unwrap();
+        let does = async |event: LedgerEvent| {
+            let notes = apply_with_grants(&pool, &game, "ch1", &[event]).await;
+            assert_eq!(notes.unwrap(), Vec::<Said>::new());
+            let now = get_character_db(&pool, "ch1").await.unwrap();
+            assert_eq!(now.validation_errors.len(), 0);
+            let mut names: Vec<String> =
+                now.base.qualities.iter().map(|q| q.name.clone()).collect();
+            let powers = now.base.items.iter();
+            let powers = powers.filter(|i| i.kind == "critterpowers/powers");
+            names.extend(powers.map(|i| i.name.clone()));
+            names.extend(now.base.spells.iter().map(|s| s.name.clone()));
+            let lessons = now.base.items.iter();
+            let lessons = lessons.filter(|i| i.kind == "metamagic/metamagics");
+            names.extend(lessons.map(|i| i.name.clone()));
+            names.join(", ")
+        };
+        let made = |id: &str, kind: &str, bonus: serde_json::Value| LedgerEvent::ItemAcquired {
+            item: Box::new(OwnedItem {
+                id: id.to_string(),
+                kind: kind.to_string(),
+                name: "Blessing".to_string(),
+                equipped: true,
+                data: serde_json::json!({"name": "Blessing", "bonus": bonus}),
+                ..Default::default()
+            }),
+            parent_id: None,
+            nuyen: 0,
+            karma: 0,
+        };
+        let changed = |id: &str, change: ItemChange| LedgerEvent::ItemChanged {
+            item_id: id.to_string(),
+            item_name: "Blessing".to_string(),
+            change: Box::new(change),
+            nuyen: 0,
+            karma: 0,
+        };
+        let on = |equipped| ItemChange {
+            equipped: Some(equipped),
+            ..Default::default()
+        };
+        let both = serde_json::json!({
+            "addqualities": {"addquality": ["Guts", "Toughness"]},
+            "critterpowers": {"power": "Fear"},
+        });
+        let bonus = does(made("b", MADE_UP, both)).await;
+        assert_eq!(bonus, "Guts, Toughness, Fear");
+        assert_eq!(does(changed("b", on(false))).await, "");
+        assert_eq!(does(changed("b", on(true))).await, "Guts, Toughness, Fear");
+        // Written anew: one stays, one goes, one comes.
+        let other = serde_json::json!({
+            "addqualities": {"addquality": ["Toughness", "Ambidextrous"]},
+            "critterpowers": {"power": "Confusion"},
+            "addspell": "Stunbolt",
+            "addmetamagic": "Centering",
+        });
+        let bonus = does(made("b", MADE_UP, other)).await;
+        assert_eq!(
+            bonus,
+            "Toughness, Ambidextrous, Confusion, Stunbolt, Centering"
+        );
+        // One that is bought off stays away as long as the bonus is the same.
+        let has = get_character_db(&pool, "ch1").await.unwrap().base.qualities;
+        let off = LedgerEvent::QualityRemoved {
+            quality_id: has[0].id.clone(),
+            quality_name: has[0].name.clone(),
+            karma_cost: 0,
+        };
+        assert_eq!(
+            does(off).await,
+            "Ambidextrous, Confusion, Stunbolt, Centering"
+        );
+
+        // Such a change has several entries, so none of them can be taken back by itself.
+        let last = async || accounts::last(&get_ledger_db(&pool, "ch1").await.unwrap()).unwrap();
+        assert!(!last().await.blocked.is_empty());
+
+        // On a thing, beside what its entry does.
+        let coat = made("coat", "gear/gears", serde_json::json!(null));
+        assert_eq!(
+            does(coat).await,
+            "Ambidextrous, Confusion, Stunbolt, Centering"
+        );
+        let own = |bonus| ItemChange {
+            by_hand: Some(ByHand {
+                bonus,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let guts = serde_json::json!({"addqualities": {"addquality": "Guts"},
+            "critterpowers": {"power": "Fear"}});
+        let bonus = does(changed("coat", own(guts))).await;
+        assert_eq!(
+            bonus,
+            "Ambidextrous, Guts, Confusion, Fear, Stunbolt, Centering"
+        );
+        let bonus = does(changed("coat", own(serde_json::json!(null)))).await;
+        assert_eq!(bonus, "Ambidextrous, Confusion, Stunbolt, Centering");
+
+        // On a part: it goes when the whole is put away.
+        let mut pocket = OwnedItem {
+            id: "pocket".to_string(),
+            kind: "gear/gears".to_string(),
+            name: "Blessing".to_string(),
+            equipped: true,
+            ..Default::default()
+        };
+        pocket.by_hand.bonus = serde_json::json!({"addqualities": {"addquality": "Guts"}});
+        let put_in = LedgerEvent::ItemAcquired {
+            item: Box::new(pocket),
+            parent_id: Some("coat".to_string()),
+            nuyen: 0,
+            karma: 0,
+        };
+        let without = "Ambidextrous, Confusion, Stunbolt, Centering";
+        let with = "Ambidextrous, Guts, Confusion, Stunbolt, Centering";
+        assert_eq!(does(put_in).await, with);
+        assert_eq!(does(changed("coat", on(false))).await, without);
+        assert_eq!(does(changed("coat", on(true))).await, with);
+        // Selling it is one entry. Taken back, all of it is there again.
+        let sold = LedgerEvent::ItemRemoved {
+            item_id: "coat".to_string(),
+            item_name: String::new(),
+            nuyen: 10,
+            reason: "Sold".to_string(),
+        };
+        assert_eq!(does(sold).await, without);
+        let entry = last().await;
+        assert!(entry.blocked.is_empty());
+        let undone = LedgerEvent::Undone {
+            position: entry.position,
+            what: String::new(),
+        };
+        assert_eq!(does(undone).await, with);
+
+        // Things without such a bonus are put away as before: only that is written down.
+        let plain = made("plain", "gear/gears", serde_json::json!(null));
+        assert_eq!(does(plain).await, with);
+        let known = get_ledger_db(&pool, "ch1").await.unwrap().len();
+        assert_eq!(does(changed("plain", on(false))).await, with);
+        assert_eq!(get_ledger_db(&pool, "ch1").await.unwrap().len(), known + 1);
+
+        let removed = LedgerEvent::ItemRemoved {
+            item_id: "b".to_string(),
+            item_name: String::new(),
+            nuyen: 0,
+            reason: String::new(),
+        };
+        assert_eq!(does(removed).await, "Guts");
     }
 
     #[tokio::test]

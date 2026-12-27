@@ -10,12 +10,12 @@ use personafix_core::model::said::{self, Joint, Said, list};
 use personafix_core::model::{
     character::CharacterDraft,
     edition::Edition,
-    items::OwnedItem,
+    items::{self, MADE_UP, OwnedItem},
     qualities::{GRANTED, Quality, QualityType},
     rule_table::Rules,
 };
 use personafix_core::say;
-use serde_json::Value;
+use serde_json::{Value, json};
 use sqlx::SqlitePool;
 
 use crate::{DataError, DataResult, magic, metatypes, shop};
@@ -133,8 +133,90 @@ fn from_items(items: &[OwnedItem], out: &mut Vec<Grant>) {
     // What a spirit has is its own.
     for item in worn.filter(|i| i.kind != SPIRIT) {
         from_bonus(&item.name, &item.id, &item.data, &item.choice, out);
+        written(item, out);
         from_items(&item.children, out);
     }
+}
+
+/// What the player wrote on a thing brings.
+fn written(item: &OwnedItem, out: &mut Vec<Grant>) {
+    let bonus = json!({"bonus": item.by_hand.bonus});
+    from_bonus(&item.name, &item.id, &bonus, "", out);
+}
+
+/// What the bonuses written by hand on this thing and its parts, or as it, bring now.
+fn by_hand(character: &CharacterDraft, id: &str) -> Vec<Grant> {
+    fn add(item: &OwnedItem, out: &mut Vec<Grant>) {
+        if !item.in_use() {
+            return;
+        }
+        if item.kind == MADE_UP {
+            from_bonus(&item.name, &item.id, &item.data, &item.choice, out);
+        }
+        written(item, out);
+        item.children.iter().for_each(|part| add(part, out));
+    }
+    let mut out = vec![];
+    if let Some(item) = items::find(&character.items, id) {
+        add(item, &mut out);
+    }
+    out
+}
+
+/// Whether the player has written a bonus on this thing or its parts, or as it.
+pub fn has_by_hand(character: &CharacterDraft, id: &str) -> bool {
+    fn has(item: &OwnedItem) -> bool {
+        item.kind == MADE_UP || !item.by_hand.bonus.is_null() || item.children.iter().any(has)
+    }
+    items::find(&character.items, id).is_some_and(has)
+}
+
+/// Qualities that come and go because what is written by hand changes: those are brought while it
+/// counts. What else a thing brought stays, as it did so when it was acquired.
+#[derive(Debug, Default)]
+pub struct Rewritten {
+    pub gained: Vec<Quality>,
+    pub lost: Vec<Quality>,
+    pub notes: Vec<Said>,
+}
+
+/// `id`: the thing that changed between the two.
+pub async fn rewritten(
+    pool: &SqlitePool,
+    before: &CharacterDraft,
+    after: &CharacterDraft,
+    id: &str,
+    essence: f64,
+) -> DataResult<Rewritten> {
+    let mut out = Rewritten::default();
+    let mut new = by_hand(after, id);
+    for old in by_hand(before, id) {
+        let came_with = format!("{GRANTED}{}:", old.source);
+        let same = |n: &Grant| n.quality == old.quality && n.choice == old.choice;
+        if let Some(at) = new.iter().position(same) {
+            new.remove(at);
+            continue;
+        }
+        let mut own = after.qualities.iter();
+        let gone = own.find(|q| {
+            q.id.starts_with(&came_with)
+                && q.name == old.quality
+                && q.choice == old.choice
+                && !out.lost.iter().any(|l| l.id == q.id)
+        });
+        out.lost.extend(gone.cloned());
+    }
+    let mut left = after.clone();
+    left.qualities.retain(|q| !out.lost.contains(q));
+    (out.gained, out.notes) = give(pool, &left, new, essence, true).await?;
+    out.gained.retain(|g| !had_already(&left, g));
+    Ok(out)
+}
+
+/// One that can be had only once, which the character has.
+fn had_already(character: &CharacterDraft, new: &Quality) -> bool {
+    let once = new.data.as_ref().is_some_and(|d| most(d) == Some(1));
+    once && character.qualities.iter().any(|q| same(new, q))
 }
 
 /// How many times a quality can be taken. None: any number.
@@ -272,10 +354,7 @@ pub async fn brought_by(
         New::Quality(_) => {}
     }
     let (mut given, notes) = give(pool, character, waiting, essence, true).await?;
-    given.retain(|g| {
-        let once = g.data.as_ref().is_some_and(|d| most(d) == Some(1));
-        !(once && character.qualities.iter().any(|q| same(g, q)))
-    });
+    given.retain(|g| !had_already(character, g));
     Ok((given, notes))
 }
 
@@ -337,7 +416,11 @@ async fn give(
             quality.free = false;
             quality.cost = (quality.cost + discount).max(0);
         }
-        quality.id = format!("{GRANTED}{}:{}", grant.source, given.len() + 1);
+        // Some may have come with it before.
+        let free = (given.len() + 1..)
+            .map(|n| format!("{GRANTED}{}:{n}", grant.source))
+            .find(|id| with.qualities.iter().all(|q| q.id != *id));
+        quality.id = free.unwrap_or_default();
         if let Some(data) = &quality.data {
             from_bonus(name, &quality.id, data, &quality.choice, &mut waiting);
         }
@@ -350,7 +433,6 @@ async fn give(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     #[test]
     fn a_quality_is_not_given_without_end() {

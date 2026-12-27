@@ -140,6 +140,16 @@ pub fn problems(c: &ComputedCharacter) -> Vec<(&'static str, Said)> {
 
 /// The price of a spell, metamagic, art or enhancement learned in play. None: the event is about
 /// something else. `c.magic` must be filled in.
+/// Karma for learning a spell now. SR6 has its own.
+pub fn price(c: &ComputedCharacter, spell: &Spell) -> i32 {
+    let [plain, ritual, preparation] = c.magic.new_spell;
+    match (spell.alchemical, spell.category.name()) {
+        (true, _) => preparation,
+        (false, RITUALS) => ritual,
+        (false, _) => plain,
+    }
+}
+
 pub(super) fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<i32>, Said> {
     let (what, right, says) = match event {
         LedgerEvent::SpellLearned { spell, karma_cost } => {
@@ -149,13 +159,11 @@ pub(super) fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option
                     name = name("spells/spells", &spell.name)
                 ));
             }
-            let [plain, ritual, preparation] = c.magic.new_spell;
-            let right = match (spell.alchemical, spell.category.name()) {
-                (true, _) => preparation,
-                (false, RITUALS) => ritual,
-                (false, _) => plain,
-            };
-            (name("spells/spells", &spell.name), right, *karma_cost)
+            (
+                name("spells/spells", &spell.name),
+                price(c, spell),
+                *karma_cost,
+            )
         }
         LedgerEvent::ItemAcquired { item, karma, .. } => {
             let right = match item.kind.as_str() {

@@ -75,6 +75,9 @@ export default ({ page, shot, newCampaign, temp }) => {
       };
       await write();
       await page.text("+777 karma");
+      // At the app's price, whatever the plugin thinks.
+      await page.text("Buy 1 × Flashlight, for 25 nuyen");
+      await page.text("Damage: 0 physical, +1 stun");
       const [before, after] = await karma(page);
       check(after === before + 777, "the karma before and after");
       await page.evaluate(() => document.querySelector('[role="alertdialog"]').scrollIntoView({ block: "center" }));
@@ -89,6 +92,8 @@ export default ({ page, shot, newCampaign, temp }) => {
       await write();
       check((await karma(page))[0] === after, "the karma has come");
       await page.click("Change nothing");
+      await page.click("// Belongings");
+      await page.text("Flashlight");
 
       await page.click("⎙ Sheets");
       await drawn(page);

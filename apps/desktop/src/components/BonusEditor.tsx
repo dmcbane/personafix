@@ -9,8 +9,6 @@ import { t } from "../lang";
 
 /** What the player adds by hand has this kind. */
 export const MADE_UP = "custom/bonuses";
-/** Qualities and the like that come with something only do so when it is acquired. */
-const BROUGHT = "What comes with it";
 
 /** Puts together what one thing does, or a bonus without a thing. `value` is as in the game data. */
 export default function BonusEditor({ edition, kind, value, onChange }: {
@@ -25,7 +23,7 @@ export default function BonusEditor({ edition, kind, value, onChange }: {
   useEffect(() => {
     let current = true;
     invoke<Form>("entry_form", { edition, kind: MADE_UP })
-      .then((f) => current && setForm({ ...f, bonuses: f.bonuses.filter((b) => b.group !== BROUGHT && !b.asks) }))
+      .then((f) => current && setForm({ ...f, bonuses: f.bonuses.filter((b) => !b.asks) }))
       .catch((err) => current && setError(fmtErr(err)));
     return () => {
       current = false;

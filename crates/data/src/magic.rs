@@ -15,7 +15,7 @@ use personafix_core::model::{
     qualities::GRANTED,
 };
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 use sqlx::SqlitePool;
 
 use crate::{
@@ -101,6 +101,10 @@ fn brought(character: &CharacterDraft, tag: &str) -> Vec<Brought> {
     fn from(items: &[OwnedItem], tag: &str, out: &mut Vec<Brought>) {
         for item in items.iter().filter(|i| i.equipped && i.kind != SPIRIT) {
             add(&item.id, &item.data, tag, out);
+            if !item.by_hand.bonus.is_null() {
+                let own = json!({"bonus": item.by_hand.bonus});
+                add(&format!("{}:own", item.id), &own, tag, out);
+            }
             from(&item.children, tag, out);
         }
     }
@@ -131,6 +135,48 @@ fn innate(character: &CharacterDraft) -> Vec<Brought> {
         alchemical: false,
     });
     spells.collect()
+}
+
+/// Everything that comes with something: its id and name.
+async fn reasons(
+    pool: &SqlitePool,
+    character: &CharacterDraft,
+) -> DataResult<Vec<(String, String)>> {
+    let mut all: Vec<Brought> = vec![];
+    for tag in ["addmetamagic", "addecho", "addspell"] {
+        all.extend(brought(character, tag));
+    }
+    all.extend(innate(character));
+    let mut out: Vec<(String, String)> = all.into_iter().map(|b| (b.id, b.name)).collect();
+    let powers = critter::brought(pool, character).await?;
+    out.extend(powers.into_iter().map(|w| (w.id, w.name)));
+    Ok(out)
+}
+
+/// What came with something that no longer brings it. Only what `before` still had a reason for.
+pub async fn outdated(
+    pool: &SqlitePool,
+    before: &CharacterDraft,
+    after: &CharacterDraft,
+) -> DataResult<Gifts> {
+    let (was, is) = (reasons(pool, before).await?, reasons(pool, after).await?);
+    let gone = |id: &str, name: &str| {
+        let brings = |all: &[(String, String)]| all.iter().any(|(i, n)| i == id && n == name);
+        brings(&was) && !brings(&is)
+    };
+    let (was, is) = (powers_wanted(before), powers_wanted(after));
+    let lost: Vec<&String> = was.keys().filter(|p| !is.contains_key(*p)).collect();
+    let items = after.items.iter().filter(|i| gone(&i.id, &i.name));
+    let spells = after.spells.iter().filter(|s| gone(&s.id, &s.name));
+    // One with levels of its own stays: the player has paid for those.
+    let powers = after.adept_powers.iter();
+    let powers = powers.filter(|p| p.granted && p.rating == 0 && lost.iter().any(|l| is_for(p, l)));
+    Ok(Gifts {
+        items: items.cloned().collect(),
+        spells: spells.cloned().collect(),
+        powers: powers.cloned().collect(),
+        notes: vec![],
+    })
 }
 
 /// What the character's belongings, qualities and tradition bring that it doesn't have.
@@ -229,21 +275,16 @@ pub async fn missing(pool: &SqlitePool, character: &CharacterDraft) -> DataResul
 /// Gives a draft what comes with what it has, and takes back what no longer does. Says what the
 /// game data doesn't have.
 pub async fn settle(pool: &SqlitePool, draft: &mut CharacterDraft) -> DataResult<Vec<Said>> {
-    let mut ids: Vec<String> = vec![];
-    for tag in ["addmetamagic", "addecho", "addspell"] {
-        ids.extend(brought(draft, tag).into_iter().map(|b| b.id));
-    }
-    ids.extend(innate(draft).into_iter().map(|b| b.id));
-    ids.extend(
-        critter::brought(pool, draft)
-            .await?
-            .into_iter()
-            .map(|w| w.id),
-    );
-    ids.extend(presents::ids(draft));
-    let stays = |id: &String| !id.starts_with(GRANTED) || ids.contains(id);
-    draft.items.retain(|i| stays(&i.id));
-    draft.spells.retain(|s| stays(&s.id));
+    let named = reasons(pool, draft).await?;
+    let presents = presents::ids(draft);
+    // Something else can come in its place under the same id.
+    let stays = |id: &str, name: &str| {
+        !id.starts_with(GRANTED)
+            || presents.iter().any(|p| p == id)
+            || named.iter().any(|(i, n)| i == id && n == name)
+    };
+    draft.items.retain(|i| stays(&i.id, &i.name));
+    draft.spells.retain(|s| stays(&s.id, &s.name));
     let wanted = powers_wanted(draft);
     draft
         .adept_powers

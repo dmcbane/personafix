@@ -521,10 +521,10 @@ async fn play(game: &Game, draft: &CharacterDraft, notes: &mut Vec<String>) {
     }
     for event in &events {
         let event = std::slice::from_ref(event);
-        let checked = check_events_db(&pool, Some(&game.pool), "ch1", event).await;
+        let checked = Box::pin(check_events_db(&pool, Some(&game.pool), "ch1", event)).await;
         match checked {
             Ok(()) => {
-                let more = apply_with_grants(&pool, &game.pool, "ch1", event).await;
+                let more = Box::pin(apply_with_grants(&pool, &game.pool, "ch1", event)).await;
                 notes.extend(more.unwrap().into_iter().map(String::from));
             }
             Err(e) => notes.push(format!("refused {event:?}: {e:?}")),
@@ -559,9 +559,9 @@ async fn one_of_each_kind_can_be_made_and_played() {
         }
         for kind in KINDS {
             let mut notes = vec![];
-            if let Some(draft) = build(&game, preset, kind, &mut notes).await {
+            if let Some(draft) = Box::pin(build(&game, preset, kind, &mut notes)).await {
                 notes.extend(serious(&game, &draft).await);
-                play(&game, &draft, &mut notes).await;
+                Box::pin(play(&game, &draft, &mut notes)).await;
             }
             wrong += notes.len();
             for n in notes {

@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use personafix_core::engine::learning;
+use personafix_core::engine::{learning, may_take};
 use personafix_core::ledger::{accounts, events::LedgerEvent, projection::project};
 use personafix_core::model::character::ComputedCharacter;
 use personafix_core::model::{edition::Edition, said::Said};
@@ -21,7 +21,7 @@ use tauri::State;
 use super::character::{get_character_base_db, get_character_db, with_pools};
 use super::custom_data::{self, CustomData};
 use super::house_rules::{game_of, own_file, read_list, write_list};
-use super::ledger::{get_ledger_db, write_events};
+use super::ledger::{add_with_grants, get_ledger_db, write_events};
 use super::plugin_data::{self, PluginData};
 use super::sheets::{self, OwnSheet, own_sheets};
 use super::{get_campaign, get_pool, rules_for_edition};
@@ -494,25 +494,42 @@ impl Table<'_> {
         let has = |c: &ComputedCharacter| (c.total_karma_earned - c.total_karma_spent, c.nuyen);
         let before = has(&now);
         let mut told = vec![];
+        // What the player says yes to. What comes with it is written down with it, and only counted
+        // here.
+        let mut asked = vec![];
         for change in changes {
-            let (event, words) = match change.event(&now) {
+            let (new, words) = match change.events(self.game, &now).await {
                 Ok(made) => made,
-                Err(why) => return Ok(Err(why)),
+                Err(e) => return Ok(Err(e.problem()?)),
             };
-            let checked =
-                learning::check(&now, &event).and_then(|()| accounts::check(&events, &event));
-            if let Err(why) = checked {
-                return Ok(Err(why));
+            told.push(words.clone());
+            for event in new {
+                let checked = learning::check(&now, &event)
+                    .and_then(|()| may_take::check(&now.base, &event))
+                    .and_then(|()| accounts::check(&events, &event));
+                if let Err(why) = checked {
+                    return Ok(Err(why));
+                }
+                let (karma, nuyen) = has(&now);
+                let by = accounts::change(&event);
+                let before = events.len();
+                events.push(event.clone());
+                now = with_pools(project(&base, &events, rules.as_ref()), self.game).await?;
+                // The history can read some texts as something else.
+                if has(&now) != (karma + by.karma, nuyen + by.nuyen) {
+                    return Ok(Err(say!("\"{what}\" doesn't add up", what = words.what)));
+                }
+                if let Some(game) = self.game {
+                    events.truncate(before);
+                    let one = std::slice::from_ref(&event);
+                    let notes = add_with_grants(game, &base, &mut events, one).await?;
+                    let more = events[before + 1..].iter();
+                    told.extend(more.map(|e| Told::with_it(accounts::reason(e))));
+                    told.extend(notes.into_iter().map(Told::with_it));
+                    now = with_pools(project(&base, &events, rules.as_ref()), self.game).await?;
+                }
+                asked.push(event);
             }
-            let (karma, nuyen) = has(&now);
-            let by = accounts::change(&event);
-            events.push(event);
-            now = with_pools(project(&base, &events, rules.as_ref()), self.game).await?;
-            // The history can read some texts as something else.
-            if has(&now) != (karma + by.karma, nuyen + by.nuyen) {
-                return Ok(Err(say!("\"{what}\" doesn't add up", what = words.what)));
-            }
-            told.push(words);
         }
         let after = has(&now);
         let proposed = Proposed {
@@ -521,7 +538,7 @@ impl Table<'_> {
             karma: [before.0, after.0],
             nuyen: [before.1, after.1],
         };
-        Ok(Ok((proposed, events.split_off(known), known)))
+        Ok(Ok((proposed, asked, known)))
     }
 }
 

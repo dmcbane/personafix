@@ -2,11 +2,18 @@
 //! and words for them are made here, so that the player reads what really happens.
 
 use personafix_core::engine::learning::Raise;
-use personafix_core::ledger::events::LedgerEvent;
+use personafix_core::ledger::{accounts, events::LedgerEvent};
 use personafix_core::model::said::{self, Arg, IntoArg, Said, k, skill_name, word};
-use personafix_core::model::{character::ComputedCharacter, people::Week};
+use personafix_core::model::{
+    character::ComputedCharacter,
+    edition::Edition,
+    people::Week,
+    skills::{KnowledgeSkill, Skill, Specialization},
+};
 use personafix_core::say;
+use personafix_data::{DataError, propose, shop::Order};
 use serde::{Deserialize, Serialize};
+use sqlx::SqlitePool;
 
 use super::{is_line, odd};
 
@@ -73,6 +80,52 @@ pub enum Change {
         #[serde(default)]
         subject: String,
     },
+    /// A skill the character doesn't have, at its first level.
+    Learn {
+        /// `Skill` or `Knowledge`.
+        what: Kind,
+        name: String,
+        /// What an exotic skill is for, or the category of a knowledge skill.
+        #[serde(default)]
+        subject: String,
+    },
+    /// Something of the game data, at the app's price.
+    Buy {
+        /// Its kind in the game data, such as "gear/gears".
+        what: String,
+        name: String,
+        #[serde(default)]
+        rating: u8,
+        #[serde(default = "one")]
+        quantity: u32,
+        #[serde(default)]
+        grade: String,
+        #[serde(default)]
+        choice: String,
+    },
+    Quality {
+        name: String,
+        #[serde(default)]
+        level: u8,
+        #[serde(default)]
+        choice: String,
+    },
+    Spell {
+        name: String,
+        #[serde(default)]
+        choice: String,
+    },
+    /// Boxes more, or healed if less than 0.
+    Damage {
+        #[serde(default)]
+        physical: i32,
+        #[serde(default)]
+        stun: i32,
+    },
+}
+
+fn one() -> u32 {
+    1
 }
 
 /// A change in words: ours, and those the plugin has written.
@@ -80,6 +133,16 @@ pub enum Change {
 pub struct Told {
     pub what: Said,
     pub quote: String,
+}
+
+impl Told {
+    /// What comes along with a change.
+    pub fn with_it(what: Said) -> Told {
+        Told {
+            what,
+            quote: String::new(),
+        }
+    }
 }
 
 fn short(text: &str) -> Result<&str, Said> {
@@ -134,9 +197,201 @@ fn attribute(code: &str) -> Arg {
     }
 }
 
+fn signed(by: i32) -> String {
+    match by {
+        0 => "0".to_string(),
+        by => format!("{by:+}"),
+    }
+}
+
+/// Boxes after a change. Physical damage can go past the monitor by the Body.
+fn boxes(now: u32, by: i32, most: i32) -> Result<u32, Said> {
+    let after = i64::from(now) + i64::from(by);
+    match u32::try_from(after) {
+        Err(_) => Err(say!("There are only {now} boxes to heal", now)),
+        Ok(after) if by > 0 && i64::from(after) > i64::from(most) => {
+            Err(say!("There is no room for that much damage"))
+        }
+        Ok(after) => Ok(after),
+    }
+}
+
+fn learned(
+    c: &ComputedCharacter,
+    what: Kind,
+    name: &str,
+    subject: &str,
+) -> Result<(LedgerEvent, Told), Said> {
+    let (name, subject) = (short(name)?, subject.trim());
+    if !is_line(subject, 100) {
+        return Err(say!("A change needs a short reason or name in one line"));
+    }
+    let gone = || say!("{name} can't be learned", name = skill_name(name));
+    let (event, karma) = match what {
+        Kind::Skill => {
+            let mut all = c.learning.skills.iter();
+            let r = all.find(|r| r.name == name && r.from == 0 && r.subject.is_empty());
+            let r = r.ok_or_else(gone)?;
+            if r.exotic == subject.is_empty() {
+                return Err(match r.exotic {
+                    true => say!("{name}: say what it is for", name = skill_name(name)),
+                    false => say!("{name} isn't for one thing only", name = skill_name(name)),
+                });
+            }
+            let mut groups = c.learning.groups.iter();
+            let group = groups.find(|g| g.members.iter().any(|m| m == name));
+            let special = (!subject.is_empty()).then(|| Specialization {
+                name: subject.to_string(),
+                bonus: 2,
+                ..Default::default()
+            });
+            let skill = Skill {
+                id: match subject {
+                    "" => name.to_string(),
+                    _ => format!("{name}:{subject}"),
+                },
+                name: name.to_string(),
+                linked_attribute: r.attribute.clone(),
+                group: group.map(|g| g.name.clone()),
+                rating: 1,
+                specializations: special.into_iter().collect(),
+                category: r.category.clone(),
+                exotic: r.exotic,
+                ..Default::default()
+            };
+            let event = LedgerEvent::SkillLearned {
+                skill: Box::new(skill),
+                karma_cost: r.karma,
+            };
+            (event, r.karma)
+        }
+        Kind::Knowledge => {
+            let mut all = c.learning.new_knowledge.iter();
+            let r = all.find(|r| r.category == subject).ok_or_else(gone)?;
+            let skill = KnowledgeSkill {
+                name: name.to_string(),
+                category: r.category.clone(),
+                rating: 1,
+                ..Default::default()
+            };
+            let event = LedgerEvent::KnowledgeSkillLearned {
+                skill: Box::new(skill),
+                karma_cost: r.karma,
+            };
+            (event, r.karma)
+        }
+        Kind::Attribute | Kind::SkillGroup => return Err(gone()),
+    };
+    let what = say!(
+        "Learn {name}, for {n} karma",
+        name = skill_name(name),
+        n = karma
+    );
+    let quote = subject.to_string();
+    Ok((event, Told { what, quote }))
+}
+
 impl Change {
-    /// The event for a character as it is now, and what the player is told.
-    pub fn event(&self, c: &ComputedCharacter) -> Result<(LedgerEvent, Told), Said> {
+    /// The events for a character as it is now, and what the player is told. `game`: where names
+    /// are looked up.
+    pub async fn events(
+        &self,
+        game: Option<&SqlitePool>,
+        c: &ComputedCharacter,
+    ) -> Result<(Vec<LedgerEvent>, Told), DataError> {
+        let mut new_id = || uuid::Uuid::new_v4().to_string();
+        let data = || game.ok_or_else(|| DataError::from(say!("There is no game data")));
+        let price = |events: &[LedgerEvent]| {
+            let mut sum = accounts::change(&events[0]);
+            for e in &events[1..] {
+                let by = accounts::change(e);
+                (sum.karma, sum.nuyen) = (sum.karma + by.karma, sum.nuyen + by.nuyen);
+            }
+            (-sum.karma, -sum.nuyen)
+        };
+        let (events, what, quote) = match self {
+            Change::Buy {
+                what,
+                name,
+                rating,
+                quantity,
+                grade,
+                choice,
+            } => {
+                let order = Order {
+                    rating: *rating,
+                    quantity: f64::from(*quantity),
+                    grade: (!grade.is_empty()).then(|| grade.clone()),
+                    choice: choice.clone(),
+                    ..Order::of(what, name)
+                };
+                let events = propose::goods(data()?, c, order, &mut new_id).await?;
+                let nuyen = price(&events).1;
+                if nuyen > c.nuyen {
+                    let left = c.nuyen;
+                    let n = nuyen;
+                    return Err(say!("That costs {n} nuyen, and {left} is left", n, left).into());
+                }
+                let mut parts = vec![choice.clone()];
+                if let LedgerEvent::ItemAcquired { item, .. } = &events[0] {
+                    parts.extend(item.grade.as_ref().map(|g| g.name.clone()));
+                    if item.rating > 0 {
+                        parts.push(item.rating.to_string());
+                    }
+                }
+                parts.retain(|p| !p.is_empty());
+                let what = say!(
+                    "Buy {quantity} × {name}, for {n} nuyen",
+                    quantity = *quantity,
+                    name = said::name(what, name),
+                    n = nuyen
+                );
+                (events, what, parts.join(", "))
+            }
+            Change::Quality {
+                name,
+                level,
+                choice,
+            } => {
+                let new = propose::quality(data()?, c, name, *level, choice, &mut new_id).await?;
+                let events = vec![new];
+                let n = price(&events).0;
+                let left = c.total_karma_earned - c.total_karma_spent;
+                // SR6 has rules for that, and allows some debts.
+                if c.base.edition != Edition::SR6 && n > 0 && n > left {
+                    let why = say!(
+                        "That costs {karma} karma, and {left} is left",
+                        karma = n,
+                        left
+                    );
+                    return Err(why.into());
+                }
+                let label = match &events[0] {
+                    LedgerEvent::QualityAdded {
+                        quality: Some(q), ..
+                    } => q.said().into_arg(),
+                    _ => name.into_arg(),
+                };
+                let what = say!("Quality: {name}, for {n} karma", name = label, n);
+                (events, what, String::new())
+            }
+            Change::Spell { name, choice } => {
+                let events = vec![propose::spell(data()?, c, name, choice, &mut new_id).await?];
+                let n = price(&events).0;
+                let name = said::name("spells/spells", name);
+                let what = say!("Learn {name}, for {n} karma", name, n);
+                (events, what, choice.clone())
+            }
+            _ => {
+                let (event, told) = self.event(c)?;
+                return Ok((vec![event], told));
+            }
+        };
+        Ok((events, Told { what, quote }))
+    }
+
+    /// Those that need no game data.
+    fn event(&self, c: &ComputedCharacter) -> Result<(LedgerEvent, Told), Said> {
         let told = |what: Said, quote: &str| Told {
             what,
             quote: quote.to_string(),
@@ -296,6 +551,31 @@ impl Change {
                     ),
                 };
                 (event, told(what, ""))
+            }
+            Change::Learn {
+                what,
+                name,
+                subject,
+            } => learned(c, *what, name, subject)?,
+            Change::Damage { physical, stun } => {
+                if (*physical, *stun) == (0, 0) {
+                    return Err(say!("A change is about no damage at all"));
+                }
+                let body = i32::from(c.computed_attributes.body);
+                let room = i32::from(c.physical_condition_monitor) + body;
+                let mut now = c.condition.clone();
+                now.physical = boxes(now.physical, *physical, room)?;
+                now.stun = boxes(now.stun, *stun, c.stun_condition_monitor.into())?;
+                let what = say!(
+                    "Damage: {physical} physical, {stun} stun",
+                    physical = signed(*physical),
+                    stun = signed(*stun)
+                );
+                let now = Box::new(now);
+                (LedgerEvent::ConditionChanged { now }, told(what, ""))
+            }
+            Change::Buy { .. } | Change::Quality { .. } | Change::Spell { .. } => {
+                return Err(say!("There is no game data"));
             }
         })
     }

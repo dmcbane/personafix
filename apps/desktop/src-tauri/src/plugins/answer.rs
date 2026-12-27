@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use personafix_core::engine::learning::Raise;
 use personafix_core::model::{character::ComputedCharacter, edition::Edition};
 use personafix_core::say;
 use personafix_core::sheets::plain::Plain;
@@ -49,6 +50,19 @@ struct Raisable<'a> {
     blocked: &'a str,
 }
 
+/// A skill the character doesn't have.
+#[derive(Debug, Serialize)]
+struct Learnable<'a> {
+    what: Kind,
+    /// Of knowledge skills only the category is known.
+    name: &'a str,
+    subject: &'a str,
+    /// Whether it has to be said what it is for.
+    exotic: bool,
+    karma: i32,
+    blocked: &'a str,
+}
+
 #[derive(Debug, Serialize)]
 pub struct Shown<'a> {
     #[serde(flatten)]
@@ -56,6 +70,7 @@ pub struct Shown<'a> {
     karma: i32,
     nuyen: i64,
     raises: Vec<Raisable<'a>>,
+    learns: Vec<Learnable<'a>>,
 }
 
 impl<'a> Shown<'a> {
@@ -70,11 +85,31 @@ impl<'a> Shown<'a> {
                 blocked: &r.blocked,
             })
         });
+        let learnable = |what: Kind, r: &'a Raise| Learnable {
+            what,
+            name: match what {
+                Kind::Knowledge => "",
+                _ => &r.name,
+            },
+            subject: match what {
+                Kind::Knowledge => &r.category,
+                _ => "",
+            },
+            exotic: r.exotic,
+            karma: r.karma,
+            blocked: &r.blocked,
+        };
+        let new = c.learning.skills.iter();
+        let new = new.filter(|r| r.from == 0 && r.subject.is_empty());
+        let known = c.learning.new_knowledge.iter();
+        let learns = new.map(|r| learnable(Kind::Skill, r));
+        let learns = learns.chain(known.map(|r| learnable(Kind::Knowledge, r)));
         Shown {
             plain,
             karma: c.total_karma_earned - c.total_karma_spent,
             nuyen: c.nuyen,
             raises: raises.filter(|r| r.from > 0).collect(),
+            learns: learns.collect(),
         }
     }
 }
