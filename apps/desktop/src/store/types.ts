@@ -167,7 +167,7 @@ export type LedgerEvent =
   | { HouseRulesChanged: { house: HouseRules } }
   | { ContactSaved: { contact: Contact; karma: number; nuyen: number; reason: string } }
   | { EntryRecorded: { entry: Entry } }
-  | { ReputationChanged: { what: Standing; by: number; faction: string; reason: string; karma?: number; nuyen?: number; helper?: string } }
+  | { ReputationChanged: { what: Standing; by: number; faction: string; reason: string; karma?: number; nuyen?: number; helper?: string; spreads?: boolean } }
   | { StreetCredBurned: { points: number } }
   | { RunCompleted: { run_id: string; name: string; date: string; notes: string } }
   | { WeekSaved: { week: Week } }
@@ -2156,6 +2156,10 @@ export interface People {
   downtime: { run: string; trained: { what: Said; takes: Said }[]; least: Said; notes: Said[] } | null;
   /** SR6: favours asked for this month and bought this week, by contact. */
   favors: Record<string, { used: number; bought: number }>;
+  /** SR6: what one more point of Connection takes. It is also the karma, weeks and favours. */
+  helping: Record<string, { connection: number; nuyen: number }>;
+  /** SR6: what groups ask for every month. */
+  dues: Record<string, { nuyen: number; days: number }>;
 }
 
 export interface Accounts {

@@ -7,6 +7,7 @@ import ContactForm from "../people/ContactForm";
 import { describe, details, nameOf, newContact } from "../people/contact";
 import { hasRule } from "../../store/houseRules";
 import { Button, Check, Count, FIELD, Line, Problem, Remove, Text, Value, useAnswer } from "../magic/parts";
+import { pageShown } from "../sr6/ui";
 import { Favours, StandingActions, effectsOf, type Band } from "../sr6/People";
 
 interface Props {
@@ -163,12 +164,19 @@ function Reputation({ saved, applying, apply }: Props) {
   const [by, setBy] = useState(1);
   const [faction, setFaction] = useState("");
   const [reason, setReason] = useState("");
+  const [spreads, setSpreads] = useState(true);
+  const factions = new Set(scores.map((s) => s.faction).filter(Boolean));
   return (
     <>
       {!sixth && <Text>{t("{karma} karma earned in play", { karma: career_karma })}</Text>}
       <Problem text={error} />
       {scores.map((s) => <ScoreLine key={s.what + s.faction} score={s} effects={effectsOf(answer ?? [], s)} />)}
-      {sixth && <StandingActions saved={saved} applying={applying} apply={apply} />}
+      {sixth && factions.size > 1 && (
+        <Check checked={spreads} onChange={setSpreads}>
+          {t("Heat that reaches a multiple of 10 with one faction adds 1 with the others")} (SWC {pageShown(191)})
+        </Check>
+      )}
+      {sixth && <StandingActions saved={saved} applying={applying} apply={apply} spreads={spreads} />}
       {can_burn && (
         <Button disabled={applying} onClick={() => apply({ StreetCredBurned: { points: 2 } })}>
           {t("Burn 2 street cred to lose 1 notoriety")}
@@ -183,7 +191,7 @@ function Reputation({ saved, applying, apply }: Props) {
           <input type="text" value={faction} onChange={(e) => setFaction(e.target.value)} placeholder={t("With whom (empty: everyone)")} className={`${FIELD} w-60`} />
         )}
         <input type="text" value={reason} onChange={(e) => setReason(e.target.value)} placeholder={t("What for")} className={`${FIELD} flex-1 min-w-32`} />
-        <Button disabled={applying || by === 0} onClick={() => apply({ ReputationChanged: { what, by, faction: faction.trim(), reason } })}>
+        <Button disabled={applying || by === 0} onClick={() => apply({ ReputationChanged: { what, by, faction: faction.trim(), reason, spreads: sixth && spreads } })}>
           {t("Change reputation")}
         </Button>
       </div>

@@ -211,6 +211,7 @@ pub fn career(root: &Value) -> ImportResult<Vec<LedgerEvent>> {
                 karma: 0,
                 nuyen: 0,
                 helper: String::new(),
+                spreads: false,
             });
         }
     }

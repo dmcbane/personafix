@@ -4,6 +4,9 @@ use std::collections::HashMap;
 
 use serde_json::Value;
 
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
 use crate::engine::effects::{Effect, EffectKind, total};
 use crate::engine::learning;
 use crate::engine::sr6_arts::brought;
@@ -152,6 +155,86 @@ pub(super) fn check(c: &ComputedCharacter, new: &Contact, karma: i32) -> Result<
     }
 }
 
+/// SR6: what helping a contact to one more point of Connection takes (Companion p. 162).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Helping {
+    /// The new Connection. It is also the karma, the weeks and the favours gained.
+    pub connection: u8,
+    #[ts(type = "number")]
+    pub nuyen: i64,
+}
+
+/// None: a group has the Connection of its parts, and nobody is above the highest.
+pub fn helping(contact: &Contact) -> Option<Helping> {
+    let connection = contact.connection.saturating_add(1);
+    if contact.group || contact.pet || connection > most(Edition::SR6).0 {
+        return None;
+    }
+    let each = match connection {
+        0..=3 => 1000,
+        4..=6 => 3000,
+        7..=9 => 5000,
+        _ => 10_000,
+    };
+    let nuyen = each * i64::from(connection);
+    Some(Helping { connection, nuyen })
+}
+
+/// SR6: what a group asks for every month (Companion p. 175).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Dues {
+    #[ts(type = "number")]
+    pub nuyen: i64,
+    /// Can end in a half.
+    pub days: f64,
+}
+
+/// A level asks for all that the lower ones do.
+pub fn dues(contact: &Contact) -> Dues {
+    let connection = contact.connection;
+    let from = |level: u8| contact.loyalty >= level;
+    let paid = [(3, 50), (5, 150), (7, 300)];
+    let paid = paid.into_iter().filter(|(level, _)| from(*level));
+    let half = f64::from(connection) / 2.0;
+    let days = [(2, 1.0), (4, half), (6, half), (8, 2.0 * half)];
+    let days = days.into_iter().filter(|(level, _)| from(*level));
+    Dues {
+        nuyen: paid.map(|(_, each)| each * i64::from(connection)).sum(),
+        days: days.map(|(_, days)| days).sum(),
+    }
+}
+
+/// Connection that is paid for has its price, in karma and nuyen together.
+pub(super) fn check_helping(
+    c: &ComputedCharacter,
+    new: &Contact,
+    karma: i32,
+    nuyen: i64,
+) -> Result<(), Said> {
+    let old = c.base.contacts.iter().find(|k| k.id == new.id);
+    let paid = karma != 0 || nuyen != 0;
+    let Some(old) = old.filter(|o| paid && new.connection > o.connection) else {
+        return Ok(());
+    };
+    if c.base.edition != Edition::SR6 {
+        return Ok(());
+    }
+    let Some(price) = helping(old).filter(|p| p.connection == new.connection) else {
+        return Err(say!("Connection is raised one point at a time"));
+    };
+    let gained = i32::from(price.connection);
+    if (karma, nuyen, new.favors - old.favors) != (gained, price.nuyen, gained) {
+        return Err(say!(
+            "That costs {karma} karma and {nuyen}¥, or nothing as a reward",
+            karma = gained,
+            nuyen = price.nuyen
+        ));
+    }
+    Ok(())
+}
+
 /// SR5: what a quality says about the contacts it brings, or about one the player picks.
 fn asks<'a>(quality: &'a Quality, tag: &str) -> Option<&'a Value> {
     quality.data.as_ref()?.get("bonus")?.get(tag)
@@ -266,6 +349,55 @@ mod tests {
         let all = [contact(8, 1), contact(4, 4), contact(4, 3)];
         assert_eq!(too_dear(&all, &[], false).count(), 2);
         assert_eq!(too_dear(&all, &[], true).count(), 1);
+    }
+
+    #[test]
+    fn swc_p162_a_contact_is_helped_to_more_connection() {
+        let price = |connection| helping(&contact(connection, 1)).map(|p| (p.connection, p.nuyen));
+        assert_eq!(price(2), Some((3, 3000)));
+        assert_eq!(price(3), Some((4, 12_000)));
+        assert_eq!(price(6), Some((7, 35_000)));
+        assert_eq!(price(9), Some((10, 100_000)));
+        assert_eq!(price(12), None);
+        let group = Contact {
+            group: true,
+            ..contact(3, 1)
+        };
+        assert_eq!(helping(&group), None);
+
+        let mut c = base(Edition::SR6);
+        c.contacts = vec![contact(3, 2)];
+        let now = SR6Rules.apply_improvements(&c, &[]);
+        let better = |connection, favors| Contact {
+            favors,
+            ..contact(connection, 2)
+        };
+        let try_it = |new: &Contact, karma, nuyen| check_helping(&now, new, karma, nuyen).is_ok();
+        assert!(try_it(&better(4, 4), 4, 12_000));
+        // As a reward it is free, but there are no favours for less than the price.
+        assert!(try_it(&better(4, 0), 0, 0));
+        assert!(!try_it(&better(4, 4), 4, 0));
+        assert!(!try_it(&better(4, 4), 0, 12_000));
+        assert!(!try_it(&better(4, 0), 4, 12_000));
+        assert!(!try_it(&better(5, 5), 5, 15_000));
+        // Favours have their own price.
+        assert!(try_it(&better(3, 1), 1, 0));
+    }
+
+    #[test]
+    fn swc_p175_a_group_asks_for_more_at_every_level() {
+        let at = |loyalty| {
+            let dues = dues(&contact(5, loyalty));
+            (dues.nuyen, dues.days)
+        };
+        assert_eq!(at(1), (0, 0.0));
+        assert_eq!(at(2), (0, 1.0));
+        assert_eq!(at(3), (250, 1.0));
+        assert_eq!(at(4), (250, 3.5));
+        assert_eq!(at(5), (1000, 3.5));
+        assert_eq!(at(6), (1000, 6.0));
+        assert_eq!(at(7), (2500, 6.0));
+        assert_eq!(at(8), (2500, 11.0));
     }
 
     #[test]

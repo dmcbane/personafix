@@ -262,6 +262,26 @@ export default ({ page, shot, newCampaign }) => ({
     await page.click("Favour of Aunt for karma");
     await page.click("More Loyalty of Aunt");
     await page.text("Loyalty 2");
+    // More Connection brings favours, and all of it goes back at once.
+    await page.click("Help Aunt to more Connection");
+    await page.text("Connection 2");
+    await page.text("owes you 2");
+    await page.click("// Accounts");
+    await page.click("Take back: Better connected: Aunt");
+    await page.text("Connection 1");
+    await page.click("// Accounts");
+    // A group is asked by its Loyalty, and asks for its dues.
+    await page.click("New contact");
+    await page.fill("Contact name", "Club");
+    await tick(page, "Group");
+    await pick(page, "Members", 2);
+    for (let i = 0; i < 2; i++) await page.click("Raise Loyalty");
+    await page.click("Save as a reward");
+    await page.text("Every month: 100¥, days: 1");
+    await page.click("Pay the dues of Club");
+    await page.click("Obligations to Club not met");
+    await page.text("Every month: 0¥, days: 1");
+    await shot("people-group-sr6");
     await page.click("// Reputation");
     await pick(page, "What changes", 1);
     await page.click("Change reputation");

@@ -217,6 +217,7 @@ mod tests {
             karma: 0,
             nuyen: 0,
             helper: String::new(),
+            spreads: false,
         }
     }
 
@@ -256,6 +257,40 @@ mod tests {
     }
 
     #[test]
+    fn swc_p191_heat_spreads_at_multiples_of_ten() {
+        let heard = |spreads: bool, changes: &[(i32, &str)]| {
+            let mut events = vec![
+                by(Standing::Heat, 9, "Reds"),
+                by(Standing::Heat, 9, "Blues"),
+                by(Standing::Reputation, 1, "Greens"),
+                by(Standing::Heat, 1, ""),
+            ];
+            for (n, faction) in changes {
+                let mut event = by(Standing::Heat, *n, faction);
+                if let LedgerEvent::ReputationChanged { spreads: s, .. } = &mut event {
+                    *s = spreads;
+                }
+                events.push(event);
+            }
+            let c = project(&base(Edition::SR6), &events, &SR6Rules);
+            let heat = |f| {
+                let mut all = c.people.scores.iter();
+                let one = all.find(|s| s.what == Standing::Heat && s.faction == f);
+                one.map_or(0, |s| s.total)
+            };
+            [heat("Reds"), heat("Blues"), heat("Greens"), heat("")]
+        };
+        // Blues reach 10 by that too, but it goes no further.
+        assert_eq!(heard(true, &[(1, "Reds")]), [10, 10, 1, 1]);
+        assert_eq!(heard(false, &[(1, "Reds")]), [10, 9, 0, 1]);
+        // Down doesn't count, and neither does staying above.
+        assert_eq!(heard(true, &[(1, "Reds"), (1, "Reds")]), [11, 10, 1, 1]);
+        assert_eq!(heard(true, &[(1, "Reds"), (-1, "Reds")]), [9, 10, 1, 1]);
+        // What everyone thinks is no faction.
+        assert_eq!(heard(true, &[(9, "")]), [9, 9, 0, 10]);
+    }
+
+    #[test]
     fn what_a_change_cost_comes_back_with_it() {
         let paid = |what, by, karma, nuyen, helper: &str| LedgerEvent::ReputationChanged {
             what,
@@ -265,6 +300,7 @@ mod tests {
             karma,
             nuyen,
             helper: helper.to_string(),
+            spreads: false,
         };
         let mut c = base(Edition::SR6);
         c.contacts = vec![Contact {

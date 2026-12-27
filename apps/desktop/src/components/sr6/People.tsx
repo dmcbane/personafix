@@ -29,7 +29,7 @@ const d6 = () => Math.floor(Math.random() * 6) + 1;
 const BRIBE = 1000;
 
 /** Heat after a session and ways to lower it (p. 236-237), and reputation bought (Companion p. 193). */
-export function StandingActions({ saved, applying, apply }: Props) {
+export function StandingActions({ saved, applying, apply, spreads }: Props & { spreads: boolean }) {
   const { scores } = saved.people;
   const [faction, setFaction] = useState("");
   const [modifier, setModifier] = useState(0);
@@ -42,7 +42,7 @@ export function StandingActions({ saved, applying, apply }: Props) {
   const reputation = total("Reputation");
   // What it costs is part of the event, so that both can be taken back.
   const changed = (what: Standing, by: number, reason: string, cost: { karma?: number; nuyen?: number; helper?: string } = {}): LedgerEvent => ({
-    ReputationChanged: { what, by, faction, reason, ...cost },
+    ReputationChanged: { what, by, faction, reason, spreads, ...cost },
   });
 
   const roll = async () => {
@@ -117,9 +117,13 @@ export function StandingActions({ saved, applying, apply }: Props) {
   );
 }
 
-/** Favours a contact owes: bought, asked for, or spent on Loyalty (Companion p. 173-175). A group
-    isn't owed any (p. 176). */
-export function Favours({ contact, saved, applying, apply }: Props & { contact: Contact }) {
+/** Favours a contact owes: bought, asked for, or spent on Loyalty, and helping one to more
+    Connection (Companion p. 162 and 173-175). */
+export function Favours(props: Props & { contact: Contact }) {
+  return props.contact.group ? <GroupFavours {...props} /> : <OwnFavours {...props} />;
+}
+
+function OwnFavours({ contact, saved, applying, apply }: Props & { contact: Contact }) {
   const save = (part: Partial<Contact>, karma: number, nuyen: number, reason: string) =>
     apply({ ContactSaved: { contact: { ...contact, ...part }, karma, nuyen, reason } });
   const { favors, loyalty } = contact;
@@ -128,9 +132,9 @@ export function Favours({ contact, saved, applying, apply }: Props & { contact: 
   const name = nameOf(contact);
   const next = loyalty + 1;
   const lately = saved.people.favors[contact.id] ?? { used: 0, bought: 0 };
+  const better = saved.people.helping[contact.id];
   return (
     <>
-      {!contact.group && <>
       <Button label={t("Favour of {name} for karma", { name })} disabled={applying || karma < 1} onClick={() => save({ favors: favors + 1 }, 1, 0, "A favour")}>
         {t("Favour: 1 karma")}
       </Button>
@@ -143,11 +147,66 @@ export function Favours({ contact, saved, applying, apply }: Props & { contact: 
       {lately.bought > 1 && <Text>{t("Only one favour a week can be bought.")} (SWC {pageShown(173)})</Text>}
       {lately.used > 0 && <Text>{t("Favours this month: {used} of {most}", { used: lately.used, most: loyalty })}</Text>}
       {lately.used > loyalty && <Text>{t("That is more than Loyalty: do a small favour in return, or lose a point of Loyalty.")} (SWC {pageShown(174)})</Text>}
-      </>}
-      {favors >= next && next <= (contact.group ? 8 : 12) && (
+      {favors >= next && next <= 12 && (
         <Button label={t("More Loyalty of {name}", { name })} disabled={applying} onClick={() => save({ loyalty: next, favors: favors - next }, 0, 0, "More Loyalty for favours")}>
           {t("Loyalty {next} for {next} favours", { next })}
         </Button>
+      )}
+      {better && (
+        <Button
+          label={t("Help {name} to more Connection", { name })}
+          disabled={applying || karma < better.connection || saved.nuyen < better.nuyen}
+          onClick={() => save({ connection: better.connection, favors: favors + better.connection }, better.connection, better.nuyen, "Better connected")}
+        >
+          {t("Connection {n}: {n} karma, {cost}¥ and {n} weeks", { n: better.connection, cost: num(better.nuyen) })}
+        </Button>
+      )}
+    </>
+  );
+}
+
+/** What a group does in a month, and what it asks for (Companion p. 175-176). */
+function GroupFavours({ contact, saved, applying, apply }: Props & { contact: Contact }) {
+  const save = (part: Partial<Contact>, nuyen: number, reason: string) =>
+    apply({ ContactSaved: { contact: { ...contact, ...part }, karma: 0, nuyen, reason } });
+  const { loyalty } = contact;
+  const name = nameOf(contact);
+  const used = saved.people.favors[contact.id]?.used ?? 0;
+  const dues = saved.people.dues[contact.id];
+  const less = (reason: string) =>
+    loyalty > 1 ? save({ loyalty: loyalty - 1 }, 0, reason) : apply({ ContactLost: { contact_id: contact.id, reason: "Left the group" } });
+  // A quality can hold on to the group, or to its Loyalty.
+  const fixed = contact.fixed_loyalty > 0 || (loyalty <= 1 && !!contact.brought_by);
+  return (
+    <>
+      <Button label={t("Ask {name} for a favour", { name })} disabled={applying} onClick={() => save({ favors: contact.favors - 1 }, 0, "Asked for a favour")}>
+        {t("Ask for a favour")}
+      </Button>
+      {used > 0 && <Text>{t("Favours this month: {used} of {most}", { used, most: loyalty })}</Text>}
+      {used > loyalty && (
+        <>
+          <Text>{t("That is more than Loyalty: 1 Loyalty less until the end of next month. Twice Loyalty is the most.")} (SWC {pageShown(176)})</Text>
+          <Button label={t("Too many favours of {name}", { name })} disabled={applying || fixed} onClick={() => less("Too many favours")}>
+            {t("Loyalty −1")}
+          </Button>
+        </>
+      )}
+      {dues && (
+        <>
+          <Text>
+            {dues.days > 0
+              ? t("Every month: {cost}¥, days: {days}", { cost: num(dues.nuyen), days: num(dues.days) })
+              : t("Every month: the usual dues")} (SWC {pageShown(175)})
+          </Text>
+          {dues.nuyen > 0 && (
+            <Button label={t("Pay the dues of {name}", { name })} disabled={applying || saved.nuyen < dues.nuyen} onClick={() => save({}, dues.nuyen, "Group dues")}>
+              {t("Pay for a month")}
+            </Button>
+          )}
+          <Button label={t("Obligations to {name} not met", { name })} disabled={applying || fixed} onClick={() => less("Obligations not met")}>
+            {loyalty > 1 ? t("Not met: Loyalty −1") : t("Not met: out of the group")}
+          </Button>
+        </>
       )}
     </>
   );

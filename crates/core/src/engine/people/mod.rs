@@ -4,7 +4,7 @@ pub mod contacts;
 pub mod heat;
 pub mod reputation;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -51,6 +51,12 @@ pub struct People {
     /// SR6: favours of this month and week, by contact. Empty without a calendar.
     #[serde(default)]
     pub favors: BTreeMap<String, Favors>,
+    /// SR6: what more Connection takes, by the id of the contact.
+    #[serde(default)]
+    pub helping: BTreeMap<String, contacts::Helping>,
+    /// SR6: what groups ask for every month, by their id.
+    #[serde(default)]
+    pub dues: BTreeMap<String, contacts::Dues>,
     /// SR4 and SR5: what can hook it, or has.
     #[serde(default)]
     pub habits: Vec<HabitSheet>,
@@ -103,7 +109,12 @@ impl Career {
             } else {
                 (-more).max(0)
             },
-            bought: more.max(0),
+            // Those that come with more Connection weren't bought.
+            bought: if new.connection > old.connection {
+                0
+            } else {
+                more.max(0)
+            },
         };
         if lately != Favors::default() {
             self.favors.push((new.id.clone(), now, lately));
@@ -137,6 +148,22 @@ impl Career {
         }
     }
 
+    /// SR6: heat that reaches a multiple of 10 with one faction is heard of by all others that
+    /// there are scores for (Companion p. 191). It goes no further than that.
+    fn spread(&mut self, faction: &str, before: i32) {
+        let key = (Standing::Heat, faction.to_string());
+        let now = self.changes.get(&key).copied().unwrap_or(0);
+        let reached = now.div_euclid(10) - before.div_euclid(10);
+        if faction.is_empty() || reached <= 0 {
+            return;
+        }
+        let named = self.changes.keys().map(|(_, name)| name.clone());
+        let others: BTreeSet<String> = named.filter(|n| !n.is_empty() && n != faction).collect();
+        for other in others {
+            self.change(Standing::Heat, &other, reached);
+        }
+    }
+
     /// What a step of a quality path does to heat.
     pub fn step(&mut self, step: &StepTaken) -> Result<(), Said> {
         let now = self.changes.get(&(Standing::Heat, String::new()));
@@ -150,8 +177,19 @@ impl Career {
     pub fn apply(&mut self, event: &LedgerEvent) {
         match event {
             LedgerEvent::ReputationChanged {
-                what, by, faction, ..
-            } => self.change(*what, faction, *by),
+                what,
+                by,
+                faction,
+                spreads,
+                ..
+            } => {
+                let key = (*what, faction.clone());
+                let before = self.changes.get(&key).copied().unwrap_or(0);
+                self.change(*what, faction, *by);
+                if *spreads && *what == Standing::Heat {
+                    self.spread(faction, before);
+                }
+            }
             LedgerEvent::StreetCredBurned { points } => {
                 self.burned = self.burned.saturating_add(*points);
             }
@@ -170,6 +208,12 @@ impl Career {
 pub fn of(c: &ComputedCharacter, career: Career) -> People {
     let scores = reputation::of(c, &career);
     let favors = career.favors_now();
+    let sixth = c.base.edition == Edition::SR6;
+    let contacts = || c.base.contacts.iter().filter(|_| sixth);
+    let helping = contacts().filter_map(|c| Some((c.id.clone(), contacts::helping(c)?)));
+    let helping = helping.collect();
+    let groups = contacts().filter(|c| c.group);
+    let dues = groups.map(|c| (c.id.clone(), contacts::dues(c))).collect();
     let calendar = career.weeks.into_iter();
     let calendar = calendar.map(|((year, week), notes)| Week { year, week, notes });
     People {
@@ -185,6 +229,8 @@ pub fn of(c: &ComputedCharacter, career: Career) -> People {
             .sum::<f64>() as i32,
         downtime: None,
         favors,
+        helping,
+        dues,
         habits: vec![],
     }
 }
@@ -233,6 +279,7 @@ pub fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<i32>, 
             ..
         } => {
             contacts::check(c, contact, *karma)?;
+            contacts::check_helping(c, contact, *karma, *nuyen)?;
             if *nuyen < 0 || *nuyen > c.nuyen.max(0) {
                 return Err(dear(nuyen));
             }

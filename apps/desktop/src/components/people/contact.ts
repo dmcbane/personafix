@@ -53,7 +53,8 @@ export const nameOf = (c: Contact) => c.name || (c.archetype && anything(c.arche
 /** What there is to say about a contact beside its ratings, in one line. */
 export function describe(c: Contact): string {
   const kind = [c.enemy && t("Enemy"), c.pet && t("Pet"), c.group && t("Group"), c.family && t("Family"), c.blackmail && t("Blackmail")];
-  const favors = c.favors > 0 ? t("owes you {n}", { n: c.favors }) : c.favors < 0 && t("you owe {n}", { n: -c.favors });
+  // A group owes nothing: what it does depends on Loyalty.
+  const favors = c.group ? false : c.favors > 0 ? t("owes you {n}", { n: c.favors }) : c.favors < 0 && t("you owe {n}", { n: -c.favors });
   const reach = c.group_rating > 0 && t("Group {n}", { n: c.group_rating });
   const listed = (text: string) => text && anything(text);
   const about = [c.relation, c.metatype, c.gender, c.age].map(listed);

@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.113.0] - 2026-12-27
+
+### Added
+
+- SR6: a contact can be helped to more Connection, for karma, nuyen and weeks, and owes favours for it (Companion p. 162).
+- SR6: groups are asked for favours by their Loyalty, and the app says what they want every month in nuyen and days. Paying is one button, and so is a month in which it wasn't done (Companion p. 175-176).
+- SR6: heat that reaches a multiple of 10 with one faction adds 1 with the other factions the character has a score with (Companion p. 191). It can be switched off, and nothing changes for heat from before this version.
+
+### Changed
+
+- SR6: groups no longer show a balance of favours. What was written down stays in the file.
+
 ## [0.112.0] - 2026-12-27
 
 ### Added

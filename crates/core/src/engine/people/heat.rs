@@ -69,6 +69,7 @@ mod tests {
             karma: 0,
             nuyen: 0,
             helper: String::new(),
+            spreads: false,
         };
         let step = |heat: Value, nuyen: i64| LedgerEvent::PathStepped {
             step: Box::new(StepTaken {

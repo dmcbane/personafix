@@ -101,7 +101,7 @@ export default function ContactForm({
         ) : (
           <Count label={t("Loyalty")} value={contact.loyalty} min={least} max={Math.max(limit ?? loyalty, 1)} onChange={(n) => set({ loyalty: n })} />
         )}
-        {edition === "SR6" && <Count label={t("Favours owed to you")} value={contact.favors} min={-24} max={48} onChange={(favors) => set({ favors })} />}
+        {edition === "SR6" && !sr6Group && <Count label={t("Favours owed to you")} value={contact.favors} min={-24} max={48} onChange={(favors) => set({ favors })} />}
         {(enemies || contact.enemy) && <Check checked={contact.enemy} onChange={(enemy) => set({ enemy, pet: false })}>{t("Enemy")}</Check>}
         {edition === "SR5" && (
           <>

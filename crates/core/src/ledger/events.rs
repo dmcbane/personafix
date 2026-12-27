@@ -295,6 +295,10 @@ pub enum LedgerEvent {
         /// SR6: id of a contact who helped, for a point of Loyalty.
         #[serde(default)]
         helper: String,
+        /// SR6: heat that reaches a multiple of 10 is heard of by the other factions. Events
+        /// from before this was counted don't have it.
+        #[serde(default)]
+        spreads: bool,
     },
     /// SR4 and SR5: street cred given up to be less notorious.
     StreetCredBurned {
