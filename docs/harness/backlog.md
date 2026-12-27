@@ -298,7 +298,8 @@ Ground rules for every item and every agent brief:
 - **Licensing:** Chummer is GPL-3, personafix is MIT/Apache. Learn behaviour, formulas and file
   formats from the source; write original code. Never translate the C#. Never commit vendor data.
 - **6e:** data comes from Dale's own books, as PDFs in `vendor/6e-books/` (core rulebook, Hong Kong printing, and
-  the Sixth World Companion). The book wins over `vendor/chummer6e`, which only cross-checks. This
+  the Sixth World Companion; Firing Squad and the city chapters of the Berlin and Seattle printings are there
+  too, but not read yet, see PF-10 and PF-19). The book wins over `vendor/chummer6e`, which only cross-checks. This
   repository is public: extracted data goes in the ignored `vendor/sr6-book/`, and no table, text or
   real entry from the books may be in code, tests, documents or `coverage.md`. Rules get a page
   reference and our own words. Leave gaps visibly empty; never fill them from memory or with 5e items.
@@ -313,14 +314,14 @@ Ground rules for every item and every agent brief:
 - id: PA-2  status: done   deps: [PA-1]        desc: Generic catalogue holding every Chummer item and field.
 - id: PA-3  status: done   deps: [PA-2]        desc: Expression evaluator (ratings, costs, availability).
 - id: PA-4  status: done   deps: [PA-2, PA-3]  desc: Requirement evaluator (`required` / `forbidden`). **0.55.0.** Undecided conditions are listed in `crates/data/tests/requirement_coverage.rs`.
-- id: PA-5  status: todo   deps: [PA-2, PA-3]  desc: Structured effects from `<bonus>`, resolved from every owned item, plus generated coverage report with ratchet. **Status (0.53.0):** engine, stacking, limits and limbs done; see `docs/parity/coverage.md` for tags still unsupported. On sheets since 0.59.0; skills, limits and attribute tests since 0.62.0.
+- id: PA-5  status: done   deps: [PA-2, PA-3]  desc: Structured effects from `<bonus>`, resolved from every owned item, plus generated coverage report with ratchet. **Status (0.53.0):** engine, stacking, limits and limbs done; see `docs/parity/coverage.md` for tags still unsupported. On sheets since 0.59.0; skills, limits and attribute tests since 0.62.0. What is left is in PF-1, PF-2, PF-7 and PF-8.
 - id: PA-6  status: done   deps: [PA-2]        desc: Data-driven metatypes and metavariants (importer currently drops metavariant silently). **0.54.0.** Granting racial qualities waits for PA-8.
 - id: PA-7  status: done   deps: [PA-2]        desc: Build method field: BP, Karma, Priority, Sum-to-Ten, Life Modules. SR5 special points and starting Magic done in 0.55.1; Sum-to-Ten and priority arrays done in 0.56.0. SR4 build points and Karma complete in 0.57.0. SR5 karma ledger and Karma builds done in 0.58.0 (all 27 saved balances and 34 Essence totals match; the samples include no Karma build, so that method is only unit-tested). Life Modules done in 0.61.0 (not exported to Chummer yet).
-- id: PA-8  status: todo   deps: [PA-5]        desc: Nested owned items and generic acquire/modify/remove ledger events. **0.59.0**: item trees, prices, effects on sheets, import and builder done; attributes match every save, and money matches 133 SR4 and 27 SR5 characters. Ledger events, shopping in play and opening balances done in 0.60.0. Capacity done in 0.64.0. Left: accessory mounts (PC-5) and vehicle slots and weapon mounts (PC-8); bonding foci (and its karma); custom drugs; schooling cost.
-- id: PA-9  status: done   deps: []            desc: Split `commands.rs`, `characterStore.ts`, `SavedCharacterView.tsx` by area. Left over: `commands/paths.rs` ignores errors in the recent-campaigns file and can overwrite an unreadable one.
+- id: PA-8  status: done   deps: [PA-5]        desc: Nested owned items and generic acquire/modify/remove ledger events. **0.59.0**: item trees, prices, effects on sheets, import and builder done; attributes match every save, and money matches 133 SR4 and 27 SR5 characters. Ledger events, shopping in play and opening balances done in 0.60.0. Capacity done in 0.64.0. The rest (mounts, slots, foci, custom drugs, schooling) came with PC-4, PC-5, PC-8, PC-9 and PC-10.
+- id: PA-9  status: done   deps: []            desc: Split `commands.rs`, `characterStore.ts`, `SavedCharacterView.tsx` by area. Left over: PF-9.
 
 ## PB — Oracle
-- id: PB-1  status: todo   deps: [PA-5, PA-6]  desc: All `.chum5` samples: computed attributes equal Chummer `<totalvalue>`.
+- id: PB-1  status: done   deps: [PA-5, PA-6]  desc: All `.chum5` samples: computed attributes equal Chummer `<totalvalue>`. `crates/import-export/tests/sr5_attribute_oracle.rs`: no differences; two of the files are taken to have five limbs.
 - id: PB-2  status: done   deps: [PA-5, PA-6]  desc: SR4 `.chum` import, checked the same way against the bundled NPC saves. **0.57.0**: all 398 saves import; 14 of 16 archetypes total 400 BP, the other 2 predate the Uncouth cost. Items inside items, foci, spirits, martial arts, initiation and lifestyles are listed in the notes, not imported (PA-8 and later).
 
 ## PC — Feature areas (template slice first, then parallel agents)
@@ -344,7 +345,7 @@ Ground rules for every item and every agent brief:
 - id: PC-18 status: done   deps: [PC-15, PC-16] desc: SR6 gear: shop, weapons with attack ratings, armor, augmentations, vehicles and drones. **0.74.0.** Left: effects marked `partly` or in prose, dice pools of single limbs, unexplained numbers of the printed characters (listed in `expected/characters.json`).
 - id: PC-19 status: done   deps: [PC-15, PC-16] desc: SR6 magic: spells, rituals, powers, traditions, mentors, spirits, foci, initiation. **0.75.0.** Left: reagents outside preparations, damage of spirits, foci made by enchanting, category foci for rituals built on a spell, Edge effects of mentors.
 - id: PC-20 status: done   deps: [PC-18] desc: SR6 Matrix: commlinks, decks, programs, Matrix actions, technomancers. Dale asked for PC-18, PC-19 and PC-20 in this order. **0.76.0.** Left: autosofts emulated by a form, drain limit of Focused Concentration for fading.
-- id: PC-21 status: done   deps: [PC-15, PC-18, PC-19, PC-20] desc: What SR6 still lacked. **0.82.0.** Left: martial arts, whose rules are in Firing Squad and not in our books; racial powers of metasapients (PC-12); a better suit for the dog drone (core p. 299); tools, cameras and sensor functions have a description but no number in the app.
+- id: PC-21 status: done   deps: [PC-15, PC-18, PC-19, PC-20] desc: What SR6 still lacked. **0.82.0.** Left: martial arts (PF-17; Firing Squad is here now); racial powers of metasapients (PC-12); a better suit for the dog drone (core p. 299); tools, cameras and sensor functions have a description but no number in the app.
 - id: PC-22 status: dropped deps: [] desc: Chummer files for SR6. No Chummer has them: the Chummer6e fork writes `SR5` into every save, and apart from about 70 entries its data and rules are SR5's. SR6 characters move as JSON (tested in `commands/sr6.rs`).
 - id: PC-16 status: done   deps: [PA-2]  desc: Read the SR6 books into the catalogue: PDF to `vendor/sr6-book/*.json`, and from there with `make migrate`. **0.71.0.** Left: equipment packs of the Companion, weaknesses of critters.
 
@@ -353,6 +354,82 @@ Ground rules for every item and every agent brief:
 - id: PD-2  status: done   deps: [PC-14] desc: Translations. **0.89.0:** foundation, names and part of German. **0.90.0:** all of German. **0.91.0:** fr, ja, pt-BR, zh-CN. No native speaker has read them.
 - id: PD-3  status: done   deps: [PC-14] desc: Plugin system. **0.86.0.** Left: proposals for gear, qualities, spells, damage and new skills; plugins during creation; `make test-plugins` in CI.
 - id: PD-4  status: done   deps: [PC-14] desc: Online character hub: a server for each group, invitations, no accounts, private by default (`docs/hub.md`). **0.92.0.** Left: tried on Linux only; the second process that lays out pages has no memory limit on macOS.
+
+## PF — Gaps against the rulebooks (review of 2026-12-27)
+Every rule and item of the books we have was compared with the code and the catalogue: 11 texts of SR4 (the other
+SR4 PDFs only by searching for prices and stat blocks), 8 books of SR5, and for SR6 the core book, the Companion,
+Firing Squad and three city chapters. The findings came from reading, not from running the app, so **start each item
+by reproducing the gap in a failing test, and close the item if there is none.** Names, page lists and evidence are in the
+ignored `vendor/gap-reports/{sr4,sr5,sr6,leftovers}.md`; numbers such as "sr6 F10" are rows there. "Left" notes above
+that are still open have an item here; what is not named here was closed since or needs no work.
+
+Order: wrong numbers and characters that can't be made (PF-1 to PF-9), Firing Squad and cities (PF-10 to PF-20), playing
+(PF-21 to PF-28), then small things (PF-29 to PF-33). `parked` items wait for Dale (see "Decisions" below).
+
+### Wrong now
+- id: PF-1  status: todo   deps: []        desc: SR5 Damage Compensators: wound penalties start later by the rating (core p. 460); `sharedthresholdoffset` in `effects.rs`. Today the sheet only says it isn't supported.
+  accept: rating 3 with 3 boxes gives no penalty, on either track; the line is gone from `coverage.md`.
+- id: PF-2  status: todo   deps: []        desc: SR5 natural Magic of mundane Infected, metasapients and shapeshifters (Run Faster p. 102, 141): `EnableAttribute` is compiled but never used. SR4 has the same tag (`addattribute`); read its rule first (Runner's Companion).
+  accept: a mundane character of such a metatype has Magic 1, can raise it, and pools with Magic use it; Magic priority replaces it.
+- id: PF-3  status: todo   deps: []        desc: SR5 Aspected Magicians in all build methods (core p. 65, 69): one skill group, free group at priority, no other magical groups. `sr5_priority.rs`, `PriorityPanel.tsx`, `characterStore.ts`.
+  accept: one of each of the three kinds can be made by Priority, Sum-to-Ten, Karma and Life Modules; skills outside the group are refused; round trip through `.chum5`.
+- id: PF-4  status: todo   deps: [PF-2]    desc: SR5 shapeshifters have two sets of attributes, animal and metahuman, bought together and raised separately in play (Run Faster p. 102-105). Today one set.
+  accept: both forms are on the sheet with their own limits; raising one leaves the other alone; old characters open unchanged.
+- id: PF-5  status: todo   deps: []        desc: SR6 numbers: the bioware gland that raises physical attributes also raises lifestyle costs (core p. 292-293; a correction with `lifestylePercent`), hardened limbs do more damage from Strength 7 (p. 290-291; needs a field for damage by Strength), and the smaller ones of sr6 C3.
+  accept: tests with invented items for the field; the real items checked by the ignored tests against the user's own data.
+- id: PF-6  status: todo   deps: []        desc: `required` and `forbidden` are only enforced for qualities, martial arts, some parts and a few more. Ware, gear, spells, powers, metamagics, enhancements, echoes, forms, mentors and traditions are neither refused nor marked, at creation or in play; limits of echoes neither. Use `requirements::check` in the shop and in learning.
+  accept: a blocked entry of each kind is shown with its reason and refused, unless the game master overrides; all sample files still import; `requirement_coverage` counts these kinds.
+- id: PF-7  status: todo   deps: []        desc: SR4 bonuses the data leaves empty, so the app shows too few dice or the wrong price (sr4 rows 1, 5 to 9, 12 to 14, 29): dodge, healing, armor against elements, lifestyle, free contacts, regular income, the qualities of the Samurai ways, one data typo. Needs a place for our own additions to the SR4 data, as `corrections` are for SR6; page references only. SR4 pools for surprise, spells, toxins and disease (SR4A p. 91-93, 197) belong here, as some of these add to them.
+  accept: each entry changes its pool, price or contact in a test; the pools are on sheet and in play.
+- id: PF-8  status: todo   deps: []        desc: SR4 adept Ways: a discount only on the powers of that Way, and on one power for every two points of Magic (Way of the Adept p. 13-14). Today any power, any number of times (`magic.rs`, `can_discount`).
+  accept: other powers and one too many are refused; characters who have them already open with a warning.
+- id: PF-9  status: todo   deps: []        desc: Faults of our own: the list of recent campaigns hides errors and can overwrite an unreadable file (`commands/paths.rs`); "add these yourself for now" beside metatype qualities is untrue since 0.63 (`App.tsx`); `make check-sr6-book` reports 18 false differences since it skips `link_infected`; `coverage.md` calls tags unused that other modules read (add "read elsewhere") and counts the fork's SR6 items instead of the books'.
+  accept: an unreadable list is reported and kept; the checker ends with 0 failures on unchanged data; each remaining "not used" tag is truly unused.
+
+### SR6: Firing Squad and the cities
+- id: PF-10 status: todo   deps: [PF-9]    desc: Firing Squad as a third book of the extractor (source `FS`), with checks, book selection and the tables that fit kinds we have. Extracted data stays in `vendor/sr6-book/`. List where it changes core rules, and ask Dale if a change isn't plainly meant to replace them.
+  accept: `make extract-sr6-book` and `check-sr6-book` pass; every table row is an entry or listed as unread; an SR6 character without the book doesn't see its entries.
+- id: PF-11 status: todo   deps: [PF-10]   desc: Its qualities, codes for an existing one, quality paths and their qualities, Edge actions and boosts (p. 92-97, 117-120, 129-134). Existing kinds and rules fit.
+- id: PF-12 status: todo   deps: [PF-10]   desc: Armor, helmets and armor mods (p. 46-55, 157), with what is new: social rating (also for core suits), armor that lowers damage, penalties to movement.
+- id: PF-13 status: todo   deps: [PF-10]   desc: Weapons, grenades and ammunition (p. 11-45, 152-156), with an attack rating of ammunition that differs by range, and a reminder for weapons with a wild die.
+- id: PF-14 status: todo   deps: [PF-13]   desc: Weapon modifications (p. 56-68): slots by type of weapon, for core weapons as well; underbarrel weapons; changes to ranges, damage type and settings.
+- id: PF-15 status: todo   deps: [PF-14]   desc: Accessories (p. 68-74), including those that change the magazine.
+- id: PF-16 status: todo   deps: [PF-21]   desc: Statuses that Firing Squad adds (p. 106).
+- id: PF-17 status: todo   deps: [PF-11]   desc: Martial arts (p. 96-106): styles and techniques with their prices in karma and nuyen, at creation and in play; Life Path stops saying "not bought"; techniques that make an Edge action cheaper.
+- id: PF-18 status: todo   deps: [PF-10]   desc: Tactical networks (p. 89-91): devices, applications and what they give one member. Edge shared by the group needs the hub and stays a reminder.
+- id: PF-19 status: todo   deps: [PF-10]   desc: City chapters of the Hong Kong, Berlin and Seattle printings (from p. 321): qualities first, then gear, street weapons, vehicles and drones. Each city a source of its own, so a group can leave it out. Some qualities bring contacts, languages, availability or monthly costs, which `QualityRules` can't say yet.
+- id: PF-20 status: todo   deps: [PF-10]   desc: Equipment packs of the Companion (p. 49-71) as SR6 kits.
+  accept: (PF-11 to PF-20) every entry is in the catalogue and in the shop or picker with its price; each effect changes a number or is shown as a reminder, and `sr6_unapplied` stays at 0; tests in the repository use invented entries only.
+
+### Playing
+- id: PF-21 status: todo   deps: []        desc: SR6 statuses as switches in play (core p. 51-53), with what they do to pools and movement.
+- id: PF-22 status: todo   deps: []        desc: What Edge does in SR4 and SR5 (SR5 core p. 56-57): each use with its cost in play and in the dice roller, and burning Edge. Today only a counter. PE-4 needs this too.
+- id: PF-23 status: todo   deps: []        desc: SR5 combat and interrupt actions with their cost in Initiative (core p. 163-168; Run & Gun p. 119-123). In the catalogue, never shown.
+- id: PF-24 status: todo   deps: []        desc: Rigging and Matrix: drone initiative (SR4, SR5 core p. 270), console noise reduction and sharing with autosofts that help only drones on it (p. 267), noise, Overwatch Score and marks (p. 230-232), Matrix damage of vehicles, Smartsoft, SR4 sensor and commlink upgrades.
+- id: PF-25 status: todo   deps: [PF-2]    desc: SR5 Essence Drain and loss of the Infected in play, with Magic following (Run Faster p. 134, 141). The events exist; only SR6 makes them.
+- id: PF-26 status: todo   deps: []        desc: Time in the calendar: training times and limits of downtime in SR5 (core p. 103-107) and SR6 (core p. 68), SR4 learning times (SR4A p. 270), favours with their limits.
+- id: PF-27 status: todo   deps: []        desc: Addiction over time: tests due, worse steps, withdrawal (SR5 core p. 414-415). SR4 drugs have no effects in the data at all; enter them as in PF-7.
+- id: PF-28 status: todo   deps: []        desc: Contacts and trade: SR6 Connection raised for karma, nuyen and time (Companion p. 162; the note "no price found" in PC-15 was wrong), heat spreading between factions (p. 190-195), upkeep of groups (p. 173-176), buying and selling through a contact with a proposed price in SR5 (core p. 418-419) and SR6 (core p. 244-246). Sample contacts for SR4 (SR4A p. 289-292).
+  accept: (PF-21 to PF-28) each rule has a test with the page it comes from, works in play, can be undone like other events, and never blocks a group that ignores it.
+
+### Smaller
+- id: PF-29 status: todo   deps: []        desc: Magic: custom traditions choose their spirits; SR5 quickened spells and preparations; ally spirits with their karma (Street Magic p. 103-104, Street Grimoire p. 200-207); SR4 karma creation price of weapon foci (Runner's Companion p. 43) and limit on metamagics (Street Magic p. 52); spells and traditions to choose on powers and reagents.
+- id: PF-30 status: todo   deps: []        desc: SR6 texts that do something but have neither effect nor reminder: most spells and critter powers, lifestyle qualities and components. `sr6_unapplied` skips these kinds.
+- id: PF-31 status: todo   deps: []        desc: SR4 items of smaller books, about 30, and three price or ammunition faults in the core data (sr4 rows 25 to 28), by the same way as PF-7.
+- id: PF-32 status: todo   deps: []        desc: Editing: notes on qualities, spells and powers seen, written and exported; hand-made bonuses that bring qualities or powers; plugins during creation and more proposals of plugins; Chummer round trip of sustained spells, Matrix damage, contact colours and the grants of life modules.
+- id: PF-33 status: todo   deps: []        desc: CI and documents: run `make test-sr6-book` (needs no PDFs) and `make test-plugins`; build `crates/core` for WASM, which CLAUDE.md demands and nothing checks; browser scenarios if a runner can. README, `docs/index.md`, CLAUDE.md and CONTRIBUTING.md still speak of two editions, four crates and 153 tests.
+
+### Decisions for Dale (parked until answered)
+- id: PF-40 status: parked deps: []        desc: Optional rules of SR6 (Companion p. 143-159; Firing Squad): SR6 has no house-rule switches at all. If wanted: switches first, then rules of creation and advancement, then numbers on the sheet (healing by lifestyle is one), then Edge.
+- id: PF-41 status: parked deps: []        desc: SR4 by priorities (Runner's Companion p. 38-41), an official method the app and Chummer's SR4 don't offer. Large.
+- id: PF-42 status: parked deps: []        desc: SR5, where our printing and Chummer's data differ: free skills and forms of technomancers by priority (core p. 65), fading of 13 complex forms (p. 252-253), prices of tactical networks (Run & Gun p. 105-106). Errata may explain them; we have none. The app follows Chummer. Keep, follow the book, or offer both?
+- id: PF-43 status: parked deps: []        desc: Tools for the game master, today out of scope: chases, barriers, building hosts, small-unit tactics, NPC stat blocks, background count, surroundings.
+- id: PF-44 status: parked deps: []        desc: The web version, phase 2 of the first plan (`docs/shadowrun-manager-implementation-plan.docx`): Next.js, Axum, Postgres. The hub covers sharing for a group; is a web version still wanted? Also question 6 of `docs/mobile-plan.md`.
+- id: PF-45 status: parked deps: []        desc: Wishes in `notes.md` with no item so far: export to FoundryVTT and Roll20, and descriptions of all items when building and playing. Descriptions would have to come from the user's own PDFs and stay on their machine, as SR6 data does.
+
+**Could not be checked:** about 60 SR5 books that are in the catalogue but not here as PDF, and SR6 supplements beyond the
+three above; most stats of SR5 weapons, vehicles and critters (a sample of prices and all spell drains matched); SR6 spells,
+gear, vehicles and Companion qualities entry by entry; SR4 data printed as prose or in pictures.
 
 ## PE — Phones and tablets (plan: `docs/mobile-plan.md`)
 - id: PE-1  status: todo   deps: [PD-4] desc: Trial on Android: one character on a real phone. HUMAN CHECKPOINT first: discuss the six questions in `docs/mobile-plan.md` with Dale; nothing starts before that.

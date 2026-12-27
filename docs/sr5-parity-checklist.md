@@ -31,8 +31,9 @@ Status legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` parked
 - [x] Adept: power points = Magic rating; buys adept powers — *P6-5 done*
 - [x] Mystic Adept: both spells and adept powers; power points must be explicitly allocated — *P6-5 done*
 - [x] Technomancer: buys complex forms; fading instead of drain — *P8-1 done*
-- [ ] Tradition selection for Magicians (Hermetic / Shaman / etc.) — no separate tradition panel yet
-- [ ] Mentor Spirit selection (quality-like, adds bonuses) — *not implemented*
+- [x] Tradition selection for Magicians (Hermetic / Shaman / etc.) — *PC-9, 0.67.0; choosing the spirits of a custom one is PF-29*
+- [x] Mentor Spirit selection (quality-like, adds bonuses) — *PC-9, 0.67.0*
+- [ ] Aspected Magician — *PF-3*
 
 ## Contacts
 
@@ -60,27 +61,27 @@ Status legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` parked
 - [x] SR5 cyberware/bioware list loaded from data — *L3a non-empty*
 - [x] Essence cost graded (Standard 1×, Alpha 0.8×, Beta 0.7×, Delta 0.5×, Used 1.25×) — *engine done*
 - [x] Bioware costs half essence vs. cyberware — *Chummer data pre-halves bioware essence (Cat's Eyes `<ess>0.1</ess>` = effective cost); grade-multiplier-only engine is correct. See `docs/dev-journal/2026-06-20-bioware-essence-halving.md`.*
-- [ ] Grade availability restrictions — *not enforced*
+- [x] Grade availability restrictions — *`engine/market.rs`; at creation since 0.83.0*
 
 ## Weapons / Armor / Gear
 
 - [x] SR5 weapons loaded from data — *L3a non-empty*
 - [x] SR5 armor loaded from data — *L3a non-empty*
-- [ ] Armor stacking rules (only highest rating counts, others provide half) — *not enforced*
-- [ ] Availability and restricted/forbidden items — *not tracked*
-- [ ] Ammo tracking — *not implemented*
+- [x] Armor stacking rules (only the highest counts; `+` items add up to Strength, core p. 169) — *`engine/armor.rs`*
+- [x] Availability and restricted/forbidden items — *0.70.0, `engine/availability.rs`*
+- [x] Ammo tracking — *PC-5, 0.66.0*
 
 ## Complex Forms (Technomancer)
 
 - [x] 38 SR5 complex forms seeded from complexforms.xml — *P8-1 done*
 - [x] Fading value displayed; Resonance cap enforced in builder — *P8-1 done*
-- [ ] Compiling/decompiling sprites — *not implemented*
+- [x] Compiling/decompiling sprites — *PC-10, 0.69.0*
 
 ## Career Play (SR5-specific)
 
 - [x] Karma costs match SR5 table (attribute × 5, active skill × 2) — *SR5Rules done*
-- [ ] Initiation / Submersion — *not implemented*
-- [ ] Metamagic / Echo — *not implemented*
+- [x] Initiation / Submersion — *PC-9 and PC-10*
+- [x] Metamagic / Echo — *PC-9 and PC-10; limits of echoes are PF-6*
 - [x] Contact loyalty improvement (karma cost) — *P11-3 done; +C/+L buttons in Karma Improvements panel*
 
 ## Character Sheet
