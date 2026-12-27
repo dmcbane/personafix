@@ -1,4 +1,6 @@
-import type { AttackRatings, LedgerEvent, Sr6Weapon } from "../../store/types";
+import type { AttackRatings, ComputedCharacter, LedgerEvent, Sr6Weapon } from "../../store/types";
+import { attackRating, stateDice } from "./states";
+import { useAsked } from "./Statuses";
 import { button } from "./ui";
 import { weaponShown } from "../weaponNumbers";
 import { anything, codes, name, rich, said, t, tIn } from "../../lang";
@@ -19,8 +21,12 @@ function Ratings({ of }: { of: AttackRatings }) {
   );
 }
 
-function Weapon({ weapon: w, wounds, shift, busy, apply, onRoll, playing }: Props & { weapon: Sr6Weapon }) {
-  const pool = w.pool === null ? null : Math.max(0, w.pool + (wounds ?? 0) + (shift?.(w.skill) ?? 0));
+function Weapon({ weapon: w, saved, wounds, shift, busy, apply, onRoll, playing }: Props & { weapon: Sr6Weapon }) {
+  const names = ["AGI", w.skill, "Attacks", w.way];
+  const asked = useAsked(saved, names);
+  const more = (wounds ?? 0) + (shift?.(w.skill) ?? 0) + (saved ? stateDice(saved, names) : 0) + asked.dice;
+  const pool = w.pool === null ? null : asked.failed ? 0 : Math.max(0, w.pool + more);
+  const rated = (all: AttackRatings) => (saved ? (all.map((r) => attackRating(saved, w.way, r)) as AttackRatings) : all);
   const inside = w.ammunition.find((a) => a.id === w.loaded);
   const modes = [{ name: "", rounds: 1, attack_ratings: w.attack_ratings, damage: w.damage }, ...w.modes];
   // Rounds count as used once they are fired, not when they are loaded.
@@ -58,6 +64,7 @@ function Weapon({ weapon: w, wounds, shift, busy, apply, onRoll, playing }: Prop
           </button>
         )}
       </div>
+      {asked.list}
       <table className="mt-1 text-xs font-mono text-cyber-text-dim">
         <thead>
           <tr>
@@ -72,7 +79,7 @@ function Weapon({ weapon: w, wounds, shift, busy, apply, onRoll, playing }: Prop
           {modes.map((m) => (
             <tr key={m.name}>
               <td className="pr-4">{codes("mode", m.name || (w.magazine > 1 ? "SS" : ""))}</td>
-              <Ratings of={m.attack_ratings} />
+              <Ratings of={rated(m.attack_ratings)} />
               <td className="pr-4 text-cyber-blue">{codes("damage", m.damage)}</td>
               <td>
                 {playing && w.magazine > 0 && (
@@ -179,6 +186,8 @@ function Weapon({ weapon: w, wounds, shift, busy, apply, onRoll, playing }: Prop
 }
 
 export interface Props {
+  /** Whose own weapons they are, if statuses count for them. */
+  saved?: ComputedCharacter;
   wounds?: number;
   /** Dice more or fewer for the skill, by the limb that is used. */
   shift?: (skill: string) => number;

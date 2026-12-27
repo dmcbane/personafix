@@ -12,8 +12,8 @@ import Dumpshock from "./Dumpshock";
 import Matrix from "./Matrix";
 import PathSteps from "./PathSteps";
 import QualityPicker from "./QualityPicker";
-import { Remember, Reminders, Tests } from "./Traits";
-import { stateDice } from "./states";
+import { Remember, Reminders, States, Tests } from "./Traits";
+import { attackRating, defenseRating, stateDice } from "./states";
 import { RemoveButton, row } from "./ui";
 import { byLimb, LimbSkills, useLimb } from "./Limbs";
 import Vehicles from "./Vehicles";
@@ -56,30 +56,42 @@ export function PlayCard({
   const sustained = sustainPenalty(magic, saved.condition.sustained ?? []);
   const hindered = wounds + sustained;
   const state = (attribute: string) => stateDice(saved, [attribute]);
+  // Statuses change them for a while.
+  const now = saved.sr6 && {
+    ...saved,
+    sr6: {
+      ...saved.sr6,
+      defense_rating: defenseRating(saved, saved.sr6.defense_rating),
+      unarmed_attack_rating: attackRating(saved, "Melee", saved.sr6.unarmed_attack_rating) ?? 0,
+    },
+  };
+  /** For resisting something: statuses that only hinder actions don't count. */
+  const resisting = (attribute: string) => stateDice(saved, [attribute, "Resisting"]) - state(attribute);
   const elsewhere = ["Session", "Others", "Money", "Contacts"];
   if (!magic) elsewhere.push("Magic", "Astral");
   if (saved.drugs.length === 0) elsewhere.push("Drugs");
   return (
     <>
+    <States saved={saved} change={change} roll={onRoll} hindered={hindered} />
     <Tests saved={saved} wounds={wounds} sustained={sustained} change={change} roll={onRoll} />
     <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4 space-y-3">
       <h2 className="text-sm font-semibold text-cyber-heading font-mono">// {t("Combat")}</h2>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-        {sr6Stats(saved).map(([label, value]) => <StatBox key={label} label={label} value={value} />)}
+        {sr6Stats(now ?? saved).map(([label, value]) => <StatBox key={label} label={label} value={value} />)}
       </div>
       {list}
       {limb && <LimbSkills saved={saved} limb={limb} wounds={hindered + state("AGI")} onRoll={onRoll} />}
-      <Weapons weapons={saved.sr6?.weapons ?? []} shift={byLimb(saved, limb)} wounds={hindered + state("AGI")} busy={busy} apply={apply} onRoll={onRoll} playing />
+      <Weapons saved={saved} weapons={saved.sr6?.weapons ?? []} shift={byLimb(saved, limb)} wounds={hindered} busy={busy} apply={apply} onRoll={onRoll} playing />
       <Vehicles saved={saved} wounds={hindered + state("REA")} busy={busy} apply={apply} onRoll={onRoll} damage={saved.condition.vehicles} onDamage={onDamage} playing />
       <Reminders saved={saved} change={change} at={["Attacks", "Vehicles"]} />
     </div>
     <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4">
       <h2 className="text-sm font-semibold text-cyber-heading font-mono mb-3">// {t("Matrix")}</h2>
-      <Matrix saved={saved} wounds={hindered + state("LOG")} busy={busy} apply={apply} onRoll={onRoll} change={change} dumpshock={<Dumpshock saved={saved} change={change} roll={onRoll} />} />
+      <Matrix saved={saved} wounds={hindered + state("LOG")} resisting={resisting("LOG")} busy={busy} apply={apply} onRoll={onRoll} change={change} dumpshock={<Dumpshock saved={saved} change={change} roll={onRoll} />} />
       <Reminders saved={saved} change={change} at={["Matrix"]} />
     </div>
     <Powers saved={saved} wounds={hindered} busy={busy} apply={apply} change={change} roll={onRoll} />
-    {magic && <MagicPlay saved={saved} magic={magic} wounds={wounds + state("MAG")} busy={busy} apply={apply} change={change} roll={onRoll} />}
+    {magic && <MagicPlay saved={saved} magic={magic} wounds={wounds + state("MAG")} resisting={resisting("MAG")} busy={busy} apply={apply} change={change} roll={onRoll} />}
     <Remember saved={saved} change={change} places={elsewhere} />
     </>
   );

@@ -8,7 +8,9 @@ use super::{
     Block, Monitor, Options, Row, Section, SkillOrder, Stat, Subject, Table, dice, joined, place,
     signed, text,
 };
-use crate::engine::{ai, critter, drugs, magic, pools::Situational, resonance};
+use crate::engine::{
+    ai, critter, drugs, magic, pools::Situational, resonance, sr6_traits::play::Sr6State,
+};
 use crate::model::said::k;
 use crate::model::{
     character::ComputedCharacter,
@@ -1320,10 +1322,15 @@ pub(super) fn reminders(s: &Subject) -> Section {
         // Those from a page of the rules are open to anyone.
         let now = |id: &str| c.condition.states.get(id).is_some_and(|n| *n > 0);
         let states = sr6.play.states.iter();
-        for state in states.filter(|s| !s.source.starts_with("p. ") || now(&s.id)) {
+        let open = |s: &Sr6State| s.source.starts_with("p. ") || s.status.is_some();
+        for state in states.filter(|s| !open(s) || now(&s.id)) {
+            let level = match state.most > 1 && now(&state.id) {
+                true => format!(" {}", c.condition.states[&state.id]),
+                false => String::new(),
+            };
             add(
                 &s.name(&[""], &state.source),
-                joined([s.t(&state.label), s.language.said(&state.text)]),
+                joined([s.t(&state.label) + &level, s.language.said(&state.text)]),
             );
         }
         for note in &sr6.arts.notes {

@@ -768,6 +768,9 @@ export interface Sr6Play {
   twos_glitch: boolean;
   /** Every glitch is a critical one. */
   glitches_critical: boolean;
+  /** Metres of a Move, and of a Sprint without hits. */
+  walk: number;
+  sprint: number;
 }
 
 export interface Sr6Reminder {
@@ -794,6 +797,46 @@ export interface Sr6State {
   text: Said;
   /** What each step adds to an attribute. The names are its code and the tests that count it. */
   shifts: { names: string[]; by: number }[];
+  /** For the statuses of the rulebooks, which are chosen from a list. */
+  status: Sr6Status | null;
+}
+
+/** What a status does besides forbidding Edge. */
+export interface Sr6Status {
+  dice: Sr6StatusDice[];
+  initiative: number;
+  /** For each level. */
+  defense_rating: number;
+  attack_rating: number;
+  /** Kinds of weapon whose Attack Rating it changes. Empty: all. */
+  attack_with: string[];
+  /** Metres, if it changes them. 0: impossible. */
+  walk: number | null;
+  sprint: number | null;
+  halved: boolean;
+  no_reaction: boolean;
+  /** Its number in damage at the end of each round. "": none. */
+  damage: "" | "Physical" | "Stun";
+  fades: boolean;
+  test: { attributes: string[]; hits: number; ends: boolean } | null;
+  /** Ids of those that end when this one begins. */
+  cancels: string[];
+  /** While it lasts, those that it cancels can't begin. */
+  keeps_off: boolean;
+}
+
+export interface Sr6StatusDice {
+  /** The first level that does it. */
+  from: number;
+  dice: number;
+  step: number;
+  only: string[];
+  except: string[];
+  /** The player says for each test whether it counts. */
+  ask: boolean;
+  /** From this level on there is nothing to roll. */
+  fails: number | null;
+  on: Said;
 }
 
 /** How damage takes dice. */
@@ -1210,6 +1253,8 @@ export interface Sr6Weapon {
   holder: string;
   skill: string;
   specialization: string;
+  /** "Melee", "Bow", "Shot" or "Thrown". */
+  way: string;
   pool: number | null;
   attack_ratings: AttackRatings;
   damage: string;

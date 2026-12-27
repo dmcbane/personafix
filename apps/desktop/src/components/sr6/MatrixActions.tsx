@@ -72,7 +72,7 @@ function Action({ action: a, less, onRoll }: { action: Sr6Action; less: number; 
 }
 
 /** Everything that can be done in the Matrix, and what the persona defends with. */
-export default function MatrixActions({ matrix, less, onRoll }: { matrix: Sr6Matrix; less: number; onRoll: Roll }) {
+export default function MatrixActions({ matrix, less, resisting = 0, onRoll }: { matrix: Sr6Matrix; less: number; resisting?: number; onRoll: Roll }) {
   const [open, setOpen] = useState<string>("");
   const lists: [string, Sr6Action[]][] = [
     [k("Legal actions"), matrix.actions.filter((a) => a.legal)],
@@ -86,7 +86,7 @@ export default function MatrixActions({ matrix, less, onRoll }: { matrix: Sr6Mat
       <div className={`flex flex-wrap gap-x-4 gap-y-1 ${small}`}>
         {matrix.defenses.map((d) => {
           // Resisting damage isn't made worse by it.
-          const dice = Math.max(0, d.value - (d.against.length > 0 ? less : 0));
+          const dice = Math.max(0, d.value - (d.against.length > 0 ? less - resisting : 0));
           return (
             <button
               key={d.name}

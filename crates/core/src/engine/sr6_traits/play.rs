@@ -3,7 +3,10 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use super::data::play;
+use super::{
+    data::play,
+    statuses::{self, SPRINT, Sr6Status, WALK},
+};
 use crate::engine::{
     pools::{Pools, Situational},
     sr6::{ATTRIBUTES, SPECIAL, tests_with},
@@ -45,6 +48,9 @@ pub struct Sr6Play {
     pub twos_glitch: bool,
     /// Every glitch is a critical one.
     pub glitches_critical: bool,
+    /// Metres of a Move, and of a Sprint without hits.
+    pub walk: i32,
+    pub sprint: i32,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
@@ -76,6 +82,8 @@ pub struct Sr6State {
     pub no_edge: bool,
     pub text: Said,
     pub shifts: Vec<Sr6Shift>,
+    /// For the statuses of the rulebooks, which are chosen from a list.
+    pub status: Option<Sr6Status>,
 }
 
 /// What each step of a state adds to an attribute while it lasts.
@@ -185,6 +193,8 @@ pub fn of(bonuses: &Bonuses, pools: &Pools, body: i32, notes: &mut Vec<Said>) ->
         overflow: (body * 2 + bonuses.overflow()).max(0),
         twos_glitch: bonuses.gives("glitches on twos"),
         glitches_critical: bonuses.gives("only critical glitches"),
+        walk: WALK,
+        sprint: SPRINT,
         ..Default::default()
     };
     for (item, play) in lines(bonuses) {
@@ -249,6 +259,7 @@ pub fn of(bonuses: &Bonuses, pools: &Pools, body: i32, notes: &mut Vec<Said>) ->
                 no_edge: s.no_edge,
                 // From the game data, which has no translations.
                 text: Said::untranslated(s.text),
+                status: None,
             });
         }
     }
@@ -291,7 +302,7 @@ pub fn boosts() -> Vec<Sr6State> {
     all.into_iter().filter_map(state).collect()
 }
 
-/// States that anyone can get into and that have to do with Edge.
+/// States that anyone can get into.
 pub fn common(willpower: i32) -> Vec<Sr6State> {
     let state = |id: &str, page: u32, label: &str, text: Said| Sr6State {
         id: id.to_string(),
@@ -310,12 +321,13 @@ pub fn common(willpower: i32) -> Vec<Sr6State> {
         k("Dumpshock"),
         say!("for {minutes} minutes", minutes),
     );
-    let dazed = state("dazed", 52, k("Dazed"), say!("Initiative Score -4"));
     let spam = Sr6State {
         only: vec!["Matrix".to_string()],
         ..state("spam", 108, k("In high spam"), Said::default())
     };
-    vec![shock, dazed, spam]
+    let mut all = vec![shock, spam];
+    all.extend(statuses::all());
+    all
 }
 
 #[cfg(test)]
@@ -438,7 +450,7 @@ mod tests {
         assert_eq!(
             states
                 .iter()
-                .filter(|s| !s.source.starts_with("p. "))
+                .filter(|s| !s.source.starts_with("p. ") && s.status.is_none())
                 .count(),
             1
         );
@@ -475,6 +487,10 @@ mod tests {
         let c = show(vec![], vec![]);
         let willpower = c.computed_attributes.willpower.into();
         assert!(play(&c).states.contains(&shock(willpower)));
+        // p. 42, 44
+        assert_eq!((play(&c).walk, play(&c).sprint), (10, 15));
+        let dazed = play(&c).states.iter().filter(|s| s.id == "dazed");
+        assert_eq!(dazed.count(), 1);
     }
 
     #[test]

@@ -10,7 +10,15 @@ use super::{
     data::{Effect, ItemRules, When, effects, number, quantity, read, rules, text},
     fit::{MODS, listed},
 };
-use crate::engine::{expr, pools::Pools, sr6::attribute, sr6_traits::weapon_notes};
+use crate::engine::{
+    expr,
+    pools::Pools,
+    sr6::attribute,
+    sr6_traits::{
+        statuses::{BOW, MELEE, SHOT, THROWN},
+        weapon_notes,
+    },
+};
 use crate::model::said::{self, Said, k};
 use crate::model::{attributes::Attributes, items::OwnedItem};
 use crate::say;
@@ -34,6 +42,8 @@ pub struct Sr6Weapon {
     pub holder: String,
     pub skill: String,
     pub specialization: String,
+    /// "Melee", "Bow", "Shot" or "Thrown": what a status can be about.
+    pub way: String,
     /// None: the character can't use it.
     pub pool: Option<i32>,
     /// From close to extreme range.
@@ -546,6 +556,21 @@ fn drawn(bow: &OwnedItem) -> Result<Option<OwnedItem>, Said> {
     }))
 }
 
+/// How it is used. A bow is drawn with Strength, a crossbow isn't.
+fn way(item: &OwnedItem, rules: &ItemRules) -> &'static str {
+    let loaded = !rules.ammunition.is_empty();
+    let athletic = rules.skill == "Athletics";
+    if rules.thrown || (athletic && !loaded) {
+        THROWN
+    } else if athletic && !rules.least_strength.is_empty() {
+        BOW
+    } else if loaded || item.field("category").starts_with("Special Weapons") {
+        SHOT
+    } else {
+        MELEE
+    }
+}
+
 /// Numbers of one weapon. None: it is only ammunition, or something to fit elsewhere.
 pub fn weapon(
     item: &OwnedItem,
@@ -709,6 +734,7 @@ pub fn weapon(
         id: item.id.clone(),
         name: item.title(),
         holder: holder.to_string(),
+        way: way(item, &rules).to_string(),
         skill,
         specialization,
         pool: pool.map(|p| (p + more_dice).max(0)),
@@ -748,6 +774,7 @@ pub fn of(user: &User, notes: &mut Vec<Said>) -> Vec<Sr6Weapon> {
         name: k("Unarmed").to_string(),
         skill: skill.to_string(),
         specialization: kind.to_string(),
+        way: MELEE.to_string(),
         pool: user.pool(skill, kind, kind),
         attack_ratings: [Some(user.unarmed_attack_rating()), None, None, None, None],
         damage: user.unarmed_damage().shown(0),
@@ -1138,6 +1165,36 @@ mod tests {
         );
         assert_eq!(with(gun.clone(), &[]).notes, ["It takes Strength 9"]);
         assert!(with(gun, &[arm]).notes.is_empty());
+    }
+
+    #[test]
+    fn p53_how_a_weapon_is_used_matters_to_the_prone() {
+        let used = |rules: Value, category: &str| {
+            let data = json!({"rules": rules, "category": category});
+            all(&[item("weapons/weapons", "Thing", data)])[1]
+                .way
+                .clone()
+        };
+        let athletic = |more: Value| {
+            let mut rules = json!({"skill": "Athletics"});
+            for (name, value) in more.as_object().unwrap() {
+                rules[name] = value.clone();
+            }
+            used(rules, "")
+        };
+        assert_eq!(all(&[hose()])[1].way, "Shot");
+        assert_eq!(all(&[])[0].way, "Melee");
+        assert_eq!(athletic(json!({})), "Thrown");
+        assert_eq!(athletic(json!({"ammunition": ["Stick"]})), "Shot");
+        let drawn = json!({"ammunition": ["Stick"], "leastStrength": "Rating"});
+        assert_eq!(athletic(drawn), "Bow");
+        let exotic = |category| used(json!({"skill": "Exotic Weapons"}), category);
+        assert_eq!(exotic("Special Weapons (Odd)"), "Shot");
+        assert_eq!(exotic("Mops"), "Melee");
+        assert_eq!(
+            used(json!({"skill": "Squirting", "thrown": true}), ""),
+            "Thrown"
+        );
     }
 
     #[test]

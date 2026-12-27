@@ -237,6 +237,22 @@ fn sr6_powers_are_shown_and_states_that_anyone_can_have_only_when_in_one() {
     let states = &table(&made, "reminders").rows;
     let states: Vec<_> = states.iter().map(|r| r.cells[1].as_str()).collect();
     assert_eq!(states, ["is cold", "is odd"]);
+
+    // Those of other books are open to anyone too, and a level is told.
+    let mut wobbly = state("wobbly", "Odd Book p. 9");
+    (wobbly.most, wobbly.status) = (3, Some(Default::default()));
+    let all = &mut shown.character.sr6.as_mut().unwrap().play.states;
+    all.push(wobbly);
+    let says = |shown: &Shown| {
+        let rows = table(&shown.sheet(&Options::default()), "reminders")
+            .rows
+            .clone();
+        rows.iter().map(|r| r.cells[1].clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(says(&shown), ["is cold", "is odd"]);
+    let on = &mut shown.character.condition.states;
+    on.insert("wobbly".to_string(), 2);
+    assert_eq!(says(&shown), ["is cold", "is odd", "is wobbly 2"]);
 }
 
 #[test]

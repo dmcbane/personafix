@@ -13,8 +13,9 @@ import MovementLines from "./MovementLines";
 import Threading from "./resonance/Threading";
 import Edge from "./sr6/Edge";
 import { PlayCard } from "./sr6/Sheet";
-import { EdgeBlocked, Reminders, States } from "./sr6/Traits";
-import { boxesFrom, shiftOf } from "./sr6/states";
+import { EdgeBlocked, Reminders } from "./sr6/Traits";
+import { OnFoot } from "./sr6/Statuses";
+import { boxesFrom, shiftOf, statusInitiative } from "./sr6/states";
 import { Shortcuts } from "./SavedCharacterView/DiceRollerSection";
 import VehicleCard, { vehicleShown } from "./VehicleCard";
 import { rollPool, DieIcon, type RollResult } from "./DiceRoller";
@@ -92,6 +93,8 @@ export default function PlayView({ onBack }: Props) {
   const here = places.find((i) => i.name === where) ?? { name: "", score: saved.initiative, dice: saved.initiative_dice };
   const bodily = here.name === "" ? shiftOf(saved, "REA") + shiftOf(saved, "INT") : 0;
   const initiative = Math.max(0, here.score + (sr6 ? bodily : woundMod));
+  // It counts from now on, also for a score that was rolled before.
+  const slowed = sr6 ? statusInitiative(saved) : 0;
   const play = saved.sr6?.play;
   const glitches = { twos: !!play?.twos_glitch, critical: !!play?.glitches_critical };
   const edgeRemaining = edgeMax - edgeSpent;
@@ -244,8 +247,9 @@ export default function PlayView({ onBack }: Props) {
             {initScore !== null && (
               <div className="space-y-2">
                 <div className="text-center">
-                  <span className="text-2xl font-bold font-mono text-cyber-green">{initScore}</span>
+                  <span className="text-2xl font-bold font-mono text-cyber-green" data-initiative>{Math.max(0, initScore + slowed)}</span>
                   <span className="text-cyber-text-dim text-sm font-mono ml-2">{t("score")}</span>
+                  {slowed !== 0 && <p className="text-xs font-mono text-cyber-yellow">{t("{by} from statuses", { by: slowed })}</p>}
                 </div>
                 {!sr6 && <><div className="flex items-center justify-between">
                   <span className="text-xs text-cyber-text-dim font-mono">{t("Pass")}</span>
@@ -273,6 +277,7 @@ export default function PlayView({ onBack }: Props) {
                 </div></>}
               </div>
             )}
+            {sr6 && <OnFoot saved={saved} />}
             {sr6 && <Reminders saved={saved} change={change} at={["Initiative", "Movement"]} />}
           </div>
 
@@ -358,7 +363,6 @@ export default function PlayView({ onBack }: Props) {
       </div>
 
       {sr6 && error && <p className="text-cyber-red text-xs font-mono mt-4">{error}</p>}
-      {sr6 && <States saved={saved} change={change} />}
       {sr6 ? <PlayCard
         saved={saved}
         wounds={woundMod - (saved.sr6?.matrix.resonance?.sustaining ?? 0)}

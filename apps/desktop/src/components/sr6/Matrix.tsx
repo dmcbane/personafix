@@ -9,6 +9,8 @@ export interface Props {
   saved: ComputedCharacter;
   /** Dice lost to wounds, as a negative number. */
   wounds?: number;
+  /** Dice that states leave to resisting, though they take them from actions. */
+  resisting?: number;
   busy: boolean;
   apply: (events: LedgerEvent[]) => void;
   onRoll: (pool: number, label: string) => void;
@@ -243,7 +245,7 @@ export default function Matrix(props: Props) {
       ))}
       {resonance && <Emerged {...props} resonance={resonance} set={set} later={later} />}
       {devices.map((d) => <Device key={d.id} device={d} {...props} />)}
-      <MatrixActions matrix={saved.sr6!.matrix} less={hindrance(saved) - wounds} onRoll={props.onRoll} />
+      <MatrixActions matrix={saved.sr6!.matrix} less={hindrance(saved) - wounds} resisting={props.resisting} onRoll={props.onRoll} />
     </div>
   );
 }

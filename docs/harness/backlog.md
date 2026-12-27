@@ -396,7 +396,7 @@ Order: wrong numbers and characters that can't be made (PF-1 to PF-9), Firing Sq
 - id: PF-13 status: done   deps: [PF-10]   desc: Weapons, grenades and ammunition (p. 11-45, 152-156), with an attack rating of ammunition that differs by range, and a reminder for weapons with a wild die.
 - id: PF-14 status: done   deps: [PF-13]   desc: Weapon modifications (p. 56-68): slots by type of weapon, for core weapons as well; underbarrel weapons; changes to ranges, damage type and settings. **0.100.0.** Plain and hunting rifles, assault cannons, exotic weapons and launchers have no number of slots in the book.
 - id: PF-15 status: done   deps: [PF-14]   desc: Accessories (p. 68-74), including those that change the magazine. **0.100.0.**
-- id: PF-16 status: todo   deps: [PF-10, PF-21] desc: Statuses that Firing Squad adds (p. 106).
+- id: PF-16 status: done   deps: [PF-10, PF-21] desc: Statuses that Firing Squad adds (p. 106). **0.106.0**, with PF-21.
 - id: PF-17 status: done   deps: [PF-11]   desc: Martial arts (p. 96-106): styles and techniques with their prices in karma and nuyen, at creation and in play; Life Path stops saying "not bought"; techniques that make an Edge action cheaper. **0.101.0.** The statuses that some techniques cause stay text until PF-16.
 - id: PF-18 status: done   deps: [PF-10]   desc: Tactical networks (p. 89-91): devices, applications and what they give one member. Edge shared by the group needs the hub and stays a reminder. **0.102.0.** Left for the hub: joining a network that someone else in the group owns, and the Edge it holds. Until then each member has the device: give them its price with "Nuyen +" and buy it.
 - id: PF-19 status: done   deps: [PF-10]   desc: City chapters of the Hong Kong, Berlin and Seattle printings (from p. 321): qualities first, then gear, street weapons, vehicles and drones. Each city a source of its own, so a group can leave it out. Some qualities bring contacts, languages, availability or monthly costs. **0.103.0:** the three sources and their qualities. **0.104.0:** gear, street weapons, vehicles and drones. Not planned: the reputation modifiers and named contacts of the Seattle chapter.
@@ -404,7 +404,7 @@ Order: wrong numbers and characters that can't be made (PF-1 to PF-9), Firing Sq
   accept: (PF-11 to PF-20) every entry is in the catalogue and in the shop or picker with its price; each effect changes a number or is shown as a reminder, and `sr6_unapplied` stays at 0; tests in the repository use invented entries only.
 
 ### Playing
-- id: PF-21 status: todo   deps: []        desc: SR6 statuses as switches in play (core p. 51-53), with what they do to pools and movement.
+- id: PF-21 status: done   deps: []        desc: SR6 statuses as switches in play (core p. 51-53), with what they do to pools and movement. **0.106.0** (`sr6_traits/statuses.rs`, `Statuses.tsx`). Readings: "actions" (Confused, Zapped) leaves out Defense and everything that resists or heals; toxin resistance and drain aren't Damage Resistance; the shortest movement counts and is halved last. Not done: drugs and weapons that cause a status don't switch it on by themselves, and vehicles, magic and the Matrix only take the dice that always count.
 - id: PF-22 status: todo   deps: []        desc: What Edge does in SR4 and SR5 (SR5 core p. 56-57): each use with its cost in play and in the dice roller, and burning Edge. Today only a counter. PE-4 needs this too.
 - id: PF-23 status: todo   deps: []        desc: SR5 combat and interrupt actions with their cost in Initiative (core p. 163-168; Run & Gun p. 119-123). In the catalogue, never shown.
 - id: PF-24 status: todo   deps: []        desc: Rigging and Matrix: drone initiative (SR4, SR5 core p. 270), console noise reduction and sharing with autosofts that help only drones on it (p. 267), noise, Overwatch Score and marks (p. 230-232), Matrix damage of vehicles, Smartsoft, SR4 sensor and commlink upgrades.
@@ -462,6 +462,8 @@ printing and Chummer's data differ, **the book wins** (PF-42, above).
   accept: a grade spent on an art gives one more lesson, which must belong to that art; a second one costs as before; imported characters keep what they paid.
 - id: PF-55 status: todo   deps: [PF-7]    desc: What PF-7 left as words. SR4: the discount and the running and cover rules of one Samurai way, and fear or Intimidation of another (Way of the Samurai p. 10); the other spirit pacts (Street Magic p. 108-109); immunity to one toxin or disease (SR4A p. 92) and sealed armor (p. 327); feywear with a quality (Attitude p. 157). SR5: qualities with a regular income only have a text in the data, though `income` works there too.
   accept: each one changes a number or has a line that says to look it up; tests use invented entries.
+- id: PF-56 status: todo   deps: []        desc: The hub test `the_app_can_end_at_every_moment` can fail under load: it depends on chance whether it ends the app between writing and sending. Seen once on 2026-12-27; alone it passed 4 of 4.
+  accept: the moment is brought about on purpose, and the test passes 20 times in a row beside a full build.
 
 - id: PF-44 status: dropped deps: []       desc: The web version, phase 2 of the first plan. Dale, 2026-12-27: not wanted; the hub does what phones need from a server.
 

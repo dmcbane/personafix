@@ -25,6 +25,8 @@ interface Props {
   saved: ComputedCharacter;
   magic: Sr6Magic;
   wounds: number;
+  /** Dice that states leave to resisting, though they take them from actions. */
+  resisting: number;
   busy: boolean;
   apply: (events: LedgerEvent[]) => void;
   change: (part: Partial<Condition>) => void;
@@ -182,7 +184,7 @@ function Drams({ saved, magic, force, busy, change, apply, what }: Own & { force
 }
 
 /** Rolls against drain, and fills the boxes that are left. */
-function Resist({ saved, magic, wounds, change, roll, drain, done }: Props & { drain: Drain; done: () => void }) {
+function Resist({ saved, magic, wounds, resisting, change, roll, drain, done }: Props & { drain: Drain; done: () => void }) {
   const [value, setValue] = useState(drain.value);
   const [centered, setCentered] = useState(false);
   const [left, setLeft] = useState<number | null>(null);
@@ -194,7 +196,7 @@ function Resist({ saved, magic, wounds, change, roll, drain, done }: Props & { d
     change(hurt(saved, left, physical));
     done();
   };
-  const dice = drain.dice + wounds + (centered ? magic.grade_drain : 0);
+  const dice = drain.dice + wounds + resisting + (centered ? magic.grade_drain : 0);
   return (
     <div className="border border-cyber-yellow/50 rounded p-3 flex flex-wrap items-center gap-3" aria-label={t("Drain")}>
       <span className="text-sm text-cyber-yellow">{t("Drain of {name}", { name: drain.what })}</span>

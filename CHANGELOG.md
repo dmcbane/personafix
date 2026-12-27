@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.106.0] - 2026-12-27
+
+### Added
+- SR6 statuses in play (core p. 51-53, Firing Squad p. 106): choose them from a list, with their level or number. They change dice, the Initiative Score (also one that was rolled before), Defense and Attack Ratings, Edge and movement, and those that cancel each other do so.
+- What depends on the situation, such as whether a test takes sight, is asked below each test and weapon.
+- Burning, acid and poison: resist them at the end of the round and take what is left; poison gets weaker by itself.
+- How far an SR6 character gets with a Move and a Sprint.
+- Printed sheets show statuses that are on, with their level.
+
 ## [0.105.0] - 2026-12-27
 
 ### Added

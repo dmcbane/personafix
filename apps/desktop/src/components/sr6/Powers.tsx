@@ -51,7 +51,7 @@ function healed({ condition }: ComputedCharacter, boxes: number): Partial<Condit
 
 function Test({ of: test, saved, wounds, roll, heal }: PowersProps & { of: Sr6PowerTest; heal: (boxes: number) => void }) {
   const attributes = test.dice + test.times * shifted(saved, test.attributes);
-  const flat = test.kind === "value" ? 0 : flatDice(saved, test.attributes);
+  const flat = test.kind === "value" ? 0 : flatDice(saved, test.kind === "action" ? test.attributes : [...test.attributes, "Resisting"]);
   const pool = Math.max(0, attributes + flat + (test.kind === "action" ? wounds : 0));
   const shown = anything(test.name);
   const act = () => {

@@ -3,6 +3,7 @@ import type { ComputedCharacter, Condition, Pool, SkillPool, Sr6Reminder } from 
 import { Button, Check, Stepper } from "../magic/parts";
 import { edgeForbidden, gainEdge, noMoreEdge } from "./edgeRules";
 import { diceNow, inStates, stateDice } from "./states";
+import Statuses, { useAsked, type Playing } from "./Statuses";
 import { anything, k, name, said, t } from "../../lang";
 
 /** What brings it: something with a name, or a page of the rulebook. */
@@ -45,11 +46,11 @@ export function Reminders({ saved, change, at }: { saved: ComputedCharacter; cha
 }
 
 /** Switches for states such as being ill. They stay on until switched off. */
-export function States({ saved, change }: { saved: ComputedCharacter; change: Change }) {
+export function States(props: Playing) {
+  const { saved, change } = props;
   const now = saved.condition.states ?? {};
   // Attributes are boosted where the Essence for it is.
-  const states = (saved.sr6?.play.states ?? []).filter((s) => !s.id.startsWith("boost:") || now[s.id] > 0);
-  if (states.length === 0) return null;
+  const states = (saved.sr6?.play.states ?? []).filter((s) => !s.status && (!s.id.startsWith("boost:") || now[s.id] > 0));
   const set = (id: string, step: number) => change({ states: { ...now, [id]: step } });
   return (
     <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4">
@@ -81,6 +82,7 @@ export function States({ saved, change }: { saved: ComputedCharacter; change: Ch
           );
         })}
       </div>
+      <div className="mt-3"><Statuses {...props} /></div>
     </div>
   );
 }
@@ -122,8 +124,9 @@ function Test({ saved, wounds, sustained, change, roll, of }: TestsProps & { of:
   const base = skill ? of.pool : of.value;
   const names = skill ? [of.name, of.attribute] : [of.name];
   const more = of.situational.reduce((sum, s, i) => sum + (used.includes(i) ? s.value : 0), 0);
-  const less = (unhurt(of.name) ? 0 : wounds + sustained) + stateDice(saved, names);
-  const pool = Math.max(0, (base ?? 0) + more + less);
+  const asked = useAsked(saved, names);
+  const less = (unhurt(of.name) ? 0 : wounds + sustained) + stateDice(saved, names) + asked.dice;
+  const pool = asked.failed ? 0 : Math.max(0, (base ?? 0) + more + less);
   const shown = skill ? name("skills/skills", of.name) : anything(of.name);
   return (
     <div className="border-t border-cyber-border py-2 break-inside-avoid">
@@ -140,6 +143,7 @@ function Test({ saved, wounds, sustained, change, roll, of }: TestsProps & { of:
           {s.value > 0 ? "+" : ""}{s.value} {said(s.when)} <span className="opacity-70">({from(s.source)})</span>
         </Check>
       ))}
+      {asked.list}
       <Reminders saved={saved} change={change} at={[of.name]} />
     </div>
   );
