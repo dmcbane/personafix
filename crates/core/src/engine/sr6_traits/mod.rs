@@ -7,7 +7,7 @@ pub mod play;
 use serde_json::{Value, json};
 
 use super::{
-    sr6_arts,
+    sr6_arts, sr6_fighting,
     sr6_gear::data::rules_of,
     sr6_magic::{foci, powers},
 };
@@ -55,11 +55,12 @@ fn known(base: &CharacterBase) -> impl Iterator<Item = (&Quality, &Value)> {
     all.filter_map(|q| Some((q, q.data.as_ref()?)))
 }
 
-/// What does something without being among the belongings: powers and qualities.
+/// What does something without being among the belongings: powers, qualities and techniques.
 pub fn extras(base: &CharacterBase) -> Vec<OwnedItem> {
     let mut out = powers::as_items(base);
     out.extend(known(base).map(|(q, data)| as_item(base, q, data)));
     out.extend(sr6_arts::as_items(base));
+    out.extend(sr6_fighting::techniques(&base.items));
     out
 }
 

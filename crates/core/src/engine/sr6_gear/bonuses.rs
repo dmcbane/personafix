@@ -6,6 +6,7 @@ use super::data::{Effect, When, effects, number, rules};
 use crate::engine::{
     pools::{Pool, Pools, Situational},
     sr6::ATTRIBUTES,
+    sr6_fighting::is_art,
     sr6_magic::{
         foci,
         tradition::{PREPARATION, SPIRIT},
@@ -107,7 +108,8 @@ const DRUG: &str = "drugs/drugs";
 impl<'a> Bonuses<'a> {
     pub fn of(items: &'a [OwnedItem]) -> Self {
         let mut out = Bonuses::default();
-        for item in items {
+        // What techniques do counts once, however often they are there: they come as extras.
+        for item in items.iter().filter(|i| !is_art(i)) {
             out.add(item);
         }
         out
@@ -352,6 +354,21 @@ impl<'a> Bonuses<'a> {
 
     pub fn astral_defense_rating(&self) -> i32 {
         combine(self.effects().map(|(i, e)| (i, e, e.astral_defense_rating)))
+    }
+
+    pub fn unarmed_damage(&self) -> i32 {
+        combine(self.effects().map(|(i, e)| (i, e, e.unarmed_damage)))
+    }
+
+    /// Damage from Strength with weapons of one category or skill.
+    pub fn strength_with(&self, kinds: [&str; 2], strength: i32) -> i32 {
+        let all = self.effects();
+        let all = all.filter(|(i, e)| {
+            e.chosen_kind_strength > 0 && kinds.iter().any(|k| i.choice.eq_ignore_ascii_case(k))
+        });
+        let more = |by: i32| (strength + by - 1) / by;
+        let most = all.map(|(_, e)| more(e.chosen_kind_strength)).max();
+        most.unwrap_or(0)
     }
 
     pub fn melee_damage(&self) -> i32 {

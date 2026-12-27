@@ -134,7 +134,7 @@ impl User<'_> {
 
     fn unarmed_damage(&self) -> Damage {
         let own = self.strength().div_ceil_two();
-        let more = self.bonuses.melee_damage();
+        let more = self.bonuses.melee_damage() + self.bonuses.unarmed_damage();
         let mut out = Damage {
             value: Some(own),
             kind: "S".to_string(),
@@ -599,6 +599,8 @@ pub fn weapon(
         let close = rules.ammunition.is_empty() && ratings[1..].iter().all(Option::is_none);
         if (close || rules.skill == "Close Combat") && !rules.thrown {
             damage.raise(user.bonuses.melee_damage());
+            let kinds = [item.field("category"), rules.skill.as_str()];
+            damage.raise(user.bonuses.strength_with(kinds, user.strength()));
         }
     }
     if let Some(ammunition) = loaded.filter(|_| rules.rounds.is_empty()) {

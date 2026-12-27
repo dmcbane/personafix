@@ -6,6 +6,7 @@ use ts_rs::TS;
 
 use super::pools::{Pool, Pools, SkillFacts, SkillPool};
 use super::sr6_arts::{self, Sr6Arts, infected};
+use super::sr6_fighting::{self, Sr6CheaperEdge};
 use super::sr6_gear::{
     arms::{self, Sr6Weapon, User},
     bonuses::Bonuses,
@@ -86,6 +87,8 @@ pub struct Sr6Sheet {
     #[serde(default)]
     pub arts: Sr6Arts,
     pub play: Sr6Play,
+    #[serde(default)]
+    pub cheaper_edge: Vec<Sr6CheaperEdge>,
 }
 
 /// An attribute by its field or code. None: the character has none.
@@ -421,6 +424,7 @@ pub fn arm(c: &mut ComputedCharacter) {
     if let Some(sheet) = &mut c.sr6 {
         (sheet.weapons, sheet.vehicles) = (weapons, vehicles);
         sheet.play = play;
+        sheet.cheaper_edge = sr6_fighting::cheaper_edge(&c.base.items);
         sheet.magic = magic;
         sheet.arts = arts;
     }
@@ -452,6 +456,7 @@ pub fn sheet(
         magic: None,
         arts: Default::default(),
         play: Default::default(),
+        cheaper_edge: vec![],
     }
 }
 
@@ -461,6 +466,7 @@ pub fn unapplied(base: &CharacterBase) -> Vec<Said> {
     let extras = sr6_traits::extras(base);
     notes.extend(Bonuses::of(&base.items).with(&extras).notes);
     notes.extend(without_rules(&base.items));
+    notes.extend(sr6_fighting::notes(&base.items));
     notes.extend(sr6_life_path::unapplied(base));
     let unknown = base.qualities.iter().filter(|q| q.data.is_none());
     notes.extend(unknown.map(|q| say!("{name}: the game data doesn't have it", name = q.said())));

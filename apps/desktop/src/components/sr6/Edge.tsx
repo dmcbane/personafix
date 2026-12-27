@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { ComputedCharacter, Condition, LedgerEvent, Sr6EdgeUse } from "../../store/types";
 import { fmtErr } from "../../utils";
-import { edgeForbidden, edgeNow, gainEdge, MOST_A_ROUND, noMoreEdge, withEdge } from "./edgeRules";
+import { edgeCost, edgeForbidden, edgeNow, gainEdge, MOST_A_ROUND, noMoreEdge, withEdge } from "./edgeRules";
 import { button, field, pageShown, Stepper } from "./ui";
 import { k, name, t } from "../../lang";
 
@@ -103,7 +103,8 @@ function Use({ use: u, saved, busy, attribute, edge, forbidden, change, apply, a
   const [sure, setSure] = useState(false);
   const { condition } = saved;
   const shown = name("", u.name);
-  const cost = u.cost * times;
+  const each = edgeCost(saved, u);
+  const cost = each * times;
   const healed = u.does === "stun" || u.does === "physical" ? condition[u.does] : null;
   const useless = healed !== null ? healed < u.amount * times : u.does === "initiative" && !addInitiative;
   const spend = () => {
@@ -123,11 +124,11 @@ function Use({ use: u, saved, busy, attribute, edge, forbidden, change, apply, a
     setSure(false);
   };
   return (
-    <div className="border-t border-cyber-border py-1.5" data-edge-use={u.cost}>
+    <div className="border-t border-cyber-border py-1.5" data-edge-use={each}>
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <span className="flex-1 text-cyber-text">{shown}</span>
         {u.many && (
-          <Stepper name={shown} unit={t("times")} value={times} least={1} canRaise={u.cost * (times + 1) <= edge} onChange={(by) => setTimes(times + by)} />
+          <Stepper name={shown} unit={t("times")} value={times} least={1} canRaise={each * (times + 1) <= edge} onChange={(by) => setTimes(times + by)} />
         )}
         {!u.burn ? (
           <button disabled={cost > edge || useless || forbidden !== ""} title={forbidden} onClick={spend} aria-label={t("Spend {cost} Edge: {name}", { cost, name: shown })} className={button}>{t("{cost} Edge", { cost })}</button>
@@ -140,7 +141,7 @@ function Use({ use: u, saved, busy, attribute, edge, forbidden, change, apply, a
           <button disabled={busy || saved.base.attributes.edge < 1} onClick={() => setSure(true)} aria-label={t("Burn Edge: {name}", { name: shown })} className={button}>{t("Burn")}</button>
         )}
       </div>
-      <p className={small}>{[u.with && t("with {name}", { name: name("", u.with) }), WHEN[u.when] && t(WHEN[u.when]), u.summary, `${u.source} ${pageShown(u.page)}`].filter(Boolean).join(" · ")}</p>
+      <p className={small}>{[u.with && t("with {name}", { name: name("", u.with) }), WHEN[u.when] && t(WHEN[u.when]), u.summary, each < u.cost && t("cheaper by a martial arts technique"), `${u.source} ${pageShown(u.page)}`].filter(Boolean).join(" · ")}</p>
     </div>
   );
 }

@@ -92,6 +92,12 @@ pub const PARTS: &[Part] = &[
     part("doubleWounds", "Damage takes twice as many dice", Flag),
     part("ignoresWounds", "Damage takes no dice", Flag),
     part("meleeDamage", "Damage in close combat", Number),
+    part("unarmedDamage", "Damage without a weapon", Number),
+    part(
+        "chosenKindStrength",
+        "Points of Strength for each more damage, with the kind of weapon picked for it",
+        Number,
+    ),
     part(
         "unarmedAttackRating",
         "Attack rating without a weapon",

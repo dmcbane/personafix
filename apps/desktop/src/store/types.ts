@@ -670,6 +670,8 @@ export interface Sr6Sheet {
   magic: Sr6Magic | null;
   arts: Sr6Arts;
   play: Sr6Play;
+  /** Uses of Edge that techniques make cheaper, by id. */
+  cheaper_edge: { id: string; less: number; free: boolean }[];
 }
 
 export interface Sr6Arts {
@@ -1543,6 +1545,8 @@ export interface MartialArtPrices {
   maneuver: number;
   /** Arts that a quality gives. */
   free: string[];
+  /** SR6: how much less karma than each entry says. */
+  less: number;
 }
 
 export interface MartialArts {
@@ -1606,6 +1610,7 @@ export interface Condition {
 
 /** Something that Edge can be spent on in SR6. */
 export interface Sr6EdgeUse {
+  id: string;
   name: string;
   group: string;
   source: string;

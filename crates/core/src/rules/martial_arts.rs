@@ -35,6 +35,8 @@ pub struct Prices {
     pub maneuver: i32,
     /// Arts that a quality gives.
     pub free: Vec<String>,
+    /// SR6: how much less karma than each entry says.
+    pub less: i32,
 }
 
 /// What an art and a maneuver cost, before anything else changes it.
@@ -55,6 +57,7 @@ pub fn prices(effects: &[Effect], rules: Rules, karma: bool) -> Prices {
         technique: rules.get(Rule::TechniqueKarma),
         maneuver,
         free,
+        less: 0,
     }
 }
 

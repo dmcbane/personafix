@@ -703,7 +703,13 @@ pub(super) fn martial_arts(s: &Subject) -> Section {
     let items = &s.character.base.items;
     let mine = items.iter().filter(|i| i.kind == ART || i.kind == MANEUVER);
     let rows = mine.map(|i| {
-        let learned = i.children.iter().map(|c| s.name(&[&c.kind], &c.name));
+        let learned = i.children.iter().map(|c| {
+            let name = s.name(&[&c.kind], &c.name);
+            match c.choice.as_str() {
+                "" => name,
+                choice => format!("{name} ({})", s.name(&[""], choice)),
+            }
+        });
         Row {
             cells: vec![
                 s.name(&[&i.kind], &i.name),

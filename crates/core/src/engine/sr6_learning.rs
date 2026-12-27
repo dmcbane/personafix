@@ -6,6 +6,7 @@ use super::sr6::{
     ATTRIBUTES, EXPERT, LANGUAGE, SPECIAL, SPECIALIZED, Traits, attribute, skill_blocked,
 };
 use super::sr6_arts;
+use super::sr6_fighting;
 use super::sr6_magic::{self, foci, grades, tradition::is_magical};
 use super::sr6_matrix::{emerged::raised_limit, learning as resonance};
 use crate::ledger::events::LedgerEvent;
@@ -15,6 +16,7 @@ use crate::model::{
     skills::{Skill, Specialization},
 };
 use crate::rules::{
+    martial_arts::Prices,
     sr6::MOST_IN_PLAY,
     sr6_creation::{EXPERTISE, KNOWLEDGE, MOST_AT_CREATION, SPECIALIZATION, levels},
 };
@@ -119,6 +121,10 @@ pub fn of(c: &ComputedCharacter, facts: &[SkillFacts], creation: bool) -> Learni
             new("Knowledge", KNOWLEDGE),
             new(LANGUAGE, traits.languages().0.0),
         ],
+        martial_arts: Prices {
+            less: sr6_fighting::less_karma(&c.base.qualities),
+            ..Default::default()
+        },
         ..Default::default()
     }
 }
@@ -364,6 +370,9 @@ fn price(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<(i32, i32)
             item, nuyen, karma, ..
         } => {
             check_nuyen(*nuyen)?;
+            if let Some(price) = sr6_fighting::learn(&c.base, event)? {
+                return Ok(Some(price));
+            }
             if is_magical(&item.kind) {
                 return Err(say!(
                     "{name} is only for the Awakened",
@@ -483,8 +492,10 @@ mod tests {
     use super::*;
     use crate::engine::sr6::pools;
     use crate::ledger::projection::project;
+    use crate::model::items::OwnedItem;
     use crate::model::{character::CharacterBase, magic::MagicTradition, skills::KnowledgeSkill};
     use crate::rules::{sr6::SR6Rules, sr6_creation::tests::blank};
+    use serde_json::json;
 
     fn facts() -> Vec<SkillFacts> {
         let fact = |name: &str, attribute: &str, defaults, exotic| SkillFacts {
@@ -691,6 +702,34 @@ mod tests {
             cost: 5,
         };
         assert!(play(&miner(1), &[gear]).unwrap_err().contains("gear"));
+    }
+
+    #[test]
+    fn martial_arts_cost_karma_and_nuyen() {
+        let item = |kind: &str, karma: i32| OwnedItem {
+            id: kind.to_string(),
+            catalog_id: kind.to_string(),
+            kind: kind.to_string(),
+            data: json!({"art": {"karma": karma, "categories": ["General"]}}),
+            ..Default::default()
+        };
+        let buy = |item: OwnedItem, parent: Option<&str>, karma| LedgerEvent::ItemAcquired {
+            item: Box::new(item),
+            parent_id: parent.map(str::to_string),
+            nuyen: 40,
+            karma,
+        };
+        let style = item(sr6_fighting::ART, 9);
+        let technique = item(sr6_fighting::TECHNIQUE, 4);
+        let both = [
+            buy(style.clone(), None, 9),
+            buy(technique, Some(sr6_fighting::ART), 4),
+        ];
+        let c = play(&miner(1), &both).unwrap();
+        assert_eq!((c.total_karma_spent, c.nuyen), (13, -80));
+        assert_eq!(c.base.items[0].children.len(), 1);
+        let cheap = play(&miner(1), &[buy(style, None, 0)]).unwrap_err();
+        assert_eq!(cheap, "That costs 9 karma, not 0");
     }
 
     #[test]

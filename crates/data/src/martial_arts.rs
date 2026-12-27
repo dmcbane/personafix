@@ -1,5 +1,6 @@
 //! The martial arts there are, as items ready to be learned.
 
+use personafix_core::engine::sr6_fighting;
 use personafix_core::model::{edition::Edition, items::OwnedItem};
 use personafix_core::rules::martial_arts::{ART, MANEUVER, TECHNIQUE};
 use serde::Serialize;
@@ -8,7 +9,7 @@ use sqlx::SqlitePool;
 
 use crate::{
     DataError, DataResult,
-    catalog::everything,
+    catalog::{CatalogItem, everything},
     shop::{catalogue, text},
 };
 
@@ -49,6 +50,48 @@ fn each(v: Option<&Value>) -> Vec<&Value> {
     }
 }
 
+/// A style with the technique that comes with it, and what else it teaches: once for each thing that
+/// a technique can be learned for.
+fn sr6_style(mut style: OwnedItem, all: &[OwnedItem], known: &[CatalogItem]) -> DataResult<Art> {
+    let read =
+        |item: &OwnedItem| sr6_fighting::facts(item).map_err(|e| DataError::Invalid(e.to_string()));
+    let teaches = read(&style)?;
+    if let Some(own) = teaches.signature {
+        match all.iter().find(|t| t.catalog_id == own.id) {
+            Some(technique) => style.children.push(OwnedItem {
+                included: true,
+                choice: own.choice,
+                ..technique.clone()
+            }),
+            // It can be of a book that isn't in use.
+            None if known.iter().any(|k| k.id == own.id) => {}
+            None => {
+                let problem = format!("{}: there is no technique '{}'", style.name, own.id);
+                return Err(DataError::Invalid(problem));
+            }
+        }
+    }
+    let mut options = vec![];
+    for technique in all {
+        let facts = read(technique)?;
+        let taught = |c: &String| c == sr6_fighting::GENERAL || teaches.categories.contains(c);
+        if !facts.categories.iter().any(taught) {
+            continue;
+        }
+        if facts.picks.is_empty() {
+            options.push(technique.clone());
+        }
+        options.extend(facts.picks.into_iter().map(|choice| OwnedItem {
+            choice,
+            ..technique.clone()
+        }));
+    }
+    Ok(Art {
+        item: style,
+        options,
+    })
+}
+
 pub async fn list(pool: &SqlitePool, edition: Edition) -> DataResult<MartialArts> {
     let of_kind = async |kind: &str| -> DataResult<Vec<OwnedItem>> {
         let all = catalogue(pool, edition, kind).await?;
@@ -56,6 +99,15 @@ pub async fn list(pool: &SqlitePool, edition: Edition) -> DataResult<MartialArts
     };
     let techniques = of_kind(TECHNIQUE).await?;
     let known = everything(pool, edition, TECHNIQUE).await?;
+    if edition == Edition::SR6 {
+        let styles = of_kind(ART).await?.into_iter();
+        return Ok(MartialArts {
+            arts: styles
+                .map(|s| sr6_style(s, &techniques, &known))
+                .collect::<DataResult<_>>()?,
+            maneuvers: vec![],
+        });
+    }
     let mut arts = vec![];
     for mut art in of_kind(ART).await? {
         let options = if edition == Edition::SR4 {
@@ -144,6 +196,63 @@ mod tests {
 
     fn art<'a>(all: &'a MartialArts, name: &str) -> &'a Art {
         all.arts.iter().find(|a| a.item.name == name).unwrap()
+    }
+
+    #[tokio::test]
+    async fn an_sr6_style_brings_one_technique_and_teaches_its_categories() {
+        let entry = |name: &str, art: Value| json!({"name": name, "id": name, "art": art});
+        let pool = crate::sr6_shop::tests::shop(&[
+            (
+                ART,
+                entry(
+                    "Mopping",
+                    json!({"karma": 9, "categories": ["Wet"],
+                    "signature": {"id": "Aim", "choice": "Walls"}}),
+                ),
+            ),
+            (
+                TECHNIQUE,
+                entry(
+                    "Aim",
+                    json!({"categories": ["Dry", "Wet"], "picks": ["Walls", "Floors"]}),
+                ),
+            ),
+            (TECHNIQUE, entry("Sweep", json!({"categories": ["Dry"]}))),
+            (TECHNIQUE, entry("Bow", json!({"categories": ["General"]}))),
+        ])
+        .await;
+        let all = list(&pool, Edition::SR6).await.unwrap();
+        let mopping = art(&all, "Mopping");
+        let own = &mopping.item.children[0];
+        assert!(own.included && own.name == "Aim" && own.choice == "Walls");
+        let options = mopping.options.iter();
+        let options: Vec<_> = options.map(|o| (&*o.name, &*o.choice)).collect();
+        assert_eq!(options, [("Aim", "Walls"), ("Aim", "Floors"), ("Bow", "")]);
+    }
+
+    /// Every technique can be learned, and what it says about Edge is about uses there are.
+    #[tokio::test]
+    #[ignore = "needs game_data.db and the user's own SR6 books"]
+    async fn the_books_arts_fit_together() {
+        let pool = game().await;
+        let all = list(&pool, Edition::SR6).await.unwrap();
+        assert!(all.arts.len() > 30, "{}", all.arts.len());
+        let uses = everything(&pool, Edition::SR6, "edge/uses").await.unwrap();
+        let techniques = everything(&pool, Edition::SR6, TECHNIQUE).await.unwrap();
+        assert!(techniques.len() > 35, "{}", techniques.len());
+        for technique in techniques {
+            let mut taught = all.arts.iter().flat_map(|a| &a.options);
+            let found = taught.find(|o| o.catalog_id == technique.id);
+            let facts = sr6_fighting::facts(found.expect(&technique.name)).unwrap();
+            for id in facts.less_edge.iter().chain(&facts.free_edge) {
+                assert!(uses.iter().any(|u| u.id == *id), "{id}");
+            }
+        }
+        for art in &all.arts {
+            assert_eq!(art.item.children.len(), 1, "{}", art.item.name);
+            let problems = sr6_fighting::problems(std::slice::from_ref(&art.item));
+            assert!(problems.is_empty(), "{problems:?}");
+        }
     }
 
     #[tokio::test]

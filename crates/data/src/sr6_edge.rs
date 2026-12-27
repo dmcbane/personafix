@@ -31,7 +31,8 @@ pub enum Does {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub struct EdgeUse {
-    /// These four are filled in from the entry itself.
+    /// These five are filled in from the entry itself.
+    pub id: String,
     pub name: String,
     pub group: String,
     pub source: String,
@@ -80,6 +81,7 @@ pub async fn uses(pool: &SqlitePool) -> DataResult<Vec<EdgeUse>> {
                 page: shop::text(&data, "page").to_string(),
                 source: shop::text(&data, "source").to_string(),
                 name: listing.name,
+                id: listing.id,
                 ..e
             })
         });

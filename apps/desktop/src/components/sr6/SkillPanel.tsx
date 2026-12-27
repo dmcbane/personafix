@@ -3,6 +3,7 @@ import { useCharacterStore } from "../../store/characterStore";
 import { lifePath } from "../../store/sr6Draft";
 import type { KnowledgeSkill, Raise, Skill } from "../../store/types";
 import Suggest from "../Suggest";
+import { DraftMartialArts } from "./MartialArts";
 import { button, change, field, RemoveButton, row, Stepper, Title } from "./ui";
 import { anything, k, name as named, said, sorted, t } from "../../lang";
 
@@ -188,6 +189,7 @@ export default function SkillPanel() {
         <button aria-label={t("Add skill")} disabled={!picked} onClick={add} className={button}>{t("Add")}</button>
       </div>
       <Knowledge known={draft.knowledge_skills} life={life} />
+      <DraftMartialArts />
     </div>
   );
 }

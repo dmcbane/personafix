@@ -126,7 +126,6 @@ pub async fn list_martial_arts(
     edition: Edition,
     state: State<'_, AppState>,
 ) -> Result<MartialArts, AppError> {
-    except_sr6(edition, "Martial arts")?;
     let pool = get_game_pool(&state).await?;
     martial_arts::list(&pool, edition)
         .await

@@ -3,6 +3,7 @@ import { attributeShown, skillShown, specShown } from "../../store/helpers";
 import { Fragment, useState } from "react";
 import type { ComputedCharacter, LedgerEvent, Raise } from "../../store/types";
 import MartialArtsPanel from "../MartialArtsPanel";
+import Sr6MartialArts from "../sr6/MartialArts";
 import Suggest from "../Suggest";
 
 const button =
@@ -163,7 +164,15 @@ export default function LearningSection({
         }
       />
 
-      {!sr6 && <h3 className={heading}>{t("Martial arts")}</h3>}
+      <h3 className={heading}>{t("Martial arts")}</h3>
+      {sr6 && <Sr6MartialArts
+        items={base.items}
+        less={learning.martial_arts.less}
+        karma={left}
+        nuyen={saved.nuyen}
+        busy={applying}
+        onAdd={(item, parent_id, { karma, nuyen }) => void apply({ ItemAcquired: { item, parent_id, nuyen, karma } })}
+      />}
       {!sr6 && <MartialArtsPanel
         edition={base.edition}
         items={base.items}

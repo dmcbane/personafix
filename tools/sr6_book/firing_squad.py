@@ -19,6 +19,7 @@ ITEMS = (11, 45)  # and of the descriptions
 CUSTOM = (56, 74)  # changes to weapons and accessories, each with a box of its own
 EDGE = (92, 96)
 QUALITIES = (129, 130)
+ARTS = (97, 106)
 BOXES = (120,)  # pages with a quality in a box
 
 COLUMNS = {"MODE": "MODES", "AVAIL": "AVAILABILITY", "DR": "DEFENSE RATING", "ATTACK RATING": "ATTACK RATINGS"}
@@ -364,10 +365,64 @@ def qualities(book):
             characters.quality(book, layout.Entry(title.page, name, title.size, lines=lines), "Negative")
 
 
+def martial_arts(book):
+    """Styles and techniques. Both say their categories at the end; a style also what comes with it."""
+    prices = {}
+    for n in range(ARTS[0], ARTS[1] + 1):
+        for t in layout.find_tables(book.page(n)):
+            if {"ART", "KARMA"} <= set(t.labels):
+                for r in t.rows:
+                    price = shared(book, f"p. {n} {r['ART']}", {"COST": r["INSTRUCTION COST"]})
+                    kind = "techniques" if "technique" in r["ART"].lower() else "martialarts"
+                    prices[kind] = (int(r["KARMA"]), price | {"learningTime": r["LEARNING TIME"]})
+    styles, techniques, needs = [], {}, {}
+
+    def add(kind, name, e, categories):
+        karma, fields = prices[kind]
+        kinds = [c.strip() for c in categories.split(",")]
+        above = "Martial arts" if kind == "martialarts" else kinds[0]
+        fields = fields | PROSE | {"art": {"karma": karma, "categories": kinds}}
+        return book.add(f"martialarts/{kind}", re.sub(r"(?<=/) ", "", name), e.page, above, **fields)
+
+    for e in book.section(*ARTS, "Traditional Martial Arts", "New Statuses"):
+        text = " ".join(layout.clean(p) for p in e.paragraphs())
+        text = re.sub(r"(?<=[a-z])- (?=[a-z])", "", text)
+        end = re.search(r"\bCategor(?:y|ies): ([\w, ]+?)(?:;? ([Rr]equires .*))?(?:;.*)?(?: (?:Signature )?Techniques?: (.+))?\.?$", text)
+        if not end:
+            if e.level < 15 and text:
+                book.problem(f"p. {e.page - 1} {e.name}: no category")
+            continue
+        categories, required, signature = end[1], end[2] or end[0], end[3]
+        if not signature:
+            item = add("techniques", e.name, e, categories)
+            techniques[item["id"]] = item
+            if m := re.search(r"requires the (.+?) technique", required):
+                needs[item["id"]] = m[1]
+            continue
+        # One text for two styles: "A (Red)/B (Blue)".
+        parts = [re.fullmatch(r"(.+) \((.+?)\)", s) for s in signature.split("/")]
+        if len(parts) > 1 and all(parts):
+            styles += [(add("martialarts", m[2], e, categories), m[1]) for m in parts]
+        else:
+            styles.append((add("martialarts", e.name, e, categories), signature))
+
+    by_name = {plain(t["name"]): id for id, t in techniques.items()}
+    for item, signature in styles:
+        found = {"id": by_name.get(plain(signature))}
+        if not found["id"] and (m := re.fullmatch(r"(.+) \((.+)\)", signature)):
+            found = {"id": by_name.get(plain(m[1])), "choice": m[2]}
+        if not found["id"]:
+            book.problem(f"p. {item['page']} {item['name']}: there is no technique {signature!r}")
+            continue
+        item["art"]["signature"] = found
+    for id, name in needs.items():
+        techniques[id]["art"]["requires"] = [by_name[plain(name)]]
+
+
 def itself(book):
     """The book in the list that a table chooses from. The fork lists the other two."""
     book.add("books/books", "Shadowrun: Firing Squad", 2, code=book.source)
     book.items[-1]["source"] = ""
 
 
-STEPS = (itself, weapons, grenades, ammunition, customizing, armor, edge, qualities)
+STEPS = (itself, weapons, grenades, ammunition, customizing, armor, edge, qualities, martial_arts)

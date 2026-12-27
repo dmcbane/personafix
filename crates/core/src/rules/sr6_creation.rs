@@ -8,6 +8,7 @@ use crate::engine::sr6::{
     ATTRIBUTES, EXPERT, LANGUAGE, SPECIAL, Traits, adjustable, attribute, skill_blocked,
 };
 use crate::engine::sr6_arts::{infected, requirements};
+use crate::engine::sr6_fighting;
 use crate::engine::sr6_gear::{self, essence, fit};
 use crate::engine::sr6_magic;
 use crate::engine::sr6_matrix::{
@@ -207,6 +208,7 @@ impl Creation<'_> {
             + self.learned_karma()
             + self.life().map_or(0, |life| life.contact_karma)
             + sr6_magic::foci::karma(&draft.items)
+            + sr6_fighting::karma(&draft.items, &draft.qualities)
             + draft.purchases.nuyen_points.unwrap_or(0);
         Accounts {
             attribute_points: ATTRIBUTES.iter().map(|a| self.points(a.0)).sum(),
@@ -581,6 +583,9 @@ impl Creation<'_> {
                     gained
                 ),
             );
+        }
+        for problem in sr6_fighting::problems(&self.draft.items) {
+            out.error("martial_arts", problem);
         }
         for problem in sr6_traits::picks(&self.draft.qualities) {
             out.error("qualities", problem);
@@ -964,6 +969,31 @@ pub(crate) mod tests {
             data: Some(json!({"id": name, "effects": effects})),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn martial_arts_are_paid_for_with_karma_and_nuyen() {
+        let entry = |kind: &str, karma: i32, cost: &str| OwnedItem {
+            kind: kind.to_string(),
+            catalog_id: kind.to_string(),
+            data: json!({"cost": cost, "art": {"karma": karma, "categories": ["Mopping"]}}),
+            ..Default::default()
+        };
+        let mut draft = blank();
+        let mut style = entry(sr6_fighting::ART, 9, "300");
+        style.children = vec![entry(sr6_fighting::TECHNIQUE, 4, "200")];
+        let before = (line(&draft, "karma").0, line(&draft, "resources").0);
+        let wrong = errors(&draft);
+        draft.items = vec![style];
+        assert_eq!(line(&draft, "karma").0, before.0 + 13);
+        assert_eq!(line(&draft, "resources").0, before.1 + 500);
+        assert_eq!(errors(&draft).len(), wrong.len());
+        draft.items[0].data["art"]["categories"] = json!([]);
+        let found = errors(&draft);
+        assert!(
+            found.iter().any(|e| e.contains("doesn't teach")),
+            "{found:?}"
+        );
     }
 
     #[test]

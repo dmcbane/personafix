@@ -186,6 +186,8 @@ pub struct ItemRules {
     pub eases_strength: u8,
     /// Of a part: the weapon takes no more Strength than this.
     pub strength_at_most: Option<u8>,
+    /// Of a quality: how much less karma each martial art and technique costs.
+    pub art_karma_less: i32,
     /// Of a magazine: rounds it holds more than the weapon's own, for each point of its rating
     /// if it has one, and how many times as many.
     pub magazine_adds: i32,
@@ -291,6 +293,11 @@ pub struct Effect {
     pub wound_offset: i32,
     /// Added to the damage of attacks in close combat.
     pub melee_damage: i32,
+    /// Only of those without a weapon.
+    pub unarmed_damage: i32,
+    /// Weapons of the kind picked for it do one more damage in close combat for each so many
+    /// points of Strength, rounded up.
+    pub chosen_kind_strength: i32,
     /// Added to the attack ratings of any weapon in the hands of the character.
     pub wielded_attack_rating: i32,
     /// Dice for attacks with the weapon picked for it, by name.
@@ -385,6 +392,7 @@ pub fn effects(item: &OwnedItem) -> Result<Vec<Effect>, Said> {
             &mut e.chosen_attribute,
             &mut e.wound_offset,
             &mut e.melee_damage,
+            &mut e.unarmed_damage,
             &mut e.stun_boxes,
             &mut e.overflow,
             &mut e.minor_actions,

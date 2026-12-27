@@ -328,6 +328,20 @@ Parts that a weapon was sold with (`includes`) take no slot and don't change its
 `armor/armors`, `armor/mods`: `defenseRating` is added to the wearer's defense rating,
 `socialRating` to Charisma for comparing Social Ratings (Firing Squad p. 50).
 
+`martialarts/martialarts` and `martialarts/techniques` (Firing Squad p. 96-106): `cost` is in nuyen and
+`learningTime` as printed. The rest is in `art`:
+
+| Field of `art` | Meaning |
+|---|---|
+| `karma`, `categories` | Its price; what a style teaches, or what a technique belongs to (`General`: any style) |
+| `signature` | Of a style: `id` and `choice` of the technique that comes with it, whatever its category |
+| `picks` | Of a technique: what it can be learned for, once each |
+| `requires` | Techniques that have to be known first, by id. One that comes with a style needs none |
+| `lessEdge`, `freeEdge` | Entries of `edge/uses` that cost a point less, but at least 1, or nothing at all |
+
+What a technique does is in `effects` and `play`, like for anything else. It counts once, even if two styles
+come with it.
+
 ## Equipment
 
 `gear/gears`: `deviceRating`, `attack`, `sleaze`, `dataProcessing`, `firewall`, `programSlots`,

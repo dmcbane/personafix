@@ -1,6 +1,7 @@
 //! Whether what is fitted in an SR6 item belongs there and has room.
 
 use super::data::{ItemRules, number, quantity, rules, text};
+use crate::engine::sr6_fighting::is_art;
 use crate::engine::{expr::CapacityUse, fit::capacity::Room};
 use crate::model::items::OwnedItem;
 use crate::model::said::{self, Said};
@@ -273,7 +274,7 @@ fn not_taken(weapon: &OwnedItem, holder: &OwnedItem) -> Vec<Said> {
 /// What doesn't fit in these items, or in anything in them.
 pub fn problems(items: &[OwnedItem]) -> Vec<Said> {
     let mut out = vec![];
-    for item in items {
+    for item in items.iter().filter(|i| !is_art(i)) {
         match rules(item) {
             Ok(rules) if item.kind == "weapons/weapons" => {
                 weapon_problems(item, &mut out);

@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.101.0] - 2026-12-27
+
+### Added
+- Martial arts for SR6, read from your own Firing Squad: 33 styles, each with the technique that comes with
+  it, and 40 techniques. They cost karma and nuyen, while a character is made and in play.
+- A style teaches the techniques of its categories and those that go with any. One that needs another first
+  says so, and none is paid for twice.
+- Techniques change damage without a weapon or with one kind of weapon, make uses of Edge cheaper or free on
+  the play screen, and are shown with the attacks, defense and other tests they are about.
+- The quality of the Companion that makes martial arts cheaper does so.
+
+### Changed
+- Life Path stops saying that a martial art isn't bought once it is.
+
 ## [0.100.0] - 2026-12-27
 
 ### Added

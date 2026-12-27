@@ -136,7 +136,7 @@ export function martialArts(items: OwnedItem[]): { id: string; name: string; tea
   return mine.map((i) => ({
     id: i.id,
     name: i.kind === "martialarts/maneuvers" ? t("Maneuver: {name}", { name: name(i.kind, i.name) }) : [name(i.kind, i.name), i.rating || ""].join(" ").trim(),
-    teaches: i.children.map((c) => name(c.kind, c.name)).join(", "),
+    teaches: i.children.map((c) => (c.choice ? `${name(c.kind, c.name)} (${name("", c.choice)})` : name(c.kind, c.name))).join(", "),
   }));
 }
 

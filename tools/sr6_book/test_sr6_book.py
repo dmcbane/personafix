@@ -335,6 +335,37 @@ class FiringSquad(unittest.TestCase):
         self.assertEqual([(i["name"], i["edge"]["cost"]) for i in b.items], [("Loud Humming", 7), ("Whistle", 9)])
         self.assertTrue(any("Silent Humming" in p for p in b.problems), b.problems)
 
+    def test_martial_arts_name_what_comes_with_them(self):
+        columns = (60, 160, 260, 320)
+        b = book([
+            ("entry", 54, 40, "Traditional Martial Arts"),
+            ("entry", 54, 60, "Mopping"),
+            ("prose", 68, 80, "Old. Categories: Wet, Dry Signature Technique: Low Swing"),
+            ("entry", 54, 100, "Red Broom and Blue Broom"),
+            ("prose", 68, 120, "Category: Dry Signature Techniques: Aim (Walls) (Blue Broom)/Low Swing (Red Broom)"),
+            ("entry", 54, 140, "Dusting"), ("prose", 68, 160, "Category: Dry Signature Technique: Unheard Of"),
+            ("entry", 54, 180, "Low Swing"), ("prose", 68, 200, "Swing. Category: Wet"),
+            ("entry", 54, 220, "Aim"), ("prose", 68, 240, "Aim. Categories: Dry, Wet; requires the Low Swing technique"),
+            ("entry", 54, 260, "New Statuses"),
+            ("title", 60, 300, "LEARNING"),
+            *row(320, "ART", "LEARNING TIME", "KARMA", "INSTRUCTION COST", role="head", xs=columns),
+            *row(332, "New Style", "9 days", "3", "700¥", xs=columns),
+            *row(344, "New Technique", "2 days", "1", "90¥", xs=columns),
+        ], source="FS")  # fmt: skip
+        firing_squad.ARTS = (0, 0)
+        firing_squad.martial_arts(b)
+        arts = {i["name"]: i for i in b.items}
+        self.assertEqual(sorted(arts), ["Aim", "Blue Broom", "Dusting", "Low Swing", "Mopping", "Red Broom"])
+        swing = {"id": "fs-martialarts-techniques-low-swing"}
+        self.assertEqual(arts["Mopping"]["art"], {"karma": 3, "categories": ["Wet", "Dry"], "signature": swing})
+        self.assertEqual((arts["Mopping"]["cost"], arts["Mopping"]["learningTime"]), ("700", "9 days"))
+        self.assertEqual(arts["Red Broom"]["art"]["signature"], swing)
+        aim = {"id": "fs-martialarts-techniques-aim", "choice": "Walls"}
+        self.assertEqual(arts["Blue Broom"]["art"]["signature"], aim)
+        self.assertEqual(arts["Aim"]["art"], {"karma": 1, "categories": ["Dry", "Wet"], "requires": [swing["id"]]})
+        self.assertEqual(len(b.problems), 1)
+        self.assertIn("Unheard Of", b.problems[0])
+
     def test_qualities_are_read_from_the_text_and_from_boxes(self):
         b = book([
             ("entry", 54, 40, "(New and Modified Qualities)"),

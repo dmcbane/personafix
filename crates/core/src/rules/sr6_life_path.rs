@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 
 use super::sr6_creation::{KNOWLEDGE, MOST_AT_CREATION};
 use super::sr6_start::{LEARNED_PER_POINT, Learning, Start, first_talent, learns, raised};
+use crate::engine::sr6_fighting::is_art;
 use crate::engine::{
     pools::SkillFacts,
     sr6::{ATTRIBUTES, LANGUAGE, LANGUAGE_LEVELS, SPECIAL, Traits, range},
@@ -876,7 +877,11 @@ pub fn unapplied(base: &CharacterBase) -> Vec<Said> {
     for step in steps {
         let (book, page) = (&step.module.source, &step.module.page);
         let arts = step.martial_arts.trim();
-        if step.module.martial_arts && !arts.is_empty() {
+        // Once one of them is learned, nobody needs to be told.
+        let learned = base.items.iter().filter(|i| is_art(i));
+        let mut names = learned.flat_map(|i| [i].into_iter().chain(&i.children));
+        let done = names.any(|i| arts.to_lowercase().contains(&i.name.to_lowercase()));
+        if step.module.martial_arts && !arts.is_empty() && !done {
             notes.push(say!(
                 "Martial arts ({arts}): not bought, see {book} p. {page}",
                 arts,
@@ -903,6 +908,7 @@ pub fn unapplied(base: &CharacterBase) -> Vec<Said> {
 mod tests {
     use super::*;
     use crate::engine::sr6_magic::spells;
+    use crate::model::items::OwnedItem;
     use crate::model::{
         build::BuildMethod,
         sr6::Sr6Talent,
@@ -1407,6 +1413,14 @@ mod tests {
         life(&mut d).steps[0].quality_path = "Dig deeper".to_string();
         let notes = unapplied(&d.as_base());
         assert!(notes[0].contains("Mole Kick"));
+        let mut base = d.as_base();
+        base.items = vec![OwnedItem {
+            kind: "martialarts/martialarts".to_string(),
+            name: "Mole kick".to_string(),
+            data: serde_json::json!({"art": {}}),
+            ..Default::default()
+        }];
+        assert_eq!(unapplied(&base).len(), notes.len() - 1);
         assert!(notes[1].contains("Path of Dust (Dig deeper): not started"));
     }
 
