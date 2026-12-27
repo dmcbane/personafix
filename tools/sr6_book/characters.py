@@ -272,6 +272,8 @@ def quality(book, e, category, kind="qualities/qualities", **extra):
         fields |= {"karmaFrom": sign * int(m[1]), "karmaTo": sign * int(m[2])}
     elif text and re.match("none", text, re.I):
         fields["karma"] = "0"
+    elif prices := re.findall(r"([A-Z][\w ]*):\s*(\d+) Karma", text or ""):
+        fields["prices"] = [{"label": label, "karma": sign * int(n)} for label, n in prices]
     elif text and re.search(r"\d", text):
         fields["karmaText"] = re.split(r"(?<=[a-z\d])\. ", text)[0][:60]
     else:

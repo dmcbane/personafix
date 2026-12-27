@@ -4,8 +4,10 @@ It prints every weapon twice: in the tables at the back, which are read here, an
 description. The second table gives the class of the weapon, and differences between them are noted.
 """
 
+import dataclasses
 import re
 
+import characters
 import gear
 import layout
 import values as v
@@ -13,6 +15,9 @@ from kinds import PROSE, merge, plain, shared
 
 STATS = (152, 157)  # printed pages of the tables at the back
 ITEMS = (11, 45)  # and of the descriptions
+EDGE = (92, 96)
+QUALITIES = (129, 130)
+BOXES = (120,)  # pages with a quality in a box
 
 COLUMNS = {"MODE": "MODES", "AVAIL": "AVAILABILITY", "DR": "DEFENSE RATING", "ATTACK RATING": "ATTACK RATINGS"}
 WEAPON = {"WEAPON", "TYPE", "DV", "MODES", "ATTACK RATINGS", "AMMO", "AVAILABILITY", "COST"}
@@ -232,10 +237,53 @@ def armor(book):
             book.add(kind, name, t.page, category, **fields)
 
 
+def edge(book):
+    actions = book.section(*EDGE, "New Edge Actions", "New Edge Boosts")
+    for e in actions:
+        text = " ".join(layout.clean(p) for p in e.paragraphs())
+        if m := re.search(r"Cost: (\d+) Edge$", text):
+            goes_with = ", ".join(re.sub(r"^\((.*)\)$", r"\1", s) for s in e.subtitles)
+            fields = {"cost": int(m[1])} | ({"with": goes_with} if goes_with else {})
+            book.add("edge/uses", e.name, e.page, "Edge actions", edge=fields)
+        else:
+            book.problem(f"p. {e.page - 1} {e.name}: no cost in Edge")
+    cost = None
+    for e in book.section(*EDGE, "New Edge Boosts", "Martial Arts"):
+        if m := re.fullmatch(r"(\d+)-Edge Boost", e.name, re.I):
+            cost = int(m[1])
+        elif cost:
+            book.add("edge/uses", re.sub(r" \(\w\)$", "", e.name), e.page, "Boosts", edge={"cost": cost})
+        else:
+            book.problem(f"p. {e.page - 1} {e.name}: no cost in Edge")
+
+
+def qualities(book):
+    """All of them are negative ones."""
+    above = ""
+    for e in book.section(QUALITIES[0], QUALITIES[1], r"\(New and Modified Qualities\)", "Quality Paths"):
+        if not e.paragraphs():  # the brackets are a heading of their own
+            above = e.name
+            continue
+        whole = dataclasses.replace(e, name=f"{above} {e.name}".strip())
+        above = ""
+        characters.quality(book, whole, "Negative")
+    for n in BOXES:
+        texts = sorted(book.page(n).fragments, key=lambda f: f.y0)
+        titles = [(f, m[1]) for f in texts if (m := re.match(r"new quality: (.+)", f.text, re.I))]
+        if not titles:
+            book.problem(f"p. {n}: no box with a new quality")
+        for title, name in titles:
+            below = [f for f in texts if f.y0 > title.y0 and abs(f.x0 - title.x0) < 25]
+            labels = [i for i, f in enumerate(below) if f.text in ("Bonus", "Game Effect")]
+            words = [f.text for f in below[labels[0] + 1 : labels[1]]] if len(labels) > 1 else []
+            lines = [(f"<b>Bonus:</b> {' '.join(words)}", True)]
+            characters.quality(book, layout.Entry(title.page, name, title.size, lines=lines), "Negative")
+
+
 def itself(book):
     """The book in the list that a table chooses from. The fork lists the other two."""
     book.add("books/books", "Shadowrun: Firing Squad", 2, code=book.source)
     book.items[-1]["source"] = ""
 
 
-STEPS = (itself, weapons, grenades, ammunition, armor)
+STEPS = (itself, weapons, grenades, ammunition, armor, edge, qualities)

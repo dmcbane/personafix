@@ -114,6 +114,15 @@ class Entries(unittest.TestCase):
         q = characters.quality(b, layout.read_entries(b.pages)[0], "Negative")
         self.assertEqual((q["name"], q["karma"], q["perLevel"], q["maxLevel"]), ("Loud Humming", "-9", True, 3))
 
+    def test_a_quality_can_have_a_price_for_each_kind(self):
+        b = book([
+            ("entry", 54, 60, "Fear of Noise"),
+            ("prose", 81, 80, "<b>Bonus:</b> Loud: 7 Karma; Very loud: 9 Karma"),
+        ])  # fmt: skip
+        q = characters.quality(b, layout.read_entries(b.pages)[0], "Negative")
+        self.assertEqual(q["prices"], [{"label": "Loud", "karma": -7}, {"label": "Very loud", "karma": -9}])
+        self.assertNotIn("karmaText", q)
+
 
 class Priorities(unittest.TestCase):
     def test_one_entry_for_each_letter_and_column(self):
@@ -310,6 +319,34 @@ class FiringSquad(unittest.TestCase):
             ("sub", 60, 50, "ammo"), *row(80, *cols, role="head", xs=WIDE), *row(95, "Peas", "–7", "+7/+9/—/–3/–3", "7(L)", "x7", xs=WIDE)])  # fmt: skip
         peas = b.items[0]
         self.assertEqual((peas["attackRatingModifiers"], peas["damageModifier"], peas["costMultiplier"]), ([7, 9, 0, -3, -3], -7, 7))
+
+    def test_edge_actions_and_boosts_have_their_cost(self):
+        b = book([
+            ("entry", 54, 40, "New Edge Actions"),
+            ("entry", 54, 60, "Loud Humming"), ("prose", 68, 80, "Hum at them. Cost: 7 Edge"),
+            ("entry", 54, 100, "Silent Humming"), ("prose", 68, 120, "Nobody knows."),
+            ("entry", 54, 140, "New Edge Boosts"), ("entry", 54, 160, "9-Edge Boost"),
+            ("entry", 54, 180, "Whistle (Q)"), ("prose", 68, 200, "Whistle."),
+            ("entry", 54, 220, "Martial Arts"),
+        ], source="FS")  # fmt: skip
+        firing_squad.EDGE = (0, 0)
+        firing_squad.edge(b)
+        self.assertEqual([(i["name"], i["edge"]["cost"]) for i in b.items], [("Loud Humming", 7), ("Whistle", 9)])
+        self.assertTrue(any("Silent Humming" in p for p in b.problems), b.problems)
+
+    def test_qualities_are_read_from_the_text_and_from_boxes(self):
+        b = book([
+            ("entry", 54, 40, "(New and Modified Qualities)"),
+            ("entry", 54, 60, "Hums"), ("entry", 54, 76, "(Tune, 1 to 3)"), ("prose", 81, 95, "<b>Bonus:</b> 9 Karma per level"),
+            ("entry", 54, 140, "Quality Paths"),
+        ], [
+            ("sub", 60, 50, "new quality: Tone-Deaf (1-3)"), ("prose", 60, 70, "You can’t hum."), ("sub", 60, 90, "Bonus"),
+            ("prose", 70, 105, "7 Karma per level"), ("sub", 60, 120, "Game Effect"), ("prose", 60, 135, "Costs 3 Karma more."),
+        ], source="FS")  # fmt: skip
+        firing_squad.QUALITIES, firing_squad.BOXES = (0, 0), (1,)
+        firing_squad.qualities(b)
+        got = [(i["name"], i["karma"], i["maxLevel"]) for i in b.items]
+        self.assertEqual(got, [("Hums (Tune)", "-9", 3), ("Tone-Deaf", "-7", 3)])
 
     def test_the_book_can_be_chosen(self):
         b = self.items(firing_squad.itself, [], stats=[])

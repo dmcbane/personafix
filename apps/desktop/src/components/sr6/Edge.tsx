@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { ComputedCharacter, Condition, LedgerEvent, Sr6EdgeUse } from "../../store/types";
 import { fmtErr } from "../../utils";
 import { edgeForbidden, edgeNow, gainEdge, MOST_A_ROUND, noMoreEdge, withEdge } from "./edgeRules";
-import { button, pageShown, Stepper } from "./ui";
+import { button, field, pageShown, Stepper } from "./ui";
 import { k, name, t } from "../../lang";
 
 const small = "text-xs font-mono text-cyber-text-dim";
@@ -70,6 +70,7 @@ interface Now {
 
 function Uses(props: Props & Now) {
   const [uses, setUses] = useState<Sr6EdgeUse[] | null>(null);
+  const [search, setSearch] = useState("");
   const [error, setError] = useState("");
   useEffect(() => {
     invoke<Sr6EdgeUse[]>("list_sr6_edge").then(setUses).catch((err) => setError(fmtErr(err)));
@@ -80,10 +81,13 @@ function Uses(props: Props & Now) {
   const { matrix } = props.saved.sr6!;
   const has: Record<string, boolean> = { "Matrix Edge": matrix.edge_actions, Resonance: matrix.resonance !== null };
   // Those that this character can never use only take room.
-  const mine = uses.filter((u) => u.needs.every((n) => has[n]));
+  const wanted = search.trim().toLowerCase();
+  const about = (u: Sr6EdgeUse) => [name("", u.name), name("", u.with), u.summary].some((text) => text.toLowerCase().includes(wanted));
+  const mine = uses.filter((u) => u.needs.every((n) => has[n]) && about(u));
   return (
     <div className="space-y-2">
       <p className={small}>{t("One of these for each action, though the same one can count several times.")}</p>
+      <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("Search uses of Edge")} aria-label={t("Search uses of Edge")} className={`${field} w-full`} />
       {[...new Set(mine.map((u) => u.group))].map((group) => (
         <div key={group}>
           <p className="text-xs font-mono text-cyber-blue">{name("", group)}</p>
@@ -136,7 +140,7 @@ function Use({ use: u, saved, busy, attribute, edge, forbidden, change, apply, a
           <button disabled={busy || saved.base.attributes.edge < 1} onClick={() => setSure(true)} aria-label={t("Burn Edge: {name}", { name: shown })} className={button}>{t("Burn")}</button>
         )}
       </div>
-      <p className={small}>{[u.with && t("with {name}", { name: name("", u.with) }), WHEN[u.when] && t(WHEN[u.when]), u.summary, pageShown(u.page)].filter(Boolean).join(" · ")}</p>
+      <p className={small}>{[u.with && t("with {name}", { name: name("", u.with) }), WHEN[u.when] && t(WHEN[u.when]), u.summary, `${u.source} ${pageShown(u.page)}`].filter(Boolean).join(" · ")}</p>
     </div>
   );
 }

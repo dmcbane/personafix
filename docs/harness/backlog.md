@@ -391,7 +391,7 @@ Order: wrong numbers and characters that can't be made (PF-1 to PF-9), Firing Sq
 ### SR6: Firing Squad and the cities
 - id: PF-10 status: done   deps: [PF-9]    desc: Firing Squad as a third book of the extractor (source `FS`), with checks, book selection and the tables that fit kinds we have. Extracted data stays in `vendor/sr6-book/`. List where it changes core rules, and ask Dale if a change isn't plainly meant to replace them.
   accept: `make extract-sr6-book` and `check-sr6-book` pass; every table row is an entry or listed as unread; an SR6 character without the book doesn't see its entries.
-- id: PF-11 status: todo   deps: [PF-10]   desc: Its qualities, codes for an existing one, quality paths and their qualities, Edge actions and boosts (p. 92-97, 117-120, 129-134). Existing kinds and rules fit.
+- id: PF-11 status: done   deps: [PF-10]   desc: Its qualities, codes for an existing one, quality paths and their qualities, Edge actions and boosts (p. 92-97, 117-120, 129-134). Existing kinds and rules fit.
 - id: PF-12 status: done   deps: [PF-10]   desc: Armor, helmets and armor mods (p. 46-55, 157), with what is new: social rating (also for core suits), armor that lowers damage, penalties to movement.
 - id: PF-13 status: done   deps: [PF-10]   desc: Weapons, grenades and ammunition (p. 11-45, 152-156), with an attack rating of ammunition that differs by range, and a reminder for weapons with a wild die.
 - id: PF-14 status: todo   deps: [PF-13]   desc: Weapon modifications (p. 56-68): slots by type of weapon, for core weapons as well; underbarrel weapons; changes to ranges, damage type and settings.

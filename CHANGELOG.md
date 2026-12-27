@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.99.0] - 2026-12-27
+
+### Added
+- What Firing Squad adds to SR6 characters: its qualities, more codes for an existing one, four quality
+  paths, and its Edge actions and boosts with their cost. Only for tables that use the book.
+- Books and your own additions can offer more choices for a quality of another book
+  (`qualities/options`).
+- The list of what Edge buys can be searched, and names the book of each use.
+
+### Fixed
+- A step of a Companion quality path brought a quality without asking what it is for.
+
 ## [0.98.0] - 2026-12-27
 
 ### Added

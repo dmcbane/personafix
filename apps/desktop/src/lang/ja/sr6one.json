@@ -141,6 +141,7 @@
   "What is above the attribute goes away, and nothing comes back": "能力値を超える分は消え、戻りません",
   "End of confrontation": "対決終了",
   "New session": "新セッション",
+  "Search uses of Edge": "エッジの使い道を検索",
   "What to spend it on": "使い道",
   "This game data was made without them. Build it again.": "このゲームデータには含まれていません。作り直してください。",
   "One of these for each action, though the same one can count several times.": "1アクションにつきこのうち1つです。同じものを複数回数えることはできます。",

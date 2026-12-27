@@ -1606,6 +1606,7 @@ export interface Condition {
 export interface Sr6EdgeUse {
   name: string;
   group: string;
+  source: string;
   page: string;
   cost: number;
   /** It takes a point of the attribute for good, and all Edge there is. */

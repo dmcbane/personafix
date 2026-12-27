@@ -121,6 +121,15 @@ export default ({ page, shot, newCampaign }) => ({
     await page.text("Boosts");
     await page.text("Burning Edge");
     await shot("sr6net-edge");
+    const uses = () => document.querySelectorAll("[data-edge-use]").length;
+    const all = await page.evaluate(uses);
+    await page.fill("Search uses of Edge", "Stun");
+    await page.until("fewer uses", (n) => {
+      const left = document.querySelectorAll("[data-edge-use]").length;
+      return left > 0 && left < n;
+    }, all);
+    await page.fill("Search uses of Edge", "");
+    await page.until("all uses", (n) => document.querySelectorAll("[data-edge-use]").length === n, all);
     const paid = await press(page, "Spend 1 Edge");
     await edge(page, start + 2 - Number(paid.match(/\d+/)[0]));
     await page.click("New session");

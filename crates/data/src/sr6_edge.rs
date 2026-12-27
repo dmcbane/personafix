@@ -31,9 +31,10 @@ pub enum Does {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub struct EdgeUse {
-    /// These three are filled in from the entry itself.
+    /// These four are filled in from the entry itself.
     pub name: String,
     pub group: String,
+    pub source: String,
     pub page: String,
     pub cost: u32,
     /// It takes a point of the attribute for good, and all Edge there is.
@@ -77,6 +78,7 @@ pub async fn uses(pool: &SqlitePool) -> DataResult<Vec<EdgeUse>> {
             checked(EdgeUse {
                 group: shop::text(&data, "category").to_string(),
                 page: shop::text(&data, "page").to_string(),
+                source: shop::text(&data, "source").to_string(),
                 name: listing.name,
                 ..e
             })
@@ -94,7 +96,8 @@ mod tests {
     use serde_json::{Value, json};
 
     async fn read(edge: Value) -> DataResult<Vec<EdgeUse>> {
-        let entry = json!({"name": "Wink", "category": "Faces", "page": "3", "edge": edge});
+        let entry =
+            json!({"name": "Wink", "category": "Faces", "source": "XX", "page": "3", "edge": edge});
         uses(&shop(&[("edge/uses", entry)]).await).await
     }
 
@@ -103,6 +106,7 @@ mod tests {
         let wink = json!({"cost": 6, "when": "after", "many": true, "does": "stun", "amount": 2});
         let wink = read(wink).await.unwrap().remove(0);
         assert_eq!((wink.name.as_str(), wink.cost), ("Wink", 6));
+        assert_eq!((wink.source.as_str(), wink.page.as_str()), ("XX", "3"));
         assert_eq!((wink.when, wink.does), (When::After, Some(Does::Stun)));
         assert!(read(json!({"cost": 0, "burn": true})).await.is_ok());
     }

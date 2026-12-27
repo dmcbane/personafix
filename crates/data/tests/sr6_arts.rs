@@ -5,14 +5,22 @@ use std::collections::BTreeSet;
 
 use personafix_core::{
     engine::{
-        sr6_arts::{data, infected, paths},
+        sr6_arts::{
+            data, infected,
+            paths::{self, StepTaken},
+        },
         sr6_gear::{arms, data::effects},
+        sr6_traits,
     },
-    model::{items::OwnedItem, qualities::Quality},
+    model::{
+        character::{CharacterBase, CharacterDraft},
+        items::OwnedItem,
+        qualities::Quality,
+    },
 };
 use personafix_data::{
     sr6::{metatypes, qualities, skills},
-    sr6_arts::brought,
+    sr6_arts::{GainOffer, brought, steps},
 };
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
@@ -198,4 +206,101 @@ async fn every_step_of_a_path_leads_somewhere() {
             );
         }
     }
+}
+
+/// With an expertise, which some steps ask for.
+fn someone() -> CharacterBase {
+    let draft: CharacterDraft = serde_json::from_value(json!({
+        "name": "", "edition": "SR6", "metatype": "Human", "magic_tradition": null,
+        "attributes": {
+            "body": 3, "agility": 3, "reaction": 3, "strength": 3, "willpower": 3, "logic": 3,
+            "intuition": 3, "charisma": 3, "edge": 3, "essence": 600,
+            "magic": null, "resonance": null,
+        },
+        "skills": [{"id": "s", "name": "Close Combat", "linked_attribute": "AGI", "group": null,
+            "rating": 5, "specializations": [{"name": "Stick", "bonus": 3}]}],
+        "skill_groups": [], "qualities": [], "augmentations": [], "spells": [],
+        "adept_powers": [], "complex_forms": [], "contacts": [], "weapons": [], "armor": [],
+        "gear": [], "vehicles": [], "creation_points_spent": 0, "nuyen_spent": 0,
+    }))
+    .unwrap();
+    draft.as_base()
+}
+
+/// Whoever has what a step asks for is offered it, can take it, and has nothing left to pick.
+#[tokio::test]
+#[ignore = "needs game_data.db and the user's own SR6 book"]
+async fn every_step_of_a_path_can_be_taken() {
+    let pool = game().await;
+    let known = entries(&pool, "qualities/qualities").await;
+    let mut wrong = vec![];
+    for entry in entries(&pool, "qualities/paths").await {
+        let step = paths::step(&entry, &id(&entry)).unwrap();
+        let mut base = CharacterBase {
+            items: vec![OwnedItem {
+                kind: "weapons/weapons".to_string(),
+                name: "Stick".to_string(),
+                ..Default::default()
+            }],
+            ..someone()
+        };
+        let needed = step.needs.iter().chain(step.needs_any.first());
+        base.qualities = needed
+            .map(|n| Quality {
+                choice: "before".to_string(),
+                ..as_quality(known.iter().find(|q| id(q) == *n).unwrap())
+            })
+            .collect();
+        // Some only come with a lot of Heat, and some only without any.
+        let mut offers = vec![];
+        for heat in [0, 20] {
+            offers.extend(steps(&pool, &base, heat).await.unwrap());
+        }
+        let Some(offer) = offers.into_iter().find(|o| o.data["id"] == entry["id"]) else {
+            wrong.push(format!("{}: not offered", id(&entry)));
+            continue;
+        };
+        let choice = match offer.options.first() {
+            Some(option) => option.clone(),
+            None if offer.asks.is_empty() => String::new(),
+            None => "Something".to_string(),
+        };
+        let named = |g: &GainOffer| Quality {
+            choice: if g.gain.named {
+                choice.clone()
+            } else {
+                String::new()
+            },
+            ..g.qualities[0].clone()
+        };
+        let taken = StepTaken {
+            name: offer.name.clone(),
+            gained: offer.gains.iter().map(named).collect(),
+            data: offer.data.clone(),
+            karma: if offer.open_karma { 1 } else { offer.karma },
+            nuyen: offer.nuyen_at_least,
+            choice: choice.clone(),
+            ..Default::default()
+        };
+        if let Err(problem) = paths::price(&base, &taken) {
+            wrong.push(problem.to_string());
+        }
+        paths::take(&mut base, &taken).unwrap();
+        let again = |id: &&String| !step.gains.iter().any(|g| g.id == **id);
+        for gone in step.drops.iter().filter(again) {
+            assert!(
+                !base
+                    .qualities
+                    .iter()
+                    .any(|q| q.data.as_ref().unwrap()["id"] == **gone),
+                "{gone}"
+            );
+        }
+        wrong.extend(
+            sr6_traits::picks(&base.qualities)
+                .iter()
+                .map(|p| p.to_string()),
+        );
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }

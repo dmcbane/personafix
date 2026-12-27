@@ -28,13 +28,24 @@ async fn a_table_without_a_book_is_offered_nothing_from_it() {
             book.code
         );
     }
-    let kinds = ["weapons/weapons", "armor/armors", "armor/mods"];
+    let kinds = [
+        "weapons/weapons",
+        "armor/armors",
+        "armor/mods",
+        "edge/uses",
+        "qualities/qualities",
+    ];
     let sources = async |pool: &SqlitePool| {
         let mut found = BTreeSet::new();
         for kind in kinds {
-            let offered = shop::list(pool, Edition::SR6, kind).await.unwrap();
-            assert!(!offered.is_empty(), "{kind}");
-            for item in catalog::listed(pool, Edition::SR6, kind).await.unwrap() {
+            let all = catalog::listed(pool, Edition::SR6, kind).await.unwrap();
+            assert!(!all.is_empty(), "{kind}");
+            // What the shop has is told apart in the same way.
+            if kind.starts_with("weapons") || kind.starts_with("armor") {
+                let sold = shop::list(pool, Edition::SR6, kind).await.unwrap();
+                found.extend(sold.into_iter().map(|l| l.source));
+            }
+            for item in all {
                 found.insert(item.source);
             }
         }
@@ -51,6 +62,27 @@ async fn a_table_without_a_book_is_offered_nothing_from_it() {
     let few = Layer::new(&pool, Edition::SR6, &[], &house).await.unwrap();
     let core = BTreeSet::from([layer::core_book(Edition::SR6)]);
     assert_eq!(sources(&few.pool).await, core);
+
+    // Steps and choices only come from the other books.
+    for kind in ["qualities/paths", "qualities/options"] {
+        let count = async |pool| {
+            catalog::listed(pool, Edition::SR6, kind)
+                .await
+                .unwrap()
+                .len()
+        };
+        assert!(count(&pool).await > 0, "{kind}");
+        assert_eq!(count(&few.pool).await, 0, "{kind}");
+    }
+    let choices = async |pool| {
+        let offers = personafix_data::sr6::qualities(pool).await.unwrap().offers;
+        let asked = offers.into_iter().filter(|o| o.quality.source == "SR6");
+        asked
+            .filter_map(|o| Some(o.ask?.options.len()))
+            .sum::<usize>()
+    };
+    let (every, own) = (choices(&pool).await, choices(&few.pool).await);
+    assert!(every > own, "{every} {own}");
 }
 
 fn base() -> CharacterBase {
@@ -78,7 +110,8 @@ async fn no_two_things_of_a_kind_have_the_same_name() {
     let pool = SqlitePool::connect(&url).await.unwrap();
     let twice: Vec<(String, String)> = sqlx::query_as(
         "SELECT kind, name FROM catalog WHERE edition = 'SR6' \
-         AND (kind LIKE 'weapons/%' OR kind LIKE 'armor/%' OR kind LIKE 'gear/%') \
+         AND (kind LIKE 'weapons/%' OR kind LIKE 'armor/%' OR kind LIKE 'gear/%' \
+         OR kind LIKE 'edge/%' OR kind IN ('qualities/paths', 'qualities/options')) \
          GROUP BY kind, lower(name) HAVING count(*) > 1",
     )
     .fetch_all(&pool)

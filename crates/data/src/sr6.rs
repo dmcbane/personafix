@@ -35,11 +35,34 @@ use crate::{
 };
 
 const QUALITIES: &str = "qualities/qualities";
+/// Each is one more thing to pick for the quality that its `optionOf` names.
+const OPTIONS: &str = "qualities/options";
 const METATYPES: &str = "metatypes/metatypes";
 /// Offered when the book gives no highest level.
 const LEVELS: i64 = 10;
 
+/// Everything of a kind, also what is in books that aren't in use.
 pub(crate) async fn load(pool: &SqlitePool, kind: &str) -> DataResult<Vec<Value>> {
+    let mut all = rows(pool, kind).await?;
+    if kind == QUALITIES {
+        add_options(&mut all, &rows(pool, OPTIONS).await?)?;
+    }
+    Ok(all)
+}
+
+/// The same without those of books that aren't in use.
+pub(crate) async fn offered(pool: &SqlitePool, kind: &str) -> DataResult<Vec<Value>> {
+    let mut all = rows(pool, kind).await?;
+    if kind == QUALITIES {
+        let mut options = rows(pool, OPTIONS).await?;
+        options.retain(is_offered);
+        add_options(&mut all, &options)?;
+    }
+    all.retain(is_offered);
+    Ok(all)
+}
+
+async fn rows(pool: &SqlitePool, kind: &str) -> DataResult<Vec<Value>> {
     let rows: Vec<(String,)> = sqlx::query_as(
         "SELECT data_json FROM catalog WHERE edition = 'SR6' AND kind = ? ORDER BY rowid",
     )
@@ -52,11 +75,23 @@ pub(crate) async fn load(pool: &SqlitePool, kind: &str) -> DataResult<Vec<Value>
     rows.iter().map(read).collect()
 }
 
-/// The same without those of books that aren't in use.
-pub(crate) async fn offered(pool: &SqlitePool, kind: &str) -> DataResult<Vec<Value>> {
-    let mut all = load(pool, kind).await?;
-    all.retain(is_offered);
-    Ok(all)
+/// Books can add to what there is to pick for a quality of another one.
+fn add_options(qualities: &mut [Value], options: &[Value]) -> DataResult<()> {
+    for option in options {
+        let of = qualities.iter_mut().find(|q| q["id"] == option["optionOf"]);
+        let picks = of.and_then(|q| q.pointer_mut("/rules/pick/options")?.as_array_mut());
+        let picks = picks.ok_or_else(|| wrong(option, "optionOf"))?;
+        picks.push(option["name"].clone());
+    }
+    Ok(())
+}
+
+/// A quality that a character has, with all that there is to pick for it in any book.
+pub(crate) async fn with_options(pool: &SqlitePool, mut quality: Value) -> DataResult<Value> {
+    let mut options = rows(pool, OPTIONS).await?;
+    options.retain(|o| o["optionOf"] == quality["id"]);
+    add_options(std::slice::from_mut(&mut quality), &options)?;
+    Ok(quality)
 }
 
 pub(crate) fn text<'a>(item: &'a Value, field: &str) -> &'a str {
@@ -737,7 +772,10 @@ pub async fn settle(pool: &SqlitePool, draft: &mut CharacterDraft) -> DataResult
 
 #[cfg(test)]
 mod tests {
+    use personafix_core::engine::sr6_traits;
+
     use super::*;
+    use crate::{catalog, sr6_refresh::refresh};
 
     /// Invented entries with invented numbers.
     async fn game() -> SqlitePool {
@@ -973,6 +1011,62 @@ mod tests {
         assert_eq!(find("Best").ask.as_ref().unwrap().options.len(), 8);
         let prices = &find("Spines").prices;
         assert_eq!((prices[1].label.as_str(), prices[1].karma), ("hard", 9));
+    }
+
+    #[tokio::test]
+    async fn a_book_can_add_to_what_there_is_to_pick() {
+        let game = game().await;
+        let add = async |kind: &str, data: Value| {
+            sqlx::query(
+                "INSERT INTO catalog (edition, kind, id, name, category, source, page, data_json) \
+                 VALUES ('SR6', ?, ?, ?, '', '', '', ?)",
+            )
+            .bind(kind)
+            .bind(data["id"].as_str())
+            .bind(data["name"].as_str())
+            .bind(data.to_string())
+            .execute(&game)
+            .await
+            .unwrap();
+        };
+        let picks = json!({"pick": {"what": "food", "options": ["Worms"]}});
+        let fond = json!({"id": "f", "name": "Fond of", "category": "Positive", "source": "XX",
+            "page": "4", "karma": "7", "rules": picks});
+        add("qualities/qualities", fond).await;
+        let leaves = json!({"id": "l", "name": "Leaves", "source": "YY", "optionOf": "f"});
+        add("qualities/options", leaves).await;
+        // Of a book that isn't in use.
+        let mud = json!({"id": "m", "name": "Mud", "source": "ZZ", "optionOf": "f",
+            catalog::UNSELECTED: true});
+        add("qualities/options", mud).await;
+
+        let mut list = qualities(&game).await.unwrap();
+        let at = |o: &QualityOffer| o.quality.name == "Fond of";
+        let mut fond = list.offers.remove(list.offers.iter().position(at).unwrap());
+        assert_eq!(fond.ask.unwrap().options, ["Worms", "Leaves"]);
+        // The character's own copy knows of it as well.
+        fond.quality.choice = "Leaves".to_string();
+        assert!(sr6_traits::picks(std::slice::from_ref(&fond.quality)).is_empty());
+        fond.quality.choice = "Mud".to_string();
+        assert_eq!(
+            sr6_traits::picks(std::slice::from_ref(&fond.quality)).len(),
+            1
+        );
+
+        // Reopening the character doesn't lose it, not even when its book is no longer in use.
+        for choice in ["Leaves", "Mud"] {
+            let mut own = [fond.quality.clone()];
+            own[0].choice = choice.to_string();
+            own[0].data.as_mut().unwrap()["rules"]["pick"]["options"] = json!(["Worms"]);
+            assert!(refresh(&game, &mut [], &mut own).await.unwrap());
+            assert!(sr6_traits::picks(&own).is_empty(), "{choice}");
+            assert!(!refresh(&game, &mut [], &mut own).await.unwrap());
+        }
+
+        let lost = json!({"id": "n", "name": "Lost", "source": "YY", "optionOf": "nobody"});
+        add("qualities/options", lost).await;
+        let error = qualities(&game).await.unwrap_err().to_string();
+        assert!(error.contains("Lost"), "{error}");
     }
 
     #[tokio::test]

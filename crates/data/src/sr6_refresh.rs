@@ -7,7 +7,12 @@ use personafix_core::model::{items::OwnedItem, magic::Spell, qualities::Quality}
 use serde_json::Value;
 use sqlx::SqlitePool;
 
-use crate::{DataError, DataResult, catalog::unmarked, sr6::prices, sr6_shop};
+use crate::{
+    DataError, DataResult,
+    catalog::unmarked,
+    sr6::{prices, with_options},
+    sr6_shop,
+};
 
 /// Never changed by what is picked, so the newest counts.
 const NEWEST: [&str; 8] = [
@@ -145,7 +150,10 @@ pub async fn refresh(
         let mut kinds = None;
         let id = data["id"].as_str().unwrap_or_default().to_string();
         for kind in QUALITIES {
-            if let Some(now) = entry(pool, kind, &id).await? {
+            if let Some(mut now) = entry(pool, kind, &id).await? {
+                if kind == QUALITIES[0] {
+                    now = with_options(pool, now).await?;
+                }
                 changed |= fill(data, &now, &NEWEST) | fill(data, &now, &["matrix", "magic"]);
                 if kind == QUALITIES[0] {
                     kinds = Some(now);

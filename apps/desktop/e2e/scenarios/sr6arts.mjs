@@ -110,16 +110,23 @@ export default ({ page, shot, newCampaign }) => ({
     await page.until("its price", () => /for \d+ karma/.test(document.querySelector('button[aria-label="Add quality"]').innerText));
     await page.click("Add quality");
     await page.until("the power", () => document.querySelectorAll('button[aria-label^="Remove "]').length === 1);
-    // What begins without another quality takes Heat.
-    await page.text("No step can be taken now");
+    // Heat starts more paths.
+    const steps = () => [...document.querySelectorAll('select[aria-label="Path step"] option')].map((o) => o.value).filter(Boolean);
+    const before = await page.evaluate(steps);
     await page.click("// Reputation");
     await pick(page, "What changes", 1);
     await write(page, "By how much", 20);
     await page.click("Change reputation");
     await page.text("Heat: 20");
-    await pick(page, "Path step", 0);
+    await page.until("a new step", (n) => document.querySelectorAll('select[aria-label="Path step"] option[value]:not([value=""])').length > n, before.length);
+    const started = (await page.evaluate(steps)).find((s) => !before.includes(s));
+    await page.evaluate((value) => {
+      const select = document.querySelector('select[aria-label="Path step"]');
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(select, value);
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    }, started);
     await page.click("Take the step");
-    await page.until("the step to be over", () => !document.querySelector('button[aria-label="Take the step"]'));
+    await page.until("the step to be over", (s) => ![...document.querySelectorAll('select[aria-label="Path step"] option')].some((o) => o.value === s), started);
     await pick(page, "Path step", 0);
     await scrollTo(page, "// Change Qualities");
     await shot("sr6arts-path");

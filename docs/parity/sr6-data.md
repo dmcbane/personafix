@@ -137,6 +137,7 @@ qualities have a minus.
 | `karmaPer` | `karma` is for each of these |
 | `karmaFrom`, `karmaTo` | Range of possible values; there is no `karma` then |
 | `allergenKarmaModifier`, `severityKarmaModifier` | Added to `karmaTo`, one from each |
+| `prices` | List of `{label, karma}`, for a quality with a price for each kind |
 | `karmaByOption`, `karmaVaries`, `karmaText` | Several prices, or a price that depends on the text |
 | `karmaNotInTable`, `karmaMissing` | The table, or the whole book, gives no number |
 | `metagenic`, `metagenicCategory`, `infected`, `qualityPath` | Which list it belongs to |
@@ -187,6 +188,10 @@ unknown field is an error.
 
 The extractor adds `infectedMaximums`, the highest attributes by metatype, to each infection. The
 app adds `picks`: what the player chose, the magic from before, and the Essence now.
+
+`qualities/options` holds more things to pick for a quality that has `rules.pick.options`: each entry
+is one, by its `name`, and `optionOf` is the id of the quality. So a book can add to a quality of
+another book, for those who use both.
 
 `qualities/paths` holds the steps of quality paths, all written by hand: `path` and `step` with
 `when` (for the player to judge), `needs`, `needsAny`, `forbids`, `expert`, `drops`, `gains`
@@ -269,7 +274,8 @@ form that stands in for an autosoft starts with `Autosoft: `.
 
 ### What Edge buys
 
-`corrections/sr6net-effects.json` adds the kind `edge/uses`. Its `category` is the heading, and its
+`corrections/sr6net-effects.json` adds the kind `edge/uses`; those of Firing Squad are read from its
+PDF with their `cost` and `with`. Its `category` is the heading, and its
 `edge` has `cost`, `when` (`before` or `after` the roll, or `any`), `with` (the action it goes with),
 `needs` (`Matrix Edge`, `Resonance`), `many` (can be paid for several times), `burn` (costs a point of
 the attribute), `does` with `amount` (what the app does itself: `stun`, `physical`, `initiative`) and

@@ -5,7 +5,7 @@ use personafix_core::model::said::{Said, k, word, word_in};
 use personafix_core::say;
 
 /// Kinds that players take things from. The others are lists that the app works with.
-const KINDS: [(&str, &str); 58] = [
+const KINDS: [(&str, &str); 59] = [
     ("weapons/weapons", k("Weapons")),
     ("weapons/accessories", k("Weapon accessories")),
     ("weapons/mods", k("Weapon modifications")),
@@ -33,6 +33,7 @@ const KINDS: [(&str, &str); 58] = [
     ("lifestyles/components", k("Lifestyle components")),
     ("qualities/qualities", k("Qualities")),
     ("qualities/paths", k("Quality paths")),
+    ("qualities/options", k("More choices for qualities")),
     ("metatypes/metatypes", k("Metatypes")),
     ("metatypes/changelings", k("Changelings")),
     ("metatypes/infected", k("The Infected")),
