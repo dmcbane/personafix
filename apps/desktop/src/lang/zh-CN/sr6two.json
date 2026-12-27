@@ -572,5 +572,12 @@
   "Connection {connection} and Loyalty {loyalty}, from the quality": "影响力 {connection}，忠诚 {loyalty}，来自特质",
   "{name} can't be above {most}": "{name}不能超过 {most}",
   "only for those who work magic, and not for adepts": "仅限施法者，修士不可用",
-  "{name}: comes with a quality, with Connection {connection} and Loyalty {loyalty}": "{name}：随特质获得，影响力 {connection}，忠诚 {loyalty}"
+  "{name}: comes with a quality, with Connection {connection} and Loyalty {loyalty}": "{name}：随特质获得，影响力 {connection}，忠诚 {loyalty}",
+  "{note}": "{note}",
+  "{holder} has no free {part}.": "{holder}没有空闲的{part}。",
+  "{name} has rating {rating} here, not {wanted}.": "{name}在此为等级 {rating}，而非 {wanted}。",
+  "{name}: {quantity} of them, not {wanted}.": "{name}：{quantity} 个，而非 {wanted} 个。",
+  "{name} doesn't go where the kit has it ({mount}).": "{name}无法装在套件指定的位置（{mount}）。",
+  "the game data doesn't have it": "游戏数据中没有",
+  "The book says {printed}¥, but its parts cost {cost}¥.": "书中标价 {printed}¥，但各部分共 {cost}¥。"
 }

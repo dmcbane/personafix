@@ -25,6 +25,8 @@ pub struct Pick {
     pub parts: Vec<Vec<String>>,
     /// One of the character's contacts first, and then what else there is to pick.
     pub contact: bool,
+    /// It can also be left without.
+    pub optional: bool,
 }
 
 const ATTRIBUTES: [&str; 11] = [

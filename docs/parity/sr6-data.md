@@ -455,7 +455,10 @@ gives back its hits and Body, `value`: only a number). A state in `play.states` 
 `orMore` and `suchAs`. A spell's `objectResistance` is `always`, or `sometimes` if it can be cast on
 the living too.
 
-The Companion's ready-made equipment packs are lists in running text and aren't extracted.
+The Companion's ready-made equipment packs are lists in running text, so they aren't extracted but added
+by hand in `corrections/sr6swc-packs.json`, kind `packs/packs`: `nuyen` and `essence` (hundredths) as printed,
+`things` (`id`, `rating`, `quantity`, `choice`, `grade`, `mount`, `throwback`, and `parts` in the same form;
+`there` means that it came with its holder), `lacks` for what no book of the catalogue has, and `remarks`.
 
 A city's qualities have `karma`, or `prices` if the book prints two; the label of the price, `Cost` or
 `Bonus`, says whether a quality is positive. What they do is in `corrections/sr6city-traits-effects.json`.

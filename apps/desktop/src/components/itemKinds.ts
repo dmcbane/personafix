@@ -113,7 +113,7 @@ export function partKinds(item: OwnedItem, edition: string): string[] {
   if (edition === "SR6") {
     if (item.kind === "weapons/weapons") return weaponParts(item);
     const { holds = [] } = rulesOf(item);
-    return (PARTS_SR6[item.kind] ?? []).filter((kind) => USUAL_SR6.includes(kind) || holds.length > 0);
+    return (PARTS_SR6[item.kind] ?? []).filter((kind) => USUAL_SR6.includes(kind) || holds.length > 0 || typeof item.data.pilotRating === "number");
   }
   if (isMountOption(item)) return [];
   const armed = /^(Weapon Mount|Mechanical Arm)/.test(item.name) || !!item.data.weaponmountcategories;

@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.105.0] - 2026-12-27
+
+### Added
+- The equipment packs of the Companion are kits for SR6 characters, read from your own PDF: whole characters,
+  weapons with their accessories and rounds, armor, sensors, identities, augmentations, armed vehicles and
+  drones, consoles and autosofts.
+- A kit says what it lacks, what the rules make different, and when the book's price isn't what its parts cost.
+- Vehicles with a Pilot take autosofts, not only drones.
+
+### Fixed
+- Plain rounds could not be bought for SR6: the shop insisted on a special type.
+- A weapon whose places are taken by built-in accessories takes spare clips and holsters again.
+
 ## [0.104.0] - 2026-12-27
 
 ### Added

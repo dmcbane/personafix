@@ -41,6 +41,7 @@ use crate::{
 const SR6: Edition = Edition::SR6;
 /// The highest rating to choose when the book gives none.
 const RATINGS: u8 = 12;
+const AMMUNITION: &str = "weapons/ammunition";
 const AUTOSOFTS: &str = "programs/autosofts";
 const POWERS: &str = "powers/powers";
 const STANDARD: &str = "Standard";
@@ -217,6 +218,7 @@ pub(crate) async fn picks(
     let pick = Pick {
         options,
         open,
+        optional: wanted.kind == AMMUNITION,
         parts: Default::default(),
         ..Default::default()
     };
@@ -710,6 +712,39 @@ pub(crate) mod tests {
 
     pub(crate) fn runner() -> CharacterDraft {
         human(SR6)
+    }
+
+    /// The types of ammunition are extras (SR6 p. 262). Nobody has to take one.
+    #[tokio::test]
+    async fn plain_rounds_need_no_choice() {
+        let pool = shop(&[
+            (
+                "weapons/ammunition",
+                json!({"name": "Sticky", "costMultiplier": 2}),
+            ),
+            (
+                "weapons/ammunitionprices",
+                json!({"name": "Peas", "cost": 10, "costPer": 10,
+                    "rules": {"pick": {"kind": "weapons/ammunition"}}}),
+            ),
+            (
+                "gear/gears",
+                json!({"name": "Jar", "cost": 1, "rules": {"pick": {"options": ["Red"]}}}),
+            ),
+        ])
+        .await;
+        let mut n = 0;
+        let mut id = || {
+            n += 1;
+            format!("new-{n}")
+        };
+        let peas = Order::of("weapons/ammunitionprices", "Peas");
+        let peas = offer(&pool, &runner(), &peas, None, &mut id).await.unwrap();
+        assert!(peas.pick.unwrap().optional);
+        assert_eq!(peas.cost, 10.0);
+        let jar = Order::of("gear/gears", "Jar");
+        let jar = offer(&pool, &runner(), &jar, None, &mut id).await.unwrap();
+        assert!(!jar.pick.unwrap().optional);
     }
 
     #[tokio::test]

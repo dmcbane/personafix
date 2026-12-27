@@ -105,6 +105,18 @@ export default ({ page, shot, newCampaign }) => ({
     await oneOfEach(page, "Weapons");
     await shot("sr6gear-weapons");
     await open(page, "Ammunition");
+    // Without a type they are plain rounds.
+    for (let i = 0; await option(page, "Ammunition", i); i++) {
+      await pick(page, "Ammunition", i);
+      await offered(page);
+      const plain = await page.evaluate(() =>
+        [...document.querySelectorAll("label option")].some((o) => !o.value && o.text === "Plain rounds"));
+      if (!plain) continue;
+      await type(page, "Quantity", "30");
+      await offered(page);
+      await page.click("Add");
+      break;
+    }
     for (let i = 0; await option(page, "Ammunition", i); i++) {
       await pick(page, "Ammunition", i);
       await type(page, "Quantity", "30");

@@ -577,5 +577,12 @@
   "Connection {connection} and Loyalty {loyalty}, from the quality": "Einfluss {connection} und Loyalität {loyalty}, durch die Eigenschaft",
   "{name} can't be above {most}": "{name} geht nicht über {most}",
   "only for those who work magic, and not for adepts": "nur für Zauberkundige, nicht für Adepten",
-  "{name}: comes with a quality, with Connection {connection} and Loyalty {loyalty}": "{name}: gehört zu einer Eigenschaft, mit Einfluss {connection} und Loyalität {loyalty}"
+  "{name}: comes with a quality, with Connection {connection} and Loyalty {loyalty}": "{name}: gehört zu einer Eigenschaft, mit Einfluss {connection} und Loyalität {loyalty}",
+  "{note}": "{note}",
+  "{holder} has no free {part}.": "{holder} hat kein freies Teil „{part}“.",
+  "{name} has rating {rating} here, not {wanted}.": "{name} hat hier Stufe {rating}, nicht {wanted}.",
+  "{name}: {quantity} of them, not {wanted}.": "{name}: {quantity} Stück, nicht {wanted}.",
+  "{name} doesn't go where the kit has it ({mount}).": "{name} sitzt nicht dort, wo das Paket es vorsieht ({mount}).",
+  "the game data doesn't have it": "die Spieldaten kennen es nicht",
+  "The book says {printed}¥, but its parts cost {cost}¥.": "Laut Buch {printed}¥, aber die Teile kosten {cost}¥."
 }

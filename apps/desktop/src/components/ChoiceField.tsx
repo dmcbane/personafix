@@ -15,6 +15,8 @@ export interface Pick {
   parts: string[][];
   /** One of the character's contacts first, and then what else there is to pick. */
   contact?: boolean;
+  /** It can also be left without: so far only ammunition can. */
+  optional?: boolean;
 }
 
 export default function ChoiceField({
@@ -89,7 +91,7 @@ export default function ChoiceField({
         </>
       ) : (
         <select value={value} onChange={(e) => onChange(e.target.value)} className={field}>
-          <option value="">{t("Choose…")}</option>
+          <option value="">{pick.optional ? t("Plain rounds") : t("Choose…")}</option>
           {pick.options.map((o) => <option key={o} value={o}>{anything(o)}</option>)}
         </select>
       )}
@@ -99,4 +101,4 @@ export default function ChoiceField({
 
 /** Whether a choice that can only come from the list is still to be made. */
 export const undecided = (pick: Pick | null | undefined, choice: string) =>
-  !!pick && (!pick.open || !!pick.contact) && (choice === "" || choice.split(", ").filter(Boolean).length < pick.parts.length);
+  !!pick && !pick.optional && (!pick.open || !!pick.contact) && (choice === "" || choice.split(", ").filter(Boolean).length < pick.parts.length);

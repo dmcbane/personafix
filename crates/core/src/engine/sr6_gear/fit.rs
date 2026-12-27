@@ -9,6 +9,7 @@ use crate::say;
 
 /// Changes to a weapon itself, which take slots and not places (Firing Squad p. 57).
 pub(super) const MODS: &str = "weapons/mods";
+const AUTOSOFTS: &str = "programs/autosofts";
 
 /// Kinds that need no word from the data on what they hold.
 fn usual(kind: &str) -> &'static [&'static str] {
@@ -33,13 +34,22 @@ pub fn goes_in(part: &OwnedItem, holder: &OwnedItem) -> Result<bool, Said> {
     let (own, of_holder) = (rules(part)?, rules(holder)?);
     let takes = all_mounts(holder)?.is_none_or(|all| match places(part).is_empty() {
         // Without any place for accessories, a weapon only takes those that are made for it.
-        true => part.kind == MODS || !all.is_empty() || !own.fits.is_empty(),
+        true => {
+            let taken = holder
+                .children
+                .iter()
+                .any(|c| c.included && !places(c).is_empty());
+            part.kind == MODS || taken || !all.is_empty() || !own.fits.is_empty()
+        }
         false => all.iter().any(|m| suits(part, m)),
     }) && of_holder
         .mod_slots
         .is_none_or(|all| slots(part, &own, holder) <= all);
     let usual = usual(&holder.kind).contains(&part.kind.as_str());
-    let held = (takes && usual) || listed(&of_holder.holds, part);
+    // The core rules have autosofts only in drones, the Companion in all that has a Pilot (p. 66).
+    let piloted = holder.data["pilotRating"].is_number()
+        && own.pick.as_ref().is_some_and(|p| p.kind == AUTOSOFTS);
+    let held = (takes && usual) || piloted || listed(&of_holder.holds, part);
     // Implants in implants take room; those that can't, go in the body.
     let roomy = !(part.is_ware() && holder.is_ware()) || text(part, "capacity").starts_with('[');
     Ok(held
@@ -492,6 +502,23 @@ mod tests {
         let made = |rules| item("weapons/accessories", "Bucket", json!({"rules": rules}));
         assert_eq!(goes_in(&made(json!({})), &mop), Ok(false));
         assert_eq!(goes_in(&made(json!({"fits": ["x-Mop"]})), &mop), Ok(true));
+        // This one has places, but what it is sold with takes them all.
+        let mut full = mop.clone();
+        let knob = json!({"mounts": ["Top"], "mount": "Top"});
+        full.children = vec![item("weapons/accessories", "Knob", knob)];
+        full.children[0].included = true;
+        assert_eq!(goes_in(&made(json!({})), &full), Ok(true));
+    }
+
+    #[test]
+    fn autosofts_go_in_whatever_has_a_pilot() {
+        let rules = json!({"rules": {"pick": {"kind": "programs/autosofts"}}});
+        let soft = item("gear/gears", "Honk", rules);
+        let cart = |data| item("vehicles/vehicles", "Cart", data);
+        assert_eq!(goes_in(&soft, &cart(json!({"pilotRating": 2}))), Ok(true));
+        assert_eq!(goes_in(&soft, &cart(json!({}))), Ok(false));
+        let radio = item("gear/gears", "Radio", json!({}));
+        assert_eq!(goes_in(&radio, &cart(json!({"pilotRating": 2}))), Ok(false));
     }
 
     #[test]

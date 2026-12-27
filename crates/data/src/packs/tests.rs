@@ -325,6 +325,170 @@ async fn every_kit_is_complete_and_costs_what_it_says() {
     assert_eq!(same, 107);
 }
 
+/// Whatever a kit of SR6 lacks or gets differently is said, and so is a price that isn't its own.
+/// SR6_KITS names a file for a table of them all.
+#[tokio::test]
+#[ignore = "needs game_data.db"]
+async fn every_sr6_kit_is_complete_or_says_what_is_missing() {
+    let pool = game().await;
+    let draft = human(Edition::SR6);
+    let mut table = String::new();
+    let mut count = 0;
+    for pack in catalog::listed(&pool, Edition::SR6, PACK).await.unwrap() {
+        let mut id = ids();
+        let kit = offer(&pool, &draft, &pack.id, "", &mut id).await.unwrap();
+        let nothing = many(&pack.data, "/things").is_empty();
+        let refused = nothing.then_some("There is nothing in it.");
+        let refused: Vec<_> = refused.into_iter().collect();
+        assert_eq!(kit.refused, refused, "{}", pack.id);
+        let printed = pack.data["nuyen"].as_f64().unwrap();
+        let said = |start: &str| kit.notes.iter().any(|n| n.starts_with(start));
+        let differs = (printed - kit.cost).abs() >= 1.0;
+        assert_eq!(said("The book says"), differs, "{}", pack.id);
+        let things = many(&pack.data, "/things").len();
+        let lacks = many(&pack.data, "/lacks").len();
+        let missing = kit
+            .notes
+            .iter()
+            .filter(|n| n.starts_with("It comes without"));
+        assert_eq!(missing.count(), lacks, "{}: {:?}", pack.id, kit.notes);
+        assert!(things + lacks > 0, "{}", pack.id);
+        let essence = pack.data["essence"].as_f64().unwrap_or(0.0);
+        let notes: Vec<_> = kit.notes.iter().map(|n| n.to_string()).collect();
+        table += &format!(
+            "{}\t{printed}\t{}\t{essence}\t{}\t{}\n",
+            pack.name,
+            kit.cost,
+            kit.essence,
+            notes.join(" / ")
+        );
+        count += 1;
+    }
+    assert!(count > 0);
+    if let Ok(file) = std::env::var("SR6_KITS") {
+        std::fs::write(file, table).unwrap();
+    }
+}
+
+/// Those of SR6 name their things by id, with parts that fill what an item came with.
+#[tokio::test]
+async fn a_kit_can_name_things_by_id() {
+    let pool = crate::sr6_shop::tests::shop(&[
+        (
+            "vehicles/vehicles",
+            json!({"name": "Cart", "cost": 500,
+                "rules": {"includes": [{"kind": "vehicles/mods", "name": "Hook"},
+                    {"kind": "vehicles/mods", "name": "Hook"}]}}),
+        ),
+        (
+            "vehicles/mods",
+            json!({"name": "Hook", "cost": 40, "rules": {"holds": ["Garden"]}}),
+        ),
+        (
+            "weapons/weapons",
+            json!({"name": "Hose", "cost": 100, "category": "Garden"}),
+        ),
+        (
+            "gear/gears",
+            json!({"name": "Seeds", "cost": "Rating * 5", "rated": true,
+                "rules": {"highestRating": 4, "pick": {"open": true}}}),
+        ),
+    ])
+    .await;
+    let draft = human(Edition::SR6);
+    let mut id = ids();
+    let mut kit = filling(&pool, &draft, &mut id);
+    let data = json!({
+        "nuyen": 999,
+        "things": [
+            {"id": "vehicles/vehicles-Cart", "parts": [
+                {"id": "vehicles/mods-Hook", "there": true, "parts": [{"id": "weapons/weapons-Hose", "wireless": false}]},
+                {"id": "vehicles/mods-Hook", "there": true, "parts": [{"id": "weapons/weapons-Hose"}]},
+                {"id": "vehicles/mods-Hook", "there": true},
+            ]},
+            {"id": "gear/gears-Seeds", "rating": 3, "quantity": 2, "choice": "Beans"},
+            {"id": "gone"},
+        ],
+        "lacks": ["a scarecrow"],
+        "remarks": ["Or peas."],
+    });
+    kit.fill(&data, "").await.unwrap();
+    let kit = kit.finish(&draft);
+    let cart = &kit.draft.items[0];
+    let hooks: Vec<_> = cart.children.iter().map(|h| h.children.len()).collect();
+    assert_eq!(hooks, [1, 1]);
+    assert!(!cart.children[0].children[0].wireless && cart.children[1].children[0].wireless);
+    let seeds = &kit.draft.items[1];
+    assert_eq!((seeds.rating, seeds.quantity), (3, 2.0));
+    assert_eq!((seeds.choice.as_str(), kit.cost), ("Beans", 730.0));
+    for note in [
+        "It comes without a scarecrow: the game data doesn't have it.",
+        "Or peas.",
+        "It comes without gone: the game data doesn't have it.",
+        "Cart has no free Hook.",
+        "The book says 999¥, but its parts cost 730¥.",
+    ] {
+        assert!(
+            kit.notes.iter().any(|n| *n == note),
+            "{note}: {:?}",
+            kit.notes
+        );
+    }
+}
+
+/// A kit may ask for more than the rules allow, which is said and not hidden.
+#[tokio::test]
+async fn a_kit_says_what_it_gets_differently() {
+    let pool = crate::sr6_shop::tests::shop(&[
+        (
+            "gear/gears",
+            json!({"name": "Seeds", "cost": "Rating * 5", "rated": true,
+                "rules": {"highestRating": 4}}),
+        ),
+        (
+            "gear/gears",
+            json!({"name": "Nails", "cost": 3, "costPer": 10}),
+        ),
+        (
+            "weapons/weapons",
+            json!({"name": "Hose", "cost": 100, "rules": {"mounts": ["Top"],
+                "includes": [{"kind": "weapons/accessories", "name": "Nozzle"}]}}),
+        ),
+        ("weapons/accessories", json!({"name": "Nozzle", "cost": 10})),
+        (
+            "weapons/accessories",
+            json!({"name": "Sprinkler", "cost": 10, "mounts": ["Top", "Under"]}),
+        ),
+    ])
+    .await;
+    let draft = human(Edition::SR6);
+    let mut id = ids();
+    let mut kit = filling(&pool, &draft, &mut id);
+    let data = json!({"things": [
+        {"id": "gear/gears-Seeds", "rating": 6},
+        {"id": "gear/gears-Nails", "quantity": 25},
+        {"id": "weapons/weapons-Hose", "throwback": true, "parts": [
+            {"id": "weapons/accessories-Sprinkler", "mount": "Under"},
+        ]},
+    ]});
+    kit.fill(&data, "").await.unwrap();
+    let kit = kit.finish(&draft);
+    for note in [
+        "Seeds has rating 4 here, not 6.",
+        "Nails: 30 of them, not 25.",
+        "Sprinkler doesn't go where the kit has it (Under).",
+    ] {
+        assert!(
+            kit.notes.iter().any(|n| *n == note),
+            "{note}: {:?}",
+            kit.notes
+        );
+    }
+    let hose = &kit.draft.items[2];
+    assert_eq!(hose.children.len(), 2);
+    assert!(!hose.wireless && hose.children.iter().all(|c| !c.wireless));
+}
+
 /// Every text of a kit can be put together again in another language.
 #[tokio::test]
 async fn what_is_said_of_a_kit_keeps_its_parts() {

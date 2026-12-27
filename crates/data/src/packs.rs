@@ -145,8 +145,16 @@ struct Filling<'a> {
     contents: Vec<Said>,
     notes: Vec<Said>,
     arts: Vec<String>,
+    /// What the book asks for all of it.
+    printed: Option<f64>,
     /// In play, where there is no limit on availability.
     career: bool,
+}
+
+/// A throwback has no wireless, and neither has anything in it (SR6 p. 247).
+fn unplug(item: &mut OwnedItem) {
+    item.wireless = false;
+    item.children.iter_mut().for_each(unplug);
 }
 
 impl Filling<'_> {
@@ -176,6 +184,7 @@ impl Filling<'_> {
         self.skills(data).await?;
         self.magic(data).await?;
         self.items(data).await?;
+        self.things(data).await?;
         if data.get("selectmartialart").is_some() {
             self.martial_art(art).await?;
         }
@@ -245,6 +254,132 @@ impl Filling<'_> {
         Ok(())
     }
 
+    /// Items by their ids, each with its `parts`. One that is `there` came with its holder.
+    async fn things(&mut self, data: &Value) -> DataResult<()> {
+        self.printed = data.get("nuyen").and_then(Value::as_f64);
+        for lacking in many(data, "/lacks") {
+            self.lacks(name("", lacking.as_str().unwrap_or_default()));
+        }
+        let remarks = many(data, "/remarks").into_iter();
+        self.notes.extend(
+            remarks
+                .filter_map(|r| r.as_str())
+                .map(|r| say!("{note}", note = r)),
+        );
+        let mut waiting: Vec<(Option<String>, &Value)> = vec![];
+        waiting.extend(many(data, "/things").into_iter().map(|node| (None, node)));
+        let mut filled: Vec<String> = vec![];
+        let mut throwbacks: Vec<String> = vec![];
+        let mut at = 0;
+        while at < waiting.len() {
+            if at > MOST {
+                return Err(DataError::Invalid("a kit with too many things".to_string()));
+            }
+            let (holder, node) = waiting[at].clone();
+            at += 1;
+            let wanted = text(node, "id");
+            let found: Option<(String, String)> =
+                sqlx::query_as("SELECT kind, name FROM catalog WHERE edition = ? AND id = ?")
+                    .bind(self.draft.edition.to_string())
+                    .bind(wanted)
+                    .fetch_optional(self.pool)
+                    .await?;
+            let Some((kind, called)) = found else {
+                self.lacks(name("", wanted));
+                continue;
+            };
+            let id = if node["there"] == true {
+                let holder = holder.and_then(|id| find_mut(&mut self.draft.items, &id));
+                let Some(holder) = holder else { continue };
+                let mut parts = holder.children.iter();
+                let free = parts.find(|c| c.catalog_id == wanted && !filled.contains(&c.id));
+                let Some(free) = free.map(|c| c.id.clone()) else {
+                    let note = say!(
+                        "{holder} has no free {part}.",
+                        holder = name(&holder.kind, &holder.name),
+                        part = name(&kind, &called)
+                    );
+                    self.notes.push(note);
+                    continue;
+                };
+                filled.push(free.clone());
+                free
+            } else {
+                let whole = |field: &str| node.get(field).and_then(Value::as_f64);
+                let order = Order {
+                    id: wanted.to_string(),
+                    rating: whole("rating").unwrap_or(1.0) as u8,
+                    grade: Some(text(node, "grade").to_string()).filter(|g| !g.is_empty()),
+                    mount: text(node, "mount").to_string(),
+                    quantity: whole("quantity").unwrap_or(1.0),
+                    choice: text(node, "choice").to_string(),
+                    ..Order::of(&kind, &called)
+                };
+                let mount = order.mount.clone();
+                let Some(id) = self.item(order, holder.as_deref(), "").await? else {
+                    continue;
+                };
+                self.differs(&id, whole("rating"), whole("quantity"), &mount);
+                id
+            };
+            if node["throwback"] == true {
+                throwbacks.push(id.clone());
+            }
+            if node["wireless"] == false
+                && let Some(item) = find_mut(&mut self.draft.items, &id)
+            {
+                item.wireless = false;
+            }
+            let parts = many(node, "/parts").into_iter();
+            waiting.extend(parts.map(|part| (Some(id.clone()), part)));
+        }
+        for id in throwbacks {
+            if let Some(item) = find_mut(&mut self.draft.items, &id) {
+                unplug(item);
+            }
+        }
+        Ok(())
+    }
+
+    /// Says what the rules made of an item that the kit wants otherwise.
+    fn differs(&mut self, id: &str, rating: Option<f64>, quantity: Option<f64>, mount: &str) {
+        let Some(item) = find_mut(&mut self.draft.items, id) else {
+            return;
+        };
+        let called = || name(&item.kind, &item.name);
+        if let Some(wanted) = rating.filter(|r| *r != f64::from(item.rating)) {
+            self.notes.push(say!(
+                "{name} has rating {rating} here, not {wanted}.",
+                name = called(),
+                rating = item.rating,
+                wanted
+            ));
+        }
+        if let Some(wanted) = quantity.filter(|q| *q != item.quantity) {
+            self.notes.push(say!(
+                "{name}: {quantity} of them, not {wanted}.",
+                name = called(),
+                quantity = item.quantity,
+                wanted
+            ));
+        }
+        if !mount.is_empty() && item.data["mount"] != mount {
+            self.notes.push(say!(
+                "{name} doesn't go where the kit has it ({mount}).",
+                name = called(),
+                mount = word(mount)
+            ));
+        }
+    }
+
+    fn lacks(&mut self, called: Arg) {
+        self.notes.push(say!(
+            "It comes without {name}: {why}.",
+            name = called,
+            why = say!("the game data doesn't have it")
+        ));
+    }
+
     /// Where a vehicle takes a weapon.
     fn mount(&mut self, id: String, weapon: &str) -> String {
         let vehicle = self.draft.items.iter().find(|i| i.id == id);
@@ -302,7 +437,7 @@ impl Filling<'_> {
         let Some(offer) = self.found(&order.kind, &order.name, offer)? else {
             return Ok(None);
         };
-        if offer.pick.is_some() && order.choice.is_empty() {
+        if offer.pick.as_ref().is_some_and(|p| !p.optional) && order.choice.is_empty() {
             self.notes.push(say!(
                 "{name} still needs a choice.",
                 name = name(&order.kind, &order.name)
@@ -726,6 +861,13 @@ impl Filling<'_> {
         costs.retain(|id, _| !before.items.iter().any(|i| i.id == *id));
         let essence = before.essence().essence.0 - after.essence().essence.0;
         let cost = after.items_price().0 - before.items_price().0;
+        if let Some(printed) = self.printed.filter(|p| (p - cost).abs() >= 1.0) {
+            self.notes.push(say!(
+                "The book says {printed}¥, but its parts cost {cost}¥.",
+                printed,
+                cost = cost.round()
+            ));
+        }
         PackOffer {
             cost,
             essence,
@@ -751,6 +893,7 @@ fn filling<'a>(
         contents: vec![],
         notes: vec![],
         arts: vec![],
+        printed: None,
         career: false,
     }
 }

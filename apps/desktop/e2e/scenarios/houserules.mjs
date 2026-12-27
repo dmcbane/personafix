@@ -358,11 +358,24 @@ export default ({ page, shot, newCampaign }) => ({
     await page.until("the kit to be ready", () => !document.body.innerText.includes("Choose its martial art."));
     await page.click("Add kit");
     await page.text("Black Belt added.");
-    // SR6 has no kits of its own.
+    // Those of SR6 come from the reader's own book.
     await newCampaign("SR6");
     await page.click("Start Building");
     await page.click("Kits");
     await page.text("It has no belongings yet.");
+    // Without the Companion there are none.
+    await new Promise((done) => setTimeout(done, 1500));
+    const some = await page.evaluate(() => document.querySelector('select[aria-label="Kit"]').options.length > 1);
+    if (!some) {
+      console.log("     no kits for SR6 in this game data: not checked");
+      return;
+    }
+    await kit(page, 1);
+    await scrollTo(page, "// Kits");
+    await shot("houserules-kits-sr6");
+    await page.click("Add kit");
+    await page.text(" added.");
+    await page.until("the nuyen to be spent", () => /Nuyen:\s*[1-9][\d,.]*\//.test(document.body.innerText));
   },
 });
 
