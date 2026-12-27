@@ -222,7 +222,11 @@ impl Surfer<'_> {
         let (hacking, always): (Vec<_>, Vec<_>) = self.effects.iter().partition(|(_, e)| e.hacking);
         let always_dice: i32 = always.iter().map(|(_, e)| used(e)).sum();
         let hacking = hacking.into_iter().map(|(name, e)| (name, e, used(e)));
-        let helps = hacking.chain(always.iter().map(|(name, e)| (name, e, 0)));
+        let sometimes = |e: &MatrixEffect| match suits(e.offered, fact) {
+            true => e.offered_dice,
+            false => 0,
+        };
+        let helps = hacking.chain(always.iter().map(|(name, e)| (name, e, sometimes(e))));
         let helps = helps.filter(|(_, e, dice)| {
             *dice != 0 || e.edge.contains(&fact.name) || suits(e.offered, fact)
         });

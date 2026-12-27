@@ -163,7 +163,7 @@ pub const PARTS: &[Part] = &[
 
 /// How an effect works, and what only the raw view takes.
 #[cfg(test)]
-pub(super) const DETAILS: [&str; 16] = [
+pub(super) const DETAILS: [&str; 17] = [
     "when",
     "perRating",
     "group",
@@ -178,6 +178,7 @@ pub(super) const DETAILS: [&str; 16] = [
     "gives",
     "setting",
     "on",
+    "onPart",
     "damageType",
     "damageElement",
 ];

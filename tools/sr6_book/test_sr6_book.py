@@ -366,6 +366,28 @@ class FiringSquad(unittest.TestCase):
         self.assertEqual(len(b.problems), 1)
         self.assertIn("Unheard Of", b.problems[0])
 
+    def test_networks_get_their_whole_names_from_the_headings(self):
+        two, six = (60, 160, 260), (60, 160, 230, 290, 380, 450)
+        b = book([
+            ("entry", 54, 40, "CHOIR Tenor"), ("prose", 68, 60, "Sings."),
+            ("title", 60, 200, "CHOIR STATS"),
+            *row(220, "UNIT", "DEVICE RATING", "D/F", "ACTIVE PROGRAM SLOTS", "AVAIL", "COST", role="head", xs=six),
+            *row(232, "Tenor", "8", "9/2", "3", "7(L)", "700¥", xs=six),
+            *row(244, "Alto", "9", "9/3", "3", "7(L)", "800¥", xs=six),
+            ("title", 60, 400, "SONG STATS"),
+            *row(420, "APP", "AVAIL", "COST", role="head", xs=two),
+            *row(432, "Hum", "3(I)", "90¥", xs=two),
+        ], source="FS")  # fmt: skip
+        firing_squad.NETWORKS = (0, 0)
+        firing_squad.networks(b)
+        tenor, hum = b.items
+        self.assertEqual((tenor["name"], hum["name"]), ("CHOIR Tenor", "Hum"))
+        numbers = [tenor[k] for k in ("deviceRating", "dataProcessing", "firewall", "programSlots", "cost")]
+        self.assertEqual(numbers, [8, "9", "2", 3, "700"])
+        self.assertNotEqual(tenor["category"], hum["category"])
+        self.assertEqual(len(b.problems), 1)
+        self.assertIn("Alto", b.problems[0])
+
     def test_qualities_are_read_from_the_text_and_from_boxes(self):
         b = book([
             ("entry", 54, 40, "(New and Modified Qualities)"),

@@ -104,10 +104,11 @@ function Use({ use: u, saved, busy, attribute, edge, forbidden, change, apply, a
   const { condition } = saved;
   const shown = name("", u.name);
   const each = edgeCost(saved, u);
-  const cost = each * times;
+  // A technique can have a condition, so the full price stays.
+  const prices = [...new Set([each, u.cost])];
   const healed = u.does === "stun" || u.does === "physical" ? condition[u.does] : null;
   const useless = healed !== null ? healed < u.amount * times : u.does === "initiative" && !addInitiative;
-  const spend = () => {
+  const spend = (cost: number) => {
     change({
       ...withEdge(attribute, edge - cost),
       ...(healed !== null && { [u.does as string]: Math.max(0, healed - u.amount * times) }),
@@ -130,9 +131,12 @@ function Use({ use: u, saved, busy, attribute, edge, forbidden, change, apply, a
         {u.many && (
           <Stepper name={shown} unit={t("times")} value={times} least={1} canRaise={each * (times + 1) <= edge} onChange={(by) => setTimes(times + by)} />
         )}
-        {!u.burn ? (
-          <button disabled={cost > edge || useless || forbidden !== ""} title={forbidden} onClick={spend} aria-label={t("Spend {cost} Edge: {name}", { cost, name: shown })} className={button}>{t("{cost} Edge", { cost })}</button>
-        ) : sure ? (
+        {!u.burn ? prices.map((price) => {
+          const cost = price * times;
+          return (
+            <button key={price} disabled={cost > edge || useless || forbidden !== ""} title={forbidden} onClick={() => spend(cost)} aria-label={t("Spend {cost} Edge: {name}", { cost, name: shown })} className={button}>{t("{cost} Edge", { cost })}</button>
+          );
+        }) : sure ? (
           <>
             <button disabled={busy} onClick={burn} aria-label={t("Really burn Edge: {name}", { name: shown })} className={button}>{t("Lose a point for good")}</button>
             <button onClick={() => setSure(false)} aria-label={t("Don't burn Edge")} className={button}>{t("No")}</button>

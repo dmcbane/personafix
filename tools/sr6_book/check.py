@@ -46,7 +46,7 @@ IGNORED = {"SR6": {36, 69, 161, 185, 186, 209, 217, 317, *range(304, 310), 319, 
 CHAPTERS = {
     "SR6": [(70, 79), (92, 97), (121, 125), (127, 128), (132, 142), (144, 148), (156, 158), (162, 168), (184, 184), (189, 195), (220, 228)],
     "SWC": [(33, 48), (114, 114), (132, 142), (162, 172), (179, 189)],
-    "FS": [firing_squad.EDGE, firing_squad.QUALITIES],
+    "FS": [firing_squad.EDGE, firing_squad.QUALITIES, firing_squad.ARTS, firing_squad.NETWORKS],
 }  # fmt: skip
 SHOPS = {"SR6": [(247, 302)], "SWC": [], "FS": [firing_squad.ITEMS]}
 

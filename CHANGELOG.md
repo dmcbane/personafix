@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.102.0] - 2026-12-27
+
+### Added
+- Tactical networks for SR6, read from your own Firing Squad: 3 devices and the 9 apps that run on them.
+  While someone is linked, weapons with a smartgun, noise, the Firewall of a cyberjack or console and tests
+  change by themselves, and the rest is shown with what it is about. The Matrix card has the switch.
+- A network never replaces your commlink or cyberjack unless you pick it, and no one is linked to two.
+
+### Fixed
+- A use of Edge that a technique makes cheaper can still be paid in full, for when the technique's
+  condition isn't met.
+
 ## [0.101.0] - 2026-12-27
 
 ### Added

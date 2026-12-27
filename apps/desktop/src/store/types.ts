@@ -949,6 +949,9 @@ export interface Sr6Device {
   slots: number | null;
   programs: Sr6Program[];
   used: boolean;
+  /** It links a team, and whether the character is linked to it. */
+  network: boolean;
+  linked: boolean;
   /** A rigger command console, and how many vehicles can be slaved to it. */
   console: boolean;
   most_slaves: number;

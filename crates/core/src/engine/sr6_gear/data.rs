@@ -332,6 +332,8 @@ pub struct Effect {
     pub setting: String,
     /// It only counts on these weapons, by category or id.
     pub on: Vec<String>,
+    /// It only counts on weapons with one of these parts, by category or id, that is wireless.
+    pub on_part: Vec<String>,
     /// Added to the weapon's damage.
     pub damage: i32,
     /// Instead of what the weapon does.

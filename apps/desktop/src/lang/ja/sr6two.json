@@ -566,5 +566,7 @@
   "{name} needs another technique first, see {source} p. {page}": "{name}には先に別のテクニックが必要です。{source} p. {page}を参照",
   "{name} is known already, and learned once only": "{name}は習得済みで、一度しか習得できません",
   "{name} is learned after its style": "{name}はスタイルの後に習得します",
-  "{name} is learned as part of a style": "{name}はスタイルの一部として習得します"
+  "{name} is learned as part of a style": "{name}はスタイルの一部として習得します",
+  "Linked to {name}": "{name}に接続",
+  "Linked: what it and its apps do counts, whatever device is in use": "接続中：使用中のデバイスに関係なく、これとアプリの効果が適用されます"
 }

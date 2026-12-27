@@ -566,5 +566,7 @@
   "{name} needs another technique first, see {source} p. {page}": "{name}需要先学会另一项技法，见 {source} 第 {page} 页",
   "{name} is known already, and learned once only": "{name}已经学会，且只能学一次",
   "{name} is learned after its style": "{name}要在其流派之后学习",
-  "{name} is learned as part of a style": "{name}要作为流派的一部分学习"
+  "{name} is learned as part of a style": "{name}要作为流派的一部分学习",
+  "Linked to {name}": "已连接到{name}",
+  "Linked: what it and its apps do counts, whatever device is in use": "已连接：无论使用哪个设备，它及其应用的效果都会计入"
 }

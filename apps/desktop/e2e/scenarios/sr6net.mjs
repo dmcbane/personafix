@@ -282,4 +282,65 @@ export default ({ page, shot, newCampaign }) => ({
     await reopen(page);
     await page.text("It uses what runs on your living persona.");
   },
+
+  async "SR6 tactical network: bought in play, linked, and an app that runs on it"() {
+    await newCampaign("SR6");
+    await page.fill("Character name", "Choirboy");
+    await page.click("Start Building");
+    await page.text("Each letter is used once");
+    await page.click("Resources C");
+    await page.text("/150,000");
+    await page.click("Gear");
+    await spend(page);
+    await page.click("Save Character");
+    await page.text("// Derived Stats");
+    // No one starts with such a thing: it is too hard to get.
+    await page.until("the nuyen to be there", () => {
+      const label = [...document.querySelectorAll("label")].find((l) => l.innerText === "Nuyen +");
+      const [input, button] = ["input", "button"].map((of) => label.parentElement.parentElement.querySelector(of));
+      if (input.value !== "50000") {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "50000");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        return false;
+      }
+      button.click();
+      return true;
+    });
+    await page.until("more nuyen", () => Number(document.body.innerText.match(/Nuyen\s*¥([\d,]+)/i)?.[1].replaceAll(",", "")) > 50000);
+    await page.click("// Belongings");
+    await kind(page, "Gear");
+    await about(page, "Category", "Tactical Networks");
+    const network = await pick(page, "Gear", 0);
+    await page.text("Cost: ");
+    await page.click("Add");
+    await page.click(`Add a part to ${network}`);
+    // Nothing else goes on it.
+    await page.until("the apps only", () => {
+      const list = document.querySelector('select[aria-label="Gear"]');
+      return list && !document.querySelector('select[aria-label="Category"]') && list.options.length < 12;
+    });
+    const app = await pick(page, "Gear", 0);
+    await page.until("the price of the app", () => /Cost: \d{2,3}¥/.test(document.body.innerText));
+    await page.click("Add");
+    await page.until("the app on the network", (a) => !!document.querySelector(`button[aria-label="Change ${a}"]`), app);
+    await page.click("⚔ Play");
+    const tick = (label) => page.until(`the box "${label}"`, (l) => {
+      const box = document.querySelector(`input[aria-label="${l}"]`);
+      if (!box || box.disabled) return false;
+      box.click();
+      return true;
+    }, label);
+    await tick(`Run ${app}`);
+    await page.text("Running 1 of 2");
+    // What it does is remembered while it is linked, and gone with the link.
+    const linked = (on) => page.until(`linked: ${on}`, (l, o) => document.querySelector(`input[aria-label="${l}"]`)?.checked === o, `Linked to ${network}`, on);
+    const named = () => page.evaluate((n) => document.body.innerText.split(n).length, network);
+    await linked(true);
+    const before = await named();
+    await page.evaluate((l) => document.querySelector(`input[aria-label="${l}"]`).scrollIntoView({ block: "center" }), `Linked to ${network}`);
+    await shot("sr6net-network");
+    await tick(`Linked to ${network}`);
+    await linked(false);
+    if ((await named()) >= before) throw new Error("it still helps");
+  },
 });

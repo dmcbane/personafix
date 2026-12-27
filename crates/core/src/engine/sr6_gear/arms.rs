@@ -407,7 +407,17 @@ fn changes(
         }
     }
     if shoots {
-        found.extend(bonuses.on_weapons().map(|e| (e.clone(), None)));
+        let has = |e: &Effect| {
+            let mut parts = weapon.children.iter();
+            parts.any(|p| p.in_use() && p.wireless && listed(&e.on_part, p))
+        };
+        let on = |e: &&Effect| {
+            (e.on.is_empty() || listed(&e.on, weapon))
+                && (e.on_part.is_empty() || has(e))
+                && (e.needs.is_empty() || bonuses.gives(&e.needs))
+        };
+        let all = bonuses.on_weapons().filter(on);
+        found.extend(all.map(|e| (e.clone(), None)));
     }
     let added = reach(own_ratings, &found);
     // Of a group, the best at each range.
@@ -829,6 +839,47 @@ mod tests {
     }
 
     const SHOT: AttackRatings = [Some(9), Some(7), Some(3), None, None];
+
+    #[test]
+    fn a_network_helps_weapons_that_are_linked_to_it() {
+        let app = |name: &str, active: bool, effects: Value| OwnedItem {
+            active,
+            ..item(
+                "gear/gears",
+                name,
+                json!({"matrix": {"app": true}, "effects": effects}),
+            )
+        };
+        let mut choir = item(
+            "gear/gears",
+            "Choir",
+            json!({"deviceRating": 3, "matrix": {"network": true}, "rules": {"holds": ["x"]},
+                "effects": [{"attackRating": 2, "onPart": ["nozzle"]}]}),
+        );
+        choir.children = vec![
+            app("Aim", true, json!([{"dice": 1, "on": ["Hoses"]}])),
+            app("Off", false, json!([{"dice": 9}])),
+        ];
+        let mut linked = hose();
+        linked.data["category"] = json!("Hoses");
+        let mut nozzle = item("weapons/accessories", "nozzle", json!({}));
+        nozzle.catalog_id = "nozzle".to_string();
+        linked.children = vec![nozzle];
+        let first = |items: &[OwnedItem]| {
+            let all = all(items);
+            let own = all.iter().find(|w| w.name == "Hose").unwrap();
+            (own.attack_ratings, own.pool)
+        };
+        let (ratings, pool) = first(&[linked.clone(), choir.clone()]);
+        assert_eq!(ratings, [Some(11), Some(9), Some(5), None, None]);
+        let (plain, alone) = first(&[hose(), choir.clone()]);
+        assert_eq!((plain, pool), (SHOT, alone.map(|p| p + 1)));
+        // No one is in two networks.
+        let both = first(&[linked.clone(), choir.clone(), choir.clone()]);
+        assert_eq!(both, (ratings, pool));
+        choir.wireless = false;
+        assert_eq!(first(&[linked, choir]), (SHOT, alone));
+    }
 
     #[test]
     fn a_gun_has_modes() {

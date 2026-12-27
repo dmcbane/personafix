@@ -576,5 +576,7 @@
   "{name} needs another technique first, see {source} p. {page}": "{name} exige outra técnica antes, veja {source} p. {page}",
   "{name} is known already, and learned once only": "{name} já é conhecida e só se aprende uma vez",
   "{name} is learned after its style": "{name} se aprende depois do estilo",
-  "{name} is learned as part of a style": "{name} se aprende como parte de um estilo"
+  "{name} is learned as part of a style": "{name} se aprende como parte de um estilo",
+  "Linked to {name}": "Ligado a {name}",
+  "Linked: what it and its apps do counts, whatever device is in use": "Ligado: os efeitos dele e de seus aplicativos contam, seja qual for o dispositivo em uso"
 }

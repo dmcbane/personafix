@@ -35,6 +35,14 @@ pub struct MatrixEffect {
     pub console_firewall: i32,
     /// It is a rigger command console (p. 197).
     pub console: bool,
+    /// It links a team, and whoever has it on has what it does, whatever persona they use
+    /// (Firing Squad p. 89).
+    pub network: bool,
+    /// It runs on such a network only.
+    pub app: bool,
+    /// Half of the network's Device Rating is added to the Firewall of a cyberjack or a rigger
+    /// command console (Firing Squad p. 91).
+    pub shares_rating: bool,
     /// Points of noise it takes away.
     pub noise: i32,
     pub defense_rating: i32,
@@ -58,6 +66,8 @@ pub struct MatrixEffect {
     pub any_dice: i32,
     /// The actions it can be used with, besides those it has dice or Edge for.
     pub offered: Offered,
+    /// Dice for those.
+    pub offered_dice: i32,
     /// A kind of damage against which Device Rating or Body can be rolled with it.
     pub resists: String,
     /// Dice against damage for someone who rigs in hot sim (p. 198).
@@ -159,6 +169,7 @@ pub fn effect(data: &Value, name: &str) -> Result<Option<MatrixEffect>, Said> {
         &effect.biofeedback,
         &effect.hot_sim_dice,
         &effect.any_dice,
+        &effect.offered_dice,
         &effect.rigger_dice,
         &effect.more_damage,
     ]);

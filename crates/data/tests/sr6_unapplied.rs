@@ -4,7 +4,9 @@
 use std::collections::BTreeMap;
 
 use personafix_core::{
-    engine::{pools::SkillFacts, sr6, sr6_matrix, sr6_traits::weapon_notes},
+    engine::{
+        pools::SkillFacts, sr6, sr6_gear::fit::goes_in, sr6_matrix, sr6_traits::weapon_notes,
+    },
     model::{character::CharacterDraft, items::OwnedItem, magic::AdeptPower, qualities::Quality},
     rules::{sr6::SR6Rules, traits::CharacterRules},
 };
@@ -323,6 +325,53 @@ async fn items_have_the_numbers_of_their_text() {
             assert!(note(weapon, from - 1), "{e}");
             assert!(!note(with.clone(), to), "{e}");
             assert!(note(with, to - 1), "{e}");
+        }
+    }
+}
+
+/// Every app runs on every network, and nothing it does is left out.
+#[tokio::test]
+#[ignore = "needs game_data.db and the user's own SR6 books"]
+async fn networks_run_their_apps() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+    let url = format!("sqlite:{root}/game_data.db?mode=ro");
+    let pool = SqlitePool::connect(&url).await.unwrap();
+    let skills = skills(&pool).await.unwrap();
+    let all = entries(&pool, "gear/gears").await;
+    let of = |what: &str| -> Vec<OwnedItem> {
+        let all = all.iter().filter(|d| d["matrix"][what] == true);
+        all.map(|data| OwnedItem {
+            id: data["id"].as_str().unwrap().to_string(),
+            catalog_id: data["id"].as_str().unwrap().to_string(),
+            kind: "gear/gears".to_string(),
+            name: data["name"].as_str().unwrap().to_string(),
+            quantity: 1.0,
+            equipped: true,
+            wireless: true,
+            active: what == "app",
+            data: data.clone(),
+            ..Default::default()
+        })
+        .collect()
+    };
+    let (networks, apps) = (of("network"), of("app"));
+    assert_eq!((networks.len(), apps.len()), (3, 9));
+    for network in &networks {
+        for app in &apps {
+            assert_eq!(goes_in(app, network), Ok(true), "{}", app.name);
+            let mut draft = blank();
+            draft.items = vec![OwnedItem {
+                children: vec![app.clone()],
+                ..network.clone()
+            }];
+            assert_eq!(notes(&draft, &skills), Vec::<String>::new(), "{}", app.name);
+            let mut c = SR6Rules.apply_improvements(&draft.as_base(), &[]);
+            c.pools = sr6::pools(&c, &skills);
+            sr6::arm(&mut c);
+            sr6_matrix::connect(&mut c, &skills, &Default::default());
+            let device = c.sr6.unwrap().matrix.devices.remove(0);
+            assert!(device.linked && device.programs[0].running);
+            assert_ne!(device.programs[0].summary, "", "{}", app.name);
         }
     }
 }

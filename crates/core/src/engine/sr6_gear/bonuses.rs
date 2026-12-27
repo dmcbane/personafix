@@ -11,6 +11,7 @@ use crate::engine::{
         foci,
         tradition::{PREPARATION, SPIRIT},
     },
+    sr6_matrix::devices,
     sr6_traits::{note, play::Sr6Wounds},
 };
 use crate::model::said::{self, Said, word};
@@ -112,6 +113,12 @@ impl<'a> Bonuses<'a> {
         for item in items.iter().filter(|i| !is_art(i)) {
             out.add(item);
         }
+        if let Some(network) = devices::network(items) {
+            out.add_one(network);
+            for app in network.children.iter().filter(|a| a.active) {
+                out.add(app);
+            }
+        }
         out
     }
 
@@ -137,6 +144,10 @@ impl<'a> Bonuses<'a> {
         {
             return;
         }
+        // `of` adds the one that the character is linked to.
+        if devices::is_network(item) {
+            return;
+        }
         // They do nothing to whoever has them.
         if [SPIRIT, PREPARATION].contains(&item.kind.as_str()) {
             return;
@@ -144,6 +155,24 @@ impl<'a> Bonuses<'a> {
         if item.kind == DRUG && !item.active {
             return;
         }
+        self.add_one(item);
+        // What is in a camera or a box does nothing for whoever carries it.
+        let worn = match rules(item) {
+            Ok(rules) => rules.holds.is_empty() || !rules.worn_on.is_empty(),
+            Err(e) => {
+                self.notes.push(e);
+                false
+            }
+        };
+        if worn || item.is_ware() || item.kind == ARMOR {
+            for part in &item.children {
+                self.add(part);
+            }
+        }
+    }
+
+    /// Without what is in it.
+    fn add_one(&mut self, item: &'a OwnedItem) {
         let own = match item.kind.as_str() {
             DRUG => drug(item).and_then(|own| Ok([own, effects(item)?].concat())),
             _ => effects(item),
@@ -162,19 +191,6 @@ impl<'a> Bonuses<'a> {
             Err(e) => self.notes.push(e),
         }
         self.used.push(item);
-        // What is in a camera or a box does nothing for whoever carries it.
-        let worn = match rules(item) {
-            Ok(rules) => rules.holds.is_empty() || !rules.worn_on.is_empty(),
-            Err(e) => {
-                self.notes.push(e);
-                false
-            }
-        };
-        if worn || item.is_ware() || item.kind == ARMOR {
-            for part in &item.children {
-                self.add(part);
-            }
-        }
     }
 
     fn effects(&self) -> impl Iterator<Item = (&'a OwnedItem, &Effect)> {

@@ -66,6 +66,11 @@ pub fn connect(c: &mut ComputedCharacter, skills: &[SkillFacts], facts: &Facts) 
         if living {
             setup.devices.iter_mut().for_each(|d| d.used = false);
             let devices = std::mem::take(&mut setup.devices);
+            let network = std::mem::take(&mut setup.network);
+            if let Some(persona) = &mut own.persona {
+                persona.noise_reduction += network.iter().map(|(_, e)| e.noise).sum::<i32>();
+            }
+            own.effects.extend(network);
             setup = devices::Setup { devices, ..own };
         }
         resonance

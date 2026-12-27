@@ -19,6 +19,7 @@ ITEMS = (11, 45)  # and of the descriptions
 CUSTOM = (56, 74)  # changes to weapons and accessories, each with a box of its own
 EDGE = (92, 96)
 QUALITIES = (129, 130)
+NETWORKS = (89, 91)
 ARTS = (97, 106)
 BOXES = (120,)  # pages with a quality in a box
 
@@ -27,6 +28,8 @@ WEAPON = {"WEAPON", "TYPE", "DV", "MODES", "ATTACK RATINGS", "AMMO", "AVAILABILI
 BLAST = {"WEAPON", "DV GZ", "DV CLOSE", "DV NEAR", "BLAST", "AVAILABILITY", "COST"}
 AMMO = {"TYPE", "WEAPON", "DV", "ATTACK RATINGS", "AVAILABILITY", "COST", "COST MULTIPLIER"}
 ARMOR = {"ITEM", "DEFENSE RATING", "SOCIAL", "CAPACITY", "AVAILABILITY", "COST"}
+UNITS = {"UNIT", "DEVICE RATING", "D/F", "ACTIVE PROGRAM SLOTS", "AVAILABILITY", "COST"}
+APPS = {"APP", "AVAILABILITY", "COST"}
 MODS = {"GEAR", "CAPACITY", "AVAILABILITY", "COST"}
 
 # How the book names the classes of weapons, and the core book's table for each.
@@ -419,10 +422,37 @@ def martial_arts(book):
         techniques[id]["art"]["requires"] = [by_name[plain(name)]]
 
 
+def networks(book):
+    """Devices that link a team, whose table has only the end of their names, and what runs on them."""
+    names = [e.name for e in book.entries(*NETWORKS)]
+    for t in tables(book, NETWORKS):
+        if "UNIT" in t.labels:
+            reads(book, t, UNITS)
+            category = "Tactical Networks"
+        elif t.labels[0] == "APP":
+            reads(book, t, APPS)
+            category = "Tactical Network Apps"
+        else:
+            continue
+        for r in t.rows:
+            name = r.get("APP") or next((n for n in names if n.endswith(" " + r["UNIT"])), "")
+            if not name:
+                book.problem(f"p. {t.page - 1} {r['UNIT']}: no heading with its whole name")
+                continue
+            fields = shared(book, f"p. {t.page - 1} {name}", {k: r[k] for k in ("AVAILABILITY", "COST")})
+            if "UNIT" in r:
+                processing, firewall = r["D/F"].split("/")
+                fields |= {
+                    "deviceRating": v.number(r["DEVICE RATING"]), "programSlots": v.number(r["ACTIVE PROGRAM SLOTS"]),
+                    "dataProcessing": processing, "firewall": firewall,
+                }  # fmt: skip
+            book.add("gear/gears", name, t.page, category, **fields, **PROSE)
+
+
 def itself(book):
     """The book in the list that a table chooses from. The fork lists the other two."""
     book.add("books/books", "Shadowrun: Firing Squad", 2, code=book.source)
     book.items[-1]["source"] = ""
 
 
-STEPS = (itself, weapons, grenades, ammunition, customizing, armor, edge, qualities, martial_arts)
+STEPS = (itself, weapons, grenades, ammunition, customizing, armor, edge, qualities, martial_arts, networks)

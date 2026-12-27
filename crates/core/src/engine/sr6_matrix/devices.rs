@@ -32,6 +32,9 @@ pub struct Sr6Device {
     pub programs: Vec<Sr6Program>,
     /// It is part of the persona now.
     pub used: bool,
+    /// It links a team, and whether the character is linked to it.
+    pub network: bool,
+    pub linked: bool,
     /// A rigger command console, and how many vehicles can be slaved to it.
     pub console: bool,
     pub most_slaves: i32,
@@ -85,8 +88,29 @@ fn carried(items: &[OwnedItem]) -> Vec<&OwnedItem> {
     out
 }
 
-/// Bought as a program, which the player picked.
+fn says(item: &OwnedItem, what: &str) -> bool {
+    item.data["matrix"][what] == Value::Bool(true)
+}
+
+/// It links a team.
+pub fn is_network(item: &OwnedItem) -> bool {
+    says(item, "network")
+}
+
+/// The network that the character is linked to: the best of those that are on. No one is in two.
+pub fn network(items: &[OwnedItem]) -> Option<&OwnedItem> {
+    let all = carried(items).into_iter();
+    let linked = all.filter(|i| is_network(i) && i.wireless);
+    let rating = |i: &&OwnedItem| whole(i, "deviceRating").ok().flatten();
+    // The first of several equal ones.
+    linked.rev().max_by_key(rating)
+}
+
+/// Bought as a program, which the player picked, or as an app for a network.
 pub fn is_program(item: &OwnedItem) -> bool {
+    if says(item, "app") {
+        return true;
+    }
     let kind = item.data.pointer("/rules/pick/kind");
     kind.is_some_and(|k| k == "programs/programs") || is_autosoft(item)
 }
@@ -163,6 +187,7 @@ fn device(item: &OwnedItem, cyberjack: i32) -> Result<Option<Sr6Device>, Said> {
         condition_monitor: 8 + (device_rating + 1) / 2,
         slots,
         console,
+        network: is_network(item),
         // p. 197
         most_slaves: if console { device_rating * 3 } else { 0 },
         ..Default::default()
@@ -258,14 +283,15 @@ fn swapped(own: &[i32], order: &[u8]) -> Result<Vec<i32>, Said> {
     })
 }
 
-/// What the persona can use one of: the one the player chose, or the best.
+/// What the persona can use one of: the one the player chose, or the best. A network is only used
+/// if there is nothing else.
 fn chosen(all: &[(&OwnedItem, Sr6Device)], attributes: [usize; 2]) -> Option<usize> {
     let sum = |d: &Sr6Device| attributes.iter().map(|a| d.attributes[*a]).sum::<i32>();
     let able = all.iter().enumerate().filter(|(_, (_, d))| sum(d) > 0);
     // The first of several equal ones.
     let best = able
         .rev()
-        .max_by_key(|(_, (i, d))| (i.active, sum(d), d.device_rating));
+        .max_by_key(|(_, (i, d))| (i.active, !is_network(i), sum(d), d.device_rating));
     best.map(|(at, _)| at)
 }
 
@@ -277,6 +303,8 @@ pub struct Setup {
     pub devices: Vec<Sr6Device>,
     /// What its programs do, by name.
     pub effects: Vec<(String, MatrixEffect)>,
+    /// Those of them that come from the network, which any persona has.
+    pub network: Vec<(String, MatrixEffect)>,
     /// What its things make possible, such as "hot sim".
     pub gives: BTreeSet<String>,
     /// Initiative dice that implants add in VR.
@@ -324,12 +352,15 @@ pub fn of(
         let dice = by_rating(item, "vrInitiativeDiceByRating").and_then(Value::as_i64);
         out.vr_dice = out.vr_dice.max(dice.unwrap_or(0).clamp(0, 5) as i32);
     }
+    let linked = network(items).map(|i| i.id.clone());
     let hacking = chosen(&all, [ATTACK, SLEAZE]);
     let usual = chosen(&all, [DATA_PROCESSING, FIREWALL]);
     let mut own = vec![0; 4];
     let mut effects = vec![];
     let mut name = vec![];
     let mut used = vec![];
+    // Whether the persona uses what a network can protect.
+    let mut protected = false;
     for (at, (item, device)) in all.iter_mut().enumerate() {
         let mut unread = vec![];
         let does = programs(item, device, &mut unread);
@@ -344,9 +375,23 @@ pub fn of(
                 device.used = true;
             }
         }
-        if device.used {
+        let is_linked = linked.as_ref() == Some(&item.id);
+        if device.used || is_linked {
             notes.extend(unread);
+        }
+        device.linked = is_linked;
+        if is_linked {
+            out.network = does;
+            for (_, e) in out.network.iter_mut().filter(|(_, e)| e.shares_rating) {
+                *e.attributes.entry("firewall".to_string()).or_default() +=
+                    (device.device_rating + 1) / 2;
+            }
+        } else if device.used {
             effects.extend(does);
+        }
+        if device.used {
+            let jack = item.data.get("firewallByRating").is_some();
+            protected |= (jack || device.console) && usual == Some(at);
             if device.console {
                 // p. 197
                 let less_noise = MatrixEffect {
@@ -360,6 +405,12 @@ pub fn of(
             used.push(device.id.clone());
         }
     }
+    if !protected {
+        for (_, e) in out.network.iter_mut().filter(|(_, e)| e.shares_rating) {
+            e.attributes.clear();
+        }
+    }
+    effects.extend(out.network.iter().cloned());
     out.devices = all.into_iter().map(|(_, d)| d).collect();
     if used.is_empty() {
         return out;
@@ -530,6 +581,87 @@ mod tests {
         let (p, _, notes) = with(&[deck], &[]);
         assert_eq!(p.noise_reduction, 2);
         assert_eq!(notes.len(), 2, "{notes:?}");
+    }
+
+    fn linked(rating: i32, apps: Vec<OwnedItem>) -> OwnedItem {
+        OwnedItem {
+            wireless: true,
+            children: apps,
+            ..item(
+                "Choir",
+                json!({"deviceRating": rating, "dataProcessing": 9, "firewall": 9, "programSlots": 2,
+                    "matrix": {"network": true}}),
+            )
+        }
+    }
+
+    fn app(name: &str, matrix: Value) -> OwnedItem {
+        let mut data = json!({"matrix": matrix, "page": "7"});
+        data["matrix"]["app"] = json!(true);
+        OwnedItem {
+            active: true,
+            ..item(name, data)
+        }
+    }
+
+    #[test]
+    fn a_network_helps_without_being_the_persona() {
+        let hum = app("Hum", json!({"noise": 2, "summary": "quiet"}));
+        let off = OwnedItem {
+            active: false,
+            ..app("Off", json!({"noise": 50}))
+        };
+        let mut choir = linked(5, vec![hum, off]);
+        let (p, devices, notes) = with(&[phone("new", 1), choir.clone()], &[]);
+        assert!(notes.is_empty(), "{notes:?}");
+        assert_eq!((values(&p), p.noise_reduction), (vec![0, 0, 1, 3], 2));
+        assert_eq!(p.devices, ["new"]);
+        assert!(devices[1].network && devices[1].linked);
+        assert!(!devices[1].used && devices[1].programs.len() == 2);
+        // Alone or picked it is one, and its programs count once.
+        let picked = OwnedItem {
+            active: true,
+            ..choir.clone()
+        };
+        for items in [vec![choir.clone()], vec![phone("new", 1), picked]] {
+            let (p, ..) = with(&items, &[]);
+            assert_eq!((values(&p), p.noise_reduction), (vec![0, 0, 9, 9], 2));
+        }
+        // The best one counts, and only those that are on.
+        let louder = linked(6, vec![app("Hum", json!({"noise": 3}))]);
+        let (p, ..) = with(&[phone("new", 1), choir.clone(), louder], &[]);
+        assert_eq!(p.noise_reduction, 3);
+        choir.wireless = false;
+        let (p, ..) = with(&[phone("new", 1), choir], &[]);
+        assert_eq!(p.noise_reduction, 0);
+    }
+
+    #[test]
+    fn a_network_has_room_for_so_many_apps() {
+        let apps = ["A", "B", "C"].map(|n| app(n, json!({})));
+        let (_, _, notes) = with(&[phone("new", 1), linked(5, apps.to_vec())], &[]);
+        assert_eq!(notes.len(), 1, "{notes:?}");
+    }
+
+    #[test]
+    fn a_network_protects_jacks_and_consoles_only() {
+        let choir = linked(5, vec![app("Wall", json!({"sharesRating": true}))]);
+        let jack = OwnedItem {
+            kind: "cyberware/cyberwares".to_string(),
+            rating: 1,
+            ..item(
+                "jack",
+                json!({"dataProcessingByRating": [2], "firewallByRating": [1]}),
+            )
+        };
+        let mut console = phone("console", 4);
+        console.data["matrix"] = json!({"console": true});
+        for (device, firewall) in [(jack, 4), (console, 6), (phone("new", 6), 3)] {
+            let (p, ..) = with(&[device, choir.clone()], &[]);
+            assert_eq!(values(&p)[3], firewall, "{}", p.name);
+        }
+        let (p, ..) = with(&[choir], &[]);
+        assert_eq!(values(&p)[3], 9);
     }
 
     #[test]

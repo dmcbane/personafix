@@ -328,6 +328,12 @@ Parts that a weapon was sold with (`includes`) take no slot and don't change its
 `armor/armors`, `armor/mods`: `defenseRating` is added to the wearer's defense rating,
 `socialRating` to Charisma for comparing Social Ratings (Firing Squad p. 50).
 
+Tactical networks (Firing Squad p. 89-91) are `gear/gears`. In `matrix`, `network` marks the device and
+`app` what runs on it. Whoever has the best network that is wireless is linked: its `effects` and `play`
+count, and those of the apps that run. `sharesRating` adds half its Device Rating to the Firewall of a
+cyberjack or console, `offeredDice` are dice for the actions of `offered`, and `onPart` in an effect names
+parts that a weapon needs for it.
+
 `martialarts/martialarts` and `martialarts/techniques` (Firing Squad p. 96-106): `cost` is in nuyen and
 `learningTime` as printed. The rest is in `art`:
 

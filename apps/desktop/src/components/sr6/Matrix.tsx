@@ -81,6 +81,13 @@ function Device({ device: d, saved, busy, apply, change }: Props & { device: Sr6
         .filter((other) => hacks(other) === hacks(d))
         .map((other) => changed(other.id, other.name, { active: other.id === d.id })),
     );
+  // No one is in two networks.
+  const link = (on: boolean) =>
+    apply(
+      saved.sr6!.matrix.devices
+        .filter((other) => other.network && (other.id === d.id || on))
+        .map((other) => changed(other.id, other.name, { wireless: on && other.id === d.id })),
+    );
   return (
     <div className="bg-cyber-surface border border-cyber-border rounded px-3 py-2 space-y-1">
       <div className={`flex flex-wrap items-center gap-x-4 gap-y-1 ${small}`}>
@@ -112,6 +119,18 @@ function Device({ device: d, saved, busy, apply, change }: Props & { device: Sr6
         </span>
       </div>
       <Programs programs={d.programs} slots={d.slots ?? 0} busy={busy} apply={apply} />
+      {d.network && (
+        <label className={`flex items-center gap-2 ${small}`}>
+          <input
+            type="checkbox"
+            aria-label={t("Linked to {name}", { name: shown })}
+            checked={d.linked}
+            disabled={busy}
+            onChange={(e) => link(e.target.checked)}
+          />
+          {t("Linked: what it and its apps do counts, whatever device is in use")}
+        </label>
+      )}
       {d.console && <p className={small}>{t("Up to {most} vehicles can be slaved to it. One Minor action commands any number of them.", { most: d.most_slaves })}</p>}
     </div>
   );
