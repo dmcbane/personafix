@@ -155,6 +155,28 @@ async fn every_collective_and_infection_can_be_had() {
 
 #[tokio::test]
 #[ignore = "needs game_data.db and the user's own SR6 book"]
+async fn every_price_says_what_it_does_for_a_contact() {
+    let list = qualities(&game().await).await.unwrap();
+    let mut some = 0;
+    for offer in &list.offers {
+        let own = data::rules(&offer.quality).unwrap();
+        let raises = &own.raises_connection;
+        let person = own.contact.unwrap_or_default();
+        for by in [raises, &person.connection_by_option] {
+            if by.is_empty() {
+                continue;
+            }
+            let labels: Vec<&String> = offer.prices.iter().map(|p| &p.label).collect();
+            assert!(labels.iter().all(|l| by.contains_key(*l)), "{labels:?}");
+            assert_eq!(labels.len(), by.len(), "{labels:?}");
+            some += 1;
+        }
+    }
+    assert!(some > 0);
+}
+
+#[tokio::test]
+#[ignore = "needs game_data.db and the user's own SR6 book"]
 async fn all_metasapients_have_magic() {
     let all = metatypes(&game().await).await.unwrap();
     let mut some = 0;

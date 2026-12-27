@@ -65,7 +65,7 @@ export function sustainPenalty(magic: Sr6Magic | null, sustained: Sustained[]): 
     return !kept;
   });
   const easy = own.filter((s) => s.drain <= magic.sustains_drain).length;
-  return -2 * (own.length - Math.min(easy, magic.sustains));
+  return -magic.sustain_penalty * (own.length - Math.min(easy, magic.sustains));
 }
 
 /** Everything magical for a sheet: titles, each with names and details, all of it as it is shown. */

@@ -6,12 +6,14 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import characters  # noqa: E402
+import cities  # noqa: E402
 import extract  # noqa: E402
 import firing_squad  # noqa: E402
 import gear  # noqa: E402
@@ -461,6 +463,53 @@ class FiringSquad(unittest.TestCase):
             self.assertEqual(extract.apply_corrections([], [], Path(d), without={"FS"}), 0)
             with self.assertRaises(extract.BadCorrection):
                 extract.apply_corrections([], [], Path(d))
+
+
+class Cities(unittest.TestCase):
+    CITY = cities.City("BER", "Molehill", ("a.pdf", "b.pdf"), (0, 1), "People")
+
+    def setUp(self):
+        known = {**cities.BY_SOURCE, "BER": self.CITY}
+        patch = unittest.mock.patch.object(cities, "BY_SOURCE", known)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def read(self, *texts):
+        shown = [("group", 54, 20, "Molehill"), *texts]
+        b = cities.book([*book(shown, [("entry", 54, 40, "People"), ("prose", 54, 60, "Cost: 3 Karma")]).pages, *book(shown).pages], self.CITY)
+        cities.qualities(b)
+        return b
+
+    def test_the_label_of_the_price_says_what_kind_it_is(self):
+        b = self.read(
+            ("entry", 54, 60, "Tunnel Nose"), ("prose", 54, 80, "You dig."), ("prose", 54, 95, "Cost: 7"),
+            ("prose", 54, 110, "Game Effect: You dig faster."),
+            ("entry", 54, 140, "Blinking"), ("prose", 54, 160, "<b>Bonus:</b> 4 Points"),
+            ("entry", 54, 200, "Deep"), ("prose", 54, 220, "Cost: 9 Karma/level (max level 6)"),
+            ("entry", 54, 260, "Wet"), ("prose", 54, 280, "Cost: 8 Karma per level"), ("prose", 54, 295, "One paw for each level (maximum 5)."),
+            ("entry", 54, 330, "Uncle"), ("prose", 54, 350, "Cost: 11 or 13 Karma"),
+        )  # fmt: skip
+        self.assertEqual(b.problems, [])
+        got = [(i["name"], i["category"], i.get("karma"), i.get("maxLevel")) for i in b.items]
+        self.assertEqual(got, [
+            ("Tunnel Nose", "Positive", "7", None), ("Blinking", "Negative", "-4", None),
+            ("Deep", "Positive", "9", 6), ("Wet", "Positive", "8", 5), ("Uncle", "Positive", None, None),
+        ])  # fmt: skip
+        self.assertEqual([p["karma"] for p in b.items[-1]["prices"]], [11, 13])
+        self.assertEqual({i["source"] for i in b.items}, {"BER"})
+
+    def test_a_quality_without_a_price_is_a_problem(self):
+        b = self.read(("entry", 54, 60, "Tunnel Nose"), ("prose", 54, 80, "You dig."))
+        self.assertEqual((len(b.items), len(b.problems)), (0, 1))
+
+    def test_a_printing_that_is_not_there_is_left_out(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertIsNone(extract.read_city(self.CITY, Path(d), None))
+            (Path(d) / "b.pdf").touch()
+            self.assertEqual(cities.path(Path(d), self.CITY).name, "b.pdf")
+            b = extract.read_city(self.CITY, Path(d), lambda path: book([], []).pages)
+        self.assertEqual([i["code"] for i in b.items], ["BER"])
+        self.assertEqual(extract.absent([b]), {"FS", "HKG", "SEA"})
 
 
 class Links(unittest.TestCase):

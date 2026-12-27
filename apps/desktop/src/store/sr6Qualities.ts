@@ -15,6 +15,8 @@ interface Rules {
   infectedPower?: boolean;
   buyOff?: number;
   notDoubled?: boolean;
+  /** Levels it adds to attributes for good, or takes. */
+  attributes?: Record<string, number>;
 }
 
 export const PHYSICAL = ["body", "agility", "reaction", "strength"];
@@ -54,6 +56,26 @@ export function infectionChange(draft: CharacterDraft, name: string): number {
   return q ? changeOf(q, draft, name) : 0;
 }
 
+/** The same for the other qualities. Nobody has less than 1, so not all of it has to go: `rest` is
+ *  what the attribute has beyond the points and karma paid for it. */
+export function qualityChange(draft: CharacterDraft, name: string, rest: number): number {
+  const by = draft.qualities.reduce((sum, q) => sum + (rulesOf(q).attributes?.[name] ?? 0), 0);
+  const value = draft.attributes[name as "body"] ?? 0;
+  return by < 0 && value <= 1 ? Math.min(0, Math.max(by, rest)) : by;
+}
+
+/** With the levels that a quality gives, or without them again. */
+function leveled(draft: CharacterDraft, q: Quality, by: 1 | -1): CharacterDraft {
+  const attributes = { ...draft.attributes };
+  for (const [name, n] of Object.entries(rulesOf(q).attributes ?? {})) {
+    const value = attributes[name as "body"];
+    // One that couldn't go below 1 doesn't come back higher.
+    if (by === -1 && n < 0 && value <= 1) continue;
+    attributes[name as "body"] = Math.max(1, value + by * n);
+  }
+  return { ...draft, attributes };
+}
+
 function talentAfter(q: Quality, was: MagicTradition | null): MagicTradition | null {
   const awakens = rulesOf(q).infection?.awakens;
   if (!awakens) return was;
@@ -80,7 +102,7 @@ function changed(draft: CharacterDraft, q: Quality, by: 1 | -1): CharacterDraft 
 }
 
 export function withQuality(draft: CharacterDraft, q: Quality): CharacterDraft {
-  if (!rulesOf(q).infection) return { ...draft, qualities: [...draft.qualities, q] };
+  if (!rulesOf(q).infection) return { ...leveled(draft, q, 1), qualities: [...draft.qualities, q] };
   const picks = { ...picksOf(q), was: draft.magic_tradition };
   const own = { ...q, data: { ...q.data, picks } };
   const next = changed(draft, own, 1);
@@ -88,7 +110,7 @@ export function withQuality(draft: CharacterDraft, q: Quality): CharacterDraft {
 }
 
 export function withoutQuality(draft: CharacterDraft, q: Quality): CharacterDraft {
-  const next = rulesOf(q).infection ? changed(draft, q, -1) : draft;
+  const next = rulesOf(q).infection ? changed(draft, q, -1) : leveled(draft, q, -1);
   return { ...next, qualities: next.qualities.filter((x) => x.id !== q.id) };
 }
 

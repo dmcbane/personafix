@@ -172,6 +172,7 @@ impl CharacterDraft {
                     size: Size::of(&self.metatype),
                     armor,
                     lifestyle,
+                    monthly: crate::engine::sr6_arts::monthly(&self.qualities),
                 },
                 ..Default::default()
             };

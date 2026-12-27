@@ -20,6 +20,7 @@ export default function QualityPanel() {
         onAdd={(q) => change((d) => withQuality(d, q))}
         metatype={draft.metatype}
         talent={talentBefore(draft)}
+        contacts={draft.contacts.map((c) => c.name.trim()).filter(Boolean)}
         offered={(q) => !rulesOf(q).infectedPower}
       />
       <div className="space-y-1">

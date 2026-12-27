@@ -30,6 +30,7 @@ use personafix_core::model::{
     items::OwnedItem,
     magic::{AdeptPower, Spell},
     qualities::Quality,
+    skills::KnowledgeSkill,
     validation::ValidationError,
 };
 use personafix_core::rules::{
@@ -383,6 +384,8 @@ pub struct DraftReview {
     pub items: Vec<OwnedItem>,
     /// Its contacts, with those that come with a quality.
     pub contacts: Vec<Contact>,
+    /// SR6: what it knows, with what its qualities taught it. None: as it was.
+    pub knowledge_skills: Option<Vec<KnowledgeSkill>>,
     /// What each of them costs, by its id.
     pub contact_costs: HashMap<String, i32>,
     /// Least and most of the Magic it has by nature. None: it has none, or a talent instead.
@@ -431,6 +434,7 @@ pub fn review_draft_with_rules(draft: &CharacterDraft) -> Result<DraftReview, Ap
         adept_powers: draft.adept_powers.clone(),
         spells: draft.spells.clone(),
         items: draft.items.clone(),
+        knowledge_skills: None,
         contacts: draft.contacts.clone(),
         contact_costs: people::contacts::costs(draft),
         natural_magic: natural_magic::dormant(&draft.as_base()).map(|n| (n.start, n.max)),

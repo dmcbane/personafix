@@ -1,6 +1,6 @@
 import { useCharacterStore } from "../../store/characterStore";
 import { lifePath, talents } from "../../store/sr6Draft";
-import { infectionChange, innateMagic, talentBefore } from "../../store/sr6Qualities";
+import { infectionChange, innateMagic, qualityChange, talentBefore } from "../../store/sr6Qualities";
 import type { CharacterDraft, Raise } from "../../store/types";
 import { attributeShown, change, row, Stepper, Title } from "./ui";
 import { t, within } from "../../lang";
@@ -37,6 +37,7 @@ export default function AttributePanel() {
       ? talent?.rating ?? (name === "magic" ? innateMagic(draft) ?? 0 : 0)
       : draft.racial_limits?.[name as "body"][0] ?? 1;
     const infection = infectionChange(draft, name);
+    const others = qualityChange(draft, name, life ? -karma : value - lowest - adjusted - karma - infection);
     const shared = { name: within(attributeShown(name)), canRaise: value < most };
     return (
       <div key={name} className={row}>
@@ -45,9 +46,9 @@ export default function AttributePanel() {
           <span className="font-bold text-cyber-blue">{value}</span>
           <span className="text-cyber-text-dim">/{most}</span>
         </span>
-        {life && <span className="w-32 text-xs font-mono text-cyber-text-dim">{t("{n} from the life path", { n: value - karma - infection })}</span>}
+        {life && <span className="w-32 text-xs font-mono text-cyber-text-dim">{t("{n} from the life path", { n: value - karma - infection - others })}</span>}
         {!life && !special && (
-          <Stepper {...shared} unit={t("points")} value={value - lowest - adjusted - karma - infection} onChange={(by) => raise(name, "points", by)} />
+          <Stepper {...shared} unit={t("points")} value={value - lowest - adjusted - karma - infection - others} onChange={(by) => raise(name, "points", by)} />
         )}
         {!life && (special || (draft.racial_limits?.[name as "body"][1] ?? 0) > 6) && (
           <Stepper {...shared} unit={t("adjustment")} value={adjusted} onChange={(by) => raise(name, "attribute_adjusted", by)} />

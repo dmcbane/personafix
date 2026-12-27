@@ -67,6 +67,8 @@ pub struct Sr6Magic {
     pub sustains: i32,
     /// As long as their drain is no higher.
     pub sustains_drain: i32,
+    /// Dice that each of the others takes.
+    pub sustain_penalty: i32,
     /// None: the character can't see the astral plane.
     pub astral: Option<Astral>,
     /// Spirits, artifacts and defending against magic.
@@ -175,6 +177,13 @@ pub fn sustains(base: &CharacterBase) -> (i32, i32) {
     out
 }
 
+/// Dice that each spell takes that is kept up (p. 132), and what qualities add to it.
+fn sustain_penalty(base: &CharacterBase) -> i32 {
+    let all = base.qualities.iter();
+    let own = all.map(|q| rules(q.data.as_ref(), &q.name).map_or(0, |r| r.sustain_penalty));
+    2 + own.sum::<i32>().clamp(0, 100)
+}
+
 /// None: the character isn't Awakened. Needs the pools.
 pub fn of(c: &ComputedCharacter) -> Option<Sr6Magic> {
     let talent = c.base.magic_tradition;
@@ -206,6 +215,7 @@ pub fn of(c: &ComputedCharacter) -> Option<Sr6Magic> {
         lost: c.base.essence().magic_loss.into(),
         sustains,
         sustains_drain,
+        sustain_penalty: sustain_penalty(&c.base),
         astral: astral::of(talent, a, tradition.as_ref(), &c.pools, &bonuses, &awake),
         grade,
         next_grade: grades::next(&c.base),
@@ -321,6 +331,9 @@ mod tests {
         c.items = vec![walrus("Nap")];
         let now = now(&c);
         assert_eq!((now.sustains, now.sustains_drain), (2, 4));
+        assert_eq!(now.sustain_penalty, 2);
         assert_eq!(now.mentor.unwrap().name, "Walrus");
+        c.qualities[0].data = Some(json!({"magic": {"sustainPenalty": 3}}));
+        assert_eq!(self::now(&c).sustain_penalty, 5);
     }
 }

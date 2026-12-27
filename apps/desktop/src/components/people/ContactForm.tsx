@@ -39,11 +39,15 @@ export default function ContactForm({
   const loyalty = edition === "SR6" && contact.group ? 8 : most_loyalty;
   const sr6Group = edition === "SR6" && contact.group;
   const least = contact.pet ? 0 : 1;
+  // A quality can add to the Connection, on top of any limit.
+  const raised = contact.raised ?? 0;
+  /** A new character gets the contact of a quality as the quality says. */
+  const given = limit !== undefined && !!contact.brought_by;
 
   const setReach = (key: keyof GroupReach, value: number) => {
     const reach = { ...contact.reach, [key]: value };
     const total = reachTotal(reach);
-    set(edition === "SR4" ? { reach, group_rating: total } : { reach, connection: Math.min(connection, Math.max(1, total)) });
+    set(edition === "SR4" ? { reach, group_rating: total } : { reach, connection: Math.min(connection, Math.max(1, total)) + raised });
   };
   const setRole = (archetype: string) => {
     const known = answer?.known.find((one) => one.name === archetype);
@@ -51,7 +55,7 @@ export default function ContactForm({
     set({
       archetype,
       relation: known.relation,
-      connection: Math.min(known.connection || contact.connection, known.reach ? connection : (limit ?? connection)),
+      connection: given ? contact.connection : Math.min(known.connection || contact.connection - raised, known.reach ? connection : (limit ?? connection)) + raised,
       group: !!known.reach,
       ...(known.reach && { reach: known.reach }),
     });
@@ -82,16 +86,17 @@ export default function ContactForm({
         </Text>
       )}
       <div className="flex gap-4 flex-wrap">
-        {!sr6Group && (
+        {given && <Text>{t("Connection {connection} and Loyalty {loyalty}, from the quality", { connection: contact.connection, loyalty: contact.loyalty })}</Text>}
+        {!sr6Group && !given && (
           <Count
             label={t("Connection")}
             value={contact.connection}
-            min={least}
-            max={Math.max(limit ?? connection, 1)}
+            min={least + raised}
+            max={Math.max(limit ?? connection, 1) + raised}
             onChange={(n) => set({ connection: n })}
           />
         )}
-        {contact.fixed_loyalty > 0 ? (
+        {given ? null : contact.fixed_loyalty > 0 ? (
           <Text>{t("Loyalty {loyalty}, which can't change", { loyalty: contact.loyalty })}</Text>
         ) : (
           <Count label={t("Loyalty")} value={contact.loyalty} min={least} max={Math.max(limit ?? loyalty, 1)} onChange={(n) => set({ loyalty: n })} />

@@ -63,6 +63,8 @@ pub struct MagicRules {
     /// Spells for each level that can be sustained without losing dice, up to this drain.
     pub sustains: i32,
     pub sustains_drain: i32,
+    /// Dice more that each spell that is kept up takes.
+    pub sustain_penalty: i32,
     /// It brings a mentor spirit.
     pub has_mentor: bool,
     // -- Mentor spirits --

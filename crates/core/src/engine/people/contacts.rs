@@ -6,6 +6,7 @@ use serde_json::Value;
 
 use crate::engine::effects::{Effect, EffectKind, total};
 use crate::engine::learning;
+use crate::engine::sr6_arts::brought;
 use crate::model::rule_table::{Rule, Rules};
 use crate::model::said::{Said, name};
 use crate::model::{
@@ -48,12 +49,17 @@ pub fn enemy_karma(all: &[Contact], rules: Rules) -> i32 {
 
 /// What each contact of a draft costs, by its id: points or karma. An enemy gives them back.
 pub fn costs(draft: &CharacterDraft) -> HashMap<String, i32> {
+    if draft.edition == Edition::SR6 {
+        let points = brought::points(&draft.contacts, &draft.qualities);
+        let ids = draft.contacts.iter().map(|c| c.id.clone());
+        return ids.zip(points).collect();
+    }
     let effects = learning::effects_of(draft);
     let cost = |c: &Contact| match draft.edition {
         Edition::SR4 => sr4_bp::cost_contact(draft, c),
         Edition::SR5 if c.enemy => -enemy_karma(std::slice::from_ref(c), draft.rules()),
         Edition::SR5 => points(c, &effects),
-        Edition::SR6 => i32::from(c.connection) + i32::from(c.loyalty),
+        Edition::SR6 => 0, // counted above
     };
     let all = draft.contacts.iter();
     all.map(|c| (c.id.clone(), cost(c))).collect()

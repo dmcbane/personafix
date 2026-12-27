@@ -115,7 +115,7 @@ function Knowledge({ known, life }: { known: KnowledgeSkill[]; life: boolean }) 
           <div key={one.name} className={row}>
             <span className="flex-1 text-cyber-text">{anything(one.name)}</span>
             <span className="text-xs font-mono text-cyber-text-dim">{one.native ? t("Native language") : t(one.category)}</span>
-            {one.category === "Language" && !one.native && (
+            {one.category === "Language" && !one.native && !one.brought_by && (
               <select
                 aria-label={t("Level of {name}", { name: anything(one.name) })}
                 value={one.rating}
@@ -125,7 +125,8 @@ function Knowledge({ known, life }: { known: KnowledgeSkill[]; life: boolean }) 
                 {LEVELS.map((level, i) => <option key={level} value={i + 1} disabled={i + 1 < (one.free ?? 0)}>{t(level)}</option>)}
               </select>
             )}
-            {!one.granted && <RemoveButton
+            {one.brought_by && <span className="text-xs font-mono text-cyber-text-dim">{t("comes with a quality")}</span>}
+            {!one.granted && !one.brought_by && <RemoveButton
               name={anything(one.name)}
               onClick={() =>
                 change((d) => ({ ...d, knowledge_skills: d.knowledge_skills.filter((x) => x.name !== one.name) }))

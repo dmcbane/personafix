@@ -58,6 +58,9 @@ pub struct Contact {
     /// Id of the quality that brought the contact. It can't be given up alone.
     #[serde(default)]
     pub brought_by: String,
+    /// SR6: how much of `connection` a quality added.
+    #[serde(default)]
+    pub raised: u8,
     /// Loyalty that a quality set for good. 0: it can change.
     #[serde(default)]
     pub fixed_loyalty: u8,

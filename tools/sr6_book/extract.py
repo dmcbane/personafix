@@ -18,6 +18,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import characters  # noqa: E402
+import cities  # noqa: E402
 import firing_squad  # noqa: E402
 import gear  # noqa: E402
 import kinds  # noqa: E402
@@ -91,6 +92,22 @@ def read_core(path):
     return core
 
 
+def read_city(city, folder, read):
+    """None: the user doesn't have this printing. `read`: the pages of a PDF, which can be the core book's."""
+    path = cities.path(folder, city)
+    if path is None:
+        return None
+    book = cities.book(read(path), city)
+    for step in cities.STEPS:
+        kinds.run(book, step)
+    return book
+
+
+def absent(books):
+    """Sources of the books that the user may not have, and doesn't."""
+    return ({"FS"} | cities.SOURCES) - {b.source for b in books}
+
+
 def extract(folder, aliases=None):
     core = read_core(folder / CORE)
     extra = kinds.Book(layout.read_pdf(folder / COMPANION), "SWC")
@@ -109,6 +126,8 @@ def extract(folder, aliases=None):
         for step in firing_squad.STEPS:
             kinds.run(combat, step)
         books.append(combat)
+    read = lambda path: core.pages if path.name == CORE else layout.read_pdf(path)  # noqa: E731
+    books += filter(None, (read_city(city, folder, read) for city in cities.CITIES))
     return books, separate_ids([i for b in books for i in b.items])
 
 
@@ -181,8 +200,8 @@ def apply_corrections(items, problems, folder, without=()):
     done = 0
     paths = sorted(p for p in folder.glob("*.json") if p.name != ALIASES)
     files = [(path, json.loads(path.read_text(encoding="utf-8"))) for path in paths]
-    absent = tuple(f"{source.lower()}-" for source in without)
-    files = [(path, [c for c in all_ if not c.get("add", c)["id"].startswith(absent)]) for path, all_ in files]
+    left_out = tuple(f"{source.lower()}-" for source in without)
+    files = [(path, [c for c in all_ if not c.get("add", c)["id"].startswith(left_out)]) for path, all_ in files]
     # An entry can be corrected by another file than the one that adds it.
     for adding in (True, False):
         for path, c in ((path, c) for path, all_ in files for c in all_ if ("add" in c) == adding):
@@ -264,9 +283,9 @@ def main():
     p.add_argument("--books", type=Path, default=BOOKS, help="folder with the PDFs")
     p.add_argument("--out", type=Path, default=Path("vendor/sr6-book"))
     args = p.parse_args()
-    absent = [n for n in (CORE, COMPANION) if not (args.books / n).is_file()]
-    if absent:
-        for n in absent:
+    needed = [n for n in (CORE, COMPANION) if not (args.books / n).is_file()]
+    if needed:
+        for n in needed:
             print(f"Not found: {args.books / n}", file=sys.stderr)
         print("SR6 book data was not extracted.", file=sys.stderr)
         return 1
@@ -274,8 +293,7 @@ def main():
     books, items = extract(args.books, aliases)
     problems = [x for b in books for x in b.problems]
     try:
-        without = {"FS"} - {b.source for b in books}
-        corrected = apply_corrections(items, problems, args.out / "corrections", without)
+        corrected = apply_corrections(items, problems, args.out / "corrections", absent(books))
     except BadCorrection as e:
         print(f"Correction not applied: {e}", file=sys.stderr)
         return 1

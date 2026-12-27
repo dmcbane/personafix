@@ -1,6 +1,7 @@
 //! SR6: who may have which quality, quality paths, changelings and the Infected.
 //! Page numbers are those of the Companion.
 
+pub mod brought;
 pub mod data;
 pub mod infected;
 pub mod paths;
@@ -91,6 +92,14 @@ fn effects_of(base: &CharacterBase, q: &Quality) -> Option<OwnedItem> {
 pub fn as_items(base: &CharacterBase) -> Vec<OwnedItem> {
     let all = base.qualities.iter();
     all.filter_map(|q| effects_of(base, q)).collect()
+}
+
+/// What qualities add to each month of a lifestyle.
+pub fn monthly(qualities: &[Quality]) -> i32 {
+    let all = qualities
+        .iter()
+        .filter_map(|q| Some(rules(q).ok()?.monthly));
+    all.fold(0, |sum, n| sum.saturating_add(n))
 }
 
 /// Claws, teeth and tails.
@@ -209,6 +218,12 @@ pub fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<(), Said> {
     if !matters {
         return Ok(());
     }
+    if let QualityAdded {
+        quality: Some(q), ..
+    } = event
+    {
+        brought::check(&c.base, q)?;
+    }
     let after = project(&c.base, std::slice::from_ref(event), &SR6Rules);
     let before = requirements::check(&c.base, false).errors;
     let now = requirements::check(&after.base, false).errors;
@@ -222,7 +237,7 @@ pub fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<(), Said> {
 mod checks {
     use super::*;
     use crate::engine::sheet::tests::base;
-    use crate::model::edition::Edition;
+    use crate::model::{edition::Edition, magic::MagicTradition};
 
     fn owned(id: &str, choice: &str, arts: Value) -> Quality {
         Quality {
@@ -311,6 +326,68 @@ mod checks {
         c.qualities[1].choice = String::new();
         c.qualities[1].level = 2;
         assert_eq!(rating(&project(&c, &[], &SR6Rules)), rating(&bare) + 3);
+    }
+
+    #[test]
+    fn what_a_quality_brings_comes_and_goes_with_it_in_play() {
+        let mut c = base(Edition::SR6);
+        c.attributes.body = 3;
+        c.attributes.charisma = 1;
+        let arts = json!({"attributes": {"body": 1, "charisma": -1},
+            "contact": {"archetype": "Digger", "connection": 5, "loyalty": 1},
+            "knowledge": [{"name": "Wormish", "category": "Language", "native": true}]});
+        let q = owned("pals", "", arts);
+        let add = LedgerEvent::QualityAdded {
+            quality_id: q.id.clone(),
+            quality_name: q.name.clone(),
+            karma_cost: 0,
+            quality: Some(Box::new(q.clone())),
+        };
+        let remove = LedgerEvent::QualityRemoved {
+            quality_id: q.id.clone(),
+            quality_name: q.name.clone(),
+            karma_cost: 0,
+        };
+        let with = project(&c, std::slice::from_ref(&add), &SR6Rules).base;
+        let known = c.knowledge_skills.len();
+        assert_eq!((with.attributes.body, with.attributes.charisma), (4, 1));
+        assert_eq!(
+            (with.contacts.len(), with.knowledge_skills.len()),
+            (1, known + 1)
+        );
+        let without = project(&c, &[add.clone(), remove], &SR6Rules).base;
+        assert_eq!(
+            (without.attributes.body, without.attributes.charisma),
+            (3, 1)
+        );
+        assert_eq!(
+            (without.contacts.len(), without.knowledge_skills.len()),
+            (0, known)
+        );
+
+        // Nothing goes above the highest.
+        let limits = json!({"metatype": "Mole", "edition": "SR6",
+            "body": [1, 3], "agility": [1, 6], "reaction": [1, 6], "strength": [1, 6],
+            "willpower": [1, 6], "logic": [1, 6], "intuition": [1, 6], "charisma": [1, 6],
+            "edge": [1, 5]});
+        c.racial_limits = Some(serde_json::from_value(limits).unwrap());
+        assert!(check(&project(&c, &[], &SR6Rules), &add).is_err());
+        c.attributes.body = 2;
+        assert_eq!(check(&project(&c, &[], &SR6Rules), &add), Ok(()));
+    }
+
+    #[test]
+    fn some_qualities_are_only_for_magicians() {
+        let mut c = base(Edition::SR6);
+        c.qualities = vec![owned("draft", "", json!({"magicUsers": true}))];
+        let mut fits = |talent| {
+            c.magic_tradition = talent;
+            requirements::check(&c, true).errors.is_empty()
+        };
+        assert!(fits(Some(MagicTradition::Magician)) && fits(Some(MagicTradition::MysticAdept)));
+        assert!(fits(Some(MagicTradition::AspectedSorcery)));
+        assert!(!fits(None) && !fits(Some(MagicTradition::Adept)));
+        assert!(!fits(Some(MagicTradition::Technomancer)));
     }
 
     #[test]

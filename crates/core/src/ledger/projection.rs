@@ -6,7 +6,7 @@
 
 use crate::engine::{
     changed, magic, people, resonance,
-    sr6_arts::{infected, paths},
+    sr6_arts::{brought, infected, paths},
     sr6_magic, two_forms,
 };
 use crate::model::said::{Said, name, word};
@@ -351,6 +351,7 @@ pub fn project(
                 } else if working.edition == Edition::SR6 {
                     // Even one that makes room for augmentations gives nothing back.
                     keep_essence_loss(&mut working, before);
+                    quality.iter().for_each(|q| brought::begin(&mut working, q));
                 }
                 karma_spent += karma_cost;
             }
@@ -531,6 +532,8 @@ pub fn project(
                 karma_cost,
             } => {
                 let before = essence_left(&working);
+                let gone = working.qualities.iter().find(|q| q.id == *quality_id);
+                let gone = gone.filter(|_| working.edition == Edition::SR6).cloned();
                 if !qualities::remove(&mut working.qualities, quality_id) {
                     problems.push(say!(
                         "{quality_name} was removed, but wasn't there",
@@ -539,6 +542,7 @@ pub fn project(
                 }
                 if working.edition == Edition::SR6 {
                     keep_essence_loss(&mut working, before);
+                    gone.iter().for_each(|q| brought::end(&mut working, q));
                 }
                 forget_magic(&mut working, quality_id);
                 working.contacts.retain(|c| c.brought_by != *quality_id);

@@ -21,6 +21,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import cities  # noqa: E402
 import extract  # noqa: E402
 import firing_squad  # noqa: E402
 import layout  # noqa: E402
@@ -49,6 +50,9 @@ CHAPTERS = {
     "FS": [firing_squad.EDGE, firing_squad.QUALITIES, firing_squad.ARTS, firing_squad.NETWORKS],
 }  # fmt: skip
 SHOPS = {"SR6": [(247, 302)], "SWC": [], "FS": [firing_squad.ITEMS]}
+for city in cities.CITIES:
+    CHAPTERS[city.source], SHOPS[city.source] = [city.qualities], []
+    TABLE_PAGES[city.source], IGNORED[city.source] = [], set()
 
 
 class Report:
@@ -375,7 +379,7 @@ def main():
     core = books[0]
     raw = copy.deepcopy(fresh)
     problems = [x for b in books for x in b.problems]
-    extract.apply_corrections(fresh, problems, args.data / "corrections", {"FS"} - {b.source for b in books})
+    extract.apply_corrections(fresh, problems, args.data / "corrections", extract.absent(books))
     extract.link_qualities(fresh, aliases)
     extract.link_infected(fresh)
     problems += extract.check_ids(fresh) + extract.check_prose(fresh)

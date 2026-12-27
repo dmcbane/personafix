@@ -112,6 +112,7 @@ pub(crate) fn contacts(root: &Value, qualities: &[Quality]) -> ImportResult<Vec<
             file: field(&["file", "relative"]),
             reach,
             brought_by: brought.map_or(String::new(), |q| q.id.clone()),
+            raised: 0,
             fixed_loyalty,
             favors: 0,
         });

@@ -11,7 +11,7 @@ use crate::engine::sr6_fighting::is_art;
 use crate::engine::{
     pools::SkillFacts,
     sr6::{ATTRIBUTES, LANGUAGE, LANGUAGE_LEVELS, SPECIAL, Traits, range},
-    sr6_arts::infected,
+    sr6_arts::{brought, infected},
     sr6_magic::tradition,
 };
 use crate::model::said::{Arg, IntoArg, Joint, Said, k, list, name, skill_name, word};
@@ -761,15 +761,24 @@ pub fn apply(draft: &mut CharacterDraft, facts: &[SkillFacts]) -> Option<LifeRes
         let infection = infected::change(&draft.qualities, limits, field);
         let value = given.attributes.get(*field).copied();
         let value = value.or((infection > 0).then_some(0));
+        let by = brought::change(&draft.qualities, field);
         let more = infection.saturating_add(karma.unwrap_or(0).into());
-        attributes[*field] = value.map(|v| clamped(v.saturating_add(more))).into();
+        let more = more.saturating_add(by);
+        // A quality takes nobody below 1.
+        let least = i32::from(by < 0);
+        let value = value.map(|v| clamped(v.saturating_add(more).max(least)));
+        attributes[*field] = value.into();
     }
     draft.attributes = serde_json::from_value(attributes).expect("the same fields");
     apply_skills(draft, &given, facts);
     apply_knowledge(draft, &given);
     let (attributes, skills) = Traits::of(&draft.qualities).at_maximum();
     // They depend on Charisma, which is known only now.
-    draft.contacts = self::given(draft, &rules)?.contacts;
+    let mut contacts = self::given(draft, &rules)?.contacts;
+    let brought = draft.contacts.drain(..);
+    contacts.extend(brought.filter(|c| !c.brought_by.is_empty()));
+    draft.contacts = contacts;
+    brought::settle(draft);
     Some(LifeResult {
         attributes: draft.attributes.clone(),
         skills: draft.skills.clone(),
@@ -1067,6 +1076,35 @@ mod tests {
     fn rank(draft: &CharacterDraft, name: &str) -> u8 {
         let found = draft.skills.iter().find(|s| s.name == name);
         found.map_or(0, |s| s.rating)
+    }
+
+    #[test]
+    fn what_a_quality_brings_goes_with_any_life() {
+        let mut d = draft(None, vec![miner()]);
+        let before = settled(d.clone());
+        d.qualities = vec![crate::model::qualities::Quality {
+            id: "pals".to_string(),
+            name: "Pals".to_string(),
+            choice: "BO".to_string(),
+            data: Some(json!({"id": "pals", "arts": {
+                "contact": {"archetype": "Digger", "connection": 5, "loyalty": 1},
+                "raisesConnection": {"": 2},
+                "attributes": {"body": 1, "charisma": -1},
+                "knowledge": [{"name": "Wormish", "category": "Language", "native": true}],
+            }})),
+            ..Default::default()
+        }];
+        let mut d = settled(d);
+        assert_eq!(errors(&d), Vec::<String>::new());
+        assert_eq!(karma(&d), karma(&before));
+        assert_eq!((d.contacts.len(), d.knowledge_skills.len()), (2, 4));
+        assert_eq!(d.contacts[0].connection, before.contacts[0].connection + 2);
+        assert_eq!(d.attributes.body, before.attributes.body + 1);
+        // What the player wrote about them stays.
+        d.contacts[1].name = "Cy".to_string();
+        let d = settled(d);
+        assert_eq!((d.contacts.len(), d.contacts[1].name.as_str()), (2, "Cy"));
+        assert_eq!(errors(&d), Vec::<String>::new());
     }
 
     #[test]

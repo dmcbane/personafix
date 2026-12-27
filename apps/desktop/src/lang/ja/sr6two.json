@@ -568,5 +568,9 @@
   "{name} is learned after its style": "{name}はスタイルの後に習得します",
   "{name} is learned as part of a style": "{name}はスタイルの一部として習得します",
   "Linked to {name}": "{name}に接続",
-  "Linked: what it and its apps do counts, whatever device is in use": "接続中：使用中のデバイスに関係なく、これとアプリの効果が適用されます"
+  "Linked: what it and its apps do counts, whatever device is in use": "接続中：使用中のデバイスに関係なく、これとアプリの効果が適用されます",
+  "Connection {connection} and Loyalty {loyalty}, from the quality": "コネクション{connection}、忠誠度{loyalty}（資質による）",
+  "{name} can't be above {most}": "{name}は{most}を超えられません",
+  "only for those who work magic, and not for adepts": "魔法を使う者のみ。アデプトは不可",
+  "{name}: comes with a quality, with Connection {connection} and Loyalty {loyalty}": "{name}：資質に付属し、コネクション{connection}、忠誠度{loyalty}です"
 }

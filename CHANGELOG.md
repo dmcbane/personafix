@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.103.0] - 2026-12-27
+
+### Added
+- The city chapters of the Hong Kong, Berlin and Seattle printings of the SR6 core book are books of their
+  own, so a table can play without any of them. Their 31 qualities are read from your own PDFs; a printing
+  you don't have is left out.
+- SR6 qualities can bring a contact, a knowledge skill or a language, which cost nothing and go with the
+  quality, also on a life path and in play.
+- They can raise the Connection of one of your contacts, change an attribute for good without passing its
+  maximum, add to what every month of a lifestyle costs, and make sustained spells take more dice.
+
 ## [0.102.0] - 2026-12-27
 
 ### Added

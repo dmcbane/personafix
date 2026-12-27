@@ -5,7 +5,9 @@ use tauri::State;
 
 use personafix_core::engine::{
     people::{contacts, reputation},
-    sr6, sr6_learning,
+    sr6,
+    sr6_arts::brought,
+    sr6_learning,
     sr6_magic::spells,
     sr6_matrix,
 };
@@ -114,6 +116,7 @@ pub async fn review(
         None => vec![],
     };
     let life = sr6_life_path::apply(&mut draft, &facts);
+    brought::settle(&mut draft);
     let now = SR6Rules.apply_improvements(&draft.as_base(), &[]);
     let now = with_learning(now, game, true).await?;
     let mut sr6_magic = now.sr6.and_then(|s| s.magic);
@@ -126,6 +129,7 @@ pub async fn review(
         contact_costs: contacts::costs(&draft),
         natural_magic: None,
         contacts: draft.contacts.clone(),
+        knowledge_skills: Some(draft.knowledge_skills.clone()),
         errors: SR6Rules.validate_creation(&draft),
         budget: SR6Rules.budget(&draft),
         essence: draft.essence().essence.0,

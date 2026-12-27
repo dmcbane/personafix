@@ -902,6 +902,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
         free_group: [string, number] | null;
         item_costs: Record<string, number>;
         contacts: Contact[];
+        knowledge_skills: KnowledgeSkill[] | null;
         contact_costs: Record<string, number>;
         unapplied: Said[];
         qualities: Quality[];
@@ -927,8 +928,9 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
       set({ validationErrors: review.errors, budget: review.budget, essence: review.essence, freeSkillRating: review.free_skill_rating, freeGroup: review.free_group, learning: review.learning, nativeLanguages: review.native_languages, itemCosts: review.item_costs, contactCosts: review.contact_costs, unapplied: review.unapplied, naturalMagic: review.natural_magic, magic: review.magic, sr6Magic: review.sr6_magic, life: review.life, resonance: review.resonance, critter: review.critter, uncounted: review.uncounted, rules: review.rules, otherBooks: review.other_books });
       // Those that come with its metatype and belongings may have changed.
       const { qualities, adept_powers, spells, items, contacts } = review;
-      const settled = { qualities, adept_powers, spells, items, contacts };
-      const own = { qualities: draft.qualities, adept_powers: draft.adept_powers, spells: draft.spells, items: draft.items, contacts: draft.contacts };
+      const knowledge_skills = review.knowledge_skills ?? draft.knowledge_skills;
+      const settled = { qualities, adept_powers, spells, items, contacts, knowledge_skills };
+      const own = { qualities: draft.qualities, adept_powers: draft.adept_powers, spells: draft.spells, items: draft.items, contacts: draft.contacts, knowledge_skills: draft.knowledge_skills };
       if (JSON.stringify(settled) !== JSON.stringify(own)) set({ draft: { ...draft, ...settled } });
       if (review.life) set({ draft: withResult(get().draft!, review.life) });
     } catch (err) {

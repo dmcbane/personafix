@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 use serde_json::Value;
 
+use super::brought::{BroughtContact, BroughtKnowledge};
 use super::infected::Infection;
 use crate::model::qualities::Quality;
 use crate::model::said::Said;
@@ -30,6 +31,8 @@ pub struct QualityRules {
     pub minds_cyberware: bool,
     pub creation_only: bool,
     pub play_only: bool,
+    /// Only for those who work magic. Adepts alone don't.
+    pub magic_users: bool,
     /// Not for those with Magic or Resonance.
     pub mundane: bool,
     /// It takes a specialization or an expertise.
@@ -60,6 +63,15 @@ pub struct QualityRules {
     pub weapons: Vec<Value>,
     /// Reminders for play.
     pub notes: Vec<String>,
+    /// A contact who comes with it.
+    pub contact: Option<BroughtContact>,
+    /// It raises the Connection of the contact it was taken for, by the price that was paid.
+    pub raises_connection: BTreeMap<String, u8>,
+    pub knowledge: Vec<BroughtKnowledge>,
+    /// Levels it adds to attributes for good, or takes.
+    pub attributes: BTreeMap<String, i32>,
+    /// Added to each month of any lifestyle.
+    pub monthly: i32,
     pub infection: Option<Infection>,
     /// One of the powers that the Infected can choose.
     pub infected_power: bool,

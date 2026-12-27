@@ -18,6 +18,7 @@ export default function QualityPicker({
   offered = () => true,
   metatype,
   talent,
+  contacts = [],
 }: {
   /** Karma to pay for it; negative if it gives some. */
   price: (quality: Quality) => number;
@@ -28,6 +29,8 @@ export default function QualityPicker({
   offered?: (quality: Quality) => boolean;
   metatype: string;
   talent: MagicTradition | null;
+  /** Names of the contacts, for a quality that is about one of them. */
+  contacts?: string[];
 }) {
   const [list, setList] = useState<Sr6QualityList | null>(null);
   const [error, setError] = useState("");
@@ -90,7 +93,7 @@ export default function QualityPicker({
           </select>
         )}
         {offer && (
-          <Suggest value={choice} onChange={setChoice} options={offer.ask?.options ?? []}
+          <Suggest value={choice} onChange={setChoice} options={offer.ask?.what === "contact" ? contacts : offer.ask?.options ?? []}
             placeholder={offer.ask ? t("Which one? ({what})", { what: anything(offer.ask.what) }) : t("For what, if it asks")} />
         )}
         <button

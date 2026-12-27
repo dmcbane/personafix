@@ -36,6 +36,7 @@ export const newContact = (connection: number, loyalty: number): Contact => ({
   file: "",
   reach: { members: 0, area: 0, resources: 0, magic: 0, matrix: 0 },
   brought_by: "",
+  raised: 0,
   fixed_loyalty: 0,
   favors: 0,
 });

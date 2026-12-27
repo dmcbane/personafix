@@ -573,5 +573,9 @@
   "{name} is learned after its style": "{name} wird erst nach dem Stil gelernt",
   "{name} is learned as part of a style": "{name} wird als Teil eines Stils gelernt",
   "Linked to {name}": "Verbunden mit {name}",
-  "Linked: what it and its apps do counts, whatever device is in use": "Verbunden: Was es und seine Apps tun, zählt, egal welches Gerät benutzt wird"
+  "Linked: what it and its apps do counts, whatever device is in use": "Verbunden: Was es und seine Apps tun, zählt, egal welches Gerät benutzt wird",
+  "Connection {connection} and Loyalty {loyalty}, from the quality": "Einfluss {connection} und Loyalität {loyalty}, durch die Eigenschaft",
+  "{name} can't be above {most}": "{name} geht nicht über {most}",
+  "only for those who work magic, and not for adepts": "nur für Zauberkundige, nicht für Adepten",
+  "{name}: comes with a quality, with Connection {connection} and Loyalty {loyalty}": "{name}: gehört zu einer Eigenschaft, mit Einfluss {connection} und Loyalität {loyalty}"
 }

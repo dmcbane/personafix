@@ -1,7 +1,8 @@
 # SR6 data from the user's own books
 
 The SR6 rows of the `catalog` table come from two sources: the few SR6 entries of the Chummer6e
-fork, and the user's own PDFs of the core book (`SR6`), the Companion (`SWC`) and Firing Squad (`FS`).
+fork, and the user's own PDFs of the core book (`SR6`), the Companion (`SWC`), Firing Squad (`FS`), and the city chapters
+of the core book's printings: Hong Kong (`HKG`), Berlin (`BER`) and Seattle (`SEA`).
 Where both have an entry, the book wins. Firing Squad is optional: without its PDF the other two are
 read as before. It prints most numbers twice, with the item and in the tables of p. 152-157, and
 repeats armor of the core book. Differences are listed, and settled by a correction. What it repeats
@@ -453,3 +454,13 @@ gives back its hits and Body, `value`: only a number). A state in `play.states` 
 the living too.
 
 The Companion's ready-made equipment packs are lists in running text and aren't extracted.
+
+A city's qualities have `karma`, or `prices` if the book prints two; the label of the price, `Cost` or
+`Bonus`, says whether a quality is positive. What they do is in `corrections/sr6city-traits-effects.json`.
+In a quality's `arts`, for things that aren't dice: `contact` (`name`, `archetype`, `loyalty`,
+`connection` or `connectionByOption`, by the label of the price), `raisesConnection` (the same labels;
+the quality's choice is the name of the contact), `knowledge` (`name`, `category`, `native`),
+`attributes` (levels for good, by name; never above the maximum or below 1), `monthly` (nuyen added to
+each month of a lifestyle) and `magicUsers` (not for adepts or the mundane). In its `magic`,
+`sustainPenalty` is what each sustained spell takes on top of the usual dice.
+`crates/core/src/engine/sr6_arts/brought.rs` applies them.

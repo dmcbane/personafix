@@ -22,6 +22,8 @@ pub enum Size {
 
 const MARKUP: f64 = 1.1;
 
+const LIFESTYLE: &str = "lifestyles/lifestyles";
+
 /// What a character pays more for.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Buyer {
@@ -29,6 +31,8 @@ pub struct Buyer {
     /// Percent added to armor, and to lifestyles.
     pub armor: i32,
     pub lifestyle: i32,
+    /// Added to each month of a lifestyle.
+    pub monthly: i32,
 }
 
 impl From<Size> for Buyer {
@@ -99,7 +103,11 @@ fn within(item: &OwnedItem, buyer: Buyer, grade: Option<&Grade>) -> Result<f64, 
             for part in &item.children {
                 made *= rules(part)?.holder_price.unwrap_or(1.0).clamp(0.0, 100.0);
             }
-            each * grade * made * buyer.markup(item)
+            let monthly = match item.kind == LIFESTYLE {
+                true => f64::from(buyer.monthly.max(0)),
+                false => 0.0,
+            };
+            each * grade * made * buyer.markup(item) + monthly
         }
     };
     let parts = item.children.iter().map(|part| within(part, buyer, grade));
@@ -126,6 +134,23 @@ mod tests {
             data: json!({"cost": cost}),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn a_diet_costs_the_same_with_every_lifestyle() {
+        let picky = Buyer {
+            lifestyle: 10,
+            monthly: 70,
+            ..Default::default()
+        };
+        let home = OwnedItem {
+            quantity: 3.0,
+            children: vec![item("lifestyles/qualities", json!(5))],
+            ..item("lifestyles/lifestyles", json!(200))
+        };
+        let part = total(&home.children[0], picky).unwrap();
+        assert_eq!(total(&home, picky), Ok(3.0 * (220.0 + 70.0 + part)));
+        assert_eq!(total(&item("armor/armor", json!(200)), picky), Ok(200.0));
     }
 
     #[test]

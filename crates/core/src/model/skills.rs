@@ -90,4 +90,7 @@ pub struct KnowledgeSkill {
     /// SR5: a life module gave it, or some of its levels.
     #[serde(default)]
     pub granted: bool,
+    /// SR6: id of the quality that it came with.
+    #[serde(default)]
+    pub brought_by: String,
 }

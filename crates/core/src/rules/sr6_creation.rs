@@ -7,7 +7,7 @@ use crate::engine::availability;
 use crate::engine::sr6::{
     ATTRIBUTES, EXPERT, LANGUAGE, SPECIAL, Traits, adjustable, attribute, skill_blocked,
 };
-use crate::engine::sr6_arts::{infected, requirements};
+use crate::engine::sr6_arts::{brought, infected, requirements};
 use crate::engine::sr6_fighting;
 use crate::engine::sr6_gear::{self, essence, fit};
 use crate::engine::sr6_magic;
@@ -165,8 +165,27 @@ impl Creation<'_> {
         let Some(value) = value.map(i32::from) else {
             return 0;
         };
+        value - self.start(field) - self.adjusted(field) - self.karma(field) - self.change(field)
+    }
+
+    /// Levels that come from an infection or a quality, or go because of it.
+    fn change(&self, field: &str) -> i32 {
         let infection = infected::change(&self.draft.qualities, self.limits, field);
-        value - self.start(field) - self.adjusted(field) - self.karma(field) - infection
+        let by = brought::change(&self.draft.qualities, field);
+        let value = attribute(&self.draft.attributes, field).map(i32::from);
+        match value {
+            // Nobody has less than 1, so not all of it had to go.
+            Some(value) if by < 0 && value <= 1 => {
+                let paid = self.start(field) + self.adjusted(field) + self.karma(field);
+                infection + (value - paid - infection).clamp(by, 0)
+            }
+            _ => infection + by,
+        }
+    }
+
+    /// Whether it came with a quality that the character has.
+    fn is_brought(&self, k: &KnowledgeSkill) -> bool {
+        brought::is_there(&self.draft.qualities, &k.brought_by)
     }
 
     fn paid_qualities(&self) -> impl Iterator<Item = &Quality> {
@@ -193,12 +212,12 @@ impl Creation<'_> {
             let value = i32::from(attribute(&draft.attributes, field)?);
             Some(levels(value - self.karma(field), value))
         });
-        let own = |k: &&KnowledgeSkill| self.life().is_none() || !k.granted;
+        let own =
+            |k: &&KnowledgeSkill| !self.is_brought(k) && (self.life().is_none() || !k.granted);
         let knowledge = draft.knowledge_skills.iter().filter(own);
         let knowledge = knowledge.map(knowledge_picks);
         let knowledge = knowledge.sum::<i32>();
-        let contacts = draft.contacts.iter();
-        let contacts = contacts.map(|c| i32::from(c.connection) + i32::from(c.loyalty));
+        let contacts = brought::points(&draft.contacts, &draft.qualities);
         let life_skill = |s: &Skill| self.life().map_or(0, |life| life.skill(&s.name));
         let karma = attribute_karma.sum::<i32>()
             + draft.skills.iter().map(skill_karma).sum::<i32>()
@@ -221,7 +240,7 @@ impl Creation<'_> {
             knowledge,
             contact_points: match self.life() {
                 Some(_) => 0,
-                None => contacts.sum(),
+                None => contacts.iter().sum(),
             },
             karma,
         }
@@ -232,11 +251,13 @@ impl Creation<'_> {
         let ((new, level), _) = self.traits.languages();
         if self.life().is_some() {
             let known = self.draft.knowledge_skills.iter();
+            let known = known.filter(|k| !self.is_brought(k));
             let all = known.map(|k| knowledge_karma(k, (new, level))).sum::<i32>();
             return (all - self.free_knowledge() * KNOWLEDGE).max(0);
         }
         let mut prices = vec![];
-        for k in &self.draft.knowledge_skills {
+        let known = self.draft.knowledge_skills.iter();
+        for k in known.filter(|k| !self.is_brought(k)) {
             let picks = knowledge_picks(k);
             let first = match k.category == LANGUAGE {
                 true => new,
@@ -383,7 +404,7 @@ impl Creation<'_> {
             };
             let value = i32::from(value);
             let (least, most) = self.traits.attribute_range(self.limits, field);
-            let infection = infected::change(&self.draft.qualities, self.limits, field);
+            let infection = self.change(field);
             let least = match self.life() {
                 Some(_) => least,
                 None => least.max(self.start(field) + infection.min(0)),
@@ -528,6 +549,7 @@ impl Creation<'_> {
             out.error("skills", at_highest(allowed, k("skill"), names));
         }
         let native = self.draft.knowledge_skills.iter().filter(|k| k.native);
+        let native = native.filter(|k| !self.is_brought(k));
         if native.count() > 1 {
             out.warning(
                 "knowledge_skills",
@@ -634,10 +656,23 @@ impl Creation<'_> {
         let known = |k: &KnowledgeSkill| (k.name.clone(), k.native, k.free);
         let given = |k: &&KnowledgeSkill| k.granted;
         let have = self.draft.knowledge_skills.iter().filter(given);
-        let same = have.map(known).eq(life.knowledge.iter().map(known));
-        let person = |c: &Contact| (c.id.clone(), c.connection, c.loyalty);
-        let mut people = self.draft.contacts.iter().map(person);
-        if !same || !people.by_ref().eq(life.contacts.iter().map(person)) {
+        // A quality that brings the same comes first.
+        let brought = |name: &str| {
+            let mut all = self.draft.knowledge_skills.iter();
+            all.any(|b| self.is_brought(b) && b.name.eq_ignore_ascii_case(name))
+        };
+        let should = life.knowledge.iter().filter(|k| !brought(&k.name));
+        let same = have.map(known).eq(should.map(known));
+        let qualities = &self.draft.qualities;
+        let raises = brought::raises(&self.draft.contacts, qualities);
+        let people = self.draft.contacts.iter().zip(raises);
+        let own = people.filter(|(c, _)| brought::given(c, qualities).is_none());
+        let person = |c: &Contact, raise: u8| {
+            let connection = i32::from(c.connection) - i32::from(raise);
+            (c.id.clone(), connection, c.loyalty)
+        };
+        let own = own.map(|(c, raise)| person(c, raise));
+        if !same || !own.eq(life.contacts.iter().map(|c| person(c, 0))) {
             out.error(
                 "life",
                 say!("Knowledge or contacts don't follow from the life path"),
@@ -657,19 +692,47 @@ impl Creation<'_> {
             );
             out.error("contacts", message);
         }
+        let qualities = &self.draft.qualities;
+        for problem in brought::without_contact(&self.draft.contacts, qualities) {
+            out.error("contacts", problem);
+        }
+        let raises = brought::raises(&self.draft.contacts, qualities);
+        let people = || self.draft.contacts.iter().zip(&raises);
+        for (c, raise) in people() {
+            let Some((connection, loyalty)) = brought::given(c, qualities) else {
+                continue;
+            };
+            if (c.connection, c.loyalty) != (connection.saturating_add(*raise), loyalty) {
+                let message = say!(
+                    "{name}: comes with a quality, with Connection {connection} and Loyalty {loyalty}",
+                    name = &c.archetype,
+                    connection,
+                    loyalty
+                );
+                out.error("contacts", message);
+            }
+        }
         // The life path has its own points and limits.
         if self.life().is_some() {
             return;
         }
         let most = self.draft.attributes.charisma;
-        for c in &self.draft.contacts {
+        for (c, raise) in people() {
+            if brought::given(c, qualities).is_some() {
+                continue;
+            }
             // p. 67. How big a group is has nothing to do with Charisma (Companion p. 175).
             let connection = match c.group {
                 true => MOST_CONNECTION,
                 false => most,
             };
             for (what, value, most, charisma) in [
-                (k("Connection"), c.connection, connection, !c.group),
+                (
+                    k("Connection"),
+                    c.connection.saturating_sub(*raise),
+                    connection,
+                    !c.group,
+                ),
                 (k("Loyalty"), c.loyalty, most, true),
             ] {
                 if value >= 1 && value <= most {
@@ -969,6 +1032,120 @@ pub(crate) mod tests {
             data: Some(json!({"id": name, "effects": effects})),
             ..Default::default()
         }
+    }
+
+    fn bringing(name: &str, cost: i32, arts: serde_json::Value) -> Quality {
+        let mut q = quality(name, cost, "", json!([]));
+        q.id = name.to_string();
+        q.data = Some(json!({"id": name, "arts": arts}));
+        q
+    }
+
+    #[test]
+    fn a_contact_and_a_language_that_come_with_a_quality_cost_nothing() {
+        let mut draft = blank();
+        let own = |name: &str| KnowledgeSkill {
+            name: name.to_string(),
+            category: LANGUAGE.to_string(),
+            native: true,
+            ..Default::default()
+        };
+        draft.knowledge_skills = vec![own("Molish")];
+        let before = ["contacts", "knowledge", "karma"].map(|k| line(&draft, k).0);
+        let mut uncle = bringing(
+            "Uncle",
+            0,
+            json!({"contact": {"archetype": "Digger", "loyalty": 1, "connection": 9,
+                "connectionByOption": {"famous": 5}},
+                "knowledge": [{"name": "Wormish", "category": "Language", "native": true},
+                              {"name": "Worms", "category": "Knowledge"}]}),
+        );
+        uncle.option = "famous".to_string();
+        draft.qualities = vec![uncle];
+        brought::settle(&mut draft);
+        brought::settle(&mut draft);
+        let person = &draft.contacts[0];
+        assert_eq!((person.connection, person.loyalty), (5, 1));
+        assert_eq!((draft.contacts.len(), draft.knowledge_skills.len()), (1, 3));
+        // Charisma 1 doesn't matter, and nobody warns of a second native language.
+        assert_eq!(errors(&draft), Vec::<String>::new());
+        let native = |d: &CharacterDraft| {
+            let mut all = validate(d).into_iter();
+            all.any(|e| e.message.contains("native language"))
+        };
+        assert!(!native(&draft));
+        let now = ["contacts", "knowledge", "karma"].map(|k| line(&draft, k).0);
+        assert_eq!(now, before);
+
+        // Without the quality, that they came with one is just a claim.
+        let mut claimed = draft.clone();
+        claimed.qualities.clear();
+        assert!(native(&claimed) && !errors(&claimed).is_empty());
+        assert_eq!(line(&claimed, "contacts").0, before[0] + 6);
+        // Nor is a contact free who only says so.
+        let mut free = blank();
+        free.contacts = vec![Contact {
+            connection: 1,
+            loyalty: 1,
+            free: true,
+            ..Default::default()
+        }];
+        assert_eq!(line(&free, "contacts").0, 2);
+        // And better than the quality says isn't free either.
+        let mut better = draft.clone();
+        better.contacts[0].loyalty = 4;
+        assert!(!errors(&better).is_empty());
+
+        brought::settle(&mut claimed);
+        assert_eq!(
+            (claimed.contacts.len(), claimed.knowledge_skills.len()),
+            (0, 1)
+        );
+    }
+
+    #[test]
+    fn a_quality_can_raise_the_connection_of_a_contact() {
+        let mut draft = blank();
+        draft.contacts = vec![Contact {
+            name: "Bo".to_string(),
+            connection: 1,
+            loyalty: 1,
+            ..Default::default()
+        }];
+        let mut pals = bringing("Pals", 0, json!({"raisesConnection": {"dear": 3}}));
+        pals.option = "dear".to_string();
+        pals.choice = "Bo".to_string();
+        draft.qualities = vec![pals];
+        brought::settle(&mut draft);
+        brought::settle(&mut draft);
+        assert_eq!(draft.contacts[0].connection, 4);
+        assert_eq!(line(&draft, "contacts").0, 2);
+        assert_eq!(errors(&draft), Vec::<String>::new());
+        draft.qualities[0].choice = "Cy".to_string();
+        brought::settle(&mut draft);
+        assert_eq!(draft.contacts[0].connection, 1);
+        let found = errors(&draft);
+        assert!(found.iter().any(|e| e.contains("Cy")), "{found:?}");
+    }
+
+    #[test]
+    fn a_quality_can_change_an_attribute_but_not_its_limits() {
+        let mut draft = blank();
+        draft.qualities = vec![bringing(
+            "Stout",
+            0,
+            json!({"attributes": {"body": 1, "charisma": -1}}),
+        )];
+        // Charisma can't go below 1, and nobody pays for what they don't get.
+        draft.attributes.body = 2;
+        assert_eq!(line(&draft, "attributes").0, 0);
+        assert_eq!(errors(&draft), Vec::<String>::new());
+        draft.attributes.charisma = 3;
+        assert_eq!(line(&draft, "attributes").0, 3);
+        draft.attributes.body = 8;
+        assert_eq!(errors(&draft), Vec::<String>::new());
+        draft.attributes.body = 9;
+        assert!(!errors(&draft).is_empty());
     }
 
     #[test]

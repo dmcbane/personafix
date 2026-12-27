@@ -10,8 +10,8 @@ const find = async (page, kind) => {
       edge: (o) => !o.ask && o.quality.data?.play?.lines?.some((l) => l.edge > 0),
       // Such as how bad it is and how common.
       several: (o) => o.ask && o.prices.length > 3 && o.prices[3].label.includes(", "),
-      // Dice for a skill, in some cases only.
-      dice: (o) => o.quality.data?.play?.lines?.some((l) => l.dice > 0 && !l.always),
+      // Dice for a skill, in some cases only. The character has nothing but Charisma for one.
+      dice: (o) => o.quality.data?.play?.lines?.some((l) => l.dice > 0 && !l.always && ["Con", "Influence"].includes(l.at[0])),
       // To remember between sessions.
       quiet: (o) => !o.ask && o.quality.data?.play?.lines?.some((l) => l.at.includes("Session")),
       more: (o) => !o.ask && o.quality.quality_type === "Positive" && o.prices[0].karma < 10,

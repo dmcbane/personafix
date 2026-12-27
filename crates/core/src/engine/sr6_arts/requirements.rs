@@ -87,6 +87,10 @@ impl Who<'_> {
         if r.mundane && (has_magic("magic") || has_magic("resonance")) {
             error(say!("not for those with Magic or Resonance"));
         }
+        use MagicTradition::*;
+        if r.magic_users && matches!(base.magic_tradition, None | Some(Adept | Technomancer)) {
+            error(say!("only for those who work magic, and not for adepts"));
+        }
         if let Some(needed) = r.choice_needs.get(&q.choice)
             && !has_magic(needed)
         {

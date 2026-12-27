@@ -1011,6 +1011,8 @@ export interface Sr6Magic {
   /** Spells kept up without losing dice, up to that drain. */
   sustains: number;
   sustains_drain: number;
+  /** Dice that each of the others takes. */
+  sustain_penalty: number;
   astral: Sr6Astral | null;
   /** `by_kind`: more dice for one kind of spell or spirit. */
   rolls: { name: string; pool: number; by_kind: [string, number][]; notes: Said[] }[];
@@ -1782,6 +1784,8 @@ export interface KnowledgeSkill {
   free?: number;
   /** SR5: came with a life module. */
   granted?: boolean;
+  /** SR6: id of the quality it came with. */
+  brought_by?: string;
 }
 
 export interface DraftVehicle {
@@ -1902,6 +1906,8 @@ export interface Contact {
   reach: GroupReach;
   /** Id of the quality it comes with. */
   brought_by: string;
+  /** SR6: how much of the connection a quality added. */
+  raised?: number;
   /** Loyalty that can't change, or 0. */
   fixed_loyalty: number;
   favors: number;
