@@ -465,7 +465,10 @@ async fn chummer4s_own_folders_work() {
     for folder in &folders {
         let report = check(&pool, Edition::SR4, folder).await.unwrap();
         println!("{}: {report:#?}", folder.name);
-        assert!(report.applied > 0 && report.refused.is_none());
+        // Who has added the same book from its pages has everything in it already.
+        let there = |p: &Said| p.to_string().ends_with("is there already");
+        let known = report.problems.is_empty() && report.idle.iter().all(there);
+        assert!((report.applied > 0 || known) && report.refused.is_none());
     }
 }
 

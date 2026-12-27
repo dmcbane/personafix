@@ -437,7 +437,9 @@ mod tests {
             let p = query_adept_powers_db(&pool, edition).await.unwrap();
             let f = query_complex_forms_db(&pool, edition).await.unwrap();
             let s = query_spells_db(&pool, edition).await.unwrap();
-            assert_eq!((p.len(), f.len(), s.len()), (powers, forms, spells));
+            // A book that is only there if its owner added it from its pages.
+            let known = s.iter().filter(|s| s.source != "SF").count();
+            assert_eq!((p.len(), f.len(), known), (powers, forms, spells));
             let boost = p.iter().find(|p| p.name == "Attribute Boost").unwrap();
             assert!(boost.levels);
             let skills = query_skills_db(&pool, edition).await.unwrap();

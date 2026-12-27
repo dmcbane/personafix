@@ -961,6 +961,9 @@ fn focus_karma(c: &ComputedCharacter, focus: &OwnedItem) -> i32 {
     let each = known
         .filter(|(_, rule)| rules.has(*rule))
         .map(|(_, rule)| rules.get(*rule));
+    if let Ok(own) = focus.field("bondingKarma").parse() {
+        return own;
+    }
     if c.base.edition == Edition::SR4 {
         return focus.rating * each.unwrap_or(1);
     }

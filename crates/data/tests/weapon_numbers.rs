@@ -99,6 +99,8 @@ async fn every_weapon_has_numbers() {
             };
             for problem in &weapon.problems {
                 match problem.strip_prefix("the game data has no ranges for ") {
+                    // Fired from orbit: only those who add this book from its pages have them.
+                    Some("Exotic Ranged Weapons") if item.field("source") == "WAR" => {}
                     Some(category) => *no_ranges.entry(category.to_string()).or_insert(0) += 1,
                     None => say(problem),
                 }

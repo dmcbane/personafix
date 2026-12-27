@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.117.0] - 2026-12-27
+
+### Added
+
+- SR4: items, vehicles, a spell and a quality of five more books can be read from the user's own additions, each with its printed price, and the books can be switched on and off like the others.
+- SR4: a focus can have a Karma price of its own instead of one by its Force.
+
+### Fixed
+
+- SR4: three wrong or missing prices in the data of the core rules, Arsenal and War! can be corrected the same way.
+
 ## [0.116.0] - 2026-12-27
 
 ### Added

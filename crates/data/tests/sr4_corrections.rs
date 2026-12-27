@@ -189,7 +189,9 @@ async fn each_correction_changes_what_it_should() {
 async fn every_correction_is_expected() {
     let pool = game().await;
     let expected: Vec<Expected> = read("expected");
-    let known: BTreeSet<_> = expected.iter().map(|e| (&e.kind, &e.id)).collect();
+    let prices: Vec<Price> = read("prices");
+    let mut known: BTreeSet<_> = expected.iter().map(|e| (&e.kind, &e.id)).collect();
+    known.extend(prices.iter().map(|p| (&p.kind, &p.id)));
     let corrections: Vec<Value> = read("corrections");
     let mut missing = vec![];
     // What was added has nothing to change; `added_contacts_are_suggested` looks at it.
@@ -209,6 +211,99 @@ async fn every_correction_is_expected() {
     assert!(missing.is_empty(), "{missing:?}");
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Price {
+    kind: String,
+    id: String,
+    quantity: f64,
+    price: f64,
+    /// "0" too if the book gives none.
+    availability: String,
+}
+
+/// What the smaller books sell costs what they print, and comes with all its parts.
+#[tokio::test]
+#[ignore = "needs game_data.db and vendor/sr4-book"]
+async fn additions_have_their_printed_price() {
+    let pool = game().await;
+    let all: Vec<Price> = read("prices");
+    assert!(!all.is_empty());
+    for p in &all {
+        let (name, data) = entry(&pool, &p.kind, &p.id).await;
+        let mut d = plain(true);
+        let holder = (p.kind == "vehicles/mods").then_some("Van");
+        if holder.is_some() {
+            let van = json!({"name": "Van", "body": "10", "cost": "1"});
+            d.items.push(item("vehicles/vehicles", "Van", 0, van));
+        }
+        let order: shop::Order = serde_json::from_value(json!({
+            "kind": p.kind, "name": name, "id": p.id, "quantity": p.quantity,
+        }))
+        .unwrap();
+        let mut ids = 0;
+        let mut new_id = || {
+            ids += 1;
+            format!("i{ids}")
+        };
+        let offer = shop::offer(&pool, &d, &order, holder, &mut new_id).await;
+        let offer = offer.unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert_eq!(offer.cost, p.price, "{name}");
+        assert_eq!(offer.availability, p.availability, "{name}");
+        let named = |part: &Value| match part {
+            Value::Null => 0,
+            Value::Array(all) => all.len(),
+            _ => 1,
+        };
+        let parts = [
+            &data["mods"]["name"],
+            &data["mods"]["mod"],
+            &data["gears"]["gear"],
+            &data["accessories"]["accessory"],
+        ];
+        let parts: usize = parts.into_iter().map(named).sum();
+        assert_eq!(offer.item.children.len(), parts, "{name}");
+    }
+    // Every thing added that can be bought is among them, and its book can be chosen.
+    let priced: BTreeSet<_> = all.iter().map(|p| (p.kind.as_str(), &p.id)).collect();
+    let books: Vec<String> = sqlx::query_scalar(
+        "SELECT json_extract(data_json, '$.code') FROM catalog \
+         WHERE edition = 'SR4' AND kind = 'books/books'",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let sold = [
+        "gear",
+        "weapons",
+        "armor",
+        "vehicles",
+        "cyberware",
+        "bioware",
+    ];
+    for c in read::<Value>("corrections") {
+        let Some(id) = c["add"].as_str().map(str::to_string) else {
+            continue;
+        };
+        let (kind, source) = (c["kind"].as_str().unwrap(), c["source"].as_str().unwrap());
+        let seen = ["contacts/contacts", "books/books"].contains(&kind);
+        if sold.contains(&kind.split('/').next().unwrap()) {
+            assert!(priced.contains(&(kind, &id)), "{kind} {id} has no price");
+        } else if !seen {
+            let (_, data) = entry(&pool, kind, &id).await;
+            let price = match kind {
+                "qualities/qualities" => &data["bp"],
+                "spells/spells" => &data["dv"],
+                _ => panic!("no test looks at {kind} {id}"),
+            };
+            assert!(price.as_str().is_some_and(|p| !p.is_empty()), "{id}");
+        }
+        if kind != "books/books" {
+            assert!(books.iter().any(|b| b == source), "{id}: no book {source}");
+        }
+    }
+}
+
 /// The contacts described in the book can be picked, with what else they can be.
 #[tokio::test]
 #[ignore = "needs game_data.db and vendor/sr4-book"]
@@ -217,10 +312,11 @@ async fn added_contacts_are_suggested() {
     let known = personafix_data::people::suggestions(&pool, Edition::SR4).await;
     let known = known.unwrap().known;
     let corrections: Vec<Value> = read("corrections");
-    let added = corrections.iter().filter(|c| !c["add"].is_null());
+    let added = corrections
+        .iter()
+        .filter(|c| !c["add"].is_null() && c["kind"] == "contacts/contacts");
     let mut count = 0;
     for c in added {
-        assert_eq!(c["kind"], "contacts/contacts", "no test looks at {c}");
         let one = known.iter().find(|k| c["name"] == k.name.as_str());
         let one = one.unwrap_or_else(|| panic!("{c} isn't suggested"));
         assert!(!one.also.is_empty() && !one.page.trim().is_empty(), "{c}");

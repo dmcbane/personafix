@@ -280,6 +280,19 @@ fn foci_cost_karma_and_help_only_when_bonded() {
 }
 
 #[test]
+fn a_focus_can_have_a_karma_price_of_its_own() {
+    let mut key = item(
+        "gear/gears",
+        "Glass Key",
+        0,
+        json!({"category": "Foci", "bondingKarma": "7"}),
+    );
+    key["bonded"] = json!(true);
+    let c = character(Edition::SR4, "Magician", json!({"items": [key]}));
+    assert_eq!(magic::bonding_karma(&c), 7);
+}
+
+#[test]
 fn too_many_foci_and_spirits_are_named() {
     let foci = (0..7).map(|n| {
         let mut focus = item(
