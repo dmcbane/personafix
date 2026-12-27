@@ -75,7 +75,7 @@ const PARTS_SR6: Record<string, string[]> = {
   "weapons/weapons": ["weapons/accessories", "weapons/mods"],
   "weapons/accessories": ["gear/gears"],
   "weapons/mods": ["weapons/weapons", "weapons/mods"],
-  "armor/armors": ["armor/mods", "gear/gears"],
+  "armor/armors": ["armor/mods", "armor/armors", "gear/gears"],
   "gear/gears": ["gear/gears", "gear/sensorfunctions"],
   "cyberware/cyberwares": ["cyberware/cyberwares", "weapons/weapons", "gear/gears"],
   "bioware/biowares": ["cyberware/cyberwares"],

@@ -51,8 +51,8 @@ CHAPTERS = {
 }  # fmt: skip
 SHOPS = {"SR6": [(247, 302)], "SWC": [], "FS": [firing_squad.ITEMS]}
 for city in cities.CITIES:
-    CHAPTERS[city.source], SHOPS[city.source] = [city.qualities], []
-    TABLE_PAGES[city.source], IGNORED[city.source] = [], set()
+    CHAPTERS[city.source], SHOPS[city.source] = [city.qualities], [city.gear]
+    TABLE_PAGES[city.source], IGNORED[city.source] = [city.gear], set()
 
 
 class Report:
@@ -84,6 +84,13 @@ def rows_by_name(page):
                 yield t, r, r[t.labels[0]]
 
 
+def city_rows(book, printed):
+    """Many tables of a city are about one thing, and only their title has its name."""
+    page = book.page(printed)
+    for t, r, name in rows_by_name(page):
+        yield t, r, name if t.labels[0] in cities.NAMES else t.title or firing_squad.title(page, t)
+
+
 def lost_rows(book, items):
     """Every first cell on the item pages must be found again in the name of an entry there."""
     names = defaultdict(set)
@@ -99,7 +106,8 @@ def lost_rows(book, items):
     out, count = [], 0
     for first, last in TABLE_PAGES[book.source]:
         for printed in range(first, last + 1):
-            for t, r, name in rows_by_name(book.page(printed)):
+            found = city_rows(book, printed) if book.source in cities.SOURCES else rows_by_name(book.page(printed))
+            for t, r, name in found:
                 if re.search(RULES, f"{t.title} {t.labels[0]}", re.I):
                     continue
                 count += 1

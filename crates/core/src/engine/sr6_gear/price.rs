@@ -111,7 +111,11 @@ fn within(item: &OwnedItem, buyer: Buyer, grade: Option<&Grade>) -> Result<f64, 
         }
     };
     let parts = item.children.iter().map(|part| within(part, buyer, grade));
-    let price = (own + parts.sum::<Result<f64, _>>()?) * quantity;
+    let mut whole = 1.0;
+    for part in &item.children {
+        whole *= rules(part)?.whole_price.unwrap_or(1.0).clamp(0.0, 100.0);
+    }
+    let price = (own + parts.sum::<Result<f64, _>>()?) * whole * quantity;
     match price.is_finite() && price >= 0.0 {
         true => Ok(price),
         false => Err(say!(
@@ -162,6 +166,24 @@ mod tests {
             ..item("weapons/weapons", json!(400))
         };
         assert_eq!(total(&whole, Size::Usual), Ok(107.0));
+    }
+
+    #[test]
+    fn a_part_can_cost_a_share_of_the_whole() {
+        let mut lining = item("armor/armors", json!(0));
+        lining.data["rules"] = json!({"wholePrice": 1.1});
+        let whole = |parts| OwnedItem {
+            quantity: 2.0,
+            children: parts,
+            ..item("armor/armors", json!(300))
+        };
+        let pocket = item("armor/mods", json!(200));
+        assert_eq!(
+            total(&whole(vec![pocket.clone()]), Size::Usual),
+            Ok(1_000.0)
+        );
+        let price = total(&whole(vec![pocket, lining]), Size::Usual).unwrap();
+        assert!((price - 1_100.0).abs() < 1e-6, "{price}");
     }
 
     #[test]

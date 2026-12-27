@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.104.0] - 2026-12-27
+
+### Added
+- What the three city chapters of the SR6 core book sell: street weapons, vehicles, drones, clothes, tents and
+  other gear, 36 entries read from your own PDFs. Something without a printed price asks for one.
+- A part can cost a share of what it goes on, together with everything in it.
+- Vehicles that move in two ways show the numbers of the other in brackets, and those without a pilot or
+  sensor no longer show a 0.
+
+### Fixed
+- Armor that goes on other armor, such as the helmet of a full suit, can be added in the SR6 shop.
+
 ## [0.103.0] - 2026-12-27
 
 ### Added

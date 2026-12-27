@@ -436,35 +436,41 @@ def bioware(book):
     bone["unarmedAttackRatingModifierByRating"] = [v.number(r["AR"]) for r in t.rows]
 
 
+def vehicle(book, t, row, name, category, drone):
+    where = f"p. {t.page - 1} {name}"
+    fields = shared(book, where, row)
+    handling = next((row[k] for k in t.labels if k.startswith("HAND")), "")
+    hand = [v.number(h) for h in handling.split("/")]
+    fields["handlingThreshold"] = hand[0]
+    fields["handlingThresholdOffRoad"] = hand[1] if len(hand) > 1 else None
+    for label, key in (
+        ("ACCEL", "acceleration"), ("SPEED INTERVAL", "speedInterval"), ("TOP SPEED", "topSpeed"),
+        ("BODY", "bodyRating"), ("ARMOR", "armorRating"), ("PILOT", "pilotRating"), ("SENSOR", "sensorRating"),
+    ):  # fmt: skip
+        if row.get(label) == "—":  # it has none
+            continue
+        try:
+            fields[key] = v.number(row.get(label, ""))
+        except v.Unreadable as e:
+            book.problem(f"{where} {label}: {e}")
+    seats = row.get("SEAT", "")
+    if m := re.fullmatch(r"(\d+)(?:/(\d+))?", seats):
+        fields["seatCount"] = int(m[1])
+        fields["seatCountSecond"] = int(m[2]) if m[2] else None
+    elif seats not in v.NONE:
+        book.problem(f"{where} seats: {seats!r}")
+    fields["isDrone"] = drone
+    if getattr(row, "sharedRow", False) and "/" in seats:
+        book.note(f"{where}: two models share one row; seats {seats!r} kept for both")
+    return book.add("vehicles/vehicles", name, t.page, category, **fields)
+
+
 def vehicles(book, first=301, last=302):
     drones = re.compile("drone", re.I)
     for t in book.tables(first, last, needs=("ACCEL", "TOP SPEED", "COST")):
         category = title_case(t.labels[0])
         for row, name, _ in item_rows(book, t):
-            where = f"p. {t.page - 1} {name}"
-            fields = shared(book, where, row)
-            handling = next((row[k] for k in t.labels if k.startswith("HAND")), "")
-            hand = [v.number(h) for h in handling.split("/")]
-            fields["handlingThreshold"] = hand[0]
-            fields["handlingThresholdOffRoad"] = hand[1] if len(hand) > 1 else None
-            for label, key in (
-                ("ACCEL", "acceleration"), ("SPEED INTERVAL", "speedInterval"), ("TOP SPEED", "topSpeed"),
-                ("BODY", "bodyRating"), ("ARMOR", "armorRating"), ("PILOT", "pilotRating"), ("SENSOR", "sensorRating"),
-            ):  # fmt: skip
-                try:
-                    fields[key] = v.number(row.get(label, ""))
-                except v.Unreadable as e:
-                    book.problem(f"{where} {label}: {e}")
-            seats = row.get("SEAT", "")
-            if m := re.fullmatch(r"(\d+)(?:/(\d+))?", seats):
-                fields["seatCount"] = int(m[1])
-                fields["seatCountSecond"] = int(m[2]) if m[2] else None
-            elif seats not in v.NONE:
-                book.problem(f"{where} seats: {seats!r}")
-            fields["isDrone"] = bool(drones.search(category))
-            if getattr(row, "sharedRow", False) and "/" in seats:
-                book.note(f"{where}: two models share one row; seats {seats!r} kept for both")
-            book.add("vehicles/vehicles", name, t.page, category, **fields)
+            vehicle(book, t, row, name, category, bool(drones.search(category)))
     known = {plain(i["name"]): i for i in book.items if i["kind"] == "vehicles/vehicles"}
     t = book.table(296, "other makes")
     for row in t.rows:

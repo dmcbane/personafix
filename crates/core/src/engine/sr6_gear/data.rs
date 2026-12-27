@@ -153,6 +153,8 @@ pub struct ItemRules {
     pub one_of: String,
     /// Of a part: the price of what it is in is multiplied by this.
     pub holder_price: Option<f64>,
+    /// And the price of that one together with everything in it by this.
+    pub whole_price: Option<f64>,
     /// Of a part: the availability of what it is in.
     pub holder_availability: Option<i32>,
     /// Of what goes on a weapon: its rating counts instead of the weapon's, up to twice that.

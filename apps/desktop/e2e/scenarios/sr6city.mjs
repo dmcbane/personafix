@@ -1,5 +1,5 @@
 // Runs on the reader's own game data: qualities are picked by what they do, and none is named here.
-import { spend } from "./sr6char.mjs";
+import { pick, spend } from "./sr6char.mjs";
 
 const select = (page, label, value) =>
   page.until(`"${value}" in "${label}"`, (l, v) => {
@@ -76,5 +76,60 @@ export default ({ page, shot, newCampaign }) => ({
     await spend(page);
     await page.click("Save Character");
     await page.text("// Derived Stats");
+  },
+
+  async "SR6 city goods: a part of the armor costs a share of it, with all that is in it"() {
+    await newCampaign("SR6");
+    await page.fill("Character name", "Rainy");
+    await page.click("Start Building");
+    await page.text("Each letter is used once");
+    await page.click("Resources A");
+    await page.click("Gear");
+    await page.text("Nuyen left");
+    const cost = () => page.until("its price", () => {
+      const shown = document.body.innerText.match(/Cost:\s*([\d,.]+)¥/)?.[1];
+      return shown && { nuyen: Number(shown.replaceAll(",", "")) };
+    });
+    const names = () => page.until("the list", () => {
+      const all = [...document.querySelector('select[aria-label="Armor"]')?.options ?? []].filter((o) => o.value);
+      return all.length > 0 && all.map((o) => o.text);
+    });
+
+    await page.click("Armor");
+    // The first that other armor can go on: helmets and shields are in a category of their own.
+    await names();
+    await select(page, "Category", "Armor");
+    let whole = 0;
+    let parts = [];
+    for (let i = 0; parts.length === 0 && i < 10; i++) {
+      await pick(page, "Armor", i);
+      whole = (await cost()).nuyen;
+      await page.click("Add");
+      const holder = await page.until("the armor", () =>
+        [...document.querySelectorAll('button[aria-label^="Add a part to "]')].at(-1)?.getAttribute("aria-label"));
+      await page.click(holder);
+      await page.text("Adding to");
+      const tab = await page.evaluate(() => [...document.querySelectorAll("button")].filter((b) => b.innerText === "Armor").at(-1)?.click() ?? true);
+      if (tab) parts = await names().catch(() => []);
+      if (parts.length === 0) await page.click("Done");
+    }
+    let share = 0;
+    for (let i = 0; !share && i < parts.length; i++) {
+      await pick(page, "Armor", i);
+      const { nuyen } = await cost();
+      if (nuyen > 0 && nuyen < whole / 5) share = nuyen;
+    }
+    if (!share) throw new Error(`None of ${parts.length} parts costs a share of ${whole}`);
+    await shot("sr6city-parts");
+    await page.click("Add");
+    await page.click("Done");
+    await page.until("both in the price", (all) => {
+      const left = document.body.innerText.match(/Nuyen left:\s*(-?[\d,]+)¥/)?.[1].replaceAll(",", "");
+      return left && Number(left) % 10 === (450000 - all) % 10;
+    }, Math.round(whole + share));
+    await spend(page);
+    await page.click("Save Character");
+    await page.text("// Derived Stats");
+    await shot("sr6city-play");
   },
 });

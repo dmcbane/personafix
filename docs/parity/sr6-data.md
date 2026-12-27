@@ -317,6 +317,7 @@ hand in `corrections/`, as `rules` and `effects`:
 | `addsMounts` | Places for accessories that it adds |
 | `needsPart`, `notWith`, `oneOf` | Parts of which one has to be there, that can't be, or of which there is one |
 | `holderPrice`, `holderAvailability` | What the weapon's own price is multiplied by; its availability |
+| `wholePrice` | Of any part: what the price of the item it is in, with everything in that, is multiplied by |
 | `setsRating` | Its rating counts instead of a bow's, up to twice that |
 | `magazineAdds`, `magazineTimes`, `needsLoad` | More rounds for each rating, or times as many; for which magazines |
 | `strengthAtMost` | The weapon takes no more Strength than this |
@@ -363,7 +364,8 @@ each with `minRating` and `maxRating`).
 `vehicles/vehicles`: `handlingThreshold`, `handlingThresholdOffRoad` (higher is harder,
 unlike SR5's `handling`), `acceleration`, `speedInterval`, `topSpeed`,
 `bodyRating`, `armorRating`, `pilotRating`, `sensorRating`, `seatCount`, `seatCountSecond` (the
-number after a slash), `isDrone`, `similarModels`. `vehicles/mods` have prices only.
+number after a slash), `isDrone`, `similarModels`, `otherMode` (`handling`, `acceleration`, `speedInterval`,
+`topSpeed` as printed, for another way to move). A field that isn't there: it has none. `vehicles/mods` have prices only.
 
 ## Magic and Resonance
 
@@ -457,6 +459,9 @@ The Companion's ready-made equipment packs are lists in running text and aren't 
 
 A city's qualities have `karma`, or `prices` if the book prints two; the label of the price, `Cost` or
 `Bonus`, says whether a quality is positive. What they do is in `corrections/sr6city-traits-effects.json`.
+What a city sells is in the same kinds as other goods, and `corrections/sr6city-gear-effects.json` says what it
+does. `costFor` is the time a price is for, `holderPercent` a price printed as a share of the armor, `size` and
+`armorRating` belong to things that aren't worn.
 In a quality's `arts`, for things that aren't dice: `contact` (`name`, `archetype`, `loyalty`,
 `connection` or `connectionByOption`, by the label of the price), `raisesConnection` (the same labels;
 the quality's choice is the name of the contact), `knowledge` (`name`, `category`, `native`),

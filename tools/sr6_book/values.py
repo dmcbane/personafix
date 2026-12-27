@@ -86,6 +86,10 @@ def cost(text):
         return out | {"cost": formula(m[1]), "costIsAddedToParent": True}
     if m := re.fullmatch(r"(.*¥)\s*per (\d+)", t):
         return cost(m[1]) | out | {"costPer": int(m[2])}
+    if m := re.fullmatch(r"(.*¥)\s*per year", t):
+        return cost(m[1]) | out | {"costFor": "year"}
+    if m := re.fullmatch(r"Armor cost increased (\d+)%", t, re.I):
+        return out | {"cost": "0", "holderPercent": int(m[1])}
     if m := re.fullmatch(r"([^+]*¥)\s*\+\s*([A-Za-z\d].*[A-Za-z].*)", t):
         return cost(m[1]) | out | {"costExtra": m[2]}
     if t.startswith("+"):

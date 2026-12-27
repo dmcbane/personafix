@@ -108,18 +108,22 @@ fn vehicle(item: &OwnedItem, user: &User) -> Result<Sr6Vehicle, Said> {
     let armor = whole("armorRating")?;
     let (pilot, sensor) = (whole("pilotRating")?, whole("sensorRating")?);
     let drone = item.data["isDrone"] == true;
+    // Some move in two ways, such as on legs or on wheels.
+    let other = |value: String, field: &str| match item.data["otherMode"][field].as_str() {
+        Some(other) => format!("{value} ({other})"),
+        None => value,
+    };
+    let handling = both("handlingThreshold", "handlingThresholdOffRoad", "/")?;
+    let one = |field: &str| both(field, "", "").map(|value| other(value, field));
     let mut stats = vec![
-        (
-            k("Handling"),
-            both("handlingThreshold", "handlingThresholdOffRoad", "/")?,
-        ),
-        (k("Acceleration"), both("acceleration", "", "")?),
-        (k("Speed interval"), both("speedInterval", "", "")?),
-        (k("Top speed"), both("topSpeed", "", "")?),
+        (k("Handling"), other(handling, "handling")),
+        (k("Acceleration"), one("acceleration")?),
+        (k("Speed interval"), one("speedInterval")?),
+        (k("Top speed"), one("topSpeed")?),
         (k("Body"), body.to_string()),
         (k("Armor"), armor.to_string()),
-        (k("Pilot"), pilot.to_string()),
-        (k("Sensor"), sensor.to_string()),
+        (k("Pilot"), both("pilotRating", "", "")?),
+        (k("Sensor"), both("sensorRating", "", "")?),
         (k("Seats"), both("seatCount", "seatCountSecond", "+")?),
     ];
     if drone {
@@ -274,6 +278,21 @@ mod tests {
         };
         let mut notes = vec![];
         (of(&user, &mut notes), notes)
+    }
+
+    #[test]
+    fn what_a_vehicle_lacks_is_left_out_and_its_other_way_to_move_is_shown() {
+        let mut walker = cart(false);
+        walker.data["pilotRating"] = json!(null);
+        walker.data["acceleration"] = json!(4);
+        walker.data["otherMode"] = json!({"handling": "2/7", "acceleration": "12"});
+        let (all, notes) = of_items(&[walker]);
+        assert!(notes.is_empty(), "{notes:?}");
+        let stat = |name: &str| all[0].stats.iter().find(|s| s.name == name);
+        assert_eq!(stat("Pilot"), None);
+        assert_eq!(stat("Handling").unwrap().value, "1/8 (2/7)");
+        assert_eq!(stat("Acceleration").unwrap().value, "4 (12)");
+        assert_eq!(stat("Sensor").unwrap().value, "3");
     }
 
     #[test]

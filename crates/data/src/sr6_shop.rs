@@ -619,7 +619,8 @@ pub async fn alter(
     let (rating, new_grade) = (changed.rating, changed.grade.clone());
     let essence = draft.essence().essence.0 - after.essence().essence.0;
     // What changed the price of its holder is how that was made.
-    let made_so = rules(item)?.holder_price.is_some();
+    let own = rules(item)?;
+    let made_so = own.holder_price.is_some() || own.whole_price.is_some();
     let movable = !item.included && !item.is_ware() && item.kind != "vehicles/mods" && !made_so;
     let loose = movable && item.kind != "armor/mods";
     let mut notes = notes(draft, &after, item, career);
@@ -970,6 +971,39 @@ pub(crate) mod tests {
             focus_formula(&pool).await.unwrap(),
             Some("Recipe".to_string())
         );
+    }
+
+    #[tokio::test]
+    async fn a_lining_costs_a_share_of_the_coat_with_all_in_it() {
+        let lining = json!({"name": "Lining", "cost": "0", "category": "Bits",
+            "rules": {"wholePrice": 1.1, "wornOn": "head"}});
+        let pool = shop(&[
+            (
+                "armor/armors",
+                json!({"name": "Coat", "cost": 300, "rules": {"holds": ["Bits"]}}),
+            ),
+            ("armor/armors", lining),
+            ("armor/mods", json!({"name": "Patch", "cost": 100})),
+        ])
+        .await;
+        let mut draft = runner();
+        let coat = order("armor/armors", "Coat", 0);
+        let coat = add(&pool, &mut draft, &coat, None).await;
+        let patch = order("armor/mods", "Patch", 0);
+        add(&pool, &mut draft, &patch, Some(&coat)).await;
+        let offer = |draft: CharacterDraft, name: &'static str, kind: &'static str| {
+            let (pool, coat) = (pool.clone(), coat.clone());
+            async move { ask(&pool, &draft, &order(kind, name, 0), Some(&coat)).await }
+        };
+        let cost = offer(draft.clone(), "Lining", "armor/armors").await;
+        assert_eq!(cost.unwrap().cost.round(), 40.0);
+        let lining = order("armor/armors", "Lining", 0);
+        let lining = add(&pool, &mut draft, &lining, Some(&coat)).await;
+        // What is added later costs its share too, and the lining can't be moved.
+        let cost = offer(draft.clone(), "Patch", "armor/mods").await;
+        assert_eq!(cost.unwrap().cost.round(), 110.0);
+        let choices = alter(&pool, &draft, &lining, None, None, false).await;
+        assert!(!choices.unwrap().comes_out);
     }
 
     #[tokio::test]

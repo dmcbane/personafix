@@ -511,6 +511,88 @@ class Cities(unittest.TestCase):
         self.assertEqual([i["code"] for i in b.items], ["BER"])
         self.assertEqual(extract.absent([b]), {"FS", "HKG", "SEA"})
 
+    def shelf(self, *texts, headings=()):
+        """The second page has the goods."""
+        city = cities.City("BER", "Molehill", ("a.pdf",), (0, 0), gear=(1, 1))
+        with unittest.mock.patch.object(cities, "BY_SOURCE", {"BER": city}):
+            b = cities.book(book([("prose", 54, 60, "Cost: 3 Karma")], [*headings, *texts]).pages, city)
+            cities.goods(b)
+        return b
+
+    def test_a_table_without_names_is_about_what_its_title_says(self):
+        b = self.shelf(
+            ("title", 60, 160, "rubber boots"),
+            *row(180, "ARMOR", "SIZE", "AVAIL", "COST", role="head"), *row(192, "3", "Huge", "2", "1,100¥"),
+            ("title", 60, 260, "digging pole"),
+            *row(280, "DV", "ATTACK RATING", "AVAIL", "COST", role="head"), *row(292, "2S", "7/—/—/—/—", "4", "70¥"),
+            ("title", 60, 360, "glowing paws"),
+            *row(380, "ESSENCE", "CAPACITY", "AVAIL", "COST", role="head"), *row(392, ".07", "—", "4", "70¥"),
+            headings=[("entry", 54, 60, "Rubber Boots")],
+        )  # fmt: skip
+        self.assertEqual(b.problems, [])
+        got = [(i["kind"], i["name"], i["cost"], i["page"]) for i in b.items]
+        self.assertEqual(got, [
+            ("gear/gears", "Rubber Boots", "1100", "1"), ("weapons/weapons", "Digging pole", "70", "1"),
+            ("cyberware/cyberwares", "Glowing paws", "70", "1"),
+        ])  # fmt: skip
+        self.assertEqual((b.items[0]["armorRating"], b.items[0]["size"]), (3, "Huge"))
+        self.assertEqual(b.items[1]["attackRatings"], [7, None, None, None, None])
+        self.assertEqual(b.items[2]["ess"], "0.07")
+
+    def test_clothes_can_cost_part_of_what_they_go_on(self):
+        b = self.shelf(
+            ("title", 60, 160, "mud gear"),
+            *row(180, "ITEM", "DR", "CAP", "AVAIL", "COST", role="head", xs=(60, 200, 240, 280, 330)),
+            *row(192, "Cap", "+2", "—", "3", "Armor cost increased 7%", xs=(60, 200, 240, 280, 330)),
+            *row(204, "Poncho", "—", "—", "3", "7¥", xs=(60, 200, 240, 280, 330)),
+            ("title", 60, 260, "maps"),
+            *row(280, "ITEM", "AVAIL", "COST", role="head"),
+            *row(292, "Sniffer", "3", "(rating x 30)¥ per year"), *row(304, "Mole drone", "4", "90¥"),
+        )  # fmt: skip
+        self.assertEqual(b.problems, [])
+        cap, poncho, sniffer, drone = b.items
+        self.assertEqual((cap["kind"], cap["cost"], cap["holderPercent"], cap["defenseRating"]), ("armor/armors", "0", 7, 2))
+        self.assertNotIn("defenseRating", poncho)
+        self.assertEqual((sniffer["cost"], sniffer["costFor"], sniffer["rated"]), ("Rating * 30", "year", True))
+        self.assertEqual((drone["kind"], drone["isDrone"]), ("vehicles/vehicles", True))
+
+    def test_vehicles_can_lack_a_pilot_and_have_a_second_way_to_move(self):
+        heads = ("HANDL", "ACCEL.", "INTERVAL", "TOP SPD", "BODY", "ARM", "PILOT", "SENS", "SEAT", "AVAIL (HERE)", "COST")
+        at = tuple(range(60, 60 + 45 * 11, 45))
+        b = self.shelf(
+            ("title", 60, 160, "Mole Cart"),
+            *row(180, *heads, role="head", xs=at),
+            *row(192, "4/3 (2)", "8 (15)", "10", "60 (90)", "8", "6", "—", "—", "2/8", "4(I)", "32.000¥", xs=at),
+            ("cell", 60, 210, "Similar Models: Vole Cart, Shrew Standard Equipment: a bell"),
+        )  # fmt: skip
+        self.assertEqual(b.problems, [])
+        (cart,) = b.items
+        self.assertEqual((cart["name"], cart["cost"], cart["handlingThresholdOffRoad"]), ("Mole Cart", "32000", 3))
+        self.assertEqual((cart["acceleration"], cart["seatCountSecond"], cart["legality"]), (8, 8, "illegal"))
+        self.assertNotIn("pilotRating", cart)
+        self.assertEqual(cart["otherMode"], {"handling": "2", "acceleration": "15", "topSpeed": "90"})
+        self.assertEqual(cart["similarModels"], ["Vole Cart", "Shrew"])
+
+    def test_weapons_can_stand_in_brackets(self):
+        b = self.shelf(
+            ("cell", 60, 160, "Pea Shooter 3 [Heavy Pistol, DV 2P, SA/BF, 9/8/7/—/— ,"),
+            ("cell", 66, 172, "12(c), Avail: 5(L), Cost: 1,250¥]"),
+            ("cell", 60, 190, "Bean Thrower [Shotgun, DV 3P(f), SA, 1/2/3/4/5, 5(m), Avail: 2, Cost: 20¥]"),
+        )  # fmt: skip
+        self.assertEqual(b.problems, [])
+        pea, bean = b.items
+        self.assertEqual((pea["name"], pea["category"], pea["cost"]), ("Pea Shooter 3", "Heavy Pistols", "1250"))
+        self.assertEqual((pea["attackRatings"], pea["firingModes"]), ([9, 8, 7, None, None], ["SA", "BF"]))
+        self.assertEqual((bean["damageValue"], bean["flechette"], bean["category"]), (3, True, "Shotguns"))
+
+    def test_goods_nobody_can_read_are_a_problem(self):
+        b = self.shelf(
+            ("title", 60, 160, "odd things"),
+            *row(180, "ITEM", "SMELL", "COST", role="head"), *row(192, "Sock", "bad", "2¥"),
+            ("cell", 60, 260, "Pea Shooter 3 [Heavy Pistol, DV 2P]"),
+        )  # fmt: skip
+        self.assertEqual(len(b.problems), 2, b.problems)
+
 
 class Links(unittest.TestCase):
     def test_an_infection_knows_the_highest_attributes_it_leaves(self):
