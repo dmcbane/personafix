@@ -1,6 +1,6 @@
 # Phones and tablets: plan for Android and iOS
 
-Status: **to be discussed**. Nothing is built. Written 2026-12-26 at version 0.91.0, for backlog items PE-1 to PE-8.
+Status: **decided 2026-12-27** (all six questions below). Nothing is built. Written 2026-12-26 at version 0.91.0, for backlog items PE-1 to PE-8.
 The original plan (phase 3 of the implementation plan) wanted a companion for the table, made with Tauri from the same Rust core and React screens. This plan keeps that and adds what the app has become since.
 
 ## Recommendation in short
@@ -10,15 +10,15 @@ The original plan (phase 3 of the implementation plan) wanted a companion for th
 3. **No public store at first**: an APK for Android, TestFlight for iOS.
 4. A first step of a few screens on a real phone before anything else is decided for good.
 
-## To decide
+## Decided by Dale, 2026-12-27
 
 | # | Question | Recommendation | Why |
 |---|---|---|---|
-| 1 | Companion or everything? | Companion | Most screens are built for a wide window and a mouse. |
-| 2 | How does it reach people? | APK and TestFlight first, stores later or never | See "Stores" below. |
+| 1 | Companion or everything? | **Companion** | Most screens are built for a wide window and a mouse. |
+| 2 | How does it reach people? | **APK to start** | See "Stores" below. |
 | 3 | Is there a Mac and an iPhone or iPad to test on? | **Answered 2026-12-27: no.** iOS waits; needed before it starts | Xcode only runs on macOS. A hosted macOS machine can build, but looking for a fault without a Mac is slow. |
-| 4 | Who may change a character when it is on two devices? | One device at a time: hand it over and take it back | Simple and safe. Merging both histories can come later. |
-| 5 | How does it get there? | As a file first; through the hub afterwards | Works without a server. The hub holds read-only pictures of characters today, so moving editable ones is new work on it. |
+| 4 | Who may change a character when it is on two devices? | **One device at a time**: hand it over and take it back | Simple and safe. Merging both histories can come later. |
+| 5 | How does it get there? | **As a file first; through the hub afterwards** | Works without a server. The hub holds read-only pictures of characters today, so moving editable ones is new work on it. |
 | 6 | Before or after the web version (phase 2)? | **Answered 2026-12-27: there will be no web version** | A phone at the table is of more use than a second way to work at a desk. |
 
 ## A page from the hub (added 2026-12-27)

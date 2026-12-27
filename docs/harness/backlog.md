@@ -466,7 +466,7 @@ three above; most stats of SR5 weapons, vehicles and critters (a sample of price
 gear, vehicles and Companion qualities entry by entry; SR4 data printed as prose or in pictures.
 
 ## PE — Phones and tablets (plan: `docs/mobile-plan.md`)
-- id: PE-1  status: todo   deps: [PD-4] desc: Trial on Android: one character on a real phone. HUMAN CHECKPOINT first: discuss the six questions in `docs/mobile-plan.md` with Dale; nothing starts before that.
+- id: PE-1  status: todo   deps: [PD-4] desc: Trial on Android: one character on a real phone. The six questions in `docs/mobile-plan.md` were decided on 2026-12-27. Needs Dale's phone for the trial.
 - id: PE-2  status: todo   deps: [PE-1] desc: Files on phones: copy in, export, open from other apps, own folder, game data.
 - id: PE-3  status: todo   deps: [PE-2] desc: Reading characters of all three editions on a phone and tablet.
 - id: PE-4  status: todo   deps: [PE-3] desc: Tracking play: damage, Edge, ammunition, karma, nuyen.
