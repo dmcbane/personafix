@@ -108,6 +108,8 @@ export interface Option {
   /** Its name in the player's language, from `name(…)`. */
   shown?: string;
   details: string;
+  /** Why it can't be taken. Empty or left out: it can. */
+  blocked?: string;
 }
 
 const shownName = (o: Option) => o.shown ?? o.name;
@@ -132,8 +134,9 @@ export function Finder(props: { what: string; options: Option[]; value: string; 
       <select aria-label={what} value={value} onChange={(e) => onChange(e.target.value)} className={`${FIELD} flex-1 min-w-48`}>
         <option value="">{t("Choose from {n}…", { n: shown.length })}</option>
         {shown.map((o) => (
-          <option key={o.value ?? o.name} value={o.value ?? o.name}>
+          <option key={o.value ?? o.name} value={o.value ?? o.name} disabled={!!o.blocked}>
             {o.details ? `${shownName(o)} (${o.details})` : shownName(o)}
+            {o.blocked ? ` — ${o.blocked}` : ""}
           </option>
         ))}
       </select>

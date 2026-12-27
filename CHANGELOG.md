@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.95.0] - 2026-12-27
+
+### Added
+- What the data requires, rules out or limits now counts for everything that is bought or learned, not
+  only for qualities: ware, gear, spells, adept powers, enhancements, metamagics, arts, echoes, complex
+  forms, mentor spirits, traditions, programs and powers of critters, in SR4 and SR5. The lists and the
+  shop say why something can't be had, and play refuses it. What a character has already stays.
+- House rule "Anything can be taken, whatever it needs, rules out or how often" for tables that decide
+  this themselves.
+
+### Fixed
+- Conditions about martial arts, techniques, gear, kinds of spells and ware inside other ware are
+  checked instead of passed over.
+
 ## [0.94.1] - 2026-12-27
 
 ### Fixed

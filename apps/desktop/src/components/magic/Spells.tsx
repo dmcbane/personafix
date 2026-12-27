@@ -3,7 +3,7 @@ import { useGameDataStore } from "../../store/gameDataStore";
 import { hasRule } from "../../store/houseRules";
 import type { Casting, DraftSpell } from "../../store/types";
 import ChoiceField, { undecided, type Pick } from "../ChoiceField";
-import { isGranted, useMagicOwner } from "./owner";
+import { isGranted, useBlocked, useMagicOwner } from "./owner";
 import { Block, Button, canPay, Check, FIELD, Finder, forKarma, Line, Problem, Remove, useAnswer, Value } from "./parts";
 import { anything, codes, name as named, sorted, t } from "../../lang";
 
@@ -40,6 +40,7 @@ export default function Spells() {
   const found = useAnswer<{ learned: DraftSpell; pick: Pick | null }>("new_spell", name ? { edition, name } : null);
   // null: every one of them.
   const allowed = useAnswer<string[] | null>("list_spells_allowed", { draft: character });
+  const blocked = useBlocked("spells/spells");
   const extendAny = edition === "SR4" && hasRule(character.build, "extend_any_detection");
   // Those are the others, extended.
   const spells = extendAny ? known.filter((s) => !s.name.includes(", Extended")) : known;
@@ -47,7 +48,7 @@ export default function Spells() {
   const categories = [...new Set(learnable.map((s) => s.category))];
   const options = learnable
     .filter((s) => !category || s.category === category)
-    .map((s) => ({ name: s.name, shown: shown(s.name), details: `${ofKind(s.category)}, ${codes("formula", s.drain)}` }));
+    .map((s) => ({ name: s.name, shown: shown(s.name), details: `${ofKind(s.category)}, ${codes("formula", s.drain)}`, blocked: blocked.why(s.name) }));
 
   const spell = found.answer?.learned;
   const cast = !!spell && !["Rituals", "Enchantments", "Geomancy Ritual"].includes(spell.category);
@@ -82,7 +83,7 @@ export default function Spells() {
         <Button
           label={t("Learn spell")}
           onClick={add}
-          disabled={busy || !found.answer || undecided(found.answer.pick, choice) || twice || !canPay(karma, cost)}
+          disabled={busy || !found.answer || !!blocked.why(name) || undecided(found.answer.pick, choice) || twice || !canPay(karma, cost)}
         >
           {t("Learn")}{forKarma(karma, cost)}
         </Button>
@@ -98,7 +99,7 @@ export default function Spells() {
           {twice && <span className="text-cyber-yellow">{t("Known already.")}</span>}
         </div>
       )}
-      <Problem text={found.error || allowed.error} />
+      <Problem text={found.error || allowed.error || blocked.error} />
       {character.spells.map((s) => (
         <Line key={s.id} name={shown(s.name)} details={spellDetails(s)}>
           <CastingNumbers casting={magic.spells.find((c) => c.id === s.id)} />

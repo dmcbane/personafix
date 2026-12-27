@@ -308,6 +308,13 @@ impl Filling<'_> {
                 name = name(&order.kind, &order.name)
             ));
         }
+        self.notes.extend(offer.blocked.iter().map(|why| {
+            say!(
+                "{name} can't be taken: {why}",
+                name = name(&order.kind, &order.name),
+                why = why
+            )
+        }));
         let mut item = offer.item;
         item.bonded = bonded.eq_ignore_ascii_case("true");
         let id = item.id.clone();

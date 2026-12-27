@@ -69,6 +69,7 @@ pub async fn offer(
     let mut after = draft.clone();
     let mut ids: Vec<String> = vec![];
     let mut notes = vec![];
+    let mut blocked = vec![];
     for (holder, mut part) in parts {
         part.grade = Some(grade.to_string());
         part.career = order.career;
@@ -80,6 +81,13 @@ pub async fn offer(
                 name = name(&part.kind, &part.name)
             ));
         }
+        blocked.extend(offer.blocked.iter().map(|why| {
+            say!(
+                "{name} can't be taken: {why}",
+                name = name(&part.kind, &part.name),
+                why = why
+            )
+        }));
         let mut item = offer.item;
         mark(&mut item);
         ids.push(item.id.clone());
@@ -118,6 +126,7 @@ pub async fn offer(
         mounts: vec![],
         availability: String::new(),
         dealers: vec![],
+        blocked,
         notes,
     })
 }

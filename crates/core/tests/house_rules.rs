@@ -89,7 +89,9 @@ mod every_rule {
     use std::collections::BTreeMap;
 
     use personafix_core::engine::{
-        arms, critter, learning, magic, matrix, movement,
+        arms, critter, learning, magic, matrix,
+        may_take::reasons,
+        movement,
         movement::Rates,
         people,
         pools::{self, SkillFacts},
@@ -472,6 +474,7 @@ mod every_rule {
             groups,
             critter::points_left(&spirit),
             check(&rite, "spell", &Facts::from_draft(d, 6.0)).blocked,
+            reasons(d, "spells/spells", &rite, None, true).blocked,
             now
         ])
     }

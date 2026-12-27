@@ -3,7 +3,7 @@ import { useGameDataStore } from "../../store/gameDataStore";
 import { hasRule } from "../../store/houseRules";
 import type { DraftComplexForm, FormDice } from "../../store/types";
 import ChoiceField, { type Pick } from "../ChoiceField";
-import { FORM, useMagicOwner } from "../magic/owner";
+import { FORM, useBlocked, useMagicOwner } from "../magic/owner";
 import { Block, Button, canPay, Check, FIELD, Finder, forKarma, Line, Problem, Remove, Stepper, useAnswer, Value } from "../magic/parts";
 import FormOptions from "./FormOptions";
 import { formDetails, formLabel, formNumbers } from "./text";
@@ -22,6 +22,7 @@ export default function Forms() {
   const [free, setFree] = useState(false);
   const { edition, complex_forms: mine } = character;
   const found = useAnswer<{ learned: DraftComplexForm; pick: Pick | null }>("new_complex_form", name ? { edition, name } : null);
+  const blocked = useBlocked(FORM[edition === "SR4" ? 1 : 0]);
   const offered = known.filter((f) => f.category !== "Autosoft" || hasRule(character.build, "autosoft_forms"));
   const categories = [...new Set(offered.map((f) => f.category))].filter(Boolean);
   const options = offered
@@ -30,6 +31,7 @@ export default function Forms() {
       name: f.name,
       shown: named(FORM, f.name),
       details: f.category ? ofKind(f.category) : [codes("range", f.target), codes("duration", f.duration), codes("formula", f.fading)].join(", "),
+      blocked: blocked.why(f.name),
     }));
 
   const form = found.answer?.learned;
@@ -59,7 +61,7 @@ export default function Forms() {
         <Button
           label={t("Learn complex form")}
           onClick={add}
-          disabled={busy || !found.answer || (!!pick && !choice.trim()) || twice || !canPay(karma, cost)}
+          disabled={busy || !found.answer || !!blocked.why(name) || (!!pick && !choice.trim()) || twice || !canPay(karma, cost)}
         >
           {t("Learn")}{forKarma(karma, cost)}
         </Button>
@@ -71,7 +73,7 @@ export default function Forms() {
           {twice && <span className="text-cyber-yellow">{t("Known already.")}</span>}
         </div>
       )}
-      <Problem text={found.error} />
+      <Problem text={found.error || blocked.error} />
       {mine.map((f) => {
         const dice = resonance.forms.find((d) => d.id === f.id);
         const highest = dice?.highest ?? f.rating;

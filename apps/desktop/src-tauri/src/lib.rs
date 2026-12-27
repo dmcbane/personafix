@@ -104,7 +104,7 @@ pub fn configure<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builde
             commands::game_data::load_game_data,
             commands::game_data::get_skills,
             commands::game_data::get_qualities,
-            commands::game_data::check_qualities,
+            commands::game_data::check_entries,
             commands::game_data::list_names,
             commands::game_data::get_spells,
             commands::game_data::get_adept_powers,

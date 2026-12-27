@@ -3,7 +3,7 @@
 
 use personafix_core::engine::{
     critter::{self, POWER},
-    requirements::{Facts, check},
+    may_take::Gate,
     sheet,
 };
 use personafix_core::model::{
@@ -205,7 +205,7 @@ pub async fn offers(pool: &SqlitePool, draft: &CharacterDraft) -> DataResult<Vec
     }
     let categories = critter::categories(&effects);
     let prices = points(pool, draft).await?;
-    let facts = Facts::from_draft(draft, draft.essence().essence.as_f64());
+    let gate = Gate::new(draft, POWER, None, false);
     let kind = kind_of_critter(draft);
     let left = critter_points(draft);
     let optional = optional_of(pool, draft, left).await?;
@@ -216,7 +216,7 @@ pub async fn offers(pool: &SqlitePool, draft: &CharacterDraft) -> DataResult<Vec
         if !fits || !kind.can_have(&listing.category) || (!prices.is_empty() && price.is_none()) {
             continue;
         }
-        let mut blocked = check(&data, "critterpower", &facts).blocked;
+        let mut blocked = gate.check(&data).blocked;
         // Some are for one strain only.
         if let Some(strain) = data.pointer("/required/parentdetails/name") {
             let strain = strain.as_str().unwrap_or_default();

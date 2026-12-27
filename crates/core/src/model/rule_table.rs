@@ -226,6 +226,7 @@ rules! {
         BoundSpirits "Bound spirits for each Charisma" Number Is(1), Is(1), 0..100;
         RegisteredSprites "Registered sprites for each Charisma" Number Is(1), Is(1), 0..100;
         SpritesByLogic "Logic, not Charisma, counts for sprites" Switch Is(0), Is(0), 0..1;
+        IgnoreRequirements "Anything can be taken, whatever it needs, rules out or how often" Switch Is(0), Is(0), 0..1;
         IgnoreArts "Arts aren't needed for what builds on them" Switch No, Is(0), 0..1;
         MoreImprovedAbility "Improved Ability goes to one and a half times the skill, not half" Switch No, Is(0), 0..1;
         ExtendAnyDetection "Any detection spell can be extended" Switch Is(0), No, 0..1;

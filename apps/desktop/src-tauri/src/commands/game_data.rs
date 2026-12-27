@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use personafix_core::engine::requirements::{Facts, check};
+use personafix_core::engine::may_take::Gate;
 use personafix_core::language::Names;
 use personafix_core::model::character::CharacterDraft;
 use personafix_core::model::edition::Edition;
@@ -199,37 +199,37 @@ pub async fn list_names(
     }
 }
 
-/// A quality the draft can't take, or has but shouldn't.
+/// Something the character can't take, or has but shouldn't.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct BlockedQuality {
+pub struct BlockedEntry {
     pub name: String,
     pub reasons: Vec<Said>,
 }
 
-pub async fn check_qualities_db(
+const QUALITY: &str = "qualities/qualities";
+
+/// What of one kind this character can't learn. `career`: in play.
+pub async fn check_entries_db(
     game_data: &SqlitePool,
     draft: &CharacterDraft,
+    kind: &str,
     career: bool,
-) -> Result<Vec<BlockedQuality>, AppError> {
-    except_sr6(draft.edition, "Requirements of qualities")?;
-    let kind = "qualities/qualities";
+) -> Result<Vec<BlockedEntry>, AppError> {
+    except_sr6(draft.edition, "Requirements")?;
     let all = catalog::listed(game_data, draft.edition, kind).await?;
+    let gate = Gate::new(draft, kind, None, career);
 
-    let essence = draft.essence().essence.as_f64();
-    let mut facts = Facts::from_draft(draft, essence);
-    facts.career = career;
-
-    // Two books can print a quality under one name; it is blocked only if every version is.
+    // Two books can print something under one name; it is blocked only if every version is.
     let mut results: BTreeMap<String, Vec<Said>> = BTreeMap::new();
     for CatalogItem { name, data, .. } in all {
-        // One the character already has is judged as if it were being added.
-        let mut without = None;
-        if let Some(i) = draft.qualities.iter().position(|q| q.name == name) {
-            let mut facts = facts.clone();
-            facts.owned.entry("quality").or_default().remove(i);
-            without = Some(facts);
-        }
-        let reasons = check(&data, "quality", without.as_ref().unwrap_or(&facts)).blocked;
+        // A quality the character already has is judged as if it were being added.
+        let own = draft.qualities.iter().position(|q| q.name == name);
+        let without = own.filter(|_| kind == QUALITY).map(|i| {
+            let mut rest = draft.clone();
+            rest.qualities.remove(i);
+            Gate::new(&rest, kind, None, career)
+        });
+        let reasons = without.as_ref().unwrap_or(&gate).check(&data).blocked;
         results
             .entry(name)
             .and_modify(|r| {
@@ -242,18 +242,19 @@ pub async fn check_qualities_db(
     Ok(results
         .into_iter()
         .filter(|(_, reasons)| !reasons.is_empty())
-        .map(|(name, reasons)| BlockedQuality { name, reasons })
+        .map(|(name, reasons)| BlockedEntry { name, reasons })
         .collect())
 }
 
 #[tauri::command]
-pub async fn check_qualities(
+pub async fn check_entries(
     draft: CharacterDraft,
+    kind: String,
     career: bool,
     state: State<'_, AppState>,
-) -> Result<Vec<BlockedQuality>, AppError> {
+) -> Result<Vec<BlockedEntry>, AppError> {
     let pool = get_game_pool(&state).await?;
-    check_qualities_db(&pool, &draft, career).await
+    check_entries_db(&pool, &draft, &kind, career).await
 }
 
 #[tauri::command]
@@ -635,7 +636,7 @@ mod tests {
         let blocked = |d: CharacterDraft| {
             let pool = pool.clone();
             async move {
-                let list = check_qualities_db(&pool, &d, false).await.unwrap();
+                let list = check_entries_db(&pool, &d, QUALITY, false).await.unwrap();
                 list.into_iter()
                     .map(|b| {
                         format!(
@@ -670,7 +671,7 @@ mod tests {
             ("SR4", "Toughness", "Human-Looking"),
             ("SR5", "Toughness", "Human-Looking"),
         ] {
-            let list = check_qualities_db(&pool, &draft(edition, "Human", &[]), false)
+            let list = check_entries_db(&pool, &draft(edition, "Human", &[]), QUALITY, false)
                 .await
                 .unwrap();
             for b in list.iter().step_by(list.len() / 12 + 1) {

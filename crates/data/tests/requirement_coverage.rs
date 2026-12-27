@@ -7,7 +7,7 @@ use personafix_core::engine::requirements::{Facts, check};
 use personafix_data::catalog::{Filter, load_dir};
 
 /// Conditions the checker reports instead of deciding.
-const NOT_DECIDED: [(&str, &str); 17] = [
+const NOT_DECIDED: [(&str, &str); 15] = [
     ("ess", "Essence spent on one grade of ware (@grade)"),
     (
         "parentdetails",
@@ -25,8 +25,6 @@ const NOT_DECIDED: [(&str, &str); 17] = [
     ("metagenetic", "SR4 flag on owned qualities"),
     ("skillgrouptotal", "SR4"),
     ("streetcredvsnotoriety", "SR4"),
-    ("spelldescriptor", "needs spell details"),
-    ("spellcategory", "needs spell details"),
     ("specialmodificationlimit", "needs weapon modifications"),
 ];
 
@@ -81,6 +79,7 @@ fn every_condition_is_known() {
         ]
         .map(|a| (a.to_string(), (0.0, 0.0)))
         .into(),
+        spells: Some(vec![]),
         skills: Some(vec![]),
         knowledge_skills: Some(vec![]),
         ..Facts::default()

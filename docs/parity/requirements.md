@@ -7,6 +7,14 @@ catalogue. `UNCONFIRMED` = not verified. Source references are in the index at t
 SR5 (Chummer5a) has one shared **checker** plus a separate **details filter**. SR4 (ChummerGenSR4)
 has no shared code: each selection form has its own partial check. The SR6 fork's checker and filter
 files are byte-identical to Chummer5a's.
+**What personafix does** (`engine/may_take.rs`). One check decides for all kinds that are bought or
+learned, in the lists, the shop and the ledger. It differs from Chummer on purpose:
+- Every condition in the data counts, also those its forms never read (traditions, SR4 spells).
+- Limits of ware count within one limb or the rest of the body. SR4 ware has none.
+- Metamagics of the SR5 core rulebook need no art, as that book has none (p. 325-326).
+- What a character has already, what something else brings and what drones get isn't refused.
+- A house rule switches it off. Conditions that can't be told are shown as a note.
+
 # SR5 (and SR6)
 ## 1. Structure
 The checker returns "allowed" or "not allowed". In this order:

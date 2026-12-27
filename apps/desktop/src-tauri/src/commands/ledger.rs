@@ -1,7 +1,7 @@
 use sqlx::{SqliteConnection, SqlitePool};
 use tauri::State;
 
-use personafix_core::engine::{learning, people};
+use personafix_core::engine::{learning, may_take, people};
 use personafix_core::ledger::accounts::{self, Accounts};
 use personafix_core::ledger::events::LedgerEvent;
 use personafix_core::ledger::projection::project;
@@ -236,6 +236,7 @@ pub async fn check_events_db(
     for event in new {
         let now = with_pools(project(&base, &events, rules.as_ref()), game).await?;
         learning::check(&now, event).map_err(AppError::validation)?;
+        may_take::check(&now.base, event).map_err(AppError::validation)?;
         accounts::check(&events, event).map_err(AppError::validation)?;
         events.push(event.clone());
     }
@@ -706,6 +707,44 @@ mod tests {
         let has = get_character_db(&pool, "ch1").await.unwrap().base.qualities;
         let names: Vec<&str> = has.iter().map(|q| q.name.as_str()).collect();
         assert_eq!(names, ["SINner (National)", "Ex-Con"]);
+    }
+
+    /// The second is only possible with the first.
+    #[tokio::test]
+    async fn each_event_counts_for_what_the_next_one_needs() {
+        let pool = setup_test_db().await;
+        create_campaign_db(&pool, "c1", "Campaign", "SR5")
+            .await
+            .unwrap();
+        let sr5 = Edition::SR5;
+        create_character_db(&pool, "ch1", "c1", &sr5, "Runner", &Metatype::Human, None)
+            .await
+            .unwrap();
+        let get = |name: &str, data: serde_json::Value| LedgerEvent::ItemAcquired {
+            item: Box::new(OwnedItem {
+                id: name.to_string(),
+                kind: "bioware/biowares".to_string(),
+                name: name.to_string(),
+                data,
+                ..Default::default()
+            }),
+            parent_id: None,
+            nuyen: 0,
+            karma: 0,
+        };
+        let pump = get("Pump", serde_json::json!({"name": "Pump"}));
+        let needs = serde_json::json!({"name": "Better Pump",
+            "required": {"oneof": {"bioware": "Pump"}}});
+        let better = get("Better Pump", needs);
+        let check = async |events: &[LedgerEvent]| {
+            let checked = check_events_db(&pool, None, "ch1", events).await;
+            checked.map_err(|e| e.message)
+        };
+        let alone = check(std::slice::from_ref(&better)).await.unwrap_err();
+        assert!(alone.contains("Needs Pump"), "{alone}");
+        check(&[pump.clone(), better]).await.unwrap();
+        let twice = check(&[pump.clone(), pump]).await.unwrap_err();
+        assert!(twice.contains("Already taken"), "{twice}");
     }
 
     #[tokio::test]

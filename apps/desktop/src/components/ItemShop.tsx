@@ -40,6 +40,8 @@ interface Offer {
   availability: string;
   /** Those who would take 10% off. */
   dealers: string[];
+  /** Why the character can't have it. */
+  blocked: Said[];
   notes: Said[];
 }
 
@@ -253,7 +255,7 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
         </select>
         <button
           onClick={add}
-          disabled={!offer || busy || undecided(offer.pick, want.choice) || (nuyen !== null && offer.cost > nuyen)}
+          disabled={!offer || offer.blocked.length > 0 || busy || undecided(offer.pick, want.choice) || (nuyen !== null && offer.cost > nuyen)}
           className="px-4 py-1.5 bg-cyber-green-dim hover:bg-cyber-green/20 border border-cyber-green-dim hover:border-cyber-green rounded text-sm disabled:opacity-50 text-cyber-green font-mono transition-all"
         >
           {t("Add")}
@@ -421,6 +423,11 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
       {offer && nuyen !== null && offer.cost > nuyen && (
         <p className="text-cyber-red text-xs font-mono mb-4">{t("Only {nuyen}¥ left.", { nuyen: num(nuyen) })}</p>
       )}
+      {offer?.blocked.map((why) => (
+        <p key={why.english} className="text-cyber-red text-xs font-mono mb-4">
+          {said(why)}
+        </p>
+      ))}
       {offer?.notes.map((n) => (
         <p key={n.english} className="text-cyber-yellow text-xs mb-4">
           {said(n)}

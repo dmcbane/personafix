@@ -8,7 +8,7 @@ use personafix_core::engine::{
     expr::{self, Cost},
     fit,
     market::{self, Dealer},
-    qualities, vehicles,
+    may_take, qualities, vehicles,
 };
 use personafix_core::model::said::{self, Said, word};
 use personafix_core::model::{
@@ -198,6 +198,8 @@ pub struct Offer {
     pub availability: String,
     /// Those who'd take 10% off, by name.
     pub dealers: Vec<String>,
+    /// Why the character can't have it. Empty: it can.
+    pub blocked: Vec<Said>,
     /// What it comes with that has to be added by hand.
     pub notes: Vec<Said>,
 }
@@ -231,6 +233,7 @@ pub async fn offer(
         })?),
     };
     let (catalog_id, mut data) = ordered(pool, edition, kind, order).await?;
+    let judged = may_take::reasons(draft, kind, &data, holder_id, order.career);
     if kind == DRUG {
         drugs::complete(pool, edition, &mut data).await?;
     }
@@ -433,6 +436,12 @@ pub async fn offer(
     });
     // As the data has it, if it can't be worked out.
     let availability = availability.unwrap_or_else(|_| item.field("avail").to_string());
+    let untold = judged.unknown.iter().map(|what| {
+        say!(
+            "Look up whether it can be had: the app can't check \"{what}\".",
+            what
+        )
+    });
     let mut notes: Vec<Said> = data_of_picks(&item.data)
         .map(|category| {
             say!(
@@ -441,6 +450,7 @@ pub async fn offer(
             )
         })
         .collect();
+    notes.extend(untold);
     notes.extend(qualities::special_modifications(&after.as_base()));
     if item.file() == "vehicles" && !text(&item.data, "limit").is_empty() {
         notes.push(say!(
@@ -475,6 +485,7 @@ pub async fn offer(
             .iter()
             .map(|d| dealer_name(*d).to_string())
             .collect(),
+        blocked: judged.blocked,
         notes,
     })
 }

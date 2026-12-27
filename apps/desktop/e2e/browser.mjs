@@ -47,14 +47,26 @@ function findChrome(profile) {
   throw new Error("Chrome not found; set CHROME to its path");
 }
 
-export async function launch(profile) {
-  const found = findChrome(profile);
+/** Now and then Chrome never answers. Without a limit the tests would wait for it forever. */
+const ANSWER = 60_000;
+/** It sometimes hangs before it is there at all; nothing has been tested then, so it is started again. */
+const START = 15_000;
+const STARTS = 3;
+function within(what, work, limit = ANSWER) {
+  let timer;
+  const late = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`Chrome didn't answer within ${limit / 1000} s: ${what}`)), limit);
+  });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
+
+async function start(found) {
   const chrome = spawn(found.command, [
     ...found.before,
     "--headless=new", "--remote-debugging-port=0", `--user-data-dir=${found.profile}`,
     "--no-first-run", "--window-size=1280,900", "about:blank",
   ], { stdio: ["ignore", "ignore", "pipe"] });
-  const endpoint = await new Promise((resolve, reject) => {
+  const there = new Promise((resolve, reject) => {
     let text = "";
     chrome.stderr.on("data", (d) => {
       text += d;
@@ -63,10 +75,33 @@ export async function launch(profile) {
     });
     chrome.on("exit", () => reject(new Error(`Chrome didn't start:\n${text}`)));
   });
+  try {
+    return { chrome, endpoint: await within("start", there, START) };
+  } catch (error) {
+    const gone = chrome.exitCode !== null || new Promise((resolve) => chrome.on("exit", resolve));
+    chrome.kill("SIGKILL");
+    await gone;
+    throw error;
+  }
+}
+
+export async function launch(profile) {
+  const found = findChrome(profile);
+  let started;
+  for (let i = 1; !started; i++) {
+    try {
+      started = await start(found);
+    } catch (error) {
+      if (i === STARTS) throw error;
+      console.log(`Starting Chrome again: ${error.message}`);
+    }
+  }
+  const { chrome, endpoint } = started;
   const { port } = new URL(endpoint);
-  const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
+  const pages = async () => (await fetch(`http://127.0.0.1:${port}/json`)).json();
+  const targets = await within("its pages", pages());
   const socket = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
-  await new Promise((resolve) => (socket.onopen = resolve));
+  await within("connection", new Promise((resolve) => (socket.onopen = resolve)));
 
   let id = 0;
   const waiting = new Map();
@@ -83,10 +118,10 @@ export async function launch(profile) {
     }
   };
   const send = (method, params = {}) =>
-    new Promise((resolve, reject) => {
+    within(method, new Promise((resolve, reject) => {
       waiting.set(++id, (m) => (m.error ? reject(new Error(m.error.message)) : resolve(m.result)));
       socket.send(JSON.stringify({ id, method, params }));
-    });
+    }));
   await send("Runtime.enable");
   await send("Page.enable");
 

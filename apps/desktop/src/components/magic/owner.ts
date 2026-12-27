@@ -1,4 +1,6 @@
 import { createContext, useContext } from "react";
+import { said, type Said } from "../../lang";
+import { useAnswer } from "./parts";
 import type { CharacterDraft, DraftAdeptPower, DraftComplexForm, DraftSpell, GradeStep, Magic, OwnedItem, Resonance, Sr6Magic } from "../../store/types";
 
 /** Kinds of what the Awakened and technomancers have, in the game data. */
@@ -85,3 +87,12 @@ export const newItem = (item: Pick<OwnedItem, "kind" | "name"> & Partial<OwnedIt
   children: [],
   ...item,
 });
+
+/** Why things of a kind can't be learned now, by name. `character`: if not as it is. */
+export function useBlocked(kind: string, character?: CharacterDraft) {
+  const owner = useMagicOwner();
+  const draft = character ?? owner.character;
+  const { answer, error } = useAnswer<{ name: string; reasons: Said[] }[]>("check_entries", { draft, kind, career: owner.karma !== null });
+  const all = new Map((answer ?? []).map((b) => [b.name, b.reasons.map(said).join("; ")]));
+  return { why: (name: string) => all.get(name) ?? "", error };
+}

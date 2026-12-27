@@ -112,7 +112,9 @@ export default ({ page, shot, home }) => {
     await page.text(edition === "SR5" ? w("{n} of {most} known").replace("{n}", 1).split(/ ?\{\w+\}/).sort((a, b) => b.length - a.length)[0] : w("rating {n}").replace("{n}", 1));
     await first(w("Kind of sprite"));
     await page.click(w("Add sprite"));
-    await first(w("echoes"));
+    // Not the first one: that needs another, which the app only knows a moment later.
+    if (edition === "SR4") await page.select(n("echoes/echoes", "Amplification"));
+    else await first(w("echoes"));
     await page.click(w("Submerge to grade {grade} and learn {name} ({total} karma)").split("{")[0]);
     await page.text(w("Submersion"));
     await look(`${edition}-technomancer`);

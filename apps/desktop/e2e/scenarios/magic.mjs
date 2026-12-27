@@ -22,6 +22,42 @@ export default ({ page, shot, newCampaign }) => {
     await shot("magic-natural-sheet");
   },
 
+  async "SR5: what needs something else is refused, unless the table allows it"() {
+    const reason = (of, why) =>
+      page.until(`"${of}" to be refused`, (o, w) =>
+        [...document.querySelectorAll("option")].some((x) => x.disabled && x.text.startsWith(o) && x.text.includes(w)), of, why);
+    const start = async () => {
+      await page.select("Point Buy");
+      await page.click("Start Building");
+      await page.click("Qualities");
+      await page.select("+ Magician");
+      await page.click("Add");
+    };
+    await newCampaign("SR5");
+    await start();
+    await page.click("Magic");
+    await reason("Ally Conjuration", "Needs Invocation");
+    await shot("refused-spell");
+    await page.click("Augs");
+    await page.click("Bioware");
+    await page.select("Adrenaline Pump Optimization");
+    await page.text("Needs Adrenaline Pump");
+    await page.until("no way to add it", () => [...document.querySelectorAll("button")].find((b) => b.innerText === "Add")?.disabled);
+    await shot("refused-ware");
+    await page.select("Adrenaline Pump");
+    await page.click("Add");
+    await page.select("Adrenaline Pump Optimization");
+    await page.click("Add");
+    await page.text("Adrenaline Pump Optimization");
+    await newCampaign("SR5");
+    await allow(page, "Anything can be taken, whatever it needs, rules out or how often");
+    await start();
+    await page.click("Magic");
+    await page.select("Ally Conjuration");
+    await page.click("Learn");
+    await page.text("1 known");
+  },
+
   async "SR5 magic: aspected magicians have one group of skills"() {
     await newCampaign("SR5");
     await page.click("Start Building");

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { OwnedItem } from "../../store/types";
 import ChoiceField, { undecided, type Pick } from "../ChoiceField";
-import { MENTOR, PARAGON, SPIRIT, SPRITE, STREAM, TRADITION, useMagicOwner } from "./owner";
+import { MENTOR, PARAGON, SPIRIT, SPRITE, STREAM, TRADITION, useBlocked, useMagicOwner } from "./owner";
 import { Block, Button, FIELD, Finder, learnedName, Line, Problem, Remove, useAnswer, useNames } from "./parts";
 import { k, name as named, t } from "../../lang";
 
@@ -30,6 +30,7 @@ export function Tradition({ stream = false }: { stream?: boolean }) {
   const [name, setName] = useState("");
   const [choice, setChoice] = useState("");
   const { options, error } = useNames(character.edition, kind);
+  const blocked = useBlocked(kind);
   const offer = useOffer(kind, name);
   const mine = character.items.find((i) => i.kind === kind);
   const pick = offer.answer?.pick;
@@ -56,8 +57,8 @@ export function Tradition({ stream = false }: { stream?: boolean }) {
   }
   return (
     <Block title={t(title)}>
-      <Finder what={t(some)} options={options} value={name} onChange={(n) => { setName(n); setChoice(""); }}>
-        <Button label={t(follow)} onClick={add} disabled={busy || !offer.answer || undecided(pick, choice)}>
+      <Finder what={t(some)} options={options.map((o) => ({ ...o, blocked: blocked.why(o.name) }))} value={name} onChange={(n) => { setName(n); setChoice(""); }}>
+        <Button label={t(follow)} onClick={add} disabled={busy || !offer.answer || !!blocked.why(name) || undecided(pick, choice)}>
           {t("Follow")}
         </Button>
       </Finder>
@@ -66,7 +67,7 @@ export function Tradition({ stream = false }: { stream?: boolean }) {
           <ChoiceField pick={pick} value={choice} onChange={setChoice} />
         </div>
       )}
-      <Problem text={error || offer.error} />
+      <Problem text={error || offer.error || blocked.error} />
       {!stream && character.tradition_name && (
         <p className="text-xs text-cyber-text-dim">{t("Written down as {name}. Choose it from the list to use its bonuses.", { name: named(kind, character.tradition_name) })}</p>
       )}
@@ -91,6 +92,7 @@ export function Mentor({ paragon = false }: { paragon?: boolean }) {
   const [taken, setTaken] = useState<Record<string, string>>({});
   const [picked, setPicked] = useState<Record<string, string>>({});
   const { options, error } = useNames(character.edition, kind);
+  const blocked = useBlocked(kind);
   /** What the bonus everyone gets from it is for. */
   const [choice, setChoice] = useState("");
   const offer = useOffer(kind, name);
@@ -125,8 +127,8 @@ export function Mentor({ paragon = false }: { paragon?: boolean }) {
   };
   return (
     <Block title={t(title)}>
-      <Finder what={t(some)} options={options} value={name} onChange={(n) => { setName(n); setChoice(""); setTaken({}); setPicked({}); }}>
-        <Button label={t(follow)} onClick={add} disabled={busy || !ready}>
+      <Finder what={t(some)} options={options.map((o) => ({ ...o, blocked: blocked.why(o.name) }))} value={name} onChange={(n) => { setName(n); setChoice(""); setTaken({}); setPicked({}); }}>
+        <Button label={t(follow)} onClick={add} disabled={busy || !ready || !!blocked.why(name)}>
           {t("Follow")}
         </Button>
       </Finder>

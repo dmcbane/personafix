@@ -502,6 +502,7 @@ pub async fn offer(
         availability: availability::shown(availability),
         dealers: vec![],
         also: vec![],
+        blocked: vec![],
         notes: notes(draft, &after, &item, order.career),
         item,
     })

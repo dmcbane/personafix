@@ -75,7 +75,7 @@ export default function QualityPicker({
   useEffect(() => {
     if (!gameDataLoaded) return;
     let current = true;
-    invoke<BlockedQuality[]>("check_qualities", { draft: character, career })
+    invoke<BlockedQuality[]>("check_entries", { draft: character, kind: QUALITY, career })
       .then((list) => {
         if (!current) return;
         setBlocked(Object.fromEntries(list.map((b) => [b.name, b.reasons])));

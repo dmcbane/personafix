@@ -904,6 +904,7 @@
   "Bound spirits for each Charisma": "魅力1点ごとの束縛精霊",
   "Registered sprites for each Charisma": "魅力1点ごとのレジスター済みスプライト",
   "Logic, not Charisma, counts for sprites": "スプライトは魅力でなく論理力",
+  "Anything can be taken, whatever it needs, rules out or how often": "必要条件・禁止・回数制限に関わらず何でも取得できる",
   "Arts aren't needed for what builds on them": "前提の奥義は不要",
   "Improved Ability goes to one and a half times the skill, not half": "能力向上は技能の半分でなく1.5倍まで",
   "Any detection spell can be extended": "どの探知呪文も拡大範囲にできる",

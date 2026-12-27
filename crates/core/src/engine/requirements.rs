@@ -15,9 +15,10 @@ use serde_json::Value;
 
 use super::{ai, critter, expr, magic, resonance};
 use crate::model::{
-    augmentations::AugmentationType, character::CharacterDraft, magic::MagicTradition,
-    qualities::Quality,
+    augmentations::AugmentationType, character::CharacterDraft, edition::Edition, items::OwnedItem,
+    magic::MagicTradition, qualities::Quality,
 };
+use crate::rules::martial_arts;
 
 /// Something the character has, such as a quality or a piece of ware.
 #[derive(Debug, Clone, Default)]
@@ -61,10 +62,18 @@ pub struct Facts {
     pub numbers: BTreeMap<&'static str, f64>,
     /// Attribute code → (augmented, natural).
     pub attributes: BTreeMap<String, (f64, f64)>,
+    /// Kind and descriptors of each spell known.
+    pub spells: Option<Vec<(String, String)>>,
     pub skills: Option<Vec<SkillFact>>,
     pub knowledge_skills: Option<Vec<SkillFact>>,
     /// The table does without arts, so none is missing.
     pub ignore_arts: bool,
+    /// SR4 has no limit on how often a piece of ware is taken.
+    pub ware_repeats: bool,
+    /// What counts towards the limit of the item asked about, if that isn't everything of its kind.
+    pub counted: Option<Vec<Owned>>,
+    /// What formulas for limits can name, such as how many arms there are.
+    pub limits: BTreeMap<&'static str, f64>,
     /// Whether the character is past creation.
     pub career: bool,
     /// Whether the character is built from a priority table.
@@ -88,13 +97,16 @@ impl Facts {
     /// Facts about a character being created. `essence` is what is left after installed ware.
     pub fn from_draft(draft: &CharacterDraft, essence: f64) -> Self {
         let limits = draft.racial_limits.as_ref();
-        let augmentations = draft.all_augmentations();
         let ware = |kind: AugmentationType| -> Vec<Owned> {
-            augmentations
-                .iter()
-                .filter(|a| a.augmentation_type == kind)
-                .map(|a| Owned::named(&a.name))
-                .collect()
+            let old = draft.augmentations.iter();
+            let old = old.filter(|a| a.augmentation_type == kind);
+            let mut out: Vec<_> = old.map(|a| Owned::named(&a.name)).collect();
+            let file = match kind {
+                AugmentationType::Bioware => "bioware",
+                _ => "cyberware",
+            };
+            installed(&draft.items, file, &mut out);
+            out
         };
         let a = &draft.attributes;
         let attributes = [
@@ -117,8 +129,10 @@ impl Facts {
         };
         let learned = |kind: &str| {
             let all = draft.items.iter().filter(|i| i.kind == kind);
-            all.map(|i| Owned::named(&i.name)).collect::<Vec<_>>()
+            all.map(owned).collect::<Vec<_>>()
         };
+        let arts = draft.items.iter().filter(|i| i.kind == martial_arts::ART);
+        let techniques = arts.flat_map(|a| &a.children).map(owned).collect();
         let named = |kind: &str| draft.items.iter().find(|i| i.kind == kind);
         let name = |kind: &str| named(kind).map(|i| i.name.clone()).unwrap_or_default();
         let grade = draft.purchases.initiations.len();
@@ -196,6 +210,9 @@ impl Facts {
                 ("art", learned("metamagic/arts")),
                 ("echo", learned(resonance::ECHO)),
                 ("critterpower", learned(critter::POWER)),
+                ("martialart", learned(martial_arts::ART)),
+                ("martialtechnique", techniques),
+                ("gear", learned("gear/gears")),
                 (
                     "program",
                     ai::known(draft)
@@ -244,10 +261,50 @@ impl Facts {
                     .map(|k| skill(&k.name, k.rating))
                     .collect(),
             ),
+            spells: Some(
+                draft
+                    .spells
+                    .iter()
+                    .map(|s| {
+                        let data = s.data.as_ref();
+                        let kind = data.map_or("", |d| field(d, "category"));
+                        (kind.to_string(), s.descriptors.clone())
+                    })
+                    .collect(),
+            ),
+            ware_repeats: draft.edition == Edition::SR4,
+            counted: None,
+            limits: [
+                ("arm", 2.0),
+                ("leg", 2.0),
+                ("skull", 1.0),
+                ("torso", 1.0),
+                ("BODUnaug", a.body.into()),
+            ]
+            .into(),
             ignore_arts: draft.rules().on(crate::model::rule_table::Rule::IgnoreArts),
             career: false,
             priority_build: draft.priority_selection.is_some(),
         }
+    }
+}
+
+fn owned(item: &OwnedItem) -> Owned {
+    Owned {
+        name: item.name.clone(),
+        id: item.catalog_id.clone(),
+        choice: item.choice.clone(),
+        rating: item.rating.into(),
+    }
+}
+
+/// Ware of one kind, at any depth. That of drones is their own.
+fn installed(items: &[OwnedItem], file: &str, out: &mut Vec<Owned>) {
+    for item in items.iter().filter(|i| i.file() != "vehicles") {
+        if item.is_ware() && item.file() == file && item.field("modularmount").is_empty() {
+            out.push(owned(item));
+        }
+        installed(&item.children, file, out);
     }
 }
 
@@ -346,10 +403,26 @@ pub fn check(item: &Value, kind: &str, facts: &Facts) -> Check {
     out
 }
 
+struct LimitNames<'a>(&'a BTreeMap<&'static str, f64>);
+
+impl expr::Variables for LimitNames<'_> {
+    fn get(&self, name: &str) -> Option<f64> {
+        self.0
+            .iter()
+            .find(|(n, _)| n.eq_ignore_ascii_case(name))
+            .map(|(_, v)| *v)
+    }
+}
+
 fn check_limit(item: &Value, kind: &str, facts: &Facts, out: &mut Check) {
-    let Some(owned) = facts.owned.get(kind) else {
+    // Gear has no limits.
+    let Some(owned) = facts.owned.get(kind).filter(|_| kind != "gear") else {
         return;
     };
+    let owned = facts.counted.as_ref().unwrap_or(owned);
+    if facts.ware_repeats && matches!(kind, "cyberware" | "bioware") {
+        return;
+    }
     let own_limit = if facts.career {
         None
     } else {
@@ -358,8 +431,8 @@ fn check_limit(item: &Value, kind: &str, facts: &Facts, out: &mut Check) {
     let limit = match own_limit.or_else(|| item.get("limit")).map(text) {
         None if matches!(kind, "quality" | "cyberware" | "bioware" | "martialart") => 1.0,
         None | Some("False" | "no") => return,
-        Some(formula) => match formula.parse::<f64>() {
-            Ok(n) => n,
+        Some(formula) => match expr::evaluate(formula, &LimitNames(&facts.limits)) {
+            Ok(n) => n.round(),
             Err(_) => {
                 out.unknown.insert(format!("limit {formula}"));
                 return;
@@ -503,6 +576,18 @@ fn evaluate(
             let want: f64 = field(node, "val").parse().ok()?;
             Some(have >= want)
         }
+        "spellcategory" | "spelldescriptor" => {
+            let wanted = field(node, "name");
+            let want: usize = match field(node, "count") {
+                "" => 1,
+                n => n.parse().ok()?,
+            };
+            let mut have = facts.spells.as_ref()?.iter();
+            Some(match tag {
+                "spellcategory" => have.filter(|(kind, _)| kind == wanted).count() >= want,
+                _ => have.by_ref().filter(|(_, of)| of.contains(wanted)).count() >= want,
+            })
+        }
         "skill" => {
             let list = if node.get("type").is_some() {
                 &facts.knowledge_skills
@@ -632,6 +717,17 @@ pub(super) fn describe(tag: &str, node: &Value) -> Arg {
         "careerkarma" => say!("{wanted} career karma", wanted),
         "initiategrade" => say!("initiate grade {wanted}", wanted),
         "submersiongrade" => say!("submersion grade {wanted}", wanted),
+        "spellcategory" | "spelldescriptor" => {
+            let kind = match tag {
+                "spellcategory" => name("spells/categories", field(node, "name")),
+                _ => word(field(node, "name")),
+            };
+            let count = match field(node, "count") {
+                "" => "1",
+                n => n,
+            };
+            say!("spells of the kind {kind}: {count}", kind, count)
+        }
         "attribute" => say!(
             "{attribute} {total}",
             attribute = word(field(node, "name")),

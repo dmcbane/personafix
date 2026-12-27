@@ -3,7 +3,7 @@
 use personafix_core::{
     engine::{
         ai::{self, PROGRAM},
-        requirements::{Facts, check},
+        may_take::Gate,
     },
     model::{character::CharacterDraft, said::Said},
     say,
@@ -23,11 +23,11 @@ pub struct ProgramOffer {
 }
 
 pub async fn programs(pool: &SqlitePool, draft: &CharacterDraft) -> DataResult<Vec<ProgramOffer>> {
-    let facts = Facts::from_draft(draft, draft.essence().essence.as_f64());
+    let gate = Gate::new(draft, PROGRAM, None, false);
     let known = ai::known(draft);
     let all = shop::catalogue(pool, draft.edition, PROGRAM).await?;
     let offers = all.into_iter().map(|(listing, data)| {
-        let mut blocked = check(&data, "program", &facts).blocked;
+        let mut blocked = gate.check(&data).blocked;
         if known.contains(&listing.name) {
             blocked.push(say!("It knows that already"));
         }

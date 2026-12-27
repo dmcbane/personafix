@@ -3,7 +3,7 @@ import { hasRule } from "../../store/houseRules";
 import { useGameDataStore } from "../../store/gameDataStore";
 import type { DraftAdeptPower } from "../../store/types";
 import ChoiceField, { undecided, type Pick } from "../ChoiceField";
-import { isGranted, useMagicOwner } from "./owner";
+import { isGranted, useBlocked, useMagicOwner } from "./owner";
 import { Block, Button, canPay, Check, Finder, Line, Problem, Remove, Stepper, useAnswer, Value } from "./parts";
 import { anything, name as named, num, t } from "../../lang";
 
@@ -21,6 +21,7 @@ export default function Powers() {
   const [choice, setChoice] = useState("");
   const { edition } = character;
   const found = useAnswer<{ learned: DraftAdeptPower; pick: Pick | null }>("new_power", name ? { edition, name } : null);
+  const blocked = useBlocked("powers/powers");
   const have = magic.power_points ?? { available: 0, used: 0 };
   const most = Math.max(1, character.attributes.magic ?? 0);
   const mystic = character.magic_tradition === "MysticAdept";
@@ -36,6 +37,7 @@ export default function Powers() {
     name: p.name,
     shown: shown(p.name),
     details: p.levels ? t("{cost} a level", { cost: cost(p.cost) }) : cost(p.cost),
+    blocked: blocked.why(p.name),
   }));
   const over = have.used > have.available;
 
@@ -46,7 +48,7 @@ export default function Powers() {
     >
       {mystic && (karma === null || edition === "SR4") && <Share />}
       <Finder what={t("powers")} options={options} value={name} onChange={(n) => { setName(n); setChoice(""); }}>
-        <Button label={t("Add power")} onClick={add} disabled={busy || !found.answer || undecided(found.answer.pick, choice)}>
+        <Button label={t("Add power")} onClick={add} disabled={busy || !found.answer || !!blocked.why(name) || undecided(found.answer.pick, choice)}>
           {t("Add")}
         </Button>
       </Finder>
@@ -55,7 +57,7 @@ export default function Powers() {
           <ChoiceField pick={found.answer.pick} value={choice} onChange={setChoice} />
         </div>
       )}
-      <Problem text={found.error} />
+      <Problem text={found.error || blocked.error} />
       {character.adept_powers.map((p) => {
         const now = magic.powers.find((m) => m.id === p.id);
         const bought = p.granted ? 0 : Math.max(1, p.rating);

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { hasRule } from "../../store/houseRules";
 import type { GradeStep } from "../../store/types";
 import ChoiceField, { undecided } from "../ChoiceField";
-import { ECHO, isGranted, SCHOOLING, useMagicOwner } from "./owner";
+import { ECHO, isGranted, SCHOOLING, useBlocked, useMagicOwner } from "./owner";
 import { Block, Button, canPay, Check, FIELD, Finder, Line, Problem, Remove, useNames } from "./parts";
 import { useOffer } from "./Tradition";
 import { anything, k, name as named, num, t } from "../../lang";
@@ -44,7 +44,10 @@ export default function Initiation({ submersion = false }: { submersion?: boolea
   const teaches = (at: number, lesson: string) => taught(at).length === 0 || taught(at).includes(lesson);
   const offer = useOffer(kind, name);
   const grade = (submersion ? character.purchases.submersions : character.purchases.initiations)?.length ?? 0;
-  const options = all.filter((o) => teaches(grade + 1, o.name) || (grade > 0 && teaches(grade, o.name)));
+  // As at the next grade, since that can teach it.
+  const next = submersion ? "submersions" : "initiations";
+  const blocked = useBlocked(kind, { ...character, purchases: { ...character.purchases, [next]: [...(character.purchases[next] ?? []), step] } });
+  const options = all.map((o) => ({ ...o, blocked: blocked.why(o.name) })).filter((o) => teaches(grade + 1, o.name) || (grade > 0 && teaches(grade, o.name)));
   const learned = character.items.filter((i) => i.kind in lessons);
   // One metamagic, art, echo or complex form comes free with each grade.
   const forms = character.complex_forms.filter((f) => f.free).length;
@@ -54,7 +57,7 @@ export default function Initiation({ submersion = false }: { submersion?: boolea
   const price = submersion ? resonance.next_grade[Number(step.group) + 2 * Number(step.ordeal) + 4 * Number(schools && step.schooling)] : magic.next_grade[discounts] ?? 0;
   const strength = (submersion ? character.attributes.resonance : character.attributes.magic) ?? 0;
   const tooHigh = grade + 1 > strength;
-  const ready = !!offer.answer && !undecided(offer.answer.pick, choice);
+  const ready = !!offer.answer && !blocked.why(name) && !undecided(offer.answer.pick, choice);
   const lesson = offer.answer && ready ? { ...offer.answer.item, choice } : null;
   const { prices } = magic;
   const extra = (grades: number) => (kind === ENHANCEMENT ? prices.enhancement : used < grades ? 0 : prices.lesson);
@@ -104,7 +107,7 @@ export default function Initiation({ submersion = false }: { submersion?: boolea
           <ChoiceField pick={offer.answer.pick} value={choice} onChange={setChoice} />
         </div>
       )}
-      <Problem text={error || offer.error} />
+      <Problem text={error || offer.error || blocked.error} />
       <div className="flex flex-wrap items-center gap-3 mb-3">
         <Button onClick={takeGrade} disabled={busy || waits || tooHigh || (!!name && !teaches(grade + 1, name)) || (!!name && !ready) || !canPay(karma, total)}>
           {t(TAKE[Number(submersion)][Number(!!lesson)], { grade: grade + 1, name: lessonName ?? "", total })}
