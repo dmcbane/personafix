@@ -7,7 +7,12 @@ use personafix_core::{
     engine::{
         pools::SkillFacts, sr6, sr6_gear::fit::goes_in, sr6_matrix, sr6_traits::weapon_notes,
     },
-    model::{character::CharacterDraft, items::OwnedItem, magic::AdeptPower, qualities::Quality},
+    model::{
+        character::CharacterDraft,
+        items::OwnedItem,
+        magic::{AdeptPower, Spell},
+        qualities::Quality,
+    },
     rules::{sr6::SR6Rules, traits::CharacterRules},
 };
 use personafix_data::sr6::{qualities, skills};
@@ -15,7 +20,7 @@ use serde_json::{Value, json};
 use sqlx::SqlitePool;
 
 /// Kinds of things, and how many of each still aren't applied, or only partly.
-const LEFT: [(&str, usize); 16] = [
+const LEFT: [(&str, usize); 20] = [
     ("armor/armors", 0),
     ("armor/mods", 0),
     ("bioware/biowares", 0),
@@ -32,6 +37,10 @@ const LEFT: [(&str, usize); 16] = [
     ("vehicles/vehicles", 0),
     ("vehicles/mods", 0),
     ("weapons", 0),
+    ("spells/spells", 0),
+    ("critterpowers/powers", 0),
+    ("lifestyles/qualities", 0),
+    ("lifestyles/components", 0),
 ];
 
 async fn entries(pool: &SqlitePool, kind: &str) -> Vec<Value> {
@@ -103,6 +112,7 @@ async fn what_is_not_applied_only_gets_less() {
     let skills = skills(&pool).await.unwrap();
     let usual = notes(&blank(), &skills);
     let mut found: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+    let sprites = entries(&pool, "streams/spirits").await;
     let mut seen = 0;
     for (kind, _) in LEFT {
         let kinds = match kind {
@@ -150,7 +160,44 @@ async fn what_is_not_applied_only_gets_less() {
                         }];
                         notes(&draft, &skills)
                     }
-                    "qualities/qualities"
+                    "spells/spells" => {
+                        draft.spells = vec![Spell::new(of("name"), data.clone()).unwrap()];
+                        notes(&draft, &skills)
+                    }
+                    "lifestyles/qualities" | "lifestyles/components" => {
+                        let mut kinds = vec![item.clone()];
+                        // As `homes.rs` saves them.
+                        kinds.extend((1..=3).map(|rating| OwnedItem {
+                            rating,
+                            ..item.clone()
+                        }));
+                        for option in data["lpByOption"].as_object().into_iter().flatten() {
+                            kinds.push(OwnedItem {
+                                choice: option.0.clone(),
+                                ..item.clone()
+                            });
+                        }
+                        draft.items = vec![OwnedItem {
+                            kind: "lifestyles/lifestyles".to_string(),
+                            name: "Home".to_string(),
+                            quantity: 1.0,
+                            equipped: true,
+                            children: kinds,
+                            ..Default::default()
+                        }];
+                        notes(&draft, &skills)
+                    }
+                    // The sprites that have them say what they do.
+                    "critterpowers/powers" if data["category"] == "Sprite Power" => {
+                        let told = sprites.iter().flat_map(|s| s["powers"].as_array().unwrap());
+                        let mut told = told.filter(|p| p["name"] == data["name"]);
+                        match told.any(|p| p["summary"].as_str().is_some_and(|s| !s.is_empty())) {
+                            true => vec![],
+                            false => vec![format!("{}: no sprite says what it does", of("name"))],
+                        }
+                    }
+                    "critterpowers/powers"
+                    | "qualities/qualities"
                     | "metatypes/changelings"
                     | "metatypes/infectedpowers" => {
                         // Each level and kind of it can say something else.

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import type { ComputedCharacter, Condition, LedgerEvent, OwnedItem, Sr6Magic, Sr6Ritual, Sustained } from "../../store/types";
+import type { ComputedCharacter, Condition, LedgerEvent, OwnedItem, Sr6Magic, Sr6Ritual, Sr6Spell, Sustained } from "../../store/types";
 import type { RollResult } from "../DiceRoller";
 import { newItem, PREPARATION, SPIRIT } from "../magic/owner";
 import { Button, Check, Count, FIELD, Line, Problem, Stepper, Text, useAnswer, useNames } from "../magic/parts";
@@ -167,7 +167,19 @@ function Ritual({ ritual: r, magic, busy, apply, act, roll, resist }: Own & { ri
       {r.pool !== null && <Button label={t("Lead {name}", { name })} disabled={busy} onClick={lead}>{t("Lead")}</Button>}
       <Button label={t("Drain of {name}", { name })} onClick={drain}>{t("Drain")}</Button>
       {r.pool !== null && short && <span className="w-full text-xs text-cyber-yellow">{short}</span>}
+      <Told of={r} />
     </Line>
+  );
+}
+
+/** What a spell or ritual does, in short. */
+function Told({ of }: { of: Pick<Sr6Spell, "against" | "effect"> }) {
+  if (!of.against.english && !of.effect.english) return null;
+  return (
+    <p className="mt-1 w-full text-xs text-cyber-text-dim" data-told>
+      {of.against.english && <>{t("Against it: {test}", { test: said(of.against) })}{of.effect.english && " · "}</>}
+      {of.effect.english && said(of.effect)}
+    </p>
   );
 }
 
@@ -304,6 +316,7 @@ function Cast(props: Own) {
           {spell.shift && ` · ${t("the area can be moved with a Minor Action")}`}
         </p>
       )}
+      {spell && <Told of={spell} />}
       {net !== null && <p className="mt-2 text-sm text-cyber-green" role="status">{net > 0 ? t("{net} net hits", { net }) : t("The object resists it")}</p>}
     </Part>
   );

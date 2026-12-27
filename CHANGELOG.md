@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.116.0] - 2026-12-27
+
+### Added
+
+- SR6: every spell and ritual says in play what is rolled against it and what its net hits do. What holds for all combat spells comes from the rules (core p. 132), the rest from the user's own data.
+- SR6: where a character lives is remembered in play, with what the parts of the home do (Companion p. 178-189). Parts can bring a quality of their own, which then can't be taken twice.
+- SR6: spells and homes whose data says nothing about what they do are listed as not applied, with the page to read.
+
 ## [0.115.0] - 2026-12-27
 
 ### Added

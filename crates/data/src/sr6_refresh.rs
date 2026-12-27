@@ -15,7 +15,7 @@ use crate::{
 };
 
 /// Never changed by what is picked, so the newest counts.
-const NEWEST: [&str; 8] = [
+const NEWEST: [&str; 9] = [
     "rules",
     "effects",
     "play",
@@ -24,6 +24,7 @@ const NEWEST: [&str; 8] = [
     "arts",
     "tests",
     "infectedMaximums",
+    "cast",
 ];
 /// Can come from what was picked, so only a missing one is filled in.
 const MISSING: [&str; 3] = ["matrix", "magic", "autosoft"];
@@ -173,7 +174,7 @@ pub async fn refresh_spells(pool: &SqlitePool, spells: &mut [Spell]) -> DataResu
     for data in spells.iter_mut().filter_map(|s| s.data.as_mut()) {
         let id = data["id"].as_str().unwrap_or_default().to_string();
         if let Some(now) = entry(pool, "spells/spells", &id).await? {
-            changed |= fill(data, &now, &["magic", "objectResistance"]);
+            changed |= fill(data, &now, &["magic", "objectResistance", "cast"]);
         }
     }
     Ok(changed)
@@ -291,7 +292,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_ritual_learned_earlier_knows_its_spells() {
-        let now = json!({"id": "r", "name": "Dance", "magic": {"ritualOf": "Noise"}});
+        let now = json!({"id": "r", "name": "Dance", "magic": {"ritualOf": "Noise"}, "cast": {"effect": ["Dances"]}});
         let now = shop(&[("spells/spells", now)]).await;
         let known: (String,) =
             sqlx::query_as("SELECT id FROM catalog WHERE kind = 'spells/spells'")
@@ -308,6 +309,8 @@ mod tests {
             spells[0].data.as_ref().unwrap()["magic"]["ritualOf"],
             "Noise"
         );
+        let cast = &spells[0].data.as_ref().unwrap()["cast"];
+        assert_eq!(cast["effect"][0], "Dances");
     }
 
     #[tokio::test]

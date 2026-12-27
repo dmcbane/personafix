@@ -422,5 +422,11 @@
   "There is no ally {name}": "盟友{name}はいない",
   "Only an initiate who learned it can call an ally": "習得したイニシエイトだけが盟友を呼べる",
   "What {name} costs an ally depends on whether its conjurer knows it": "盟友の{name}のコストは、召喚者がそれを知っているかで決まる",
-  "That ally costs {karma} karma": "その盟友には{karma}カルマが必要"
+  "That ally costs {karma} karma": "その盟友には{karma}カルマが必要",
+  "Against it: {test}": "対抗: {test}",
+  "Willpower + Intuition": "意志力＋直観力",
+  "Reaction + Willpower": "反応力＋意志力",
+  "The damage isn't resisted": "ダメージへの抵抗はない",
+  "The target resists the damage with Body": "目標は強靭力でダメージに抵抗する",
+  "{part} has {name} already.": "{part}には{name}がすでに含まれている。"
 }

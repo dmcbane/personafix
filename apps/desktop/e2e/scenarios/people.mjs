@@ -306,6 +306,14 @@ export default ({ page, shot, newCampaign }) => ({
     await page.click("// Accounts");
     await page.click("Take back: Lifestyle: paid for 0 ahead");
     await page.text("paid for 1 month");
+    // What comes with the plainest parts is said in play.
+    await page.click("Rebuild Lifestyle");
+    for (const part of await parts(page)) await pick(page, part, 0);
+    await page.click("Save the lifestyle");
+    await page.click("⚔ Play");
+    await page.text("At home:");
+    await page.evaluate(() => [...document.querySelectorAll("p, li, span")].find((e) => e.innerText?.includes("At home:")).scrollIntoView({ block: "center" }));
+    await shot("people-home-play-sr6");
   },
 
   async "SR6 contacts and a lifestyle with character points"() {

@@ -809,13 +809,45 @@ fn sixth(book: &Book, mut plan: Plan) -> DataResult<Home> {
     for a in &aspects {
         parts[&a.name] = json!(self::level(&plan, &aspects, &a.name));
     }
+    let mut problems = unnamed(&picked);
+    let mut children = items(&picked);
+    for (_, part) in components {
+        let chosen = parts[text(part, "category")] == part["level"];
+        let Some(id) = part["builtIn"].as_str().filter(|_| chosen) else {
+            continue;
+        };
+        let own = book.all(QUALITY).iter().find(|(own, _)| own == id);
+        let (_, data) = own.ok_or_else(|| {
+            DataError::Invalid(format!("{}: there is no {id}", text(part, "name")))
+        })?;
+        let name = text(data, "name");
+        if picked.iter().any(|p| p.extra.id == id) {
+            problems.push(say!(
+                "{part} has {name} already.",
+                part = said::name("", text(part, "name")),
+                name = said::name(QUALITY, name)
+            ));
+            continue;
+        }
+        let mut data = data.clone();
+        (data["cost"], data["lp"]) = (json!("0"), json!("0"));
+        children.push(OwnedItem {
+            id: format!("{id}~built-in"),
+            kind: QUALITY.to_string(),
+            catalog_id: id.to_string(),
+            name: name.to_string(),
+            included: true,
+            data,
+            ..Default::default()
+        });
+    }
     let data = json!({
         "category": "Lifestyle", "level": level, "cost": cost.to_string(), "lp": points,
         "parts": parts, "notes": plan.notes, "source": "SWC", "page": "178",
     });
     Ok(Home {
-        item: owned(&plan, data, items(&picked)),
-        problems: unnamed(&picked),
+        item: owned(&plan, data, children),
+        problems,
         plan,
         aspects,
         extras,
@@ -1135,6 +1167,36 @@ mod tests {
         assert_eq!(rent(1, vec![quality("moat", 1)]), is(7, "88", "Fine"));
         assert_eq!(rent(0, vec![quality("draught", 0)]), is(-2, "10", "Bare"));
         assert_eq!(rent(0, vec![quality("hut", 0)]), is(4, "70", "Fine"));
+    }
+
+    #[test]
+    fn a_part_can_bring_a_quality_of_its_own() {
+        let mut book = sixth_book();
+        let parts = book.0.get_mut("lifestyles/components").unwrap();
+        parts[0].1["builtIn"] = json!("draught");
+        let plan = |grand: usize, draught: bool| Plan {
+            levels: levels(&[("Attic", grand)]),
+            qualities: draught
+                .then(|| Chosen {
+                    id: "draught".to_string(),
+                    ..Default::default()
+                })
+                .into_iter()
+                .collect(),
+            ..Default::default()
+        };
+        let home = sixth(&book, plan(0, false)).unwrap();
+        // It doesn't count again.
+        assert_eq!((home.points, home.problems.len()), (0, 0));
+        let [draught] = &home.item.children[..] else {
+            panic!("{:?}", home.item.children)
+        };
+        assert!(draught.included && draught.name == "Draught");
+        let again = read(&book, Edition::SR6, &home.item).unwrap();
+        assert_eq!(again.qualities, []);
+        assert_eq!(sixth(&book, plan(0, true)).unwrap().problems.len(), 1);
+        let grand = sixth(&book, plan(1, true)).unwrap();
+        assert_eq!((grand.problems.len(), grand.item.children.len()), (0, 1));
     }
 
     #[test]

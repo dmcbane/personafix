@@ -434,5 +434,11 @@
   "There is no ally {name}": "Não há aliado {name}",
   "Only an initiate who learned it can call an ally": "Só um iniciado que aprendeu isso pode chamar um aliado",
   "What {name} costs an ally depends on whether its conjurer knows it": "O custo de {name} para um aliado depende de seu conjurador conhecê-lo",
-  "That ally costs {karma} karma": "Esse aliado custa {karma} de karma"
+  "That ally costs {karma} karma": "Esse aliado custa {karma} de karma",
+  "Against it: {test}": "Contra: {test}",
+  "Willpower + Intuition": "Força de Vontade + Intuição",
+  "Reaction + Willpower": "Reação + Força de Vontade",
+  "The damage isn't resisted": "Não se resiste ao dano",
+  "The target resists the damage with Body": "O alvo resiste ao dano com Corpo",
+  "{part} has {name} already.": "{part} já tem {name}."
 }

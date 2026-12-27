@@ -11,10 +11,11 @@ use super::{
     foci::{Awake, Use},
     tradition::Tradition,
 };
-use crate::engine::pools::Pools;
+use crate::engine::{pools::Pools, sr6_traits};
 use crate::model::said::{self, Said};
 use crate::model::{
     character::CharacterDraft,
+    items::OwnedItem,
     magic::{MagicTradition, Spell},
 };
 use crate::rules::sr6_start::Start;
@@ -144,6 +145,94 @@ pub struct Sr6Spell {
     pub drain_per_hit: i32,
     /// When lifeless things resist it with their Object Resistance (p. 129).
     pub on_objects: OnObjects,
+    /// What is rolled against it, or its threshold.
+    pub against: Said,
+    pub effect: Said,
+}
+
+/// What the text of a spell or ritual says beyond the numbers.
+#[derive(Default)]
+struct Told {
+    /// What is rolled against it, or its threshold.
+    against: Said,
+    effect: Said,
+}
+
+/// `cast` in their data.
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct Cast {
+    against: String,
+    /// One line for each thing.
+    effect: Vec<String>,
+}
+
+fn told(spell: &Spell) -> Result<Told, Said> {
+    let keywords = keywords(spell);
+    // p. 132
+    let direct = keywords.contains(&"Direct Combat");
+    let mut out = match () {
+        _ if field(spell, "category") != "Combat" => Told::default(),
+        _ if direct => Told {
+            against: say!("Willpower + Intuition"),
+            effect: say!("The damage isn't resisted"),
+        },
+        _ => Told {
+            against: say!("Reaction + Willpower"),
+            effect: say!("The target resists the damage with Body"),
+        },
+    };
+    let Some(cast) = spell.data.as_ref().and_then(|d| d.get("cast")) else {
+        return Ok(out);
+    };
+    let own = Cast::deserialize(cast).map_err(|e| {
+        say!(
+            "{name}: its rules can't be read: {problem}",
+            name = said::name("spells/spells", &spell.name),
+            problem = e.to_string()
+        )
+    })?;
+    // From the game data, which has no translations.
+    if !own.against.is_empty() {
+        out.against = Said::untranslated(own.against);
+    }
+    if !own.effect.is_empty() {
+        out.effect = Said::untranslated(own.effect.join("; "));
+    }
+    Ok(out)
+}
+
+/// What it does, for the editor of game data.
+pub fn meaning(spell: &Spell) -> Result<Vec<Said>, Said> {
+    let told = told(spell)?;
+    let against =
+        (told.against != Said::default()).then(|| say!("Against it: {test}", test = told.against));
+    let effect = (told.effect != Said::default()).then_some(told.effect);
+    Ok(against.into_iter().chain(effect).collect())
+}
+
+/// Those whose data doesn't say what they do, with where to read about it.
+pub fn untold(spells: &[Spell]) -> Vec<Said> {
+    let note = |spell: &Spell| {
+        let usual = field(spell, "category") == "Combat"
+            && spell.data.as_ref()?.get("damageSpecial").is_none();
+        if let Err(problem) = told(spell) {
+            return Some(problem);
+        }
+        if usual {
+            return None;
+        }
+        let mut data = spell.data.clone()?;
+        // The books only have it as text.
+        data["effectInProse"] = Value::Bool(true);
+        sr6_traits::note(&OwnedItem {
+            kind: "spells/spells".to_string(),
+            name: spell.name.clone(),
+            data,
+            ..Default::default()
+        })
+    };
+    spells.iter().filter_map(note).collect()
 }
 
 /// `objectResistance` in the data of a spell.
@@ -185,6 +274,8 @@ pub struct Sr6Ritual {
     pub pool: Option<i32>,
     /// Dice rolled against everyone who takes part. The hits are the drain, but at least 2.
     pub drain_dice: i32,
+    pub against: Said,
+    pub effect: Said,
 }
 
 fn whole(spell: &Spell, name: &str) -> Result<i32, Said> {
@@ -256,6 +347,7 @@ impl Caster<'_> {
             _ => format!("{}{kind}", (self.magic + 1) / 2),
         };
         let range = field(spell, "range");
+        let told = told(spell)?;
         let covers = keywords.contains(&"Area") || range.ends_with("(A)") || magical.covers_area;
         Ok(Sr6Spell {
             id: spell.id.clone(),
@@ -283,6 +375,8 @@ impl Caster<'_> {
             shift: magical.shift_area,
             drain_per_hit: magical.drain_per_hit,
             on_objects: on_objects(spell)?,
+            against: told.against,
+            effect: told.effect,
             keywords: keywords.join(", "),
         })
     }
@@ -290,6 +384,7 @@ impl Caster<'_> {
     fn ritual(&self, spell: &Spell) -> Result<Sr6Ritual, Said> {
         let threshold = drain(spell)?;
         let of = rules(spell.data.as_ref(), &spell.name)?.ritual_of;
+        let told = told(spell)?;
         let used = match keywords(spell).contains(&"Spell") {
             // Not known which: no focus for one category counts.
             true if of.is_empty() => RITUALS,
@@ -308,6 +403,8 @@ impl Caster<'_> {
                 false => None,
             },
             drain_dice: threshold * 2,
+            against: told.against,
+            effect: told.effect,
         })
     }
 
@@ -466,6 +563,10 @@ pub(crate) mod tests {
         assert_eq!(quiet.attack_rating, None);
         assert_eq!(quiet.attack_ratings, [Some(3), None]);
 
+        // What the rules for all combat spells say (p. 132).
+        assert_eq!(boom.against, "Reaction + Willpower");
+        assert!(boom.effect.contains("Body"));
+
         let (spells, rituals) = caster.all(&[dance(), hum("Hum")]);
         assert_eq!(spells.len(), 1);
         let dance = &rituals[0];
@@ -497,5 +598,47 @@ pub(crate) mod tests {
             ..caster
         };
         assert_eq!(enchanter.spell(&hum("Hum")).unwrap().pool, None);
+    }
+
+    #[test]
+    fn spells_say_what_they_do_or_where_to_read_it() {
+        let pools = Pools::default();
+        let foci = Awake::of(&[]);
+        let caster = Caster {
+            talent: Some(Magician),
+            magic: 5,
+            tradition: None,
+            pools: &pools,
+            foci: &foci,
+        };
+        let of = |category: &str, more: Value| {
+            let mut data = json!({"category": category, "drainValue": 4, "threshold": 4,
+                "damageType": "P", "keywords": ["Direct Combat"], "source": "XX", "page": "9"});
+            let more = more.as_object().unwrap().clone();
+            data.as_object_mut().unwrap().extend(more);
+            spell("Glow", data)
+        };
+        let told = json!({"cast": {"against": "Charm + 2", "effect": ["Glows", "for hours"]}});
+        let glow = caster.spell(&of("Illusion", told.clone())).unwrap();
+        assert_eq!(glow.against, "Charm + 2");
+        assert_eq!(glow.effect, "Glows; for hours");
+        let rite = caster.ritual(&of(RITUALS, told)).unwrap();
+        assert_eq!((rite.against, rite.effect), (glow.against, glow.effect));
+        let direct = caster.spell(&of("Combat", json!({}))).unwrap();
+        assert_eq!(direct.against, "Willpower + Intuition");
+
+        let say_nothing = |category: &str, more: Value| {
+            let notes = untold(&[of(category, more)]);
+            notes.iter().map(Said::to_string).collect::<Vec<_>>()
+        };
+        let read = ["Glow: not applied, see XX p. 9"];
+        assert_eq!(say_nothing("Illusion", json!({})), read);
+        assert_eq!(say_nothing(RITUALS, json!({})), read);
+        assert_eq!(say_nothing("Combat", json!({"damageSpecial": true})), read);
+        assert!(say_nothing("Combat", json!({})).is_empty());
+        let done = json!({"cast": {"effect": ["Glows"]}});
+        assert!(say_nothing("Illusion", done).is_empty());
+        let odd = say_nothing("Illusion", json!({"cast": {"sparkle": 1}}));
+        assert!(odd[0].starts_with("Glow") && odd[0].contains("sparkle"));
     }
 }

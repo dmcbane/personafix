@@ -1170,6 +1170,9 @@ export interface Sr6Magic {
 }
 
 export interface Sr6Spell {
+  /** What is rolled against it, or its threshold. */
+  against: Said;
+  effect: Said;
   id: string;
   name: string;
   category: string;
@@ -1204,6 +1207,8 @@ export interface Sr6ObjectKind {
 }
 
 export interface Sr6Ritual {
+  against: Said;
+  effect: Said;
   id: string;
   name: string;
   keywords: string;

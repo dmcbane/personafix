@@ -135,7 +135,18 @@ impl<'a> Bonuses<'a> {
         self.used.iter().any(|i| i.id == id)
     }
 
+    /// What is said about a home is for whoever lives there. Nothing of it changes a number.
+    fn live_in(&mut self, home: &'a OwnedItem) {
+        for part in &home.children {
+            self.notes.extend(note(part));
+            self.used.push(part);
+        }
+    }
+
     fn add(&mut self, item: &'a OwnedItem) {
+        if item.file() == "lifestyles" && item.in_use() {
+            self.live_in(item);
+        }
         let of_weapon = item.file() == "weapons";
         if !item.in_use()
             || !foci::is_awake(item)

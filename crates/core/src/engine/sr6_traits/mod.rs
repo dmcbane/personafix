@@ -106,7 +106,7 @@ pub fn left_out(item: &OwnedItem) -> Option<Said> {
         say!("only partly applied, see {source} p. {page}", source, page)
     } else if item.data["effectInProse"] == true
         && (!rules.plain || foci::is_told(item))
-        && ["effects", "play"]
+        && ["effects", "play", "cast"]
             .iter()
             .all(|f| item.data.get(f).is_none())
     {
@@ -166,7 +166,7 @@ pub fn weapon_notes(item: &OwnedItem) -> Result<Vec<Said>, Said> {
 pub(crate) mod tests {
     use super::*;
     use crate::engine::sr6_learning;
-    use crate::engine::{pools::SkillFacts, sheet::tests::base, sr6};
+    use crate::engine::{pools::SkillFacts, sheet::tests::base, sr6, sr6_gear::bonuses::Bonuses};
     use crate::ledger::{events::LedgerEvent, projection::project};
     use crate::model::{character::CharacterDraft, skills::KnowledgeSkill};
     use crate::model::{character::ComputedCharacter, edition::Edition};
@@ -584,5 +584,40 @@ pub(crate) mod tests {
         extra.id = "granted:metatype:0".to_string();
         assert_eq!(most(&extra), i32::from(limits.body.1));
         assert!(bought > most(&extra));
+    }
+
+    /// Whoever lives somewhere has what is said about it, but no numbers of it.
+    #[test]
+    fn a_home_says_what_it_does() {
+        let part = |name: &str, rating: i32, data: Value| OwnedItem {
+            kind: "lifestyles/qualities".to_string(),
+            name: name.to_string(),
+            rating,
+            data,
+            ..Default::default()
+        };
+        let pond = json!({"effectInProse": true, "effects": {"armor": 3}, "play": {"lines": [
+            {"at": ["Healing"], "text": "At home: calm", "levels": [1]},
+            {"at": ["Healing"], "text": "At home: very calm", "levels": [2]},
+        ]}});
+        let quiet = json!({"effectInProse": true, "source": "XX", "page": "9"});
+        let home = OwnedItem {
+            id: "home".to_string(),
+            kind: "lifestyles/lifestyles".to_string(),
+            name: "Loft".to_string(),
+            quantity: 1.0,
+            equipped: true,
+            children: vec![part("Pond", 2, pond), part("Hum", 0, quiet)],
+            ..Default::default()
+        };
+        let items = [home];
+        let bonuses = Bonuses::of(&items);
+        assert_eq!(bonuses.defense_rating(), 0);
+        assert_eq!(bonuses.notes, ["Hum: not applied, see XX p. 9"]);
+        let mut notes = vec![];
+        let play = play::of(&bonuses, &Default::default(), 3, &mut notes);
+        assert!(notes.is_empty(), "{notes:?}");
+        assert_eq!(play.reminders.len(), 1);
+        assert_eq!(play.reminders[0].text, "At home: very calm");
     }
 }

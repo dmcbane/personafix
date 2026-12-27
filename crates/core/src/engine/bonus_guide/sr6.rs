@@ -12,6 +12,7 @@ use crate::engine::{
 };
 use crate::model::{
     items::OwnedItem,
+    magic::Spell,
     qualities::Quality,
     said::{Arg, IntoArg, Joint, Said, k, list, name, skill_name, word},
     sr6,
@@ -19,6 +20,7 @@ use crate::model::{
 use crate::say;
 
 pub const QUALITY: &str = "qualities/qualities";
+const SPELL: &str = "spells/spells";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -351,8 +353,20 @@ pub fn meaning(data: &Value, kind: &str, rating: i32) -> Meaning {
             }
         }));
     }
+    if kind == SPELL {
+        let spell = Spell {
+            name: item.name.clone(),
+            data: Some(data.clone()),
+            ..Default::default()
+        };
+        // What can't be read is among those that aren't applied.
+        out.does
+            .extend(sr6_magic::spells::meaning(&spell).unwrap_or_default());
+        out.not.extend(sr6_magic::spells::untold(&[spell]));
+    } else {
+        out.not.extend(sr6_traits::left_out(&item));
+    }
     out.not.extend(problems(data, kind));
-    out.not.extend(sr6_traits::left_out(&item));
     out
 }
 

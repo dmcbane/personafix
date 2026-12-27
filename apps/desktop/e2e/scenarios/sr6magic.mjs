@@ -136,6 +136,7 @@ export default ({ page, shot, newCampaign }) => ({
     await page.click("⚔ Play");
     await page.text("Cast a spell");
     await pick(page, "Spell to cast", 0);
+    await page.until("what the spell does", () => document.querySelector("[data-told]")?.innerText.length > 20);
     await page.click("Cast");
     await page.text("Drain of ");
     await page.evaluate(() => document.querySelector('[aria-label="Drain"]').scrollIntoView({ block: "center" }));

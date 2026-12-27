@@ -423,5 +423,11 @@
   "There is no ally {name}": "没有盟友{name}",
   "Only an initiate who learned it can call an ally": "只有学会此法的启蒙者才能召唤盟友",
   "What {name} costs an ally depends on whether its conjurer knows it": "盟友的{name}花费取决于其召唤者是否会它",
-  "That ally costs {karma} karma": "该盟友花费{karma}点业力"
+  "That ally costs {karma} karma": "该盟友花费{karma}点业力",
+  "Against it: {test}": "对抗：{test}",
+  "Willpower + Intuition": "意志 + 直觉",
+  "Reaction + Willpower": "反应 + 意志",
+  "The damage isn't resisted": "伤害不能抵抗",
+  "The target resists the damage with Body": "目标以体质抵抗伤害",
+  "{part} has {name} already.": "{part}已经包含{name}。"
 }

@@ -249,6 +249,13 @@ mod sr6_entries {
                 "In play, at Edge: not twice",
             ]
         );
+        let spell = json!({"category": "Illusion", "source": "XX", "page": "9",
+            "cast": {"against": "Charm", "effect": ["Glows", "hums"]}});
+        let told = meaning(&spell, "spells/spells", 1);
+        assert_eq!(told.does, ["Against it: Charm", "Glows; hums"]);
+        assert!(told.not.is_empty(), "{:?}", told.not);
+        let silent = json!({"category": "Illusion", "source": "XX", "page": "9"});
+        assert_eq!(meaning(&silent, "spells/spells", 1).not.len(), 1);
         // A quality keeps them under another name.
         let quality = json!({"name": "Rubbery", "bonuses": {"initiative": 1},
             "effects": {"physicalBoxes": 2}});

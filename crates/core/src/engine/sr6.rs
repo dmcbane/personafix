@@ -468,6 +468,7 @@ pub fn unapplied(base: &CharacterBase) -> Vec<Said> {
     notes.extend(without_rules(&base.items));
     notes.extend(sr6_fighting::notes(&base.items));
     notes.extend(sr6_life_path::unapplied(base));
+    notes.extend(sr6_magic::spells::untold(&base.spells));
     let unknown = base.qualities.iter().filter(|q| q.data.is_none());
     notes.extend(unknown.map(|q| say!("{name}: the game data doesn't have it", name = q.said())));
     notes

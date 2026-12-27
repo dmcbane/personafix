@@ -429,5 +429,11 @@
   "There is no ally {name}": "Es gibt keinen Verbündeten {name}",
   "Only an initiate who learned it can call an ally": "Nur Initiierte, die es gelernt haben, können einen Verbündeten rufen",
   "What {name} costs an ally depends on whether its conjurer knows it": "Was {name} für einen Verbündeten kostet, hängt davon ab, ob sein Beschwörer es kennt",
-  "That ally costs {karma} karma": "Dieser Verbündete kostet {karma} Karma"
+  "That ally costs {karma} karma": "Dieser Verbündete kostet {karma} Karma",
+  "Against it: {test}": "Dagegen: {test}",
+  "Willpower + Intuition": "Willenskraft + Intuition",
+  "Reaction + Willpower": "Reaktion + Willenskraft",
+  "The damage isn't resisted": "Dem Schaden wird nicht widerstanden",
+  "The target resists the damage with Body": "Das Ziel widersteht dem Schaden mit Konstitution",
+  "{part} has {name} already.": "{part} hat {name} schon."
 }
