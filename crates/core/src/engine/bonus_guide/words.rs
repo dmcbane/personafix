@@ -531,6 +531,7 @@ pub fn sentence(e: &Effect, edition: Edition) -> Said {
         K::SpriteType => say!("Can compile: {name}", name = it("streams/spirits")),
         K::SpriteFettering => say!("Can fetter sprites"),
         K::ResonanceRecovery => say!("Submerging gives lost Resonance back"),
+        K::Quickening => say!("Can quicken spells"),
         K::FreeSustain => say!(
             "{n} spells or forms sustained without a penalty",
             n = number(v)

@@ -1,3 +1,4 @@
+use personafix_core::engine::allies::{self, Ally};
 use personafix_core::model::{character::CharacterDraft, edition::Edition};
 use personafix_data::ai::{self, ProgramOffer};
 use personafix_data::alter::{self, Alteration};
@@ -100,6 +101,24 @@ pub async fn list_critter_powers(
 ) -> Result<Vec<PowerOffer>, AppError> {
     let pool = get_game_pool(&state).await?;
     critter::offers(&pool, &draft).await.map_err(AppError::from)
+}
+
+/// Every power that spirits with these names have or could have.
+#[tauri::command]
+pub async fn list_spirit_powers(
+    edition: Edition,
+    spirits: Vec<String>,
+    state: State<'_, AppState>,
+) -> Result<Vec<String>, AppError> {
+    let pool = get_game_pool(&state).await?;
+    let powers = critter::spirit_powers(&pool, edition, &spirits).await;
+    powers.map_err(AppError::from)
+}
+
+/// Karma for an ally spirit, or for what a ritual adds to one.
+#[tauri::command]
+pub fn price_ally(edition: Edition, before: Option<Ally>, ally: Ally) -> Result<i32, AppError> {
+    allies::price(edition, before.as_ref(), &ally).map_err(AppError::validation)
 }
 
 /// Programs an A.I. can learn, with their price.

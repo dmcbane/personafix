@@ -75,7 +75,9 @@ async fn every_critter_can_be_made() {
                     let now = rules(edition).apply_improvements(&draft.as_base(), &[]);
                     // The player says what a power is for, where the entry doesn't.
                     let open = |n: &&Said| {
-                        !n.ends_with("selecttext: nothing was chosen") && !KNOWN.contains(&&***n)
+                        !n.ends_with("selecttext: nothing was chosen")
+                            && !n.ends_with("selectspell: nothing was chosen")
+                            && !KNOWN.contains(&&***n)
                     };
                     let open = now.unapplied.iter().filter(open);
                     wrong.extend(open.map(|n| format!("{label}: {n}")));
@@ -310,4 +312,24 @@ async fn a_sprite_has_its_own_matrix_initiative() {
         seen += 1;
     }
     assert!(seen > 0);
+}
+
+#[tokio::test]
+#[ignore = "needs game_data.db"]
+async fn powers_of_spirits_are_listed_for_allies() {
+    let pool = game().await;
+    for edition in [Edition::SR4, Edition::SR5] {
+        let of = async |names: &[&str]| {
+            let names: Vec<_> = names.iter().map(|n| n.to_string()).collect();
+            let found = personafix_data::critter::spirit_powers(&pool, edition, &names).await;
+            found.unwrap()
+        };
+        let air = of(&["Spirit of Air"]).await;
+        // Its own, and one it could have.
+        for power in ["Engulf", "Fear"] {
+            assert!(air.iter().any(|p| p == power), "{edition} {power}");
+        }
+        assert!(of(&["Spirit of Air", "Spirit of Man"]).await.len() > air.len());
+        assert!(of(&[]).await.is_empty());
+    }
 }

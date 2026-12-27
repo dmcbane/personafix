@@ -242,6 +242,8 @@ export type LedgerEvent =
   | { EssenceLost: { amount: number; reason: string } }
   | { Fed: { step: FeedStep } }
   | { Habit: { step: HabitStep } }
+  | { Ally: { step: { Bound: { ally: Ally; karma: number } } | { Lost: { id: string; name: string } } } }
+  | { Quickening: { step: { Quickened: { spell: Quickened } } | { Ended: { id: string; name: string } } } }
   | { CyberzombieMade: { items: OwnedItem[] } };
 
 /** SR4 and SR5: something one can get hooked on. */
@@ -252,6 +254,43 @@ export interface Substance {
   threshold: number;
   physical: boolean;
   mental: boolean;
+}
+
+/** SR5: a spell waiting in an object. */
+export interface Preparation {
+  id: string;
+  name: string;
+  category: string;
+  force: number;
+  /** When it was made. */
+  potency: number;
+  trigger: string;
+  hours: number;
+}
+
+/** SR4 and SR5: an ally spirit. Its powers and skills are those that not every ally has. */
+export interface Ally {
+  id: string;
+  name: string;
+  force: number;
+  edge: number;
+  /** The power that lets it act in the world. */
+  way: string;
+  /** Forms besides the first. */
+  forms: number;
+  powers: string[];
+  skills: string[];
+  /** `known`: its conjurer knew it, which makes it cheaper. */
+  spells: { name: string; known: boolean }[];
+}
+
+/** A spell that sustains itself for karma. */
+export interface Quickened {
+  id: string;
+  name: string;
+  category: string;
+  force: number;
+  karma: number;
 }
 
 export type HabitStep =
@@ -322,6 +361,8 @@ export interface Purchases {
   life_modules?: LifeModule[];
   /** Grades of initiation, in order. */
   initiations?: GradeStep[];
+  quickened?: Quickened[];
+  allies?: Ally[];
   /** Grades of submersion, in order. */
   submersions?: GradeStep[];
   /** Belongs to a magical group or a technomancers' network. */
@@ -368,6 +409,12 @@ export interface Magic {
   astral?: { name: string; score: number; dice: number } | null;
   /** Karma for what is learned in play. */
   prices: MagicPrices;
+  /** `strength`: drams they count as; those of another tradition work at half strength. */
+  reagents?: { item_id: string; name: string; tradition: string; drams: number; strength: number }[];
+  /** Least and most karma to quicken a spell, by Force from 1 on. Empty: the character can't. */
+  quickening?: [number, number][];
+  /** `powers`, `skills`: what every ally has. */
+  allies?: { can: boolean; ways: string[]; powers: string[]; skills: string[] };
 }
 
 export interface MagicPrices {
@@ -1798,6 +1845,8 @@ export interface Condition {
   sr5_matrix: Sr5MatrixState;
   /** Spells kept up now, and complex forms before SR6. */
   sustained?: Sustained[];
+  /** SR5: alchemical preparations that weren't set off yet. */
+  preparations?: Preparation[];
   /** SR6: states that are on, with their step. */
   states?: Record<string, number>;
   /** SR6: boxes of damage, by the spirit's id. */

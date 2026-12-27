@@ -12,8 +12,8 @@ use super::effects::{Effect, EffectKind, Limits, effective_limits, skills::count
 use super::knowledge::{CATEGORIES, native_languages};
 use super::pools::SkillFacts;
 use super::{
-    ai, changed, critter, feeding, habits, magic, magic_prices, natural_magic, people, resonance,
-    sheet, spell_limits, two_forms,
+    ai, allies, changed, critter, feeding, habits, magic, magic_prices, natural_magic, people,
+    quickening, resonance, sheet, spell_limits, two_forms,
 };
 use crate::ledger::events::LedgerEvent;
 use crate::model::{
@@ -851,7 +851,8 @@ pub fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<(), Said> {
         return super::sr6_learning::check(c, event);
     }
     let left = c.total_karma_earned - c.total_karma_spent;
-    let afford = |karma: i32| match karma > left {
+    // What is free can also be had with a debt.
+    let afford = |karma: i32| match karma > 0 && karma > left {
         true => Err(say!(
             "That costs {karma} karma, and {left} is left",
             karma,
@@ -1055,6 +1056,8 @@ pub fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<(), Said> {
             .or(martial_arts::check(c, event)?)
             .or(feeding::check(c, event)?)
             .or(habits::check(c, event)?)
+            .or(quickening::check(c, event)?)
+            .or(allies::check(c, event)?)
             .or(critter::check(c, event)?)
             .or(spell_limits::check(c, event)?)
             .or(people::check(c, event)?)

@@ -1,7 +1,7 @@
 import { useId } from "react";
 import { useCharacterStore } from "../store/characterStore";
 import type { Contact } from "../store/types";
-import { anything, t } from "../lang";
+import { anything, k, t } from "../lang";
 import { shownBeside } from "./Suggest";
 
 const NOBODY: Contact[] = [];
@@ -17,6 +17,8 @@ export interface Pick {
   contact?: boolean;
   /** It can also be left without: so far only ammunition can. */
   optional?: boolean;
+  /** What it is called when nothing is picked. Empty: plain rounds. */
+  without?: string;
 }
 
 export default function ChoiceField({
@@ -91,8 +93,8 @@ export default function ChoiceField({
         </>
       ) : (
         <select value={value} onChange={(e) => onChange(e.target.value)} className={field}>
-          <option value="">{pick.optional ? t("Plain rounds") : t("Choose…")}</option>
-          {pick.options.map((o) => <option key={o} value={o}>{anything(o)}</option>)}
+          <option value="">{pick.optional ? t(pick.without || k("Plain rounds")) : t("Choose…")}</option>
+          {pick.options.map((o) => <option key={o} value={o}>{anything(o).replace(/[{}]/g, "")}</option>)}
         </select>
       )}
     </label>

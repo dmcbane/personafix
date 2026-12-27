@@ -2,8 +2,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use ts_rs::TS;
 
+use crate::engine::allies::AllyStep;
 use crate::engine::feeding::FeedStep;
 use crate::engine::habits::HabitStep;
+use crate::engine::quickening::QuickenStep;
 use crate::engine::sr6_arts::paths::StepTaken;
 use crate::model::{
     condition::Condition,
@@ -222,6 +224,14 @@ pub enum LedgerEvent {
     /// SR4 and SR5: a dose, an Addiction Test or withdrawal.
     Habit {
         step: HabitStep,
+    },
+    /// SR4 and SR5: a spell that sustains itself for karma.
+    Quickening {
+        step: QuickenStep,
+    },
+    /// SR4 and SR5: an ally spirit is called, changed or lost.
+    Ally {
+        step: AllyStep,
     },
     /// SR4: the character became a cyberzombie, with the powers and lifestyle that belong to it.
     CyberzombieMade {

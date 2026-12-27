@@ -3,8 +3,10 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use crate::engine::allies::Ally;
 use crate::engine::feeding::Fed;
 use crate::engine::habits::Habit;
+use crate::engine::quickening::Quickened;
 
 use super::{
     edition::Edition,
@@ -231,6 +233,12 @@ pub struct Purchases {
     /// SR4 and SR5: what it got used to, or could.
     #[serde(default)]
     pub habits: Vec<Habit>,
+    /// SR4 and SR5: spells that sustain themselves.
+    #[serde(default)]
+    pub quickened: Vec<Quickened>,
+    /// SR4 and SR5: ally spirits.
+    #[serde(default)]
+    pub allies: Vec<Ally>,
     /// SR5: anything else karma was spent on, such as bonding a focus.
     #[serde(default)]
     pub other: Vec<OtherPurchase>,

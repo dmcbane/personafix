@@ -5,7 +5,7 @@ use personafix_core::model::{
     character::CharacterDraft,
     edition::Edition,
     items::OwnedItem,
-    magic::{CHOICE, MagicTradition},
+    magic::{AdeptPower, CHOICE, MagicTradition},
     qualities::Quality,
 };
 use personafix_data::{choices::options, grants::settle, magic, shop};
@@ -265,4 +265,71 @@ async fn gifts_the_game_data_lacks_are_named() {
     let notes = settle(&pool, &mut draft, 6.0).await.unwrap();
     assert_eq!(notes.len(), 2, "{notes:?}");
     assert!(notes[0].contains("Unheard Of") && notes[1].contains("Never Seen"));
+}
+
+#[tokio::test]
+#[ignore = "needs game_data.db"]
+async fn reagents_and_formulae_can_say_what_they_are_for() {
+    let pool = game().await;
+    let ask = async |edition, name: &str| {
+        let found = shop::describe(&pool, edition, "gear/gears", name).await;
+        options(&pool, edition, &found.unwrap().data).await.unwrap()
+    };
+    let reagents = ask(Edition::SR5, "Reagents, per dram").await.unwrap();
+    assert!(reagents.optional && !reagents.without.is_empty());
+    assert!(reagents.options.contains(&"Hermetic".to_string()));
+    let formula = ask(Edition::SR4, "Health Formulae").await.unwrap();
+    assert!(formula.optional && !formula.options.is_empty());
+    let all: Vec<(String, String)> = sqlx::query_as(
+        "SELECT name, category FROM catalog WHERE edition = 'SR4' AND kind = 'spells/spells'",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    for (name, category) in all {
+        assert_eq!(
+            formula.options.contains(&name),
+            category == "Health",
+            "{name}"
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs game_data.db"]
+async fn innate_spells_are_known() {
+    let pool = game().await;
+    let innate = item(&pool, "critterpowers/powers", "Innate Spell").await;
+    let pick = options(&pool, Edition::SR5, &innate.data).await.unwrap();
+    let pick = pick.unwrap();
+    assert!(!pick.optional && !pick.open);
+    let spells = [pick.options[0].clone(), pick.options[1].clone()];
+    let names =
+        |d: &CharacterDraft| -> Vec<String> { d.spells.iter().map(|s| s.name.clone()).collect() };
+
+    let mut d = draft(MagicTradition::Magician);
+    d.items.push(innate);
+    settle(&pool, &mut d, 6.0).await.unwrap();
+    assert!(d.spells.is_empty(), "nothing was picked");
+    d.items[0].choice = spells[0].clone();
+    for _ in 0..2 {
+        settle(&pool, &mut d, 6.0).await.unwrap();
+        assert_eq!(names(&d), [spells[0].clone()]);
+        assert!(d.spells[0].free);
+    }
+    d.items[0].choice = spells[1].clone();
+    settle(&pool, &mut d, 6.0).await.unwrap();
+    assert_eq!(names(&d), [spells[1].clone()]);
+    d.items.clear();
+    settle(&pool, &mut d, 6.0).await.unwrap();
+    assert!(d.spells.is_empty());
+
+    // The power of an adept does the same.
+    let found = shop::describe(&pool, Edition::SR5, "powers/powers", "Adept Spell").await;
+    let mut d = draft(MagicTradition::Adept);
+    let mut power = AdeptPower::new("p".to_string(), found.unwrap().data).unwrap();
+    power.choice = spells[0].clone();
+    d.adept_powers.push(power);
+    settle(&pool, &mut d, 6.0).await.unwrap();
+    assert_eq!(names(&d), [spells[0].clone()]);
 }

@@ -144,6 +144,7 @@ export default function QualitiesSection({
               busy={applying}
               career
               add={(item, cost) => void apply({ ItemAcquired: { item, parent_id: null, nuyen: 0, karma: cost } })}
+              choose={(item, choice) => void apply({ ItemChanged: { item_id: item.id, item_name: item.name, change: { choice }, nuyen: 0, karma: 0 } })}
               remove={(p) => void apply({ ItemRemoved: { item_id: p.item_id, item_name: p.name, nuyen: 0, reason: "Left behind" } })}
             />
           </div>

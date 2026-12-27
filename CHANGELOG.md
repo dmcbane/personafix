@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.115.0] - 2026-12-27
+
+### Added
+
+- SR5: a tradition of the player's own chooses a spirit for each kind of spell (core p. 279).
+- SR5: reagents, foci and their formulae can say which tradition they are for. Reagents of another tradition count half in play (core p. 316).
+- The powers Innate Spell and Adept Spell ask which spell it is, and the character gets it. SR4 spell formulae can name their spell.
+- Critters say in the builder and in play what a power of theirs is for, when their entry leaves it open. Innate spells named in the entry are known at once.
+- Quickening: a spell that is kept up can be made to sustain itself for karma, SR5 up to its Force (core p. 326), SR4 its Force and up to as much again (SR4A p. 198). It takes no dice, shows its dice against dispelling, and the karma is gone when it ends.
+- SR5: alchemical preparations are made in play, with trigger, reagents as the limit, drain and Potency; they fade by the hour and can be set off (core p. 304-306).
+- SR4 and SR5: initiates who learned it plan ally spirits in play, with their Force, forms, powers, skills and spells and the karma for them, and add to them later (Street Magic p. 103-105, Street Grimoire p. 200-202). Allies don't count among the bound spirits.
+- SR4: no more metamagics can be learned than Magic and the initiate grade together (Street Magic p. 52).
+- SR4: contacts can be suggested from additions to the user's own game data, which corrections can now add entries to.
+
+### Fixed
+
+- What costs no karma can also be written down with a karma debt.
+- A preparation no longer offers to be kept up by the caster like a spell.
+
 ## [0.114.0] - 2026-12-27
 
 ### Added

@@ -527,3 +527,81 @@ fn an_sr4_way_favors_some_powers_one_for_two_points_of_magic() {
     let (_, wrong) = powers(&odd, json!({}), 6, "");
     assert_eq!(wrong, [""; 0]);
 }
+
+/// Reagents of another tradition work at half strength (SR5 p. 316).
+#[test]
+fn reagents_of_another_tradition_count_half() {
+    let reagents = |id: &str, choice: &str, quantity: i32| {
+        let data = json!({"category": "Magical Supplies", "bonus": {"selecttradition": ""}});
+        let mut one = item("gear/gears", "Odd Reagents", 0, data);
+        one["id"] = json!(id);
+        one["choice"] = json!(choice);
+        one["quantity"] = json!(quantity);
+        one
+    };
+    let mut lodge = reagents("e", "Theirs", 1);
+    lodge["name"] = json!("Lodge Materials");
+    let mut bag = item("gear/gears", "Bag", 0, json!({"category": "Bags"}));
+    bag["children"] = json!([reagents("d", "Theirs", 3)]);
+    let mut items = vec![
+        reagents("a", "Mine", 8),
+        reagents("b", "Theirs", 8),
+        reagents("c", "", 5),
+        lodge,
+        bag,
+    ];
+    let counted = |items: &Vec<Value>| {
+        let c = character(Edition::SR5, "Magician", json!({"items": items}));
+        let all = c.magic.reagents.iter();
+        all.map(|r| (r.item_id.clone(), r.drams, r.strength))
+            .collect::<Vec<_>>()
+    };
+    let is = |id: &str, drams: f64, strength: f64| (id.to_string(), drams, strength);
+    // Without a tradition none is another one's.
+    assert_eq!(counted(&items)[1], is("b", 8.0, 8.0));
+    items.push(item(magic::TRADITION, "Mine", 0, json!({})));
+    let found = counted(&items);
+    assert_eq!(
+        found,
+        [
+            is("a", 8.0, 8.0),
+            is("b", 8.0, 4.0),
+            is("c", 5.0, 5.0),
+            is("d", 3.0, 1.5)
+        ]
+    );
+}
+
+/// SR4: no more metamagics than Magic and the initiate grade together (Street Magic p. 52).
+#[test]
+fn magic_and_grade_limit_sr4_metamagics() {
+    let learn = |edition, known: usize| {
+        let known =
+            (0..known).map(|n| item("metamagic/metamagics", &format!("Trick {n}"), 0, json!({})));
+        let known: Vec<_> = known.collect();
+        let step = json!({"group": false, "ordeal": false, "schooling": false});
+        let mut c = character(
+            edition,
+            "Magician",
+            json!({"items": known, "purchases": {"initiations": [step]}}),
+        );
+        c.total_karma_earned = 100;
+        let one = item("metamagic/metamagics", "Another", 0, json!({}));
+        let event = LedgerEvent::ItemAcquired {
+            item: serde_json::from_value(one).unwrap(),
+            parent_id: None,
+            nuyen: 0,
+            karma: 15,
+        };
+        learning::check(&c, &event)
+    };
+    // Magic 6 and grade 1.
+    assert_eq!(learn(Edition::SR4, 6), Ok(()));
+    assert!(
+        learn(Edition::SR4, 7)
+            .unwrap_err()
+            .to_string()
+            .contains('7')
+    );
+    assert_eq!(learn(Edition::SR5, 7), Ok(()));
+}

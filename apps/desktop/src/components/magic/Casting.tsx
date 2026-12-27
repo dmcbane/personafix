@@ -43,6 +43,12 @@ export default function Casting({ saved, wounds, lucky, keep, roll }: { saved: C
         {resist && die(resist.value, t("Resist drain"), false)}
         {skills.map((s) => s.pool !== null && die(s.pool, name("skills/skills", s.name)))}
       </div>
+      {(magic.reagents ?? []).map((r) => (
+        <p key={r.item_id} className="mb-2 text-xs font-mono text-cyber-text-dim">
+          {r.tradition ? `${name("gear/gears", r.name)} (${name("traditions/traditions", r.tradition)})` : name("gear/gears", r.name)}: {t("{drams} drams", { drams: r.drams })}
+          {r.strength < r.drams && <span className="text-cyber-yellow"> · {t("they are for another tradition and count as {strength}", { strength: r.strength })}</span>}
+        </p>
+      ))}
       <div className="space-y-1">
         {base.spells.map((s) => {
           const casting = magic.spells.find((c) => c.id === s.id);
@@ -54,7 +60,7 @@ export default function Casting({ saved, wounds, lucky, keep, roll }: { saved: C
               <span className="flex-1 text-cyber-text">{s.alchemical ? t("{name} (preparation)", { name: shown }) : shown}</span>
               <span>{t("drain {drain}", { drain: casting.drain_by_force[force - 1] ?? codes("formula", casting.drain) })}</span>
               {casting.pool === null ? <span>{t("needs {skill}", { skill })}</span> : die(casting.pool, `${skill}: ${shown}`)}
-              {lasts(s.duration) && (
+              {lasts(s.duration) && !s.alchemical && (
                 <button
                   aria-label={t("Keep up {name}", { name: shown })}
                   onClick={() => keep({ name: s.name, category: s.category, drain: 0, focus: "", force: force })}

@@ -9,11 +9,13 @@ use serde_json::Value;
 use ts_rs::TS;
 
 use super::{
+    allies::{self, Allies},
     effects::{Effect, EffectKind, Limits, effective_limits, stack, total},
     expr,
     magic_prices::{self, MagicPrices},
     natural_magic,
     pools::attribute,
+    quickening,
     requirements::{Facts, check},
     resonance::PersonaInitiative,
     sheet::natural,
@@ -69,6 +71,26 @@ pub struct Magic {
     pub astral: Option<PersonaInitiative>,
     #[serde(default)]
     pub prices: MagicPrices,
+    #[serde(default)]
+    pub reagents: Vec<ReagentStock>,
+    /// Least and most karma to quicken a spell, by Force from 1 on. Empty: the character can't.
+    #[serde(default)]
+    pub quickening: Vec<(i32, i32)>,
+    #[serde(default)]
+    pub allies: Allies,
+}
+
+/// Reagents the character has (SR5 p. 316).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ReagentStock {
+    pub item_id: String,
+    pub name: String,
+    /// The tradition they are for. Empty: nobody said.
+    pub tradition: String,
+    pub drams: f64,
+    /// Drams they count as: those of another tradition work at half strength.
+    pub strength: f64,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
@@ -144,7 +166,39 @@ pub fn of(c: &ComputedCharacter) -> Magic {
         metamagics: spell_limits::metamagics(&c.effects),
         astral: astral(c),
         prices: magic_prices::of(c),
+        reagents: reagents(&c.base),
+        allies: allies::of(c),
+        quickening: match quickening::can(c) {
+            true => (1..=2 * attribute(c, "MAG"))
+                .filter_map(|force| quickening::karma(c.base.edition, force))
+                .collect(),
+            false => vec![],
+        },
     }
+}
+
+/// Only SR5 has reagents that are for a tradition.
+fn reagents(base: &CharacterBase) -> Vec<ReagentStock> {
+    let own: Vec<&str> = all_of(base, TRADITION).map(|t| t.name.as_str()).collect();
+    let mut out = vec![];
+    let mut left: Vec<&OwnedItem> = base.items.iter().rev().collect();
+    while let Some(item) = left.pop() {
+        left.extend(item.children.iter().rev());
+        let asks = item.data["bonus"].get("selecttradition").is_some();
+        if !asks || !item.name.contains("Reagents") || item.quantity <= 0.0 {
+            continue;
+        }
+        let tradition = item.choice.trim();
+        let foreign = !tradition.is_empty() && !own.is_empty() && !own.contains(&tradition);
+        out.push(ReagentStock {
+            item_id: item.id.clone(),
+            name: item.name.clone(),
+            tradition: tradition.to_string(),
+            drams: item.quantity,
+            strength: item.quantity / if foreign { 2.0 } else { 1.0 },
+        });
+    }
+    out
 }
 
 fn astral(c: &ComputedCharacter) -> Option<PersonaInitiative> {
@@ -1182,7 +1236,8 @@ pub fn problems(c: &ComputedCharacter) -> Vec<(&'static str, Said)> {
         out.extend(barred.map(|message| ("spells", message)));
     }
     // One that owes nothing more is free to go.
-    let bound = all_of(base, SPIRIT).filter(|s| s.bonded && s.quantity > 0.0);
+    let bound =
+        all_of(base, SPIRIT).filter(|s| s.bonded && s.quantity > 0.0 && s.name != allies::ALLY);
     let bound = bound.count() as i32;
     let most = attribute(c, "CHA") * base.rules().get(Rule::BoundSpirits);
     if bound > most {

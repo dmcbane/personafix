@@ -66,7 +66,7 @@ pub async fn bands(pool: &SqlitePool, edition: Edition) -> DataResult<Vec<Band>>
     Ok(all.into_iter().map(band).collect())
 }
 
-/// SR4's data has none.
+/// SR4's data has none but what the user added from the book.
 pub async fn suggestions(pool: &SqlitePool, edition: Edition) -> DataResult<Suggestions> {
     let names = async |list: &str| {
         let mut all = magic::names(pool, edition, &format!("contacts/{list}")).await?;
@@ -75,7 +75,10 @@ pub async fn suggestions(pool: &SqlitePool, edition: Edition) -> DataResult<Sugg
     };
     let mut known = vec![];
     match edition {
-        Edition::SR4 => {}
+        Edition::SR4 => {
+            let all = shop::catalogue(pool, edition, "contacts/contacts").await?;
+            known.extend(all.into_iter().map(|(_, data)| described(&data)));
+        }
         Edition::SR5 => {
             let all = names("contacts").await?.into_iter();
             known.extend(all.map(|name| Known {
@@ -86,7 +89,7 @@ pub async fn suggestions(pool: &SqlitePool, edition: Edition) -> DataResult<Sugg
         Edition::SR6 => {
             for kind in ["contacts/contacts", "contacts/groups"] {
                 let all = shop::catalogue(pool, edition, kind).await?;
-                known.extend(all.into_iter().map(|(_, data)| sixth(&data)));
+                known.extend(all.into_iter().map(|(_, data)| described(&data)));
             }
         }
     }
@@ -101,7 +104,8 @@ pub async fn suggestions(pool: &SqlitePool, edition: Edition) -> DataResult<Sugg
     })
 }
 
-fn sixth(data: &Value) -> Known {
+/// What an entry of its own says about a contact, which SR5 has only names of.
+fn described(data: &Value) -> Known {
     let text = |field: &str| data[field].as_str().unwrap_or_default().to_string();
     let number = |field: &str| data[field].as_u64().and_then(|n| u8::try_from(n).ok());
     let also = data["alsoTypes"].as_array().into_iter().flatten();
@@ -146,10 +150,10 @@ mod tests {
 
     #[test]
     fn a_group_brings_its_ratings() {
-        let group = sixth(&json!({"name": "Book Club", "source": "X", "page": "1",
+        let group = described(&json!({"name": "Book Club", "source": "X", "page": "1",
             "connection": 3, "type": "Odd", "membership": 1, "scope": 2}));
         assert_eq!(group.reach.unwrap().total(), group.connection);
-        let person = sixth(&json!({"name": "Baker", "source": "X", "page": "1",
+        let person = described(&json!({"name": "Baker", "source": "X", "page": "1",
             "connection": 2, "type": "Odd", "alsoTypes": ["Even", "Prime"]}));
         assert_eq!((person.reach, person.also.as_str()), (None, "Even, Prime"));
     }

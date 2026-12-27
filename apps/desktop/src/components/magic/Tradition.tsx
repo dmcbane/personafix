@@ -23,24 +23,38 @@ const TRADITIONS = [k("Tradition"), k("traditions"), k("Follow tradition")];
 const PARAGONS = [k("Paragon"), k("paragons"), k("Follow paragon")];
 const MENTORS = [k("Mentor Spirit"), k("mentor spirits"), k("Follow mentor spirit")];
 
+/** The kinds of spells a tradition has a spirit for, and where its data has them. */
+const SPIRIT_FOR = { Combat: "spiritcombat", Detection: "spiritdetection", Health: "spirithealth", Illusion: "spiritillusion", Manipulation: "spiritmanipulation" };
+
+/** A tradition of the player's own leaves its spirits open, as it does its drain. */
+const asksSpirits = (item?: OwnedItem) => {
+  const data = item?.data as { drain?: string; spirits?: unknown } | undefined;
+  return !!data && data.drain === "" && data.spirits !== undefined && !(data.spirits && typeof data.spirits === "object" && Object.values(data.spirits).some(Boolean));
+};
+
 /** A tradition, or a technomancer's stream. */
 export function Tradition({ stream = false }: { stream?: boolean }) {
   const { character, magic, resonance, busy, addItem, removeItem } = useMagicOwner();
   const kind = stream ? STREAM : TRADITION;
   const [name, setName] = useState("");
   const [choice, setChoice] = useState("");
+  const [called, setCalled] = useState<Record<string, string>>({});
   const { options, error } = useNames(character.edition, kind);
   const blocked = useBlocked(kind);
   const offer = useOffer(kind, name);
+  const own = !stream && asksSpirits(offer.answer?.item);
+  const callable = useNames(character.edition, "traditions/spirits");
   const mine = character.items.find((i) => i.kind === kind);
   const pick = offer.answer?.pick;
   const [title, some, follow] = stream ? STREAMS : TRADITIONS;
 
   const add = () => {
     if (!offer.answer) return;
-    addItem({ ...offer.answer.item, choice }, 0);
+    const { item } = offer.answer;
+    addItem({ ...item, choice, ...(own && { data: { ...item.data, spirits: called } }) }, 0);
     setName("");
     setChoice("");
+    setCalled({});
   };
   if (mine) {
     const spirit = (type: string) => named([stream ? SPRITE : SPIRIT, "critters/metatypes"], type);
@@ -67,7 +81,24 @@ export function Tradition({ stream = false }: { stream?: boolean }) {
           <ChoiceField pick={pick} value={choice} onChange={setChoice} />
         </div>
       )}
-      <Problem text={error || offer.error || blocked.error} />
+      {own && (
+        <div className="mb-3 flex flex-wrap gap-3 text-xs font-mono text-cyber-text-dim">
+          <p className="w-full">{t("It can call one spirit for each kind of spell. What is left open stays empty.")}</p>
+          {Object.entries(SPIRIT_FOR).map(([category, field]) => {
+            const label = named("spells/categories", category);
+            return (
+              <label key={field} className="flex items-center gap-2">
+                {label}
+                <select aria-label={t("Spirit for {category}", { category: label })} value={called[field] ?? ""} onChange={(e) => setCalled({ ...called, [field]: e.target.value })} className={FIELD}>
+                  <option value="">{t("Choose…")}</option>
+                  {callable.options.map((o) => <option key={o.name} value={o.name}>{named([SPIRIT, "critters/metatypes"], o.name)}</option>)}
+                </select>
+              </label>
+            );
+          })}
+        </div>
+      )}
+      <Problem text={error || offer.error || blocked.error || callable.error} />
       {!stream && character.tradition_name && (
         <p className="text-xs text-cyber-text-dim">{t("Written down as {name}. Choose it from the list to use its bonuses.", { name: named(kind, character.tradition_name) })}</p>
       )}

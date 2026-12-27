@@ -25,6 +25,8 @@ pub struct Condition {
     pub sr5_matrix: Sr5MatrixState,
     /// Spells that are kept up now, and complex forms before SR6.
     pub sustained: Vec<Sustained>,
+    /// SR5: alchemical preparations that weren't set off yet.
+    pub preparations: Vec<Preparation>,
     /// SR6: states such as being ill, by id, with their step.
     pub states: BTreeMap<String, u32>,
     /// SR6: boxes of damage, by the spirit's id.
@@ -88,6 +90,23 @@ pub struct Sr6Sustained {
     pub hits: u32,
     /// A sprite keeps it up, so it costs the character nothing.
     pub by_sprite: bool,
+}
+
+/// A spell waiting in an object (SR5 p. 304-306).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(default)]
+pub struct Preparation {
+    pub id: String,
+    pub name: String,
+    pub category: String,
+    pub force: u32,
+    /// When it was made.
+    pub potency: u32,
+    /// "Command", "Contact" or "Time".
+    pub trigger: String,
+    /// How long ago that was.
+    pub hours: u32,
 }
 
 /// A spell that is kept up.

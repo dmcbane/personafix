@@ -39,6 +39,8 @@ export default function DraftMagic() {
         setPurchases({ [path]: [...grades, step] });
         if (lesson) addItem(lesson, null);
       },
+      bindAlly: null,
+      loseAlly: () => {},
       undoGrade: () => {
         setPurchases({ [path]: grades.slice(0, -1) });
         // What was learned with it goes too.

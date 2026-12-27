@@ -1,5 +1,6 @@
 pub mod actions;
 pub mod ai;
+pub mod allies;
 pub mod armor;
 pub mod arms;
 pub mod availability;
@@ -36,6 +37,7 @@ pub mod people;
 pub mod pools;
 pub mod prices;
 pub mod qualities;
+pub mod quickening;
 pub mod requirements;
 pub mod resolver;
 pub mod resonance;

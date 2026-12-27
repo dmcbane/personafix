@@ -259,6 +259,8 @@ pub enum EffectKind {
     ResonanceRecovery,
     /// Complex forms and spells sustained without a penalty.
     FreeSustain,
+    /// The character can make spells sustain themselves.
+    Quickening,
     /// Added to how fast the character moves the way named, and `aug` percent on top. `detail` is
     /// "walk", "run" or "sprint"; empty for walking and running both.
     Movement,

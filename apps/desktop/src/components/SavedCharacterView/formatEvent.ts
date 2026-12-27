@@ -143,6 +143,17 @@ export function formatEvent(evt: LedgerEvent): { label: string; detail: string; 
     const { karma } = step.Reconnected;
     return { label: t("Magic reconnected"), detail: karma > 0 ? `${karma}k` : t("with a geas"), color: PURPLE };
   }
+  if ("Ally" in evt) {
+    const { step } = evt.Ally;
+    if ("Lost" in step) return { label: t("Ally spirit lost: {name}", { name: step.Lost.name }), detail: "", color: PURPLE };
+    return { label: t("Ally spirit: {name}", { name: step.Bound.ally.name }), detail: `${step.Bound.karma}k`, color: PURPLE };
+  }
+  if ("Quickening" in evt) {
+    const { step } = evt.Quickening;
+    const spell = (called: string) => name("spells/spells", called);
+    if ("Ended" in step) return { label: t("{name} isn't quickened any longer", { name: spell(step.Ended.name) }), detail: "", color: PURPLE };
+    return { label: t("Quickened {name}", { name: spell(step.Quickened.spell.name) }), detail: `${step.Quickened.spell.karma}k`, color: PURPLE };
+  }
   if ("Habit" in evt) {
     const { step } = evt.Habit;
     const drug = (called: string) => name(["drugs/drugs", "gear/gears"], called);

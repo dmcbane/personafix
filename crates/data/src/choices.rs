@@ -1,8 +1,8 @@
 //! What the player can pick for something that asks, such as the skill of a reflex recorder.
 
 use personafix_core::{
-    engine::{ai::PROGRAM, pools::SkillFacts, resonance},
-    model::{edition::Edition, magic::SpellCategory},
+    engine::{ai::PROGRAM, magic::TRADITION, pools::SkillFacts, resonance},
+    model::{edition::Edition, magic::SpellCategory, said::k},
 };
 use std::collections::BTreeSet;
 
@@ -27,6 +27,8 @@ pub struct Pick {
     pub contact: bool,
     /// It can also be left without.
     pub optional: bool,
+    /// What it is called when nothing is picked. Empty: ammunition, which is plain rounds then.
+    pub without: &'static str,
 }
 
 const ATTRIBUTES: [&str; 11] = [
@@ -199,6 +201,28 @@ async fn entries(pool: &SqlitePool, edition: Edition, node: &Value) -> DataResul
     Ok(names)
 }
 
+/// Reagents, foci and formulae can say which tradition or spell they are for, and don't need to.
+async fn named_for(pool: &SqlitePool, edition: Edition, data: &Value) -> DataResult<Option<Pick>> {
+    let bonus = &data["bonus"];
+    let (options, without) = if bonus.get("selecttradition").is_some() {
+        let options = magic::names(pool, edition, TRADITION).await?;
+        (options, k("For any tradition"))
+    } else if let Some(category) = bonus["selectspell"].get("@category") {
+        let all = shop::catalogue(pool, edition, "spells/spells").await?;
+        let fitting = all.into_iter().filter(|(_, d)| d["category"] == *category);
+        let options = fitting.map(|(listing, _)| listing.name).collect();
+        (options, k("For a spell not named"))
+    } else {
+        return Ok(None);
+    };
+    Ok(Some(Pick {
+        options,
+        optional: true,
+        without,
+        ..Default::default()
+    }))
+}
+
 /// What can be picked for an item, quality or power. None: it doesn't ask.
 pub async fn options(
     pool: &SqlitePool,
@@ -232,6 +256,9 @@ pub async fn options(
             open: false,
             ..Default::default()
         }));
+    }
+    if let Some(pick) = named_for(pool, edition, data).await? {
+        return Ok(Some(pick));
     }
     if !needs_choice(data, edition) {
         return ammunition(pool, edition, data).await;
@@ -448,6 +475,13 @@ pub async fn options(
         }
         return Ok(Some(Pick {
             options,
+            open: false,
+            ..Default::default()
+        }));
+    }
+    if asked("selectspell").is_some() {
+        return Ok(Some(Pick {
+            options: magic::names(pool, edition, "spells/spells").await?,
             open: false,
             ..Default::default()
         }));

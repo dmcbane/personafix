@@ -86,6 +86,8 @@ pub fn configure<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builde
             commands::shop::alter_item,
             commands::shop::drug_lab,
             commands::shop::list_critter_powers,
+            commands::shop::list_spirit_powers,
+            commands::shop::price_ally,
             commands::shop::list_ai_programs,
             commands::critters::list_critters,
             commands::critters::build_critter,

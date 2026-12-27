@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { FETTER, newItem, SPIRIT, SPRITE, useMagicOwner } from "./owner";
+import { ALLY, FETTER, newItem, SPIRIT, SPRITE, useMagicOwner } from "./owner";
 import { Block, Button, canPay, Check, FIELD, forKarma, Line, Remove, Stepper, Value } from "./parts";
 import { k, name as named, rich, sorted, t } from "../../lang";
 
@@ -112,7 +112,7 @@ export function Spirits({ sprites = false }: { sprites?: boolean }) {
   const [services, setServices] = useState(1);
   const [bound, setBound] = useState(true);
   const mine = character.items.filter((i) => i.kind === words.kind);
-  const kinds = sprites ? resonance.sprites : magic.spirits.map((s) => s.name);
+  const kinds = sprites ? resonance.sprites : magic.spirits.map((s) => s.name).filter((name) => name !== ALLY);
   const shown = (type: string) => named([words.kind, "critters/metatypes"], type);
   // In play a sprite can be compiled at up to twice Resonance.
   const strongest = sprites ? (karma === null ? 1 : 2) * (character.attributes.resonance ?? 0) : 2 * magic.magician;

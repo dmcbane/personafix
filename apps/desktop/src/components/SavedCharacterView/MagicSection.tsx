@@ -59,6 +59,8 @@ export default function MagicSection({ saved }: { saved: ComputedCharacter }) {
         const grade: LedgerEvent = emerged ? { Submerged: entry } : { Initiated: entry };
         return apply(grade, ...(lesson ? [acquired(lesson, lessonKarma)] : []));
       },
+      bindAlly: (ally, karma) => apply({ Ally: { step: { Bound: { ally, karma } } } }),
+      loseAlly: (ally) => apply({ Ally: { step: { Lost: { id: ally.id, name: ally.name } } } }),
       undoGrade: null,
     };
   }, [saved, base, magic, resonance, emerged, busy, applyEvents]);

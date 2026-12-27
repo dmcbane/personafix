@@ -1,7 +1,7 @@
 import { createContext, useContext } from "react";
 import { said, type Said } from "../../lang";
 import { useAnswer } from "./parts";
-import type { CharacterDraft, DraftAdeptPower, DraftComplexForm, DraftSpell, GradeStep, Magic, OwnedItem, Resonance, Sr6Magic } from "../../store/types";
+import type { Ally, CharacterDraft, DraftAdeptPower, DraftComplexForm, DraftSpell, GradeStep, Magic, OwnedItem, Resonance, Sr6Magic } from "../../store/types";
 
 /** Kinds of what the Awakened and technomancers have, in the game data. */
 export const TRADITION = "traditions/traditions";
@@ -10,6 +10,8 @@ export const METAMAGIC = "metamagic/metamagics";
 /** SR6: spells put into things. */
 export const PREPARATION = "magic/preparations";
 export const SPIRIT = "traditions/spirits";
+/** Called with a ritual of its own, for karma. */
+export const ALLY = "Ally Spirit";
 export const FETTER = "traditions/fettering";
 export const STREAM = "streams/traditions";
 export const PARAGON = "paragons/mentors";
@@ -51,6 +53,9 @@ export interface MagicOwner {
   moveItem: (item: Pick<OwnedItem, "id" | "name">, holderId: string | null) => void;
   /** Another grade, of submersion for a technomancer, and what is learned with it. */
   initiate: (step: GradeStep, lesson: OwnedItem | null, karma: number, lessonKarma: number) => void;
+  /** Calls an ally spirit or changes one; null for a draft. */
+  bindAlly: ((ally: Ally, karma: number) => void) | null;
+  loseAlly: (ally: Ally) => void;
   /** null: a grade can't be undone. */
   undoGrade: (() => void) | null;
 }

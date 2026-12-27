@@ -44,6 +44,7 @@ export default function CritterPowersBlock({
   busy,
   career = false,
   add,
+  choose,
   remove,
 }: {
   character: CharacterDraft;
@@ -53,6 +54,8 @@ export default function CritterPowersBlock({
   busy: boolean;
   career?: boolean;
   add: (item: OwnedItem, karma: number) => void;
+  /** What a power the critter has anyway is for. */
+  choose: (item: OwnedItem, choice: string) => void;
   remove: (power: CritterPower) => void;
 }) {
   const [chosen, setChosen] = useState("");
@@ -112,8 +115,36 @@ export default function CritterPowersBlock({
       )}
       <PowerLines
         powers={critter.powers}
-        action={(p) => p.granted || <Remove name={named(POWER, p.name)} disabled={busy} onClick={() => remove(p)} />}
+        action={(p) => {
+          const open = p.choice ? undefined : character.items.find((i) => i.id === p.item_id && asks(i));
+          return (
+            <>
+              {open && <Choose character={character} item={open} busy={busy} choose={(choice) => choose(open, choice)} />}
+              {p.granted || <Remove name={named(POWER, p.name)} disabled={busy} onClick={() => remove(p)} />}
+            </>
+          );
+        }}
       />
     </Block>
+  );
+}
+
+/** Powers whose player says what they are for. */
+const asks = (item: OwnedItem) => {
+  const bonus = (item.data as { bonus?: unknown }).bonus;
+  return !!bonus && typeof bonus === "object" && ("selectspell" in bonus || "selecttext" in bonus);
+};
+
+function Choose({ character, item, busy, choose }: { character: CharacterDraft; item: OwnedItem; busy: boolean; choose: (choice: string) => void }) {
+  const [choice, setChoice] = useState("");
+  const order = { kind: POWER, name: item.name, id: item.catalog_id, rating: item.rating };
+  const { answer, error } = useAnswer<{ pick: Pick | null }>("offer_item", { draft: character, order, holder: null });
+  if (error) return <Problem text={error} />;
+  if (!answer?.pick) return null;
+  return (
+    <span className="flex flex-wrap items-center gap-2 text-xs font-mono text-cyber-text-dim">
+      <ChoiceField pick={answer.pick} value={choice} onChange={setChoice} />
+      <Button label={t("Choose for {name}", { name: named(POWER, item.name) })} disabled={busy || !choice.trim()} onClick={() => choose(choice.trim())}>{t("Choose")}</Button>
+    </span>
   );
 }

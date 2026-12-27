@@ -192,7 +192,8 @@ async fn every_correction_is_expected() {
     let known: BTreeSet<_> = expected.iter().map(|e| (&e.kind, &e.id)).collect();
     let corrections: Vec<Value> = read("corrections");
     let mut missing = vec![];
-    for c in &corrections {
+    // What was added has nothing to change; `added_contacts_are_suggested` looks at it.
+    for c in corrections.iter().filter(|c| c["add"].is_null()) {
         let text = |field: &str| c[field].as_str().unwrap().to_string();
         let (kind, id) = (text("kind"), text("id"));
         // Those have a test of their own.
@@ -206,6 +207,26 @@ async fn every_correction_is_expected() {
         }
     }
     assert!(missing.is_empty(), "{missing:?}");
+}
+
+/// The contacts described in the book can be picked, with what else they can be.
+#[tokio::test]
+#[ignore = "needs game_data.db and vendor/sr4-book"]
+async fn added_contacts_are_suggested() {
+    let pool = game().await;
+    let known = personafix_data::people::suggestions(&pool, Edition::SR4).await;
+    let known = known.unwrap().known;
+    let corrections: Vec<Value> = read("corrections");
+    let added = corrections.iter().filter(|c| !c["add"].is_null());
+    let mut count = 0;
+    for c in added {
+        assert_eq!(c["kind"], "contacts/contacts", "no test looks at {c}");
+        let one = known.iter().find(|k| c["name"] == k.name.as_str());
+        let one = one.unwrap_or_else(|| panic!("{c} isn't suggested"));
+        assert!(!one.also.is_empty() && !one.page.trim().is_empty(), "{c}");
+        count += 1;
+    }
+    assert!(count > 0 && count == known.len());
 }
 
 /// The powers that a Way makes cheaper, and what they are for, are written as the data has them.

@@ -1,5 +1,7 @@
 import { allow } from "./houserules.mjs";
 
+import { type } from "./sr6char.mjs";
+
 export default ({ page, shot, newCampaign }) => {
   const show = (title) =>
     page.until(`heading "${title}"`, (t) => {
@@ -7,6 +9,17 @@ export default ({ page, shot, newCampaign }) => {
       found?.scrollIntoView();
       return !!found;
     }, title);
+  /** From a list that adds what is chosen: by its place, or the start of its text. */
+  const add = (label, which) =>
+    page.until(`${label}: ${which}`, (l, w) => {
+      const select = document.querySelector(`select[aria-label="${l}"]`);
+      const options = [...(select?.options ?? [])].filter((o) => o.value);
+      const found = typeof w === "number" ? options[w] : options.find((o) => o.text.startsWith(w));
+      if (!found) return false;
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(select, found.value);
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      return true;
+    }, label, which);
   return {
   async "SR5 magic: a pixie has some by nature"() {
     await newCampaign("SR5");
@@ -219,6 +232,102 @@ export default ({ page, shot, newCampaign }) => {
     await page.click("Spellcasting: Fireball (6)");
     await show("// Magic");
     await shot("magic-sr5-table");
+
+    // Quickening: up to the Force in karma, and the spell keeps itself up.
+    await page.click("← Sheet");
+    await page.click("// Magic");
+    await page.select("Invisibility");
+    await page.click("Learn (5 karma)");
+    await page.text("Available: 11 karma");
+    await page.click("⚔ Play");
+    await page.click("Keep up Invisibility");
+    await page.text("-2 dice from every test");
+    await page.evaluate(() => {
+      const karma = document.querySelector('[aria-label="Karma for Invisibility"]');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(karma, "3");
+      karma.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await show("// Kept up");
+    await shot("magic-sr5-quicken");
+    await page.click("Quicken Invisibility");
+    await page.text("dice against dispelling");
+    await page.until("no penalty", () => !document.body.innerText.includes("dice from every test"));
+    await show("// Kept up");
+    await shot("magic-sr5-quickened");
+    await page.click("← Sheet");
+    await page.click("// Career Timeline");
+    await page.text("Quickened Invisibility 3k");
+    await page.click("⚔ Play");
+    await page.click("End Invisibility");
+    await page.until("it ended", () => !document.body.innerText.includes("dice against dispelling"));
+  },
+
+  async "SR5 magic: a tradition of one's own, and reagents of another one"() {
+    await newCampaign("SR5");
+    await page.click("Start Building");
+    await page.click("Skills");
+    await page.select("Alchemy");
+    await page.click("Add");
+    await page.click("Gear");
+    await page.click("Gear", 1);
+    await page.select("Reagents, per dram");
+    await page.select("Shamanic");
+    await type(page, "Quantity", "4");
+    await page.click("Add");
+    await page.click("Magic");
+    await page.select("Custom");
+    await page.until("what resists drain", () => {
+      const select = [...document.querySelectorAll("select")].find((s) => [...s.options].some((o) => o.value === "{WIL} + {LOG}"));
+      if (!select) return false;
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(select, "{WIL} + {LOG}");
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      return true;
+    });
+    await page.text("It can call one spirit for each kind of spell");
+    await page.evaluate(() => {
+      const pick = document.querySelector('[aria-label="Spirit for Combat"]');
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(pick, "Spirit of Beasts");
+      pick.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await shot("magic-sr5-own-tradition-choices");
+    await page.click("Follow tradition");
+    await page.text("Combat: Spirit of Beasts");
+    await page.select("Fireball");
+    await page.until("a choice to learn it as a preparation", () => {
+      const label = [...document.querySelectorAll("label")].find((l) => l.innerText.includes("As a preparation"));
+      label?.querySelector("input").click();
+      return !!label;
+    });
+    await page.click("Learn");
+    await page.click("Save Character");
+    await page.click("// Magic");
+    await page.text("Combat: Spirit of Beasts");
+    await page.click("⚔ Play");
+    await page.text("they are for another tradition and count as 2");
+    await show("// Magic");
+    await shot("magic-sr5-own-tradition");
+
+    // An alchemical preparation, with the foreign reagents as its limit.
+    await page.text("Drain ");
+    await page.click("Raise Drams of reagents");
+    await page.click("Raise Drams of reagents");
+    await page.click("Raise Drams of reagents");
+    await page.click("Raise Drams of reagents");
+    await page.text("limit 2");
+    await page.click("Make the preparation");
+    await page.text("Hits against it");
+    await page.until("reagents are gone", () => !document.body.innerText.includes("they are for another tradition"));
+    for (let i = 0; i < 12; i++) await page.evaluate(() => document.querySelector('[aria-label="Lower Hits against it"]')?.click());
+    for (let i = 0; i < 3; i++) await page.click("Raise Hits");
+    await show("// Preparations");
+    await shot("magic-sr5-preparing");
+    await page.click("Keep the preparation");
+    await page.text("On command");
+    await page.click("Raise Hours since");
+    await show("// Preparations");
+    await shot("magic-sr5-prepared");
+    await page.click("Set off Fireball");
+    await page.until("it is gone", () => !document.body.innerText.includes("Set off ("));
   },
 
   async "SR4 magic: a mystic adept divides Magic"() {
@@ -260,6 +369,35 @@ export default ({ page, shot, newCampaign }) => {
     await page.text("Spellcasting 5");
     await show("// Magic");
     await shot("magic-sr4-play");
+    await page.select("Ally Conjuration");
+    await page.click("Only learn Ally Conjuration (0 karma)");
+    await page.click("Plan an ally spirit");
+    await page.fill("Name of the ally", "Fluff");
+    await page.select("Inhabitation");
+    await page.fill("What the next power is for", "Wool");
+    await add("Add a power", 0);
+    await page.text("(Wool)");
+    await add("Add a power", 0);
+    await add("Add a skill", 0);
+    await add("Add a spell", "Invisibility (3 karma)");
+    // Force 1 for 8, a second power for 5, a skill for 5 and the spell.
+    await page.text("The ally is bound (21 karma)");
+    await show("Ally spirits");
+    await shot("magic-sr4-ally-plan");
+    for (let i = 0; i < 6; i++) await page.click("Apply", 0);
+    await page.click("Bind the ally");
+    await page.text("Banishing Resistance");
+    await page.click("Change Fluff");
+    await page.click("Raise Force");
+    // The second power comes with the Force now.
+    await page.text("The ritual worked (16 karma)");
+    await show("Ally spirits");
+    await shot("magic-sr4-ally");
+    await page.click("Never mind");
+    await page.click("Lose Fluff");
+    await page.until("it is gone", () => !document.querySelector("[data-ally]"));
+    await page.click("// Career Timeline");
+    await page.text("Ally spirit lost: Fluff");
   },
 
   async "SR5 magic: a mentor asks what its gifts are for, and a new talent drops the old one's"() {

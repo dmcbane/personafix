@@ -1,3 +1,4 @@
+import Allies from "./Allies";
 import { Foci, Spirits } from "./Bound";
 import Sr6Magic from "../sr6/Magic";
 import Forms from "../resonance/Forms";
@@ -37,6 +38,7 @@ export default function Awakened() {
       {adept && <Powers />}
       {(learnsSpells || touches) && <Spells />}
       {summons && <Spirits />}
+      {summons && <Allies />}
       <Foci />
       <Initiation />
     </>

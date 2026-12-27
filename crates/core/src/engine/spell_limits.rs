@@ -97,6 +97,21 @@ fn metamagic_allowed(effects: &[Effect], grade: i32, name: &str) -> Result<(), S
     }
 }
 
+/// SR4 allows as many metamagics as Magic and the initiate grade together (Street Magic p. 52).
+/// Those known already stay when Magic goes down.
+fn room_for_metamagic(c: &ComputedCharacter) -> Result<(), Said> {
+    let grade = c.base.purchases.initiations.len();
+    let most = usize::from(c.computed_attributes.magic.unwrap_or(0)) + grade;
+    let known = magic::lessons(&c.base, LESSONS[0]).count();
+    match c.base.edition != Edition::SR4 || known < most {
+        true => Ok(()),
+        false => Err(say!(
+            "Magic and the initiate grade allow {most} metamagics",
+            most
+        )),
+    }
+}
+
 /// Spells and metamagics the character has and couldn't have learned.
 pub fn problems(c: &ComputedCharacter) -> Vec<(&'static str, Said)> {
     let mut out = vec![];
@@ -148,6 +163,7 @@ pub(super) fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option
                 kind if LESSONS.contains(&kind) => {
                     if kind == LESSONS[0] {
                         metamagic_allowed(&c.effects, item.rating, &item.name)?;
+                        room_for_metamagic(c)?;
                     }
                     let known = LESSONS.map(|kind| magic::lessons(&c.base, kind).count());
                     match known.iter().sum::<usize>() < c.base.purchases.initiations.len() {

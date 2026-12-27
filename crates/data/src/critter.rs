@@ -68,6 +68,25 @@ fn label(node: &Value) -> String {
     }
 }
 
+/// Every power that spirits with these names have or could have.
+pub async fn spirit_powers(
+    pool: &SqlitePool,
+    edition: Edition,
+    spirits: &[String],
+) -> DataResult<Vec<String>> {
+    let mut out = std::collections::BTreeSet::new();
+    for (listing, data) in shop::catalogue(pool, edition, "critters/metatypes").await? {
+        if !spirits.contains(&listing.name) {
+            continue;
+        }
+        let own = many(&data["powers"]["power"]);
+        let more = many(&data["optionalpowers"]["power"]);
+        out.extend(own.into_iter().chain(more).map(label));
+        out.extend(optional(&data["bonus"]));
+    }
+    Ok(out.into_iter().collect())
+}
+
 /// The powers a quality leaves to choose from.
 pub(crate) fn optional(bonus: &Value) -> Vec<String> {
     let all = many(&bonus["optionalpowers"]["optionalpower"]);

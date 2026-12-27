@@ -5,7 +5,7 @@
 //! sheet is always a projection of the creation base + all career events.
 
 use crate::engine::{
-    changed, downtime, feeding, habits, magic, people, resonance,
+    allies, changed, downtime, feeding, habits, magic, people, quickening, resonance,
     sr6_arts::{brought, infected, paths},
     sr6_magic, two_forms,
 };
@@ -395,6 +395,16 @@ pub fn project(
                     problems.push(problem);
                 }
             }
+
+            LedgerEvent::Quickening { step } => match quickening::step(&mut working, step) {
+                Ok(karma) => karma_spent += karma,
+                Err(problem) => problems.push(problem),
+            },
+
+            LedgerEvent::Ally { step } => match allies::step(&mut working, step) {
+                Ok(karma) => karma_spent += karma,
+                Err(problem) => problems.push(problem),
+            },
 
             LedgerEvent::CyberzombieMade { items } => {
                 if let Err(problem) = changed::become_zombie(&mut working, items) {

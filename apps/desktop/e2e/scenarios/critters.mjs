@@ -233,6 +233,25 @@ export default ({ page, shot, newCampaign }) => {
       await shot("critters-sr5-sprite");
     },
 
+    async "SR5 critters: a spirit's innate spell is picked"() {
+      await newCampaign("SR5");
+      await choose("critters", "Nymph Spirit (");
+      await number("Force of the critter", "3");
+      await page.click("Make critter");
+      await page.click("Qualities");
+      await page.text("2 bonuses aren't applied yet");
+      await page.select("Fireball");
+      await page.click("Choose for Innate Spell");
+      await page.text("Innate Spell (Fireball)");
+      // Another of its powers asks too.
+      await page.text("1 bonus isn't applied yet");
+      await show("Critter Powers");
+      await shot("critters-sr5-innate");
+      await save();
+      await page.click("⚔ Play");
+      await page.text("Fireball");
+    },
+
     async "SR5 A.I.: Depth, programs and a home node"() {
       await newCampaign("SR5");
       await page.select("A.I.");

@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use personafix_core::engine::{
-    effects::EffectKind, magic::SPIRIT, resonance::ECHO, sheet, spell_limits,
+    critter::POWER, effects::EffectKind, magic::SPIRIT, resonance::ECHO, sheet, spell_limits,
 };
 use personafix_core::model::said::Said;
 use personafix_core::model::{
@@ -114,6 +114,25 @@ fn brought(character: &CharacterDraft, tag: &str) -> Vec<Brought> {
     out
 }
 
+/// Spells that a power of an adept or critter lets the character choose. One that is chosen anew
+/// is another gift.
+fn innate(character: &CharacterDraft) -> Vec<Brought> {
+    let powers = character.adept_powers.iter();
+    let powers = powers.filter_map(|p| Some((&p.id, p.data.as_ref()?, &p.choice)));
+    let critter = character.items.iter().filter(|i| i.kind == POWER);
+    let all = powers.chain(critter.map(|i| (&i.id, &i.data, &i.choice)));
+    let picked = all.filter(|(_, data, choice)| {
+        let asks = data["bonus"].get("selectspell");
+        asks.is_some_and(|node| node.get("@category").is_none()) && !choice.trim().is_empty()
+    });
+    let spells = picked.map(|(source, _, choice)| Brought {
+        id: format!("{GRANTED}{source}:selectspell:{}", choice.trim()),
+        name: choice.trim().to_string(),
+        alchemical: false,
+    });
+    spells.collect()
+}
+
 /// What the character's belongings, qualities and tradition bring that it doesn't have.
 pub async fn missing(pool: &SqlitePool, character: &CharacterDraft) -> DataResult<Gifts> {
     let edition = character.edition;
@@ -150,6 +169,8 @@ pub async fn missing(pool: &SqlitePool, character: &CharacterDraft) -> DataResul
         name,
         alchemical,
     } in brought(character, "addspell")
+        .into_iter()
+        .chain(innate(character))
     {
         let known = |s: &Spell| s.id == id || (s.name == name && s.alchemical == alchemical);
         if !character.spells.iter().any(known) {
@@ -212,6 +233,7 @@ pub async fn settle(pool: &SqlitePool, draft: &mut CharacterDraft) -> DataResult
     for tag in ["addmetamagic", "addecho", "addspell"] {
         ids.extend(brought(draft, tag).into_iter().map(|b| b.id));
     }
+    ids.extend(innate(draft).into_iter().map(|b| b.id));
     ids.extend(
         critter::brought(pool, draft)
             .await?

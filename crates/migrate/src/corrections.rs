@@ -2,7 +2,9 @@
 //!
 //! Each file is a list. A change names an entry by `kind` and `id`, and what it replaces:
 //! `{"kind", "id", "field", "from", "to"}`; `from` is null for a field that isn't there. An entry
-//! with choices becomes several: `{"kind", "copy", "id", "name", "set": {field: value}}`.
+//! with choices becomes several: `{"kind", "copy", "id", "name", "set": {field: value}}`. What the
+//! data doesn't have at all is added: `{"kind", "add", "name", "source", "page", "set"}`, where `add`
+//! is its id.
 
 use std::path::Path;
 
@@ -17,6 +19,7 @@ use crate::error::{MigrateError, MigrateResult};
 enum Correction {
     Change(Change),
     Copy(Copied),
+    Add(Added),
 }
 
 #[derive(Debug, Deserialize)]
@@ -36,6 +39,17 @@ struct Copied {
     copy: String,
     id: String,
     name: String,
+    set: Map<String, Value>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Added {
+    kind: String,
+    add: String,
+    name: String,
+    source: String,
+    page: String,
     set: Map<String, Value>,
 }
 
@@ -77,6 +91,17 @@ fn position(items: &[CatalogItem], kind: &str, id: &str) -> Result<usize, String
     }
 }
 
+fn is_new(items: &[CatalogItem], kind: &str, id: &str, name: &str) -> Result<(), String> {
+    let same = |i: &&CatalogItem| i.kind == kind && (i.id == id || i.name == name);
+    match items.iter().find(same) {
+        None => Ok(()),
+        Some(old) => Err(format!(
+            "{kind} {id} is there already, as {} ({})",
+            old.name, old.id
+        )),
+    }
+}
+
 fn apply(correction: Correction, items: &mut Vec<CatalogItem>) -> Result<(), String> {
     match correction {
         Correction::Change(c) => {
@@ -95,13 +120,7 @@ fn apply(correction: Correction, items: &mut Vec<CatalogItem>) -> Result<(), Str
         }
         Correction::Copy(c) => {
             let at = position(items, &c.kind, &c.copy)?;
-            let same = |i: &&CatalogItem| i.kind == c.kind && (i.id == c.id || i.name == c.name);
-            if let Some(old) = items.iter().find(same) {
-                return Err(format!(
-                    "{} {} is there already, as {} ({})",
-                    c.kind, c.id, old.name, old.id
-                ));
-            }
+            is_new(items, &c.kind, &c.id, &c.name)?;
             let mut new = items[at].clone();
             let data = new.data.as_object_mut();
             let data = data.ok_or_else(|| format!("{} {} has no fields", c.kind, c.copy))?;
@@ -109,6 +128,27 @@ fn apply(correction: Correction, items: &mut Vec<CatalogItem>) -> Result<(), Str
             data.insert("name".to_string(), c.name.clone().into());
             (new.id, new.name) = (c.id, c.name);
             items.insert(at + 1, new);
+        }
+        Correction::Add(c) => {
+            is_new(items, &c.kind, &c.add, &c.name)?;
+            let mut data = c.set;
+            let own = [("name", &c.name), ("source", &c.source), ("page", &c.page)];
+            for (field, value) in own {
+                if data.contains_key(field) {
+                    return Err(format!("{} {} sets its {field} twice", c.kind, c.add));
+                }
+                data.insert(field.to_string(), value.clone().into());
+            }
+            let category = data.get("category").and_then(Value::as_str);
+            items.push(CatalogItem {
+                category: category.unwrap_or_default().to_string(),
+                data: Value::Object(data),
+                kind: c.kind,
+                id: c.add,
+                name: c.name,
+                source: c.source,
+                page: c.page,
+            });
         }
     }
     Ok(())
@@ -181,6 +221,35 @@ mod tests {
             json!({"name": "Hum (Low)", "bonus": {"reach": "3"}})
         );
         assert_eq!(all[0].data["bonus"], "");
+    }
+
+    #[test]
+    fn what_the_data_lacks_is_added() {
+        let add = |id: &str, name: &str, set: Value| {
+            json!([{"kind": "gear/gears", "add": id, "name": name, "source": "YY", "page": "7",
+                "set": set}])
+        };
+        let (done, all) = run(add(
+            "ding",
+            "Ding",
+            json!({"cost": "3", "category": "Bells"}),
+        ));
+        assert_eq!(done.unwrap(), Some(1));
+        let new = all.last().unwrap();
+        assert_eq!((new.id.as_str(), new.category.as_str()), ("ding", "Bells"));
+        assert_eq!((new.source.as_str(), new.page.as_str()), ("YY", "7"));
+        assert_eq!(
+            new.data,
+            json!({"name": "Ding", "cost": "3", "category": "Bells", "source": "YY", "page": "7"})
+        );
+        for (odd, why) in [
+            (add("hum", "Ding", json!({})), "is there already"),
+            (add("ding", "Hum", json!({})), "is there already"),
+            (add("ding", "Ding", json!({"page": "8"})), "twice"),
+        ] {
+            let error = run(odd).0.unwrap_err().to_string();
+            assert!(error.contains(why), "{error}");
+        }
     }
 
     #[test]

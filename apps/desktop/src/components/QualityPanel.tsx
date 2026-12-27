@@ -20,6 +20,7 @@ export default function QualityPanel() {
   const critter = useCharacterStore((s) => s.critter);
   const addItem = useCharacterStore((s) => s.addItem);
   const removeItem = useCharacterStore((s) => s.removeItem);
+  const updateItem = useCharacterStore((s) => s.updateItem);
   const validate = useCharacterStore((s) => s.validate);
   const gameQualities = useGameDataStore((s) => s.qualities);
   const gameDataLoaded = useGameDataStore((s) => s.loaded);
@@ -130,6 +131,7 @@ export default function QualityPanel() {
             karma={null}
             busy={false}
             add={(item) => addItem(item, null)}
+            choose={(item, choice) => updateItem(item.id, { choice })}
             remove={(p) => removeItem(p.item_id)}
           />
         </div>

@@ -13,7 +13,10 @@ use crate::say;
 pub(super) fn support(tag: &str, edition: Edition) -> Option<Support> {
     Some(match tag {
         "drainresist" | "adeptpowerpoints" | "spellcategory" => Support::Applied,
-        "quickeningmetamagic" | "selectmentorspirit" | "selectspell" => Support::Recorded,
+        "quickeningmetamagic" => Support::Applied,
+        "selectmentorspirit" => Support::Recorded,
+        // The character gets the spell that was picked.
+        "selectspell" => Support::Applied,
         _ if edition == Edition::SR4 => return None,
         "spelldicepool"
         | "spellcategorydrain"
@@ -40,7 +43,8 @@ pub(super) fn support(tag: &str, edition: Edition) -> Option<Support> {
         {
             Support::Applied
         }
-        "selecttradition" => Support::Recorded,
+        // It is what reagents are worth that depends on it.
+        "selecttradition" => Support::Applied,
         _ => return None,
     })
 }
@@ -159,6 +163,13 @@ impl<V: Variables + ?Sized> Compiler<'_, V> {
                     self.out.effects.push(Effect::new(kind, one.trim(), 0.0));
                 }
             }
+            // A formula, which is limited to a category, only says what it is for.
+            "selectspell" if node.get("@category").is_none() => {
+                if let Some(name) = self.choice(tag) {
+                    self.out.effects.push(Effect::new(K::Choice, name, 0.0));
+                }
+            }
+            "quickeningmetamagic" => self.out.effects.push(Effect::new(K::Quickening, "", 1.0)),
             "magicianswaydiscount" => self.named(K::WayDiscount, node),
             // The character gets those as things of its own, or picks them elsewhere.
             _ => {}

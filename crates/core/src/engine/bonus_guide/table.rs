@@ -592,6 +592,7 @@ pub const TABLE: &[Row] = &[
         num("val", "Levels").maybe(),
     ]),
     row(Sr5, "magicianswaydiscount", "Magic", "Discounted adept powers", NONE),
+    row(Both, "quickeningmetamagic", "Magic", "Quickened spells", NONE),
     row(Sr5, "focusbindingkarmacost", "Magic", "Karma to bond a focus", &[
         txt("name", "Kind of focus, such as Qi Focus"),
         num("val", "Karma more or less"),
@@ -897,11 +898,12 @@ pub const RAW_ONLY: &[(In, &str)] = &[
     (Sr5, "selectarmor"), // of one armor mod
     (Sr5, "reflexrecorderoptimization"),
     (Both, "adapsin"),
+    (Both, "selectspell"),    // a list to pick from
+    (Sr5, "selecttradition"), // the same
     (Sr5, "burnoutsway"),
     (Sr5, "dealerconnection"),
     (Sr5, "disablebioware"),
     (Sr5, "disablebiowaregrade"),
     (Sr5, "disablecyberwaregrade"),
-    (Sr4, "quickeningmetamagic"),
     (Sr4, "freespiritpowerpoints"),
 ];

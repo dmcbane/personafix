@@ -4,8 +4,10 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::events::LedgerEvent;
+use crate::engine::allies::AllyStep;
 use crate::engine::feeding::FeedStep;
 use crate::engine::habits::HabitStep;
+use crate::engine::quickening::QuickenStep;
 use crate::model::said::{Said, k, name, word};
 use crate::say;
 
@@ -161,6 +163,12 @@ pub fn change(event: &LedgerEvent) -> Change {
         E::Fed {
             step: FeedStep::Reconnected { karma },
         } => (-karma, 0),
+        E::Quickening {
+            step: QuickenStep::Quickened { spell },
+        } => (-spell.karma, 0),
+        E::Ally {
+            step: AllyStep::Bound { karma, .. },
+        } => (-karma, 0),
         E::ItemRemoved { nuyen, .. } => (0, *nuyen),
         E::EntryRecorded { entry } => (entry.karma, entry.nuyen),
         E::RunCompleted { .. }
@@ -176,6 +184,8 @@ pub fn change(event: &LedgerEvent) -> Change {
         | E::EssenceLost { .. }
         | E::Fed { .. }
         | E::Habit { .. }
+        | E::Quickening { .. }
+        | E::Ally { .. }
         | E::CyberzombieMade { .. }
         | E::StreetCredBurned { .. }
         | E::WeekSaved { .. }
@@ -277,6 +287,26 @@ pub fn reason(event: &LedgerEvent) -> Said {
             FeedStep::BoostsOver => say!("Essence boosts are over"),
             FeedStep::Reconnected { .. } => say!("Magic reconnected"),
         },
+        E::Ally { step } => match step {
+            AllyStep::Bound { ally, .. } => say!("Ally spirit: {name}", name = ally.name.as_str()),
+            AllyStep::Lost { name, .. } => {
+                say!("Ally spirit lost: {name}", name = name.as_str())
+            }
+        },
+        E::Quickening { step } => match step {
+            QuickenStep::Quickened { spell } => {
+                say!(
+                    "Quickened {name}",
+                    name = name("spells/spells", &spell.name)
+                )
+            }
+            QuickenStep::Ended { name: spell, .. } => {
+                say!(
+                    "{name} isn't quickened any longer",
+                    name = name("spells/spells", spell)
+                )
+            }
+        },
         E::Habit { step } => match step {
             HabitStep::Used { substance } => say!("Used {name}", name = drug(&substance.name)),
             HabitStep::Dropped { substance } => {
@@ -368,6 +398,8 @@ fn stands_alone(event: &LedgerEvent) -> bool {
         | E::EssenceLost { .. }
         | E::Fed { .. }
         | E::Habit { .. }
+        | E::Quickening { .. }
+        | E::Ally { .. }
         | E::CyberzombieMade { .. }
         | E::StreetCredBurned { .. }
         | E::WeekSaved { .. }

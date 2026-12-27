@@ -16,6 +16,7 @@ import LoadLine from "./LoadLine";
 import MovementLines from "./MovementLines";
 import Feeding from "./Feeding";
 import Habits from "./Habits";
+import Preparations from "./magic/Preparations";
 import Threading from "./resonance/Threading";
 import Edge from "./sr6/Edge";
 import { PlayCard } from "./sr6/Sheet";
@@ -159,8 +160,10 @@ export default function PlayView({ onBack }: Props) {
     setError("");
     try {
       await applyEvents(saved.base.id, events);
+      return true;
     } catch (err) {
       setError(fmtErr(err));
+      return false;
     } finally {
       setLoading(false);
     }
@@ -169,9 +172,9 @@ export default function PlayView({ onBack }: Props) {
   const load = (weapon: WeaponStats, loaded: string) =>
     void apply([{ ItemChanged: { item_id: weapon.id, item_name: weapon.name, change: { loaded }, nuyen: 0, karma: 0 } }]);
 
-  const rollDice = (label = t("{dice}d6", { dice: dicePool }), dice = dicePool) => {
-    const r = thrown(dice, label);
-    if (luck.next) setLuck({ ...luck, next: false });
+  const rollDice = (label = t("{dice}d6", { dice: dicePool }), dice = dicePool, edge = true) => {
+    const r = edge ? thrown(dice, label) : rollPool(dice, label, glitches);
+    if (edge && luck.next) setLuck({ ...luck, next: false });
     setRollResults((prev) => [...prev, r]);
     setTimeout(() => rollScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" }), 50);
     return r;
@@ -451,13 +454,22 @@ export default function PlayView({ onBack }: Props) {
         change={change}
       /> : <>
       <Feeding saved={saved} busy={loading} apply={(events) => void apply(events)} />
-      <Kept saved={saved} sustained={sustained} penalty={sustainMod} change={(sustained) => change({ sustained })} />
+      <Kept saved={saved} sustained={sustained} penalty={sustainMod} change={(sustained) => change({ sustained })} busy={loading} apply={apply} />
       <Casting
         saved={saved}
         wounds={lessDice}
         keep={keep}
         lucky={luck.next}
         roll={(dice, label) => rollDice(label, dice)}
+      />
+      <Preparations
+        saved={saved}
+        less={lessDice}
+        busy={loading}
+        made={condition.preparations ?? []}
+        change={(preparations) => change({ preparations })}
+        apply={apply}
+        roll={(dice, label, edge) => rollDice(label, dice, edge).hits}
       />
       <Threading
         saved={saved}
