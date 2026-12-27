@@ -15,6 +15,7 @@ use super::effects::{
     effective_limits, total,
 };
 use super::feeding;
+use super::habits;
 use super::limbs::{self, LimbAttribute};
 use super::load;
 use super::magic::{self, FETTER, SPIRIT};
@@ -685,6 +686,7 @@ pub fn compute(base: &CharacterBase, limits: Option<&RacialLimits>) -> Sheet {
         effects.extend(super::effects::skills::by_name(&base.qualities));
         effects.extend(changed::effects(base));
         effects.extend(feeding::effects(base));
+        effects.extend(habits::effects(base));
         let rules = base.rules();
         let full = limbs_where(base, "Agility", &effects, |slot| match slot {
             "skull" => rules.on(Rule::SkullForSeekers),

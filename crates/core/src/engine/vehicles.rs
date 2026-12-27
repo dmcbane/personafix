@@ -9,7 +9,8 @@ use ts_rs::TS;
 use super::arms::{self, Facts, WeaponStats};
 use super::consoles;
 use super::expr;
-use super::pools::{Pools, SkillPool};
+use super::habits;
+use super::pools::{Pools, SkillPool, attribute};
 use crate::model::said::{Said, k, name, names, skill_name, word};
 use crate::model::{
     character::ComputedCharacter,
@@ -857,6 +858,17 @@ impl Rolls<'_> {
         self.pool(name, Some(dice - 1), limit, made_of)
     }
 
+    /// What withdrawal takes from a test with these attributes, and what the test is made of then.
+    fn less(&self, codes: &[&str], made_of: Said) -> (i32, Said) {
+        match habits::penalty(&self.c.base, codes) {
+            0 => (0, made_of),
+            taken => (
+                taken,
+                say!("{made_of} − withdrawal {taken}", made_of, taken),
+            ),
+        }
+    }
+
     /// Dice a control rig gives while jumped in.
     fn rig(&self, skill: &SkillPool) -> i32 {
         if self.sr4() {
@@ -897,7 +909,9 @@ impl Rolls<'_> {
                     attribute = word(s.attribute.as_str())
                 ),
             };
-            let dice = s.pool.map(|p| p + handling);
+            let (taken, own) = self.less(&[s.attribute.as_str()], own);
+            let dice = s.alone(self.c).map(|p| p + attribute(self.c, &s.attribute));
+            let dice = dice.map(|p| p + handling - taken);
             let made_of = if dice.is_some() {
                 with(own.clone())
             } else {
@@ -937,7 +951,9 @@ impl Rolls<'_> {
             ),
             false => {
                 let made_of = say!("Reaction {rea} + Intuition {int}", rea, int);
-                self.pool(defense, Some(rea + int), Said::default(), made_of)
+                let (taken, made_of) = self.less(&["REA", "INT"], made_of);
+                let dice = Some(rea + int - taken);
+                self.pool(defense, dice, Said::default(), made_of)
             }
         };
         out.push(VehiclePool {
@@ -1047,7 +1063,7 @@ impl Rolls<'_> {
         let mut out = vec![];
         let limit = say!("Accuracy {accuracy}", accuracy);
         if let Some(gunnery) = self.skill("Gunnery")
-            && let Some(dice) = gunnery.pool
+            && let Some(alone) = gunnery.alone(self.c)
         {
             let a = &self.c.computed_attributes;
             let (agility, logic) = (i32::from(a.agility), i32::from(a.logic));
@@ -1055,20 +1071,24 @@ impl Rolls<'_> {
                 0 => say!("untrained"),
                 rating => say!("{skill} {rating}", skill = skill_name("Gunnery"), rating),
             };
+            let made_of = say!("{own} + {by}", own = own.clone(), by = word("Agility"));
+            let (taken, made_of) = self.less(&["AGI"], made_of);
             let by_hand = self.pool(
                 say!("{name}", name = skill_name("Gunnery")),
-                Some(dice),
+                Some(alone + agility - taken),
                 limit.clone(),
-                say!("{own} + {by}", own = own.clone(), by = word("Agility")),
+                made_of,
             );
             out.push(VehiclePool {
                 by: By::Driver,
                 ..by_hand
             });
-            let dice = dice - agility + logic;
+            let dice = alone + logic;
             if !self.sr4() {
                 let made_of = say!("{own} + {by}", own = own.clone(), by = word("Logic"));
-                let remote = self.pool(say!("Gunnery, remote"), Some(dice), limit.clone(), made_of);
+                let (taken, made_of) = self.less(&["LOG"], made_of);
+                let dice = Some(dice - taken);
+                let remote = self.pool(say!("Gunnery, remote"), dice, limit.clone(), made_of);
                 out.push(VehiclePool {
                     by: By::Remote,
                     ..remote
@@ -1081,9 +1101,10 @@ impl Rolls<'_> {
                     false => (dice, "Logic"),
                 };
                 let made_of = say!("{own} + {by} + control rig {rig}", own, by = word(by), rig);
+                let (taken, made_of) = self.less(&["LOG"], made_of);
                 let jumped = self.pool(
                     say!("Gunnery, jumped in"),
-                    Some(dice + rig),
+                    Some(dice + rig - taken),
                     limit.clone(),
                     made_of,
                 );

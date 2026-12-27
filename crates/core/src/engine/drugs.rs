@@ -95,10 +95,30 @@ fn does(bonus: &Value) -> Vec<Said> {
     for (field, name) in [
         ("initiative", k("Initiative")),
         ("initiativedice", k("initiative dice")),
+        ("initiativepass", k("Initiative Passes")),
     ] {
         if !text(bonus, field).is_empty() {
             does.push(signed(word(name), &text(bonus, field)));
         }
+    }
+    for skill in each(bonus, "specificskill") {
+        let known = name("skills/skills", text(&skill, "name"));
+        does.push(signed(known, &text(&skill, "bonus")));
+    }
+    for skills in each(bonus, "skillattribute") {
+        let attribute = say!(
+            "skills with {attribute}",
+            attribute = word(text(&skills, "name"))
+        );
+        does.push(signed(attribute.into_arg(), &text(&skills, "bonus")));
+    }
+    let ignored = text(&bonus["conditionmonitor"], "thresholdoffset");
+    if let Ok(boxes) = ignored.parse::<i64>() {
+        does.push(say_n!(
+            boxes,
+            "ignores {n} box of damage",
+            "ignores {n} boxes of damage"
+        ));
     }
     for quality in each(bonus, "quality") {
         let one = json!({ "it": quality });
@@ -160,6 +180,11 @@ fn facts(item: &OwnedItem, body: i32) -> Vec<Said> {
                 kind
             ),
         });
+    }
+    let threshold = text(data, "threshold");
+    if matches!(rating.as_str(), "" | "0") && !matches!(threshold.as_str(), "" | "0") {
+        // SR4 has no ratings.
+        out.push(say!("Addiction: threshold {threshold}", threshold));
     }
     let crash = text(data, "crashdamage");
     if !matches!(crash.as_str(), "" | "0") {
@@ -567,6 +592,36 @@ mod tests {
         let cram = "(((12-{BOD}) >= 1)*(12-{BOD}) + ((12-{BOD}) < 1)*1)*3600";
         assert_eq!(time(cram, 3).unwrap(), "9 hours");
         assert_eq!(time(cram, 14).unwrap(), "1 hour");
+    }
+
+    #[test]
+    fn a_drug_of_sr4_works_the_same_way() {
+        let mut one = drug(json!({
+            "attribute": {"name": "REA", "value": "1"}, "initiativepass": "1",
+            "specificskill": {"name": "Juggling", "bonus": "1"},
+            "skillattribute": [{"name": "AGI", "bonus": "-1"}, {"name": "LOG", "bonus": "1"}],
+            "conditionmonitor": {"thresholdoffset": {"$text": "4", "@precedence": "0"}},
+        }));
+        one.kind = "gear/gears".to_string();
+        one.data["rating"] = json!("0");
+        let said = facts(&one, 3);
+        assert_eq!(
+            said[0],
+            "Effect: REA +1, Initiative Passes +1, Juggling +1, skills with AGI -1, \
+             skills with LOG +1, ignores 4 boxes of damage"
+        );
+        // Without a rating there is still a threshold.
+        assert_eq!(said[4], "Addiction: threshold 3");
+        let mut c = base(Edition::SR4);
+        c.items = vec![one];
+        let sheet = sheet::compute(&c, None);
+        assert_eq!(sheet.attributes.reaction, 4);
+        assert_eq!(sheet.total(EffectKind::WoundOffset, Edition::SR4), 4);
+        assert_eq!(sheet.unapplied, Vec::<String>::new());
+        c.items[0].active = false;
+        let sheet = sheet::compute(&c, None);
+        assert_eq!(sheet.attributes.reaction, 3);
+        assert_eq!(sheet.total(EffectKind::WoundOffset, Edition::SR4), 0);
     }
 
     fn component(name: &str, category: &str, level: usize, effects: Value) -> Component {

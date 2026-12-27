@@ -12,8 +12,8 @@ use super::effects::{Effect, EffectKind, Limits, effective_limits, skills::count
 use super::knowledge::{CATEGORIES, native_languages};
 use super::pools::SkillFacts;
 use super::{
-    ai, changed, critter, feeding, magic, magic_prices, natural_magic, people, resonance, sheet,
-    spell_limits, two_forms,
+    ai, changed, critter, feeding, habits, magic, magic_prices, natural_magic, people, resonance,
+    sheet, spell_limits, two_forms,
 };
 use crate::ledger::events::LedgerEvent;
 use crate::model::{
@@ -1054,6 +1054,7 @@ pub fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<(), Said> {
             .or(resonance::check(c, event)?)
             .or(martial_arts::check(c, event)?)
             .or(feeding::check(c, event)?)
+            .or(habits::check(c, event)?)
             .or(critter::check(c, event)?)
             .or(spell_limits::check(c, event)?)
             .or(people::check(c, event)?)

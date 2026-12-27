@@ -209,6 +209,7 @@ async fn sample(pool: &SqlitePool, edition: Edition, critter: bool) -> Value {
         json!({"EssenceDrained": {"now": 500, "reason": "r"}}),
         json!({"EssenceLost": {"amount": 10, "reason": "r"}}),
         json!({"Fed": {"step": {"Reconnected": {"karma": 1}}}}),
+        json!({"Habit": {"step": {"Dropped": {"substance": "s"}}}}),
         json!({"CyberzombieMade": {"items": [item("i7", "cyberware/cyberwares")]}}),
         json!({"ItemAcquired": {"item": item("i8", "gear/gears"), "parent_id": "i1", "nuyen": 1}}),
         json!({"ItemAcquired": {"item": item("i9", "gear/gears"), "nuyen": 1}}),

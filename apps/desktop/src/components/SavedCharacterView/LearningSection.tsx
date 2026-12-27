@@ -155,6 +155,7 @@ export default function LearningSection({
       </Rows>
       <NewKnowledge
         categories={learning.new_knowledge}
+        takes={said(learning.times.knowledge)}
         {...shared}
         onLearn={(r, name) =>
           apply({
@@ -409,10 +410,11 @@ function Groups({
 
 function NewKnowledge({
   categories,
+  takes,
   left,
   applying,
   onLearn,
-}: Shared & { categories: Raise[]; onLearn: (raise: Raise, name: string) => Promise<void> }) {
+}: Shared & { categories: Raise[]; takes: string; onLearn: (raise: Raise, name: string) => Promise<void> }) {
   const [category, setCategory] = useState(categories[0]?.category ?? "");
   const [name, setName] = useState("");
   const raise = categories.find((r) => r.category === category);
@@ -428,7 +430,7 @@ function NewKnowledge({
       >
         {categories.map((r) => (
           <option key={r.category} value={r.category}>
-            {named("skills/categories", r.category)} ({r.karma}k)
+            {named("skills/categories", r.category)} ({r.karma}k, {takes})
           </option>
         ))}
       </select>

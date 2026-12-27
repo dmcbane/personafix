@@ -5,7 +5,7 @@
 //! sheet is always a projection of the creation base + all career events.
 
 use crate::engine::{
-    changed, downtime, feeding, magic, people, resonance,
+    changed, downtime, feeding, habits, magic, people, resonance,
     sr6_arts::{brought, infected, paths},
     sr6_magic, two_forms,
 };
@@ -389,6 +389,13 @@ pub fn project(
                 Err(problem) => problems.push(problem),
             },
 
+            LedgerEvent::Habit { step } => {
+                let now = career.now().map(habits::week);
+                if let Err(problem) = habits::step(&mut working, step, now) {
+                    problems.push(problem);
+                }
+            }
+
             LedgerEvent::CyberzombieMade { items } => {
                 if let Err(problem) = changed::become_zombie(&mut working, items) {
                     problems.push(problem);
@@ -437,6 +444,12 @@ pub fn project(
                 karma,
             } => {
                 let before = essence_left(&working);
+                habits::taking(
+                    &mut working,
+                    item_id,
+                    change.active,
+                    career.now().map(habits::week),
+                );
                 match items::find_mut(&mut working.items, item_id) {
                     Some(item) => change.apply(item),
                     None => problems.push(say!(
@@ -581,7 +594,9 @@ pub fn project(
     computed.total_karma_spent = karma_spent;
     computed.nuyen = nuyen;
     computed.condition = condition;
+    let now = career.now().map(habits::week);
     computed.people = people::of(&computed, career);
+    computed.people.habits = habits::of(&computed, now);
     computed.people.downtime = downtime::of(&computed, events);
     computed.initiation_grade = working.purchases.initiations.len() as u8;
     computed.submersion_grade = working.purchases.submersions.len() as u8;

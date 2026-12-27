@@ -7,7 +7,7 @@ use ts_rs::TS;
 
 use super::effects::{Effect, EffectKind, stack, total};
 use super::load::{self, Load};
-use super::{conditions, knowledge, learning, magic, resonance, sheet};
+use super::{conditions, habits, knowledge, learning, magic, resonance, sheet};
 use crate::model::said::{Said, k, name, word};
 use crate::model::{
     character::ComputedCharacter, edition::Edition, items::OwnedItem, rule_table::Rule,
@@ -76,8 +76,25 @@ pub struct SkillPool {
     pub bonus: i32,
     /// None: can't be tried.
     pub pool: Option<i32>,
+    /// The skill's own dice, before its attribute and what withdrawal takes.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub own: Option<i32>,
     pub specializations: Vec<Specialization>,
     pub situational: Vec<Situational>,
+}
+
+impl SkillPool {
+    /// Its dice without the attribute, for tests that take another one. None: it can't be tried.
+    pub(super) fn alone(&self, c: &ComputedCharacter) -> Option<i32> {
+        let rest = || Some(self.pool? - attribute(c, &self.attribute));
+        self.own.or_else(rest)
+    }
+
+    /// Its dice with another attribute.
+    pub(super) fn rolled_with(&self, c: &ComputedCharacter, code: &str) -> Option<i32> {
+        Some(self.alone(c)? + attribute(c, code) - habits::penalty(&c.base, &[code]))
+    }
 }
 
 /// A limit, or a test made without a skill.
@@ -641,7 +658,8 @@ fn skill(c: &ComputedCharacter, s: Subject, eased: bool) -> SkillPool {
         } else {
             dice
         },
-        pool: pool.map(|p| p.max(0)),
+        own: pool.map(|p| p - attribute),
+        pool: pool.map(|p| (p - habits::penalty(&c.base, &[rolled])).max(0)),
         specializations,
         situational,
     }
@@ -772,54 +790,45 @@ fn unhurt(name: &str, edition: Edition) -> bool {
 
 fn tests(c: &ComputedCharacter) -> Vec<Pool> {
     let sum = |codes: &[&str]| codes.iter().map(|code| attribute(c, code)).sum::<i32>();
-    let of = |name: &'static str, base, kind: Option<EffectKind>| {
+    // With what else counts besides attributes, such as armor.
+    let with = |name: &'static str, codes: &[&str], more: i32, kind: Option<EffectKind>| {
+        let base = sum(codes) + more - habits::penalty(&c.base, codes);
         pool(c, name, base, move |e| {
             Some(e.kind) == kind || (e.kind == EffectKind::Test && e.name == name)
         })
     };
+    let of = |name, codes: &[&str], kind| with(name, codes, 0, kind);
     let judge = Some(EffectKind::JudgeIntentions);
     let resist = Some(EffectKind::DamageResistance);
     let dodge = Some(EffectKind::Dodge);
     let armor = c.effective_armor as i32;
     let sr4 = c.base.edition == Edition::SR4;
     let mut out = vec![
-        of(
-            k("Composure"),
-            sum(&["WIL", "CHA"]),
-            Some(EffectKind::Composure),
-        ),
-        of(k("Judge intentions"), sum(&["INT", "CHA"]), judge),
-        of(k("Memory"), sum(&["LOG", "WIL"]), Some(EffectKind::Memory)),
-        of(k("Lift and carry"), sum(&["STR", "BOD"]), None),
+        of(k("Composure"), &["WIL", "CHA"], Some(EffectKind::Composure)),
+        of(k("Judge intentions"), &["INT", "CHA"], judge),
+        of(k("Memory"), &["LOG", "WIL"], Some(EffectKind::Memory)),
+        of(k("Lift and carry"), &["STR", "BOD"], None),
     ];
     let drain = magic::drain_attributes(&c.base);
     if !drain.is_empty() {
         let codes: Vec<&str> = drain.iter().map(String::as_str).collect();
         let resist = Some(EffectKind::DrainResistance);
-        out.push(of(k("Drain"), sum(&codes), resist));
+        out.push(of(k("Drain"), &codes, resist));
     }
     let fading = c.computed_attributes.resonance;
     let fading = fading.map(|_| resonance::fading_attributes(&c.base));
     if let Some(codes) = fading {
         let codes: Vec<&str> = codes.iter().map(String::as_str).collect();
-        out.push(of(k("Fading"), sum(&codes), None));
+        out.push(of(k("Fading"), &codes, None));
     }
     if sr4 {
         let impact = c.impact_armor.unwrap_or(c.effective_armor) as i32;
-        out.push(of(k("Defense"), sum(&["REA"]), dodge));
-        out.push(of(
-            k("Resist damage: ballistic"),
-            sum(&["BOD"]) + armor,
-            resist,
-        ));
-        out.push(of(
-            k("Resist damage: impact"),
-            sum(&["BOD"]) + impact,
-            resist,
-        ));
+        out.push(of(k("Defense"), &["REA"], dodge));
+        out.push(with(k("Resist damage: ballistic"), &["BOD"], armor, resist));
+        out.push(with(k("Resist damage: impact"), &["BOD"], impact, resist));
     } else {
-        out.push(of(k("Defense"), sum(&["REA", "INT"]), dodge));
-        out.push(of(k("Resist damage"), sum(&["BOD"]) + armor, resist));
+        out.push(of(k("Defense"), &["REA", "INT"], dodge));
+        out.push(with(k("Resist damage"), &["BOD"], armor, resist));
     }
     let against_spells = pool(c, SPELLS, 0, |e| {
         e.kind == EffectKind::Test && e.name == SPELLS
@@ -831,7 +840,7 @@ fn tests(c: &ComputedCharacter) -> Vec<Pool> {
     }
     for (name, codes) in listed {
         let kind = (name == "Resist judged intentions").then_some(EffectKind::JudgeIntentions);
-        let mut test = of(name, sum(codes), kind);
+        let mut test = of(name, codes, kind);
         let magical = ["spells", "illusions", "manipulation", "Decrease"];
         if magical.iter().any(|m| name.contains(m)) {
             test.value += against_spells.bonus;

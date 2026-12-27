@@ -3,6 +3,7 @@ use serde_json::Value;
 use ts_rs::TS;
 
 use crate::engine::feeding::FeedStep;
+use crate::engine::habits::HabitStep;
 use crate::engine::sr6_arts::paths::StepTaken;
 use crate::model::{
     condition::Condition,
@@ -217,6 +218,10 @@ pub enum LedgerEvent {
     /// SR5: what one of the Infected does with Essence.
     Fed {
         step: FeedStep,
+    },
+    /// SR4 and SR5: a dose, an Addiction Test or withdrawal.
+    Habit {
+        step: HabitStep,
     },
     /// SR4: the character became a cyberzombie, with the powers and lifestyle that belong to it.
     CyberzombieMade {

@@ -239,8 +239,7 @@ fn threading(c: &ComputedCharacter, form: &str, skill: &str) -> Option<i32> {
         e.kind == EffectKind::Skill && e.name == skill.name && e.condition == "Threading"
     });
     let action = action.map(|e| e.value as i32).sum::<i32>();
-    let own = attribute(c, &skill.attribute);
-    let pool = skill.pool? - own + attribute(c, "RES") + special + action;
+    let pool = skill.rolled_with(c, "RES")? + special + action;
     Some(pool.max(0))
 }
 
@@ -262,7 +261,7 @@ fn form(c: &ComputedCharacter, form: &ComplexForm) -> FormDice {
         };
         let known = c.pools.skills.iter().find(|s| s.name == skill);
         // The form's rating stands in for the attribute.
-        let pool = known.and_then(|s| Some(s.pool? - attribute(c, &s.attribute)));
+        let pool = known.and_then(|s| s.alone(c));
         let attributes = ["BOD", "AGI", "REA", "STR", "CHA", "INT", "LOG", "WIL"].into_iter();
         let attributes = attributes.filter(|_| c.base.rules().on(Rule::FormsWithAttribute));
         let with = |code: &str| Some((code.to_string(), (pool? + attribute(c, code)).max(0)));

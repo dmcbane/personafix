@@ -152,6 +152,8 @@ async fn each_correction_changes_what_it_should() {
         let before = shown(&d);
         let mut new = item(&e.kind, &name, e.rating, data.clone());
         new.choice = e.choice.clone();
+        // Drugs do nothing until taken, and some have no effects to test.
+        new.active = !new.data["bonus"].is_null();
         match e.kind.as_str() {
             "qualities/qualities" => d.qualities.push(Quality {
                 id: "it".to_string(),

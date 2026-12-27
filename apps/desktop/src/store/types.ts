@@ -241,7 +241,50 @@ export type LedgerEvent =
   | { EssenceDrained: { now: number; reason: string } }
   | { EssenceLost: { amount: number; reason: string } }
   | { Fed: { step: FeedStep } }
+  | { Habit: { step: HabitStep } }
   | { CyberzombieMade: { items: OwnedItem[] } };
+
+/** SR4 and SR5: something one can get hooked on. */
+export interface Substance {
+  name: string;
+  /** SR5: the higher it is, the sooner a test is due. SR4 has none. */
+  rating: number;
+  threshold: number;
+  physical: boolean;
+  mental: boolean;
+}
+
+export type HabitStep =
+  | { Used: { substance: Substance } }
+  | { Dropped: { substance: string } }
+  /** At the worst level a failed one takes Body or Willpower instead of bringing a quality. */
+  | { Tested: { substance: Substance; failed: boolean; quality: Quality | null; attribute: string } }
+  | { Withdrawal: { substance: string; on: boolean } }
+  /** SR5: the test after weeks without it. */
+  | { StayedClean: { substance: string; failed: boolean } }
+  | { Belongs: { substance: string; quality: string } };
+
+export interface HabitSheet {
+  substance: Substance;
+  /** The id of the addiction; empty if not addicted. */
+  quality: string;
+  /** What a failed test brings; empty if it can't get worse. */
+  worse: string;
+  /** SR5: weeks until a test is due. null: no calendar, or nothing is due. */
+  due_in: number | null;
+  threshold: number;
+  craving: number;
+  /** SR5: weeks from one craving to the next; 0: every day. */
+  every: number | null;
+  withdrawal: boolean;
+  penalty: number;
+  /** SR5: weeks to go until a test allows buying it off. */
+  clean_in: number | null;
+  /** SR5: that test was passed. */
+  beaten: boolean;
+  /** SR5: which attribute a failed test takes at the worst level. */
+  pays: string[];
+}
 
 /** SR5: what the Infected do with Essence. No karma: a geas. */
 export type FeedStep = { Boosted: { attribute: string } } | "BoostsOver" | { Reconnected: { karma: number } };
@@ -2108,6 +2151,7 @@ export interface People {
   exchange: [number, number] | null;
   /** Nuyen that comes in every month, from a job or a trust fund. */
   income: number;
+  habits: HabitSheet[];
   /** What was learned since the last run; null if none was written down. */
   downtime: { run: string; trained: { what: Said; takes: Said }[]; least: Said; notes: Said[] } | null;
   /** SR6: favours asked for this month and bought this week, by contact. */

@@ -9,7 +9,7 @@ use ts_rs::TS;
 use super::{
     consoles::{self, Console, NoiseReduction},
     effects::{Effect, EffectKind, total},
-    expr, pools,
+    expr, habits, pools,
 };
 use crate::model::said::{Said, k, name};
 use crate::model::{
@@ -409,7 +409,7 @@ fn initiative(c: &ComputedCharacter, device: &Device) -> Vec<MatrixInitiative> {
 /// A skill without its attribute. None: it can't be tried.
 fn skill(c: &ComputedCharacter, name: &str) -> Option<i32> {
     let found = c.pools.skills.iter().find(|s| s.name == name)?;
-    Some(found.pool? - pools::attribute(c, &found.attribute))
+    found.alone(c)
 }
 
 fn sr4_pools(
@@ -530,6 +530,8 @@ fn sr5_pools(
             let name = part.split('}').next().unwrap_or_default();
             vars.push((name, named(name)?.into()));
         }
+        let codes: Vec<&str> = vars.iter().map(|(name, _)| *name).collect();
+        let taken = f64::from(habits::penalty(&c.base, &codes));
         // "Varies" and "None" are no roll of the character's.
         let dice = expr::evaluate(own, vars.as_slice()).ok()?;
         let limit = action.limit.trim_matches(['{', '}']);
@@ -541,7 +543,7 @@ fn sr5_pools(
         let limit = icon(limit_name).or_else(own_limit);
         Some(MatrixPool {
             name: action.name.clone(),
-            dice: dice.max(0.0) as i32,
+            dice: (dice - taken).max(0.0) as i32,
             limit_name: limit.map_or(String::new(), |_| limit_name.to_string()),
             limit: limit.unwrap_or(0),
             defense: action.defense,

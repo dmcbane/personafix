@@ -5,6 +5,7 @@ use ts_rs::TS;
 
 use super::events::LedgerEvent;
 use crate::engine::feeding::FeedStep;
+use crate::engine::habits::HabitStep;
 use crate::model::said::{Said, k, name, word};
 use crate::say;
 
@@ -169,6 +170,7 @@ pub fn change(event: &LedgerEvent) -> Change {
         | E::EssenceDrained { .. }
         | E::EssenceLost { .. }
         | E::Fed { .. }
+        | E::Habit { .. }
         | E::CyberzombieMade { .. }
         | E::StreetCredBurned { .. }
         | E::WeekSaved { .. }
@@ -177,6 +179,10 @@ pub fn change(event: &LedgerEvent) -> Change {
         | E::Undone { .. } => (0, 0),
     };
     Change { karma, nuyen }
+}
+
+fn drug(called: &str) -> crate::model::said::Arg {
+    name(crate::engine::drugs::DRUG, called)
 }
 
 /// What an event was, in a few words.
@@ -266,6 +272,29 @@ pub fn reason(event: &LedgerEvent) -> Said {
             FeedStep::BoostsOver => say!("Essence boosts are over"),
             FeedStep::Reconnected { .. } => say!("Magic reconnected"),
         },
+        E::Habit { step } => match step {
+            HabitStep::Used { substance } => say!("Used {name}", name = drug(&substance.name)),
+            HabitStep::Dropped { substance } => {
+                say!("{name} isn't followed any longer", name = drug(substance))
+            }
+            HabitStep::Tested {
+                substance, failed, ..
+            } => match failed {
+                true => say!("Hooked on {name}", name = drug(&substance.name)),
+                false => say!("Resisted {name}", name = drug(&substance.name)),
+            },
+            HabitStep::Withdrawal { substance, on } => match on {
+                true => say!("Withdrawal: {name}", name = drug(substance)),
+                false => say!("Withdrawal is over: {name}", name = drug(substance)),
+            },
+            HabitStep::StayedClean { substance, failed } => match failed {
+                true => say!("Couldn't stay clean: {name}", name = drug(substance)),
+                false => say!("Stayed clean: {name}", name = drug(substance)),
+            },
+            HabitStep::Belongs { substance, .. } => {
+                say!("What {name} belongs to", name = drug(substance))
+            }
+        },
         E::CyberzombieMade { .. } => say!("Became a cyberzombie"),
         E::EssenceDrained { reason, .. } | E::EssenceLost { reason, .. } => {
             or(reason, say!("Essence"))
@@ -333,13 +362,17 @@ fn stands_alone(event: &LedgerEvent) -> bool {
         | E::EssenceDrained { .. }
         | E::EssenceLost { .. }
         | E::Fed { .. }
+        | E::Habit { .. }
         | E::CyberzombieMade { .. }
         | E::StreetCredBurned { .. }
         | E::WeekSaved { .. }
         | E::WeekRemoved { .. } => true,
         // What a quality brought goes with the quality.
         E::ContactSaved { contact, .. } => contact.brought_by.is_empty(),
-        E::ItemChanged { change, .. } => change.months.is_some(),
+        E::ItemChanged { change, .. } => {
+            // A drug taken by mistake would count.
+            change.months.is_some() || change.active == Some(true)
+        }
         // What brings something else is followed by it, so it isn't last.
         E::SkillImproved { karma_cost, .. }
         | E::KnowledgeSkillImproved { karma_cost, .. }

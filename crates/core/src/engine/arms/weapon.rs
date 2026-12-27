@@ -609,7 +609,8 @@ impl Weapon<'_> {
         let Some(known) = self.user.c.pools.skills.iter().find(same) else {
             return (None, String::new());
         };
-        let Some(mut pool) = known.pool else {
+        // Not below 0 only once everything is counted.
+        let Some(mut pool) = known.rolled_with(self.user.c, &known.attribute) else {
             return (None, String::new());
         };
         if let Some(agility) = self.agility.filter(|_| known.attribute == "AGI") {

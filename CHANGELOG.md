@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.112.0] - 2026-12-27
+
+### Added
+- Addiction in play. Taking a drug starts its clock: SR5 says from the calendar when an Addiction Test is due and how the threshold falls in weeks without (core p. 414-415). In SR4 the gamemaster says when (SR4A p. 256-257). Anything else that is addictive, such as hot-sim, can be entered by hand.
+- A failed test brings the addiction, or makes it a level worse, without karma. SR5: at the worst level it takes a point of Body or Willpower and of its maximum. It can all be taken back, and so can a drug taken by mistake.
+- Cravings with their dice, and withdrawal: in SR5 it takes dice from every test with Physical or Mental attributes until the next dose, weapons, vehicles, Matrix and combat actions included (core p. 77-78). After enough weeks without there is a test for buying the addiction off (p. 415).
+- SR5: a severe addiction takes 2 dice from Social skills at all times (core p. 78).
+- The drug list describes bonuses to skills, damage that is ignored, and thresholds of drugs without a rating.
+- SR4 drugs can have effects and thresholds, for those who enter them in their own corrections. Without them the gamemaster sets the threshold.
+- The time a new knowledge skill takes, next to its price.
+
 ## [0.111.0] - 2026-12-27
 
 ### Added

@@ -18,6 +18,7 @@ pub mod essence;
 pub mod expr;
 pub mod feeding;
 pub mod fit;
+pub mod habits;
 pub mod knowledge;
 pub mod learning;
 pub mod limbs;

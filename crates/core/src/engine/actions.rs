@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::arms::WeaponStats;
-use super::{expr, matrix, pools};
+use super::{expr, habits, matrix, pools};
 use crate::model::{character::ComputedCharacter, edition::Edition, items::OwnedItem, said::k};
 use crate::rules::martial_arts::TECHNIQUE;
 
@@ -304,11 +304,11 @@ impl Reader<'_> {
     fn skill(&self, name: &str) -> Result<i32, Miss> {
         let mut all = self.c.pools.skills.iter();
         let found = all.find(|s| s.name == name).ok_or(Miss::Unread)?;
-        let pool = found.pool.ok_or(Miss::Lacking)?;
+        let own = found.alone(self.c).ok_or(Miss::Lacking)?;
         if !self.untrained && found.rating < 1 {
             return Err(Miss::Lacking);
         }
-        Ok(pool - pools::attribute(self.c, &found.attribute) + self.special(name))
+        Ok(own + self.special(name))
     }
 
     fn special(&self, skill: &str) -> i32 {
@@ -337,10 +337,18 @@ impl Reader<'_> {
                     "" => self.special(&weapon.skill),
                     _ => 0,
                 };
-                Ok(pool - pools::attribute(self.c, "AGI") + more)
+                let taken = habits::penalty(&self.c.base, &["AGI"]);
+                Ok(pool + taken - pools::attribute(self.c, "AGI") + more)
             }
             _ => self.skill(token),
         }
+    }
+
+    /// The dice of a test of its own, less what withdrawal takes from its attributes.
+    fn test(&self, text: &str, weapon: Option<&WeaponStats>) -> Result<i32, Miss> {
+        let tokens = text.split('{').skip(1);
+        let codes: Vec<&str> = tokens.filter_map(|p| p.split('}').next()).collect();
+        Ok(self.dice(text, weapon)? - habits::penalty(&self.c.base, &codes))
     }
 
     fn dice(&self, text: &str, weapon: Option<&WeaponStats>) -> Result<i32, Miss> {
@@ -373,7 +381,11 @@ impl Reader<'_> {
     }
 
     fn way(&self, dice: &str, limit: &str, weapon: Option<&WeaponStats>) -> Result<Way, Miss> {
-        let dice = self.dice(dice, weapon)?;
+        // What is added to a defense was counted with the defense.
+        let dice = match self.untrained {
+            true => self.test(dice, weapon)?,
+            false => self.dice(dice, weapon)?,
+        };
         let (limit_name, limit) = self.limit(limit, weapon).unwrap_or_default();
         Ok(Way {
             with: weapon.map(|w| w.name.clone()).unwrap_or_default(),

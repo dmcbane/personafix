@@ -143,6 +143,27 @@ export function formatEvent(evt: LedgerEvent): { label: string; detail: string; 
     const { karma } = step.Reconnected;
     return { label: t("Magic reconnected"), detail: karma > 0 ? `${karma}k` : t("with a geas"), color: PURPLE };
   }
+  if ("Habit" in evt) {
+    const { step } = evt.Habit;
+    const drug = (called: string) => name(["drugs/drugs", "gear/gears"], called);
+    if ("Used" in step) return { label: t("Used {name}", { name: drug(step.Used.substance.name) }), detail: "", color: PURPLE };
+    if ("Dropped" in step) return { label: t("{name} isn't followed any longer", { name: drug(step.Dropped.substance) }), detail: "", color: PURPLE };
+    if ("Withdrawal" in step) {
+      const { substance, on } = step.Withdrawal;
+      return { label: on ? t("Withdrawal: {name}", { name: drug(substance) }) : t("Withdrawal is over: {name}", { name: drug(substance) }), detail: "", color: PURPLE };
+    }
+    if ("StayedClean" in step) {
+      const { substance, failed } = step.StayedClean;
+      return { label: failed ? t("Couldn't stay clean: {name}", { name: drug(substance) }) : t("Stayed clean: {name}", { name: drug(substance) }), detail: "", color: PURPLE };
+    }
+    if ("Belongs" in step) return { label: t("What {name} belongs to", { name: drug(step.Belongs.substance) }), detail: "", color: PURPLE };
+    const { substance, failed, quality, attribute } = step.Tested;
+    return {
+      label: failed ? t("Hooked on {name}", { name: drug(substance.name) }) : t("Resisted {name}", { name: drug(substance.name) }),
+      detail: quality ? name("qualities/qualities", quality.name) : attribute && `${t(attribute)} −1`,
+      color: PURPLE,
+    };
+  }
   return { label: t("Event"), detail: JSON.stringify(evt), color: "text-cyber-text-dim" };
 }
 

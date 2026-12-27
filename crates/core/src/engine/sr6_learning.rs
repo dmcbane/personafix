@@ -352,6 +352,9 @@ fn price(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<(i32, i32)
         | LedgerEvent::WeekRemoved { .. }
         | LedgerEvent::HouseRulesChanged { .. }
         | LedgerEvent::Undone { .. } => return Ok(None),
+        LedgerEvent::Habit { .. } => {
+            return Err(say!("That belongs to SR4 and SR5"));
+        }
         LedgerEvent::Fed { .. } => {
             return Err(say!("That belongs to SR5"));
         }

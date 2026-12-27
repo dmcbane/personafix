@@ -410,7 +410,7 @@ Order: wrong numbers and characters that can't be made (PF-1 to PF-9), Firing Sq
 - id: PF-24 status: done   deps: []        desc: Rigging and Matrix (0.109.0): noise, Overwatch Score, marks (SR5 core p. 230-232, 236), dice of Full Matrix Defense (p. 240), consoles with Sharing and slaved drones (p. 267), drone initiative (p. 270, SR4A p. 245), Matrix damage of vehicles, Smartsoft (Rigger 5.0 p. 127), limits of SR4 upgrades (SR4A p. 222). SR4 sensors needed nothing: Improved Sensor Array only lets a bigger package fit (Arsenal p. 138), which is bought by itself. Open: the dice of hot-sim, where core p. 230 (+2) and p. 266 (+1) disagree.
 - id: PF-25 status: done   deps: [PF-2]    desc: SR5 Essence Drain and loss of the Infected in play, with Magic following (Run Faster p. 134, 141). Done in 0.110.0: `engine/feeding.rs`, on the play screen. The weeks that powers cost are only a reminder, and a geas is taken by hand.
 - id: PF-26 status: done   deps: []        desc: Time in the calendar: training times and limits of downtime in SR5 (core p. 103-107) and SR6 (core p. 68), SR4 learning times (SR4A p. 270), favours with their limits. Done in 0.111.0: `engine/downtime.rs` and `Career::favors`. SR5 has no time for submersion and qualities, SR4 none for attributes. A teacher takes off a quarter by SR5 core p. 105, but a day per hit by p. 141; the app names the quarter.
-- id: PF-27 status: todo   deps: [PF-7]    desc: Addiction over time: tests due, worse steps, withdrawal (SR5 core p. 414-415). SR4 drugs have no effects in the data at all; enter them as in PF-7.
+- id: PF-27 status: done   deps: [PF-7]    desc: Addiction over time: tests due, worse steps, withdrawal (SR5 core p. 414-415). SR4 drugs have no effects in the data at all; enter them as in PF-7.
 - id: PF-28 status: todo   deps: [PF-7]    desc: Contacts and trade: SR6 Connection raised for karma, nuyen and time (Companion p. 162; the note "no price found" in PC-15 was wrong), heat spreading between factions (p. 190-195), upkeep of groups and asking them for favours, up to Loyalty a month (p. 173-176), buying and selling through a contact with a proposed price in SR5 (core p. 418-419) and SR6 (core p. 244-246). Sample contacts for SR4 (SR4A p. 289-292).
   accept: (PF-21 to PF-28) each rule has a test with the page it comes from, works in play, can be undone like other events, and never blocks a group that ignores it.
 
@@ -464,6 +464,8 @@ printing and Chummer's data differ, **the book wins** (PF-42, above).
   accept: each one changes a number or has a line that says to look it up; tests use invented entries.
 - id: PF-56 status: todo   deps: []        desc: The hub test `the_app_can_end_at_every_moment` can fail under load: it depends on chance whether it ends the app between writing and sending. Seen once on 2026-12-27; alone it passed 4 of 4.
   accept: the moment is brought about on purpose, and the test passes 20 times in a row beside a full build.
+- id: PF-57 status: todo   deps: [PF-27]   desc: Overdoses: damage from taking a drug while on it, or on one with a shared effect, in SR5 (core p. 415), and the guideline of SR4A p. 257; tolerance from Arsenal p. 73 (optional there).
+  accept: each rule has a test with its page, only gives notes or proposes damage, and can be undone.
 
 - id: PF-44 status: dropped deps: []       desc: The web version, phase 2 of the first plan. Dale, 2026-12-27: not wanted; the hub does what phones need from a server.
 

@@ -15,6 +15,7 @@ import { PowerLines } from "./CritterPowers";
 import LoadLine from "./LoadLine";
 import MovementLines from "./MovementLines";
 import Feeding from "./Feeding";
+import Habits from "./Habits";
 import Threading from "./resonance/Threading";
 import Edge from "./sr6/Edge";
 import { PlayCard } from "./sr6/Sheet";
@@ -541,6 +542,7 @@ export default function PlayView({ onBack }: Props) {
           {sr6 && <Reminders saved={saved} change={change} at={["Drugs"]} />}
         </div>
       )}
+      {!sr6 && <Habits saved={saved} busy={loading} apply={(events) => void apply(events)} onRoll={(dice, label) => rollDice(label, dice)} />}
       {saved.vehicles.length > 0 && (
         <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4 space-y-3">
           <h2 className="text-sm font-semibold text-cyber-heading font-mono">// {t("Vehicles")}</h2>

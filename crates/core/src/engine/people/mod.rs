@@ -11,6 +11,7 @@ use ts_rs::TS;
 
 use crate::engine::downtime::Downtime;
 use crate::engine::effects::EffectKind;
+use crate::engine::habits::HabitSheet;
 use crate::engine::sr6_arts::paths::{self, StepTaken};
 use crate::ledger::events::LedgerEvent;
 use crate::model::said::{Said, name};
@@ -50,6 +51,9 @@ pub struct People {
     /// SR6: favours of this month and week, by contact. Empty without a calendar.
     #[serde(default)]
     pub favors: BTreeMap<String, Favors>,
+    /// SR4 and SR5: what can hook it, or has.
+    #[serde(default)]
+    pub habits: Vec<HabitSheet>,
 }
 
 /// SR6: what became of a contact's favours lately (Companion p. 173-175).
@@ -83,7 +87,7 @@ fn month((year, week): (i32, u8)) -> (i32, u8) {
 
 impl Career {
     /// The latest week there is. Notes on earlier ones can be changed at any time.
-    fn now(&self) -> Option<(i32, u8)> {
+    pub fn now(&self) -> Option<(i32, u8)> {
         self.weeks.keys().next_back().copied()
     }
 
@@ -181,6 +185,7 @@ pub fn of(c: &ComputedCharacter, career: Career) -> People {
             .sum::<f64>() as i32,
         downtime: None,
         favors,
+        habits: vec![],
     }
 }
 
