@@ -5,7 +5,7 @@
 use super::{martial_arts, sr4::SR4Rules, traits::CharacterRules};
 use crate::engine::{
     effects::{Effect, EffectKind},
-    learning, magic, magic_prices,
+    learning, magic, magic_prices, natural_magic,
     qualities::allowance,
     resonance, sr4_forms,
 };
@@ -108,11 +108,12 @@ pub fn cost_primary(draft: &CharacterDraft, limits: &RacialLimits) -> i32 {
 pub fn cost_special(draft: &CharacterDraft, limits: &RacialLimits) -> i32 {
     let karma = method(draft).karma;
     let a = &draft.attributes;
-    let talent: i32 = [a.magic, a.resonance]
+    // What comes with the character's nature or talent is paid for with that.
+    let natural = natural_magic::of(&draft.as_base()).map(|n| (n.start, n.max.max(6)));
+    let talent: i32 = [(a.magic, natural.unwrap_or((1, 6))), (a.resonance, (1, 6))]
         .into_iter()
-        .flatten()
-        .filter(|v| *v > 0)
-        .map(|v| attribute(v, (1, 6), draft.rules(), karma))
+        .filter_map(|(v, range)| Some((v.filter(|v| *v > 0)?, range)))
+        .map(|(v, range)| attribute(v, range, draft.rules(), karma))
         .sum();
     attribute(a.edge, limits.edge, draft.rules(), karma) + talent
 }

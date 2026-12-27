@@ -8,10 +8,9 @@ use crate::model::said::k;
 use crate::model::{
     attributes::{Attributes, RacialLimits},
     build::{BuildMethod, BuildSettings},
-    character::CharacterDraft,
+    character::{CharacterBase, CharacterDraft},
     life_modules::{LifeModule, ModuleGrant},
     magic::MagicTradition,
-    priority::PrioritySelection,
     qualities::{Quality, QualityType},
     rule_table::Rule,
     skills::{Skill, SkillGroup, Specialization},
@@ -22,7 +21,7 @@ use crate::engine::{
     ai, critter,
     effects::{Effect, EffectKind, total},
     learning::{self, Trait, exact_cost, round_up},
-    magic,
+    magic, natural_magic,
     people::contacts,
     qualities::{is_free, metagenic_limit},
     resonance::{self, SpecialLoss},
@@ -80,14 +79,14 @@ pub fn is_point_buy(build: &BuildSettings) -> bool {
 }
 
 /// Magic or Resonance before points and karma. None: the character has neither.
-pub fn special_start(
-    tradition: Option<MagicTradition>,
-    priority: Option<&PrioritySelection>,
-    recorded: Option<u8>,
-    build: &BuildSettings,
-) -> Option<u8> {
-    let tradition = tradition?;
-    recorded.or_else(|| {
+pub fn special_start(base: &CharacterBase, build: &BuildSettings) -> Option<u8> {
+    let Some(tradition) = base.magic_tradition else {
+        // One recorded is what a talent's priority gave on top of it.
+        let recorded = base.purchases.special_start;
+        return recorded.or_else(|| Some(natural_magic::of(base)?.start));
+    };
+    let priority = base.priority_selection.as_ref();
+    base.purchases.special_start.or_else(|| {
         if is_point_buy(build) {
             return Some(1);
         }
@@ -204,12 +203,7 @@ impl Calculator<'_> {
         let (levels, cost) = self.attribute("edge", a.edge, l.edge, 0);
         out.special_points += levels.points;
         karma += cost;
-        let start = special_start(
-            self.draft.magic_tradition,
-            self.draft.priority_selection.as_ref(),
-            self.draft.purchases.special_start,
-            self.build,
-        );
+        let start = special_start(&self.draft.as_base(), self.build);
         for (name, value, loss) in [
             ("magic", a.magic, self.losses.magic),
             ("resonance", a.resonance, self.losses.resonance),

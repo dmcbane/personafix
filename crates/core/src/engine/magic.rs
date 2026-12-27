@@ -12,6 +12,7 @@ use super::{
     effects::{Effect, EffectKind, Limits, effective_limits, stack, total},
     expr,
     magic_prices::{self, MagicPrices},
+    natural_magic,
     pools::attribute,
     requirements::{Facts, check},
     resonance::PersonaInitiative,
@@ -148,6 +149,9 @@ pub fn of(c: &ComputedCharacter) -> Magic {
 
 fn astral(c: &ComputedCharacter) -> Option<PersonaInitiative> {
     c.computed_attributes.magic.filter(|m| *m > 0)?;
+    if natural_magic::dormant(&c.base).is_some() {
+        return None;
+    }
     Some(PersonaInitiative {
         name: "Astral".to_string(),
         score: 2 * i32::from(c.computed_attributes.intuition),
@@ -301,13 +305,7 @@ pub fn adept_points(c: &ComputedCharacter) -> i32 {
 fn start(base: &CharacterBase) -> u8 {
     let build = base.build.clone();
     let build = build.unwrap_or_else(|| BuildSettings::standard(base.edition));
-    let start = special_start(
-        base.magic_tradition,
-        base.priority_selection.as_ref(),
-        base.purchases.special_start,
-        &build,
-    );
-    start.unwrap_or(0)
+    special_start(base, &build).unwrap_or(0)
 }
 
 /// What a mystic adept's second Magic comes to.
@@ -988,6 +986,9 @@ pub(super) fn check_event(c: &ComputedCharacter, event: &LedgerEvent) -> Result<
     else {
         return Ok(None);
     };
+    if let Some(problem) = natural_magic::not_active(&c.base) {
+        return Err(problem);
+    }
     let taken = c.base.purchases.initiations.len();
     let mut magic = c.computed_attributes.magic;
     if c.base.magic_tradition == Some(MagicTradition::MysticAdept)
@@ -1061,6 +1062,14 @@ pub fn problems(c: &ComputedCharacter) -> Vec<(&'static str, Said)> {
     }
     let bonded = foci(c).into_iter().filter(|f| f.bonded).count() as i32;
     let force = bonded_force(c);
+    if let Some(problem) = natural_magic::not_active(base) {
+        if grade > 0 {
+            out.push(("initiations", problem.clone()));
+        }
+        if bonded > 0 {
+            out.push(("foci", problem));
+        }
+    }
     if bonded > magic {
         let message = say!(
             "{bonded} foci are bonded; Magic allows {magic}",

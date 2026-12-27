@@ -23,6 +23,7 @@ pub mod magic_prices;
 pub mod market;
 pub mod matrix;
 pub mod movement;
+pub mod natural_magic;
 mod natural_weapons;
 pub mod pairs;
 pub mod people;

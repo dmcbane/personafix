@@ -18,7 +18,7 @@ use crate::engine::{
     effects::{Effect, EffectKind, total},
     fit,
     learning::{self, Trait},
-    magic,
+    magic, natural_magic,
     people::contacts,
     qualities, resolver,
     resonance::{self, SpecialLoss},
@@ -84,7 +84,22 @@ impl SR5Rules {
         let priority = priority.filter(|_| !is_point_buy(build));
         let level = priority.map(|p| p.magic_or_resonance);
         let rating = draft.attributes.magic.or(draft.attributes.resonance);
+        let base = draft.as_base();
+        let natural = natural_magic::of(&base);
         let Some(tradition) = draft.magic_tradition else {
+            if let Some(problem) = natural_magic::rating_problem(&base) {
+                error("attributes.magic", problem);
+            }
+            let critter = draft
+                .racial_limits
+                .as_ref()
+                .and_then(|l| l.critter.as_ref());
+            if draft.attributes.magic.is_some() && natural.is_none() && critter.is_none() {
+                error(
+                    "attributes.magic",
+                    say!("Nothing about the character gives it Magic"),
+                );
+            }
             // A.I.s get Depth for it.
             if draft.attributes.depth.is_none() && level.is_some_and(|l| l != PriorityLevel::E) {
                 error(
@@ -102,11 +117,16 @@ impl SR5Rules {
             }
             return;
         };
+        if tradition == MagicTradition::Technomancer && natural.is_some() {
+            error(
+                "magic_tradition",
+                say!("A character with natural Magic can't have Resonance"),
+            );
+        }
         if level == Some(PriorityLevel::E) {
             return;
         }
-        let recorded = draft.purchases.special_start;
-        let Some(starting) = special_start(Some(tradition), priority, recorded, build) else {
+        let Some(starting) = special_start(&base, build) else {
             error(
                 "magic_tradition",
                 say!(
@@ -671,6 +691,7 @@ impl CharacterRules for SR5Rules {
         base: &CharacterBase,
         improvements: &[Improvement],
     ) -> ComputedCharacter {
+        let base = &*natural_magic::filled(base);
         let mut all_improvements = resolver::resolve_improvements(base);
         all_improvements.extend(improvements.iter().cloned());
 
@@ -685,12 +706,7 @@ impl CharacterRules for SR5Rules {
         attributes.essence = left.essence.0;
         let build = base.build.clone();
         let build = build.unwrap_or_else(|| BuildSettings::standard(Edition::SR5));
-        let start = special_start(
-            base.magic_tradition,
-            base.priority_selection.as_ref(),
-            base.purchases.special_start,
-            &build,
-        );
+        let start = special_start(base, &build);
         let grades = &base.purchases;
         for (special, code, loss, grades) in [
             (

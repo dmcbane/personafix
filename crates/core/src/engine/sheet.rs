@@ -17,6 +17,7 @@ use super::effects::{
 use super::limbs::{self, LimbAttribute};
 use super::load;
 use super::magic::{self, FETTER, SPIRIT};
+use super::natural_magic::NaturalMagic;
 use super::natural_weapons;
 use super::pairs;
 use super::people;
@@ -332,6 +333,41 @@ pub(super) fn effects_of(
                 out.extend(compile(&json!({ tag.as_str(): node }), &context).effects);
             }
         }
+    }
+    out
+}
+
+/// Each thing that brings a Magic attribute, and what it says about it.
+pub(super) fn magic_sources(base: &CharacterBase) -> Vec<NaturalMagic> {
+    let all = |node: &Value| match node {
+        Value::Array(all) => all.clone(),
+        Value::Null => vec![],
+        one => vec![one.clone()],
+    };
+    let number = |node: &Value| match node {
+        Value::String(s) => s.parse::<f64>().ok(),
+        other => other.as_f64(),
+    };
+    let mut out = vec![];
+    for source in sources(base) {
+        let bonus = source.bonus;
+        let given = ["enableattribute", "addattribute"].map(|tag| all(&bonus[tag]));
+        let given = given.iter().flatten().find(|n| n["name"] == "MAG");
+        let Some(given) = given else {
+            continue;
+        };
+        let rating = |key: &str, usual: u8| number(&given[key]).map_or(usual, |n| n as u8);
+        let start = rating("val", rating("min", 1));
+        let tabs = all(&bonus["enabletab"]["name"]);
+        let tab = |wanted: &str| tabs.iter().any(|t| t == wanted);
+        let penalty = number(&bonus["essencepenalty"]).unwrap_or(0.0);
+        out.push(NaturalMagic {
+            start,
+            max: rating("max", 6),
+            essence: (-penalty * 100.0).max(0.0) as u16,
+            talent: tab("magician") || tab("adept") || !bonus["unlockskills"].is_null(),
+            powers_only: tab("critter"),
+        });
     }
     out
 }

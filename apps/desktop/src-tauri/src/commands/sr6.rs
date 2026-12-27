@@ -124,6 +124,7 @@ pub async fn review(
     unapplied.extend(notes);
     Ok(DraftReview {
         contact_costs: contacts::costs(&draft),
+        natural_magic: None,
         contacts: draft.contacts.clone(),
         errors: SR6Rules.validate_creation(&draft),
         budget: SR6Rules.budget(&draft),

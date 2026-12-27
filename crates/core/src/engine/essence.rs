@@ -3,6 +3,7 @@
 
 use serde_json::Value;
 
+use super::natural_magic;
 use super::{
     effects::{Effect, EffectKind, Support},
     expr, sheet, sr6_gear,
@@ -299,6 +300,7 @@ pub fn of(base: &CharacterBase) -> Left {
         points(lost)
     };
     let resonance_loss = loss("RES", left);
+    let spared = natural_magic::dormant(base).map_or(0.0, |n| n.essence.into());
     let mut recovers = effects.iter();
     let back = match recovers.any(|e| e.kind == EffectKind::ResonanceRecovery)
         && base.rules().get(Rule::CyberadeptRecovers) != 0
@@ -312,7 +314,8 @@ pub fn of(base: &CharacterBase) -> Left {
     };
     Left {
         essence: Essence(round(left) as i32),
-        magic_loss: loss("MAG", left),
+        // What brought natural Magic doesn't take it away again.
+        magic_loss: loss("MAG", left + spared),
         resonance_loss: resonance_loss - back,
     }
 }

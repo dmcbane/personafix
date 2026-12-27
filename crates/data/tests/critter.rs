@@ -176,3 +176,42 @@ async fn every_power_that_comes_with_something_is_known() {
     }
     assert!(given > 1_000, "{given}");
 }
+
+#[tokio::test]
+#[ignore = "needs game_data.db"]
+async fn those_awakened_by_nature_have_magic() {
+    let pool = game().await;
+    let magic = |d: &CharacterDraft| {
+        let rules: &dyn CharacterRules = match d.edition {
+            Edition::SR4 => &SR4Rules,
+            _ => &SR5Rules,
+        };
+        let now = rules.apply_improvements(&d.as_base(), &[]);
+        now.computed_attributes.magic
+    };
+    let being = |edition, race, kin, expected| (edition, race, kin, expected);
+    for (edition, race, kin, expected) in [
+        being(Edition::SR5, "Shapeshifter: Canine", Some("Human"), Some(1)),
+        being(Edition::SR5, "Pixie", None, Some(1)),
+        being(Edition::SR5, "Elf", None, None),
+        being(Edition::SR5, "A.I.", None, None),
+        being(Edition::SR4, "Wolf Shapeshifter", Some("Elf"), Some(1)),
+        being(Edition::SR4, "Free Spirit", None, Some(2)),
+        being(Edition::SR4, "Elf", None, None),
+    ] {
+        let mut d = draft(&pool, edition, race, kin).await;
+        settle(&pool, &mut d, 6.0).await.unwrap();
+        assert_eq!(magic(&d), expected, "{edition} {race}");
+    }
+    for edition in [Edition::SR4, Edition::SR5] {
+        let all = shop::list(&pool, edition, "qualities/qualities").await;
+        let all = all.unwrap().into_iter().map(|o| o.name);
+        let infected: Vec<String> = all.filter(|n| n.starts_with("Infected: ")).collect();
+        assert!(infected.len() > 10);
+        for name in infected {
+            let mut d = draft(&pool, edition, "Human", None).await;
+            d.qualities = vec![quality(&pool, edition, &name, "").await];
+            assert_eq!(magic(&d), Some(1), "{edition} {name}");
+        }
+    }
+}

@@ -26,6 +26,7 @@ const ATTR_LABELS: Record<AttributeName, string> = {
 export default function AttributePanel() {
   const draft = useCharacterStore((s) => s.draft);
   const budget = useCharacterStore((s) => s.budget);
+  const naturalMagic = useCharacterStore((s) => s.naturalMagic);
   const limits = useCharacterStore((s) => s.racialLimits);
   const setAttribute = useCharacterStore((s) => s.setAttribute);
   const setMagic = useCharacterStore((s) => s.setMagic);
@@ -47,15 +48,16 @@ export default function AttributePanel() {
   const sr5AttrSpent = line("attributes")?.spent ?? 0;
   const sr5AttrAlloc = line("attributes")?.available ?? 0;
   const critter = draft.racial_limits?.critter;
-  const special = critter?.resonance ?? critter?.magic;
-  const magicStarting = critter ? special?.[0] ?? 0 : isSR5 && draft.priority_selection
+  const natural = draft.magic_tradition ? null : naturalMagic;
+  const special = critter ? critter.resonance ?? critter.magic : natural;
+  const magicStarting = critter || natural ? special?.[0] ?? 0 : isSR5 && draft.priority_selection
     ? sr5StartingMagic(draft.priority_selection.magic_or_resonance, draft.magic_tradition)
     : !isSR5 && draft.magic_tradition
       ? 1
       : 0;
   // Hard cap for magic/resonance is 6 for all SR5 metatypes.
   // Raising above starting costs special attribute points (tracked in SummaryBar).
-  const magicPriorityMax = critter ? special?.[1] ?? 0 : magicStarting > 0 ? 6 : 0;
+  const magicPriorityMax = critter || natural ? special?.[1] ?? 0 : magicStarting > 0 ? 6 : 0;
   const sr5SpecialPool = line("special")?.available ?? 0;
   const sr5SpecialSpent = line("special")?.spent ?? 0;
 

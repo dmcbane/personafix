@@ -488,5 +488,9 @@
   "Animal form": "动物形态",
   "Metahuman form": "泛人类形态",
   "Left @side": "左",
-  "Right @side": "右"
+  "Right @side": "右",
+  "Magic {value} is outside its natural range, {least} to {most}": "魔法 {value} 超出其天生范围（{least} 到 {most}）",
+  "The character has Magic only by nature, and isn't magically active": "该角色的魔法只是天生的，并不是魔法活跃者",
+  "Nothing about the character gives it Magic": "该角色没有任何魔法来源",
+  "A character with natural Magic can't have Resonance": "拥有天生魔法的角色不能拥有共鸣"
 }

@@ -8,6 +8,20 @@ export default ({ page, shot, newCampaign }) => {
       return !!found;
     }, title);
   return {
+  async "SR5 magic: a pixie has some by nature"() {
+    await newCampaign("SR5");
+    await page.select("Point Buy");
+    await page.select("Pixie");
+    await page.click("Start Building");
+    await page.click("Attributes");
+    await page.text("1-6");
+    await page.click("+", 9); // Magic 1 to 2
+    await shot("magic-natural");
+    await page.click("Save Character");
+    await page.text("Magic");
+    await shot("magic-natural-sheet");
+  },
+
   async "SR5 magic: a mystic adept is built, saved and initiated"() {
     await newCampaign("SR5");
     await allow(page, "New characters can initiate or submerge");

@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.92.2] - 2026-12-27
+
+### Fixed
+- Characters that are Awakened by nature have their Magic: the Infected, metasapients, shapeshifters and
+  drakes in SR5 and SR4. It starts at 1 (2 for an SR4 free spirit), is raised with points or karma, and is
+  replaced by an SR5 magic priority. It doesn't make them magicians: no magical skills beyond those their
+  powers open, no initiation, no foci, no astral projection. SR4's Astral Sight and knacks give a Magic of
+  1 that can't be raised.
+- SR5 characters can't have Magic that nothing gives them, or natural Magic together with Resonance.
+
 ## [0.92.1] - 2026-12-27
 
 ### Fixed

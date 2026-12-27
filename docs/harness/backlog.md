@@ -369,7 +369,7 @@ Order: wrong numbers and characters that can't be made (PF-1 to PF-9), Firing Sq
 ### Wrong now
 - id: PF-1  status: done   deps: []        desc: SR5 Damage Compensators: wound penalties start later by the rating (core p. 460); `sharedthresholdoffset` in `effects.rs`. **0.92.1.**
   accept: rating 3 ignores 3 boxes in all, on one track or split between both where it helps most: 3 and 4 give no penalty, 5 and 5 give -1; the line is gone from `coverage.md`.
-- id: PF-2  status: todo   deps: []        desc: SR5 natural Magic of mundane Infected, metasapients and shapeshifters (Run Faster p. 102, 141): `EnableAttribute` is compiled but never used. SR4 has the same tag (`addattribute`); read its rule first (Runner's Companion).
+- id: PF-2  status: done   deps: []        desc: SR5 natural Magic of mundane Infected, metasapients and shapeshifters (Run Faster p. 102, 141): `EnableAttribute` is compiled but never used. SR4 has the same tag (`addattribute`); read its rule first (Runner's Companion). **0.92.2** (`engine/natural_magic.rs`); the changing Essence of the Infected is PF-51.
   accept: a mundane character of such a metatype has Magic 1, can raise it, and pools with Magic use it; Magic priority replaces it.
 - id: PF-3  status: todo   deps: []        desc: SR5 Aspected Magicians in all build methods (core p. 65, 69): one skill group, free group at priority, no other magical groups. `sr5_priority.rs`, `PriorityPanel.tsx`, `characterStore.ts`.
   accept: one of each of the three kinds can be made by Priority, Sum-to-Ten, Karma and Life Modules; skills outside the group are refused; round trip through `.chum5`.
@@ -452,6 +452,8 @@ printing and Chummer's data differ, **the book wins** (PF-42, above).
   accept: with the PDFs, an item shows its text and page, and what wasn't found is listed; without them only book and page; a test makes sure that a hub upload and an export hold none of it.
 - id: PF-50 status: todo   deps: []        desc: Export to FoundryVTT and Roll20, and import where the format allows it. Look up first which system and sheet each edition has there, their present formats and licences; write it down in `docs/parity/`.
   accept: a character of each edition with a usable target opens there with its attributes, skills, gear and pools; what is lost is listed at export.
+- id: PF-51 status: todo   deps: [PF-2]    desc: Essence of the Infected that goes up and down in play (Run Faster p. 141; SR4 Runner's Companion p. 77): the most Magic follows it, points out of reach come back for karma, a geas or drained Essence, and drained Essence can lift Magic for a while.
+  accept: losing and regaining a point of Essence moves Magic as the page says, each way back has its price, and what augmentations cost stays lost.
 
 - id: PF-44 status: dropped deps: []       desc: The web version, phase 2 of the first plan. Dale, 2026-12-27: not wanted; the hub does what phones need from a server.
 

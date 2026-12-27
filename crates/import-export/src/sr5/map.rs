@@ -606,7 +606,8 @@ fn map_purchases(
             Some(MagicTradition::Technomancer) => "RES",
             _ => "MAG",
         };
-        if tradition.is_some() && code == own && !a.metatypemin.is_empty() {
+        let has = tradition.is_some() || parse_bool(&chum.magenabled);
+        if has && code == own && !a.metatypemin.is_empty() {
             out.special_start = Some(rating(parse_int(&a.metatypemin)));
         }
     }

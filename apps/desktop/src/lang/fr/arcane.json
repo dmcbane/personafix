@@ -490,5 +490,9 @@
   "Animal form": "Forme animale",
   "Metahuman form": "Forme métahumaine",
   "Left @side": "gauche",
-  "Right @side": "droite"
+  "Right @side": "droite",
+  "Magic {value} is outside its natural range, {least} to {most}": "La Magie {value} est hors de sa plage naturelle, de {least} à {most}",
+  "The character has Magic only by nature, and isn't magically active": "Le personnage n'a de Magie que par nature et n'est pas magiquement actif",
+  "Nothing about the character gives it Magic": "Rien chez le personnage ne lui donne de Magie",
+  "A character with natural Magic can't have Resonance": "Un personnage doté d'une Magie naturelle ne peut pas avoir de Résonance"
 }

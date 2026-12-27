@@ -11,7 +11,7 @@ use personafix_core::engine::{
     drugs, knowledge,
     learning::{self, Learning},
     magic::{self, Magic},
-    matrix, movement, people, pools,
+    matrix, movement, natural_magic, people, pools,
     qualities::{Uncounted, uncounted},
     resonance::{self, Resonance},
     sheet,
@@ -382,6 +382,8 @@ pub struct DraftReview {
     pub contacts: Vec<Contact>,
     /// What each of them costs, by its id.
     pub contact_costs: HashMap<String, i32>,
+    /// Least and most of the Magic it has by nature. None: it has none, or a talent instead.
+    pub natural_magic: Option<(u8, u8)>,
     pub magic: Magic,
     pub resonance: Resonance,
     pub critter: CritterPowers,
@@ -425,6 +427,7 @@ pub fn review_draft_with_rules(draft: &CharacterDraft) -> Result<DraftReview, Ap
         items: draft.items.clone(),
         contacts: draft.contacts.clone(),
         contact_costs: people::contacts::costs(draft),
+        natural_magic: natural_magic::dormant(&draft.as_base()).map(|n| (n.start, n.max)),
         magic: Magic::default(),
         resonance: Resonance::default(),
         critter: CritterPowers::default(),

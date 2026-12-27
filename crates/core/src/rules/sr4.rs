@@ -17,7 +17,7 @@ use crate::engine::{
     effects::EffectKind,
     fit,
     learning::{self, Trait},
-    magic, resolver, resonance, sheet, stacker,
+    magic, natural_magic, resolver, resonance, sheet, stacker,
 };
 
 use super::{critters, martial_arts, sr4_bp, traits::CharacterRules};
@@ -353,6 +353,10 @@ impl CharacterRules for SR4Rules {
             error(field, message);
         }
 
+        if let Some(problem) = natural_magic::rating_problem(&draft.as_base()) {
+            error("attributes.magic", problem);
+        }
+
         // Magic + Resonance mutual exclusivity: a character cannot be both Awakened and
         // a technomancer in SR4.
         if draft.attributes.magic.is_some() && draft.attributes.resonance.is_some() {
@@ -410,6 +414,7 @@ impl CharacterRules for SR4Rules {
         base: &CharacterBase,
         improvements: &[Improvement],
     ) -> ComputedCharacter {
+        let base = &*natural_magic::filled(base);
         // Collect improvements from the character's qualities, augmentations, etc.
         let mut all_improvements = resolver::resolve_improvements(base);
         all_improvements.extend(improvements.iter().cloned());

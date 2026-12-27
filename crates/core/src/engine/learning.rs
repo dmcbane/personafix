@@ -10,7 +10,10 @@ use ts_rs::TS;
 use super::effects::{Effect, EffectKind, Limits, effective_limits, skills::counts, stack};
 use super::knowledge::{CATEGORIES, native_languages};
 use super::pools::SkillFacts;
-use super::{ai, changed, critter, magic, magic_prices, people, resonance, sheet, spell_limits};
+use super::{
+    ai, changed, critter, magic, magic_prices, natural_magic, people, resonance, sheet,
+    spell_limits,
+};
 use crate::ledger::events::LedgerEvent;
 use crate::model::{
     character::{CharacterBase, CharacterDraft, ComputedCharacter},
@@ -238,6 +241,9 @@ pub fn unlocked(
     if base.edition == Edition::SR4 {
         // Its data doesn't tell talents apart.
         return match magical {
+            true if natural_magic::dormant(base).is_some() => {
+                natural_magic::sr4_skill(base, name, group)
+            }
             true => base.attributes.magic.is_some(),
             false => base.attributes.resonance.is_some(),
         };
@@ -519,7 +525,9 @@ impl Learner<'_> {
             } else {
                 6
             };
-            let own = self.critter().and_then(|c| c.magic).unwrap_or((1, usual));
+            let natural = natural_magic::dormant(&self.c.base).map(|n| (n.start, n.max));
+            let own = self.critter().and_then(|c| c.magic).or(natural);
+            let own = own.unwrap_or((1, usual));
             let most = own.1.saturating_add(self.c.initiation_grade);
             ("magic", "MAG", now, Some((own.0, most)))
         }))

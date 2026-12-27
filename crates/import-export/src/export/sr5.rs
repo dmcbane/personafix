@@ -17,6 +17,7 @@ use personafix_core::model::{
     skills::Specialization,
 };
 
+use personafix_core::engine::natural_magic;
 use personafix_core::rules::{
     martial_arts::ART, sr5::SR5Rules, sr5_karma::special_start, sr5_priority::starting_depth,
     traits::CharacterRules,
@@ -109,7 +110,8 @@ fn build_xml(
         .ok_or_else(|| {
             ImportError::Invalid(format!("no attribute limits known for {}", base.metatype))
         })?;
-    let attrs = &base.attributes;
+    let filled = natural_magic::filled(base);
+    let attrs = &filled.attributes;
     let (magenabled, adept, magician, technomancer) = magic_flags(base.magic_tradition);
     // Explorers and the like have Magic without a talent of these.
     let magenabled = if attrs.magic.is_some() {
@@ -154,12 +156,7 @@ fn build_xml(
     .into_iter()
     .map(|(code, name, value, range)| attribute(code, name, value, range))
     .collect();
-    let start = special_start(
-        base.magic_tradition,
-        base.priority_selection.as_ref(),
-        base.purchases.special_start,
-        &build,
-    );
+    let start = special_start(base, &build);
     let special = |code: &str, name: &str, value: Option<u8>| {
         let min = start.filter(|_| value.is_some()).unwrap_or(0);
         let range = limits.critter.as_ref().and_then(|c| match code {

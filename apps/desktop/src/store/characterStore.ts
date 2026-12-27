@@ -66,6 +66,8 @@ interface CharacterState {
   contactCosts: Record<string, number>;
   /** Bonuses of the draft that aren't applied yet. */
   unapplied: Said[];
+  /** Least and most of the Magic the draft has by nature, without a talent. */
+  naturalMagic: [number, number] | null;
   /** What the draft can do with magic. null: not checked yet. */
   magic: Magic | null;
   /** SR6. null: not Awakened, or not checked yet. */
@@ -275,6 +277,22 @@ function withTalent(draft: CharacterDraft, tradition: MagicTradition | null) {
   };
 }
 
+/** Whether a quality is what gives a character Magic by nature. */
+function bringsMagic(quality: Quality | undefined): boolean {
+  const bonus = (quality?.data as { bonus?: Record<string, unknown> } | undefined)?.bonus;
+  const given = [bonus?.enableattribute, bonus?.addattribute].flat() as ({ name?: string } | undefined)[];
+  return given.some((one) => one?.name === "MAG");
+}
+
+/** Without what brought it, its Magic starts over: the rules say what is left of it. */
+function withoutNaturalMagic(draft: CharacterDraft) {
+  const { magic: _, ...attribute_karma } = draft.purchases.attribute_karma ?? {};
+  return {
+    attributes: { ...draft.attributes, magic: null },
+    purchases: { ...draft.purchases, attribute_karma },
+  };
+}
+
 /** Without the talent there is nothing to cast with. */
 const NO_TALENT = (draft: CharacterDraft) => ({
   ...withTalent(draft, null),
@@ -293,6 +311,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
   itemCosts: {},
   contactCosts: {},
   unapplied: [],
+  naturalMagic: null,
   magic: null,
   sr6Magic: null,
   life: null,
@@ -661,10 +680,12 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
   removeQuality: (qualityId) => {
     const { draft } = get();
     if (!draft) return;
-    const awakened = talent(draft, draft.qualities.find((q) => q.id === qualityId)?.name);
+    const quality = draft.qualities.find((q) => q.id === qualityId);
+    const awakened = talent(draft, quality?.name);
     set({
       draft: {
         ...draft,
+        ...(!draft.magic_tradition && bringsMagic(quality) && withoutNaturalMagic(draft)),
         ...(awakened && NO_TALENT(draft)),
         qualities: draft.qualities.filter((q) => q.id !== qualityId),
       },
@@ -857,6 +878,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
         adept_powers: DraftAdeptPower[];
         spells: DraftSpell[];
         items: OwnedItem[];
+        natural_magic: [number, number] | null;
         magic: Magic;
         sr6_magic: Sr6Magic | null;
         life: LifeResult | null;
@@ -870,7 +892,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
       });
       // A newer draft has its own check on the way.
       if (get().draft !== draft) return;
-      set({ validationErrors: review.errors, budget: review.budget, essence: review.essence, freeSkillRating: review.free_skill_rating, learning: review.learning, nativeLanguages: review.native_languages, itemCosts: review.item_costs, contactCosts: review.contact_costs, unapplied: review.unapplied, magic: review.magic, sr6Magic: review.sr6_magic, life: review.life, resonance: review.resonance, critter: review.critter, uncounted: review.uncounted, rules: review.rules, otherBooks: review.other_books });
+      set({ validationErrors: review.errors, budget: review.budget, essence: review.essence, freeSkillRating: review.free_skill_rating, learning: review.learning, nativeLanguages: review.native_languages, itemCosts: review.item_costs, contactCosts: review.contact_costs, unapplied: review.unapplied, naturalMagic: review.natural_magic, magic: review.magic, sr6Magic: review.sr6_magic, life: review.life, resonance: review.resonance, critter: review.critter, uncounted: review.uncounted, rules: review.rules, otherBooks: review.other_books });
       // Those that come with its metatype and belongings may have changed.
       const { qualities, adept_powers, spells, items, contacts } = review;
       const settled = { qualities, adept_powers, spells, items, contacts };

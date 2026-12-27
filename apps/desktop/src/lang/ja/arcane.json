@@ -488,5 +488,9 @@
   "Animal form": "動物形態",
   "Metahuman form": "メタヒューマン形態",
   "Left @side": "左",
-  "Right @side": "右"
+  "Right @side": "右",
+  "Magic {value} is outside its natural range, {least} to {most}": "魔力{value}は生来の範囲({least}~{most})の外です",
+  "The character has Magic only by nature, and isn't magically active": "このキャラクターの魔力は生来のものだけで、魔法は使えません",
+  "Nothing about the character gives it Magic": "このキャラクターに魔力を与えるものがありません",
+  "A character with natural Magic can't have Resonance": "生来の魔力を持つキャラクターは共振力を持てません"
 }
