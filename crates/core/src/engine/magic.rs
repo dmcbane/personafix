@@ -28,7 +28,7 @@ use crate::model::{
     edition::Edition,
     items::OwnedItem,
     magic::{AdeptPower, GradeStep, MagicTradition, Spell, SpellCategory},
-    qualities::GRANTED,
+    qualities::{GRANTED, Quality},
 };
 use crate::rules::sr5_karma::{special_after_loss, special_start};
 
@@ -748,11 +748,45 @@ fn natural_maximum(limits: &RacialLimits, effects: &[Effect], code: &str) -> Opt
     Some(effective_limits(effects, code, limits).max as i32)
 }
 
+/// SR4: whether one of the character's Ways favors a power (Way of the Adept p. 13-14). The lists
+/// are in the user's own books: `favoredpowers` of a Way has those it always favors under "", and
+/// others under what the player can pick. Without that field any power passes.
+fn favored(c: &ComputedCharacter, power: &AdeptPower) -> bool {
+    // Burnouts have left their Way.
+    let way = |q: &&Quality| {
+        q.name.starts_with("The ") && q.name.contains(" Way") && !q.name.contains("Burnout")
+    };
+    c.base.qualities.iter().filter(way).any(|q| {
+        let data = q.data.as_ref();
+        let Some(lists) = data.and_then(|d| d.get("favoredpowers")) else {
+            return true;
+        };
+        let picked = Some(q.choice.as_str()).filter(|c| !c.is_empty());
+        let all = [Some(""), picked].into_iter().flatten();
+        let mut all = all.flat_map(|of| list(lists.get(of)));
+        all.any(|of| match of.as_str() {
+            Some(name) => name == power.name,
+            None => {
+                let mut choices = list(of.get("choice")).into_iter();
+                of["name"] == power.name && choices.any(|c| *c == power.choice)
+            }
+        })
+    })
+}
+
+/// SR4: powers a Way can make cheaper, one for every two full points of Magic.
+fn most_discounts(c: &ComputedCharacter) -> usize {
+    usize::try_from(attribute(c, "MAG") / 2).unwrap_or(0)
+}
+
+fn discounts(c: &ComputedCharacter) -> usize {
+    c.base.adept_powers.iter().filter(|p| p.way).count()
+}
+
 /// Whether the character's Way makes a power cheaper.
 fn can_discount(c: &ComputedCharacter, power: &AdeptPower) -> bool {
     if c.base.edition == Edition::SR4 {
-        let mut names = c.base.qualities.iter().map(|q| &q.name);
-        return names.any(|n| n.starts_with("The ") && n.contains(" Way"));
+        return favored(c, power);
     }
     if hundredths(power.field("adeptway")) == 0 {
         return false;
@@ -772,13 +806,14 @@ fn can_discount(c: &ComputedCharacter, power: &AdeptPower) -> bool {
 
 fn powers(c: &ComputedCharacter) -> Vec<PowerLevel> {
     let magic = attribute(c, "MAG");
+    let room = c.base.edition != Edition::SR4 || discounts(c) < most_discounts(c);
     let all = c.base.adept_powers.iter();
     all.map(|p| PowerLevel {
         id: p.id.clone(),
         level: power_level(p, &c.effects, magic),
         free: free_levels(p, &c.effects, magic),
         cost: cost(c, p),
-        can_discount: can_discount(c, p),
+        can_discount: can_discount(c, p) && (p.way || room),
     })
     .collect()
 }
@@ -980,9 +1015,39 @@ pub(super) fn next_grade_allowed(
     }
 }
 
+/// SR4: a discount that is new needs a Way for that power, and room for one more.
+fn new_discount(c: &ComputedCharacter, power: &AdeptPower) -> Result<(), Said> {
+    let had = |p: &AdeptPower| p.id == power.id && p.way;
+    if c.base.edition != Edition::SR4 || !power.way || c.base.adept_powers.iter().any(had) {
+        return Ok(());
+    }
+    if !can_discount(c, power) {
+        return Err(say!(
+            "No Way of the character makes {name} cheaper",
+            name = name("powers/powers", &power.name)
+        ));
+    }
+    let (cheaper, most) = (discounts(c) + 1, most_discounts(c));
+    match cheaper > most {
+        false => Ok(()),
+        true => Err(too_many_discounts(cheaper, most)),
+    }
+}
+
+fn too_many_discounts(cheaper: usize, most: usize) -> Said {
+    say!(
+        "A Way makes {cheaper} powers cheaper; Magic allows {most}",
+        cheaper,
+        most
+    )
+}
+
 /// The price of a grade of initiation, if the rules allow it as the event says. None: the event
 /// is about something else.
 pub(super) fn check_event(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<i32>, Said> {
+    if let LedgerEvent::PowerChanged { power } = event {
+        new_discount(c, power)?;
+    }
     let LedgerEvent::Initiated {
         new_grade,
         karma_cost,
@@ -1056,6 +1121,10 @@ pub fn problems(c: &ComputedCharacter) -> Vec<(&'static str, Said)> {
             );
             out.push(("adept_powers", message));
         }
+    }
+    let (cheaper, most) = (discounts(c), most_discounts(c));
+    if base.edition == Edition::SR4 && cheaper > most {
+        out.push(("adept_powers", too_many_discounts(cheaper, most)));
     }
     let magic = attribute(c, "MAG");
     let grade = base.purchases.initiations.len() as i32;

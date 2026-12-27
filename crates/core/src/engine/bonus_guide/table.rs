@@ -317,6 +317,10 @@ pub const TABLE: &[Row] = &[
     ]),
     row(Sr4, "swapskillattribute", "Skills", "A mental attribute in place of a physical one", NONE)
         .asks("a physical attribute"),
+    row(Sr5, "addskillspecializationoption", "Skills", "One more specialization to pick", &[
+        of("skill", "Skill", SKILL),
+        txt("spec", "Specialization"),
+    ]),
     row(Sr5, "selectexpertise", "Skills", "An expertise the player picks", &[
         of("@limittoskill", "Skill", SKILL),
     ])

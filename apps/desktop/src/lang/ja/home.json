@@ -32,7 +32,6 @@
   "Character name": "キャラクター名",
   "{cost} BP": "BP {cost}",
   "Comes with: {names}": "付属：{names}",
-  "(add these yourself for now)": "（今は自分で追加してください）",
   "Build method": "作成方式",
   "House rules not applied yet: {names}": "未適用のハウスルール：{names}",
   "Loading game data…": "ゲームデータを読み込み中…",

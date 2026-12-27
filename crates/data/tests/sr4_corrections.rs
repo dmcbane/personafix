@@ -9,6 +9,7 @@ use personafix_core::model::{
     character::CharacterDraft, edition::Edition, items::OwnedItem, qualities::Quality,
 };
 use personafix_core::rules::{sr4::SR4Rules, traits::CharacterRules};
+use personafix_data::{choices::options, shop};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sqlx::SqlitePool;
@@ -192,7 +193,8 @@ async fn every_correction_is_expected() {
     for c in &corrections {
         let text = |field: &str| c[field].as_str().unwrap().to_string();
         let (kind, id) = (text("kind"), text("id"));
-        if known.contains(&(&kind, &id)) {
+        // Those have a test of their own.
+        if known.contains(&(&kind, &id)) || c["field"] == "favoredpowers" {
             continue;
         }
         let (_, data) = entry(&pool, &kind, &id).await;
@@ -202,6 +204,38 @@ async fn every_correction_is_expected() {
         }
     }
     assert!(missing.is_empty(), "{missing:?}");
+}
+
+/// The powers that a Way makes cheaper, and what they are for, are written as the data has them.
+#[tokio::test]
+#[ignore = "needs game_data.db and vendor/sr4-book"]
+async fn favored_powers_exist() {
+    let pool = game().await;
+    let corrections: Vec<Value> = read("corrections");
+    let all = corrections.iter().filter(|c| c["field"] == "favoredpowers");
+    let mut ways = 0;
+    for c in all {
+        ways += 1;
+        let (way, data) = entry(&pool, "qualities/qualities", c["id"].as_str().unwrap()).await;
+        let lists = data["favoredpowers"].as_object().unwrap();
+        let others: BTreeSet<&String> = lists.keys().filter(|k| !k.is_empty()).collect();
+        let pick = options(&pool, Edition::SR4, &data).await.unwrap();
+        let offered: BTreeSet<String> = pick.into_iter().flat_map(|p| p.options).collect();
+        assert_eq!(offered.iter().collect::<BTreeSet<_>>(), others, "{way}");
+        for power in lists.values().flat_map(|l| l.as_array().unwrap()) {
+            let name = power.as_str().or(power["name"].as_str()).unwrap();
+            let found = shop::describe(&pool, Edition::SR4, "powers/powers", name).await;
+            let can_be = found.unwrap().pick.map_or(vec![], |p| p.options);
+            for choice in power["choice"].as_array().into_iter().flatten() {
+                let choice = choice.as_str().unwrap();
+                assert!(
+                    can_be.iter().any(|o| o == choice),
+                    "{way}: {name} ({choice})"
+                );
+            }
+        }
+    }
+    assert!(ways > 0);
 }
 
 /// A misspelled one would leave out nothing.

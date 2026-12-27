@@ -613,7 +613,7 @@ function App() {
                   </select>
                   {(metatypes[metatypeIndex]?.qualities.length ?? 0) > 0 && (
                     <p className="text-xs text-cyber-text-dim mt-1">
-                      {t("Comes with: {names}", { names: metatypes[metatypeIndex].qualities.map((q) => name("qualities/qualities", q)).join(", ") })} {activeEdition !== "SR6" && t("(add these yourself for now)")}
+                      {t("Comes with: {names}", { names: metatypes[metatypeIndex].qualities.map((q) => name("qualities/qualities", q)).join(", ") })}
                     </p>
                   )}
                 </div>

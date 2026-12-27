@@ -48,8 +48,8 @@ pub fn support(tag: &str, edition: Edition) -> Option<Support> {
     match tag {
         // Nothing costs less than 1 karma anyway.
         "knowledgeskillkarmacostmin" => Some(Support::Recorded),
-        // Offered as a choice.
-        "addskillspecializationoption" => Some(Support::Recorded),
+        // Offered where specializations are learned.
+        "addskillspecializationoption" => Some(Support::Applied),
         // One power of critters has SR4's.
         "uneducated"
         | "nativelanguagelimit"

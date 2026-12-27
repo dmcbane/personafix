@@ -32,7 +32,6 @@
   "Character name": "Name des Charakters",
   "{cost} BP": "{cost} GP",
   "Comes with: {names}": "Bringt mit: {names}",
-  "(add these yourself for now)": "(trage sie vorerst selbst ein)",
   "Build method": "Bauart",
   "House rules not applied yet: {names}": "Noch nicht angewandte Hausregeln: {names}",
   "Loading game data…": "Spieldaten werden geladen…",

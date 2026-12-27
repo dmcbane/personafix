@@ -272,4 +272,9 @@ Chummer's SR4 data has some qualities, powers, ware and armor only in words. Wha
 `vendor/sr4-book/expected/*.json` says what each one changes on a character; `make test-sr4-book` checks
 that, and that none is forgotten. Without the folder the app works as before, without these bonuses.
 
+A Way of an adept has the field `favoredpowers`: `{"": [powers], "name of a list": [powers]}`. The list
+under `""` always counts; if there are others, the player picks one. A power is a name, or
+`{"name", "choice": [what it may be for]}`. Without the field the app lets any power be cheaper, but never
+more than one for every two points of Magic.
+
 Two bonuses are our own: `income` (nuyen every month) and `acidarmor`.

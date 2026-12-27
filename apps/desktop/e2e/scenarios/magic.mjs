@@ -22,6 +22,34 @@ export default ({ page, shot, newCampaign }) => {
     await shot("magic-natural-sheet");
   },
 
+  async "SR4: a Way that takes over the powers of another"() {
+    await newCampaign("SR4");
+    await page.click("Start Building");
+    await page.click("Qualities");
+    await page.select("+ Adept");
+    await page.click("Add");
+    await page.select("+ The Totem's Way");
+    await page.select("The Warrior's Way");
+    await page.click("Add");
+    await page.text("The Totem's Way (The Warrior's Way)");
+    await page.click("Attributes");
+    for (let i = 0; i < 2; i++) await page.click("+", 9);
+    await page.click("Magic");
+    for (const power of ["Quick Draw", "Rooting", "Killing Hands"]) {
+      await page.select(power);
+      await page.click("Add power");
+    }
+    // One of the first list, one that no list has, and one more than Magic 3 allows.
+    await page.until("a discount for two powers", () => [...document.querySelectorAll("label")].filter((l) => l.innerText.trim() === "Way").length === 2);
+    await page.until("the first Way", () => {
+      const box = [...document.querySelectorAll("label")].find((l) => l.innerText.trim() === "Way")?.querySelector("input");
+      if (box && !box.checked) box.click();
+      return box?.checked;
+    });
+    await page.until("no second discount", () => [...document.querySelectorAll("label")].filter((l) => l.innerText.trim() === "Way").length === 1);
+    await shot("sr4-way");
+  },
+
   async "SR5: what needs something else is refused, unless the table allows it"() {
     const reason = (of, why) =>
       page.until(`"${of}" to be refused`, (o, w) =>

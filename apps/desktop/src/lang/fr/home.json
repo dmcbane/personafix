@@ -32,7 +32,6 @@
   "Character name": "Nom du personnage",
   "{cost} BP": "{cost} PC",
   "Comes with: {names}": "Vient avec : {names}",
-  "(add these yourself for now)": "(à ajouter toi-même pour l’instant)",
   "Build method": "Méthode de création",
   "House rules not applied yet: {names}": "Règles maison pas encore appliquées : {names}",
   "Loading game data…": "Chargement des données de jeu…",

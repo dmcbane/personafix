@@ -1,8 +1,9 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use tauri::State;
 
-use crate::error::AppError;
+use crate::{error::AppError, state::AppState};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RecentCampaign {
@@ -26,42 +27,53 @@ fn unix_now_string() -> String {
         .to_string()
 }
 
-pub fn get_recent_campaigns_sync() -> Vec<RecentCampaign> {
-    let path = match recent_campaigns_path() {
-        Some(p) => p,
-        None => return vec![],
-    };
-    if !path.exists() {
-        return vec![];
+fn list_error(path: &Path, why: impl std::fmt::Display) -> AppError {
+    AppError {
+        said: None,
+        kind: "io".to_string(),
+        message: format!("{}: {why}", path.display()),
     }
-    std::fs::read_to_string(&path)
-        .ok()
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default()
 }
 
-pub fn record_recent_campaign_sync(path: &str, name: &str) {
-    let json_path = match recent_campaigns_path() {
-        Some(p) => p,
-        None => return,
+fn read_recent(path: &Path) -> Result<Vec<RecentCampaign>, AppError> {
+    let text = match std::fs::read_to_string(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(vec![]),
+        read => read.map_err(|e| list_error(path, e))?,
     };
-    let mut recents = get_recent_campaigns_sync();
-    recents.retain(|r| r.path != path);
+    serde_json::from_str(&text).map_err(|e| list_error(path, e))
+}
+
+/// Puts a campaign first. A list that can't be read is left as it is.
+fn record_recent(path: &Path, campaign: &str, name: &str) -> Result<(), AppError> {
+    let mut recents = read_recent(path)?;
+    recents.retain(|r| r.path != campaign);
     recents.insert(
         0,
         RecentCampaign {
-            path: path.to_string(),
+            path: campaign.to_string(),
             name: name.to_string(),
             last_opened: unix_now_string(),
         },
     );
     recents.truncate(10);
-    if let Some(parent) = json_path.parent() {
-        let _ = std::fs::create_dir_all(parent);
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| list_error(parent, e))?;
     }
-    if let Ok(json) = serde_json::to_string_pretty(&recents) {
-        let _ = std::fs::write(&json_path, json);
-    }
+    // Written beside it first, so that a crash can't leave half a list.
+    let new = path.with_extension("json.new");
+    std::fs::write(&new, serde_json::to_string_pretty(&recents)?)
+        .map_err(|e| list_error(&new, e))?;
+    std::fs::rename(&new, path).map_err(|e| list_error(path, e))
+}
+
+/// A campaign opens all the same when the list can't be written. The home screen, which asks for
+/// the list next, says why.
+pub(super) async fn remember_campaign(state: &AppState, campaign: &str, name: &str) {
+    let done = match recent_campaigns_path() {
+        Some(path) => record_recent(&path, campaign, name),
+        None => Ok(()),
+    };
+    *state.recents_problem.lock().await = done.err();
 }
 
 pub(super) fn campaigns_dir() -> PathBuf {
@@ -130,12 +142,40 @@ pub fn debug_check_file(path: String) -> Result<String, AppError> {
 }
 
 #[tauri::command]
-pub async fn get_recent_campaigns() -> Result<Vec<RecentCampaign>, AppError> {
-    Ok(get_recent_campaigns_sync())
+pub async fn get_recent_campaigns(
+    state: State<'_, AppState>,
+) -> Result<Vec<RecentCampaign>, AppError> {
+    if let Some(problem) = state.recents_problem.lock().await.take() {
+        return Err(problem);
+    }
+    recent_campaigns_path().map_or(Ok(vec![]), |path| read_recent(&path))
 }
 
-#[tauri::command]
-pub async fn record_recent_campaign(path: String, name: String) -> Result<(), AppError> {
-    record_recent_campaign_sync(&path, &name);
-    Ok(())
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_last_opened_comes_first_and_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let list = dir.path().join("own").join("recent.json");
+        assert!(read_recent(&list).unwrap().is_empty());
+        for (path, name) in [("a", "A"), ("b", "B"), ("a", "New A")] {
+            record_recent(&list, path, name).unwrap();
+        }
+        let names: Vec<_> = read_recent(&list).unwrap();
+        let names: Vec<_> = names.into_iter().map(|r| r.name).collect();
+        assert_eq!(names, ["New A", "B"]);
+    }
+
+    #[test]
+    fn a_list_that_cannot_be_read_is_reported_and_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let list = dir.path().join("recent.json");
+        std::fs::write(&list, "[{\"path\": ").unwrap();
+        let problem = read_recent(&list).unwrap_err();
+        assert!(problem.message.contains("recent.json"), "{problem}");
+        assert!(record_recent(&list, "a", "A").is_err());
+        assert_eq!(std::fs::read_to_string(&list).unwrap(), "[{\"path\": ");
+    }
 }

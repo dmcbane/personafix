@@ -28,6 +28,7 @@
   "Powers cost {used} power points; there are {there}": "异能花费 {used} 点能力点；总共只有 {there} 点",
   "{name} can't be above level {most}": "{name}不能超过 {most} 级",
   "No Way of the character makes {name} cheaper": "角色的任何“之道”都不能让{name}更便宜",
+  "A Way makes {cheaper} powers cheaper; Magic allows {most}": "“之道”使 {cheaper} 个异能降价；魔力只允许 {most} 个",
   "Grade {grade} of initiation needs Magic of at least {grade}": "启蒙 {grade} 级需要魔法至少为 {grade}",
   "{bonded} foci are bonded; Magic allows {magic}": "已绑定 {bonded} 个法器；魔法允许 {magic} 个",
   "Bonded foci have Force {force} together; Magic allows {magic}": "已绑定法器的强度合计 {force}；魔法允许 {magic}",

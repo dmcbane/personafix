@@ -32,7 +32,6 @@
   "Character name": "角色名称",
   "{cost} BP": "{cost} BP",
   "Comes with: {names}": "附带：{names}",
-  "(add these yourself for now)": "（目前请自行添加）",
   "Build method": "创建方式",
   "House rules not applied yet: {names}": "尚未应用的房规：{names}",
   "Loading game data…": "正在加载游戏数据…",

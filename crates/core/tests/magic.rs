@@ -2,11 +2,15 @@
 //! is named where it decides), not from what this program answers.
 
 use personafix_core::engine::{
-    magic, pools,
+    learning, magic, pools,
     requirements::{Facts, check},
 };
 use personafix_core::ledger::{events::LedgerEvent, projection::project};
-use personafix_core::model::{character::ComputedCharacter, edition::Edition, magic::GradeStep};
+use personafix_core::model::{
+    character::ComputedCharacter,
+    edition::Edition,
+    magic::{AdeptPower, GradeStep},
+};
 use personafix_core::rules::{sr4::SR4Rules, sr5::SR5Rules, traits::CharacterRules};
 use serde_json::{Value, json};
 
@@ -446,4 +450,80 @@ fn a_talent_from_a_priority_counts_as_the_quality() {
     assert!(!allowed(json!(null), priority));
     // Without priorities the quality itself is needed.
     assert!(!allowed(json!("Magician"), json!(null)));
+}
+
+/// Way of the Adept p. 13-14. The Way and its powers are invented.
+#[test]
+fn an_sr4_way_favors_some_powers_one_for_two_points_of_magic() {
+    let lists = json!({
+        "": ["Kneading", {"name": "Better Hands", "choice": ["Baking", "Icing"]}],
+        "The Brewer's Way": ["Hops"],
+    });
+    let powers = |names: &[(&str, &str)], way: Value, magic: u8, pick: &str| {
+        let one = |(n, (name, choice)): (usize, &(&str, &str))| {
+            json!({"id": n.to_string(), "name": name, "cost": 100, "rating": 1, "levels": false,
+                "source": "", "page": "", "choice": choice, "way": true, "data": {}})
+        };
+        let all: Vec<Value> = names.iter().enumerate().map(one).collect();
+        let quality = json!({"id": "w", "name": "The Baker's Way", "cost": 10, "source": "",
+            "quality_type": "Positive", "page": "", "incompatible_with": [], "improvements": [],
+            "data": way, "choice": pick});
+        let mut c = character(
+            Edition::SR4,
+            "Adept",
+            json!({"adept_powers": all, "qualities": [quality]}),
+        );
+        c.computed_attributes.magic = Some(magic);
+        c.magic = magic::of(&c);
+        let wrong = magic::problems(&c).into_iter().map(|(_, p)| p.to_string());
+        let wrong: Vec<String> = wrong.filter(|p| p.contains("cheaper")).collect();
+        (c, wrong)
+    };
+    let known = json!({"favoredpowers": lists});
+    let two = [("Kneading", ""), ("Better Hands", "Icing")];
+    let (c, wrong) = powers(&two, known.clone(), 5, "");
+    assert_eq!(wrong, [""; 0]);
+    assert!(
+        c.magic
+            .powers
+            .iter()
+            .all(|p| p.can_discount && p.cost == 75)
+    );
+
+    let (_, wrong) = powers(&two, known.clone(), 3, "");
+    assert_eq!(wrong, ["A Way makes 2 powers cheaper; Magic allows 1"]);
+
+    let odd = [("Hops", ""), ("Better Hands", "Fencing")];
+    let (c, wrong) = powers(&odd, known.clone(), 6, "");
+    assert_eq!(
+        wrong,
+        ["Hops", "Better Hands"].map(|n| format!("No Way of the character makes {n} cheaper"))
+    );
+    assert!(!c.magic.powers.iter().any(|p| p.can_discount));
+    // Some Ways take over the list of another.
+    let (_, wrong) = powers(&odd[..1], known.clone(), 6, "The Brewer's Way");
+    assert_eq!(wrong, [""; 0]);
+    // In play a new one is refused; what is there already stays.
+    let (c, _) = powers(&two, known.clone(), 3, "");
+    let mut power = c.base.adept_powers[0].clone();
+    let event = |power: &AdeptPower| LedgerEvent::PowerChanged {
+        power: Box::new(power.clone()),
+    };
+    assert!(learning::check(&c, &event(&power)).is_ok());
+    power.id = "new".to_string();
+    let why = |c, power: &AdeptPower| learning::check(c, &event(power)).unwrap_err().to_string();
+    assert_eq!(
+        why(&c, &power),
+        "A Way makes 3 powers cheaper; Magic allows 1"
+    );
+    power.name = "Hops".to_string();
+    assert_eq!(
+        why(&c, &power),
+        "No Way of the character makes Hops cheaper"
+    );
+    power.way = false;
+    assert!(learning::check(&c, &event(&power)).is_ok());
+    // Without the lists of the book the player has to know.
+    let (_, wrong) = powers(&odd, json!({}), 6, "");
+    assert_eq!(wrong, [""; 0]);
 }

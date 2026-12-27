@@ -28,6 +28,7 @@
   "Powers cost {used} power points; there are {there}": "パワーはパワーポイントを{used}消費しますが、{there}しかありません",
   "{name} can't be above level {most}": "{name}はレベル{most}を超えられません",
   "No Way of the character makes {name} cheaper": "キャラクターの道に{name}を安くするものはありません",
+  "A Way makes {cheaper} powers cheaper; Magic allows {most}": "道で安くなるパワーが{cheaper}個あります。魔力では{most}個までです",
   "Grade {grade} of initiation needs Magic of at least {grade}": "イニシエーション階梯{grade}には魔力{grade}以上が必要です",
   "{bonded} foci are bonded; Magic allows {magic}": "収束具が{bonded}個結合されています。魔力では{magic}個までです",
   "Bonded foci have Force {force} together; Magic allows {magic}": "結合した収束具のフォース合計は{force}です。魔力では{magic}までです",

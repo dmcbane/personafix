@@ -6,7 +6,7 @@ use sqlx::sqlite::SqliteConnectOptions;
 use tauri::State;
 
 use super::parse_edition;
-use super::paths::{campaigns_dir, record_recent_campaign_sync};
+use super::paths::{campaigns_dir, remember_campaign};
 use crate::error::AppError;
 use crate::state::{AppState, OpenCampaign};
 
@@ -132,7 +132,7 @@ pub async fn create_campaign(
 
     let campaign = create_campaign_db(&pool, &id, &unique_name, &edition).await?;
 
-    record_recent_campaign_sync(&db_path.to_string_lossy(), &campaign.name);
+    remember_campaign(&state, &db_path.to_string_lossy(), &campaign.name).await;
 
     let path = db_path;
     *state.campaign.write().await = Some(OpenCampaign { pool, path });
@@ -146,7 +146,7 @@ pub async fn open_campaign(path: String, state: State<'_, AppState>) -> Result<C
     let pool = SqlitePool::connect_with(options(&db_path)).await?;
 
     let campaign = open_campaign_db(&pool).await?;
-    record_recent_campaign_sync(&path, &campaign.name);
+    remember_campaign(&state, &path, &campaign.name).await;
 
     let path = db_path;
     *state.campaign.write().await = Some(OpenCampaign { pool, path });

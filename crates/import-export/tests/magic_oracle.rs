@@ -272,3 +272,20 @@ async fn drain_matches_and_the_rules_are_kept() {
     assert_eq!(checked, 10);
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+/// Chummer lets a player discount any power; the books' lists and limit are ours. So the characters
+/// that break them are named here.
+#[tokio::test]
+#[ignore = "requires vendor data and game_data.db"]
+async fn discounted_powers_are_ones_the_way_favors() {
+    let mut odd = vec![];
+    for save in sr4_saves("").await {
+        let c = compute(&save);
+        for (_, problem) in magic::problems(&c) {
+            if problem.to_string().contains("cheaper") {
+                odd.push(format!("{}: {problem}", save.0));
+            }
+        }
+    }
+    assert_eq!(odd, [""; 0]);
+}

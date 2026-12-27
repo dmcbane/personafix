@@ -28,6 +28,7 @@
   "Powers cost {used} power points; there are {there}": "Les pouvoirs coûtent {used} points de pouvoir ; il y en a {there}",
   "{name} can't be above level {most}": "{name} ne peut pas dépasser le niveau {most}",
   "No Way of the character makes {name} cheaper": "Aucune Voie du personnage ne rend {name} moins cher",
+  "A Way makes {cheaper} powers cheaper; Magic allows {most}": "Une Voie réduit le coût de {cheaper} pouvoirs ; la Magie en permet {most}",
   "Grade {grade} of initiation needs Magic of at least {grade}": "Le grade d’initiation {grade} exige au moins {grade} en Magie",
   "{bonded} foci are bonded; Magic allows {magic}": "{bonded} focus sont liés ; la Magie en permet {magic}",
   "Bonded foci have Force {force} together; Magic allows {magic}": "Les focus liés totalisent une Puissance de {force} ; la Magie permet {magic}",

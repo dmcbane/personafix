@@ -47,6 +47,8 @@ pub struct AppState {
     game_data: Mutex<GameData>,
     /// What a plugin has proposed, until the player says yes or asks for something else.
     pub proposed: Mutex<Option<Waiting>>,
+    /// Why the last opened campaign isn't in the list of recent ones, until that is shown.
+    pub recents_problem: Mutex<Option<AppError>>,
     /// What is being fetched from a hub.
     pub reading: crate::hub::reading::Reading,
 }
@@ -58,6 +60,7 @@ impl AppState {
             game_data_pool: Arc::new(RwLock::new(None)),
             game_data: Mutex::new(GameData::default()),
             proposed: Mutex::new(None),
+            recents_problem: Mutex::new(None),
             reading: Default::default(),
         }
     }

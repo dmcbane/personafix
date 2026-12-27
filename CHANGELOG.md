@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.97.0] - 2026-12-27
+
+### Added
+- SR4 Ways of adepts: only the powers a Way favors get cheaper, one for every two points of Magic. A Way that
+  takes over the list of another asks which. The lists come from your own books
+  (`vendor/sr4-book/corrections/`); without them the player decides, as before.
+
+### Fixed
+- The list of recent campaigns says when it can't be read or written, and no longer replaces a file it
+  couldn't read.
+- The builder no longer asks to add a metatype's qualities by hand; it has added them since 0.63.
+- `make check-sr6-book` no longer reports differences for the qualities of the Infected.
+- `docs/parity/coverage.md` tells what other parts of the app read from what nobody uses, and counts the
+  app's SR6 entries instead of the fork's.
+
 ## [0.96.0] - 2026-12-27
 
 ### Added

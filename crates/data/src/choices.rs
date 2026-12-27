@@ -220,6 +220,17 @@ pub async fn options(
             ..Default::default()
         }));
     }
+    // An SR4 Way that takes over the powers of another one.
+    let lists = data.get("favoredpowers").and_then(Value::as_object);
+    let others = lists.into_iter().flat_map(|l| l.keys());
+    let others: Vec<String> = others.filter(|k| !k.is_empty()).cloned().collect();
+    if !others.is_empty() {
+        return Ok(Some(Pick {
+            options: others,
+            open: false,
+            ..Default::default()
+        }));
+    }
     if !needs_choice(data, edition) {
         return ammunition(pool, edition, data).await;
     }
