@@ -306,6 +306,25 @@ the attribute), `does` with `amount` (what the app does itself: `stun`, `physica
 `weapons/ammunition`: `attackRatingModifier`, `damageModifier`, `damageType`, `damageElement`,
 `attackRatingModifiers` (one for each range, instead of the single one), `costMultiplier` (on the price in `weapons/ammunitionprices`, which has `weaponClasses`).
 `weapons/accessories`: `mounts`, empty when it needs none.
+`weapons/mods`: what is built into a weapon and takes a slot of it (Firing Squad p. 56-68). Written by
+hand in `corrections/`, as `rules` and `effects`:
+
+| Field of `rules` | Meaning |
+|---|---|
+| `modSlots` | Of a weapon: its slots. Without it the sheet says that the data has no number |
+| `slots`, `freeOn` | Of a part: slots it takes, 1 if nothing is said; weapons on which it takes none |
+| `addsMounts` | Places for accessories that it adds |
+| `needsPart`, `notWith`, `oneOf` | Parts of which one has to be there, that can't be, or of which there is one |
+| `holderPrice`, `holderAvailability` | What the weapon's own price is multiplied by; its availability |
+| `setsRating` | Its rating counts instead of a bow's, up to twice that |
+| `magazineAdds`, `magazineTimes`, `needsLoad` | More rounds for each rating, or times as many; for which magazines |
+| `strengthAtMost` | The weapon takes no more Strength than this |
+| `pick.setting` | The choice is a setting that can be changed in play |
+
+Their `effects` can have a `setting` or be `on` some weapons only, and change `damage`, `damageType`,
+`damageElement` and the ranges (`addsRange`, `dropsRange`). With `ranges`, `attackRating` counts at those.
+Parts that a weapon was sold with (`includes`) take no slot and don't change its printed numbers.
+
 `armor/armors`, `armor/mods`: `defenseRating` is added to the wearer's defense rating,
 `socialRating` to Charisma for comparing Social Ratings (Firing Squad p. 50).
 

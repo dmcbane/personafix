@@ -56,7 +56,7 @@ export const soldIn = (kind: string, edition: string) => EDITIONS[kind]?.include
 /** Whether several of these can be bought at once. */
 export const inNumbers = (kind: string, edition: string) =>
   edition === "SR6"
-    ? !/^(cyberware|bioware|vehicles|weapons\/accessories|armor\/mods)/.test(kind)
+    ? !/^(cyberware|bioware|vehicles|weapons\/(accessories|mods)|armor\/mods)/.test(kind)
     : ["gear/gears", "drugs/drugs"].includes(kind);
 
 const PARTS: Record<string, string[]> = {
@@ -72,8 +72,9 @@ const PARTS: Record<string, string[]> = {
 
 /** In SR6 the data says what else each item holds. */
 const PARTS_SR6: Record<string, string[]> = {
-  "weapons/weapons": ["weapons/accessories"],
+  "weapons/weapons": ["weapons/accessories", "weapons/mods"],
   "weapons/accessories": ["gear/gears"],
+  "weapons/mods": ["weapons/weapons", "weapons/mods"],
   "armor/armors": ["armor/mods", "gear/gears"],
   "gear/gears": ["gear/gears", "gear/sensorfunctions"],
   "cyberware/cyberwares": ["cyberware/cyberwares", "weapons/weapons", "gear/gears"],
@@ -81,7 +82,26 @@ const PARTS_SR6: Record<string, string[]> = {
   "vehicles/vehicles": ["vehicles/mods", "gear/gears"],
   "vehicles/mods": ["weapons/weapons"],
 };
-const USUAL_SR6 = ["weapons/accessories", "armor/mods", "vehicles/mods"];
+const USUAL_SR6 = ["armor/mods", "vehicles/mods"];
+
+/** What the data says about an SR6 item that matters here. */
+interface Rules {
+  holds?: string[];
+  mounts?: string[];
+  addsMounts?: string[];
+  modSlots?: number;
+}
+const rulesOf = (item: OwnedItem) => (item.data.rules ?? {}) as Rules;
+
+/** An SR6 weapon has places for accessories, and slots for modifications. */
+function weaponParts(item: OwnedItem): string[] {
+  const { holds = [], mounts, modSlots } = rulesOf(item);
+  const places = mounts?.length !== 0 || item.children.some((c) => rulesOf(c).addsMounts?.length);
+  // Of a weapon bought before the data had them, the slots aren't known.
+  const slots = modSlots === undefined ? mounts?.length !== 0 : modSlots > 0;
+  const some = slots || holds.length > 0;
+  return [...(places || some ? ["weapons/accessories"] : []), ...(some ? ["weapons/mods"] : [])];
+}
 
 /** A mount is its size; the rest of what makes it up is fitted in it, and named by its choice. */
 export function isMountOption(item: OwnedItem): boolean {
@@ -91,9 +111,9 @@ export function isMountOption(item: OwnedItem): boolean {
 /** What can go in this item. */
 export function partKinds(item: OwnedItem, edition: string): string[] {
   if (edition === "SR6") {
-    const { holds = [], mounts } = (item.data.rules ?? {}) as { holds?: string[]; mounts?: string[] };
-    const usual = USUAL_SR6.filter((kind) => kind !== "weapons/accessories" || mounts?.length !== 0);
-    return (PARTS_SR6[item.kind] ?? []).filter((kind) => usual.includes(kind) || holds.length > 0);
+    if (item.kind === "weapons/weapons") return weaponParts(item);
+    const { holds = [] } = rulesOf(item);
+    return (PARTS_SR6[item.kind] ?? []).filter((kind) => USUAL_SR6.includes(kind) || holds.length > 0);
   }
   if (isMountOption(item)) return [];
   const armed = /^(Weapon Mount|Mechanical Arm)/.test(item.name) || !!item.data.weaponmountcategories;

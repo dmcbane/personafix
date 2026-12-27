@@ -1227,5 +1227,14 @@
   "no name": "名前なし",
   "{name}: there is no attribute {key}": "{name}：能力値{key}はありません",
   "It": "これ",
-  "{tag}: no attribute named": "{tag}：能力値の指定がありません"
+  "{tag}: no attribute named": "{tag}：能力値の指定がありません",
+  "Its damage is {kind}": "ダメージは{kind}になる",
+  "Its damage has an element: {what}": "ダメージに属性が付く：{what}",
+  "{effect}, only when set to {setting}": "{effect}（設定が{setting}の時のみ）",
+  "Attack rating of weapons that take ammunition": "弾薬を使う武器の攻撃値",
+  "Dice with weapons that take ammunition": "弾薬を使う武器のダイス",
+  "Damage of the weapon": "武器のダメージ",
+  "Reaches one range further": "射程が1段階伸びる",
+  "Reaches one range less": "射程が1段階縮む",
+  "Less attack rating lost to a firing mode": "射撃モードによる攻撃値の減少を軽減"
 }

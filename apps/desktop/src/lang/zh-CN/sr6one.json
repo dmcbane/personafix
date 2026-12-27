@@ -541,5 +541,7 @@
   "The highest priority at this level of play is {highest}": "本游玩级别的最高优先级是 {highest}",
   "{name} isn't available at metatype priority {level}": "种族优先级 {level} 下不能选{name}",
   "Magic or Resonance priority {level} isn't for the mundane: choose a talent": "魔法或共鸣优先级 {level} 不适用于凡俗：请选择天赋",
-  "This talent isn't available at Magic or Resonance priority {level}": "魔法或共鸣优先级 {level} 下不能选该天赋"
+  "This talent isn't available at Magic or Resonance priority {level}": "魔法或共鸣优先级 {level} 下不能选该天赋",
+  "Setting of {part} on {weapon}": "{weapon}上{part}的设置",
+  "{part} on {weapon}: on": "{weapon}上的{part}：开启"
 }

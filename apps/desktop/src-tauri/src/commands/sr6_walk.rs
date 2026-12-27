@@ -571,9 +571,10 @@ async fn one_of_each_kind_can_be_made_and_played() {
 }
 
 /// Kinds that the shops have, and what goes in them. Programs are bought as software for them.
-const SHOPS: [&str; 11] = [
+const SHOPS: [&str; 12] = [
     "weapons/weapons",
     "weapons/accessories",
+    "weapons/mods",
     "weapons/ammunitionprices",
     "armor/armors",
     "armor/mods",
@@ -605,22 +606,29 @@ async fn everything_in_the_shops_can_be_had() {
             }
         }
     }
-    let holders: Vec<String> = draft.items.iter().map(|i| i.id.clone()).collect();
-    for kind in SHOPS {
-        for holder in &holders {
-            let parts = sr6_shop::list_parts(&game.pool, &draft, kind, holder).await;
-            for listed in parts.unwrap() {
-                if had.contains(&listed.id) {
-                    continue;
-                }
-                match ordered(&game, &draft, (kind, &listed), Some(holder)).await {
-                    Ok(_) => {
-                        had.insert(listed.id);
+    // Then what goes in all that, and what goes in those parts.
+    let mut holders: Vec<String> = draft.items.iter().map(|i| i.id.clone()).collect();
+    while !holders.is_empty() {
+        let mut parts_that_hold = vec![];
+        for kind in SHOPS {
+            for holder in &holders {
+                let parts = sr6_shop::list_parts(&game.pool, &draft, kind, holder).await;
+                for listed in parts.unwrap() {
+                    if had.contains(&listed.id) {
+                        continue;
                     }
-                    Err(e) => println!("  {e}"),
+                    match ordered(&game, &draft, (kind, &listed), Some(holder)).await {
+                        Ok(item) => {
+                            had.insert(listed.id);
+                            parts_that_hold.push(item);
+                        }
+                        Err(e) => println!("  {e}"),
+                    }
                 }
             }
         }
+        holders = parts_that_hold.iter().map(|i| i.id.clone()).collect();
+        draft.items.extend(parts_that_hold);
     }
     for kind in SHOPS {
         let rows = sqlx::query_as::<_, (String, String)>(

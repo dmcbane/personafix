@@ -1,5 +1,6 @@
 //! Every SR6 book besides the core one can be left out, with everything from it.
 
+use personafix_core::engine::sr6_gear::fit;
 use personafix_core::engine::{pools::SkillFacts, sr6};
 use personafix_core::model::{
     character::{CharacterBase, CharacterDraft},
@@ -64,7 +65,7 @@ async fn a_table_without_a_book_is_offered_nothing_from_it() {
     assert_eq!(sources(&few.pool).await, core);
 
     // Steps and choices only come from the other books.
-    for kind in ["qualities/paths", "qualities/options"] {
+    for kind in ["qualities/paths", "qualities/options", "weapons/mods"] {
         let count = async |pool| {
             catalog::listed(pool, Edition::SR6, kind)
                 .await
@@ -185,5 +186,98 @@ async fn every_weapon_can_be_used() {
         wrong.extend(own.notes.iter().map(|n| format!("{name}: {n}")));
     }
     assert!(seen > 80, "{seen}");
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Whatever goes on a weapon changes a number of it, brings something, or says what it is for.
+/// `SHOW=1` prints them.
+#[tokio::test]
+#[ignore = "needs game_data.db and the user's own SR6 books"]
+async fn every_part_of_a_weapon_does_something() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../game_data.db");
+    let url = format!("sqlite:{path}?mode=ro");
+    let pool = SqlitePool::connect(&url).await.unwrap();
+    let all = async |kind: &str| {
+        let all = catalog::listed(&pool, Edition::SR6, kind).await.unwrap();
+        let item = |i: catalog::CatalogItem| OwnedItem {
+            id: i.id.clone(),
+            catalog_id: i.id,
+            kind: i.kind,
+            name: i.name,
+            rating: if i.data["rated"] == true { 2 } else { 0 },
+            data: i.data,
+            ..Default::default()
+        };
+        all.into_iter().map(item).collect::<Vec<_>>()
+    };
+    let weapons = all("weapons/weapons").await;
+    let numbers = |weapon: &OwnedItem| {
+        let mut base = base();
+        base.items = vec![weapon.clone()];
+        let mut c = SR6Rules.apply_improvements(&base, &[]);
+        sr6::arm(&mut c);
+        let sheet = c.sr6.unwrap();
+        let own = sheet.weapons.into_iter().find(|w| w.id == weapon.id);
+        own.map(|w| (w.attack_ratings, w.modes, w.damage, w.magazine))
+    };
+    let mut wrong = vec![];
+    let mut parts = all("weapons/mods").await;
+    parts.extend(all("weapons/accessories").await);
+    assert!(parts.len() > 70, "{}", parts.len());
+    for mut part in parts {
+        let rules = part.data["rules"].clone();
+        let options = rules["pick"]["options"].as_array().cloned();
+        let options = options.unwrap_or_else(|| vec!["".into()]);
+        let fitting = weapons
+            .iter()
+            .find(|w| fit::goes_in(&part, w).unwrap() && numbers(w).is_some());
+        let Some(weapon) = fitting else {
+            // What goes in another part.
+            let held = rules["fits"].to_string().contains("mods");
+            if !held && !rules["fits"].to_string().contains("Grenades") {
+                wrong.push(format!("{}: goes on no weapon", part.name));
+            }
+            continue;
+        };
+        let before = numbers(weapon);
+        let says = part.data.get("play").is_some();
+        let brings = ["holds", "includes", "addsMounts"];
+        let brings = brings.iter().any(|b| rules.get(b).is_some());
+        let mut changed = false;
+        for option in &options {
+            part.choice = option.as_str().unwrap_or_default().to_string();
+            (part.active, part.wireless) = (true, true);
+            let mut with = weapon.clone();
+            with.children = vec![part.clone()];
+            let after = numbers(&with);
+            changed |= after != before;
+            if std::env::var("SHOW").is_ok() && after != before {
+                let (b, a) = (before.clone().unwrap(), after.unwrap());
+                let modes = |all: &[personafix_core::engine::sr6_gear::arms::Sr6Mode]| {
+                    let close = all.iter().map(|m| (m.name.clone(), m.attack_ratings[0]));
+                    close.collect::<Vec<_>>()
+                };
+                println!(
+                    "{} {} on {}: {:?} {} {} {:?} -> {:?} {} {} {:?}",
+                    part.name,
+                    part.choice,
+                    weapon.name,
+                    b.0,
+                    b.2,
+                    b.3,
+                    modes(&b.1),
+                    a.0,
+                    a.2,
+                    a.3,
+                    modes(&a.1)
+                );
+            }
+        }
+        if !changed && !says && !brings && rules["plain"] != true {
+            wrong.push(format!("{}: does nothing", part.name));
+        } else if part.data["source"] == "FS" && !changed && !says && !brings {
+            println!("{}: only there", part.name);
+        }
+    }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }

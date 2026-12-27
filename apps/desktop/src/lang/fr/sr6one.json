@@ -551,5 +551,7 @@
   "The highest priority at this level of play is {highest}": "La priorité la plus haute à ce niveau de jeu est {highest}",
   "{name} isn't available at metatype priority {level}": "{name} n’est pas disponible à la priorité de métatype {level}",
   "Magic or Resonance priority {level} isn't for the mundane: choose a talent": "La priorité Magie ou Résonance {level} n’est pas pour les ordinaires : choisis un talent",
-  "This talent isn't available at Magic or Resonance priority {level}": "Ce talent n’est pas disponible à la priorité Magie ou Résonance {level}"
+  "This talent isn't available at Magic or Resonance priority {level}": "Ce talent n’est pas disponible à la priorité Magie ou Résonance {level}",
+  "Setting of {part} on {weapon}": "Réglage de {part} sur {weapon}",
+  "{part} on {weapon}: on": "{part} sur {weapon} : activé"
 }

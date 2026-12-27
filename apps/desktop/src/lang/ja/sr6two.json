@@ -543,5 +543,10 @@
   "charisma": "魅力",
   "Command": "コマンド",
   "Time": "時間",
-  "Make a focus": "収束具を作る"
+  "Make a focus": "収束具を作る",
+  "{name} comes with it: the listed attack ratings aren't changed for it": "{name}は付属品：記載の攻撃値はそのまま",
+  "{name} doesn't work without another part on {weapon}": "{name}は{weapon}に別の部品がないと機能しません",
+  "{name} can't be on a weapon with {other}": "{name}は{other}の付いた武器には付けられません",
+  "{name} has room for {room} modifications, not {used}": "{name}の改造枠は{room}で、{used}は不可です",
+  "{name}: the data doesn't say how many modifications it takes": "{name}：改造枠の数がデータにありません"
 }

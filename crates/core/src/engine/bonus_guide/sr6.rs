@@ -135,6 +135,18 @@ pub const PARTS: &[Part] = &[
     },
     Part {
         on: Where::Weapon,
+        ..part("damage", "Damage of the weapon", Number)
+    },
+    Part {
+        on: Where::Weapon,
+        ..part("addsRange", "Reaches one range further", Flag)
+    },
+    Part {
+        on: Where::Weapon,
+        ..part("dropsRange", "Reaches one range less", Flag)
+    },
+    Part {
+        on: Where::Weapon,
         ..part(
             "recoil",
             "Less attack rating lost to a firing mode",
@@ -145,7 +157,7 @@ pub const PARTS: &[Part] = &[
 
 /// How an effect works, and what only the raw view takes.
 #[cfg(test)]
-pub(super) const DETAILS: [&str; 12] = [
+pub(super) const DETAILS: [&str; 16] = [
     "when",
     "perRating",
     "group",
@@ -158,6 +170,10 @@ pub(super) const DETAILS: [&str; 12] = [
     "needs",
     "leastRecoil",
     "gives",
+    "setting",
+    "on",
+    "damageType",
+    "damageElement",
 ];
 
 pub fn parts() -> &'static [Part] {
@@ -209,7 +225,23 @@ fn sentence(effect: &Map<String, Value>) -> Said {
         let all = all.iter().filter_map(Value::as_str);
         said.extend(all.map(|what| say!("Gives: {what}", what = name("", what))));
     }
+    let text = |field: &str| effect.get(field).and_then(Value::as_str).and_then(some);
+    said.extend(text("damageType").map(|_| {
+        let kind = effect["damageType"].as_str().unwrap_or_default();
+        say!(
+            "Its damage is {kind}",
+            kind = word(if kind == "S" { "Stun" } else { "Physical" })
+        )
+    }));
+    said.extend(text("damageElement").map(|what| say!("Its damage has an element: {what}", what)));
     let mut out = Said::of(list(said, Joint::Semicolon));
+    if let Some(setting) = text("setting") {
+        out = say!(
+            "{effect}, only when set to {setting}",
+            effect = out,
+            setting
+        );
+    }
     if effect.get("perRating") == Some(&Value::Bool(true)) {
         out = say!("{effect}, for each point of rating", effect = out);
     }

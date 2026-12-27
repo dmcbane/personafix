@@ -5,6 +5,7 @@ description. The second table gives the class of the weapon, and differences bet
 """
 
 import dataclasses
+import difflib
 import re
 
 import characters
@@ -15,6 +16,7 @@ from kinds import PROSE, merge, plain, shared
 
 STATS = (152, 157)  # printed pages of the tables at the back
 ITEMS = (11, 45)  # and of the descriptions
+CUSTOM = (56, 74)  # changes to weapons and accessories, each with a box of its own
 EDGE = (92, 96)
 QUALITIES = (129, 130)
 BOXES = (120,)  # pages with a quality in a box
@@ -172,8 +174,10 @@ def grenades(book):
     for t in tables(book, STATS):
         if "STATS" in t.labels or "modification" in t.title.lower() and "BLAST" in t.labels:
             for r in t.rows:
-                book.note(f"p. {t.page - 1} {r.get('WEAPON')}: left out, changes a grenade (PF-13)")
-                book.left_out.append(r.get("WEAPON", ""))
+                name = r["WEAPON"]
+                price = {k: r[k] for k in ("AVAILABILITY", "COST") if r[k] != "Special"}
+                fields = shared(book, f"p. {t.page - 1} {name}", price)
+                book.add("weapons/mods", name, t.page, "Grenade Modifications", **fields, **PROSE)
         elif "BLAST" in t.labels:
             reads(book, t, BLAST)
             for r in t.rows:
@@ -205,6 +209,86 @@ def ammunition(book):
             }
             fields = merge(fields, book.read(f"{where} availability", v.availability, row["AVAILABILITY"]))
             book.add("weapons/ammunition", name, t.page, "Ammunition", **fields, **PROSE)
+
+
+def sections(book, pages):
+    """The entries of some pages, with the large headings above them."""
+    above, done = [], True
+    for e in book.entries(*pages):
+        if e.level > 17:
+            above = above * (not done) + [e.name]
+            done = False
+        else:
+            done = True
+            yield " ".join(above), e
+
+
+def like(a, b):
+    a, b = (re.sub(r"\W", "", plain(x)) for x in (a, b))
+    return difflib.SequenceMatcher(None, a, b).ratio() + (a in b or b in a)
+
+
+def customizing(book):
+    """What goes on weapons. Each has a box with its price, which may stand far from its text, so
+    the title of the box says whose it is."""
+    known = list(sections(book, CUSTOM))
+    core = {plain(i["name"]): i for i in book.core if i["kind"] == "weapons/accessories"}
+    priced, last = set(), None
+    for t in tables(book, CUSTOM):
+        if (same := core.get(plain(t.title))) and same.get("cost") == v.formula(t.rows[0].get("COST", "0")):
+            book.note(f"p. {t.page - 1} {t.title}: in the core book too, not added again")
+            book.left_out.append(t.title)
+            continue
+        if t.title:
+            near = [(s, e) for s, e in known if abs(e.page - t.page) <= 1]
+            last = max(near, key=lambda x: like(x[1].name, t.title), default=None)
+            if not last or like(last[1].name, t.title) < 0.75:
+                book.problem(f"p. {t.page - 1} {t.title}: no text for this box")
+                last = None
+        if not last:
+            continue
+        section, entry = last
+        priced.add(id(entry))
+        if "MODES" in t.labels:
+            for row, name, _ in gear.item_rows(book, t):
+                # Two columns that stand too close to be told apart.
+                if m := re.fullmatch(r"(.*?)\s*(\d+(?:\([LI]\))?)", row.pop("AMMO AVAIL", "")):
+                    row |= {"AMMO": m[1] or "—", "AVAILABILITY": m[2]}
+                row["DV"] = row["DV"].rstrip("*†")
+                # A number alone doesn't say how it is loaded.
+                rounds = row.pop("AMMO") if row.get("AMMO", "").isdigit() else None
+                gear.weapon(book, t, row, f"Underbarrel {re.sub(r' .exotic.$', '', name)}", "Underbarrel Weapons", {}, None)
+                if rounds:
+                    book.items[-1]["magazines"] = [{"rounds": int(rounds), "load": ""}]
+            continue
+        kind, category = "weapons/mods", section.replace("Weapon Modifications", "Modifications")
+        if section.endswith("Accessories"):
+            kind, category = "weapons/accessories", "Accessories"
+        for row in t.rows:
+            if "AVAILABILITY" not in row or "COST" not in row:
+                continue  # a note, or a line of one
+            called = next((row[c] for c in ("ITEM", "WEAPON", "SIZE", "OPTIONS") if c in row), "")
+            name = entry.name
+            if called:
+                words = [{w.rstrip("s") for w in re.findall(r"\w+", x.lower())} for x in (called, name)]
+                same = words[0] & words[1]
+                name = called if same or "OPTIONS" in row else f"{name}, {called}"
+            where = f"p. {t.page - 1} {name}"
+            fields = shared(book, where, row)
+            if "OPTIONS" in row:
+                category = "Security Options"
+                fields["capacity"] = f"[{row['CAP']}]"
+            if row.get("DV", "—") not in v.NONE:
+                fields = merge(fields, book.read(f"{where} damage", v.damage, row["DV"].rstrip("*")))
+            if row.get("ATTACK RATINGS", "—") not in v.NONE:
+                fields = merge(fields, book.read(f"{where} attack", v.attack_ratings, row["ATTACK RATINGS"]))
+                fields.pop("attackRatingMarks", None)
+            if "Rating" in row["COST"]:
+                fields["rated"] = True
+            book.add(kind, name, entry.page, category, **fields, **PROSE)
+    for section, e in known:
+        if e.paragraphs() and id(e) not in priced:
+            book.problem(f"p. {e.page - 1} {e.name}: no box with its price")
 
 
 def armor(book):
@@ -286,4 +370,4 @@ def itself(book):
     book.items[-1]["source"] = ""
 
 
-STEPS = (itself, weapons, grenades, ammunition, armor, edge, qualities)
+STEPS = (itself, weapons, grenades, ammunition, customizing, armor, edge, qualities)

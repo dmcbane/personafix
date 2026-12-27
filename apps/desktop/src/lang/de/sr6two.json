@@ -548,5 +548,10 @@
   "charisma": "Charisma",
   "Command": "Befehl",
   "Time": "Zeit",
-  "Make a focus": "Fokus herstellen"
+  "Make a focus": "Fokus herstellen",
+  "{name} comes with it: the listed attack ratings aren't changed for it": "{name} gehört dazu: Die angegebenen Angriffswerte ändern sich dadurch nicht",
+  "{name} doesn't work without another part on {weapon}": "{name} funktioniert nicht ohne ein weiteres Teil an {weapon}",
+  "{name} can't be on a weapon with {other}": "{name} geht nicht an einer Waffe mit {other}",
+  "{name} has room for {room} modifications, not {used}": "{name} hat Platz für {room} Modifikationen, nicht für {used}",
+  "{name}: the data doesn't say how many modifications it takes": "{name}: Die Daten sagen nicht, wie viele Modifikationen möglich sind"
 }

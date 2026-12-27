@@ -9,7 +9,7 @@ const option = (page, label, nth) =>
   }, label, nth);
 
 const offered = (page) =>
-  page.until("an offer", () => /Cost:\s*[\d,]+¥/.test(document.body.innerText));
+  page.until("an offer", () => /Cost:\s*-?[\d,.]+¥/.test(document.body.innerText));
 
 /** Buys what is chosen, unless something is wrong with it. */
 async function add(page) {
@@ -26,7 +26,7 @@ async function add(page) {
   // Not everything is for new characters, or cheap enough to have one of each.
   const wrong = await page.until("its price", () => {
     const text = document.body.innerText;
-    const cost = text.match(/Cost:\s*([\d,]+)¥/)?.[1].replaceAll(",", "");
+    const cost = text.match(/Cost:\s*(-?[\d,.]+)¥/)?.[1].replaceAll(",", "");
     return cost && (/availability \d+;/.test(text) || Number(cost) > 45000 ? "yes" : "no");
   }) === "yes";
   if (!wrong) await page.click("Add");
@@ -47,6 +47,40 @@ async function oneOfEach(page, kind) {
     await pick(page, kind, 0);
     await add(page);
   }
+}
+
+/** Puts a part that can be set on the first weapon that takes one. False: the reader's books have none. */
+async function modify(page) {
+  const holders = await page.evaluate(() =>
+    [...document.querySelectorAll('button[aria-label^="Add a part to "]')].map((b) => b.getAttribute("aria-label")));
+  for (const holder of holders) {
+    await page.click(holder);
+    await page.text("Adding to");
+    const tab = await page.evaluate(() => {
+      const found = [...document.querySelectorAll("button")].find((b) => b.innerText === "Weapon mods");
+      found?.click();
+      return !!found;
+    });
+    if (tab) {
+      await page.until("the modifications", () => !!document.querySelector('select[aria-label="Weapon mods"]'));
+      await new Promise((done) => setTimeout(done, 300));
+      for (let i = 0; await option(page, "Weapon mods", i); i++) {
+        await pick(page, "Weapon mods", i);
+        await offered(page);
+        // Those that are set have two or three choices; others are for one of many things.
+        const choices = await page.evaluate(() => {
+          const label = [...document.querySelectorAll("label")].find((l) => l.innerText.startsWith("For which one?"));
+          return [...(label?.querySelector("select")?.options ?? [])].filter((o) => o.value).length;
+        });
+        if (choices < 2 || choices > 3) continue;
+        await add(page);
+        await page.click("Done");
+        return true;
+      }
+    }
+    await page.click("Done");
+  }
+  return false;
 }
 
 const press = (page, start) =>
@@ -85,6 +119,8 @@ export default ({ page, shot, newCampaign }) => ({
     await page.click("Add");
     await shot("sr6gear-part");
     await page.click("Done");
+    const changed = await modify(page);
+    await shot("sr6gear-mod");
     await oneOfEach(page, "Armor");
     await oneOfEach(page, "Vehicles");
     await spend(page);
@@ -98,6 +134,28 @@ export default ({ page, shot, newCampaign }) => ({
     await page.text("Attack Rating");
     await shot("sr6gear-sheet");
     await page.click("⚔ Play");
+    // How a part is set changes the attack ratings at once.
+    const settings = (value) => page.evaluate((v) => {
+      const select = document.querySelector('select[aria-label^="Setting of "]');
+      if (!select) return null;
+      const card = select.closest("div.bg-cyber-surface");
+      if (v !== null) {
+        select.scrollIntoView({ block: "center" });
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(select, v);
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+      return { now: select.value, all: [...select.options].map((o) => o.value), ratings: card.querySelector("tbody tr").innerText };
+    }, value ?? null);
+    if (changed) {
+      await page.until("a part to set", () => !!document.querySelector('select[aria-label^="Setting of "]'));
+      const before = await settings();
+      await settings(before.all.find((o) => o !== before.now));
+      await page.until("other attack ratings", (old) => {
+        const card = document.querySelector('select[aria-label^="Setting of "]').closest("div.bg-cyber-surface");
+        return card.querySelector("tbody tr").innerText !== old;
+      }, before.ratings);
+      await shot("sr6gear-setting");
+    }
     const gun = await page.until("a weapon to load", () => {
       const select = [...document.querySelectorAll('select[aria-label^="Ammunition in "]')]
         .find((s) => s.closest("div.bg-cyber-surface").querySelector('button[aria-label$=" SA"]'));

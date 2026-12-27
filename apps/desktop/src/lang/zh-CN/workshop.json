@@ -1227,5 +1227,14 @@
   "no name": "未命名",
   "{name}: there is no attribute {key}": "{name}：没有属性 {key}",
   "It": "它",
-  "{tag}: no attribute named": "{tag}：未指明属性"
+  "{tag}: no attribute named": "{tag}：未指明属性",
+  "Its damage is {kind}": "其伤害为{kind}",
+  "Its damage has an element: {what}": "其伤害带有元素：{what}",
+  "{effect}, only when set to {setting}": "{effect}，仅设为{setting}时",
+  "Attack rating of weapons that take ammunition": "使用弹药的武器的攻击值",
+  "Dice with weapons that take ammunition": "使用弹药的武器的骰子",
+  "Damage of the weapon": "武器的伤害",
+  "Reaches one range further": "射程多一档",
+  "Reaches one range less": "射程少一档",
+  "Less attack rating lost to a firing mode": "射击模式损失的攻击值减少"
 }

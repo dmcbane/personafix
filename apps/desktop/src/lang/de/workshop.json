@@ -1229,5 +1229,14 @@
   "no name": "ohne Namen",
   "{name}: there is no attribute {key}": "{name}: Das Attribut {key} gibt es nicht",
   "It": "Es",
-  "{tag}: no attribute named": "{tag}: Es ist kein Attribut genannt"
+  "{tag}: no attribute named": "{tag}: Es ist kein Attribut genannt",
+  "Its damage is {kind}": "Sein Schaden ist {kind}",
+  "Its damage has an element: {what}": "Sein Schaden hat ein Element: {what}",
+  "{effect}, only when set to {setting}": "{effect}, nur in der Einstellung {setting}",
+  "Attack rating of weapons that take ammunition": "Angriffswert von Waffen mit Munition",
+  "Dice with weapons that take ammunition": "Würfel mit Waffen mit Munition",
+  "Damage of the weapon": "Schaden der Waffe",
+  "Reaches one range further": "Reicht eine Entfernung weiter",
+  "Reaches one range less": "Reicht eine Entfernung weniger weit",
+  "Less attack rating lost to a firing mode": "Weniger Angriffswert, den ein Feuermodus kostet"
 }

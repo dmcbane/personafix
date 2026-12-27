@@ -24,6 +24,7 @@ FONTS = {
     "title": (13, "AAAAAA+Njord-Regular", "#990077"),
     "head": (7, "AAAAAA+Amplitude-Black", "#990077"),
     "cell": (7, "AAAAAA+Amplitude-Regular", "#000000"),
+    "group": (19, "AAAAAA+Njord-Regular", "#000000"),
     "entry": (13, "AAAAAA+Njord-Regular", "#000000"),
     "prose": (11, "AAAAAA+Sabon-Roman", "#000000"),
     "sub": (9, "AAAAAA+Njord-Regular", "#990077"),
@@ -347,6 +348,53 @@ class FiringSquad(unittest.TestCase):
         firing_squad.qualities(b)
         got = [(i["name"], i["karma"], i["maxLevel"]) for i in b.items]
         self.assertEqual(got, [("Hums (Tune)", "-9", 3), ("Tone-Deaf", "-7", 3)])
+
+    def test_parts_of_weapons_have_the_price_of_their_own_box(self):
+        two, xs = ("AVAIL", "COST"), (60, 150)
+        b = book([
+            ("group", 54, 30, "Weapon"), ("group", 54, 50, "Modifications"),
+            ("entry", 54, 70, "Bubble Nozzle"), ("prose", 68, 85, "It bubbles."),
+            ("entry", 54, 105, "Loud Whistle (pipes)"), ("prose", 68, 120, "It is loud."),
+            ("entry", 54, 140, "Forgotten Thing"), ("prose", 68, 155, "Nobody priced it."),
+            # The boxes are in another order than the texts.
+            ("sub", 60, 200, "loud whistle"), *row(220, *two, role="head", xs=xs), *row(235, "7(L)", "777¥", xs=xs),
+            ("sub", 60, 300, "bubble nozle"), *row(320, *two, role="head", xs=xs), *row(335, "9", "(Rating x 9)¥", xs=xs),
+        ], [
+            ("group", 54, 30, "Weapon"), ("group", 54, 50, "Accessories"),
+            ("entry", 54, 70, "Slings"), ("prose", 68, 85, "Two of them."),
+            ("sub", 60, 200, "slings"), *row(220, "ITEM", "AVAIL", "COST", role="head", xs=(60, 150, 240)),
+            *row(235, "Red sling", "3", "33¥", xs=(60, 150, 240)), *row(250, "Blue sling", "3", "99¥", xs=(60, 150, 240)),
+        ], source="FS")  # fmt: skip
+        firing_squad.CUSTOM = (0, 1)
+        firing_squad.customizing(b)
+        got = [(i["kind"], i["name"], i["cost"], i["category"]) for i in b.items]
+        self.assertEqual(got, [
+            ("weapons/mods", "Loud Whistle (pipes)", "777", "Modifications"),
+            ("weapons/mods", "Bubble Nozzle", "Rating * 9", "Modifications"),
+            ("weapons/accessories", "Red sling", "33", "Accessories"),
+            ("weapons/accessories", "Blue sling", "99", "Accessories"),
+        ])
+        self.assertTrue(b.items[1]["rated"])
+        self.assertEqual([p for p in b.problems if "Forgotten Thing" not in p], [])
+        self.assertTrue(b.problems)
+
+    def test_the_core_books_own_accessories_are_not_added_again(self):
+        b = book([("group", 54, 30, "Accessories"), ("entry", 54, 70, "Hum Sight, Green"), ("prose", 68, 85, "It hums."),
+                  ("sub", 60, 200, "hum sight, green"), *row(220, "AVAIL", "COST", role="head", xs=(60, 150)), *row(235, "7", "777¥", xs=(60, 150)),
+                  ("sub", 60, 300, "hum sight"), *row(320, "AVAIL", "COST", role="head", xs=(60, 150)), *row(335, "3", "333¥", xs=(60, 150))], source="FS")  # fmt: skip
+        b.core = [{"kind": "weapons/accessories", "name": "Hum sight", "cost": "333"}]
+        firing_squad.CUSTOM = (0, 0)
+        firing_squad.customizing(b)
+        self.assertEqual([i["name"] for i in b.items], ["Hum Sight, Green"])
+        self.assertTrue(any("hum sight" in n for n in b.notes), b.notes)
+
+    def test_grenades_can_be_changed(self):
+        cols = ("WEAPON", "DV GZ", "DV CLOSE", "DV NEAR", "BLAST", "AVAIL", "COST")
+        b = self.items(firing_squad.grenades, [], stats=[
+            ("sub", 60, 50, "modifications"), *row(80, *cols, role="head", xs=WIDE),
+            *row(95, "Ticking", "As it", "As it", "As it", "As it", "+7(L)", "+99¥", xs=WIDE)])  # fmt: skip
+        (it,) = b.items
+        self.assertEqual((it["kind"], it["cost"], it["availabilityModifier"]), ("weapons/mods", "99", 7))
 
     def test_the_book_can_be_chosen(self):
         b = self.items(firing_squad.itself, [], stats=[])

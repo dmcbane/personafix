@@ -79,7 +79,14 @@ fn weapon(s: &Subject, w: &Sr6Weapon) -> Row {
             w.magazines.join(" / "),
         ],
         details: vec![
-            s.named("with", s.names("weapons/accessories", &w.parts)),
+            s.named(
+                "with",
+                joined(
+                    w.parts
+                        .iter()
+                        .map(|p| s.name(&["weapons/accessories", "weapons/mods"], p)),
+                ),
+            ),
             joined([
                 s.skill(&w.skill),
                 s.name(&["skills/specs"], &w.specialization),

@@ -1231,5 +1231,14 @@
   "no name": "sem nome",
   "{name}: there is no attribute {key}": "{name}: não existe o atributo {key}",
   "It": "Ele",
-  "{tag}: no attribute named": "{tag}: nenhum atributo indicado"
+  "{tag}: no attribute named": "{tag}: nenhum atributo indicado",
+  "Its damage is {kind}": "O dano é {kind}",
+  "Its damage has an element: {what}": "O dano tem um elemento: {what}",
+  "{effect}, only when set to {setting}": "{effect}, só quando ajustado em {setting}",
+  "Attack rating of weapons that take ammunition": "Nível de ataque de armas com munição",
+  "Dice with weapons that take ammunition": "Dados com armas que usam munição",
+  "Damage of the weapon": "Dano da arma",
+  "Reaches one range further": "Alcança uma distância a mais",
+  "Reaches one range less": "Alcança uma distância a menos",
+  "Less attack rating lost to a firing mode": "Menos nível de ataque perdido por um modo de tiro"
 }

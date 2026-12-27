@@ -10,7 +10,7 @@ function details(item: OwnedItem): string {
   const grade = item.grade && item.grade.name !== "Standard" ? gradeShown(item.grade.name) : "";
   const quantity = item.quantity !== 1 ? `×${decimal(item.quantity)}` : "";
   const rating = item.rating > 0 ? t("Rating {n}", { n: item.rating }) : "";
-  const mount = item.kind === "weapons/accessories" && typeof item.data.mount === "string" ? placeShown(item.data.mount) : "";
+  const mount = /^weapons\/(accessories|mods)$/.test(item.kind) && typeof item.data.mount === "string" ? placeShown(item.data.mount) : "";
   return [rating, mount, item.choice && anything(item.choice), grade, quantity, item.included ? t("included") : "", item.stored && t("left at {place}", { place: item.stored })]
     .filter(Boolean)
     .join(" · ");
@@ -32,7 +32,7 @@ function Row({ item, depth, onFit }: { item: OwnedItem; depth: number; onFit: (i
   const inUse = wearable ? t("Worn") : onWeapon ? t("In use") : inVehicle && !item.included ? t("Fitted") : "";
   const wireless =
     edition === "SR6"
-      ? /^(weapons\/(weapons|accessories)|armor|cyberware|gear)/.test(item.kind)
+      ? /^(weapons\/(weapons|accessories|mods)|armor|cyberware|gear)/.test(item.kind)
       : edition === "SR5" && (onWeapon || item.kind === "weapons/weapons");
   const toggles = [
     ...(inUse ? [["equipped", inUse] as const] : []),

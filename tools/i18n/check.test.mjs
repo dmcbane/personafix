@@ -52,6 +52,8 @@ test("the labels of the bonus guide are found", () => {
   );
   assert.deepEqual(keysOf(found).sort(), ["A limit", "How", "Limits", "Points", "a limit"]);
   assert.deepEqual(keysOf(fromRust("engine/bonus_guide/sr6.rs", 'part("skills", "Dice for a skill", BySkill)')), ["Dice for a skill"]);
+  assert.deepEqual(keysOf(fromRust("engine/bonus_guide/sr6.rs", 'Part { on: Both, ..part("dice", "Dice for all", Number) }')), ["Dice for all"]);
+  assert.deepEqual(keysOf(fromRust("engine/bonus_guide/sr6.rs", 'all.part("dice", "Dice for all", Number)')), []);
   assert.deepEqual(keysOf(fromRust("engine/other.rs", 'part("skills", "Dice for a skill", BySkill)')), []);
 });
 

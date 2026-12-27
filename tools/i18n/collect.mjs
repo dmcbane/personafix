@@ -154,7 +154,7 @@ const BACKEND = [
 const TABLES = {
   "bonus_guide/table.rs": [[/\brow\(/g, 2], [/\brow\(/g, 3], [/\.asks\(/g, 0], [/(?<![\w.])(?:num|txt|flag|of|one)\(/g, 1]],
   "bonus_guide/needs.rs": [[/(?<![\w.])(?:need|field)\(/g, 1]],
-  "bonus_guide/sr6.rs": [[/(?<![\w.])part\(/g, 1]],
+  "bonus_guide/sr6.rs": [[/(?<!\w|[^.]\.)part\(/g, 1]],
 };
 
 /** The house rules are a table: `Name "Label" Number …;` in groups, `"Group" {`. */

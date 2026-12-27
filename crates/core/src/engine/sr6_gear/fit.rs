@@ -6,13 +6,16 @@ use crate::model::items::OwnedItem;
 use crate::model::said::{self, Said};
 use crate::say;
 
+/// Changes to a weapon itself, which take slots and not places (Firing Squad p. 57).
+pub(super) const MODS: &str = "weapons/mods";
+
 /// Kinds that need no word from the data on what they hold.
-fn usual(kind: &str) -> &'static str {
+fn usual(kind: &str) -> &'static [&'static str] {
     match kind {
-        "weapons/weapons" => "weapons/accessories",
-        "armor/armors" => "armor/mods",
-        "vehicles/vehicles" => "vehicles/mods",
-        _ => "",
+        "weapons/weapons" => &["weapons/accessories", MODS],
+        "armor/armors" => &["armor/mods"],
+        "vehicles/vehicles" => &["vehicles/mods"],
+        _ => &[],
     }
 }
 
@@ -27,21 +30,22 @@ pub(super) fn listed(list: &[String], item: &OwnedItem) -> bool {
 /// Whether it is meant to go in this holder, room or not.
 pub fn goes_in(part: &OwnedItem, holder: &OwnedItem) -> Result<bool, Said> {
     let (own, of_holder) = (rules(part)?, rules(holder)?);
-    let wanted = places(part);
-    let takes = of_holder
-        .mounts
-        .as_ref()
-        .is_none_or(|own| match &wanted[..] {
-            // Without any place for accessories, a weapon takes none.
-            [] => !own.is_empty(),
-            wanted => own.iter().any(|m| wanted.contains(&m.as_str())),
-        });
-    let held = (takes && usual(&holder.kind) == part.kind) || listed(&of_holder.holds, part);
+    let takes = all_mounts(holder)?.is_none_or(|all| match places(part).is_empty() {
+        // Without any place for accessories, a weapon only takes those that are made for it.
+        true => part.kind == MODS || !all.is_empty() || !own.fits.is_empty(),
+        false => all.iter().any(|m| suits(part, m)),
+    }) && of_holder
+        .mod_slots
+        .is_none_or(|all| slots(part, &own, holder) <= all);
+    let usual = usual(&holder.kind).contains(&part.kind.as_str());
+    let held = (takes && usual) || listed(&of_holder.holds, part);
     // Implants in implants take room; those that can't, go in the body.
     let roomy = !(part.is_ware() && holder.is_ware()) || text(part, "capacity").starts_with('[');
     Ok(held
         && roomy
         && (own.fits.is_empty() || listed(&own.fits, holder))
+        && (own.needs_load.is_empty()
+            || loads(holder).any(|l| own.needs_load.iter().any(|n| n == l)))
         && !of_holder.refuses.contains(&part.catalog_id))
 }
 
@@ -80,9 +84,40 @@ pub fn room(item: &OwnedItem) -> Result<Option<Room>, Said> {
     Ok(Some(Room { total, used }))
 }
 
+/// The ways to load a weapon.
+fn loads(weapon: &OwnedItem) -> impl Iterator<Item = &str> {
+    let all = weapon.data["magazines"].as_array().into_iter().flatten();
+    all.filter_map(|m| m["load"].as_str())
+}
+
+/// How many slots for modifications it takes. Some accessories do too.
+fn slots(part: &OwnedItem, rules: &ItemRules, weapon: &OwnedItem) -> i32 {
+    match part.included || listed(&rules.free_on, weapon) {
+        true => 0,
+        false => rules.slots.unwrap_or(i32::from(part.kind == MODS)).max(0),
+    }
+}
+
+/// Places for accessories, with those that its parts add. None: the data doesn't say.
+fn all_mounts(weapon: &OwnedItem) -> Result<Option<Vec<String>>, Said> {
+    let Some(mut all) = rules(weapon)?.mounts else {
+        return Ok(None);
+    };
+    for part in &weapon.children {
+        all.extend(rules(part)?.adds_mounts);
+    }
+    Ok(Some(all))
+}
+
+/// Whether a part can go in this place. At the side there is room for what would go on top.
+fn suits(part: &OwnedItem, mount: &str) -> bool {
+    let places = places(part);
+    places.contains(&mount) || (mount == "Side" && places.contains(&"Top"))
+}
+
 /// Places of a weapon that an accessory could take now. Empty: it needs none, or none is free.
 pub fn open_mounts(weapon: &OwnedItem, part: &OwnedItem) -> Result<Vec<String>, Said> {
-    let Some(mut free) = rules(weapon)?.mounts else {
+    let Some(mut free) = all_mounts(weapon)? else {
         return Ok(vec![]);
     };
     for other in weapon.children.iter().filter(|c| c.id != part.id) {
@@ -91,7 +126,7 @@ pub fn open_mounts(weapon: &OwnedItem, part: &OwnedItem) -> Result<Vec<String>, 
             free.remove(at);
         }
     }
-    free.retain(|m| places(part).contains(&m.as_str()));
+    free.retain(|m| suits(part, m));
     free.dedup();
     Ok(free)
 }
@@ -103,13 +138,70 @@ pub fn places(part: &OwnedItem) -> Vec<&str> {
     places.filter_map(|m| m.as_str()).collect()
 }
 
-fn weapon_problems(weapon: &OwnedItem, rules: &ItemRules, out: &mut Vec<Said>) {
+fn mod_problems(weapon: &OwnedItem, room: Option<i32>) -> Result<Vec<Said>, Said> {
+    let of_weapon = || said::name(&weapon.kind, &weapon.name);
+    let named = |part: &OwnedItem| said::name(&part.kind, &part.name);
+    let mut out = vec![];
+    let mut used: i32 = 0;
+    for (at, part) in weapon.children.iter().enumerate() {
+        let own = rules(part)?;
+        used =
+            used.saturating_add(slots(part, &own, weapon).saturating_mul(quantity(part)? as i32));
+        if part.included {
+            continue;
+        }
+        let others = || weapon.children.iter().filter(|o| o.id != part.id);
+        if !own.needs_part.is_empty() && !others().any(|o| listed(&own.needs_part, o)) {
+            out.push(say!(
+                "{name} doesn't work without another part on {weapon}",
+                name = named(part),
+                weapon = of_weapon()
+            ));
+        }
+        let mut wrong = others().find(|o| listed(&own.not_with, o));
+        if wrong.is_none() && !own.one_of.is_empty() {
+            let used = |o: &&OwnedItem| !o.included && o.in_use() && part.in_use();
+            for other in weapon.children[..at].iter().filter(used) {
+                if rules(other)?.one_of == own.one_of {
+                    wrong = Some(other);
+                }
+            }
+        }
+        if let Some(other) = wrong {
+            out.push(say!(
+                "{name} can't be on a weapon with {other}",
+                name = named(part),
+                other = named(other)
+            ));
+        }
+    }
+    match room {
+        Some(room) if used > room => out.push(say!(
+            "{name} has room for {room} modifications, not {used}",
+            name = of_weapon(),
+            room,
+            used
+        )),
+        None if used > 0 => out.push(say!(
+            "{name}: the data doesn't say how many modifications it takes",
+            name = of_weapon()
+        )),
+        _ => {}
+    }
+    Ok(out)
+}
+
+fn weapon_problems(weapon: &OwnedItem, out: &mut Vec<Said>) {
+    let mounts = match all_mounts(weapon) {
+        Ok(mounts) => mounts,
+        Err(e) => return out.push(e),
+    };
     let mut taken: Vec<&str> = vec![];
     for part in weapon.children.iter().filter(|c| !c.included) {
         if places(part).is_empty() {
             continue;
         }
-        let Some(mounts) = &rules.mounts else {
+        let Some(mounts) = &mounts else {
             out.push(say!(
                 "{name}: the data doesn't say where accessories go",
                 name = said::name(&weapon.kind, &weapon.name)
@@ -183,7 +275,13 @@ pub fn problems(items: &[OwnedItem]) -> Vec<Said> {
     let mut out = vec![];
     for item in items {
         match rules(item) {
-            Ok(rules) if item.kind == "weapons/weapons" => weapon_problems(item, &rules, &mut out),
+            Ok(rules) if item.kind == "weapons/weapons" => {
+                weapon_problems(item, &mut out);
+                match mod_problems(item, rules.mod_slots) {
+                    Ok(more) => out.extend(more),
+                    Err(e) => out.push(e),
+                }
+            }
             Ok(_) => {}
             Err(e) => out.push(e),
         }
@@ -298,6 +396,178 @@ mod tests {
         pipe.children.push(mirror);
         assert_eq!(problems(&[pipe.clone()]), ["Pipe has no place for Mirror"]);
         assert_eq!(goes_in(&accessory("Bell", "Left"), &pipe), Ok(false));
+    }
+
+    fn change(name: &str, rules: Value) -> OwnedItem {
+        item("weapons/mods", name, json!({"rules": rules}))
+    }
+
+    /// Firing Squad p. 57
+    #[test]
+    fn a_weapon_has_room_for_some_modifications() {
+        let hose = |slots: Value, parts: Vec<OwnedItem>| OwnedItem {
+            children: parts,
+            ..item(
+                "weapons/weapons",
+                "Hose",
+                json!({"rules": {"mounts": [], "modSlots": slots}}),
+            )
+        };
+        let one = change("Paint", json!({}));
+        let big = change("Nozzle", json!({"slots": 2}));
+        let none = change("Ribbon", json!({"slots": 0}));
+        let mut own = change("Hinge", json!({"slots": 3}));
+        own.included = true;
+        // It needs no place for accessories.
+        for part in [&one, &big, &none] {
+            assert_eq!(goes_in(part, &hose(json!(3), vec![])), Ok(true));
+        }
+        assert_eq!(goes_in(&one, &hose(json!(0), vec![])), Ok(false));
+        assert_eq!(goes_in(&none, &hose(json!(0), vec![])), Ok(true));
+        let full = vec![one.clone(), big.clone(), none.clone(), own];
+        assert!(problems(&[hose(json!(3), full.clone())]).is_empty());
+        assert_eq!(
+            problems(&[hose(json!(2), full)]),
+            ["Hose has room for 2 modifications, not 3"]
+        );
+        let free = change("Bow", json!({"freeOn": ["weapons/weapons"]}));
+        assert_eq!(goes_in(&free, &hose(json!(0), vec![])), Ok(true));
+        // Bought before the data said so, or the book doesn't.
+        assert_eq!(goes_in(&one, &hose(Value::Null, vec![])), Ok(true));
+        assert_eq!(
+            problems(&[hose(Value::Null, vec![one])]),
+            ["Hose: the data doesn't say how many modifications it takes"]
+        );
+        assert!(problems(&[hose(Value::Null, vec![none])]).is_empty());
+        // Some accessories count as one.
+        let mut lens = item(
+            "weapons/accessories",
+            "Lens",
+            json!({"rules": {"slots": 1}}),
+        );
+        lens.data["mounts"] = json!([]);
+        assert_eq!(problems(&[hose(json!(0), vec![lens])]).len(), 2);
+    }
+
+    #[test]
+    fn a_part_can_need_or_rule_out_another() {
+        let hose = |parts: Vec<OwnedItem>| OwnedItem {
+            children: parts,
+            ..item(
+                "weapons/weapons",
+                "Hose",
+                json!({"rules": {"mounts": [], "modSlots": 9}}),
+            )
+        };
+        let eye = change("Eye", json!({}));
+        let brain = change("Brain", json!({"needsPart": ["x-Eye", "x-Ear"]}));
+        assert!(problems(&[hose(vec![eye.clone(), brain.clone()])]).is_empty());
+        let mut off = eye.clone();
+        off.included = true;
+        assert!(problems(&[hose(vec![off, brain.clone()])]).is_empty());
+        assert_eq!(
+            problems(&[hose(vec![brain])]),
+            ["Brain doesn't work without another part on Hose"]
+        );
+        let lid = change("Lid", json!({"notWith": ["x-Eye"]}));
+        assert_eq!(
+            problems(&[hose(vec![eye, lid])]),
+            ["Lid can't be on a weapon with Eye"]
+        );
+        let handle = |name: &str| change(name, json!({"oneOf": "handle"}));
+        let mut first = handle("Knob");
+        assert_eq!(
+            problems(&[hose(vec![first.clone(), handle("Lever")])]),
+            ["Lever can't be on a weapon with Knob"]
+        );
+        // What it is sold with is replaced.
+        first.included = true;
+        assert!(problems(&[hose(vec![first, handle("Lever")])]).is_empty());
+    }
+
+    #[test]
+    fn an_accessory_can_be_made_for_weapons_without_places() {
+        let mop = item("weapons/weapons", "Mop", json!({"rules": {"mounts": []}}));
+        let made = |rules| item("weapons/accessories", "Bucket", json!({"rules": rules}));
+        assert_eq!(goes_in(&made(json!({})), &mop), Ok(false));
+        assert_eq!(goes_in(&made(json!({"fits": ["x-Mop"]})), &mop), Ok(true));
+    }
+
+    #[test]
+    fn a_magazine_only_goes_where_there_was_one() {
+        let hose = |load: &str| {
+            let data = json!({"magazines": [{"rounds": 7, "load": load}],
+                "rules": {"mounts": ["Top"], "modSlots": 1}});
+            item("weapons/weapons", "Hose", data)
+        };
+        let rules = json!({"rules": {"needsLoad": ["t"], "oneOf": "tank"}});
+        let tank = item("weapons/accessories", "Tank", rules.clone());
+        assert_eq!(goes_in(&tank, &hose("t")), Ok(true));
+        assert_eq!(goes_in(&tank, &hose("x")), Ok(false));
+        let mut two = hose("t");
+        two.children = vec![tank, item("weapons/accessories", "Barrel", rules)];
+        assert_eq!(problems(&[two.clone()]).len(), 1);
+        // The other one is in the bag.
+        two.children[0].equipped = false;
+        assert!(problems(&[two]).is_empty());
+    }
+
+    #[test]
+    fn a_part_can_make_places_for_accessories() {
+        let mut pipe = item(
+            "weapons/weapons",
+            "Pipe",
+            json!({"rules": {"mounts": ["Barrel"], "modSlots": 2}}),
+        );
+        let rails = change("Rails", json!({"addsMounts": ["Side", "Side"]}));
+        let accessory = |name: &str, places: Value, mount: &str| {
+            let data = json!({"mounts": places, "mount": mount});
+            item("weapons/accessories", name, data)
+        };
+        let lamp = accessory("Lamp", json!(["Top", "Under"]), "Side");
+        let foot = accessory("Foot", json!(["Under"]), "Side");
+        assert_eq!(goes_in(&lamp, &pipe), Ok(false));
+        pipe.children = vec![rails];
+        assert_eq!(goes_in(&lamp, &pipe), Ok(true));
+        assert_eq!(open_mounts(&pipe, &lamp).unwrap(), ["Side"]);
+        // Only what would go on top has room at the side.
+        assert_eq!(goes_in(&foot, &pipe), Ok(false));
+        let mut second = lamp.clone();
+        second.id = "Second".to_string();
+        pipe.children.extend([lamp, second]);
+        assert!(problems(&[pipe.clone()]).is_empty());
+        pipe.children.remove(0);
+        assert_eq!(problems(&[pipe]).len(), 4);
+    }
+
+    #[test]
+    fn a_modification_can_take_a_place_too() {
+        let mut pipe = item(
+            "weapons/weapons",
+            "Pipe",
+            json!({"rules": {"mounts": ["Under"], "modSlots": 2}}),
+        );
+        let mut hook = change("Hook", json!({"slots": 2, "holds": ["x-Net"]}));
+        hook.data["mounts"] = json!(["Under"]);
+        assert_eq!(open_mounts(&pipe, &hook).unwrap(), ["Under"]);
+        hook.data["mount"] = json!("Under");
+        let net = item(
+            "weapons/weapons",
+            "Net",
+            json!({"rules": {"fits": ["x-Hook"], "mounts": []}}),
+        );
+        assert_eq!(goes_in(&net, &hook), Ok(true));
+        assert_eq!(goes_in(&net, &pipe), Ok(false));
+        hook.children = vec![net];
+        pipe.children = vec![hook.clone()];
+        assert!(problems(&[pipe.clone()]).is_empty());
+        assert!(
+            open_mounts(&pipe, &change("Other", json!({})))
+                .unwrap()
+                .is_empty()
+        );
+        pipe.data["rules"]["mounts"] = json!([]);
+        assert_eq!(goes_in(&hook, &pipe), Ok(false));
     }
 
     #[test]

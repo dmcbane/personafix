@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.100.0] - 2026-12-27
+
+### Added
+- Weapon modifications and accessories of Firing Squad for SR6, read from your own PDF: slots by type of
+  weapon, stocks, barrels, grips, underbarrel weapons, security options, melee modifications, grenade
+  modifications, larger magazines, bayonets, sights and slings.
+- Parts of a weapon change its attack ratings at each range, damage, kind of damage, reach, recoil and
+  magazine. Those with settings can be set on the play screen, and the numbers follow.
+- A weapon says when the book gives no number of slots for it, and why a part doesn't go on it.
+
+### Changed
+- Parts that a weapon is sold with are now real parts, not only reminders. The printed numbers count
+  them already, so they stay as they are.
+
+### Fixed
+- Three labels were missing from the translations.
+
 ## [0.99.0] - 2026-12-27
 
 ### Added

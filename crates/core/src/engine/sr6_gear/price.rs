@@ -1,6 +1,6 @@
 //! What an SR6 item costs, with everything in it.
 
-use super::data::{number, quantity};
+use super::data::{number, quantity, rules};
 use crate::engine::sr6_magic::tradition::is_magical;
 use crate::model::said::{self, Said};
 use crate::model::{
@@ -95,7 +95,11 @@ fn within(item: &OwnedItem, buyer: Buyer, grade: Option<&Grade>) -> Result<f64, 
             })?;
             let each = cost / number(item, "costPer")?.unwrap_or(1.0).max(1.0);
             let grade = grade.map_or(1.0, |g| g.cost);
-            each * grade * buyer.markup(item)
+            let mut made = 1.0;
+            for part in &item.children {
+                made *= rules(part)?.holder_price.unwrap_or(1.0).clamp(0.0, 100.0);
+            }
+            each * grade * made * buyer.markup(item)
         }
     };
     let parts = item.children.iter().map(|part| within(part, buyer, grade));
@@ -122,6 +126,17 @@ mod tests {
             data: json!({"cost": cost}),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn a_part_can_say_how_the_whole_was_made() {
+        let mut rusty = item("weapons/mods", json!(0));
+        rusty.data["rules"] = json!({"holderPrice": 0.25});
+        let whole = OwnedItem {
+            children: vec![rusty, item("weapons/mods", json!(7))],
+            ..item("weapons/weapons", json!(400))
+        };
+        assert_eq!(total(&whole, Size::Usual), Ok(107.0));
     }
 
     #[test]

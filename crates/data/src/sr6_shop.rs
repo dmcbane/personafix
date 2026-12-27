@@ -495,7 +495,11 @@ pub async fn offer(
     let holder = holder_id.and_then(|id| find(&draft.items, id));
     let availability = availability::total(&item, holder)?;
     Ok(Offer {
-        cost: added_cost(draft, &after)?,
+        cost: match order.career {
+            // A weapon that was bought whole gives nothing back for being badly made.
+            true => added_cost(draft, &after)?.max(0.0),
+            false => added_cost(draft, &after)?,
+        },
         essence: draft.essence().essence.0 - after.essence().essence.0,
         price_range,
         rating_range,
@@ -614,7 +618,9 @@ pub async fn alter(
     }
     let (rating, new_grade) = (changed.rating, changed.grade.clone());
     let essence = draft.essence().essence.0 - after.essence().essence.0;
-    let movable = !item.included && !item.is_ware() && item.kind != "vehicles/mods";
+    // What changed the price of its holder is how that was made.
+    let made_so = rules(item)?.holder_price.is_some();
+    let movable = !item.included && !item.is_ware() && item.kind != "vehicles/mods" && !made_so;
     let loose = movable && item.kind != "armor/mods";
     let mut notes = notes(draft, &after, item, career);
     notes.retain(|n| !n.starts_with("The price is") && !n.starts_with("Buy this"));
@@ -964,6 +970,73 @@ pub(crate) mod tests {
             focus_formula(&pool).await.unwrap(),
             Some("Recipe".to_string())
         );
+    }
+
+    #[tokio::test]
+    async fn a_weapon_takes_modifications_while_it_has_slots() {
+        let pool = shop(&[
+            (
+                "weapons/weapons",
+                json!({"name": "Hose", "cost": 100, "category": "Garden", "rules": {"modSlots": 2}}),
+            ),
+            (
+                "weapons/mods",
+                json!({"name": "Nozzle", "cost": 20, "rules": {"fits": ["Garden"]}}),
+            ),
+            (
+                "weapons/mods",
+                json!({"name": "Pump", "cost": 30, "rules": {"fits": ["Garden"], "slots": 2}}),
+            ),
+            (
+                "weapons/mods",
+                json!({"name": "Bristles", "cost": 5, "rules": {"fits": ["Brooms"]}}),
+            ),
+        ])
+        .await;
+        let mut draft = runner();
+        let hose = order("weapons/weapons", "Hose", 0);
+        let hose = add(&pool, &mut draft, &hose, None).await;
+        let names = async |draft: &CharacterDraft| {
+            let parts = list_parts(&pool, draft, "weapons/mods", &hose).await;
+            let parts = parts.unwrap().into_iter();
+            parts.map(|p| p.name).collect::<Vec<_>>()
+        };
+        assert_eq!(names(&draft).await, ["Nozzle", "Pump"]);
+        let nozzle = order("weapons/mods", "Nozzle", 0);
+        add(&pool, &mut draft, &nozzle, Some(&hose)).await;
+        // One slot is left, and the pump takes two.
+        let pump = order("weapons/mods", "Pump", 0);
+        let offer = ask(&pool, &draft, &pump, Some(&hose)).await.unwrap();
+        assert!(offer.notes[0].contains("has room for 2 modifications, not 3"));
+    }
+
+    #[tokio::test]
+    async fn a_weapon_made_cheaper_gives_no_money_back_in_play() {
+        let rules = json!({"fits": ["Garden"], "slots": 0, "holderPrice": 0.5});
+        let pool = shop(&[
+            (
+                "weapons/weapons",
+                json!({"name": "Hose", "cost": 100, "category": "Garden", "rules": {}}),
+            ),
+            (
+                "weapons/mods",
+                json!({"name": "Patched", "cost": 0, "rules": rules}),
+            ),
+        ])
+        .await;
+        let mut draft = runner();
+        let hose = order("weapons/weapons", "Hose", 0);
+        let hose = add(&pool, &mut draft, &hose, None).await;
+        let mut patched = order("weapons/mods", "Patched", 0);
+        let offer = ask(&pool, &draft, &patched, Some(&hose)).await.unwrap();
+        assert_eq!(offer.cost, -50.0);
+        patched.career = true;
+        let offer = ask(&pool, &draft, &patched, Some(&hose)).await.unwrap();
+        assert_eq!(offer.cost, 0.0);
+        patched.career = false;
+        let id = add(&pool, &mut draft, &patched, Some(&hose)).await;
+        let change = alter(&pool, &draft, &id, None, None, true).await.unwrap();
+        assert!(!change.comes_out);
     }
 
     #[tokio::test]

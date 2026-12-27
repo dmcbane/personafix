@@ -394,8 +394,8 @@ Order: wrong numbers and characters that can't be made (PF-1 to PF-9), Firing Sq
 - id: PF-11 status: done   deps: [PF-10]   desc: Its qualities, codes for an existing one, quality paths and their qualities, Edge actions and boosts (p. 92-97, 117-120, 129-134). Existing kinds and rules fit.
 - id: PF-12 status: done   deps: [PF-10]   desc: Armor, helmets and armor mods (p. 46-55, 157), with what is new: social rating (also for core suits), armor that lowers damage, penalties to movement.
 - id: PF-13 status: done   deps: [PF-10]   desc: Weapons, grenades and ammunition (p. 11-45, 152-156), with an attack rating of ammunition that differs by range, and a reminder for weapons with a wild die.
-- id: PF-14 status: todo   deps: [PF-13]   desc: Weapon modifications (p. 56-68): slots by type of weapon, for core weapons as well; underbarrel weapons; changes to ranges, damage type and settings.
-- id: PF-15 status: todo   deps: [PF-14]   desc: Accessories (p. 68-74), including those that change the magazine.
+- id: PF-14 status: done   deps: [PF-13]   desc: Weapon modifications (p. 56-68): slots by type of weapon, for core weapons as well; underbarrel weapons; changes to ranges, damage type and settings. **0.100.0.** Plain and hunting rifles, assault cannons, exotic weapons and launchers have no number of slots in the book.
+- id: PF-15 status: done   deps: [PF-14]   desc: Accessories (p. 68-74), including those that change the magazine. **0.100.0.**
 - id: PF-16 status: todo   deps: [PF-10, PF-21] desc: Statuses that Firing Squad adds (p. 106).
 - id: PF-17 status: todo   deps: [PF-11]   desc: Martial arts (p. 96-106): styles and techniques with their prices in karma and nuyen, at creation and in play; Life Path stops saying "not bought"; techniques that make an Edge action cheaper.
 - id: PF-18 status: todo   deps: [PF-10]   desc: Tactical networks (p. 89-91): devices, applications and what they give one member. Edge shared by the group needs the hub and stays a reminder.

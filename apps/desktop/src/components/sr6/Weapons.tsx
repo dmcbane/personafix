@@ -135,6 +135,43 @@ function Weapon({ weapon: w, wounds, shift, busy, apply, onRoll, playing }: Prop
           )}
         </div>
       )}
+      {w.settings.length > 0 && (
+        <div className="flex flex-wrap items-center gap-3 mt-1 text-xs font-mono text-cyber-text-dim">
+          {w.settings.map((s) => {
+            const part = name(s.kind, s.name);
+            return (
+              <span key={s.id} className="flex items-center gap-2">
+                {part}
+                {s.options.length > 0 && (
+                  <select
+                    aria-label={t("Setting of {part} on {weapon}", { part, weapon: shown })}
+                    value={s.now}
+                    disabled={busy}
+                    onChange={(e) => apply([change(s.id, s.name, { choice: e.target.value })])}
+                    className="bg-cyber-card border border-cyber-border rounded px-2 py-0.5 text-cyber-text"
+                  >
+                    {s.options.map((o) => (
+                      <option key={o} value={o}>{anything(o)}</option>
+                    ))}
+                  </select>
+                )}
+                {s.switch !== null && (
+                  <label className="flex items-center gap-1">
+                    <input
+                      type="checkbox"
+                      aria-label={t("{part} on {weapon}: on", { part, weapon: shown })}
+                      checked={s.switch}
+                      disabled={busy}
+                      onChange={(e) => apply([change(s.id, s.name, { active: e.target.checked })])}
+                    />
+                    {t("On")}
+                  </label>
+                )}
+              </span>
+            );
+          })}
+        </div>
+      )}
       {w.parts.length > 0 && <p className="mt-1 text-xs text-cyber-text-dim">{t("With {names}", { names: w.parts.map(anything).join(", ") })}</p>}
       {w.notes.map((n) => <p key={n.english} className="mt-1 text-xs text-cyber-yellow">{said(n)}</p>)}
     </div>

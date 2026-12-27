@@ -1,6 +1,6 @@
 //! How hard SR6 gear is to get, and whether that is legal. p. 66 and 244.
 
-use super::data::{number, text};
+use super::data::{number, rules, text};
 use crate::engine::expr::{Availability, Legality};
 use crate::model::items::{Grade, OwnedItem};
 use crate::model::said::{self, Said};
@@ -60,6 +60,9 @@ fn total_of(
     for part in &rated.children {
         if let Some(more) = number(part, "availabilityModifier")? {
             out.value += more.clamp(-1e6, 1e6) as i64;
+        }
+        if let Some(made) = rules(part)?.holder_availability {
+            out.value = made.into();
         }
     }
     if !out.is_modifier {
@@ -156,6 +159,13 @@ mod tests {
 
     fn all(item: &OwnedItem) -> String {
         shown(total(item, None).unwrap())
+    }
+
+    #[test]
+    fn a_part_can_say_how_the_whole_was_made() {
+        let mut it = item(0, json!({"availability": 6, "legality": "licence"}));
+        it.children = vec![item(0, json!({"rules": {"holderAvailability": 2}}))];
+        assert_eq!(all(&it), "2L");
     }
 
     #[test]

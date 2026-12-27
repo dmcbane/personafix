@@ -111,6 +111,8 @@ pub struct Picked {
     pub skills_of: Vec<String>,
     /// Anything can be written.
     pub open: bool,
+    /// Of a part of a weapon: how it is set now, which can change in play.
+    pub setting: bool,
     /// Of a quality: what the player is asked for.
     pub what: String,
 }
@@ -135,6 +137,26 @@ pub struct ItemRules {
     pub mounts: Option<Vec<String>>,
     /// Ids of accessories that can't go on it.
     pub refuses: Vec<String>,
+    /// Of a weapon: how many slots it has for modifications. None: the book doesn't say.
+    pub mod_slots: Option<i32>,
+    /// Of what goes on a weapon: how many of those it takes. None: one for a modification.
+    pub slots: Option<i32>,
+    /// Kinds, categories or ids of weapons on which it takes none.
+    pub free_on: Vec<String>,
+    /// Of what goes on a weapon: places for accessories that it adds.
+    pub adds_mounts: Vec<String>,
+    /// Of what goes on a weapon: kinds, categories or ids of which one has to be on it too.
+    pub needs_part: Vec<String>,
+    /// And of those that can't be.
+    pub not_with: Vec<String>,
+    /// A weapon has one such part, unless it was sold with another.
+    pub one_of: String,
+    /// Of a part: the price of what it is in is multiplied by this.
+    pub holder_price: Option<f64>,
+    /// Of a part: the availability of what it is in.
+    pub holder_availability: Option<i32>,
+    /// Of what goes on a weapon: its rating counts instead of the weapon's, up to twice that.
+    pub sets_rating: bool,
     pub includes: Vec<Included>,
     /// Armor of one place doesn't add up. "": the body.
     pub worn_on: String,
@@ -162,6 +184,14 @@ pub struct ItemRules {
     pub least_strength: String,
     /// Of an accessory: how much less Strength the weapon takes.
     pub eases_strength: u8,
+    /// Of a part: the weapon takes no more Strength than this.
+    pub strength_at_most: Option<u8>,
+    /// Of a magazine: rounds it holds more than the weapon's own, for each point of its rating
+    /// if it has one, and how many times as many.
+    pub magazine_adds: i32,
+    pub magazine_times: Option<i32>,
+    /// It only goes on weapons that are loaded in one of these ways, such as "c" for a clip.
+    pub needs_load: Vec<String>,
     /// Of a weapon: what it does more in strong hands.
     pub strong_damage: Option<StrongDamage>,
     pub pick: Option<Picked>,
@@ -291,6 +321,19 @@ pub struct Effect {
     pub dice: i32,
     /// It only works with this.
     pub needs: String,
+    /// It only counts while the part is set to this.
+    pub setting: String,
+    /// It only counts on these weapons, by category or id.
+    pub on: Vec<String>,
+    /// Added to the weapon's damage.
+    pub damage: i32,
+    /// Instead of what the weapon does.
+    pub damage_type: String,
+    pub damage_element: String,
+    /// The weapon reaches one range further, with an attack rating of 0 there.
+    pub adds_range: bool,
+    /// Or one less.
+    pub drops_range: bool,
     /// By how much it lowers what a firing mode takes off the attack rating.
     pub recoil: BTreeMap<String, i32>,
     /// What it can't take that below.
@@ -353,6 +396,7 @@ pub fn effects(item: &OwnedItem) -> Result<Vec<Effect>, Said> {
             &mut e.chosen_weapon_rating,
             &mut e.unarmed_attack_rating,
             &mut e.attack_rating,
+            &mut e.damage,
             &mut e.dice,
         ] {
             *value = value.saturating_mul(rating);

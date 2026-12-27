@@ -553,5 +553,10 @@
   "charisma": "charisme",
   "Command": "Ordre",
   "Time": "Temps",
-  "Make a focus": "Fabriquer un focus"
+  "Make a focus": "Fabriquer un focus",
+  "{name} comes with it: the listed attack ratings aren't changed for it": "{name} est fourni avec : les indices d’attaque indiqués ne changent pas pour autant",
+  "{name} doesn't work without another part on {weapon}": "{name} ne fonctionne pas sans une autre pièce sur {weapon}",
+  "{name} can't be on a weapon with {other}": "{name} ne peut pas être sur une arme avec {other}",
+  "{name} has room for {room} modifications, not {used}": "{name} a de la place pour {room} modifications, pas {used}",
+  "{name}: the data doesn't say how many modifications it takes": "{name} : les données ne disent pas combien de modifications elle accepte"
 }

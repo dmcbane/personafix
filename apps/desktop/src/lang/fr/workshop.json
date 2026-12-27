@@ -1231,5 +1231,14 @@
   "no name": "sans nom",
   "{name}: there is no attribute {key}": "{name} : il n’y a pas d’attribut {key}",
   "It": "Ceci",
-  "{tag}: no attribute named": "{tag} : aucun attribut nommé"
+  "{tag}: no attribute named": "{tag} : aucun attribut nommé",
+  "Its damage is {kind}": "Ses dommages sont de type {kind}",
+  "Its damage has an element: {what}": "Ses dommages ont un élément : {what}",
+  "{effect}, only when set to {setting}": "{effect}, seulement réglé sur {setting}",
+  "Attack rating of weapons that take ammunition": "Indice d’attaque des armes à munitions",
+  "Dice with weapons that take ammunition": "Dés avec les armes à munitions",
+  "Damage of the weapon": "Dommages de l’arme",
+  "Reaches one range further": "Porte une distance plus loin",
+  "Reaches one range less": "Porte une distance moins loin",
+  "Less attack rating lost to a firing mode": "Moins d’indice d’attaque perdu par un mode de tir"
 }

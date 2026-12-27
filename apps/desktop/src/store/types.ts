@@ -1214,6 +1214,8 @@ export interface Sr6Weapon {
   ammunition: { id: string; name: string; left: number }[];
   thrown: number | null;
   parts: string[];
+  /** Parts that can be set or switched in play. */
+  settings: { id: string; name: string; kind: string; options: string[]; now: string; switch: boolean | null }[];
   notes: Said[];
 }
 
