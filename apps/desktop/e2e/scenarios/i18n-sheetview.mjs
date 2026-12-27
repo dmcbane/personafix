@@ -102,7 +102,7 @@ export default ({ page, shot, home, temp }) => {
     await page.click(w("Add"));
     await page.click(w("Build a lifestyle"));
     await page.fill(w("Name of the place"), "The Loft");
-    await pick(w("Lifestyle"), 5);
+    await pick(w("Lifestyle"), 3);
     await pick(w("Comforts"), 1);
     await look("home");
     await page.click(w("Move in"));

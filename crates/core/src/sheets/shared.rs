@@ -98,6 +98,10 @@ fn details(of: &Details, share: Share) -> Details {
         game_notes: noted(&of.game_notes),
         group_name: described(&of.group_name),
         group_notes: described(&of.group_notes),
+        thing_notes: match share.notes {
+            true => of.thing_notes.clone(),
+            false => Default::default(),
+        },
     }
 }
 

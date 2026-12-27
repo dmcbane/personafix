@@ -105,6 +105,8 @@ pub struct SpiritType {
 #[ts(export)]
 pub struct Casting {
     pub id: String,
+    /// The spell's.
+    pub name: String,
     pub skill: String,
     /// None: the character can't cast it.
     pub pool: Option<i32>,
@@ -504,6 +506,7 @@ fn casting(c: &ComputedCharacter, spell: &Spell) -> Casting {
     let (drain, drain_by_force) = drain(c, spell, change);
     Casting {
         id: spell.id.clone(),
+        name: spell.name.clone(),
         skill: skill.to_string(),
         pool: pool.map(|p| (p + bonus).max(0)),
         drain,

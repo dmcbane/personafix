@@ -16,7 +16,7 @@ use crate::model::{
     character::ComputedCharacter,
     contacts::Contact,
     edition::Edition,
-    items::OwnedItem,
+    items::{self, OwnedItem},
     magic::MagicTradition,
     people::Standing,
     rule_table::{self, RuleFact, RuleKind},
@@ -112,11 +112,13 @@ pub(super) fn specializations(s: &Subject, all: &[Specialization]) -> String {
     all.iter().map(one).collect::<Vec<_>>().join(", ")
 }
 
-/// What a thing's player wrote about it in Chummer.
+/// What the player wrote about a thing.
 pub(super) fn own_note(s: &Subject, id: &str) -> String {
-    let kept = s.extras.chummer.as_ref();
-    let note = kept.and_then(|c| c["notes"][id].as_str());
-    note.unwrap_or("").to_string()
+    let item = items::find(&s.character.base.items, id);
+    match item.map(|i| i.by_hand.notes.as_str()) {
+        None | Some("") => s.extras.note(id, id).to_string(),
+        Some(own) => own.to_string(),
+    }
 }
 
 pub(super) fn portrait(s: &Subject) -> Section {
@@ -650,20 +652,17 @@ pub(super) fn qualities(s: &Subject) -> Section {
     let base = &s.character.base;
     let mut all: Vec<_> = base.qualities.iter().collect();
     all.sort_by_key(|q| q.quality_type != crate::model::qualities::QualityType::Positive);
-    let rows = all.into_iter().map(|q| {
-        let guid = q.data.as_ref().and_then(|d| d["guid"].as_str());
-        Row {
-            cells: vec![
-                quality_name(s, q),
-                match q.free {
-                    true => s.t("free"),
-                    false => q.cost.to_string(),
-                },
-                place(&q.source, &q.page),
-            ],
-            details: vec![q.option.clone(), own_note(s, guid.unwrap_or(&q.id))],
-            depth: 0,
-        }
+    let rows = all.into_iter().map(|q| Row {
+        cells: vec![
+            quality_name(s, q),
+            match q.free {
+                true => s.t("free"),
+                false => q.cost.to_string(),
+            },
+            place(&q.source, &q.page),
+        ],
+        details: vec![q.option.clone(), s.extras.quality_note(q).to_string()],
+        depth: 0,
     });
     let cost = match base.edition {
         Edition::SR4 => s.number("cost", "Points"),

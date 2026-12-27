@@ -119,6 +119,12 @@ impl Layer {
             _folder: folder,
         })
     }
+
+    /// Closes it and only then deletes its file: whoever still reads it can finish that, and
+    /// Windows can't delete a file that is open.
+    pub fn leave(self) {
+        tokio::spawn(async move { self.pool.close().await });
+    }
 }
 
 pub(crate) async fn apply(

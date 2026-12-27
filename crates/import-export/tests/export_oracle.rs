@@ -7,15 +7,17 @@ use std::collections::BTreeMap;
 use personafix_core::model::items::find_mut;
 use personafix_core::model::{
     character::CharacterBase,
-    condition::Condition,
+    condition::{Condition, Sustained},
+    contacts::Contact,
     details::Extras,
     items::{ByHand, Grade, MADE_UP, OwnedItem},
-    life_modules::LifeModule,
+    life_modules::{LifeModule, ModuleGrant},
     qualities::Quality,
 };
 use personafix_core::rules::{sr5::SR5Rules, traits::CharacterRules};
 use personafix_data::shop::{Order, offer};
 use personafix_import_export::{
+    condition, details,
     export::{
         people::Career,
         sr5::{export_played, export_sr5},
@@ -109,6 +111,7 @@ async fn damage_and_life_modules_are_exported() {
     let drives = |b: &CharacterBase| b.items.iter().any(|i| i.kind == "vehicles/vehicles");
     let mut saves = common::sr5_saves().await.into_iter();
     let (.., mut base) = saves.find(|(.., base)| drives(base)).unwrap();
+    let gave = ModuleGrant::Nuyen { amount: 500 };
     let module = LifeModule {
         id: "one".to_string(),
         module_id: "farm".to_string(),
@@ -116,9 +119,18 @@ async fn damage_and_life_modules_are_exported() {
         version: "Orc".to_string(),
         stage: "Formative Years".to_string(),
         karma: 40,
+        grants: vec![gave],
+        notes: vec!["A cow".to_string()],
         ..Default::default()
     };
-    base.purchases.life_modules = vec![module.clone()];
+    // One whose file doesn't say what it gave.
+    let plain = LifeModule {
+        id: "two".to_string(),
+        grants: vec![],
+        notes: vec![],
+        ..module.clone()
+    };
+    base.purchases.life_modules = vec![module.clone(), plain];
     let car = base.items.iter().find(|i| i.kind == "vehicles/vehicles");
     let car = car.unwrap().id.clone();
     let hurt = Condition {
@@ -133,10 +145,9 @@ async fn damage_and_life_modules_are_exported() {
     assert!(xml.contains("<physicalcmfilled>3</physicalcmfilled>"));
     assert!(xml.contains("<stuncmfilled>2</stuncmfilled>"));
     let back = again(&xml).await;
-    let mut found = back.purchases.life_modules.clone();
-    assert_eq!(found[0].notes.len(), 1);
-    found[0].notes.clear();
-    assert_eq!(found, [module]);
+    let found = &back.purchases.life_modules;
+    assert_eq!(found[0], module);
+    assert!(found[1].notes[0].starts_with("Imported"));
     let named = |base: &CharacterBase| -> Vec<String> {
         base.qualities
             .iter()
@@ -146,6 +157,86 @@ async fn damage_and_life_modules_are_exported() {
     assert_eq!(named(&back), named(&base));
     let car = back.items.iter().find(|i| i.id == car).unwrap();
     assert_eq!(car.data["physicalcmfilled"], "4");
+}
+
+#[tokio::test]
+#[ignore = "needs vendor/ and game_data.db"]
+async fn what_goes_on_right_now_comes_back() {
+    let mut saves = common::sr5_saves().await.into_iter();
+    let fits = |b: &CharacterBase| !b.spells.is_empty() && !b.items.is_empty();
+    let (.., mut base) = saves.find(|(.., base)| fits(base)).unwrap();
+    // The same spell twice, told apart by the id alone.
+    let mut twin = base.spells[0].clone();
+    twin.id = "22222222-2222-2222-2222-222222222222".to_string();
+    base.spells.push(twin.clone());
+    let inside = OwnedItem {
+        id: "33333333-3333-3333-3333-333333333333".to_string(),
+        kind: "gear/gears".to_string(),
+        name: "Small deck".to_string(),
+        data: json!({"name": "Small deck"}),
+        ..Default::default()
+    };
+    let gear = OwnedItem {
+        id: "44444444-4444-4444-4444-444444444444".to_string(),
+        name: "Bag".to_string(),
+        data: json!({"name": "Bag"}),
+        children: vec![inside.clone()],
+        ..inside.clone()
+    };
+    base.items.push(gear);
+    base.contacts = vec![Contact {
+        id: "55555555-5555-5555-5555-555555555555".to_string(),
+        name: "Bo".to_string(),
+        connection: 1,
+        loyalty: 1,
+        colour: "-65536".to_string(),
+        ..Default::default()
+    }];
+    let up = |focus: &str, hits| Sustained {
+        name: twin.name.clone(),
+        category: twin.category.name().to_string(),
+        focus: focus.to_string(),
+        force: 5,
+        of: twin.id.clone(),
+        hits,
+        ..Default::default()
+    };
+    let now = Condition {
+        physical: 1,
+        matrix: BTreeMap::from([(inside.id.clone(), 3)]),
+        sustained: vec![up("", 2), up("other", 0)],
+        ..Default::default()
+    };
+    let pool = common::pool().await;
+    let (nobody, extras) = (Career::default(), Extras::default());
+    let made = export_played(&base, &now, &nobody, &extras, &pool).await;
+    // A power of a critter, which only the file knows of. Its thing has to be there.
+    let power = format!(
+        "<sustainedobject><linkedobject>{}</linkedobject>\
+         <linkedobjecttype>CritterPower</linkedobjecttype></sustainedobject></sustainedobjects>",
+        inside.id
+    );
+    let xml = made.unwrap().xml.replace("</sustainedobjects>", &power);
+    let chum = sr5::parse_str(&xml).unwrap();
+    let mut back = sr5::map::import_sr5(&chum, &pool, "c", "id").await.unwrap();
+    let extras = details::read(&chum.raw, &mut back.notes);
+    assert_eq!(back.contacts[0].colour, "-65536");
+    let read = condition::read(&chum.raw, &mut back).unwrap();
+    assert_eq!(read, now);
+    assert!(back.notes.contains("CritterPower"), "{}", back.notes);
+
+    // Repaired, and one spell dropped: the old file doesn't bring them back, and keeps the power.
+    let later = Condition {
+        sustained: vec![up("", 2)],
+        ..Default::default()
+    };
+    let made = export_played(&back, &later, &nobody, &extras, &pool).await;
+    let xml = made.unwrap().xml;
+    assert_eq!(xml.matches("<sustainedobject>").count(), 2);
+    assert!(xml.contains("CritterPower"));
+    let chum = sr5::parse_str(&xml).unwrap();
+    let mut back = sr5::map::import_sr5(&chum, &pool, "c", "id").await.unwrap();
+    assert_eq!(condition::read(&chum.raw, &mut back).unwrap(), later);
 }
 
 #[tokio::test]

@@ -118,8 +118,12 @@ pub struct Sustained {
     pub category: String,
     /// With its adjustments.
     pub drain: i32,
-    /// Id of the focus that does it. "": the caster.
+    /// Id of the focus that does it. "": the caster. "other": something else, such as a spirit.
     pub focus: String,
     /// Force or level, before SR6.
     pub force: i32,
+    /// Id of the spell or complex form. "": not kept, from an older version.
+    pub of: String,
+    /// Net hits, if they are known.
+    pub hits: i32,
 }

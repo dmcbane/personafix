@@ -177,7 +177,7 @@ pub async fn import_chummer_character_db(
                     message: e.to_string(),
                 })?;
             let extras = details::read(&chum.raw, &mut base.notes);
-            let history = carried_over(&chum.raw)?;
+            let history = carried_over(&chum.raw, &mut base)?;
             add_played_character(campaign_pool, &base, &history, &[], &extras).await?;
         }
         "chum" => {
@@ -191,7 +191,7 @@ pub async fn import_chummer_character_db(
                 .await
                 .map_err(import_error)?;
             let extras = details::read(&chum, &mut base.notes);
-            let history = carried_over(&chum)?;
+            let history = carried_over(&chum, &mut base)?;
             add_played_character(campaign_pool, &base, &history, &[], &extras).await?;
         }
         _ => {
@@ -207,35 +207,21 @@ pub async fn import_chummer_character_db(
 }
 
 /// What a character already in play has gone through, and its damage.
-fn carried_over(file: &serde_json::Value) -> Result<Vec<LedgerEvent>, AppError> {
-    let text = |field: &str| {
-        file.get(field)
-            .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .trim()
+fn carried_over(
+    file: &serde_json::Value,
+    base: &mut CharacterBase,
+) -> Result<Vec<LedgerEvent>, AppError> {
+    let import_error = |e: personafix_import_export::error::ImportError| AppError {
+        said: None,
+        kind: "import".to_string(),
+        message: e.to_string(),
     };
-    let boxes = |field: &str| match text(field) {
-        "" => Ok(0),
-        value => value.parse::<u32>().map_err(|_| AppError {
-            said: None,
-            kind: "import".to_string(),
-            message: format!("the file's {field} is '{value}'"),
-        }),
-    };
-    let condition = Condition {
-        physical: boxes("physicalcmfilled")?,
-        stun: boxes("stuncmfilled")?,
-        ..Default::default()
-    };
+    let condition = personafix_import_export::condition::read(file, base).map_err(import_error)?;
     let hurt = condition != Condition::default();
     let hurt = hurt.then_some(LedgerEvent::ConditionChanged {
         now: Box::new(condition),
     });
-    let career = personafix_import_export::people::career(file).map_err(|e| AppError {
-        said: None,
-        kind: "import".to_string(),
-        message: e.to_string(),
-    })?;
+    let career = personafix_import_export::people::career(file).map_err(import_error)?;
     Ok(career.into_iter().chain(hurt).collect())
 }
 
@@ -497,11 +483,27 @@ mod tests {
         );
     }
 
+    fn nobody() -> CharacterBase {
+        serde_json::from_value(serde_json::json!({
+            "id": "", "campaign_id": "", "name": "", "edition": "SR5", "metatype": "Human",
+            "attributes": {
+                "body": 1, "agility": 1, "reaction": 1, "strength": 1, "willpower": 1, "logic": 1,
+                "intuition": 1, "charisma": 1, "edge": 1, "essence": 600,
+                "magic": null, "resonance": null,
+            },
+            "skills": [], "skill_groups": [], "qualities": [], "augmentations": [], "spells": [],
+            "adept_powers": [], "complex_forms": [], "contacts": [], "weapons": [], "armor": [],
+            "gear": [], "vehicles": [], "priority_selection": null,
+        }))
+        .unwrap()
+    }
+
     #[test]
     fn karma_and_nuyen_are_carried_over_once_in_play() {
         use serde_json::json;
         let read = |created: &str, karma: &str, nuyen: &str| {
-            carried_over(&json!({"created": created, "karma": karma, "nuyen": nuyen}))
+            let file = json!({"created": created, "karma": karma, "nuyen": nuyen});
+            carried_over(&file, &mut nobody())
         };
         assert!(read("False", "9", "9").unwrap().is_empty());
         let events = serde_json::to_value(read("True", "3", "-150.5").unwrap()).unwrap();
@@ -511,8 +513,10 @@ mod tests {
             (&json!(3), &json!(-151))
         );
         assert!(read("True", "lots", "0").is_err());
+        let odd = json!({"created": "False", "karma": "9", "stuncmfilled": "some"});
+        assert!(carried_over(&odd, &mut nobody()).is_err());
         let hurt = json!({"created": "False", "karma": "9", "stuncmfilled": "2"});
-        let events = serde_json::to_value(carried_over(&hurt).unwrap()).unwrap();
+        let events = serde_json::to_value(carried_over(&hurt, &mut nobody()).unwrap()).unwrap();
         assert_eq!(events[0]["ConditionChanged"]["now"]["stun"], 2);
         assert_eq!(events.as_array().unwrap().len(), 1);
     }

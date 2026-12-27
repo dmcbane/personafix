@@ -1,5 +1,7 @@
 //! What a character is like beside its numbers, and pictures of it and its contacts.
 
+use std::collections::BTreeMap;
+
 use base64::{Engine, engine::general_purpose::STANDARD};
 use personafix_core::model::details::{
     Details, Extras, MOST_BYTES, MOST_PORTRAITS, Portrait, check_picture,
@@ -9,7 +11,7 @@ use serde_json::Value;
 use sqlx::{SqliteConnection, SqlitePool};
 use tauri::State;
 
-use super::get_pool;
+use super::{character::get_character_db, get_pool};
 use crate::{error::AppError, state::AppState};
 
 /// As they are in a JSON backup. Older ones have none.
@@ -198,6 +200,70 @@ pub async fn get_details_db(
     })
 }
 
+/// What the player writes in the form. Notes on things are written one by one.
+pub async fn save_details_db(
+    pool: &SqlitePool,
+    character_id: &str,
+    details: Details,
+) -> Result<(), AppError> {
+    let mut db = pool.begin().await?;
+    let thing_notes = read_details(&mut db, character_id).await?.thing_notes;
+    let details = Details {
+        thing_notes,
+        ..details
+    };
+    write_details(&mut db, character_id, &details).await?;
+    db.commit().await?;
+    Ok(())
+}
+
+async fn read_details(db: &mut SqliteConnection, character_id: &str) -> Result<Details, AppError> {
+    let text: Option<String> =
+        sqlx::query_scalar("SELECT details_json FROM character_details WHERE character_id = ?")
+            .bind(character_id)
+            .fetch_optional(db)
+            .await?;
+    Ok(match text {
+        Some(text) => serde_json::from_str(&text)?,
+        None => Details::default(),
+    })
+}
+
+/// The notes on the qualities, spells, powers and complex forms that a character has, by their
+/// ids. Those without one aren't in it.
+pub async fn thing_notes_db(
+    pool: &SqlitePool,
+    character_id: &str,
+) -> Result<BTreeMap<String, String>, AppError> {
+    let base = get_character_db(pool, character_id).await?.base;
+    let extras = load_extras_db(pool, character_id).await?;
+    let own = |id: &String, note: &str| (id.clone(), note.to_string());
+    let qualities = base.qualities.iter();
+    let powers = base.adept_powers.iter();
+    let spells = base.spells.iter().map(|s| &s.id);
+    let plain = spells.chain(base.complex_forms.iter().map(|f| &f.id));
+    let all = qualities
+        .map(|q| own(&q.id, extras.quality_note(q)))
+        .chain(powers.map(|p| own(&p.id, extras.power_note(p))))
+        .chain(plain.map(|id| own(id, extras.note(id, id))));
+    Ok(all.filter(|(_, note)| !note.is_empty()).collect())
+}
+
+/// "" clears it, also one that was imported.
+pub async fn save_thing_note_db(
+    pool: &SqlitePool,
+    character_id: &str,
+    id: &str,
+    note: &str,
+) -> Result<(), AppError> {
+    let mut db = pool.begin().await?;
+    let mut details = read_details(&mut db, character_id).await?;
+    details.thing_notes.insert(id.to_string(), note.to_string());
+    write_details(&mut db, character_id, &details).await?;
+    db.commit().await?;
+    Ok(())
+}
+
 /// "": of the character itself.
 pub async fn add_portrait_db(
     pool: &SqlitePool,
@@ -273,9 +339,25 @@ pub async fn save_details(
     details: Details,
     state: State<'_, AppState>,
 ) -> Result<(), AppError> {
-    let pool = get_pool(&state).await?;
-    let mut db = pool.acquire().await?;
-    write_details(&mut db, &character_id, &details).await
+    save_details_db(&get_pool(&state).await?, &character_id, details).await
+}
+
+#[tauri::command]
+pub async fn get_thing_notes(
+    character_id: String,
+    state: State<'_, AppState>,
+) -> Result<BTreeMap<String, String>, AppError> {
+    thing_notes_db(&get_pool(&state).await?, &character_id).await
+}
+
+#[tauri::command]
+pub async fn save_thing_note(
+    character_id: String,
+    id: String,
+    note: String,
+    state: State<'_, AppState>,
+) -> Result<(), AppError> {
+    save_thing_note_db(&get_pool(&state).await?, &character_id, &id, &note).await
 }
 
 #[tauri::command]
@@ -305,8 +387,10 @@ mod tests {
     use crate::commands::campaign::create_campaign_db;
     use crate::commands::character::create_character_db;
     use crate::commands::import_export::{export_character_json_db, import_character_json_db};
+    use crate::commands::ledger::apply_event_db;
     use crate::commands::test_support::setup_test_db;
     use personafix_core::model::{attributes::Metatype, edition::Edition};
+    use serde_json::json;
 
     fn png(width: u8) -> Vec<u8> {
         let mut out = b"\x89PNG\r\n\x1a\n\0\0\0\x0DIHDR\0\0\0".to_vec();
@@ -365,6 +449,49 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn notes_on_things_stay_when_the_details_are_saved() {
+        let pool = setup_test_db().await;
+        let campaign = create_campaign_db(&pool, "c1", "Campaign", "SR5").await;
+        campaign.unwrap();
+        let spell = |id: &str| {
+            json!({"id": id, "name": id, "category": "Combat", "spell_type": "Mana",
+                "range": "", "damage": "", "duration": "", "drain": "", "source": "", "page": ""})
+        };
+        let (sr5, human) = (Edition::SR5, Metatype::Human);
+        let made = create_character_db(&pool, "a", "c1", &sr5, "A", &human, None).await;
+        made.unwrap();
+        for id in ["s1", "s2"] {
+            let event = json!({"SpellLearned": {"spell": spell(id), "karma_cost": 5}});
+            let event = serde_json::from_value(event).unwrap();
+            apply_event_db(&pool, "a", &event).await.unwrap();
+        }
+        sqlx::query("INSERT INTO character_details VALUES ('a', '{}', ?)")
+            .bind(r#"{"notes": {"s1": "imported", "other": "of an item"}}"#)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let notes = async || {
+            let all = thing_notes_db(&pool, "a").await.unwrap();
+            all.into_iter()
+                .map(|(id, note)| format!("{id} {note}"))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(notes().await, ["s1 imported"]);
+        save_thing_note_db(&pool, "a", "s1", "").await.unwrap();
+        save_thing_note_db(&pool, "a", "s2", "mine").await.unwrap();
+        // From a form that was opened before.
+        let form = Details {
+            alias: "Zoë".to_string(),
+            ..Default::default()
+        };
+        save_details_db(&pool, "a", form).await.unwrap();
+        assert_eq!(notes().await, ["s2 mine"]);
+        let kept = load_extras_db(&pool, "a").await.unwrap();
+        assert_eq!(kept.details.alias, "Zoë");
+        assert!(kept.chummer.is_some());
+    }
+
+    #[tokio::test]
     async fn details_and_pictures_are_kept_and_go_into_a_backup() {
         let pool = setup_test_db().await;
         let campaign = create_campaign_db(&pool, "c1", "Campaign", "SR5").await;
@@ -392,9 +519,7 @@ mod tests {
             alias: "Zoë".to_string(),
             ..Default::default()
         };
-        let mut db = pool.acquire().await.unwrap();
-        write_details(&mut db, "a", &details).await.unwrap();
-        drop(db);
+        save_details_db(&pool, "a", details.clone()).await.unwrap();
 
         let order = |extras: &Extras| -> Vec<(u8, String)> {
             let all = extras.portraits.iter();

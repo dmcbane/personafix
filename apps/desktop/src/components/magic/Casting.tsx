@@ -63,7 +63,7 @@ export default function Casting({ saved, wounds, lucky, keep, roll }: { saved: C
               {lasts(s.duration) && !s.alchemical && (
                 <button
                   aria-label={t("Keep up {name}", { name: shown })}
-                  onClick={() => keep({ name: s.name, category: s.category, drain: 0, focus: "", force: force })}
+                  onClick={() => keep({ name: s.name, category: s.category, drain: 0, focus: "", force: force, of: s.id })}
                   className="px-2 py-0.5 border border-cyber-border rounded hover:border-cyber-blue hover:text-cyber-blue"
                 >
                   {t("Keep up")}

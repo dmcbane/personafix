@@ -177,7 +177,7 @@ export default ({ page, shot, newCampaign }) => ({
     await page.click("Gear");
     await page.click("Build a lifestyle");
     await page.fill("Name of the place", "The Loft");
-    await pick(page, "Lifestyle", 5);
+    await pick(page, "Lifestyle", 3);
     await pick(page, "Comforts", 1);
     await page.select("Rough Neighborhood");
     await page.click("Add to the place");

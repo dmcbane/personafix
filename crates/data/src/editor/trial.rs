@@ -9,7 +9,7 @@ use personafix_core::model::{
     character::{CharacterBase, CharacterDraft},
     edition::Edition,
     items::OwnedItem,
-    magic::{AdeptPower, MagicTradition},
+    magic::{AdeptPower, MagicTradition, Spell},
     qualities::Quality,
 };
 use personafix_core::say;
@@ -21,13 +21,18 @@ use crate::{
     DataError, DataResult,
     catalog::{CatalogItem, everything},
     choices::Pick,
-    grants, shop,
+    critters::{self, CritterOrder},
+    grants,
+    homes::{self, Chosen},
+    shop,
     shop::Order,
     sr6, sr6_magic,
 };
 
 const QUALITY: &str = "qualities/qualities";
 const POWER: &str = "powers/powers";
+const SPELL: &str = "spells/spells";
+const HOME_QUALITY: &str = "lifestyles/qualities";
 
 /// Things that go in others: what holds them.
 const IN: [(&str, &str); 5] = [
@@ -38,9 +43,12 @@ const IN: [(&str, &str); 5] = [
     ("vehicles/weaponmounts", "vehicles/vehicles"),
 ];
 /// Things that characters have by themselves.
-const ALONE: [&str; 16] = [
+const ALONE: [&str; 19] = [
     QUALITY,
     POWER,
+    SPELL,
+    "lifestyles/lifestyles",
+    HOME_QUALITY,
     "weapons/weapons",
     "armor/armors",
     "gear/gears",
@@ -65,7 +73,34 @@ pub fn possible(edition: Edition, kind: &str) -> bool {
     if edition == Edition::SR6 && kind == "echoes/echoes" {
         return false;
     }
-    ALONE.contains(&kind) || IN.iter().any(|(k, _)| *k == kind)
+    is_living(kind) || ALONE.contains(&kind) || IN.iter().any(|(k, _)| *k == kind)
+}
+
+/// Whether an entry of this kind isn't for a character, but is one.
+pub fn is_living(kind: &str) -> bool {
+    kind == critters::KIND
+}
+
+/// The critter or spirit as a character, and what couldn't be given to it.
+pub async fn living(
+    pool: &SqlitePool,
+    edition: Edition,
+    item: &CatalogItem,
+) -> DataResult<(CharacterBase, Vec<Said>)> {
+    let name = || name(&item.kind, &item.name);
+    let all = critters::list(pool, edition).await?;
+    let Some(critter) = all.into_iter().find(|c| c.id == item.id) else {
+        return Err(say!("{name} can't be made a character", name = name()).into());
+    };
+    let order = CritterOrder {
+        id: critter.id,
+        force: critter.most.min(3),
+        ..Default::default()
+    };
+    let (draft, notes) = critters::build(pool, edition, &order).await?;
+    let mut base = draft.as_base();
+    base.name = item.name.clone();
+    Ok((base, notes))
 }
 
 /// Somebody to try things of this kind on.
@@ -76,6 +111,10 @@ pub fn ordinary(edition: Edition, kind: &str) -> CharacterBase {
         person.name = k("An ordinary adept").to_string();
         person.attributes.magic = Some(3);
         person.magic_tradition = Some(MagicTradition::Adept);
+    } else if file == "spells" {
+        person.name = k("An ordinary magician").to_string();
+        person.attributes.magic = Some(3);
+        person.magic_tradition = Some(MagicTradition::Magician);
     } else if ["echoes", "paragons"].contains(&file) {
         person.name = k("An ordinary technomancer").to_string();
         person.attributes.resonance = Some(3);
@@ -122,7 +161,7 @@ pub async fn events(
         if !then.is_empty() {
             return Ok(Trial {
                 then,
-                how: say!("{name} has it already", name = called(has)),
+                how: has_it(has),
                 ..Default::default()
             });
         }
@@ -131,7 +170,11 @@ pub async fn events(
     let mut trial = match item.kind.as_str() {
         QUALITY => quality(pool, &draft, item, choice, new_id).await?,
         POWER => power(pool, has.edition, item, choice, new_id).await?,
-        kind if possible(has.edition, kind) => thing(pool, &draft, item, choice, new_id).await?,
+        SPELL => spell(pool, has.edition, item, choice, new_id).await?,
+        HOME_QUALITY => home(pool, &draft, item, choice, new_id).await?,
+        kind if !is_living(kind) && possible(has.edition, kind) => {
+            thing(pool, &draft, item, choice, new_id).await?
+        }
         _ => {
             return Err(say!("The sheet doesn't show what things of this kind do").into());
         }
@@ -230,6 +273,54 @@ fn swapped(has: &CharacterBase, old: &CatalogItem, new: &CatalogItem) -> Vec<Led
         }
     }
     out
+}
+
+/// The spells that are an old entry, in what a character started with and has learned, as they are
+/// with the new one. Whether there were any.
+pub fn learned_anew(
+    base: &mut CharacterBase,
+    events: &mut [LedgerEvent],
+    old: &CatalogItem,
+    new: &CatalogItem,
+) -> DataResult<bool> {
+    if old.kind != SPELL {
+        return Ok(false);
+    }
+    let later = events.iter_mut().filter_map(|e| match e {
+        LedgerEvent::SpellLearned { spell, .. } => Some(&mut **spell),
+        _ => None,
+    });
+    let mut any = false;
+    for own in base.spells.iter_mut().chain(later) {
+        let same = match own.data.as_ref().map(|d| &d["id"]) {
+            Some(Value::String(id)) => id.eq_ignore_ascii_case(&old.id),
+            _ => own.name == old.name,
+        };
+        if !same {
+            continue;
+        }
+        let data = patched(own.data.as_ref().unwrap_or(&old.data), &old.data, &new.data);
+        let now = match base.edition {
+            Edition::SR6 => sr6_magic::made(own.id.clone(), data),
+            Edition::SR4 | Edition::SR5 => Spell::new(own.id.clone(), data),
+        };
+        *own = Spell {
+            limited: own.limited,
+            extended: own.extended,
+            alchemical: own.alchemical,
+            barehanded: own.barehanded,
+            free: own.free,
+            choice: own.choice.clone(),
+            ..now.map_err(DataError::Invalid)?
+        };
+        any = true;
+    }
+    Ok(any)
+}
+
+/// Said of whoever has an entry that changes.
+pub fn has_it(has: &CharacterBase) -> Said {
+    say!("{name} has it already", name = called(has))
 }
 
 fn acquired(item: OwnedItem, parent_id: Option<String>) -> LedgerEvent {
@@ -341,6 +432,61 @@ async fn power(
         }],
         how: say!("Gets this power"),
         pick,
+        ..Default::default()
+    })
+}
+
+async fn spell(
+    pool: &SqlitePool,
+    edition: Edition,
+    item: &CatalogItem,
+    choice: &str,
+    new_id: &mut (dyn FnMut() -> String + Send),
+) -> DataResult<Trial> {
+    let (mut spell, pick) = match edition {
+        Edition::SR6 => (sr6_magic::spell(pool, &item.name, new_id()).await?, None),
+        Edition::SR4 | Edition::SR5 => {
+            let found = shop::describe_from(pool, edition, SPELL, &item.name, &item.source).await?;
+            let spell = Spell::new(new_id(), found.data).map_err(DataError::Invalid)?;
+            (spell, found.pick)
+        }
+    };
+    spell.choice = picked(&pick, choice);
+    Ok(Trial {
+        choice: spell.choice.clone(),
+        then: vec![LedgerEvent::SpellLearned {
+            spell: Box::new(spell),
+            karma_cost: 0,
+        }],
+        how: say!("Learns this spell"),
+        pick,
+        ..Default::default()
+    })
+}
+
+/// A quality of a lifestyle, in the first that takes it.
+async fn home(
+    pool: &SqlitePool,
+    draft: &CharacterDraft,
+    item: &CatalogItem,
+    choice: &str,
+    new_id: &mut (dyn FnMut() -> String + Send),
+) -> DataResult<Trial> {
+    let quality = Chosen {
+        id: item.id.clone(),
+        choice: choice.to_string(),
+        ..Default::default()
+    };
+    let (before, after) = homes::with_quality(pool, draft, quality, new_id()).await?;
+    Ok(Trial {
+        how: say!(
+            "Gets it in {name}",
+            name = name("lifestyles/lifestyles", &after.item.name)
+        ),
+        first: vec![acquired(before.item, None)],
+        then: vec![acquired(after.item, None)],
+        choice: choice.to_string(),
+        notes: after.problems,
         ..Default::default()
     })
 }

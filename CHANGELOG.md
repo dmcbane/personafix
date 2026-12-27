@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.118.0] - 2026-12-27
+
+### Added
+
+- Notes on qualities, spells, powers and complex forms can be read and written on the character's page. They are printed on the sheets, go into Chummer files, and are only shared on a hub with the other notes.
+- Chummer files of SR5 bring along, and get back, the spells and complex forms that are kept up with their Force and net hits, Matrix damage of all devices, and what each life module gave. Contacts keep the colour they have in Chummer in both editions.
+- The editor tries spells, lifestyles, their qualities, and critters and spirits, too: what a spell costs in drain, what a home costs, and how a critter differs from somebody ordinary, or from how it was.
+- A spell can be kept up by something else than the caster or a focus, such as a spirit.
+
+### Fixed
+
+- SR5: a stay in a hospital is no longer offered as a base for a lifestyle built from parts, where it only gave an error.
+- A note from Chummer on a quality or power without an id of its own is found on the printed sheets.
+- What the player writes about an item here is printed on the sheets, too, not only what came from Chummer.
+- A Matrix damage that was repaired here is no longer written into the Chummer file again.
+- "Unable to open database file" no longer appears now and then in a campaign with house rules while the page is loaded anew.
+
 ## [0.117.0] - 2026-12-27
 
 ### Added

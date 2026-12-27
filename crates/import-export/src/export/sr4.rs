@@ -96,7 +96,7 @@ fn power(p: &AdeptPower, extras: &Extras) -> Value {
             "pointsperlevel": cost.to_string(), "rating": p.rating.to_string(),
             "levels": flag(p.levels), "maxlevel": if highest.is_empty() { "0" } else { highest },
             "discounted": flag(p.way), "discountedgeas": flag(p.geas),
-            "source": p.source, "page": p.page, "notes": kept::note(extras, &people::power_id(p)),
+            "source": p.source, "page": p.page, "notes": extras.power_note(p),
         }),
     )
 }
@@ -115,7 +115,7 @@ fn form(f: &ComplexForm, extras: &Extras) -> Value {
         json!({
             "guid": uuid_of(&f.id), "name": f.name, "category": f.category, "extra": f.choice,
             "rating": f.rating.to_string(), "source": f.source, "page": f.page,
-            "notes": kept::note(extras, &f.id),
+            "notes": extras.note(&f.id, &f.id),
             "programoptions": {"programoption": options},
         }),
     )
@@ -132,7 +132,6 @@ fn contact(c: &Contact) -> String {
         ("areaofinfluence", reach.area),
         ("magicalresources", reach.magic),
         ("matrixresources", reach.matrix),
-        ("colour", 0),
     ];
     let more = more.map(|(tag, value)| leaf(tag, &value.to_string()));
     people::contact(c, &more.concat())
@@ -600,6 +599,9 @@ fn write(
     xml += &stacks;
     let ties = kept::power_ties(base, &improvements)?;
     let mut notes = vec![];
+    let kept_up = condition.sustained.iter().filter(|s| !s.name.is_empty());
+    notes
+        .extend(kept_up.map(|s| format!("{} is kept up, which Chummer for SR4 can't say", s.name)));
     let made_up = made_up::write(&base.items, Edition::SR4, &mut notes);
     let improvements = improvements
         .into_iter()

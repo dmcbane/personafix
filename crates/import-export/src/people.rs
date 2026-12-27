@@ -110,6 +110,7 @@ pub(crate) fn contacts(root: &Value, qualities: &[Quality]) -> ImportResult<Vec<
             location: field(&["location"]),
             group_name: field(&["groupname"]),
             file: field(&["file", "relative"]),
+            colour: field(&["colour"]),
             reach,
             brought_by: brought.map_or(String::new(), |q| q.id.clone()),
             raised: 0,

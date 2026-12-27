@@ -69,7 +69,7 @@ export default function Threading({ saved, wounds, lucky, keep, roll }: { saved:
               {!sr4 && lasts(f.duration) && (
                 <button
                   aria-label={t("Keep up {name}", { name: formLabel(f) })}
-                  onClick={() => keep({ name: formKept(f), category: "", drain: 0, focus: "", force: level })}
+                  onClick={() => keep({ name: formKept(f), category: "", drain: 0, focus: "", force: level, of: f.id })}
                   className="px-2 py-0.5 border border-cyber-border rounded hover:border-cyber-blue hover:text-cyber-blue"
                 >
                   {t("Keep up")}

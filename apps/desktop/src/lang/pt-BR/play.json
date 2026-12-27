@@ -440,5 +440,12 @@
   "Reaction + Willpower": "Reação + Força de Vontade",
   "The damage isn't resisted": "Não se resiste ao dano",
   "The target resists the damage with Body": "O alvo resiste ao dano com Corpo",
-  "{part} has {name} already.": "{part} já tem {name}."
+  "{part} has {name} already.": "{part} já tem {name}.",
+  "Notes on Qualities and Magic": "Notas sobre qualidades e magia",
+  "Write about {name}": "Escrever sobre {name}",
+  "{name} can't be made a character": "{name} não pode virar um personagem",
+  "Learns this spell": "Aprende este feitiço",
+  "An ordinary magician": "Um mago comum",
+  "as a character, compared with somebody ordinary": "como personagem, comparado com alguém comum",
+  "as a character, compared with how it was": "como personagem, comparado com como era"
 }

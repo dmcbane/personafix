@@ -136,6 +136,20 @@ export default ({ page, shot, newCampaign }) => {
       await page.click("Save Description");
       await page.until("it is saved", () => [...document.querySelectorAll("button")].some((b) => b.innerText === "Save Description" && b.disabled));
       await shot("sheets-details");
+      await page.click("// Notes on Qualities and Magic");
+      const called = await page.until("something to write about", () => {
+        const button = document.querySelector('button[aria-label^="Write about "]');
+        button?.click();
+        return button?.ariaLabel.replace("Write about ", "");
+      });
+      await write(page, `Notes on ${called}`, "Learned it the hard way");
+      await page.until("saving the note", () => {
+        const save = [...document.querySelectorAll("li button")].find((b) => b.innerText === "Save");
+        save?.click();
+        return !!save;
+      });
+      await page.until("the note is there", () => [...document.querySelectorAll("li p")].some((p) => p.innerText === "Learned it the hard way"));
+      await shot("sheets-thing-notes");
 
       const out = join(temp, "again.chum5");
       writeFileSync(out, "");
@@ -144,6 +158,7 @@ export default ({ page, shot, newCampaign }) => {
       const file = () => readFileSync(out).toString();
       for (let i = 0; i < 100 && !file().includes("</character>"); i++) await new Promise((r) => setTimeout(r, 50));
       check(file().includes("<alias>Paper Tiger</alias>") && /<mugshot>\w{50}/.test(file()), "alias and picture in the file");
+      check(file().includes("Learned it the hard way"), "the note on a thing in the file");
 
       await page.click("⎙ Sheets");
       await drawn(page);

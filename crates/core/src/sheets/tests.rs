@@ -144,6 +144,39 @@ fn the_full_sheet_shows_things_inside_others_and_no_empty_columns() {
     }
 }
 
+/// The details of the only row with this name.
+fn noted(shown: &Shown, section: &str, name: &str) -> String {
+    let made = shown.sheet(&Options::default());
+    let table = table(&made, section);
+    let mut rows = table.rows.iter().filter(|r| r.cells[0].contains(name));
+    rows.next().unwrap().details.join("|")
+}
+
+#[test]
+fn notes_on_things_are_shown_as_they_are_now() {
+    let mut shown = Shown::new(Edition::SR5);
+    let quality = json!({
+        "id": "q", "name": "Tall", "quality_type": "Positive", "cost": 1, "source": "", "page": "",
+        "improvements": [], "incompatible_with": [], "data": {"guid": "g"},
+    });
+    shown.character.base.qualities = vec![serde_json::from_value(quality).unwrap()];
+    // From Chummer, by the ids of its file.
+    shown.extras.chummer = Some(json!({"notes": {"g": "old", "Big box": "old box"}}));
+    assert_eq!(noted(&shown, "qualities", "Tall"), "old");
+    assert_eq!(noted(&shown, "gear", "Big box"), "old box");
+    let write = |shown: &mut Shown, text: &str| {
+        let notes = &mut shown.extras.details.thing_notes;
+        notes.insert("q".to_string(), text.to_string());
+    };
+    write(&mut shown, "new");
+    assert_eq!(noted(&shown, "qualities", "Tall"), "new");
+    // Cleared is cleared: the old one doesn't come back.
+    write(&mut shown, "");
+    assert_eq!(noted(&shown, "qualities", "Tall"), "");
+    shown.character.base.items[0].by_hand.notes = "mine".to_string();
+    assert_eq!(noted(&shown, "gear", "Big box"), "mine");
+}
+
 #[test]
 fn an_ai_has_its_own_section_and_monitors() {
     let mut shown = Shown::new(Edition::SR5);

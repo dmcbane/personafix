@@ -363,7 +363,8 @@ fn powers(s: &Subject, m: &Sr6Magic) -> Section {
             or_empty(p.initiative),
             s.hundredths(p.cost),
         ],
-        ..Default::default()
+        details: vec![s.extras.note(&p.id, &p.id).to_string()],
+        depth: 0,
     });
     let columns = vec![
         s.wide("power", "Power"),

@@ -226,7 +226,7 @@ async fn sample(pool: &SqlitePool, edition: Edition, critter: bool) -> Value {
         json!({"ItemRemoved": {"item_id": "i9", "item_name": "Thing", "reason": "r"}}),
         json!({"ConditionChanged": {"now": {
             "matrix": {"i1": 1}, "vehicles": {"i4": 1}, "states": {"s": 1}, "spirits": {"s": 1},
-            "sustained": [{"name": "Glow", "category": "c", "drain": 1, "focus": "f",
+            "sustained": [{"name": "Glow", "category": "c", "drain": 1, "focus": "f", "of": "s", "hits": 1,
                 "force": 1}],
             "preparations": [{"id": "p", "name": "Glow", "category": "c", "force": 1,
                 "potency": 1, "trigger": "Time", "hours": 1}]}}}),
@@ -246,11 +246,12 @@ async fn sample(pool: &SqlitePool, edition: Edition, critter: bool) -> Value {
     for text in details.as_object_mut().unwrap().values_mut() {
         *text = json!("d");
     }
+    details["thing_notes"] = json!({"q": "n"});
     let base: CharacterBase = serde_json::from_value(base).unwrap();
     let events: Vec<LedgerEvent> = serde_json::from_value(events.into()).unwrap();
     json!({
         "base": base, "events": events, "details": details,
-        "chummer": {"notes": {"i1": "n"}, "other": "o"},
+        "chummer": {"notes": {"s": "n"}, "other": "o"},
         "plugin": {"name": "p", "data": {"a": "b"}},
         "written": "2080-01-01",
     })
@@ -513,10 +514,12 @@ const SEEN_WITH_NOTES: &str = "
     .base.contacts.payment
     .base.contacts.personal_life
     .base.contacts.relation
+    .base.items.by_hand.notes
     .base.items.stored
     .base.notes
-    .chummer.notes.i1
+    .chummer.notes.s
     .details.game_notes
+    .details.thing_notes.q
     .events.ContactSaved.contact.age
     .events.ContactSaved.contact.gender
     .events.ContactSaved.contact.group_name
@@ -655,6 +658,7 @@ async fn nothing_private_is_in_the_request() {
         };
         *text = json!(mark);
     }
+    all["details"]["thing_notes"] = json!({"q": "NOTEMARK", "gone": "NEVERMARK"});
     for event in all["events"].as_array_mut().unwrap() {
         for (_, inside) in event.as_object_mut().unwrap() {
             for key in ["reason", "description", "run_id", "helper"] {

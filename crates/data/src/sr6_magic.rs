@@ -19,7 +19,12 @@ const SR6: Edition = Edition::SR6;
 /// with the other editions are filled in to be shown.
 pub async fn spell(pool: &SqlitePool, name: &str, id: String) -> DataResult<Spell> {
     let (_, data) = shop::entry(pool, SR6, "spells/spells", name).await?;
-    let spell = Spell::new(id, data).map_err(DataError::Invalid)?;
+    made(id, data).map_err(DataError::Invalid)
+}
+
+/// The spell of an entry.
+pub fn made(id: String, data: Value) -> Result<Spell, String> {
+    let spell = Spell::new(id, data)?;
     let data = spell.data.as_ref().unwrap_or(&Value::Null);
     let keywords = data["keywords"].as_array().into_iter().flatten();
     let keywords: Vec<&str> = keywords.filter_map(Value::as_str).collect();

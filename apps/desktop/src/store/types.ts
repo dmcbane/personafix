@@ -430,6 +430,7 @@ export interface MagicPrices {
 
 export interface Casting {
   id: string;
+  name: string;
   skill: string;
   /** null: can't be cast. */
   pool: number | null;
@@ -1284,7 +1285,7 @@ export interface Sr6Power {
   activation: string;
 }
 
-/** A spell that is kept up, by the caster or by the focus with that id. */
+/** A spell that is kept up, by the caster, the focus with that id, or something "other". */
 export interface Sustained {
   name: string;
   category: string;
@@ -1292,6 +1293,9 @@ export interface Sustained {
   focus: string;
   /** Force or level, before SR6. */
   force?: number;
+  /** Id of the spell or complex form. */
+  of?: string;
+  hits?: number;
 }
 
 export interface Sr6Vehicle {
@@ -2150,6 +2154,8 @@ export interface Contact {
   location: string;
   group_name: string;
   file: string;
+  /** Of Chummer, for its files. */
+  colour?: string;
   reach: GroupReach;
   /** Id of the quality it comes with. */
   brought_by: string;

@@ -47,9 +47,10 @@ export default function Kept({ saved, sustained, penalty, change, busy, apply }:
         const n = s.force ?? 0;
         return (
           <Line key={i} name={shown} details={n === 0 ? "" : s.category ? t("Force {n}", { n }) : t("level {n}", { n })}>
-            {s.category && free.length > 0 && (
+            {s.category && (
               <select aria-label={t("What keeps up {name}", { name: shown })} value={s.focus} onChange={(e) => set(i, e.target.value)} className={FIELD}>
                 <option value="">{t("the caster")}</option>
+                <option value="other">{t("something else")}</option>
                 {free.map((f) => <option key={f.item_id} value={f.item_id}>{t("{name}, Force {force}", { name: focusName(f.name), force: f.force })}</option>)}
               </select>
             )}

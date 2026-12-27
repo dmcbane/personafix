@@ -22,7 +22,10 @@ use personafix_core::model::{
 use super::parse::{Chum5Character, Chum5Spec, number, parse_bool, parse_int};
 use crate::error::{ImportError, ImportResult};
 use crate::{critter, items, made_up, magic, people, resonance, stacks, with_left_out};
-use personafix_core::model::{items::OwnedItem, life_modules::LifeModule};
+use personafix_core::model::{
+    items::OwnedItem,
+    life_modules::{LifeModule, ModuleGrant},
+};
 use personafix_data::{martial_arts, skills::fill_categories};
 
 pub async fn import_sr5(
@@ -132,7 +135,7 @@ pub async fn import_sr5(
     let complex_forms = resonance::forms(&chum.raw, pool, Edition::SR5).await?;
     let contacts = people::contacts(&chum.raw, &qualities)?;
     let mut purchases = map_purchases(chum, magic_tradition)?;
-    purchases.life_modules = life_modules(chum);
+    purchases.life_modules = life_modules(chum)?;
     let notes = with_left_out(items::text(&chum.raw, "notes"), &notes);
     let priority_selection = map_priority(chum);
     let tradition_name = items.iter().find(|i| i.kind == TRADITION);
@@ -745,14 +748,31 @@ fn raw<'a>(chum: &'a Chum5Character, list: &str, item: &str) -> Vec<&'a serde_js
 
 /// How files mark qualities that are life modules.
 pub(crate) const LIFE_MODULE: &str = "LifeModule";
+/// Our own, for files that were written here: what a module gave, as JSON.
+pub(crate) const MODULE_GAVE: &str = "personafixgave";
+
+#[derive(serde::Deserialize)]
+struct Gave {
+    grants: Vec<ModuleGrant>,
+    notes: Vec<String>,
+}
 
 /// What they gave is in the rest of the file already.
-fn life_modules(chum: &Chum5Character) -> Vec<LifeModule> {
+fn life_modules(chum: &Chum5Character) -> ImportResult<Vec<LifeModule>> {
     let all = raw(chum, "qualities", "quality").into_iter();
     let modules = all.filter(|q| items::text(q, "qualitytype") == LIFE_MODULE);
     let one = |q: &Value| {
         let field = |name: &str| items::text(q, name).to_string();
-        LifeModule {
+        let gave = match items::text(q, MODULE_GAVE) {
+            "" => Gave {
+                grants: vec![],
+                notes: vec!["Imported: what it gave is on the sheet already".to_string()],
+            },
+            text => serde_json::from_str(text).map_err(|e| {
+                ImportError::Invalid(format!("what the module {} gave: {e}", field("name")))
+            })?,
+        };
+        Ok(LifeModule {
             id: field("guid"),
             module_id: field("sourceid"),
             name: field("name"),
@@ -761,9 +781,9 @@ fn life_modules(chum: &Chum5Character) -> Vec<LifeModule> {
             karma: parse_int(&field("bp")),
             source: field("source"),
             page: field("page"),
-            grants: vec![],
-            notes: vec!["Imported: what it gave is on the sheet already".to_string()],
-        }
+            grants: gave.grants,
+            notes: gave.notes,
+        })
     };
     modules.map(one).collect()
 }

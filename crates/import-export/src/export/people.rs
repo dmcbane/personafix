@@ -51,6 +51,13 @@ pub(super) fn contact(c: &Contact, more: &str) -> String {
         ("personallife", &c.personal_life),
         ("type", kind),
         ("file", &c.file),
+        (
+            "colour",
+            match c.colour.as_str() {
+                "" => "0",
+                own => own,
+            },
+        ),
         ("notes", &c.notes),
         ("groupname", &c.group_name),
         ("group", flag(c.group)),

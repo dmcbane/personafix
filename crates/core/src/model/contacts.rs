@@ -52,6 +52,9 @@ pub struct Contact {
     /// Where the contact's own character file is.
     #[serde(default)]
     pub file: String,
+    /// What Chummer marks it with, only kept for its files.
+    #[serde(default)]
+    pub colour: String,
     /// What a group can call on. SR4 adds it up in `group_rating`, SR6 in `connection`.
     #[serde(default)]
     pub reach: GroupReach,

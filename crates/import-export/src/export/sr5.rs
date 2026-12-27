@@ -29,9 +29,10 @@ use super::{
     magic,
     people::{self, Career},
 };
+use crate::condition;
 use crate::error::{ImportError, ImportResult};
 use crate::made_up;
-use crate::sr5::map::LIFE_MODULE;
+use crate::sr5::map::{LIFE_MODULE, MODULE_GAVE};
 use crate::stacks::split;
 
 pub async fn export_sr5(base: &CharacterBase, game_data_pool: &SqlitePool) -> ImportResult<String> {
@@ -476,7 +477,7 @@ fn build_xml(
         ] {
             out += &magic::leaf(tag, text);
         }
-        out += &magic::element("notes", &kept::note(extras, &f.id))?;
+        out += &magic::element("notes", &json!(extras.note(&f.id, &f.id)))?;
         if let Some(data) = &f.data {
             magic::more(&mut out, data)?;
         }
@@ -511,6 +512,25 @@ fn build_xml(
     xml.push_str(&format!(
         "  <improvements>\n{improvements}  </improvements>\n"
     ));
+    let mut kept_up = condition::sustained(base, condition, &mut notes);
+    // Powers of critters that are kept up aren't shown in play, but they aren't lost.
+    let imported = kept::raw(extras, "sustainedobjects");
+    let imported = imported.map(|s| match &s["sustainedobject"] {
+        Value::Array(all) => all.iter().collect(),
+        one => vec![one],
+    });
+    kept_up.extend(imported.into_iter().flatten().filter_map(|one| {
+        let id = one["linkedobject"].as_str().filter(|id| !id.is_empty())?;
+        (one["linkedobjecttype"] == "CritterPower" && xml.contains(id)).then(|| one.clone())
+    }));
+    xml.push_str("  <sustainedobjects>\n");
+    for one in &kept_up {
+        xml.push_str(&format!(
+            "    {}\n",
+            magic::element("sustainedobject", one)?
+        ));
+    }
+    xml.push_str("  </sustainedobjects>\n");
     kept::finish(xml, base, extras, notes)
 }
 
@@ -605,7 +625,7 @@ pub(super) fn quality(q: &Quality, extras: &Extras) -> Value {
     let from = from.filter(|f| crate::sr5::map::is_free(f) == q.free || *f == "Improvement");
     let plain = if q.free { "Metatype" } else { "Selected" };
     let source = from.unwrap_or(plain).to_string();
-    out.insert("notes".to_string(), kept::note(extras, &people::guid(q)));
+    out.insert("notes".to_string(), json!(extras.quality_note(q)));
     let mut set = |field: &str, value: String| out.insert(field.to_string(), json!(value));
     set("name", q.name.clone());
     set("guid", people::guid(q));
@@ -627,11 +647,16 @@ const ASPECTED: &str = "Aspected Magician";
 
 /// What a module gave is written where it is.
 fn life_module(m: &LifeModule) -> Value {
+    // Chummer skips what it doesn't know.
+    let gave = match (m.grants.is_empty(), m.notes.is_empty()) {
+        (true, true) => String::new(),
+        _ => json!({"grants": m.grants, "notes": m.notes}).to_string(),
+    };
     json!({
         "sourceid": m.module_id, "guid": m.id, "name": m.name, "extra": m.version,
         "bp": m.karma.to_string(), "contributetobp": "True", "contributetolimit": "False",
         "qualitytype": LIFE_MODULE, "qualitysource": LIFE_MODULE, "stage": m.stage,
-        "source": m.source, "page": m.page,
+        "source": m.source, "page": m.page, MODULE_GAVE: gave,
     })
 }
 

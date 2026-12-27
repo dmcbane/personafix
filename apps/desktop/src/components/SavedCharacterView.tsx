@@ -16,6 +16,7 @@ import MagicSection from "./SavedCharacterView/MagicSection";
 import CharacterSheetSection from "./SavedCharacterView/CharacterSheetSection";
 import DetailsSection from "./SavedCharacterView/DetailsSection";
 import NotesSection from "./SavedCharacterView/NotesSection";
+import ThingNotes from "./SavedCharacterView/ThingNotes";
 import TimelineSection from "./SavedCharacterView/TimelineSection";
 import ImprovementsSection from "./SavedCharacterView/ImprovementsSection";
 import { Submersion as Sr6Submersion } from "./sr6/Resonance";
@@ -323,6 +324,8 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
             })
           }
         />
+
+        <ThingNotes key={base.id} base={base} />
 
         <DetailsSection base={base} />
 

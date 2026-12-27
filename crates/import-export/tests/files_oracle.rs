@@ -8,14 +8,13 @@ use std::collections::BTreeMap;
 use personafix_core::ledger::events::LedgerEvent;
 use personafix_core::model::{
     character::CharacterBase,
-    condition::Condition,
     details::{Details, Extras},
     edition::Edition,
     items::OwnedItem,
 };
 use personafix_data::catalog::xml_to_json;
 use personafix_import_export::{
-    details,
+    condition, details,
     export::{kept::Exported, people::Career, sr4::export_sr4, sr5::export_played},
     people, sr4, sr5,
 };
@@ -50,12 +49,7 @@ fn with_rest(mut base: CharacterBase, root: &Value) -> Read {
 }
 
 async fn write(read: &Read, root: &Value, pool: &SqlitePool) -> Exported {
-    let boxes = |field: &str| root[field].as_str().unwrap_or("0").parse().unwrap_or(0);
-    let condition = Condition {
-        physical: boxes("physicalcmfilled"),
-        stun: boxes("stuncmfilled"),
-        ..Default::default()
-    };
+    let condition = condition::read(root, &mut read.base.clone()).unwrap();
     let career = Career {
         events: &read.career,
         written: &[],
@@ -453,6 +447,14 @@ async fn everything_that_can_be_bought_goes_into_a_file() {
 
 #[test]
 fn details_know_all_their_fields() {
-    let fields = serde_json::to_value(Details::default()).unwrap();
+    let mut fields = serde_json::to_value(Details::default()).unwrap();
+    // These are written with the things they are about.
+    assert!(
+        fields
+            .as_object_mut()
+            .unwrap()
+            .remove("thing_notes")
+            .is_some()
+    );
     assert_eq!(fields.as_object().unwrap().len(), 15);
 }

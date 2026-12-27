@@ -1,7 +1,11 @@
 //! What a character is like beside its numbers, and pictures of it.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
+
+use super::{magic::AdeptPower, qualities::Quality};
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -24,6 +28,9 @@ pub struct Details {
     /// The magical group or network it belongs to.
     pub group_name: String,
     pub group_notes: String,
+    /// What the player wrote about qualities, spells, powers and complex forms, by their ids.
+    /// An empty one was cleared.
+    pub thing_notes: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -58,6 +65,32 @@ pub struct Extras {
     pub portraits: Vec<Portrait>,
     /// Parts of an imported Chummer file that only Chummer needs.
     pub chummer: Option<serde_json::Value>,
+}
+
+impl Extras {
+    /// What the player wrote about a thing. `imported`: its id in the Chummer file it is from.
+    pub fn note(&self, id: &str, imported: &str) -> &str {
+        if let Some(own) = self.details.thing_notes.get(id) {
+            return own;
+        }
+        let kept = self.chummer.as_ref();
+        kept.and_then(|c| c["notes"][imported].as_str())
+            .unwrap_or("")
+    }
+
+    pub fn quality_note(&self, q: &Quality) -> &str {
+        self.note(&q.id, imported(&q.data, &q.id))
+    }
+
+    pub fn power_note(&self, p: &AdeptPower) -> &str {
+        self.note(&p.id, imported(&p.data, &p.id))
+    }
+}
+
+/// The id a thing had in a Chummer file, which its data keeps.
+fn imported<'a>(data: &'a Option<serde_json::Value>, id: &'a str) -> &'a str {
+    let own = data.as_ref().and_then(|d| d["guid"].as_str());
+    own.filter(|g| !g.is_empty()).unwrap_or(id)
 }
 
 pub const MOST_BYTES: usize = 8 * 1024 * 1024;

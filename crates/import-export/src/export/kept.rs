@@ -219,15 +219,10 @@ pub(super) fn finish(
     Ok(Exported { xml, notes })
 }
 
-/// The player's own notes on a thing, which the importer keeps apart.
-pub(super) fn note(extras: &Extras, id: &str) -> Value {
-    kept(extras, "notes").map_or(json!(""), |n| json!(text(n, id)))
-}
-
-/// The same for an item, which has them itself. Characters imported by older versions don't.
+/// The player's own notes on an item, which has them itself. Characters imported by older versions don't.
 pub(super) fn note_of(extras: &Extras, item: &OwnedItem) -> Value {
     match item.by_hand.notes.as_str() {
-        "" => note(extras, &item.id),
+        "" => json!(extras.note(&item.id, &item.id)),
         own => json!(own),
     }
 }

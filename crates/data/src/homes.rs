@@ -203,6 +203,44 @@ pub async fn plan(pool: &SqlitePool, draft: &CharacterDraft, plan: Plan) -> Data
     Ok(home)
 }
 
+/// A home without and with a quality: of all kinds of lifestyles the first that takes it, or else
+/// the first at all, whose problems say why not. `id`: the item's.
+pub async fn with_quality(
+    pool: &SqlitePool,
+    draft: &CharacterDraft,
+    quality: Chosen,
+    id: String,
+) -> DataResult<(Home, Home)> {
+    let mut bases = plan(pool, draft, Plan::default()).await?.bases;
+    if bases.is_empty() {
+        // SR6 has only the parts.
+        bases.push(String::new());
+    }
+    let mut first = None;
+    for base in bases {
+        let without = Plan {
+            base,
+            months: 1,
+            ..Default::default()
+        };
+        let mut before = plan(pool, draft, without.clone()).await?;
+        let with = Plan {
+            qualities: vec![quality.clone()],
+            ..without
+        };
+        let mut after = plan(pool, draft, with).await?;
+        for home in [&mut before, &mut after] {
+            home.item.id = id.clone();
+        }
+        after.problems.retain(|p| !before.problems.contains(p));
+        if after.problems.is_empty() {
+            return Ok((before, after));
+        }
+        first = first.or(Some((before, after)));
+    }
+    first.ok_or_else(|| DataError::Invalid("the data has no lifestyles".to_string()))
+}
+
 /// The plan of a lifestyle the character has. Fails on one that wasn't built from parts.
 pub async fn plan_of(pool: &SqlitePool, edition: Edition, item: &OwnedItem) -> DataResult<Plan> {
     let book = Book::load(pool, edition, None).await?;
@@ -560,7 +598,12 @@ const SR5_ASPECTS: [(&str, &str, &str); 3] = [
 fn fifth(book: &Book, mut plan: Plan, draft: &CharacterDraft) -> DataResult<Home> {
     let mut bases = vec![];
     for (_, data) in book.all(LIFESTYLE) {
-        bases.push((whole(data, "cost")?, text(data, "name").to_string()));
+        let name = text(data, "name");
+        // Such as a stay in a hospital, which can't be built from parts.
+        let has_parts = |(_, list, _): &(&str, &str, &str)| book.named(list, name).is_some();
+        if SR5_ASPECTS.iter().all(has_parts) {
+            bases.push((whole(data, "cost")?, name.to_string()));
+        }
     }
     bases.sort();
     let bases: Vec<String> = bases.into_iter().map(|(_, name)| name).collect();

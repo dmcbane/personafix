@@ -228,7 +228,7 @@ fn spell(s: &Spell, extras: &Extras) -> ImportResult<String> {
     ] {
         out += &leaf(tag, value);
     }
-    out += &note(extras, &s.id);
+    out += &leaf("notes", extras.note(&s.id, &s.id));
     if let Some(data) = &s.data {
         more(&mut out, data)?;
         if data.get("guid").is_some() {
@@ -260,7 +260,7 @@ fn power(p: &AdeptPower, extras: &Extras) -> ImportResult<String> {
         more(&mut out, data)?;
         out += &element("bonus", &data["bonus"])?;
     }
-    out += &note(extras, &id);
+    out += &leaf("notes", extras.power_note(p));
     Ok(format!("<power>{out}</power>"))
 }
 
@@ -333,10 +333,6 @@ pub(super) fn shared(base: &CharacterBase, extras: &Extras, sr4: bool) -> Import
 }
 
 /// The player's own notes on it.
-fn note(extras: &Extras, id: &str) -> String {
-    leaf("notes", kept::note(extras, id).as_str().unwrap_or(""))
-}
-
 fn note_of(extras: &Extras, item: &OwnedItem) -> String {
     leaf("notes", kept::note_of(extras, item).as_str().unwrap_or(""))
 }

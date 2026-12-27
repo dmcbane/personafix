@@ -145,6 +145,10 @@ fn entry(item: &OwnedItem, things: &Things) -> ImportResult<Value> {
             set(field, &boxes.to_string());
         }
     }
+    // What the file said is in the condition since then.
+    if out.contains_key("matrixcmfilled") && !things.damage.matrix.contains_key(&item.id) {
+        out.insert("matrixcmfilled".to_string(), json!("0"));
+    }
     // An imported weapon has its clips, with the shots left in them.
     if loaded(&item.data) != item.loaded {
         out.remove("clips");

@@ -1,3 +1,4 @@
+pub mod condition;
 mod critter;
 pub mod details;
 pub mod error;

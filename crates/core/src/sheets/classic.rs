@@ -338,13 +338,7 @@ fn powers(s: &Subject) -> Section {
                         String::new()
                     },
                 ]),
-                own_note(
-                    s,
-                    p.data
-                        .as_ref()
-                        .and_then(|d| d["guid"].as_str())
-                        .unwrap_or(&p.id),
-                ),
+                s.extras.power_note(p).to_string(),
             ],
             depth: 0,
         }

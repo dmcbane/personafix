@@ -429,5 +429,12 @@
   "Reaction + Willpower": "反应 + 意志",
   "The damage isn't resisted": "伤害不能抵抗",
   "The target resists the damage with Body": "目标以体质抵抗伤害",
-  "{part} has {name} already.": "{part}已经包含{name}。"
+  "{part} has {name} already.": "{part}已经包含{name}。",
+  "Notes on Qualities and Magic": "特质与魔法笔记",
+  "Write about {name}": "写下关于{name}的笔记",
+  "{name} can't be made a character": "{name}无法成为角色",
+  "Learns this spell": "学会此法术",
+  "An ordinary magician": "普通的魔法师",
+  "as a character, compared with somebody ordinary": "作为角色，与普通人相比",
+  "as a character, compared with how it was": "作为角色，与更改前相比"
 }

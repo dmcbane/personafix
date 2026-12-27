@@ -87,6 +87,8 @@ export default ({ page, shot, home }) => {
     await open("Magic", w("Magic"));
     await page.text(w("Adept Powers"));
     await page.text(w("services"));
+    await page.click(`// ${w("Notes on Qualities and Magic")}`);
+    await page.text(n("spells/spells", "Fireball"));
     if (w === words.de) await look(`${edition}-mage-saved`);
     await page.click("⚔");
     await page.click(w("Keep up {name}").replace("{name}", n("spells/spells", "Invisibility")));

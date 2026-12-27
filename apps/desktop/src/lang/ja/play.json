@@ -428,5 +428,12 @@
   "Reaction + Willpower": "反応力＋意志力",
   "The damage isn't resisted": "ダメージへの抵抗はない",
   "The target resists the damage with Body": "目標は強靭力でダメージに抵抗する",
-  "{part} has {name} already.": "{part}には{name}がすでに含まれている。"
+  "{part} has {name} already.": "{part}には{name}がすでに含まれている。",
+  "Notes on Qualities and Magic": "資質と魔法のメモ",
+  "Write about {name}": "{name}についてメモを書く",
+  "{name} can't be made a character": "{name}はキャラクターにできません",
+  "Learns this spell": "この呪文を習得する",
+  "An ordinary magician": "普通の魔法使い",
+  "as a character, compared with somebody ordinary": "キャラクターとして、普通の人との比較",
+  "as a character, compared with how it was": "キャラクターとして、変更前との比較"
 }

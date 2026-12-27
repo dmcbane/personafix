@@ -16,7 +16,7 @@ use tauri::State;
 use super::paths::{project_root, resolve_path};
 use super::{except_sr6, get_game_pool};
 use crate::error::AppError;
-use crate::state::AppState;
+use crate::state::{AppState, print_of};
 
 // ============================================================
 // Game data query functions
@@ -168,7 +168,12 @@ pub async fn load_game_data(path: String, state: State<'_, AppState>) -> Result<
             message: format!("File opened but doesn't look like a game data DB: {e}"),
         })?;
 
-    state.set_game_data(pool).await;
+    let print = print_of(&abs_path).map_err(|e| AppError {
+        said: None,
+        kind: "database".to_string(),
+        message: format!("Failed to open {}: {}", abs_path.display(), e),
+    })?;
+    state.set_game_data(pool, print).await;
 
     Ok(say!(
         "Loaded game data from {path} ({n} skills)",

@@ -119,6 +119,8 @@ pub fn configure<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builde
             commands::paths::get_recent_campaigns,
             commands::details::get_details,
             commands::details::save_details,
+            commands::details::get_thing_notes,
+            commands::details::save_thing_note,
             commands::details::add_portrait,
             commands::details::remove_portrait,
             commands::details::make_main_portrait,
