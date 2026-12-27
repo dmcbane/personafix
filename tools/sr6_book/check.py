@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Compare the extracted SR6 data with every other source at hand.
 
-    python3 -I tools/sr6_book/check.py [--vendor vendor] [--data vendor/sr6-book] [-v]
+    python3 -I tools/sr6_book/check.py [--books vendor/6e-books] [--data vendor/sr6-book]
+                                       [--vendor vendor] [-v]
 
 Fails if a row could not be read or was dropped. Differences between sources are listed, not
 judged: the book wins, and a person decides about misprints. The output quotes the books, so it
@@ -293,7 +294,7 @@ def index(book, items, first=304, last=309):
     return out, right, sorted(missing), named, absent
 
 
-def nuyen_signs(vendor, book, items):
+def nuyen_signs(folder, book, items):
     """Count prices in plain text made by another program, page by page."""
     ours = defaultdict(int)
     for i in items:
@@ -307,7 +308,7 @@ def nuyen_signs(vendor, book, items):
     out, total = [], 0
     for printed in [*range(249, 264), *range(265, 296), 301, 302]:
         text = subprocess.run(
-            ["pdftotext", "-f", str(printed + 1), "-l", str(printed + 1), "-layout", str(vendor / extract.CORE), "-"],
+            ["pdftotext", "-f", str(printed + 1), "-l", str(printed + 1), "-layout", str(folder / extract.CORE), "-"],
             check=True, capture_output=True, text=True,
         ).stdout  # fmt: skip
         total += text.count("¥")
@@ -350,11 +351,12 @@ def formula_values(items):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--vendor", type=Path, default=Path("vendor"))
+    p.add_argument("--books", type=Path, default=extract.BOOKS, help="folder with the PDFs")
+    p.add_argument("--vendor", type=Path, default=Path("vendor"), help="folder with the Chummer fork")
     p.add_argument("--data", type=Path, default=Path("vendor/sr6-book"))
     p.add_argument("-v", "--verbose", action="store_true")
     args = p.parse_args()
-    for needed in (args.vendor / extract.CORE, args.vendor / extract.COMPANION):
+    for needed in (args.books / extract.CORE, args.books / extract.COMPANION):
         if not needed.is_file():
             print(f"Not found: {needed}. Nothing was checked.", file=sys.stderr)
             return 1
@@ -365,7 +367,7 @@ def main():
     report = Report(args.verbose)
 
     aliases = extract.read_aliases(args.data / "corrections")
-    books, fresh = extract.extract(args.vendor, aliases)
+    books, fresh = extract.extract(args.books, aliases)
     core, companion = books
     raw = copy.deepcopy(fresh)
     problems = [x for b in books for x in b.problems]
@@ -396,7 +398,7 @@ def main():
     report.section("Core and Companion adjustment points", lines, f"{len(lines)} of {compared} differ")
     wrong, right, missing, named, absent = index(core, items)
     report.section("Index of the core book", wrong + missing, f"{right} pages agree, {len(wrong)} differ, {named} goods listed at their description, {absent} entries not found in it, {len(missing)} index names without an entry")
-    lines, total = nuyen_signs(args.vendor, core, items)
+    lines, total = nuyen_signs(args.books, core, items)
     report.section("Nuyen signs in plain text", lines, f"{total} signs, {len(lines)} pages differ")
 
     if (args.vendor / FORK).is_dir():
@@ -404,14 +406,14 @@ def main():
         report.section("Chummer fork", lines, f"{len(lines)} differences in {compared} values")
     else:
         print(f"\nChummer fork: not checked, {args.vendor / FORK} is missing")
-    if (args.vendor / SEATTLE).is_file():
-        other = extract.read_core(args.vendor / SEATTLE)
+    if (args.books / SEATTLE).is_file():
+        other = extract.read_core(args.books / SEATTLE)
         ours = [i for i in raw if i["source"] == core.source]
         lines, fields = differences(ours, extract.separate_ids(other.items), ("averageHeightM", "averageWeightKg"))
         report.section("Seattle printing (Hong Kong | Seattle)", lines, f"{fields} values differ, {len(lines) - fields} entries in one printing only")
         report.section("Seattle printing: rows that could not be read", other.problems, f"{len(other.problems)}")
     else:
-        print(f"\nSeattle printing: not checked, {args.vendor / SEATTLE} is missing")
+        print(f"\nSeattle printing: not checked, {args.books / SEATTLE} is missing")
 
     print(f"\n{len(items)} entries checked, {report.failed} failures")
     return 1 if report.failed else 0

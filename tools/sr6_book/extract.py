@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Turn the user's own Shadowrun Sixth World PDFs into catalogue files.
 
-    python3 -I tools/sr6_book/extract.py [--vendor vendor] [--out vendor/sr6-book]
+    python3 -I tools/sr6_book/extract.py [--books vendor/6e-books] [--out vendor/sr6-book]
 
 Writes one JSON file for each kind of entry. The output holds the books' data, so it belongs in
 the ignored vendor folder and must never be committed. Needs poppler's `pdftohtml`.
@@ -26,6 +26,7 @@ import magic  # noqa: E402
 
 CORE = "Shadowrun_Sixth_World_Core_Rulebook_City_Edition_Hong_Kong.pdf"
 COMPANION = "Shadowrun_Sixth_World_Companion_(Core_Character_Rulebook).pdf"
+BOOKS = Path("vendor/6e-books")  # where the PDFs are
 
 
 ALIASES = "aliases.json"  # {"name in one table": "name in the other"}
@@ -88,9 +89,9 @@ def read_core(path):
     return core
 
 
-def extract(vendor, aliases=None):
-    core = read_core(vendor / CORE)
-    extra = kinds.Book(layout.read_pdf(vendor / COMPANION), "SWC")
+def extract(folder, aliases=None):
+    core = read_core(folder / CORE)
+    extra = kinds.Book(layout.read_pdf(folder / COMPANION), "SWC")
     extra.aliases = aliases or {}
     for step in COMPANION_STEPS:
         kinds.run(extra, step)
@@ -247,17 +248,17 @@ def write(items, out):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--vendor", type=Path, default=Path("vendor"))
+    p.add_argument("--books", type=Path, default=BOOKS, help="folder with the PDFs")
     p.add_argument("--out", type=Path, default=Path("vendor/sr6-book"))
     args = p.parse_args()
-    absent = [n for n in (CORE, COMPANION) if not (args.vendor / n).is_file()]
+    absent = [n for n in (CORE, COMPANION) if not (args.books / n).is_file()]
     if absent:
         for n in absent:
-            print(f"Not found: {args.vendor / n}", file=sys.stderr)
+            print(f"Not found: {args.books / n}", file=sys.stderr)
         print("SR6 book data was not extracted.", file=sys.stderr)
         return 1
     aliases = read_aliases(args.out / "corrections")
-    books, items = extract(args.vendor, aliases)
+    books, items = extract(args.books, aliases)
     problems = [x for b in books for x in b.problems]
     try:
         corrected = apply_corrections(items, problems, args.out / "corrections")

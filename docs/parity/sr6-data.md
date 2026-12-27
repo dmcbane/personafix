@@ -12,7 +12,7 @@ describes field names and their meaning only.
 
 | Command | What it does |
 |---|---|
-| `make extract-sr6-book` | Reads the PDFs in `vendor/`, writes one JSON file for each kind to `vendor/sr6-book/`. Needs poppler (`pdftohtml`). Fails and lists every row it couldn't read. |
+| `make extract-sr6-book` | Reads the PDFs in `vendor/6e-books/`, writes one JSON file for each kind to `vendor/sr6-book/`. Needs poppler (`pdftohtml`). Fails and lists every row it couldn't read. |
 | `make check-sr6-book` | Compares those files with the PDFs, the fork, a second printing and repeated tables. Its output quotes the books: terminal only. |
 | `make migrate` | Loads the files (`--sr6-book-path`). Without them it says so and uses the fork's data alone. |
 | `make test-sr6-book` | Tests the extractor with invented entries. No PDFs needed. |

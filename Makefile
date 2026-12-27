@@ -87,11 +87,11 @@ fmt: check-deps ## Format all Rust and check formatting
 fmt-check: check-deps ## Check formatting without modifying files
 	cargo fmt --all --check
 
-extract-sr6-book: ## Read SR6 data from your own PDFs in vendor/ into vendor/sr6-book/ (requires poppler)
-	python3 -I tools/sr6_book/extract.py --vendor vendor --out vendor/sr6-book
+extract-sr6-book: ## Read SR6 data from your own PDFs in vendor/6e-books/ into vendor/sr6-book/ (requires poppler)
+	python3 -I tools/sr6_book/extract.py --books vendor/6e-books --out vendor/sr6-book
 
 check-sr6-book: ## Compare the extracted SR6 data with other sources and list what couldn't be read
-	python3 -I tools/sr6_book/check.py --vendor vendor --data vendor/sr6-book
+	python3 -I tools/sr6_book/check.py --books vendor/6e-books --data vendor/sr6-book --vendor vendor
 
 test-sr6-book: ## Test the SR6 book extractor (invented entries, no PDFs needed)
 	python3 -I tools/sr6_book/test_sr6_book.py

@@ -2,6 +2,7 @@
 
 import json
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -252,6 +253,25 @@ class Output(unittest.TestCase):
         out = extract.separate_ids(items)
         self.assertEqual([i["id"] for i in out], ["x", "x-c"])
         self.assertEqual(out[0]["alsoCategory"], "B")
+
+
+class Books(unittest.TestCase):
+    def run_in_empty_folder(self, script, *args):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(__file__).resolve().parent / script
+            return subprocess.run([sys.executable, "-I", str(path), *args], cwd=folder, capture_output=True, text=True)
+
+    def test_the_pdfs_are_looked_for_in_the_folder_of_the_6e_books(self):
+        for script in ("extract.py", "check.py"):
+            done = self.run_in_empty_folder(script)
+            self.assertEqual(done.returncode, 1, script)
+            self.assertIn(f"Not found: vendor/6e-books/{extract.CORE}", done.stderr, script)
+
+    def test_another_folder_can_be_named(self):
+        for script in ("extract.py", "check.py"):
+            done = self.run_in_empty_folder(script, "--books", "shelf")
+            self.assertEqual(done.returncode, 1, script)
+            self.assertIn(f"Not found: shelf/{extract.CORE}", done.stderr, script)
 
 
 if __name__ == "__main__":
