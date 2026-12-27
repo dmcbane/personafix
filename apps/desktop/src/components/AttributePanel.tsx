@@ -90,6 +90,10 @@ export default function AttributePanel() {
           const min = limits[attr][0] + (draft.purchases.attribute_free?.[attr] ?? 0);
           const max = limits[attr][1];
           const value = draft.attributes[attr];
+          // A shapeshifter's levels count for both forms.
+          const form = draft.racial_limits?.animal?.limits[ATTRIBUTE_NAMES.indexOf(attr)];
+          const asAnimal = form && form[0] + value - limits[attr][0];
+          const full = value >= max || (!!form && asAnimal! >= form[1]);
 
           return (
             <div
@@ -111,19 +115,20 @@ export default function AttributePanel() {
               </span>
               <button
                 onClick={() => handleChange(attr, Math.min(max, value + 1))}
-                disabled={value >= max}
+                disabled={full}
                 className="w-7 h-7 rounded bg-cyber-surface border border-cyber-border hover:border-cyber-green-dim disabled:opacity-30 text-sm text-cyber-text transition-colors"
               >
                 +
               </button>
               <span className="text-cyber-text-dim text-xs ml-1 font-mono">
                 {limits[attr][0]}-{max}
+                {form && <span className="block">{t("Animal: {value} ({least}-{most})", { value: asAnimal!, least: form[0], most: form[1] })}</span>}
               </span>
               {isSR5 && (
                 <KarmaStepper
                   name={t(ATTR_LABELS[attr])}
                   value={attributeKarma[attr] ?? 0}
-                  canRaise={value < max}
+                  canRaise={!full}
                   onChange={(change) => changeKarma(attr, change)}
                 />
               )}

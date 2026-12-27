@@ -117,6 +117,20 @@ pub struct RacialLimits {
     /// SR5: only A.I.s have Depth.
     #[serde(default)]
     pub depth: Option<(u8, u8)>,
+    /// SR5 shapeshifters: the animal, where all the rest is about the metahuman.
+    #[serde(default)]
+    pub animal: Option<Animal>,
+}
+
+/// The other form of a shapeshifter. Its attributes are in the order of
+/// `engine::two_forms::NAMES`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Animal {
+    pub limits: [(u8, u8); 8],
+    /// Its attributes once it was in play. None: as far above their least as the metahuman's.
+    #[serde(default)]
+    pub attributes: Option<[u8; 8]>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]

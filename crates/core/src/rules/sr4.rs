@@ -465,6 +465,7 @@ impl CharacterRules for SR4Rules {
 
         ComputedCharacter {
             people: Default::default(),
+            animal: None,
             physical_condition_monitor: boxes(physical, EffectKind::PhysicalMonitor),
             stun_condition_monitor: boxes(stun, EffectKind::StunMonitor),
             initiative,
@@ -520,6 +521,7 @@ impl CharacterRules for SR4Rules {
         let edition = Edition::SR4;
         let limits = match metatype {
             Metatype::Human => RacialLimits {
+                animal: None,
                 metatype: metatype.clone(),
                 edition,
                 body: (1, 6),
@@ -540,6 +542,7 @@ impl CharacterRules for SR4Rules {
                 depth: None,
             },
             Metatype::Elf => RacialLimits {
+                animal: None,
                 metatype: metatype.clone(),
                 edition,
                 body: (1, 6),
@@ -560,6 +563,7 @@ impl CharacterRules for SR4Rules {
                 depth: None,
             },
             Metatype::Dwarf => RacialLimits {
+                animal: None,
                 metatype: metatype.clone(),
                 edition,
                 body: (2, 7),
@@ -580,6 +584,7 @@ impl CharacterRules for SR4Rules {
                 depth: None,
             },
             Metatype::Ork => RacialLimits {
+                animal: None,
                 metatype: metatype.clone(),
                 edition,
                 body: (4, 9),
@@ -600,6 +605,7 @@ impl CharacterRules for SR4Rules {
                 depth: None,
             },
             Metatype::Troll => RacialLimits {
+                animal: None,
                 metatype: metatype.clone(),
                 edition,
                 body: (5, 10),

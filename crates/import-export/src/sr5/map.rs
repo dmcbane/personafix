@@ -6,6 +6,7 @@ use sqlx::SqlitePool;
 use personafix_core::engine::{
     magic::{MENTOR, TRADITION},
     resonance::PARAGON,
+    two_forms,
 };
 use personafix_core::model::{
     attributes::{Attributes, Metatype, RacialLimits},
@@ -36,6 +37,7 @@ pub async fn import_sr5(
     let metatype = parse_metatype(&chum.metatype)?;
     let mut racial_limits = map_racial_limits(chum, &metatype)?;
     let mut notes = vec![];
+    let mut shapeshifter = None;
     if let Some(limits) = &mut racial_limits {
         // The file has the limits but not what other priorities would have given.
         let known = personafix_data::metatypes::list(pool, Edition::SR5).await?;
@@ -43,6 +45,7 @@ pub async fn import_sr5(
             .into_iter()
             .map(|o| o.limits)
             .find(|l| l.metatype == limits.metatype && l.metavariant == limits.metavariant);
+        shapeshifter = known.clone().filter(|l| l.animal.is_some());
         (limits.priority, limits.bonus, limits.depth) = known
             .map(|l| (l.priority, l.bonus, l.depth))
             .unwrap_or_default();
@@ -63,7 +66,10 @@ pub async fn import_sr5(
         }
     }
     let build = map_build(chum, pool).await?;
-    let mut attributes = map_attributes(chum)?;
+    let mut attributes = map_attributes(chum, false)?;
+    if let (Some(limits), Some(known)) = (&mut racial_limits, shapeshifter) {
+        both_forms(chum, limits, &known, &mut attributes)?;
+    }
     if racial_limits.as_ref().is_some_and(|l| l.critter.is_some()) {
         let essence = chum.attributes.items.iter().find(|a| a.name == "ESS");
         let most = essence.and_then(|a| a.metatypemax.parse::<i32>().ok());
@@ -174,9 +180,51 @@ pub async fn import_sr5(
 
 // -- Attribute mapping --
 
-fn map_attributes(chum: &Chum5Character) -> ImportResult<Attributes> {
+/// Shapeshifters: files of characters in play have a set of attributes for each form, the others
+/// only one, which is the animal's. `known`: what the game data says about the metatype.
+fn both_forms(
+    chum: &Chum5Character,
+    limits: &mut RacialLimits,
+    known: &RacialLimits,
+    attributes: &mut Attributes,
+) -> ImportResult<()> {
+    let Some(mut animal) = known.animal.clone() else {
+        return Ok(());
+    };
+    let one_set = !chum.attributes.items.iter().any(|a| a.is_animal());
+    if !one_set {
+        animal.limits = two_forms::ranges(&read_limits(chum, limits.clone(), true)?);
+        animal.attributes = Some(two_forms::eight(&map_attributes(chum, true)?));
+    } else if two_forms::ranges(limits) == animal.limits {
+        let bought = two_forms::eight(attributes);
+        let (own, other) = (animal.limits, two_forms::ranges(known));
+        let values = std::array::from_fn(|i| {
+            other[i]
+                .0
+                .saturating_add(bought[i].saturating_sub(own[i].0))
+        });
+        two_forms::set_eight(attributes, values);
+        two_forms::set_ranges(limits, other);
+        if chum.created == "True" {
+            animal.attributes = Some(bought);
+        }
+    } else if two_forms::ranges(limits) != two_forms::ranges(known) {
+        // Limits of its own: which form they are for can't be told.
+        return Ok(());
+    }
+    limits.animal = Some(animal);
+    Ok(())
+}
+
+/// `animal`: of a shapeshifter in play.
+fn map_attributes(chum: &Chum5Character, animal: bool) -> ImportResult<Attributes> {
     let mut map: HashMap<&str, i32> = HashMap::new();
-    for a in &chum.attributes.items {
+    for a in chum
+        .attributes
+        .items
+        .iter()
+        .filter(|a| a.is_animal() == animal)
+    {
         // Free levels aren't part of the saved attribute, and any above the maximum are lost.
         let room = parse_int(&a.metatypemax) - parse_int(&a.metatypemin);
         let free = chum.improved("Attributelevel", Some(&a.name))?;
@@ -224,6 +272,26 @@ pub fn parse_metatype(s: &str) -> ImportResult<Metatype> {
     }
 }
 
+/// The same limits, with those of one form for the eight attributes that differ.
+fn read_limits(
+    chum: &Chum5Character,
+    mut limits: RacialLimits,
+    animal: bool,
+) -> ImportResult<RacialLimits> {
+    let mut all = two_forms::ranges(&limits);
+    for (range, code) in all.iter_mut().zip(two_forms::CODES) {
+        let mut items = chum.attributes.items.iter();
+        let found = items.find(|a| a.name == code && a.is_animal() == animal);
+        let read =
+            found.and_then(|a| Some((a.metatypemin.parse().ok()?, a.metatypemax.parse().ok()?)));
+        *range = read.ok_or_else(|| {
+            ImportError::Invalid(format!("unreadable limits for {code} in animal form"))
+        })?;
+    }
+    two_forms::set_ranges(&mut limits, all);
+    Ok(limits)
+}
+
 /// The limits Chummer recorded for this character. Files without them can only be a core metatype.
 pub fn map_racial_limits(
     chum: &Chum5Character,
@@ -232,7 +300,10 @@ pub fn map_racial_limits(
     let metavariant = Some(chum.metavariant.trim())
         .filter(|v| !v.is_empty() && *v != "None")
         .map(str::to_string);
-    let find = |code: &str| chum.attributes.items.iter().find(|a| a.name == code);
+    let find = |code: &str| {
+        let mut all = chum.attributes.items.iter();
+        all.find(|a| a.name == code && !a.is_animal())
+    };
     if !find("BOD").is_some_and(|a| !a.metatypemax.is_empty()) {
         return match (metatype, &metavariant) {
             (Metatype::Other(name), _) | (_, Some(name)) => Err(ImportError::Invalid(format!(
@@ -256,6 +327,7 @@ pub fn map_racial_limits(
             .map_err(|_| ImportError::Invalid(format!("metatype cost is '{text}'")))?,
     };
     Ok(Some(RacialLimits {
+        animal: None,
         metatype: metatype.clone(),
         edition: Edition::SR5,
         body: range("BOD")?,
@@ -841,7 +913,7 @@ mod tests {
              <attribute><name>BOD</name><metatypemin>5</metatypemin><base>2</base><karma>1</karma></attribute>\
              </attributes>",
         );
-        assert_eq!(map_attributes(&c).unwrap().body, 8);
+        assert_eq!(map_attributes(&c, false).unwrap().body, 8);
     }
 
     #[test]
@@ -852,7 +924,7 @@ mod tests {
              <improvements><improvement><improvedname>BOD</improvedname><val>2</val>\
              <improvementttype>Attributelevel</improvementttype></improvement></improvements>",
         );
-        assert_eq!(map_attributes(&c).unwrap().body, 6);
+        assert_eq!(map_attributes(&c, false).unwrap().body, 6);
     }
 
     #[test]
@@ -861,7 +933,7 @@ mod tests {
             "<attributes><attribute><name>BOD</name><metatypemin>1</metatypemin>\
              <value>3</value><base>3</base><karma>0</karma></attribute></attributes>",
         );
-        assert_eq!(map_attributes(&c).unwrap().body, 3);
+        assert_eq!(map_attributes(&c, false).unwrap().body, 3);
     }
 
     #[test]
@@ -870,9 +942,13 @@ mod tests {
              <attribute><name>MAG</name><metatypemin>1</metatypemin><base>5</base></attribute>\
              <attribute><name>RES</name><metatypemin>1</metatypemin><base>0</base></attribute>\
              </attributes>";
-        let mundane = map_attributes(&chum(attrs)).unwrap();
+        let mundane = map_attributes(&chum(attrs), false).unwrap();
         assert_eq!((mundane.magic, mundane.resonance), (None, None));
-        let mage = map_attributes(&chum(&format!("<magenabled>True</magenabled>{attrs}"))).unwrap();
+        let mage = map_attributes(
+            &chum(&format!("<magenabled>True</magenabled>{attrs}")),
+            false,
+        )
+        .unwrap();
         assert_eq!((mage.magic, mage.resonance), (Some(6), None));
     }
 

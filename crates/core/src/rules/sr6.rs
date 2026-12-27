@@ -97,6 +97,7 @@ impl CharacterRules for SR6Rules {
         }
         ComputedCharacter {
             people: Default::default(),
+            animal: None,
             physical_condition_monitor: boxes.clamp(0, 255) as u8,
             stun_condition_monitor: stun as u8,
             initiative: self

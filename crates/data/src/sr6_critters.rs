@@ -360,6 +360,7 @@ pub async fn build(
     let a = &attributes;
     let only = |value: u8| (value, value);
     let limits = RacialLimits {
+        animal: None,
         metatype: Metatype::from(name.as_str()),
         edition: Edition::SR6,
         body: only(a.body),

@@ -682,7 +682,7 @@ fn pool(c: &ComputedCharacter, name: &str, base: i32, matches: impl Fn(&Effect) 
     }
 }
 
-fn limits(c: &ComputedCharacter) -> Vec<Pool> {
+pub(crate) fn limits(c: &ComputedCharacter) -> Vec<Pool> {
     let a = |code| attribute(c, code);
     let third = |sum: i32| sum.max(0).unsigned_abs().div_ceil(3) as i32;
     let essence = c

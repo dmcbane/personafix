@@ -163,6 +163,23 @@ export default ({ page, shot, newCampaign }) => ({
     await shot("sr5-qualities-career");
   },
 
+  async "SR5 shapeshifters have attributes for both forms"() {
+    await newCampaign("SR5");
+    await page.select("Point Buy");
+    await page.select("Shapeshifter: Canine (Human)");
+    await page.click("Start Building");
+    await page.click("Attributes");
+    await page.text("Animal: 2 (2-7)"); // Reaction
+    await page.click("+", 2);
+    await page.text("Animal: 3 (2-7)");
+    await shot("sr5-shapeshifter-builder");
+    await page.click("Save Character");
+    await page.text("Animal form");
+    await page.click("// Karma Improvements");
+    await page.text("Attributes: animal form");
+    await shot("sr5-shapeshifter-sheet");
+  },
+
   async "SR5 karma build pays for a magician"() {
     await newCampaign("SR5");
     await page.select("Point Buy");

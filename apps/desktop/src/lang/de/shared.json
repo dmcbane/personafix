@@ -432,5 +432,9 @@
   "Adept, aspected (2)": "Adept, Aspekt (2)",
   "Only casts spells, performs rituals and counters magic": "Wirkt nur Zauber und Rituale und wehrt Magie ab",
   "Only summons, binds and banishes spirits": "Ruft, bindet und verbannt nur Geister",
-  "Only makes preparations and foci, and breaks them": "Stellt nur Präparate und Foki her und löst sie auf"
+  "Only makes preparations and foci, and breaks them": "Stellt nur Präparate und Foki her und löst sie auf",
+  "Animal form: {problem}": "Tiergestalt: {problem}",
+  "Animal form: {name}": "Tiergestalt: {name}",
+  "Attributes: animal form": "Attribute: Tiergestalt",
+  "Animal: {value} ({least}-{most})": "Tier: {value} ({least}-{most})"
 }

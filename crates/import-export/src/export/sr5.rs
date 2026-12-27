@@ -17,7 +17,7 @@ use personafix_core::model::{
     skills::Specialization,
 };
 
-use personafix_core::engine::natural_magic;
+use personafix_core::engine::{natural_magic, two_forms};
 use personafix_core::rules::{
     martial_arts::ART, sr5::SR5Rules, sr5_karma::special_start, sr5_priority::starting_depth,
     traits::CharacterRules,
@@ -132,30 +132,44 @@ fn build_xml(
         .unwrap_or_else(|| BuildSettings::standard(Edition::SR5));
 
     // Chummer counts points above the racial minimum, so both are needed to read a value back.
-    let attribute = |code: &str, name: &str, value: u8, (min, max): (u8, u8)| {
+    let attribute_of = |form: &str, code: &str, name: &str, value: u8, (min, max): (u8, u8)| {
         let recorded = |map: &BTreeMap<String, u8>| i32::from(map.get(name).copied().unwrap_or(0));
         let karma = recorded(&base.purchases.attribute_karma);
         let free = recorded(&base.purchases.attribute_free);
         let points = i32::from(value) - i32::from(min) - karma - free;
         format!(
             "    <attribute><name>{code}</name><metatypemin>{min}</metatypemin>\
-             <metatypemax>{max}</metatypemax><base>{points}</base><karma>{karma}</karma></attribute>\n"
+             <metatypemax>{max}</metatypemax><base>{points}</base><karma>{karma}</karma>\
+             <metatypecategory>{form}</metatypecategory></attribute>\n"
         )
     };
-    let attribute_xml: String = [
-        ("BOD", "body", attrs.body, limits.body),
-        ("AGI", "agility", attrs.agility, limits.agility),
-        ("REA", "reaction", attrs.reaction, limits.reaction),
-        ("STR", "strength", attrs.strength, limits.strength),
-        ("WIL", "willpower", attrs.willpower, limits.willpower),
-        ("LOG", "logic", attrs.logic, limits.logic),
-        ("INT", "intuition", attrs.intuition, limits.intuition),
-        ("CHA", "charisma", attrs.charisma, limits.charisma),
-        ("EDG", "edge", attrs.edge, limits.edge),
-    ]
-    .into_iter()
-    .map(|(code, name, value, range)| attribute(code, name, value, range))
-    .collect();
+    let attribute = |code: &str, name: &str, value: u8, range: (u8, u8)| {
+        attribute_of("Standard", code, name, value, range)
+    };
+    // In play a shapeshifter has a set of attributes for each form; before that there is only the
+    // animal's.
+    let animal = two_forms::as_animal(base);
+    let animal = animal.and_then(|a| Some((a.attributes, a.racial_limits?)));
+    let in_play = limits
+        .animal
+        .as_ref()
+        .is_some_and(|a| a.attributes.is_some());
+    let mut attribute_xml = String::new();
+    let sets = match &animal {
+        Some((a, l)) if in_play => vec![("Standard", attrs, &limits), ("Shapeshifter", a, l)],
+        Some((a, l)) => vec![("Standard", a, l)],
+        None => vec![("Standard", attrs, &limits)],
+    };
+    for (form, values, ranges) in sets {
+        let all = two_forms::eight(values)
+            .into_iter()
+            .zip(two_forms::ranges(ranges));
+        for (i, (value, range)) in all.enumerate() {
+            let (code, name) = (two_forms::CODES[i], two_forms::NAMES[i]);
+            attribute_xml += &attribute_of(form, code, name, value, range);
+        }
+    }
+    attribute_xml += &attribute("EDG", "edge", attrs.edge, limits.edge);
     let start = special_start(base, &build);
     let special = |code: &str, name: &str, value: Option<u8>| {
         let min = start.filter(|_| value.is_some()).unwrap_or(0);

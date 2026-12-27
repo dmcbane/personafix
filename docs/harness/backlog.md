@@ -373,7 +373,7 @@ Order: wrong numbers and characters that can't be made (PF-1 to PF-9), Firing Sq
   accept: a mundane character of such a metatype has Magic 1, can raise it, and pools with Magic use it; Magic priority replaces it.
 - id: PF-3  status: done   deps: []        desc: SR5 Aspected Magicians in all build methods (core p. 65, 69): one skill group, free group at priority, no other magical groups. `sr5_priority.rs`, `PriorityPanel.tsx`, `characterStore.ts`. **0.93.0**; the lesser talents of other books are PF-52.
   accept: one of each of the three kinds can be made by Priority, Sum-to-Ten, Karma and Life Modules; skills outside the group are refused; round trip through `.chum5`.
-- id: PF-4  status: todo   deps: [PF-2]    desc: SR5 shapeshifters have two sets of attributes, animal and metahuman, bought together and raised separately in play (Run Faster p. 102-105). Today one set.
+- id: PF-4  status: done   deps: [PF-2]    desc: SR5 shapeshifters have two sets of attributes, animal and metahuman, bought together and raised separately in play (Run Faster p. 102-105). **0.94.0**; what differs in dice pools and natural weapons is PF-53.
   accept: both forms are on the sheet with their own limits; raising one leaves the other alone; old characters open unchanged.
 - id: PF-5  status: todo   deps: []        desc: SR6 numbers: the bioware gland that raises physical attributes also raises lifestyle costs (core p. 292-293; a correction with `lifestylePercent`), hardened limbs do more damage from Strength 7 (p. 290-291; needs a field for damage by Strength), and the smaller ones of sr6 C3.
   accept: tests with invented items for the field; the real items checked by the ignored tests against the user's own data.
@@ -456,6 +456,8 @@ printing and Chummer's data differ, **the book wins** (PF-42, above).
   accept: losing and regaining a point of Essence moves Magic as the page says, each way back has its price, and what augmentations cost stays lost.
 - id: PF-52 status: todo   deps: [PF-3]    desc: SR5 talents of Forbidden Arcana at priorities B to D (Apprentice, Enchanter, Explorer, Aware): in the data and read from files, but not offered in the builder.
   accept: each can be picked where its priority allows, with its Magic and what is free, and learns only what it may.
+- id: PF-53 status: todo   deps: [PF-4]    desc: SR5 shapeshifters in play: choose the form they are in, so that dice pools, condition monitors and wound modifiers follow it; bite and goring horns only as the animal (Run Faster p. 102).
+  accept: changing form changes the pools and monitors shown; damage taken stays; the natural weapons come and go.
 
 - id: PF-44 status: dropped deps: []       desc: The web version, phase 2 of the first plan. Dale, 2026-12-27: not wanted; the hub does what phones need from a server.
 

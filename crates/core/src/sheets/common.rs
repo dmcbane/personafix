@@ -240,8 +240,43 @@ pub(super) fn attributes(s: &Subject) -> Section {
     s.section(
         "attributes",
         "Attributes",
-        stats(all).into_iter().chain(limbs),
+        stats(all).into_iter().chain(limbs).chain(animal(s)),
     )
+}
+
+/// What is different about a shapeshifter as the animal.
+fn animal(s: &Subject) -> Option<Block> {
+    let a = s.character.animal.as_ref()?;
+    let names = [
+        "Body",
+        "Agility",
+        "Reaction",
+        "Strength",
+        "Willpower",
+        "Logic",
+        "Intuition",
+        "Charisma",
+    ];
+    let start = initiative_shown(s, Edition::SR5, a.initiative, a.initiative_dice.into());
+    let values = a.attributes.map(|v| v.to_string());
+    let own = names.into_iter().zip(values);
+    let others = [
+        ("Initiative", start),
+        ("Physical limit", a.physical_limit.to_string()),
+        ("Mental limit", a.mental_limit.to_string()),
+        ("Social limit", a.social_limit.to_string()),
+        ("Physical", a.physical_condition_monitor.to_string()),
+        ("Stun", a.stun_condition_monitor.to_string()),
+    ];
+    let rows = own.chain(others).map(|(name, value)| Row {
+        cells: vec![s.t(name), value],
+        ..Default::default()
+    });
+    let columns = vec![
+        s.wide("animal", "Animal form"),
+        s.number("animal_value", "Rating"),
+    ];
+    Table::block("", columns, rows.collect())
 }
 
 /// SR4 acts several times; the others add dice.

@@ -423,5 +423,9 @@
   "Adept, aspected (2)": "修士、专精（2）",
   "Only casts spells, performs rituals and counters magic": "只能施法、进行仪式和反制魔法",
   "Only summons, binds and banishes spirits": "只能召唤、束缚和驱逐精魂",
-  "Only makes preparations and foci, and breaks them": "只能制作和拆解炼金制品与法器"
+  "Only makes preparations and foci, and breaks them": "只能制作和拆解炼金制品与法器",
+  "Animal form: {problem}": "动物形态：{problem}",
+  "Animal form: {name}": "动物形态：{name}",
+  "Attributes: animal form": "属性：动物形态",
+  "Animal: {value} ({least}-{most})": "动物：{value}（{least}-{most}）"
 }

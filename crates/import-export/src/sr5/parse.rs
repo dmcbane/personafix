@@ -16,6 +16,9 @@ pub struct Chum5Character {
     pub metatype: String,
     #[serde(default)]
     pub metavariant: String,
+    /// "True" once it is in play.
+    #[serde(default)]
+    pub created: String,
     #[serde(default)]
     pub metatypecategory: String,
     #[serde(default)]
@@ -145,9 +148,16 @@ pub struct Chum5Attribute {
     pub base: String,
     #[serde(default)]
     pub karma: String,
+    /// "Shapeshifter": the animal's, of a character in play. Others have one set.
+    #[serde(default)]
+    pub metatypecategory: String,
 }
 
 impl Chum5Attribute {
+    pub fn is_animal(&self) -> bool {
+        self.metatypecategory == "Shapeshifter"
+    }
+
     pub fn total(&self) -> i32 {
         let minimum = if self.value.is_some() {
             0

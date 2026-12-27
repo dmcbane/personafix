@@ -423,5 +423,9 @@
   "Adept, aspected (2)": "アデプト、偏位（2）",
   "Only casts spells, performs rituals and counters magic": "呪文の行使、儀式、対抗魔法だけができます",
   "Only summons, binds and banishes spirits": "精霊の召喚、束縛、退散だけができます",
-  "Only makes preparations and foci, and breaks them": "調合物と収束具の作成と破壊だけができます"
+  "Only makes preparations and foci, and breaks them": "調合物と収束具の作成と破壊だけができます",
+  "Animal form: {problem}": "動物形態：{problem}",
+  "Animal form: {name}": "動物形態：{name}",
+  "Attributes: animal form": "能力値：動物形態",
+  "Animal: {value} ({least}-{most})": "動物：{value}（{least}～{most}）"
 }

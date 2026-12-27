@@ -441,5 +441,9 @@
   "Adept, aspected (2)": "Adepto, aspectado (2)",
   "Only casts spells, performs rituals and counters magic": "Só lança feitiços, conduz rituais e anula magia",
   "Only summons, binds and banishes spirits": "Só invoca, vincula e bane espíritos",
-  "Only makes preparations and foci, and breaks them": "Só cria preparados e focos, e os desfaz"
+  "Only makes preparations and foci, and breaks them": "Só cria preparados e focos, e os desfaz",
+  "Animal form: {problem}": "Forma animal: {problem}",
+  "Animal form: {name}": "Forma animal: {name}",
+  "Attributes: animal form": "Atributos: forma animal",
+  "Animal: {value} ({least}-{most})": "Animal: {value} ({least}-{most})"
 }

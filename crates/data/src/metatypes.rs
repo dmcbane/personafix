@@ -3,7 +3,7 @@
 use personafix_core::engine::movement::Rates;
 use personafix_core::model::said;
 use personafix_core::model::{
-    attributes::{Metatype, PriorityGrant, RacialLimits},
+    attributes::{Animal, Metatype, PriorityGrant, RacialLimits},
     character::CharacterBase,
     critter::Critter,
     edition::Edition,
@@ -356,6 +356,34 @@ fn option(
             number(&format!("{code}max"))?,
         ))
     };
+    // Shapeshifters: the entry is the animal, and its metavariants are what it turns into. The
+    // table has Edge once (Run Faster p. 103).
+    let shapeshifter = edition == Edition::SR5 && field(parent, "category") == Some("Shapeshifter");
+    let two = shapeshifter && metavariant.is_some();
+    let own = |code: &str| -> DataResult<(u8, u8)> {
+        let end = |end: &str| {
+            let text = field(parent, &format!("{code}{end}")).unwrap_or_default();
+            let wrong = |_| DataError::Invalid(format!("{name}: {code}{end} is '{text}'"));
+            text.parse().map_err(wrong)
+        };
+        Ok((end("min")?, end("max")?))
+    };
+    let animal = match two {
+        true => Some(Animal {
+            limits: [
+                own("bod")?,
+                own("agi")?,
+                own("rea")?,
+                own("str")?,
+                own("wil")?,
+                own("log")?,
+                own("int")?,
+                own("cha")?,
+            ],
+            attributes: None,
+        }),
+        false => None,
+    };
     let cost_key = if edition == Edition::SR4 {
         "bp"
     } else {
@@ -364,6 +392,7 @@ fn option(
     let cost = field(data, cost_key).unwrap_or_default();
     Ok(MetatypeOption {
         limits: RacialLimits {
+            animal,
             metatype: Metatype::from(name),
             edition,
             body: range("bod")?,
@@ -374,7 +403,7 @@ fn option(
             logic: range("log")?,
             intuition: range("int")?,
             charisma: range("cha")?,
-            edge: range("edg")?,
+            edge: if two { own("edg")? } else { range("edg")? },
             metavariant: metavariant.map(str::to_string),
             category: field(parent, "category").unwrap_or_default().to_string(),
             priority: vec![],
@@ -444,6 +473,24 @@ mod tests {
         <wilmin>1</wilmin><wilmax>6</wilmax><logmin>1</logmin><logmax>6</logmax>\
         <intmin>1</intmin><intmax>6</intmax><chamin>3</chamin><chamax>8</chamax>\
         <edgmin>1</edgmin><edgmax>6</edgmax>";
+
+    #[test]
+    fn a_shapeshifter_has_the_edge_and_the_attributes_of_the_animal() {
+        let xml = format!(
+            "<metatype><name>Shapeshifter: Test</name><category>Shapeshifter</category>\
+             <karma>9</karma>{LIMITS}<metavariants><metavariant><name>Human</name><karma>9</karma>\
+             <agimin>1</agimin><agimax>6</agimax><edgmin>2</edgmin><edgmax>7</edgmax>\
+             </metavariant></metavariants></metatype>"
+        );
+        let data = xml_to_json(&xml).unwrap();
+        let options = from_item("Shapeshifter: Test", &data, &[], Edition::SR5).unwrap();
+        assert_eq!(options[0].limits.animal, None);
+        let limits = &options[1].limits;
+        assert_eq!((limits.agility, limits.edge), ((1, 6), (1, 6)));
+        let animal = limits.animal.as_ref().unwrap();
+        assert_eq!((animal.limits[1], animal.limits[7]), ((2, 7), (3, 8)));
+        assert_eq!(animal.attributes, None);
+    }
 
     #[test]
     fn metavariants_inherit_limits_but_not_cost() {

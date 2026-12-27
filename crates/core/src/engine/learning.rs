@@ -2,7 +2,7 @@
 //! `docs/parity/creation-sr4.md` and `creation-sr5.md`; the prices of levels are shared with
 //! creation.
 
-use crate::model::said::{Arg, Joint, Said, list, name, word};
+use crate::model::said::{Arg, IntoArg, Joint, Said, list, name, word};
 use crate::say;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -12,7 +12,7 @@ use super::knowledge::{CATEGORIES, native_languages};
 use super::pools::SkillFacts;
 use super::{
     ai, changed, critter, magic, magic_prices, natural_magic, people, resonance, sheet,
-    spell_limits,
+    spell_limits, two_forms,
 };
 use crate::ledger::events::LedgerEvent;
 use crate::model::{
@@ -409,7 +409,7 @@ pub fn of(c: &ComputedCharacter, facts: &[SkillFacts]) -> Learning {
     };
     let knowledge = c.base.knowledge_skills.iter();
     Learning {
-        attributes: learner.attributes(),
+        attributes: [learner.attributes(), learner.animal()].concat(),
         skills: learner.skills(),
         groups: learner.groups(),
         knowledge: knowledge
@@ -490,6 +490,30 @@ impl Learner<'_> {
             true => say!("{most} is the highest", most),
             false => Said::default(),
         }
+    }
+
+    /// Those of the other form, raised by themselves (Run Faster p. 102).
+    fn animal(&self) -> Vec<Raise> {
+        let Some(base) = two_forms::as_animal(&self.c.base) else {
+            return vec![];
+        };
+        let c = ComputedCharacter {
+            base,
+            ..self.c.clone()
+        };
+        let all = Learner {
+            c: &c,
+            facts: self.facts,
+            edition: self.edition,
+        }
+        .attributes();
+        let names = all.into_iter().zip(two_forms::ANIMAL);
+        names
+            .map(|(raise, name)| Raise {
+                name: name.to_string(),
+                ..raise
+            })
+            .collect()
     }
 
     fn attributes(&self) -> Vec<Raise> {
@@ -851,7 +875,12 @@ pub fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<(), Said> {
             karma_cost,
         } => {
             let found = named(&l.attributes, attribute, "");
-            raise(found.as_ref(), word(attribute), *from, *to, *karma_cost)
+            let of_animal = two_forms::ANIMAL.iter().position(|name| name == attribute);
+            let shown = match of_animal {
+                Some(i) => say!("Animal form: {name}", name = word(two_forms::NAMES[i])),
+                None => say!("{name}", name = word(attribute)),
+            };
+            raise(found.as_ref(), shown.into_arg(), *from, *to, *karma_cost)
         }
         LedgerEvent::SkillImproved {
             skill_name,

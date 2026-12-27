@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.94.0] - 2026-12-27
+
+### Added
+- SR5 shapeshifters have attributes for both forms, each with its own limits. Points bought when making
+  one count for both; in play each form is raised by itself. The sheet, on screen and in print, shows the
+  animal's attributes, condition monitors, initiative and limits beside the metahuman's.
+- `.chum5` files of shapeshifters are read and written with the right form's attributes. Characters saved
+  before keep the one set they have.
+
+### Fixed
+- New SR5 shapeshifters have an Edge of 1 to 5, whatever their metahuman form.
+
 ## [0.93.0] - 2026-12-27
 
 ### Added

@@ -149,6 +149,7 @@ pub async fn import_sr4(
     };
     let grades = &shop::grades(pool, Edition::SR4).await?;
     let mut racial_limits = RacialLimits {
+        animal: None,
         metatype: metatype.clone(),
         edition: Edition::SR4,
         body: attributes.range("BOD")?,

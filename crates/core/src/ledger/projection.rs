@@ -7,7 +7,7 @@
 use crate::engine::{
     changed, magic, people, resonance,
     sr6_arts::{infected, paths},
-    sr6_magic,
+    sr6_magic, two_forms,
 };
 use crate::model::said::{Said, name, word};
 use crate::model::{
@@ -46,6 +46,10 @@ pub fn project(
     if mystic && base.purchases.power_points.is_none() && !events.is_empty() {
         let start = rules.apply_improvements(base, &[]);
         working.purchases.power_points = Some(magic::points_needed(&start));
+    }
+
+    if !events.is_empty() {
+        two_forms::part(&mut working);
     }
 
     // Events that don't fit the character. What they cost still counts.
@@ -612,7 +616,7 @@ fn apply_attribute_change(base: &mut CharacterBase, attribute: &str, new_value: 
         "magic" | "mag" => base.attributes.magic = Some(new_value),
         "resonance" | "res" => base.attributes.resonance = Some(new_value),
         "depth" | "dep" => base.attributes.depth = Some(new_value),
-        _ => return false,
+        name => return two_forms::raise(base, name, new_value),
     }
     true
 }

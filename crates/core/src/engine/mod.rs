@@ -44,5 +44,6 @@ pub mod sr6_magic;
 pub mod sr6_matrix;
 pub mod sr6_traits;
 pub mod stacker;
+pub mod two_forms;
 pub mod validator;
 pub mod vehicles;

@@ -1,6 +1,7 @@
 use crate::model::said::Said;
 use std::collections::HashMap;
 
+use crate::engine::two_forms::AnimalForm;
 use crate::engine::{
     ai::Ai, arms::Arms, books::OtherBook, critter::CritterPowers, drugs::DrugSheet,
     learning::Learning, magic::Magic, matrix::Matrix, movement::Movement, people::People,
@@ -301,6 +302,10 @@ impl CharacterBase {
 #[ts(export)]
 pub struct ComputedCharacter {
     pub base: CharacterBase,
+    /// SR5 shapeshifters: what is different as the animal. The rest of the sheet is about the
+    /// metahuman.
+    #[serde(default)]
+    pub animal: Option<AnimalForm>,
     /// What it owns, as lists.
     pub belongings: Belongings,
     /// Bonuses from what it has.

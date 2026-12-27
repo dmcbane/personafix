@@ -623,6 +623,7 @@ pub async fn build(
         ..Default::default()
     };
     let mut limits = RacialLimits {
+        animal: None,
         metatype: Metatype::from(name.as_str()),
         edition,
         body: (0, 0),

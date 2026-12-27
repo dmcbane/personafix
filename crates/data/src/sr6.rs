@@ -304,6 +304,7 @@ fn options(
 
         Ok(MetatypeOption {
             limits: RacialLimits {
+                animal: None,
                 metatype: Metatype::from(of.unwrap_or(&label)),
                 metavariant: of.map(|_| label.clone()),
                 edition: Edition::SR6,

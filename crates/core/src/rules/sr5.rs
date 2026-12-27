@@ -22,7 +22,7 @@ use crate::engine::{
     people::contacts,
     qualities, resolver,
     resonance::{self, SpecialLoss},
-    sheet, stacker,
+    sheet, stacker, two_forms,
 };
 
 use super::{
@@ -408,6 +408,18 @@ impl CharacterRules for SR5Rules {
         }
 
         validate_attribute_bounds(&mut errors, &draft.attributes, &limits);
+        let animal = two_forms::as_animal(&draft.as_base());
+        let animal = animal.and_then(|a| Some((a.attributes, a.racial_limits?)));
+        if let Some((attributes, limits)) = &animal {
+            let mut wrong = vec![];
+            validate_attribute_bounds(&mut wrong, attributes, limits);
+            // They have the same Edge.
+            wrong.retain(|e| e.field != "attributes.edge");
+            errors.extend(wrong.into_iter().map(|e| ValidationError {
+                message: say!("Animal form: {problem}", problem = &e.message),
+                ..e
+            }));
+        }
 
         if build.method == BuildMethod::LifeModules {
             // They were applied when chosen; this only finds what didn't fit.
@@ -589,16 +601,20 @@ impl CharacterRules for SR5Rules {
             }
         }
 
-        let a = &draft.attributes;
+        // A shapeshifter is made as the animal (Run Faster p. 102).
+        let (a, limits_at) = match &animal {
+            Some((attributes, limits)) => (attributes, limits),
+            None => (&draft.attributes, &limits),
+        };
         let at_maximum = [
-            (a.body, limits.body),
-            (a.agility, limits.agility),
-            (a.reaction, limits.reaction),
-            (a.strength, limits.strength),
-            (a.willpower, limits.willpower),
-            (a.logic, limits.logic),
-            (a.intuition, limits.intuition),
-            (a.charisma, limits.charisma),
+            (a.body, limits_at.body),
+            (a.agility, limits_at.agility),
+            (a.reaction, limits_at.reaction),
+            (a.strength, limits_at.strength),
+            (a.willpower, limits_at.willpower),
+            (a.logic, limits_at.logic),
+            (a.intuition, limits_at.intuition),
+            (a.charisma, limits_at.charisma),
         ];
         let at_maximum = at_maximum
             .iter()
@@ -780,7 +796,11 @@ impl CharacterRules for SR5Rules {
         let old_armor = self.effective_armor(&worn) as i32;
         let armor = sheet.worn.rating.max(old_armor) + bonus(EffectKind::Armor);
 
+        let animal = two_forms::as_animal(base)
+            .and_then(|animal| two_forms::summary(&self.apply_improvements(&animal, improvements)));
+
         ComputedCharacter {
+            animal,
             people: Default::default(),
             physical_condition_monitor: boxes(physical, EffectKind::PhysicalMonitor),
             stun_condition_monitor: boxes(stun, EffectKind::StunMonitor),
@@ -837,6 +857,7 @@ impl CharacterRules for SR5Rules {
         let edition = Edition::SR5;
         let limits = match metatype {
             Metatype::Human => RacialLimits {
+                animal: None,
                 metatype: metatype.clone(),
                 edition,
                 body: (1, 6),
@@ -857,6 +878,7 @@ impl CharacterRules for SR5Rules {
                 depth: None,
             },
             Metatype::Elf => RacialLimits {
+                animal: None,
                 metatype: metatype.clone(),
                 edition,
                 body: (1, 6),
@@ -877,6 +899,7 @@ impl CharacterRules for SR5Rules {
                 depth: None,
             },
             Metatype::Dwarf => RacialLimits {
+                animal: None,
                 metatype: metatype.clone(),
                 edition,
                 body: (3, 8),
@@ -897,6 +920,7 @@ impl CharacterRules for SR5Rules {
                 depth: None,
             },
             Metatype::Ork => RacialLimits {
+                animal: None,
                 metatype: metatype.clone(),
                 edition,
                 body: (4, 9),
@@ -917,6 +941,7 @@ impl CharacterRules for SR5Rules {
                 depth: None,
             },
             Metatype::Troll => RacialLimits {
+                animal: None,
                 metatype: metatype.clone(),
                 edition,
                 body: (5, 10),

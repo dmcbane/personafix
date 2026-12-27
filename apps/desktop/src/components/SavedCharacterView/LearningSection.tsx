@@ -1,6 +1,6 @@
 import { name as named, said, sorted, t } from "../../lang";
 import { attributeShown, skillShown, specShown } from "../../store/helpers";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import type { ComputedCharacter, LedgerEvent, Raise } from "../../store/types";
 import MartialArtsPanel from "../MartialArtsPanel";
 import Suggest from "../Suggest";
@@ -45,22 +45,29 @@ export default function LearningSection({
 
   return (
     <>
-      <h3 className={heading}>{t("Attributes")}</h3>
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-        {learning.attributes.map((r) => (
-          <div key={r.name} className="bg-cyber-surface border border-cyber-border rounded px-2 py-1.5 flex items-center justify-between">
-            <span className="text-xs font-mono text-cyber-blue">{t(r.attribute)} {r.from}</span>
-            <RaiseButton
-              raise={r}
-              called={attributeShown(r.name)}
-              {...shared}
-              onRaise={() =>
-                apply({ AttributeImproved: { attribute: r.name, from: r.from, to: r.from + 1, karma_cost: r.karma } })
-              }
-            />
-          </div>
-        ))}
-      </div>
+      {[
+        { title: t("Attributes"), raises: learning.attributes.filter((r) => !r.name.startsWith("animal_")) },
+        { title: t("Attributes: animal form"), raises: learning.attributes.filter((r) => r.name.startsWith("animal_")) },
+      ].map(({ title, raises }) => raises.length > 0 && (
+        <Fragment key={title}>
+          <h3 className={heading}>{title}</h3>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {raises.map((r) => (
+                <div key={r.name} className="bg-cyber-surface border border-cyber-border rounded px-2 py-1.5 flex items-center justify-between">
+                  <span className="text-xs font-mono text-cyber-blue">{t(r.attribute)} {r.from}</span>
+                  <RaiseButton
+                    raise={r}
+                    called={attributeShown(r.name)}
+                    {...shared}
+                    onRaise={() =>
+                      apply({ AttributeImproved: { attribute: r.name, from: r.from, to: r.from + 1, karma_cost: r.karma } })
+                    }
+                  />
+                </div>
+              ))}
+            </div>
+        </Fragment>
+      ))}
 
       <h3 className={heading}>{t("Skills")}</h3>
       <Rows>

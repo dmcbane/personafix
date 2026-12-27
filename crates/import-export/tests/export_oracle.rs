@@ -371,6 +371,61 @@ async fn things_bought_here_are_exported_with_their_parts() {
     assert!(export_sr5(&base, &pool).await.is_err());
 }
 
+/// Files of new shapeshifters have the animal's attributes, those of others in play both forms'.
+#[tokio::test]
+#[ignore = "needs game_data.db"]
+async fn shapeshifters_keep_both_forms() {
+    use personafix_core::engine::two_forms::{animal, eight};
+    let pool = common::pool().await;
+    let known =
+        personafix_data::metatypes::list(&pool, personafix_core::model::edition::Edition::SR5)
+            .await
+            .unwrap();
+    for option in known.into_iter().filter(|o| o.limits.animal.is_some()) {
+        let mut limits = option.limits;
+        let form = limits.metavariant.as_deref().unwrap_or_default();
+        if !["Human", "Gnome", "Troll"].contains(&form) {
+            continue;
+        }
+        let name = format!("{}, {:?}", limits.metatype, limits.metavariant);
+        let mut base: CharacterBase = serde_json::from_value(json!({
+            "id": "id", "campaign_id": "c", "name": "Test", "edition": "SR5",
+            "metatype": limits.metatype, "magic_tradition": null,
+            "attributes": {
+                "body": limits.body.0 + 2, "agility": limits.agility.0 + 1,
+                "reaction": limits.reaction.0, "strength": limits.strength.0 + 1,
+                "willpower": limits.willpower.0, "logic": limits.logic.0,
+                "intuition": limits.intuition.0 + 1, "charisma": limits.charisma.0,
+                "edge": 2, "essence": 600, "magic": null, "resonance": null,
+            },
+            "skills": [], "qualities": [], "augmentations": [], "spells": [], "skill_groups": [],
+            "adept_powers": [], "complex_forms": [], "contacts": [], "weapons": [], "armor": [],
+            "gear": [], "vehicles": [], "racial_limits": limits,
+            "priority_selection": {"metatype": "A", "attributes": "B", "magic_or_resonance": "E",
+                "skills": "C", "resources": "D"},
+        }))
+        .unwrap();
+        for raised in [false, true] {
+            if raised {
+                let form = limits.animal.as_mut().unwrap();
+                form.attributes = animal(&base.attributes, base.racial_limits.as_ref());
+                form.attributes.as_mut().unwrap()[1] += 1;
+                base.racial_limits = Some(limits.clone());
+            }
+            let xml = export_sr5(&base, &pool).await.unwrap();
+            assert_eq!(
+                xml.matches("<name>AGI</name>").count(),
+                1 + usize::from(raised)
+            );
+            let read = again(&xml).await;
+            assert_eq!(eight(&read.attributes), eight(&base.attributes), "{name}");
+            let (now, before) = (read.racial_limits.as_ref(), base.racial_limits.as_ref());
+            assert_eq!(now.unwrap().animal, before.unwrap().animal, "{name}");
+            assert_eq!(now.unwrap().edge, before.unwrap().edge, "{name}");
+        }
+    }
+}
+
 #[tokio::test]
 #[ignore = "needs game_data.db"]
 async fn aspected_magicians_stay_what_they_are() {

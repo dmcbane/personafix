@@ -6,6 +6,7 @@ mod common;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+use personafix_core::engine::two_forms;
 use personafix_core::model::{build::BuildSettings, edition::Edition};
 use personafix_core::rules::{sr5::SR5Rules, traits::CharacterRules};
 
@@ -27,7 +28,12 @@ async fn attributes_match_chummer() {
             build.limb_count = 5;
         }
         let sheet = SR5Rules.apply_improvements(&base, &[]);
-        for (code, ours) in common::physical_and_mental(&sheet.computed_attributes) {
+        let mut attributes = sheet.computed_attributes.clone();
+        // The file of a shapeshifter that isn't in play has the animal's.
+        if let Some(animal) = &sheet.animal {
+            two_forms::set_eight(&mut attributes, animal.attributes);
+        }
+        for (code, ours) in common::physical_and_mental(&attributes) {
             let theirs = common::saved_attribute(&saved, code, "totalvalue");
             checked += 1;
             let label = format!("{file} {code}");

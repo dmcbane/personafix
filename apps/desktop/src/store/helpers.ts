@@ -72,7 +72,11 @@ const ATTRIBUTES = [
 ];
 
 /** For showing: an attribute as the ledger calls it. */
-export const attributeShown = (attribute: string) => (ATTRIBUTES.includes(attribute) ? t(attribute) : attribute);
+export const attributeShown = (attribute: string): string => {
+  const [, ofAnimal] = attribute.split("animal_");
+  if (ofAnimal) return t("Animal form: {name}", { name: attributeShown(ofAnimal) });
+  return ATTRIBUTES.includes(attribute) ? t(attribute) : attribute;
+};
 
 /** For showing: a grade of an implant or a drug. */
 export const gradeShown = (grade: string) => name(["cyberware/grades", "bioware/grades", "drugs/grades"], grade);

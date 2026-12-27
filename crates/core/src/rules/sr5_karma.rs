@@ -25,6 +25,7 @@ use crate::engine::{
     people::contacts,
     qualities::{is_free, metagenic_limit},
     resonance::{self, SpecialLoss},
+    two_forms,
 };
 
 /// `value` percent, rounded up.
@@ -108,6 +109,12 @@ pub fn accounts(
     losses: SpecialLoss,
     metatype_karma: i32,
 ) -> Accounts {
+    // A shapeshifter is made as the animal (Run Faster p. 102): that is what attributes cost, and
+    // how many contacts and how much knowledge come free.
+    let animal = two_forms::made_as_animal(draft);
+    let draft = animal.as_ref().unwrap_or(draft);
+    let own = animal.as_ref().and_then(|a| a.racial_limits.as_ref());
+    let limits = own.unwrap_or(limits);
     let calc = Calculator {
         draft,
         limits,

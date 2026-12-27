@@ -42,6 +42,23 @@ export interface RacialLimits {
   critter?: Critter | null;
   /** SR5 A.I.s only. */
   depth?: [number, number] | null;
+  /** SR5 shapeshifters: the animal's, where all the rest is about the metahuman. In the order of
+   * ATTRIBUTE_NAMES. */
+  animal?: { limits: [number, number][]; attributes?: number[] | null } | null;
+}
+
+/** What is different about a shapeshifter as the animal. */
+export interface AnimalForm {
+  attributes: number[];
+  natural: number[];
+  limits: [number, number][];
+  physical_condition_monitor: number;
+  stun_condition_monitor: number;
+  initiative: number;
+  initiative_dice: number;
+  physical_limit: number;
+  mental_limit: number;
+  social_limit: number;
 }
 
 export interface Ai {
@@ -1613,6 +1630,7 @@ export interface Movement {
 }
 
 export interface ComputedCharacter {
+  animal?: AnimalForm | null;
   belongings: Belongings;
   validation_errors: ValidationError[];
   /** Bonuses in the game data that aren't applied yet. */

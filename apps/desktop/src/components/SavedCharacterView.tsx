@@ -236,7 +236,7 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
         )}
 
         {/* Attributes */}
-        <AttributesSection attrs={attrs} natural={saved.sr6 ? saved.base.attributes : undefined} />
+        <AttributesSection attrs={attrs} natural={saved.sr6 ? saved.base.attributes : undefined} animal={saved.animal} />
 
         {/* Derived Stats */}
         <DerivedStatsSection saved={saved} attrs={attrs} />

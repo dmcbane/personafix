@@ -441,5 +441,9 @@
   "Adept, aspected (2)": "Adepte, spécialisé (2)",
   "Only casts spells, performs rituals and counters magic": "Ne fait que lancer des sorts, mener des rituels et contrer la magie",
   "Only summons, binds and banishes spirits": "Ne fait qu'invoquer, lier et bannir des esprits",
-  "Only makes preparations and foci, and breaks them": "Ne fait que créer des préparations et des focus, et les défaire"
+  "Only makes preparations and foci, and breaks them": "Ne fait que créer des préparations et des focus, et les défaire",
+  "Animal form: {problem}": "Forme animale : {problem}",
+  "Animal form: {name}": "Forme animale : {name}",
+  "Attributes: animal form": "Attributs : forme animale",
+  "Animal: {value} ({least}-{most})": "Animal : {value} ({least}-{most})"
 }
