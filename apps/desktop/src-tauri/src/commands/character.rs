@@ -5,7 +5,7 @@ use sqlx::{FromRow, SqliteConnection, SqlitePool};
 use tauri::State;
 
 use personafix_core::engine::{
-    ai, arms,
+    actions, ai, arms,
     books::{self, OtherBook},
     critter::{self, CritterPowers},
     drugs, knowledge,
@@ -328,6 +328,10 @@ pub async fn with_pools(
         None => Default::default(),
     };
     computed.matrix = matrix::of(&computed, &facts);
+    if let Some(pool) = game {
+        let all = personafix_data::actions::listed(pool, computed.base.edition).await?;
+        computed.actions = actions::of(&computed, &all);
+    }
     computed.drugs = drugs::of(&computed);
     computed.critter = critter::of(&computed);
     ai::settle(&mut computed);
@@ -720,6 +724,36 @@ mod tests {
     use crate::commands::campaign::create_campaign_db;
     use crate::commands::test_support::{dryad, setup_test_db};
     use personafix_core::model::critter::{Critter, Owner};
+
+    /// Every action of the game data is understood, and has a name to translate.
+    #[tokio::test]
+    #[ignore = "needs game_data.db"]
+    async fn sr5_fighters_know_what_they_can_do() {
+        let pool = setup_test_db().await;
+        let game = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../game_data.db");
+        let game = SqlitePool::connect(&format!("sqlite:{game}?mode=ro"))
+            .await
+            .unwrap();
+        create_campaign_db(&pool, "c1", "Campaign", "SR5")
+            .await
+            .unwrap();
+        let sr5 = Edition::SR5;
+        create_character_db(&pool, "ch1", "c1", &sr5, "Runner", &Metatype::Human, None)
+            .await
+            .unwrap();
+        let computed = get_character_db(&pool, "ch1").await.unwrap();
+        let computed = with_pools(computed, Some(&game)).await.unwrap();
+        for action in &computed.actions {
+            assert_eq!(action.unread, "", "{}", action.name);
+        }
+        let shown: Vec<&str> = computed.actions.iter().map(|a| a.name.as_str()).collect();
+        let known: Vec<&str> = actions::names().collect();
+        let missing: Vec<_> = shown.iter().filter(|n| !known.contains(n)).collect();
+        assert!(missing.is_empty(), "{missing:#?}");
+        for wanted in ["Full Defense", "Dodge", "Take Cover", "Counterstrike"] {
+            assert!(shown.contains(&wanted), "{wanted}");
+        }
+    }
 
     #[tokio::test]
     async fn test_create_and_list_characters() {

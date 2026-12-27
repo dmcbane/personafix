@@ -483,6 +483,7 @@ impl CharacterRules for SR4Rules {
             arms: Default::default(),
             vehicles: Default::default(),
             matrix: Default::default(),
+            actions: vec![],
             ai: None,
             drugs: Default::default(),
             critter: Default::default(),

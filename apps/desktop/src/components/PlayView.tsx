@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { metatypeLabel, saveCondition, useCharacterStore } from "../store/characterStore";
+import { act, defended, edgeOf, NEW_TURN, pay, scoreNow } from "../turn";
+import ActionCard from "./ActionCard";
 import { initiativeShown, oneMonitor, sustainPenalty, woundModifier } from "../store/helpers";
 import Kept from "./magic/Kept";
 import Casting from "./magic/Casting";
@@ -71,6 +73,7 @@ export default function PlayView({ onBack }: Props) {
   /** The roll that the score came from: Edge can still change it. */
   const [initRoll, setInitRoll] = useState<RollResult | null>(null);
   const [luck, setLuck] = useState(NO_LUCK);
+  const [turn, setTurn] = useState(NEW_TURN);
   const rollScrollRef = useRef<HTMLDivElement>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -114,7 +117,11 @@ export default function PlayView({ onBack }: Props) {
     // In SR4 going first is for one pass (p. 145).
     if (sr4) setLuck({ ...luck, first: false });
   };
-  const spendEdge = () => change({ edge_spent: Math.min(edgeMax, edgeSpent + 1) });
+  const spendEdge = (n = 1) => {
+    // An action and its roll can both take a point.
+    const now = useCharacterStore.getState().savedCharacter?.condition ?? condition;
+    setCondition({ ...now, edge_spent: Math.max(0, Math.min(edgeMax, Math.min(edgeMax, now.edge_spent) + n)) });
+  };
   /** With Edge, if that was said before. SR6 has its own ways. */
   const thrown = (dice: number, label: string) => {
     if (sr6 || !luck.next || edgeRemaining < 1) return rollPool(dice, label, glitches);
@@ -133,6 +140,7 @@ export default function PlayView({ onBack }: Props) {
     // A new turn. SR5 adds its dice up, so Edge waits for the next test.
     setLuck({ ...NO_LUCK, next: !sr4 && luck.next });
     setInitPass(1);
+    setTurn(NEW_TURN);
     setRollResults((prev) => [...prev, r]);
     setTimeout(() => rollScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" }), 50);
   };
@@ -276,7 +284,7 @@ export default function PlayView({ onBack }: Props) {
               <select
                 aria-label={t("Where initiative is rolled")}
                 value={where}
-                onChange={(e) => { setWhere(e.target.value); setInitScore(null); }}
+                onChange={(e) => { setWhere(e.target.value); setInitScore(null); setTurn(NEW_TURN); }}
                 className="w-full mb-3 bg-cyber-card border border-cyber-border rounded px-2 py-1 text-xs font-mono text-cyber-text"
               >
                 <option value="">{t("Physical world")}</option>
@@ -292,7 +300,7 @@ export default function PlayView({ onBack }: Props) {
             {initScore !== null && (
               <div className="space-y-2">
                 <div className="text-center">
-                  <span className="text-2xl font-bold font-mono text-cyber-green" data-initiative>{Math.max(0, initScore + slowed)}</span>
+                  <span className="text-2xl font-bold font-mono text-cyber-green" data-initiative>{Math.max(0, initScore - turn.paid + slowed)}</span>
                   <span className="text-cyber-text-dim text-sm font-mono ml-2">{t("score")}</span>
                   {slowed !== 0 && <p className="text-xs font-mono text-cyber-yellow">{t("{by} from statuses", { by: slowed })}</p>}
                 </div>
@@ -316,7 +324,7 @@ export default function PlayView({ onBack }: Props) {
                 </div>
                 <div className="text-center">
                   <span className="text-lg font-bold font-mono text-cyber-blue">
-                    {sr4 ? (initPass <= passes ? initScore : 0) : Math.max(0, initScore - (initPass - 1) * 10)}
+                    {sr4 ? (initPass <= passes ? initScore : 0) : Math.max(0, scoreNow(initScore, turn, initPass))}
                   </span>
                   <span className="text-cyber-text-dim text-xs font-mono ml-1">{t("this pass")}</span>
                 </div></>}
@@ -355,7 +363,7 @@ export default function PlayView({ onBack }: Props) {
               {t("Reset")}
             </button>
             <EdgeUses
-              sr4={sr4} rating={edgeMax} left={edgeRemaining} luck={luck} setLuck={setLuck} spend={spendEdge}
+              sr4={sr4} rating={edgeMax} left={edgeRemaining} luck={luck} setLuck={setLuck} spend={() => spendEdge()}
               passes={here.dice} rolled={initScore !== null} blitz={() => rollInitiative(true)}
               deadMan={() => {
                 spendEdge();
@@ -446,6 +454,36 @@ export default function PlayView({ onBack }: Props) {
         {error && <p className="text-cyber-red text-xs font-mono mb-2">{error}</p>}
         <WeaponList arms={saved.arms} lucky={luck.next} wounds={lessDice} busy={loading} onRoll={(dice, label) => rollDice(label, dice)} onLoad={load} />
       </div>
+      {saved.actions.length > 0 && (
+        <ActionCard
+          saved={saved}
+          turn={turn}
+          score={initScore === null ? null : scoreNow(initScore, turn, initPass)}
+          edge={edgeRemaining}
+          wounds={lessDice}
+          lucky={luck.next}
+          doIt={(action, way) => {
+            if (edgeOf(action) > 0) spendEdge(edgeOf(action));
+            setTurn(act(turn, action, way));
+          }}
+          pay={(n) => setTurn(pay(turn, n))}
+          takeBack={() => {
+            if (!turn.before) return;
+            if (turn.before.edge > 0) spendEdge(-turn.before.edge);
+            setTurn(turn.before.turn);
+          }}
+          endTurn={() => {
+            setTurn(NEW_TURN);
+            setInitScore(null);
+            setLuck({ ...NO_LUCK, next: luck.next });
+          }}
+          roll={(dice, label) => rollDice(label, dice)}
+          defend={(melee, dice, label) => {
+            rollDice(label, dice);
+            if (melee) setTurn(defended(turn));
+          }}
+        />
+      )}
       <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4">
         <Shortcuts title={t("Other tests")} rolls={otherTests} roll={(r) => rollDice(`${r.name} (${r.pool})`, r.pool)} />
       </div>

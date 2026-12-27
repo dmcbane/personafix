@@ -19,7 +19,7 @@ pub use folder::{Folder, find, read};
 pub use own::{About, Bundle, Draft, Entry, Own};
 
 use crate::{
-    DataError, DataResult, build,
+    DataError, DataResult, actions, build,
     catalog::{CatalogItem, entry, everything, identify, read as read_json, text},
     drugs,
     layer::{self, Change, Layer},
@@ -684,6 +684,7 @@ async fn read_all(pool: &SqlitePool, edition: Edition) -> DataResult<()> {
         skills::facts(pool, edition).await?;
         martial_arts::list(pool, edition).await?;
         matrix::facts(pool, edition).await?;
+        actions::listed(pool, edition).await?;
         shop::grades(pool, edition).await?;
         people::bands(pool, edition).await?;
         people::suggestions(pool, edition).await?;

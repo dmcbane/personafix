@@ -3,9 +3,9 @@ use std::collections::HashMap;
 
 use crate::engine::two_forms::AnimalForm;
 use crate::engine::{
-    ai::Ai, arms::Arms, books::OtherBook, critter::CritterPowers, drugs::DrugSheet,
-    learning::Learning, magic::Magic, matrix::Matrix, movement::Movement, people::People,
-    pools::Pools, resonance::Resonance, sr6::Sr6Sheet, vehicles::VehicleSheet,
+    actions::CombatAction, ai::Ai, arms::Arms, books::OtherBook, critter::CritterPowers,
+    drugs::DrugSheet, learning::Learning, magic::Magic, matrix::Matrix, movement::Movement,
+    people::People, pools::Pools, resonance::Resonance, sr6::Sr6Sheet, vehicles::VehicleSheet,
 };
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -331,6 +331,9 @@ pub struct ComputedCharacter {
     /// Commlinks and decks, and what they're used for. Filled in after `pools`.
     #[serde(default)]
     pub matrix: Matrix,
+    /// SR5: what it can do in a fight. Filled in after `matrix`.
+    #[serde(default)]
+    pub actions: Vec<CombatAction>,
     /// Only for characters that are programs. Filled in with `matrix`.
     #[serde(default)]
     pub ai: Option<Ai>,

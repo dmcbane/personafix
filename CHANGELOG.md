@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.108.0] - 2026-12-27
+
+### Added
+- SR5 actions in play: interrupts take their cost from the Initiative Score, and only if enough of it is left. Full Defense, Block, Parry and Dodge add their dice to the next defense or to all of the turn. The last action can be taken back, and a plain −5 or −10 covers what isn't listed.
+- The other combat actions with their tests, by weapon. Martial arts actions say which technique they need; without it, a point of Edge allows one in a turn (Run & Gun p. 126).
+
 ## [0.107.0] - 2026-12-27
 
 ### Added

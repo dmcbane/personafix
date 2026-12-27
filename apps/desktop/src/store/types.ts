@@ -1429,6 +1429,41 @@ export interface Pools {
   load?: { carried: number; carry: number; lift: number; dice: number } | null;
 }
 
+/** What an SR5 character can do in a fight. */
+export interface CombatAction {
+  name: string;
+  kind: "Interrupt" | "Free" | "Simple" | "Complex";
+  /** Taken from the Initiative Score. */
+  initiative: number;
+  edge: number;
+  source: string;
+  page: string;
+  /** What it adds to. null: it is a test, or needs none. */
+  adds: { against: "Anything" | "Melee" | "Matrix"; whole_turn: boolean } | null;
+  /** What can be rolled, or added, one for each weapon that can be used. */
+  ways: Way[];
+  /** 0: not known, or against someone. */
+  threshold: number;
+  /** The technique that it needs and the character doesn't know. */
+  untrained: string;
+  lacking: boolean;
+  /** Only once in a Combat Turn. */
+  once: boolean;
+  note: string;
+  /** What the game data says about its test, if that wasn't understood. */
+  unread: string;
+}
+
+export interface Way {
+  /** The weapon, or the quality that allows it. */
+  with: string;
+  quality: boolean;
+  dice: number;
+  /** "" if there is none. */
+  limit_name: string;
+  limit: number;
+}
+
 /** Final numbers of a weapon. */
 export interface WeaponStats {
   /** "" if it isn't an item, like bare hands. */
@@ -1706,6 +1741,8 @@ export interface ComputedCharacter {
   learning: Learning;
   people: People;
   matrix: Matrix;
+  /** SR5 only. */
+  actions: CombatAction[];
   /** Only for characters that are programs. */
   ai: Ai | null;
   drugs: DrugSheet[];
