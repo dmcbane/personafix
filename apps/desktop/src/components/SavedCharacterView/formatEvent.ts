@@ -68,6 +68,7 @@ export function formatEvent(evt: LedgerEvent): { label: string; detail: string; 
     return { label: `${faction ? `${standing} (${faction})` : standing} ${plus(by)}`, detail: reasonShown(reason), color: BLUE };
   }
   if ("StreetCredBurned" in evt) return { label: t("Burned street cred"), detail: `${evt.StreetCredBurned.points}`, color: RED };
+  if ("RunCompleted" in evt) return { label: t("Run: {name}", { name: evt.RunCompleted.name }), detail: evt.RunCompleted.notes, color: BLUE };
   if ("WeekSaved" in evt) {
     const { week, year, notes } = evt.WeekSaved.week;
     return { label: t("Week {week} of {year}", { week, year }), detail: notes, color: BLUE };

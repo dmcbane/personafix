@@ -5,6 +5,7 @@ import type { ComputedCharacter, LedgerEvent, Raise } from "../../store/types";
 import MartialArtsPanel from "../MartialArtsPanel";
 import Sr6MartialArts from "../sr6/MartialArts";
 import Suggest from "../Suggest";
+import Downtime from "./Downtime";
 
 const button =
   "text-xs px-2 py-0.5 border border-cyber-border hover:border-cyber-green text-cyber-text hover:text-cyber-green rounded transition-colors disabled:opacity-30";
@@ -46,6 +47,7 @@ export default function LearningSection({
 
   return (
     <>
+      <Downtime saved={saved} />
       {[
         { title: t("Attributes"), raises: learning.attributes.filter((r) => !r.name.startsWith("animal_")) },
         { title: t("Attributes: animal form"), raises: learning.attributes.filter((r) => r.name.startsWith("animal_")) },
@@ -206,7 +208,7 @@ function RaiseButton({ raise: r, called, left, applying, onRaise }: Shared & { r
       onClick={onRaise}
       disabled={applying || r.karma > left}
       aria-label={t("Raise {name} in play", { name: called })}
-      title={r.karma > left ? t("Not enough karma: {karma}", { karma: r.karma }) : t("{karma} karma to reach {rating}", { karma: r.karma, rating: r.from + 1 })}
+      title={r.karma > left ? t("Not enough karma: {karma}", { karma: r.karma }) : [t("{karma} karma to reach {rating}", { karma: r.karma, rating: r.from + 1 }), said(r.takes)].filter(Boolean).join(" · ")}
       className={button}
     >
       +{r.karma}k
@@ -254,7 +256,7 @@ function Row({
           <button
             key={s}
             aria-label={t("Expert in {name}", { name: specShown(s) })}
-            title={t("Make {name} an expertise, for {karma} karma", { name: specShown(s), karma: r.expertise ?? 0 })}
+            title={`${t("Make {name} an expertise, for {karma} karma", { name: specShown(s), karma: r.expertise ?? 0 })} · ${said(r.expert_takes)}`}
             disabled={shared.applying || (r.expertise ?? 0) > shared.left}
             onClick={() => void onExpert?.(s)}
             className={button}
@@ -308,6 +310,7 @@ function Row({
           >
             {t("Learn for {price}k", { price })}
           </button>
+          <span className="text-xs text-cyber-text-dim self-center">{said(r.special_takes)}</span>
         </div>
       )}
     </div>
@@ -332,7 +335,7 @@ function NewSkill({
         <option value="">{t("Learn a new skill…")}</option>
         {sorted(skills, shown).map((r) => (
           <option key={r.name} value={r.name} disabled={!!r.blocked.english}>
-            {shown(r)} ({said(r.blocked) || `${r.karma}k`})
+            {shown(r)} ({said(r.blocked) || `${r.karma}k, ${said(r.takes)}`})
           </option>
         ))}
       </select>
@@ -386,7 +389,7 @@ function Groups({
           <option value="">{t("Learn a skill group…")}</option>
           {sorted(others, (g) => groupShown(g.name)).map((g) => (
             <option key={g.name} value={g.name} disabled={!!g.blocked.english}>
-              {groupShown(g.name)} ({said(g.blocked) || `${g.karma}k`})
+              {groupShown(g.name)} ({said(g.blocked) || `${g.karma}k, ${said(g.takes)}`})
             </option>
           ))}
         </select>

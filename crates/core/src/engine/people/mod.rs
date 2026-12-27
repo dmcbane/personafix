@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use crate::engine::downtime::Downtime;
 use crate::engine::effects::EffectKind;
 use crate::engine::sr6_arts::paths::{self, StepTaken};
 use crate::ledger::events::LedgerEvent;
@@ -43,6 +44,22 @@ pub struct People {
     /// Nuyen that comes in every month, from a job or a trust fund.
     #[serde(default)]
     pub income: i32,
+    /// What was learned since the last run. None: no run was written down.
+    #[serde(default)]
+    pub downtime: Option<Downtime>,
+    /// SR6: favours of this month and week, by contact. Empty without a calendar.
+    #[serde(default)]
+    pub favors: BTreeMap<String, Favors>,
+}
+
+/// SR6: what became of a contact's favours lately (Companion p. 173-175).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Favors {
+    /// Asked for this month. More than Loyalty is too many.
+    pub used: i32,
+    /// Bought this week. There is one a week.
+    pub bought: i32,
 }
 
 /// What the events of a career add up to.
@@ -54,9 +71,59 @@ pub struct Career {
     /// By whom it is with; empty for everyone.
     pub changes: BTreeMap<(Standing, String), i32>,
     pub weeks: BTreeMap<(i32, u8), String>,
+    /// Favours of contacts, with the week it was.
+    pub favors: Vec<(String, (i32, u8), Favors)>,
+}
+
+/// Which of the year's twelve months a week is in.
+fn month((year, week): (i32, u8)) -> (i32, u8) {
+    // 13 weeks are three of them.
+    (year, (week.clamp(1, 52) - 1) * 3 / 13)
 }
 
 impl Career {
+    /// The latest week there is. Notes on earlier ones can be changed at any time.
+    fn now(&self) -> Option<(i32, u8)> {
+        self.weeks.keys().next_back().copied()
+    }
+
+    /// A contact changed. Favours that became Loyalty weren't asked for.
+    pub fn contact(&mut self, old: &Contact, new: &Contact) {
+        let Some(now) = self.now() else {
+            return;
+        };
+        let more = new.favors.saturating_sub(old.favors);
+        let lately = Favors {
+            used: if new.loyalty > old.loyalty {
+                0
+            } else {
+                (-more).max(0)
+            },
+            bought: more.max(0),
+        };
+        if lately != Favors::default() {
+            self.favors.push((new.id.clone(), now, lately));
+        }
+    }
+
+    /// Of this month and this week.
+    fn favors_now(&self) -> BTreeMap<String, Favors> {
+        let mut out: BTreeMap<String, Favors> = BTreeMap::new();
+        let Some(now) = self.now() else {
+            return out;
+        };
+        for (id, week, one) in &self.favors {
+            let sum = out.entry(id.clone()).or_default();
+            if month(*week) == month(now) {
+                sum.used += one.used;
+            }
+            if *week == now {
+                sum.bought += one.bought;
+            }
+        }
+        out
+    }
+
     fn change(&mut self, what: Standing, faction: &str, by: i32) {
         let total = self.changes.entry((what, faction.to_string())).or_default();
         *total = total.saturating_add(by);
@@ -98,6 +165,7 @@ impl Career {
 
 pub fn of(c: &ComputedCharacter, career: Career) -> People {
     let scores = reputation::of(c, &career);
+    let favors = career.favors_now();
     let calendar = career.weeks.into_iter();
     let calendar = calendar.map(|((year, week), notes)| Week { year, week, notes });
     People {
@@ -111,6 +179,8 @@ pub fn of(c: &ComputedCharacter, career: Career) -> People {
             .filter(|e| e.kind == EffectKind::Income)
             .map(|e| e.value)
             .sum::<f64>() as i32,
+        downtime: None,
+        favors,
     }
 }
 

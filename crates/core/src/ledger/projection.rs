@@ -5,7 +5,7 @@
 //! sheet is always a projection of the creation base + all career events.
 
 use crate::engine::{
-    changed, feeding, magic, people, resonance,
+    changed, downtime, feeding, magic, people, resonance,
     sr6_arts::{brought, infected, paths},
     sr6_magic, two_forms,
 };
@@ -497,7 +497,12 @@ pub fn project(
             } => {
                 let mut known = working.contacts.iter_mut();
                 match known.find(|c| c.id == contact.id) {
-                    Some(old) => old.clone_from(contact),
+                    Some(old) => {
+                        if *karma > 0 || *paid > 0 || contact.favors < old.favors {
+                            career.contact(old, contact);
+                        }
+                        old.clone_from(contact);
+                    }
                     None => working.contacts.push(contact.as_ref().clone()),
                 }
                 nuyen -= paid;
@@ -577,6 +582,7 @@ pub fn project(
     computed.nuyen = nuyen;
     computed.condition = condition;
     computed.people = people::of(&computed, career);
+    computed.people.downtime = downtime::of(&computed, events);
     computed.initiation_grade = working.purchases.initiations.len() as u8;
     computed.submersion_grade = working.purchases.submersions.len() as u8;
     let magical = match computed.base.edition {

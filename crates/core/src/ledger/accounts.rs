@@ -12,7 +12,7 @@ const QUALITY: &str = "qualities/qualities";
 
 /// What the app itself writes as the reason of a change. It is stored in English; anything else is
 /// the player's own words. `src/store/reasons.ts` has the same list.
-const OWN_REASONS: [&str; 33] = [
+const OWN_REASONS: [&str; 34] = [
     k("Run reward"),
     k("Monthly income"),
     k("Gear"),
@@ -30,6 +30,7 @@ const OWN_REASONS: [&str; 33] = [
     k("Comes with a quality"),
     k("Carried over from Chummer"),
     k("A favour"),
+    k("Asked for a favour"),
     k("More Loyalty for favours"),
     k("Unnoticed work"),
     k("After the session"),
@@ -317,7 +318,8 @@ pub fn reason(event: &LedgerEvent) -> Said {
 fn stands_alone(event: &LedgerEvent) -> bool {
     use LedgerEvent as E;
     match event {
-        E::KarmaReceived { .. }
+        E::RunCompleted { .. }
+        | E::KarmaReceived { .. }
         | E::KarmaSpent { .. }
         | E::NuyenReceived { .. }
         | E::NuyenSpent { .. }

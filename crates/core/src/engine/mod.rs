@@ -11,6 +11,7 @@ pub mod compare;
 mod conditions;
 pub mod consoles;
 pub mod critter;
+pub mod downtime;
 pub mod drugs;
 pub mod effects;
 pub mod essence;

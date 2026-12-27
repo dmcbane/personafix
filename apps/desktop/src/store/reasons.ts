@@ -20,6 +20,7 @@ export const REASONS = [
   k("Comes with a quality"),
   k("Carried over from Chummer"),
   k("A favour"),
+  k("Asked for a favour"),
   k("More Loyalty for favours"),
   k("Unnoticed work"),
   k("After the session"),

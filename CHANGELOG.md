@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.111.0] - 2026-12-27
+
+### Added
+- How long learning takes, next to its price: SR5 (core p. 103-107, 252, 299), SR6 (core p. 68, 131) and the tests of SR4 (SR4A p. 182, 240, 270). Where a book gives no time, it says so.
+- The calendar takes down finished runs. From then on the character shows what was learned since the last one, in SR5 how long that takes at least, and where it is more than the book lets anyone learn between two runs. These are notes; nothing is refused.
+- SR6 contacts can be asked for favours. With a calendar they are counted by month against Loyalty, and bought ones by week (Companion p. 173-174).
+
+### Changed
+- SR6 groups no longer sell favours for karma or nuyen: what a group does goes by Loyalty (Companion p. 176).
+
 ## [0.110.0] - 2026-12-27
 
 ### Added

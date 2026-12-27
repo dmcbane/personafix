@@ -81,7 +81,7 @@ export default ({ page, shot, newCampaign }) => ({
     await page.click("// Karma Improvements");
     await page.text("Available: 7 karma");
     await page.text("Needs the talent for it");
-    await page.select("Automatics (2k)");
+    await page.select("Automatics (2k, 1 day)");
     await page.click("Learn the skill");
     await page.text("Available: 5 karma");
     await scrollTo(page, "Attributes");

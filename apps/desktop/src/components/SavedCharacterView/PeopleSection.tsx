@@ -203,6 +203,7 @@ function nextWeek(weeks: Week[], first: number): Week {
 function Calendar({ saved, applying, apply }: Props) {
   const { calendar } = saved.people;
   const [week, setWeek] = useState<Week>(() => nextWeek(calendar, FIRST_YEAR[saved.base.edition]));
+  const [run, setRun] = useState("");
   const save = async () => {
     await apply({ WeekSaved: { week } });
     setWeek(nextWeek([...calendar, week].sort((a, b) => a.year - b.year || a.week - b.week), week.year));
@@ -242,6 +243,19 @@ function Calendar({ saved, applying, apply }: Props) {
           className={`${FIELD} w-full`}
         />
         <Button disabled={applying} onClick={save}>{known ? t("Save week") : t("Add week")}</Button>
+      </div>
+      <div className="flex gap-2 flex-wrap items-center mt-3">
+        <input type="text" value={run} onChange={(e) => setRun(e.target.value)} placeholder={t("Name of a run")} className={`${FIELD} flex-1 min-w-32`} />
+        <Button
+          disabled={applying || !run.trim()}
+          onClick={async () => {
+            const date = new Date().toISOString().slice(0, 10);
+            await apply({ RunCompleted: { run_id: crypto.randomUUID(), name: run.trim(), date, notes: "" } });
+            setRun("");
+          }}
+        >
+          {t("The run is over")}
+        </Button>
       </div>
     </>
   );

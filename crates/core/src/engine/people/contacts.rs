@@ -351,4 +351,59 @@ mod tests {
         let nobody = refused(Contact::default(), 0);
         assert_eq!(nobody.template(), "Name the contact");
     }
+
+    #[test]
+    fn swc_p173_and_p174_favours_are_counted_by_month_and_week() {
+        use crate::ledger::{events::LedgerEvent, projection::project};
+        use crate::model::people::Week;
+        let mut c = base(Edition::SR6);
+        c.contacts = vec![Contact {
+            favors: 9,
+            ..contact(4, 3)
+        }];
+        let week = |week: u8, notes: &str| LedgerEvent::WeekSaved {
+            week: Week {
+                year: 2085,
+                week,
+                notes: notes.to_string(),
+            },
+        };
+        let saved = |favors: i32, loyalty: u8, karma: i32| LedgerEvent::ContactSaved {
+            contact: Box::new(Contact {
+                favors,
+                ..contact(4, loyalty)
+            }),
+            karma,
+            nuyen: 0,
+            reason: String::new(),
+        };
+        let lately = |events: &[LedgerEvent]| {
+            let all = project(&c, events, &SR6Rules).people.favors;
+            let one = all.get("c").copied().unwrap_or_default();
+            (one.used, one.bought)
+        };
+        // Without a calendar nobody knows when it was.
+        assert_eq!(lately(&[saved(7, 3, 0)]), (0, 0));
+        assert_eq!(
+            lately(&[week(1, ""), saved(7, 3, 0), saved(6, 3, 0)]),
+            (3, 0)
+        );
+        // Weeks 1 to 5 are the first month.
+        let month = [week(1, ""), saved(7, 3, 0), week(5, ""), saved(6, 3, 0)];
+        assert_eq!(lately(&month), (3, 0));
+        assert_eq!(
+            lately(&[month.to_vec(), vec![week(6, "")]].concat()),
+            (0, 0)
+        );
+        // A note on an earlier week doesn't turn back time.
+        let noted = [week(6, ""), week(1, "later"), saved(8, 3, 0)];
+        assert_eq!(lately(&noted), (1, 0));
+        // More Loyalty for favours isn't a favour asked for (p. 175).
+        assert_eq!(lately(&[week(1, ""), saved(5, 4, 0)]), (0, 0));
+        assert_eq!(lately(&[week(1, ""), saved(10, 3, 1)]), (0, 1));
+        let next = [week(1, ""), saved(10, 3, 1), week(2, "")];
+        assert_eq!(lately(&next), (0, 0));
+        // One that was earned wasn't bought.
+        assert_eq!(lately(&[week(1, ""), saved(10, 3, 0)]), (0, 0));
+    }
 }

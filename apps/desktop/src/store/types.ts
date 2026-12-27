@@ -169,6 +169,7 @@ export type LedgerEvent =
   | { EntryRecorded: { entry: Entry } }
   | { ReputationChanged: { what: Standing; by: number; faction: string; reason: string; karma?: number; nuyen?: number; helper?: string } }
   | { StreetCredBurned: { points: number } }
+  | { RunCompleted: { run_id: string; name: string; date: string; notes: string } }
   | { WeekSaved: { week: Week } }
   | { WeekRemoved: { year: number; week: number } }
   | { Undone: { position: number; what: string } }
@@ -1630,6 +1631,10 @@ export interface Raise {
   breaks: string;
   /** SR6: price of turning a specialization into an expertise; null if there is none to turn. */
   expertise: number | null;
+  /** How long the next level takes in play, and a specialization and an expertise. */
+  takes: Said;
+  special_takes: Said;
+  expert_takes: Said;
   suggestions: string[];
 }
 
@@ -1648,6 +1653,8 @@ export interface Learning {
   single_quality_karma: number;
   /** Karma for each point of a drawback bought off. */
   buy_off_karma: number;
+  /** How long the rest takes. */
+  times: { spell: Said; form: Said; initiation: Said; submersion: Said; quality: Said; knowledge: Said };
 }
 
 export interface MartialArtPrices {
@@ -2101,6 +2108,10 @@ export interface People {
   exchange: [number, number] | null;
   /** Nuyen that comes in every month, from a job or a trust fund. */
   income: number;
+  /** What was learned since the last run; null if none was written down. */
+  downtime: { run: string; trained: { what: Said; takes: Said }[]; least: Said; notes: Said[] } | null;
+  /** SR6: favours asked for this month and bought this week, by contact. */
+  favors: Record<string, { used: number; bought: number }>;
 }
 
 export interface Accounts {

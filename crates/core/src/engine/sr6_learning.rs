@@ -1,5 +1,6 @@
 //! SR6: what karma can raise, at creation and in play. Core p. 68-69.
 
+use super::downtime;
 use super::learning::{Learning, Raise};
 use super::pools::SkillFacts;
 use super::sr6::{
@@ -109,7 +110,7 @@ pub fn of(c: &ComputedCharacter, facts: &[SkillFacts], creation: bool) -> Learni
         karma,
         ..Default::default()
     };
-    Learning {
+    let mut out = Learning {
         attributes: attributes.collect(),
         skills: facts
             .iter()
@@ -126,7 +127,11 @@ pub fn of(c: &ComputedCharacter, facts: &[SkillFacts], creation: bool) -> Learni
             ..Default::default()
         },
         ..Default::default()
+    };
+    if !creation {
+        downtime::write(c, &mut out);
     }
+    out
 }
 
 /// The name of a skill or an attribute.

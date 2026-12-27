@@ -3,6 +3,7 @@ import type { ComputedCharacter, Contact, LedgerEvent, Score, Standing } from ".
 import { Button, Count, FIELD, Text } from "../magic/parts";
 import { nameOf } from "../people/contact";
 import { num, t } from "../../lang";
+import { pageShown } from "./ui";
 
 /** What a score does while it is in a range. */
 export interface Band {
@@ -116,7 +117,8 @@ export function StandingActions({ saved, applying, apply }: Props) {
   );
 }
 
-/** Favours a contact owes: bought, or spent on Loyalty (Companion p. 173-175). */
+/** Favours a contact owes: bought, asked for, or spent on Loyalty (Companion p. 173-175). A group
+    isn't owed any (p. 176). */
 export function Favours({ contact, saved, applying, apply }: Props & { contact: Contact }) {
   const save = (part: Partial<Contact>, karma: number, nuyen: number, reason: string) =>
     apply({ ContactSaved: { contact: { ...contact, ...part }, karma, nuyen, reason } });
@@ -125,14 +127,23 @@ export function Favours({ contact, saved, applying, apply }: Props & { contact: 
   const price = 1000 * contact.connection;
   const name = nameOf(contact);
   const next = loyalty + 1;
+  const lately = saved.people.favors[contact.id] ?? { used: 0, bought: 0 };
   return (
     <>
+      {!contact.group && <>
       <Button label={t("Favour of {name} for karma", { name })} disabled={applying || karma < 1} onClick={() => save({ favors: favors + 1 }, 1, 0, "A favour")}>
         {t("Favour: 1 karma")}
       </Button>
       <Button label={t("Favour of {name} for nuyen", { name })} disabled={applying || saved.nuyen < price} onClick={() => save({ favors: favors + 1 }, 0, price, "A favour")}>
         {t("or {cost}¥", { cost: num(price) })}
       </Button>
+      <Button label={t("Ask {name} for a favour", { name })} disabled={applying} onClick={() => save({ favors: favors - 1 }, 0, 0, "Asked for a favour")}>
+        {t("Ask for a favour")}
+      </Button>
+      {lately.bought > 1 && <Text>{t("Only one favour a week can be bought.")} (SWC {pageShown(173)})</Text>}
+      {lately.used > 0 && <Text>{t("Favours this month: {used} of {most}", { used: lately.used, most: loyalty })}</Text>}
+      {lately.used > loyalty && <Text>{t("That is more than Loyalty: do a small favour in return, or lose a point of Loyalty.")} (SWC {pageShown(174)})</Text>}
+      </>}
       {favors >= next && next <= (contact.group ? 8 : 12) && (
         <Button label={t("More Loyalty of {name}", { name })} disabled={applying} onClick={() => save({ loyalty: next, favors: favors - next }, 0, 0, "More Loyalty for favours")}>
           {t("Loyalty {next} for {next} favours", { next })}

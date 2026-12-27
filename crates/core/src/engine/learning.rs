@@ -7,6 +7,7 @@ use crate::say;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use super::downtime::{self, Times};
 use super::effects::{Effect, EffectKind, Limits, effective_limits, skills::counts, stack};
 use super::knowledge::{CATEGORIES, native_languages};
 use super::pools::SkillFacts;
@@ -53,6 +54,13 @@ pub struct Raise {
     /// SR6: price of turning a specialization into an expertise. None: it can't be done now.
     #[serde(default)]
     pub expertise: Option<i32>,
+    /// How long the next level takes in play, and a specialization and an expertise.
+    #[serde(default)]
+    pub takes: Said,
+    #[serde(default)]
+    pub special_takes: Said,
+    #[serde(default)]
+    pub expert_takes: Said,
     /// Specializations to suggest, or names of new knowledge skills.
     pub suggestions: Vec<String>,
 }
@@ -75,6 +83,9 @@ pub struct Learning {
     pub single_quality_karma: i32,
     /// Karma for each point of a drawback bought off.
     pub buy_off_karma: i32,
+    /// How long the rest takes.
+    #[serde(default)]
+    pub times: Times,
 }
 
 // -- Prices --
@@ -408,7 +419,7 @@ pub fn of(c: &ComputedCharacter, facts: &[SkillFacts]) -> Learning {
         edition: c.base.edition,
     };
     let knowledge = c.base.knowledge_skills.iter();
-    Learning {
+    let mut out = Learning {
         attributes: [learner.attributes(), learner.animal()].concat(),
         skills: learner.skills(),
         groups: learner.groups(),
@@ -441,7 +452,10 @@ pub fn of(c: &ComputedCharacter, facts: &[SkillFacts]) -> Learning {
         quality_karma: c.base.rules().quality_in_play(false),
         single_quality_karma: c.base.rules().quality_in_play(true),
         buy_off_karma: c.base.rules().buying_off(),
-    }
+        times: Times::default(),
+    };
+    downtime::write(c, &mut out);
+    out
 }
 
 impl Learner<'_> {
