@@ -23,6 +23,7 @@ const FIELDS: Record<string, () => string> = {
   foci: () => tIn("field", "foci"),
   forms: () => tIn("field", "forms"),
   free_skills: () => tIn("field", "free_skills"),
+  free_groups: () => tIn("field", "free_groups"),
   gear: () => tIn("field", "gear"),
   incompatible: () => tIn("field", "incompatible"),
   initiation: () => tIn("field", "initiation"),

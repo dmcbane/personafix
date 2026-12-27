@@ -56,9 +56,9 @@ export const PRIORITY_TABLE: Record<
   attributes: { A: "24", B: "20", C: "16", D: "14", E: "12" },
   magic_or_resonance: {
     A: k("Magician/Techno (6)"),
-    B: k("Adept (6), others (4)"),
+    B: k("Adept (6), aspected (5), others (4)"),
     C: k("Adept (4), others (3)"),
-    D: k("Adept (2)"),
+    D: k("Adept, aspected (2)"),
     E: k("Mundane"),
   },
   skills: {
@@ -72,11 +72,15 @@ export const PRIORITY_TABLE: Record<
 
 // Starting Magic or Resonance (mirrors sr5_priority::starting_magic). Missing: not available.
 const FULL_CASTER = { A: 6, B: 4, C: 3 };
+const ASPECTED = { B: 5, C: 3, D: 2 };
 const SR5_STARTING_MAGIC: Partial<Record<MagicTradition, Partial<Record<PriorityLevel, number>>>> = {
   Magician: FULL_CASTER,
   MysticAdept: FULL_CASTER,
   Technomancer: FULL_CASTER,
   Adept: { B: 6, C: 4, D: 2 },
+  AspectedSorcery: ASPECTED,
+  AspectedConjuring: ASPECTED,
+  AspectedEnchanting: ASPECTED,
 };
 
 /** 0 when mundane, or when the tradition isn't available at that level. */

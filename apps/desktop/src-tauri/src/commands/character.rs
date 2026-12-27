@@ -34,6 +34,7 @@ use personafix_core::model::{
 };
 use personafix_core::rules::{
     career::{StartingBalance, starting_balance},
+    sr5_priority,
     sr6_life_path::LifeResult,
 };
 use personafix_core::say;
@@ -364,6 +365,8 @@ pub struct DraftReview {
     pub essence: i32,
     /// Rating of the skills that come free with an SR5 magic priority.
     pub free_skill_rating: u8,
+    /// The skill group that comes free with it, and its rating.
+    pub free_group: Option<(&'static str, u8)>,
     /// Price of each item, parts included, by its id. Ones without a price are among the errors.
     pub item_costs: HashMap<String, f64>,
     /// Bonuses that aren't applied yet.
@@ -406,13 +409,16 @@ pub fn review_draft_with_rules(draft: &CharacterDraft) -> Result<DraftReview, Ap
         Edition::SR4 | Edition::SR6 => None,
     };
     let free_skill_rating = priority.map_or(0, |p| {
-        personafix_core::rules::sr5_priority::free_skills_of(p.magic_or_resonance, draft).1
+        sr5_priority::free_skills_of(p.magic_or_resonance, draft).1
     });
     Ok(DraftReview {
         errors: rules.validate_creation(draft),
         budget: rules.budget(draft),
         essence: draft.essence().essence.0,
         free_skill_rating,
+        free_group: priority
+            .zip(draft.magic_tradition)
+            .and_then(|(p, t)| sr5_priority::free_group(p.magic_or_resonance, t)),
         item_costs: draft.item_costs(),
         unapplied: sheet::compute(&draft.as_base(), draft.racial_limits.as_ref()).unapplied,
         qualities: draft.qualities.clone(),

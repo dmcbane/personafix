@@ -349,6 +349,9 @@ pub struct Chum5QualityList {
 pub struct Chum5Quality {
     #[serde(default)]
     pub name: String,
+    /// What was chosen for it.
+    #[serde(default)]
+    pub extra: String,
     /// "Positive" or "Negative"
     #[serde(rename = "qualitytype", alias = "type", default)]
     pub quality_type: String,

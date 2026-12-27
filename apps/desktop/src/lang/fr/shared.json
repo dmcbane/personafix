@@ -318,9 +318,7 @@
   "Magic/Resonance": "Magie/Résonance",
   "Resources": "Ressources",
   "Magician/Techno (6)": "Magicien/Techno (6)",
-  "Adept (6), others (4)": "Adepte (6), autres (4)",
   "Adept (4), others (3)": "Adepte (4), autres (3)",
-  "Adept (2)": "Adepte (2)",
   "Mundane": "Ordinaire",
   "There can only be one kind of infection.": "Il ne peut y avoir qu’une sorte d’infection.",
   "The virus doesn't go with Resonance.": "Le virus est incompatible avec la Résonance.",
@@ -438,5 +436,10 @@
   "Give the kit a name": "Donne un nom au kit",
   "Choose what is in the kit": "Choisis le contenu du kit",
   "Choose one kit": "Choisis un seul kit",
-  "There is no kit called {name}": "Il n’y a pas de kit nommé {name}"
+  "There is no kit called {name}": "Il n’y a pas de kit nommé {name}",
+  "Adept (6), aspected (5), others (4)": "Adepte (6), spécialisé (5), autres (4)",
+  "Adept, aspected (2)": "Adepte, spécialisé (2)",
+  "Only casts spells, performs rituals and counters magic": "Ne fait que lancer des sorts, mener des rituels et contrer la magie",
+  "Only summons, binds and banishes spirits": "Ne fait qu'invoquer, lier et bannir des esprits",
+  "Only makes preparations and foci, and breaks them": "Ne fait que créer des préparations et des focus, et les défaire"
 }

@@ -419,7 +419,21 @@ fn build_xml(
     // Qualities
     xml.push_str("  <qualities>\n");
     let modules = base.purchases.life_modules.iter().map(life_module);
-    for entry in modules.chain(base.qualities.iter().map(|q| quality(q, extras))) {
+    // With priorities the talent isn't a quality here, but in the file it says which group it is.
+    let aspect = base.magic_tradition.and_then(MagicTradition::aspect);
+    let talent = base.qualities.iter().all(|q| q.name != ASPECTED);
+    let talent = aspect.filter(|_| talent).map(|group| Quality {
+        id: ASPECTED.to_string(),
+        name: ASPECTED.to_string(),
+        choice: group.to_string(),
+        cost: 15,
+        source: "SR5".to_string(),
+        page: "69".to_string(),
+        free: true,
+        ..Default::default()
+    });
+    let all = talent.iter().chain(&base.qualities);
+    for entry in modules.chain(all.map(|q| quality(q, extras))) {
         xml.push_str(&format!("    {}\n", magic::element("quality", &entry)?));
     }
     xml.push_str("  </qualities>\n");
@@ -593,6 +607,9 @@ pub(super) fn quality(q: &Quality, extras: &Extras) -> Value {
     set("page", q.page.clone());
     Value::Object(out)
 }
+
+/// The talent of those who have one magical skill group only.
+const ASPECTED: &str = "Aspected Magician";
 
 /// What a module gave is written where it is.
 fn life_module(m: &LifeModule) -> Value {

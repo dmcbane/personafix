@@ -149,7 +149,13 @@ pub fn of(c: &ComputedCharacter) -> Magic {
 
 fn astral(c: &ComputedCharacter) -> Option<PersonaInitiative> {
     c.computed_attributes.magic.filter(|m| *m > 0)?;
-    if natural_magic::dormant(&c.base).is_some() {
+    // Only full magicians project. Without a talent on record, as in some older characters, it isn't
+    // known not to be one.
+    let magician = matches!(
+        c.base.magic_tradition,
+        None | Some(MagicTradition::Magician)
+    );
+    if !magician || natural_magic::dormant(&c.base).is_some() {
         return None;
     }
     Some(PersonaInitiative {

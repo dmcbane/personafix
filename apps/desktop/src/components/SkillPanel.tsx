@@ -64,6 +64,8 @@ export default function SkillPanel() {
   const setSpecializationKarma = useCharacterStore((s) => s.setSpecializationKarma);
   const setFreeSkill = useCharacterStore((s) => s.setFreeSkill);
   const freeSkillRating = useCharacterStore((s) => s.freeSkillRating);
+  const freeGroup = useCharacterStore((s) => s.freeGroup);
+  const setFreeGroup = useCharacterStore((s) => s.setFreeGroup);
   const validate = useCharacterStore((s) => s.validate);
   const learning = useCharacterStore((s) => s.learning);
   const nativeLanguages = useCharacterStore((s) => s.nativeLanguages);
@@ -518,9 +520,20 @@ export default function SkillPanel() {
                     onChange={(change) => changeGroupKarma(g.name, change)}
                   />
                 )}
+                {isSR5 && (freeGroup?.[0] === g.name || (g.free ?? 0) > 0) && (
+                  <label className="flex items-center gap-1 text-xs font-mono text-cyber-text-dim">
+                    <input
+                      type="checkbox"
+                      aria-label={t("{name} free with priority", { name: groupShown(g.name) })}
+                      checked={(g.free ?? 0) > 0}
+                      onChange={(e) => setFreeGroup(g.name, e.target.checked ? freeGroup?.[1] ?? 0 : 0)}
+                    />
+                    {t("free at {n}", { n: freeGroup?.[0] === g.name ? freeGroup[1] : g.free ?? 0 })}
+                  </label>
+                )}
                 <button
-                  disabled={(g.free ?? 0) > 0}
-                  title={(g.free ?? 0) > 0 ? t("Comes with a life module") : undefined}
+                  disabled={!isSR5 && (g.free ?? 0) > 0}
+                  title={!isSR5 && (g.free ?? 0) > 0 ? t("Comes with a life module") : undefined}
                   onClick={() => setSkillGroup(g.name, g.skills, 0)}
                   aria-label={t("Remove {name}", { name: groupShown(g.name) })}
                   className="disabled:opacity-30 text-cyber-red hover:text-cyber-red/80 text-sm ml-2 transition-colors"

@@ -43,6 +43,24 @@ impl SR5Rules {
         level: PriorityLevel,
         error: &mut dyn FnMut(&str, Said),
     ) {
+        let group = draft
+            .magic_tradition
+            .and_then(|t| sr5_priority::free_group(level, t));
+        for own in draft.skill_groups.iter().filter(|g| g.free > 0) {
+            let most = group.filter(|(name, _)| *name == own.name);
+            let rating = most.map_or(0, |(_, rating)| rating);
+            if own.free > rating || own.free > own.rating {
+                error(
+                    "skill_groups",
+                    say!(
+                        "{name} is free up to rating {rating}, not {free}",
+                        name = name("skills/skillgroups", &own.name),
+                        rating,
+                        free = &own.free
+                    ),
+                );
+            }
+        }
         let (count, rating) = sr5_priority::free_skills_of(level, draft);
         let free = draft.skills.iter().filter(|s| s.free > 0);
         if free.clone().count() > count {
@@ -302,6 +320,13 @@ impl CharacterRules for SR5Rules {
                 Budget::new("skill_groups", k("Groups"), accounts.group_points, groups),
             ]);
             let (count, _) = sr5_priority::free_skills_of(priority.magic_or_resonance, draft);
+            let group = draft
+                .magic_tradition
+                .and_then(|t| sr5_priority::free_group(priority.magic_or_resonance, t));
+            if group.is_some() {
+                let used = draft.skill_groups.iter().filter(|g| g.free > 0).count();
+                lines.push(Budget::new("free_groups", k("Free groups"), used as i64, 1));
+            }
             if count > 0 {
                 let used = draft.skills.iter().filter(|s| s.free > 0).count();
                 let line = Budget::new("free_skills", k("Free skills"), used as i64, count as i64);

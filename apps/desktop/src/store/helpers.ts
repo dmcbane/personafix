@@ -32,6 +32,19 @@ const TRADITIONS: Record<MagicTradition, string> = {
   AspectedEnchanting: k("Aspected Magician: Enchanting"),
 };
 
+/** What a talent can do with magic, SR6 aside. */
+export function magicOf(talent: MagicTradition | null) {
+  const full = talent === "Magician" || talent === "MysticAdept";
+  const aspected = talent?.startsWith("Aspected") ?? false;
+  return {
+    /** Has a tradition, for drain. */
+    casts: full || aspected,
+    learnsSpells: full || talent === "AspectedSorcery" || talent === "AspectedEnchanting",
+    summons: full || talent === "AspectedConjuring",
+    awakened: talent !== null && talent !== "Technomancer",
+  };
+}
+
 export const traditionLabel = (tradition: MagicTradition): string => t(TRADITIONS[tradition]);
 
 /** For showing: a skill. Exotic ones have what they cover in the name, "Exotic Melee Weapon (Whip)". */

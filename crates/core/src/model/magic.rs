@@ -15,14 +15,24 @@ pub enum MagicTradition {
     Adept,
     MysticAdept,
     Technomancer,
-    /// SR6: has only one of the three magical skills. SR5's data has these as qualities.
+    /// SR6: has only one of the three magical skills. SR5: only one of the three groups of them.
     AspectedSorcery,
     AspectedConjuring,
     AspectedEnchanting,
 }
 
 impl MagicTradition {
-    /// The one magical skill of an SR6 aspected magician.
+    /// The aspected magician of this skill group.
+    pub fn aspected(group: &str) -> Option<Self> {
+        let all = [
+            Self::AspectedSorcery,
+            Self::AspectedConjuring,
+            Self::AspectedEnchanting,
+        ];
+        all.into_iter().find(|t| t.aspect() == Some(group))
+    }
+
+    /// The one magical skill of an aspected magician, in SR5 the skill group.
     pub fn aspect(self) -> Option<&'static str> {
         match self {
             Self::AspectedSorcery => Some("Sorcery"),

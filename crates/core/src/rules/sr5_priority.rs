@@ -66,9 +66,12 @@ pub fn starting_magic(level: PriorityLevel, tradition: MagicTradition) -> Option
         (Magician | MysticAdept | Technomancer, B) | (Adept, C) => Some(4),
         (Magician | MysticAdept | Technomancer, C) => Some(3),
         (Adept, D) => Some(2),
-        (Adept, A) | (Magician | MysticAdept | Technomancer, D) | (_, E) => None,
-        // Not offered for SR5 yet.
-        (AspectedSorcery | AspectedConjuring | AspectedEnchanting, _) => None,
+        (AspectedSorcery | AspectedConjuring | AspectedEnchanting, B) => Some(5),
+        (AspectedSorcery | AspectedConjuring | AspectedEnchanting, C) => Some(3),
+        (AspectedSorcery | AspectedConjuring | AspectedEnchanting, D) => Some(2),
+        (Adept | AspectedSorcery | AspectedConjuring | AspectedEnchanting, A)
+        | (Magician | MysticAdept | Technomancer, D)
+        | (_, E) => None,
     }
 }
 
@@ -100,6 +103,16 @@ pub fn free_skills(level: PriorityLevel, tradition: MagicTradition) -> (usize, u
         (Adept, C) => (1, 2),
         _ => (0, 0),
     }
+}
+
+/// The skill group that comes free with an aspected magician's priority, and its rating.
+pub fn free_group(level: PriorityLevel, tradition: MagicTradition) -> Option<(&'static str, u8)> {
+    let rating = match level {
+        PriorityLevel::B => 4,
+        PriorityLevel::C => 2,
+        PriorityLevel::A | PriorityLevel::D | PriorityLevel::E => return None,
+    };
+    Some((tradition.aspect()?, rating))
 }
 
 /// Depth of an A.I. before points and karma, which it gets instead of Magic.

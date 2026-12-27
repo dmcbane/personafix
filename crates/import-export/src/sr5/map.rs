@@ -277,7 +277,24 @@ pub fn map_racial_limits(
     }))
 }
 
+/// Files count aspected magicians as magicians. The quality says which skill group is theirs, or
+/// else what it unlocked does.
+fn aspected(chum: &Chum5Character) -> Option<MagicTradition> {
+    let mut qualities = chum.qualities.items.iter();
+    let quality = qualities.find(|q| q.name == "Aspected Magician")?;
+    let unlocked = chum.improvements.items.iter();
+    let unlocked = unlocked.filter(|i| i.kind == "SpecialSkills" && i.enabled != "False");
+    MagicTradition::aspected(&quality.extra).or_else(|| {
+        unlocked
+            .map(|i| &i.improvedname)
+            .find_map(|n| MagicTradition::aspected(n))
+    })
+}
+
 fn detect_tradition(chum: &Chum5Character) -> Option<MagicTradition> {
+    if let Some(aspected) = aspected(chum) {
+        return Some(aspected);
+    }
     let is_adept = parse_bool(&chum.adept);
     let is_magician = parse_bool(&chum.magician);
     let is_tech = parse_bool(&chum.technomancer);

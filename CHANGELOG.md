@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.93.0] - 2026-12-27
+
+### Added
+- SR5 aspected magicians, in all four ways of making a character: one of Sorcery, Conjuring and Enchanting.
+  Magic and a free skill group come with the priority; with karma, the quality asks for the group. Skills
+  and spells of the other two can't be learned. They keep their group through `.chum5` files.
+
+### Fixed
+- Only full magicians have an initiative for astral projection, in SR4 and SR5; adepts, mystic adepts and
+  aspected magicians don't project.
+
 ## [0.92.2] - 2026-12-27
 
 ### Fixed

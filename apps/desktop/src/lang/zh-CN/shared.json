@@ -312,9 +312,7 @@
   "Magic/Resonance": "魔法/共鸣",
   "Resources": "资源",
   "Magician/Techno (6)": "法师/超链者（6）",
-  "Adept (6), others (4)": "修士（6），其他（4）",
   "Adept (4), others (3)": "修士（4），其他（3）",
-  "Adept (2)": "修士（2）",
   "Mundane": "凡俗",
   "There can only be one kind of infection.": "感染只能有一种。",
   "The virus doesn't go with Resonance.": "该病毒与共鸣不相容。",
@@ -420,5 +418,10 @@
   "Give the kit a name": "给套件起个名字",
   "Choose what is in the kit": "选择套件内容",
   "Choose one kit": "选择一个套件",
-  "There is no kit called {name}": "没有名为{name}的套件"
+  "There is no kit called {name}": "没有名为{name}的套件",
+  "Adept (6), aspected (5), others (4)": "修士（6）、专精（5）、其他（4）",
+  "Adept, aspected (2)": "修士、专精（2）",
+  "Only casts spells, performs rituals and counters magic": "只能施法、进行仪式和反制魔法",
+  "Only summons, binds and banishes spirits": "只能召唤、束缚和驱逐精魂",
+  "Only makes preparations and foci, and breaks them": "只能制作和拆解炼金制品与法器"
 }

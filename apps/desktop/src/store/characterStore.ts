@@ -10,6 +10,7 @@ import type {
   LifeModule,
   RacialLimits,
   Skill,
+  SkillGroup,
   Quality,
   LedgerEvent,
   Budget,
@@ -44,6 +45,7 @@ import {
   STARTING_DEPTH,
 } from "./rulesTables";
 
+import { magicOf } from "./helpers";
 import { startSr6, withResult } from "./sr6Draft";
 
 export * from "./types";
@@ -58,6 +60,8 @@ interface CharacterState {
   budget: Budget[];
   /** Rating of the skills that come free with an SR5 magic priority. */
   freeSkillRating: number;
+  /** The skill group that comes free with it, and its rating. */
+  freeGroup: [string, number] | null;
   /** What can be learned, and how far. */
   learning: Learning | null;
   nativeLanguages: number;
@@ -90,6 +94,8 @@ interface CharacterState {
   setSpecializationKarma: (skillId: string, name: string, karma: boolean) => void;
   /** Take a skill as one that comes free with the priority; 0 to stop. */
   setFreeSkill: (skillId: string, rating: number) => void;
+  /** The same for a skill group. */
+  setFreeGroup: (name: string, rating: number) => void;
   /** Essence left in the draft, in hundredths, worked out by the rules engine. */
   essence: number;
   // Saved character (after finalization or load)
@@ -224,6 +230,13 @@ const TALENTS: Record<string, MagicTradition> = {
   Technomancer: "Technomancer",
 };
 
+/** By the skill group chosen for the quality. */
+const ASPECTS: Record<string, MagicTradition> = {
+  Sorcery: "AspectedSorcery",
+  Conjuring: "AspectedConjuring",
+  Enchanting: "AspectedEnchanting",
+};
+
 function isPointMethod(method: BuildMethod | undefined): boolean {
   return method === "Karma" || method === "LifeModules";
 }
@@ -235,9 +248,10 @@ export function isPointBuy(draft: CharacterDraft): boolean {
 
 /** What a quality changes by awakening the character; undefined if it doesn't. With SR5
  *  priorities the priority decides instead. */
-function talent(draft: CharacterDraft, quality: string | undefined) {
+function talent(draft: CharacterDraft, quality: Quality | undefined) {
   const byQuality = draft.edition === "SR4" || isPointBuy(draft);
-  const tradition = byQuality && quality ? TALENTS[quality] : undefined;
+  if (!byQuality || !quality) return undefined;
+  const tradition = quality.name === "Aspected Magician" ? ASPECTS[quality.choice ?? ""] : TALENTS[quality.name];
   if (!tradition) return undefined;
   const tech = tradition === "Technomancer";
   return {
@@ -258,19 +272,19 @@ const EMERGED = ["streams/", "echoes/", "paragons/"];
 
 /** What the draft keeps when its talent becomes this one: nothing that needs another. */
 function withTalent(draft: CharacterDraft, tradition: MagicTradition | null) {
-  const casts = tradition === "Magician" || tradition === "MysticAdept";
+  const { casts, learnsSpells, awakened } = magicOf(tradition);
   const adept = tradition === "Adept" || tradition === "MysticAdept";
   const tech = tradition === "Technomancer";
-  const lost = [...(tech ? [] : EMERGED), ...(casts ? [] : CASTING), ...(casts || adept ? [] : ["mentors/", ...LESSONS])];
+  const lost = [...(tech ? [] : EMERGED), ...(casts ? [] : CASTING), ...(awakened ? [] : ["mentors/", ...LESSONS])];
   return {
     magic_tradition: tradition,
-    spells: casts ? draft.spells : [],
+    spells: learnsSpells ? draft.spells : [],
     adept_powers: adept ? draft.adept_powers : [],
     complex_forms: tech ? draft.complex_forms : [],
     items: draft.items.filter((i) => !lost.some((kind) => i.kind.startsWith(kind))),
     purchases: {
       ...draft.purchases,
-      initiations: casts || adept ? draft.purchases.initiations : [],
+      initiations: awakened ? draft.purchases.initiations : [],
       submersions: tech ? draft.purchases.submersions : [],
       power_points: tradition === "MysticAdept" ? draft.purchases.power_points : null,
     },
@@ -293,6 +307,9 @@ function withoutNaturalMagic(draft: CharacterDraft) {
   };
 }
 
+/** Skill groups when the priority for magic, or what it is for, changes: none is free any more. */
+const paidGroups = (draft: CharacterDraft) => draft.skill_groups.map((g) => ({ ...g, free: 0 }));
+
 /** Without the talent there is nothing to cast with. */
 const NO_TALENT = (draft: CharacterDraft) => ({
   ...withTalent(draft, null),
@@ -306,6 +323,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
   budget: [],
   essence: 600,
   freeSkillRating: 0,
+  freeGroup: null,
   learning: null,
   nativeLanguages: 1,
   itemCosts: {},
@@ -461,6 +479,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
       draft: {
         ...draft,
         ...withTalent(draft, tradition),
+        ...(draft.priority_selection && { skill_groups: paidGroups(draft) }),
         attributes: {
           ...draft.attributes,
           magic: !isTech && tradition && startingVal > 0 ? startingVal : null,
@@ -586,6 +605,13 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
     set({ draft: { ...draft, skills: draft.skills.map((s) => (s.id === skillId ? change(s) : s)) } });
   },
 
+  setFreeGroup: (name, rating) => {
+    const { draft } = get();
+    if (!draft) return;
+    const change = (g: SkillGroup): SkillGroup => ({ ...g, free: rating, rating: Math.max(g.rating, rating) });
+    set({ draft: { ...draft, skill_groups: draft.skill_groups.map((g) => (g.name === name ? change(g) : g)) } });
+  },
+
   setLifeModules: async (modules) => {
     const { draft } = get();
     if (!draft) return;
@@ -663,25 +689,29 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
     set({
       draft: {
         ...draft,
-        ...talent(draft, quality.name),
+        ...talent(draft, quality),
         qualities: [...draft.qualities, quality],
       },
     });
-    if (talent(draft, quality.name)) get().refreshLifeModules();
+    if (talent(draft, quality)) get().refreshLifeModules();
   },
 
   chooseForQuality: (qualityId, choice) => {
     const { draft } = get();
     if (!draft) return;
     const qualities = draft.qualities.map((q) => (q.id === qualityId ? { ...q, choice } : q));
-    set({ draft: { ...draft, qualities } });
+    const chosen = talent(draft, qualities.find((q) => q.id === qualityId));
+    // Another aspect is another talent.
+    const changed = chosen && chosen.magic_tradition !== draft.magic_tradition;
+    set({ draft: { ...draft, ...(changed && { ...withTalent(draft, chosen.magic_tradition), ...chosen }), qualities } });
+    if (changed) get().refreshLifeModules();
   },
 
   removeQuality: (qualityId) => {
     const { draft } = get();
     if (!draft) return;
     const quality = draft.qualities.find((q) => q.id === qualityId);
-    const awakened = talent(draft, quality?.name);
+    const awakened = talent(draft, quality);
     set({
       draft: {
         ...draft,
@@ -852,6 +882,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
         ...draft,
         priority_selection: newSelection,
         ...(newTradition !== draft.magic_tradition && withTalent(draft, newTradition)),
+        ...(category === "magic_or_resonance" && { skill_groups: paidGroups(draft) }),
         attributes: newAttrs,
       },
     });
@@ -868,6 +899,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
         budget: Budget[];
         essence: number;
         free_skill_rating: number;
+        free_group: [string, number] | null;
         item_costs: Record<string, number>;
         contacts: Contact[];
         contact_costs: Record<string, number>;
@@ -892,7 +924,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
       });
       // A newer draft has its own check on the way.
       if (get().draft !== draft) return;
-      set({ validationErrors: review.errors, budget: review.budget, essence: review.essence, freeSkillRating: review.free_skill_rating, learning: review.learning, nativeLanguages: review.native_languages, itemCosts: review.item_costs, contactCosts: review.contact_costs, unapplied: review.unapplied, naturalMagic: review.natural_magic, magic: review.magic, sr6Magic: review.sr6_magic, life: review.life, resonance: review.resonance, critter: review.critter, uncounted: review.uncounted, rules: review.rules, otherBooks: review.other_books });
+      set({ validationErrors: review.errors, budget: review.budget, essence: review.essence, freeSkillRating: review.free_skill_rating, freeGroup: review.free_group, learning: review.learning, nativeLanguages: review.native_languages, itemCosts: review.item_costs, contactCosts: review.contact_costs, unapplied: review.unapplied, naturalMagic: review.natural_magic, magic: review.magic, sr6Magic: review.sr6_magic, life: review.life, resonance: review.resonance, critter: review.critter, uncounted: review.uncounted, rules: review.rules, otherBooks: review.other_books });
       // Those that come with its metatype and belongings may have changed.
       const { qualities, adept_powers, spells, items, contacts } = review;
       const settled = { qualities, adept_powers, spells, items, contacts };

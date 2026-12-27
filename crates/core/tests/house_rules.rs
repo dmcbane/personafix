@@ -503,7 +503,7 @@ mod every_rule {
         ] {
             let mut left: Vec<Rule> = list(edition).iter().map(|f| f.rule).collect();
             for method in methods {
-                for talent in ["MysticAdept", "Technomancer"] {
+                for talent in ["Magician", "MysticAdept", "Technomancer"] {
                     let d = draft(edition, method, talent);
                     let plain = outcome(&d);
                     left.retain(|rule| {

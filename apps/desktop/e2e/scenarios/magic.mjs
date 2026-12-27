@@ -22,6 +22,53 @@ export default ({ page, shot, newCampaign }) => {
     await shot("magic-natural-sheet");
   },
 
+  async "SR5 magic: aspected magicians have one group of skills"() {
+    await newCampaign("SR5");
+    await page.click("Start Building");
+    await page.click("Aspected Magician: Sorcery");
+    await page.click("Skills");
+    await page.select("Sorcery (");
+    await page.click("Add group");
+    await page.until("checkbox for the free group", () => {
+      const box = document.querySelector('input[aria-label="Sorcery free with priority"]');
+      box?.click();
+      return !!box;
+    });
+    await page.text("Free groups: 1/1");
+    await page.text("Groups: 0/0");
+    await page.click("Magic");
+    await page.text("Learn");
+    await shot("magic-aspected");
+    await page.click("Priority");
+    await page.click("Aspected Magician: Conjuring");
+    await page.click("Magic");
+    await page.text("The tradition decides which spirits come.");
+    await page.text("Free groups: 0/1");
+    await page.text("Groups: 2/0");
+    await shot("magic-aspected-conjuring");
+  },
+
+  async "SR5 magic: with karma, a quality makes an aspected magician"() {
+    for (const method of ["Point Buy", "Life Modules"]) {
+      await newCampaign("SR5");
+      await page.select(method);
+      await page.click("Start Building");
+      await page.click("Qualities");
+      await page.select("+ Aspected Magician");
+      await page.select("Enchanting");
+      await page.click("Add");
+      await page.click("Skills");
+      await page.until("only its own group", () => {
+        const names = [...document.querySelectorAll("option")].filter((o) => !o.disabled).map((o) => o.innerText);
+        const has = (name) => names.some((n) => n.startsWith(`${name} (`));
+        return has("Enchanting") && !has("Sorcery") && !has("Conjuring");
+      });
+      await shot(`magic-aspected-${method === "Point Buy" ? "karma" : "modules"}`);
+      await page.click("Save Character");
+      await page.text("SR5 Human");
+    }
+  },
+
   async "SR5 magic: a mystic adept is built, saved and initiated"() {
     await newCampaign("SR5");
     await allow(page, "New characters can initiate or submerge");

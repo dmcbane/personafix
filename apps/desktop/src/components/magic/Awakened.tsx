@@ -3,6 +3,7 @@ import Sr6Magic from "../sr6/Magic";
 import Forms from "../resonance/Forms";
 import LivingPersona from "../resonance/LivingPersona";
 import Initiation from "./Initiation";
+import { magicOf } from "../../store/helpers";
 import { useMagicOwner } from "./owner";
 import Powers from "./Powers";
 import Spells from "./Spells";
@@ -12,7 +13,7 @@ import { Mentor, Tradition } from "./Tradition";
 export default function Awakened() {
   const { character, resonance } = useMagicOwner();
   const talent = character.magic_tradition;
-  const casts = talent === "Magician" || talent === "MysticAdept";
+  const { casts, learnsSpells, summons } = magicOf(talent);
   const adept = talent === "Adept" || talent === "MysticAdept";
   // Barehanded adepts.
   const touches = adept && character.qualities.some((q) => q.name === "Barehanded Adept");
@@ -34,8 +35,8 @@ export default function Awakened() {
       {casts && <Tradition />}
       <Mentor />
       {adept && <Powers />}
-      {(casts || touches) && <Spells />}
-      {casts && <Spirits />}
+      {(learnsSpells || touches) && <Spells />}
+      {summons && <Spirits />}
       <Foci />
       <Initiation />
     </>

@@ -16,6 +16,9 @@ const TRADITIONS: { value: MagicTradition; label: string; desc: string }[] = [
   { value: "Magician", label: k("Magician"), desc: k("Casts spells and summons spirits") },
   { value: "Adept", label: k("Adept"), desc: k("Channels magic into physical power (Adept Powers)") },
   { value: "MysticAdept", label: k("Mystic Adept"), desc: k("Splits magic between spells and Adept Powers") },
+  { value: "AspectedSorcery", label: k("Aspected Magician: Sorcery"), desc: k("Only casts spells, performs rituals and counters magic") },
+  { value: "AspectedConjuring", label: k("Aspected Magician: Conjuring"), desc: k("Only summons, binds and banishes spirits") },
+  { value: "AspectedEnchanting", label: k("Aspected Magician: Enchanting"), desc: k("Only makes preparations and foci, and breaks them") },
   { value: "Technomancer", label: k("Technomancer"), desc: k("Uses Resonance and Complex Forms instead of magic") },
 ];
 

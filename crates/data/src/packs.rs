@@ -371,22 +371,27 @@ impl Filling<'_> {
             quality.id = (self.new_id)();
             quality.free = false;
             quality.outside_limit = outside_limit;
+            let aspect = quality.choice.clone();
             let choice = (!quality.choice.is_empty()).then(|| picked(&quality.choice));
             let called = Some(self::name(QUALITY, &quality.name));
             self.contents.push(in_a_row([called, choice]));
             self.draft.qualities.push(quality);
-            self.awaken(&name);
+            self.awaken(&name, &aspect);
         }
         Ok(())
     }
 
     /// As when the quality is chosen by hand.
-    fn awaken(&mut self, quality: &str) {
+    fn awaken(&mut self, quality: &str, choice: &str) {
         let tradition = match quality {
             "Magician" => MagicTradition::Magician,
             "Adept" => MagicTradition::Adept,
             "Mystic Adept" => MagicTradition::MysticAdept,
             "Technomancer" => MagicTradition::Technomancer,
+            "Aspected Magician" => match MagicTradition::aspected(choice) {
+                Some(aspected) => aspected,
+                None => return,
+            },
             _ => return,
         };
         let method = self.draft.build.as_ref().map(|b| b.method);

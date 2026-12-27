@@ -43,6 +43,18 @@ pub fn allows(
     if is(EffectKind::SpellCategoryAllowed, category) || is(EffectKind::SpellRangeAllowed, range) {
         return true;
     }
+    let ruled_out = match base
+        .magic_tradition
+        .filter(|_| base.edition == Edition::SR5)
+    {
+        Some(MagicTradition::AspectedSorcery) => category == "Enchantments",
+        Some(MagicTradition::AspectedEnchanting) => category == RITUALS,
+        Some(MagicTradition::AspectedConjuring) => true,
+        _ => false,
+    };
+    if ruled_out {
+        return false;
+    }
     let adept = adept(base);
     let mut barred = named(effects, EffectKind::SpellDescriptorBlocked);
     if barred.any(|one| descriptors.contains(one)) || (adept && descriptors.contains("Spell")) {

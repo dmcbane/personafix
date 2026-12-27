@@ -370,3 +370,49 @@ async fn things_bought_here_are_exported_with_their_parts() {
     base.items = vec![stray];
     assert!(export_sr5(&base, &pool).await.is_err());
 }
+
+#[tokio::test]
+#[ignore = "needs game_data.db"]
+async fn aspected_magicians_stay_what_they_are() {
+    use personafix_core::model::magic::MagicTradition::*;
+    let pool = common::pool().await;
+    for (kind, group) in [
+        (AspectedSorcery, "Sorcery"),
+        (AspectedConjuring, "Conjuring"),
+        (AspectedEnchanting, "Enchanting"),
+    ] {
+        let base: CharacterBase = serde_json::from_value(json!({
+            "id": "id", "campaign_id": "c", "name": "Test", "edition": "SR5", "metatype": "Human",
+            "magic_tradition": kind,
+            "attributes": {
+                "body": 1, "agility": 1, "reaction": 1, "strength": 1, "willpower": 1, "logic": 1,
+                "intuition": 1, "charisma": 1, "edge": 2, "essence": 600, "magic": 4,
+                "resonance": null,
+            },
+            "skills": [], "qualities": [], "augmentations": [], "spells": [],
+            "skill_groups": [{"name": group, "skills": [], "rating": 3, "free": 2}],
+            "adept_powers": [], "complex_forms": [], "contacts": [], "weapons": [], "armor": [],
+            "gear": [], "vehicles": [],
+            "priority_selection": {"metatype": "E", "attributes": "A", "magic_or_resonance": "C",
+                "skills": "B", "resources": "D"},
+        }))
+        .unwrap();
+        let first = again(&export_sr5(&base, &pool).await.unwrap()).await;
+        let second = again(&export_sr5(&first, &pool).await.unwrap()).await;
+        for read in [first, second] {
+            assert_eq!(read.magic_tradition, Some(kind));
+            assert_eq!(read.attributes.magic, Some(4));
+            assert_eq!(read.purchases.special_start, Some(3));
+            let own = &read.skill_groups[0];
+            assert_eq!((own.name.as_str(), own.rating, own.free), (group, 3, 2));
+            let talents = read
+                .qualities
+                .iter()
+                .filter(|q| q.name == "Aspected Magician");
+            assert_eq!(
+                talents.map(|q| (&*q.choice, q.free)).collect::<Vec<_>>(),
+                [(group, true)]
+            );
+        }
+    }
+}

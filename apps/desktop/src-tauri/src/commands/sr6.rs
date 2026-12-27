@@ -130,6 +130,7 @@ pub async fn review(
         budget: SR6Rules.budget(&draft),
         essence: draft.essence().essence.0,
         free_skill_rating: 0,
+        free_group: None,
         item_costs: draft.item_costs(),
         unapplied,
         learning: now.learning,

@@ -312,9 +312,7 @@
   "Magic/Resonance": "魔力/共振力",
   "Resources": "資金",
   "Magician/Techno (6)": "魔法使い/テクノ（6）",
-  "Adept (6), others (4)": "アデプト（6）、他（4）",
   "Adept (4), others (3)": "アデプト（4）、他（3）",
-  "Adept (2)": "アデプト（2）",
   "Mundane": "非覚醒者",
   "There can only be one kind of infection.": "感染は1種類だけです。",
   "The virus doesn't go with Resonance.": "このウイルスは共振力と両立しません。",
@@ -420,5 +418,10 @@
   "Give the kit a name": "キットに名前を付けてください",
   "Choose what is in the kit": "キットの中身を選んでください",
   "Choose one kit": "キットを1つ選んでください",
-  "There is no kit called {name}": "{name}というキットはありません"
+  "There is no kit called {name}": "{name}というキットはありません",
+  "Adept (6), aspected (5), others (4)": "アデプト（6）、偏位（5）、その他（4）",
+  "Adept, aspected (2)": "アデプト、偏位（2）",
+  "Only casts spells, performs rituals and counters magic": "呪文の行使、儀式、対抗魔法だけができます",
+  "Only summons, binds and banishes spirits": "精霊の召喚、束縛、退散だけができます",
+  "Only makes preparations and foci, and breaks them": "調合物と収束具の作成と破壊だけができます"
 }
