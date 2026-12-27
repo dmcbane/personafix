@@ -1,6 +1,6 @@
 import type { Said } from "../lang";
 import { createContext, useContext } from "react";
-import type { CharacterDraft, OwnedItem } from "../store/types";
+import type { CharacterDraft, ComputedCharacter, OwnedItem } from "../store/types";
 
 /** Whose items are shown, and what happens when they change: a draft, or a character in play. */
 export interface ItemOwner {
@@ -9,6 +9,8 @@ export interface ItemOwner {
   unapplied: Said[];
   /** Nuyen to pay with; null if spending is tracked elsewhere, as for a draft. */
   nuyen: number | null;
+  /** Who buys, in play: with contacts, dice and heat. */
+  saved?: ComputedCharacter;
   /** While a change is being saved. */
   busy: boolean;
   /** `cost` is what it adds by the rules. */

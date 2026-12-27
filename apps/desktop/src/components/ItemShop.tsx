@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { Buying, trades } from "./Trade";
+import { marked } from "../trade";
 import { invoke } from "@tauri-apps/api/core";
 import type { CharacterDraft, OwnedItem } from "../store/types";
 import { hasRule } from "../store/houseRules";
@@ -66,7 +68,7 @@ const TAB = (active: boolean) =>
 
 /** Buys items of the given kinds, and fits parts into them. */
 export default function ItemShop({ title, kinds }: { title: string; kinds: string[] }) {
-  const { character: draft, unapplied, nuyen, busy, add: addItem } = useItemOwner();
+  const { character: draft, unapplied, nuyen, saved, busy, add: addItem } = useItemOwner();
   const [holder, setHolder] = useState<OwnedItem | null>(null);
   const [kind, setKind] = useState(kinds[0]);
   const [list, setList] = useState<Listing[]>([]);
@@ -75,6 +77,8 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
   const [id, setId] = useState("");
   const [grade, setGrade] = useState("Standard");
   const [want, setWant] = useState(BLANK);
+  /** Percent paid on top of the list price. */
+  const [more, setMore] = useState(0);
   const [recipe, setRecipe] = useState<Recipe | null>(null);
   const [ownName, setOwnName] = useState("");
   const [offer, setOffer] = useState<Offer | null>(null);
@@ -148,6 +152,7 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
 
   const pick = (next: string) => {
     setId(next);
+    setMore(0);
     setWant(BLANK);
   };
   const open = (nextKind: string, nextHolder: OwnedItem | null) => {
@@ -158,9 +163,11 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
     setRecipe(null);
     pick("");
   };
+  const list_price = offer?.cost ?? 0;
+  const price = more > 0 ? marked(list_price, more) : list_price;
   const add = () => {
     if (!offer) return;
-    addItem(offer.item, holderId, offer.cost, offer.also);
+    addItem(offer.item, holderId, price, offer.also);
     if (recipe) setRecipe(EMPTY);
     pick("");
   };
@@ -255,7 +262,7 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
         </select>
         <button
           onClick={add}
-          disabled={!offer || offer.blocked.length > 0 || busy || undecided(offer.pick, want.choice) || (nuyen !== null && offer.cost > nuyen)}
+          disabled={!offer || offer.blocked.length > 0 || busy || undecided(offer.pick, want.choice) || (nuyen !== null && price > nuyen)}
           className="px-4 py-1.5 bg-cyber-green-dim hover:bg-cyber-green/20 border border-cyber-green-dim hover:border-cyber-green rounded text-sm disabled:opacity-50 text-cyber-green font-mono transition-all"
         >
           {t("Add")}
@@ -420,7 +427,10 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
           {t("With {names}", { names: [offer.item, ...offer.also].map((i) => [named(i.kind, i.name), i.rating > 0 && i.rating].filter(Boolean).join(" ")).join(", ") })}
         </p>
       )}
-      {offer && nuyen !== null && offer.cost > nuyen && (
+      {offer && saved && trades(saved) && offer.cost > 0 && (
+        <Buying key={id} cost={offer.cost} availability={offer.availability} saved={saved} onChange={setMore} />
+      )}
+      {offer && nuyen !== null && price > nuyen && (
         <p className="text-cyber-red text-xs font-mono mb-4">{t("Only {nuyen}¥ left.", { nuyen: num(nuyen) })}</p>
       )}
       {offer?.blocked.map((why) => (

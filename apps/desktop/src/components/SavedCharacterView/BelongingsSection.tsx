@@ -3,6 +3,7 @@ import type { ComputedCharacter, LedgerEvent, OwnedItem } from "../../store/type
 import ItemShop from "../ItemShop";
 import { Kits, type KitOffer } from "../KitPanel";
 import { hasRule } from "../../store/houseRules";
+import { Selling, trades } from "../Trade";
 import MadeUp from "../MadeUp";
 import Homes from "../people/Homes";
 import { ItemOwnerContext, type ItemOwner } from "../itemOwner";
@@ -42,6 +43,7 @@ export default function BelongingsSection({
       costs: {},
       unapplied: saved.unapplied,
       nuyen: saved.nuyen,
+      saved,
       busy: applying,
       add: (item, parent_id, cost, also) =>
         void apply(
@@ -118,6 +120,7 @@ export default function BelongingsSection({
                   ),
                 })}
               </label>
+              {trades(saved) && <Selling key={leaving.id} item={leaving} saved={saved} propose={setPrice} />}
               <button onClick={remove} disabled={applying} className="text-cyber-red font-mono hover:underline">
                 {t("Remove")}
               </button>

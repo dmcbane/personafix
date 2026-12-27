@@ -3,6 +3,7 @@
 
 mod sr4;
 mod sr5;
+pub mod worth;
 
 use super::availability;
 use super::effects::{Effect, EffectKind, total as total_effect};

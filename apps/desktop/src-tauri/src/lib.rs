@@ -70,6 +70,7 @@ pub fn configure<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builde
             commands::ledger::get_accounts,
             commands::people::suggest_contacts,
             commands::people::list_bands,
+            commands::people::value_item,
             commands::people::plan_home,
             commands::people::open_home,
             commands::people::list_rents,

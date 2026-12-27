@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.114.0] - 2026-12-27
+
+### Added
+
+- Selling in play proposes a price from the list price. SR5: to a contact by Loyalty, or to a buyer by net hits (core p. 418-419). SR6: through a contact, by hits, Loyalty and heat, with what it does to heat and reputation (core p. 246, Companion p. 194).
+- Buying in play can cost more than the list price. SR5: money for dice, with the delivery time (core p. 418). SR6: for heat, for what a contact can't reach, and for getting it within the hour (Companion p. 194-195). These are only proposals: everything can still be bought and sold at any price.
+
 ## [0.113.0] - 2026-12-27
 
 ### Added

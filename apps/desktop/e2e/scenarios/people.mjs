@@ -281,6 +281,7 @@ export default ({ page, shot, newCampaign }) => ({
     await page.click("Pay the dues of Club");
     await page.click("Obligations to Club not met");
     await page.text("Every month: 0¥, days: 1");
+    await show(page, "// Contacts");
     await shot("people-group-sr6");
     await page.click("// Reputation");
     await pick(page, "What changes", 1);

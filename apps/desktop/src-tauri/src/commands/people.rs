@@ -1,5 +1,6 @@
 use tauri::State;
 
+use personafix_core::engine::prices::worth::{self, Worth};
 use personafix_core::model::{character::CharacterDraft, edition::Edition, items::OwnedItem};
 use personafix_data::homes::{self, Home, Plan, Rent};
 use personafix_data::people::{self, Band, Suggestions};
@@ -51,6 +52,12 @@ pub async fn open_home(
 #[tauri::command]
 pub fn list_rents(draft: CharacterDraft) -> Result<Vec<Rent>, AppError> {
     Ok(homes::rents(&draft)?)
+}
+
+/// The list price of something owned, for whoever sells it.
+#[tauri::command]
+pub fn value_item(item: OwnedItem, edition: Edition) -> Result<Worth, AppError> {
+    worth::of(&item, edition).map_err(AppError::validation)
 }
 
 /// What reputation and heat do at each height.
