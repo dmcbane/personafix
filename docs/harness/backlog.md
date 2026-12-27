@@ -356,7 +356,7 @@ Ground rules for every item and every agent brief:
 - id: PD-4  status: done   deps: [PC-14] desc: Online character hub: a server for each group, invitations, no accounts, private by default (`docs/hub.md`). **0.92.0.** Left: tried on Linux only; the second process that lays out pages has no memory limit on macOS.
 
 ## PF — Gaps against the rulebooks (review of 2026-12-27)
-Every rule and item of the books we have was compared with the code and the catalogue: 11 texts of SR4 (the other
+The rules and items of our books were compared with the code and the catalogue, not without holes (see the end): 11 texts of SR4 (the other
 SR4 PDFs only by searching for prices and stat blocks), 8 books of SR5, and for SR6 the core book, the Companion,
 Firing Squad and three city chapters. The findings came from reading, not from running the app, so **start each item
 by reproducing the gap in a failing test, and close the item if there is none.** Names, page lists and evidence are in the
