@@ -21,6 +21,24 @@ The original plan (phase 3 of the implementation plan) wanted a companion for th
 | 5 | How does it get there? | As a file first; through the hub afterwards | Works without a server. The hub holds read-only pictures of characters today, so moving editable ones is new work on it. |
 | 6 | Before or after the web version (phase 2)? | Before | A phone at the table is of more use than a second way to work at a desk. |
 
+## A page from the hub (added 2026-12-27, to decide with questions 1, 2, 3 and 6)
+
+The web version of the first plan (accounts, Axum, Postgres, Next.js) would not help a phone app: that one has the rules
+and its files on the phone, and the hub already moves characters. But the hub is a web server, so it could serve a small page itself.
+
+| | App on the phone | Page from the hub |
+|---|---|---|
+| iPhone | Mac, Apple's paid programme | Any browser |
+| Installing and updating | APK, TestFlight | Nothing; updated with the hub |
+| Without a connection | Yes | No, or only what was loaded |
+| Needs a hub | No | Yes, and one the phone can reach |
+| Certificate | The app checks the hub's own one | Browsers warn about it; needs a domain and a real certificate |
+| Who has the character | The player | To change anything, the hub must hold the character itself, not a picture of it as today |
+
+**Recommendation:** the app on Android as planned, and no web version. Reading characters on an iPhone through a page from
+the hub is a cheap addition after PE-7, if nobody wants to pay for Apple's programme. Tracking play on that page is a
+bigger step, since the hub would then keep the real character.
+
 ## What the present app means for a phone
 
 - **Core and data** (`crates/core`, `crates/data`): pure Rust and SQLite. Expected to build for both; not tried.

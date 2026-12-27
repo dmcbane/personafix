@@ -364,7 +364,7 @@ ignored `vendor/gap-reports/{sr4,sr5,sr6,leftovers}.md`; numbers such as "sr6 F1
 that are still open have an item here or are named under "Left out" with the reason.
 
 Order: wrong numbers and characters that can't be made (PF-1 to PF-9), Firing Squad and cities (PF-10 to PF-20), playing
-(PF-21 to PF-28), then small things (PF-29 to PF-35). `parked` items wait for Dale (see "Decisions" below).
+(PF-21 to PF-28), then small things (PF-29 to PF-35), then what Dale added (PF-40 and up).
 
 ### Wrong now
 - id: PF-1  status: todo   deps: []        desc: SR5 Damage Compensators: wound penalties start later by the rating (core p. 460); `sharedthresholdoffset` in `effects.rs`. Today the sheet only says it isn't supported.
@@ -385,6 +385,8 @@ Order: wrong numbers and characters that can't be made (PF-1 to PF-9), Firing Sq
   accept: other powers and one too many are refused; characters who have them already open with a warning.
 - id: PF-9  status: todo   deps: []        desc: Faults of our own: the list of recent campaigns hides errors and can overwrite an unreadable file (`commands/paths.rs`); "add these yourself for now" beside metatype qualities is untrue since 0.63 (`App.tsx`); `make check-sr6-book` reports 18 false differences since it skips `link_infected`; `coverage.md` calls tags unused that other modules read (add "read elsewhere") and counts the fork's SR6 items instead of the books'.
   accept: an unreadable list is reported and kept; the checker ends with 0 failures on unchanged data; each remaining "not used" tag is truly unused.
+- id: PF-42 status: todo   deps: [PF-7]    desc: SR5 by the book where Chummer differs (Dale, 2026-12-27): free skills and forms of technomancers by priority (core p. 65), fading of 13 complex forms (p. 252-253), prices and availability of tactical networks (Run & Gun p. 105-106). Data goes in ignored corrections as in PF-7. Look for errata first, and ask Dale if they agree with Chummer.
+  accept: new characters follow the book; characters from Chummer and older ones keep what they paid and open without new errors; all sample files still match.
 
 ### SR6: Firing Squad and the cities
 - id: PF-10 status: todo   deps: [PF-9]    desc: Firing Squad as a third book of the extractor (source `FS`), with checks, book selection and the tables that fit kinds we have. Extracted data stays in `vendor/sr6-book/`. List where it changes core rules, and ask Dale if a change isn't plainly meant to replace them.
@@ -428,13 +430,31 @@ Order: wrong numbers and characters that can't be made (PF-1 to PF-9), Firing Sq
 - id: PF-35 status: todo   deps: []        desc: Small rules no list had. SR4: a lifestyle bought for good and its limits by SIN, hotels (Runner's Companion p. 158-160), programs that age (Unwired p. 109), overmodification (Arsenal p. 129). SR5: Street Cred on the Social limit (core p. 368), reputation by faction (Cutting Aces p. 156-159), social maneuvers (p. 153-155). SR6: healing as an action (core p. 119-121), dice for several attacks, off hand and grapple (p. 47-48, 110-111), wild die in the dice roller (p. 48).
   accept: a test with its page for each.
 
-### Decisions for Dale (parked until answered)
-- id: PF-40 status: parked deps: []        desc: Optional rules of SR6 (Companion p. 143-159; Firing Squad): SR6 has no house-rule switches at all. If wanted: switches first, then rules of creation and advancement, then numbers on the sheet (healing by lifestyle is one), then Edge.
-- id: PF-41 status: parked deps: []        desc: SR4 by priorities (Runner's Companion p. 38-41), an official method the app and Chummer's SR4 don't offer. Large.
-- id: PF-42 status: parked deps: []        desc: SR5, where our printing and Chummer's data differ: free skills and forms of technomancers by priority (core p. 65), fading of 13 complex forms (p. 252-253), prices of tactical networks (Run & Gun p. 105-106). Errata may explain them; we have none. The app follows Chummer. Keep, follow the book, or offer both?
-- id: PF-43 status: parked deps: []        desc: Tools for the game master, today out of scope: chases, barriers, building hosts, small-unit tactics, NPC stat blocks, background count, surroundings.
-- id: PF-44 status: parked deps: []        desc: The web version, phase 2 of the first plan (`docs/shadowrun-manager-implementation-plan.docx`): Next.js, Axum, Postgres. The hub covers sharing for a group; is a web version still wanted? Also question 6 of `docs/mobile-plan.md`.
-- id: PF-45 status: parked deps: []        desc: Wishes in `notes.md` with no item so far: export to FoundryVTT and Roll20, and descriptions of all items when building and playing. Descriptions would have to come from the user's own PDFs and stay on their machine, as SR6 data does.
+### Decided by Dale on 2026-12-27
+SR6 optional rules, SR4 by priorities, tools for the game master and the wishes in `notes.md` are in scope. Where our SR5
+printing and Chummer's data differ, **the book wins** (PF-42, above).
+
+- id: PF-40 status: todo   deps: []        desc: SR6 house rules, part 1: switches saved with the character like those of SR4 and SR5 (`docs/parity/house-rules.md`), all off at first; then the optional rules of creation and advancement (Companion p. 146-155).
+  accept: every switch is off for old and new characters and changes nothing then; each has a test on and off; changing one in play is an event and what was paid stays paid.
+- id: PF-46 status: todo   deps: [PF-40, PF-10] desc: SR6 house rules, part 2: those that change numbers on the sheet, healing by lifestyle among them (Companion p. 145-153), those about Edge (p. 143-144) with their actions (p. 144, 157), and the optional rules of Firing Squad.
+  accept: as PF-40.
+- id: PF-41 status: todo   deps: [PF-7]    desc: SR4 by priorities (Runner's Companion p. 38-41), beside build points and Karma. The table is read from the user's own book or entered in the ignored additions of PF-7.
+  accept: a character of each kind of talent can be made, saved, reopened and advanced; each priority is used once; without the table the method isn't offered and the app says why; tests use an invented table.
+- id: PF-43 status: todo   deps: []        desc: Game master, part 1: a screen of its own for a campaign, with the group's characters side by side, initiative for everybody, and opponents that can be damaged and removed. Decide first what it reads: characters of the campaign file, and copies from the hub as they are, read-only.
+  accept: a fight of a group and opponents can be run in each edition; nothing in a player's character changes unless the game master owns that file.
+- id: PF-47 status: todo   deps: [PF-43, PF-10] desc: Game master, part 2: opponents from the books: grunts and prime runners of each edition with professional rating, SR6 stat blocks of Firing Squad (p. 135-150), and own ones saved for later.
+  accept: an opponent can be picked, changed, copied and put in a fight; those of the books stay out of the repository.
+- id: PF-48 status: todo   deps: [PF-43]   desc: Game master, part 3: surroundings that change everybody's dice: light, weather, noise, background count, hostile places; barriers.
+  accept: what is set shows as a modifier in the pools it changes, with its page, and goes when it is taken away.
+- id: PF-49 status: todo   deps: [PF-43]   desc: Game master, part 4: chases, hosts with their IC, and small-unit tactics (Run & Gun; Firing Squad p. 86-89).
+  accept: one of each can be run from start to end in the editions that have rules for it.
+- id: PF-45 status: todo   deps: []        desc: Descriptions of all items when building and playing, read from the user's own PDFs into an ignored folder on their machine, like SR6 data. Never in the repository, a release or on the hub.
+  accept: with the PDFs, an item shows its text and page, and what wasn't found is listed; without them only book and page; a test makes sure that a hub upload and an export hold none of it.
+- id: PF-50 status: todo   deps: []        desc: Export to FoundryVTT and Roll20, and import where the format allows it. Look up first which system and sheet each edition has there, their present formats and licences; write it down in `docs/parity/`.
+  accept: a character of each edition with a usable target opens there with its attributes, skills, gear and pools; what is lost is listed at export.
+
+### Waiting for Dale
+- id: PF-44 status: parked deps: []        desc: The web version, phase 2 of the first plan. Recommendation of 2026-12-27: not as planned (its own accounts, server and database give the phone app nothing that the hub doesn't); instead perhaps a page for phones served by the hub, see "A page from the hub" in `docs/mobile-plan.md`.
 
 **Left out, with the reason:** `essencemodifierpostexpression` (Chummer never uses it; reported on import); Chummer's XSL sheets
 (own sheets instead); prices of home-made drugs (on purpose); SR6 tools and sensors without a number (the books give none);
