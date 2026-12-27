@@ -115,6 +115,14 @@ pub struct Picked {
     pub what: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StrongDamage {
+    /// From this Strength on.
+    pub strength: u8,
+    pub damage: u8,
+}
+
 /// What the book's text says about how an item is used: its data's `rules`.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
@@ -152,6 +160,10 @@ pub struct ItemRules {
     pub limb: bool,
     /// Lowest Strength to use it: a formula.
     pub least_strength: String,
+    /// Of an accessory: how much less Strength the weapon takes.
+    pub eases_strength: u8,
+    /// Of a weapon: what it does more in strong hands.
+    pub strong_damage: Option<StrongDamage>,
     pub pick: Option<Picked>,
     /// Of a quality: how many times it can be had, each for something else.
     pub times: Option<usize>,

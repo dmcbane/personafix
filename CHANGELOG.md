@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.94.1] - 2026-12-27
+
+### Fixed
+- SR6 weapons can do more damage from some Strength on, and accessories can lower the Strength a weapon
+  takes. With data extracted again from your own books, this and the higher lifestyle costs of one gland,
+  three reminders and one built-in device come out as the core rulebook has them.
+
 ## [0.94.0] - 2026-12-27
 
 ### Added

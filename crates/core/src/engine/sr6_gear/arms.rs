@@ -391,6 +391,11 @@ pub fn weapon(
     let changes = changes(item, !rules.ammunition.is_empty(), user.bonuses, &mut notes);
     let mut ratings = own_ratings(item)?;
     let mut damage = Damage::of(item)?;
+    let strong = rules.strong_damage.filter(|_| mounted.is_none());
+    if let Some(strong) = strong.filter(|s| user.strength() >= s.strength.into()) {
+        let more = i32::from(strong.damage);
+        damage.value = damage.value.map(|v| v.saturating_add(more));
+    }
     if rules.thrown {
         // p. 115
         let own = user.unarmed_attack_rating();
@@ -461,6 +466,11 @@ pub fn weapon(
             )
         })?,
     };
+    let mut eased = 0.0;
+    for part in &item.children {
+        eased += f64::from(super::data::rules(part)?.eases_strength);
+    }
+    let least = least - eased;
     if mounted.is_none() && f64::from(user.strength()) < least {
         notes.push(say!("It takes Strength {least}", least));
     }
@@ -761,6 +771,22 @@ mod tests {
             quantity: 3.0,
             ..bomb
         };
+        let harness = item(
+            "weapons/accessories",
+            "Harness",
+            json!({"rules": {"easesStrength": 2}}),
+        );
+        let held = OwnedItem {
+            children: vec![harness],
+            ..mop.clone()
+        };
+        assert!(all(&[held])[1].notes.is_empty());
+        let heavier = |strength: i32| {
+            let mut own = mop.clone();
+            own.data["rules"]["strongDamage"] = json!({"strength": strength, "damage": 1});
+            all(&[own])[1].damage.clone()
+        };
+        assert_eq!((heavier(5).as_str(), heavier(6).as_str()), ("5S", "4S"));
         let helpless = mop.clone();
         let weapons = all(&[mop, bomb]);
         let fists = &weapons[0];

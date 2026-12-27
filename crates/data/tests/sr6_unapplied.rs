@@ -257,3 +257,72 @@ async fn the_worked_examples_come_out() {
         }
     }
 }
+
+/// Numbers of single items that the books give in their text, in `expected/gear.json`.
+#[tokio::test]
+#[ignore = "needs game_data.db and the user's own SR6 book"]
+async fn items_have_the_numbers_of_their_text() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+    let url = format!("sqlite:{root}/game_data.db?mode=ro");
+    let pool = SqlitePool::connect(&url).await.unwrap();
+    let file = format!("{root}/vendor/sr6-book/expected/gear.json");
+    let expected: Value = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+    let mut all = vec![];
+    for kind in ["bioware/biowares", "weapons/weapons", "weapons/accessories"] {
+        for data in entries(&pool, kind).await {
+            all.push(OwnedItem {
+                id: "item".to_string(),
+                kind: kind.to_string(),
+                name: data["name"].as_str().unwrap().to_string(),
+                quantity: 1.0,
+                equipped: true,
+                data,
+                ..Default::default()
+            });
+        }
+    }
+    let find = |id: &Value| all.iter().find(|i| i.data["id"] == *id).unwrap().clone();
+    let examples = |of: &str| expected[of].as_array().unwrap().clone();
+    for e in examples("percent") {
+        let mut draft = blank();
+        draft.items = vec![find(&e["id"])];
+        let percent = draft.price_modifiers().buyer.lifestyle;
+        assert_eq!(percent, number(&e["lifestyle"]), "{e}");
+    }
+    // In the hands of someone with this Strength.
+    let held = |item: OwnedItem, strength: i32| {
+        let mut draft = blank();
+        draft.attributes.strength = strength as u8;
+        draft.items = vec![item];
+        let mut c = SR6Rules.apply_improvements(&draft.as_base(), &[]);
+        sr6::arm(&mut c);
+        let weapons = c.sr6.unwrap().weapons;
+        weapons.into_iter().find(|w| w.id == "item").unwrap()
+    };
+    for e in examples("weapons") {
+        let weapon = held(find(&e["id"]), number(&e["strength"]));
+        assert_eq!(weapon.damage, e["damage"].as_str().unwrap(), "{e}");
+    }
+    for e in examples("eased") {
+        let (from, to) = (number(&e["from"]), number(&e["to"]));
+        let mut heavy = all.clone();
+        let text = from.to_string();
+        heavy.retain(|i| i.data["rules"]["leastStrength"] == text);
+        assert!(!heavy.is_empty(), "{e}");
+        for weapon in heavy {
+            let note = |weapon: OwnedItem, strength| {
+                let notes = held(weapon, strength).notes;
+                notes
+                    .iter()
+                    .any(|n| n.to_string().starts_with("It takes Strength"))
+            };
+            let with = OwnedItem {
+                children: vec![find(&e["part"])],
+                ..weapon.clone()
+            };
+            assert!(note(weapon, from - 1), "{e}");
+            assert!(!note(with.clone(), to), "{e}");
+            assert!(note(with, to - 1), "{e}");
+        }
+    }
+}
