@@ -308,6 +308,16 @@ mod every_rule {
             ));
         }
         if edition == Edition::SR4 {
+            // Seven slots of six.
+            let mods = json!({"cost": "10", "slots": "7"});
+            let mods = item("weapons/mods", "Bulk", 0, mods, vec![]);
+            items.push(item(
+                "weapons/weapons",
+                "Gun",
+                0,
+                json!({"cost": "10"}),
+                vec![mods],
+            ));
             let suit = json!({"b": "1", "i": "1", "armorcapacity": "8", "cost": "1",
                               "category": "Helmets and Shields"});
             items.push(item("armor/armors", "Suit", 0, suit, vec![lining]));

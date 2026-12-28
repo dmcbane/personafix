@@ -9,6 +9,7 @@ import Casting from "./magic/Casting";
 import type { Condition, LedgerEvent, Sustained, WeaponStats } from "../store/types";
 import DrugList from "./DrugList";
 import { HomeNode } from "./Ai";
+import Maneuvers from "./Maneuvers";
 import MatrixCard from "./MatrixCard";
 import Matrix5, { Consoles, Slaving } from "./Matrix5";
 import { defending, noiseLeft, vehicleDice } from "../matrix5";
@@ -524,6 +525,7 @@ export default function PlayView({ onBack }: Props) {
       <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4">
         <Shortcuts title={t("Other tests")} rolls={otherTests} roll={(r) => rollDice(`${r.name} (${r.pool})`, r.pool)} />
       </div>
+      {sr5 && <Maneuvers saved={saved} wounds={lessDice} lucky={luck.next} roll={(dice, label) => rollDice(label, dice)} />}
       </>}
       {saved.ai && (
         <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4">

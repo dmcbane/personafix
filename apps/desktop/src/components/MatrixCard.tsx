@@ -1,5 +1,6 @@
 import type { ComputedCharacter, LedgerEvent, MatrixDevice, OwnedItem } from "../store/types";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { Button, Check } from "./magic/parts";
 import { initiativeShown } from "../store/helpers";
 import { matrixDice } from "../matrix5";
 import { name as named, said, t, tIn } from "../lang";
@@ -20,6 +21,33 @@ function find(items: OwnedItem[], id: string): OwnedItem | undefined {
     const found = item.id === id ? item : find(item.children, id);
     if (found) return found;
   }
+}
+
+type OneProgram = MatrixDevice["programs"][number];
+
+/** SR4: programs that nobody updates get worse (Unwired p. 109). */
+function Pirated({ programs, busy, change }: { programs: OneProgram[]; busy: boolean; change: (program: OneProgram, pirated: boolean) => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div>
+      <button onClick={() => setOpen(!open)} className="hover:text-cyber-text">{open ? "▲" : "▼"} {t("Pirated programs")}</button>
+      {open && (
+        <div className="space-y-1 mt-1">
+          <p>{t("Pirated copies lose a point of their rating every month if they are for hacking, and every other month if not, until they are patched (Unwired p. 109). The calendar counts.")}</p>
+          {programs.map((p) => {
+            const name = programShown(p.name);
+            return (
+              <div key={p.item_id} className="flex flex-wrap gap-3 items-center">
+                <Check label={t("{name} is pirated", { name })} checked={p.pirated} disabled={busy} onChange={(on) => change(p, on)}>{name}</Check>
+                <span>{p.lost > 0 ? t("rating {left} of {rating}", { left: p.rating - p.lost, rating: p.rating }) : t("rating {n}", { n: p.rating })}</span>
+                {p.lost > 0 && <Button label={t("Patch {name}", { name })} disabled={busy} onClick={() => change(p, true)}>{t("Patch")}</Button>}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
 }
 
 /** The device in use, and what can be done in the Matrix with it. */
@@ -183,6 +211,7 @@ export default function MatrixCard({
               ))}
             </div>
           )}
+          {sr4 && device.programs.length > 0 && <Pirated programs={device.programs} busy={busy} change={(p, pirated) => apply([changed(p.item_id, p.name, { pirated })])} />}
           {!sr4 && device.running.length > device.program_limit && (
             <p className="text-cyber-yellow">{t("More programs are running than {name} can run.", { name: deviceShown(device.name) })}</p>
           )}

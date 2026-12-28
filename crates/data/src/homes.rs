@@ -20,6 +20,8 @@ const QUALITY: &str = "lifestyles/qualities";
 const MOST_ROOMMATES: u32 = 10;
 const MOST_PERCENT: u32 = 900;
 const MOST_MONTHS: u32 = 1200;
+/// Whoever pays so many months at once has bought it (SR4A p. 268, SR5 p. 370). Chummer counts so too.
+const FOR_GOOD: u32 = 100;
 /// SR5: what a die can add to a traveller's points.
 const MOST_BONUS: u32 = 6;
 
@@ -48,6 +50,8 @@ pub struct Plan {
     pub city: String,
     pub district: String,
     pub borough: String,
+    /// SR4: aspects that are bought for good, by name.
+    pub bought: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -83,6 +87,10 @@ pub struct Home {
     pub more: f64,
     pub takes_bonus: bool,
     pub problems: Vec<Said>,
+    /// What the rules ask besides, for the players to judge.
+    pub notes: Vec<Said>,
+    /// SR4: what the aspects bought for good cost, once.
+    pub once: f64,
     pub item: OwnedItem,
     /// SR5: those the game data knows.
     pub cities: Vec<City>,
@@ -215,13 +223,16 @@ impl Book {
 /// An empty plan is one to start from.
 pub async fn plan(pool: &SqlitePool, draft: &CharacterDraft, plan: Plan) -> DataResult<Home> {
     let book = Book::load(pool, draft.edition, Some(&plan)).await?;
+    let old = draft.items.iter().find(|i| i.id == plan.id);
     let mut home = match draft.edition {
-        Edition::SR4 => fourth(&book, plan)?,
+        Edition::SR4 => fourth(&book, plan, old)?,
         Edition::SR5 => fifth(&book, plan, draft)?,
         Edition::SR6 => sixth(&book, plan)?,
     };
+    if draft.edition == Edition::SR4 {
+        home.notes = without_sin(&home, draft);
+    }
     // Whether a trust fund pays for it isn't part of the plan.
-    let old = draft.items.iter().find(|i| i.id == home.plan.id);
     if let Some(funded) = old.and_then(|i| i.data.get("trustfund")) {
         home.item.data["trustfund"] = funded.clone();
     }
@@ -328,7 +339,7 @@ fn price(home: &mut Home, draft: &CharacterDraft) -> DataResult<()> {
     let months = home.plan.months;
     let (one, all) = (cost(1)?, cost(months)?);
     let instead_of = draft.items_price().0 - before;
-    (home.price, home.cost, home.more) = (one, all, all - instead_of);
+    (home.price, home.cost, home.more) = (one - home.once, all, all - instead_of);
     pay_for(&mut home.item, draft.edition, months);
     Ok(())
 }
@@ -344,6 +355,10 @@ pub struct Rent {
     pub per: String,
     /// Made of parts that can be changed.
     pub planned: bool,
+    /// It was bought, and no rent is due any more.
+    pub for_good: bool,
+    /// Nuyen for that. None: this can't be bought.
+    pub buying: Option<f64>,
     /// SR5: borough, district and city.
     pub place: String,
     pub notes: String,
@@ -363,6 +378,9 @@ pub fn rents(draft: &CharacterDraft) -> DataResult<Vec<Rent>> {
         let mut one = draft.clone();
         for other in one.items.iter_mut().filter(|i| i.id == item.id) {
             pay_for(other, draft.edition, 1);
+            if let Value::Object(data) = &mut other.data {
+                data.remove("boughtcost");
+            }
         }
         let price = one.item_costs().get(&item.id).copied();
         let price = price.ok_or_else(|| {
@@ -371,18 +389,23 @@ pub fn rents(draft: &CharacterDraft) -> DataResult<Vec<Rent>> {
                 problem = said::name("", &item.name)
             ))
         })?;
+        let per = match text(data, "increment").to_lowercase().as_str() {
+            "day" => "day",
+            "week" => "week",
+            _ if text(data, "type") == SAFEHOUSE => "week",
+            _ => "month",
+        };
+        let can_be_bought = !sixth && per == "month";
+        let all_bought = price == 0.0 && !bought(item).is_empty();
+        let for_good = can_be_bought && (months >= FOR_GOOD || all_bought);
         out.push(Rent {
             id: item.id.clone(),
             name: item.name.clone(),
             months,
             price,
-            per: match text(data, "increment").to_lowercase().as_str() {
-                "day" => "day",
-                "week" => "week",
-                _ if text(data, "type") == SAFEHOUSE => "week",
-                _ => "month",
-            }
-            .to_string(),
+            for_good,
+            buying: (can_be_bought && !for_good).then(|| price * f64::from(FOR_GOOD)),
+            per: per.to_string(),
             planned: match draft.edition {
                 Edition::SR4 => !text(data, "comforts").is_empty(),
                 Edition::SR5 => true,
@@ -532,11 +555,17 @@ fn items(picked: &[Picked]) -> Vec<OwnedItem> {
 // -- SR4: every point has its price --
 
 const SAFEHOUSE: &str = k("Safehouse");
-const SR4_BASES: [(&str, &str); 3] = [
+const HOTEL: &str = k("Hotel");
+/// As they are called here, and what characters have as their type.
+const SR4_BASES: [(&str, &str); 4] = [
     (k("Advanced"), "Advanced"),
     (k("Bolt hole"), "BoltHole"),
     (SAFEHOUSE, SAFEHOUSE),
+    // An advanced lifestyle that is paid by the day (Runner's Companion p. 158).
+    (HOTEL, "Advanced"),
 ];
+/// Days of a month, for a hotel.
+const DAYS: f64 = 30.0;
 const SR4_ASPECTS: [(&str, &str, &str); 5] = [
     (
         k("Neighborhood"),
@@ -561,7 +590,55 @@ const SR4_LIKE: [(i32, &str); 5] = [
     (1, "Squatter"),
 ];
 
-fn fourth(book: &Book, mut plan: Plan) -> DataResult<Home> {
+/// Aspects of a lifestyle that were bought for good.
+fn bought(item: &OwnedItem) -> Vec<String> {
+    let all = item.data["bought"].as_array().into_iter().flatten();
+    all.filter_map(|name| Some(name.as_str()?.to_string()))
+        .collect()
+}
+
+/// What a character without a real SIN can live like (Runner's Companion p. 160). Someone else may
+/// have signed for it, so the players judge.
+fn without_sin(home: &Home, draft: &CharacterDraft) -> Vec<Said> {
+    fn best(items: &[OwnedItem]) -> Option<i32> {
+        let all = items.iter().map(|i| {
+            let own = (i.name == "Fake SIN").then_some(i.rating);
+            own.max(best(&i.children))
+        });
+        all.max().flatten()
+    }
+    let mut real = draft.qualities.iter();
+    if home.plan.base != "Advanced" || real.any(|q| q.name.starts_with("SINner")) {
+        return vec![];
+    }
+    let Some(rating) = best(&draft.items) else {
+        let most = 7;
+        return match home.points > most {
+            true => vec![say!(
+                "Without a SIN it can have {most} points at most (Runner's Companion p. 160)",
+                most
+            )],
+            false => vec![],
+        };
+    };
+    let too_good = home.aspects.iter().filter(|a| {
+        let at = home.plan.levels.get(&a.name).copied().unwrap_or(0);
+        a.levels.get(at).is_some_and(|l| l.points > rating + 1)
+    });
+    too_good
+        .map(|a| {
+            say!(
+                "{aspect}: a fake SIN of rating {rating} allows {most} points at most (Runner's Companion p. 160)",
+                aspect = said::name("", &a.name),
+                rating,
+                most = rating + 1
+            )
+        })
+        .collect()
+}
+
+/// `old`: the lifestyle that this one takes the place of.
+fn fourth(book: &Book, mut plan: Plan, old: Option<&OwnedItem>) -> DataResult<Home> {
     let bases: Vec<String> = SR4_BASES.iter().map(|(n, _)| n.to_string()).collect();
     tidy(&mut plan, &bases);
     let kind = SR4_BASES.iter().find(|(name, _)| *name == plan.base);
@@ -602,7 +679,63 @@ fn fourth(book: &Book, mut plan: Plan) -> DataResult<Home> {
         SAFEHOUSE => "lifestyles/safehousecosts",
         _ => "lifestyles/costs",
     };
-    let cost = sr4_cost(book, table, points)?;
+    let mut cost = sr4_cost(book, table, points)?;
+
+    // Runner's Companion p. 159: the share that aspects have of the points, a hundred times over.
+    // The rent is that of the points that are left.
+    let levels = plan.levels.clone();
+    let points_of = |name: &str| {
+        let aspect = aspects.iter().find(|a| a.name == name)?;
+        let at = levels.get(name).copied().unwrap_or(0);
+        Some(aspect.levels.get(at)?.points).filter(|p| *p > 0)
+    };
+    let mut problems = vec![];
+    let before = old.map(bought).unwrap_or_default();
+    let mut paid = vec![];
+    for name in &before {
+        let field = SR4_ASPECTS.iter().find(|a| a.0 == name).map(|a| a.2);
+        let was = old.zip(field).map(|(o, field)| text(&o.data, field));
+        paid.push(name.clone());
+        if was != Some(level(&plan, &aspects, name)) || !plan.bought.contains(name) {
+            problems.push(say!(
+                "{aspect} was bought for good: the lifestyle has to be sold to change that",
+                aspect = said::name("", name)
+            ));
+        }
+    }
+    let rented = plan.base == "Advanced";
+    if old.is_some_and(|o| {
+        rented
+            && text(&o.data, "type") == "Advanced"
+            && whole(&o.data, "months").is_ok_and(|m| m >= FOR_GOOD as i32)
+    }) {
+        problems.push(say!(
+            "This was bought for good: it has to be sold to change it"
+        ));
+    }
+    plan.bought
+        .retain(|name| rented && points_of(name).is_some());
+    let mut once = match old.filter(|_| !before.is_empty()) {
+        Some(old) => f64::from(whole(&old.data, "boughtcost")?),
+        None => 0.0,
+    };
+    for name in &plan.bought {
+        if let Some(own) = points_of(name).filter(|_| !paid.contains(name)) {
+            let share = f64::from(own) / f64::from(points.max(1));
+            once += (share.min(1.0) * cost as f64 * f64::from(FOR_GOOD)).round();
+        }
+    }
+    let owned_points = plan.bought.iter().filter_map(|n| points_of(n));
+    let left = points - owned_points.sum::<i32>();
+    if !plan.bought.is_empty() {
+        cost = match left > 0 {
+            true => sr4_cost(book, table, left)?,
+            false => 0,
+        };
+    }
+    if plan.base == HOTEL {
+        cost = (cost as f64 / DAYS).round() as i64;
+    }
 
     // What the aspects cost in an advanced lifestyle counts here, for all kinds.
     let mut like = 0;
@@ -626,13 +759,23 @@ fn fourth(book: &Book, mut plan: Plan) -> DataResult<Home> {
     for (name, _, field) in SR4_ASPECTS {
         data[field] = json!(level(&plan, &aspects, name));
     }
+    if !plan.bought.is_empty() {
+        data["bought"] = json!(plan.bought);
+        data["boughtcost"] = json!(once.to_string());
+    }
     let per = match kind {
         SAFEHOUSE => "week",
+        _ if plan.base == HOTEL => {
+            data["increment"] = json!("Day");
+            "day"
+        }
         _ => "month",
     };
+    problems.extend(unnamed(&picked));
     Ok(Home {
         item: owned(&plan, data, items(&picked)),
-        problems: unnamed(&picked),
+        problems,
+        once,
         plan,
         bases,
         aspects,
@@ -1120,8 +1263,12 @@ fn read(book: &Book, edition: Edition, item: &OwnedItem) -> Result<Plan, DataErr
         Edition::SR4 => {
             let base = SR4_BASES.iter().find(|(_, k)| *k == text(data, "type"));
             let base = base.filter(|_| !text(data, "comforts").is_empty());
-            plan.base = base.ok_or_else(|| whole_only(item))?.0.to_string();
-            let first = fourth(book, plan.clone())?;
+            plan.base = match text(data, "increment") {
+                "Day" if base.is_some() => HOTEL.to_string(),
+                _ => base.ok_or_else(|| whole_only(item))?.0.to_string(),
+            };
+            plan.bought = bought(item);
+            let first = fourth(book, plan.clone(), None)?;
             for (name, _, field) in SR4_ASPECTS {
                 let aspect = first.aspects.iter().find(|a| a.name == name);
                 let levels = aspect.map_or(&[][..], |a| &a.levels);
@@ -1367,11 +1514,90 @@ mod tests {
         assert_eq!(text(&home.item.data, "dice"), "4");
         let again = plan_of(&pool, Edition::SR4, &home.item).await.unwrap();
         assert_eq!(again, home.plan);
+        // Runner's Companion p. 159: a part for good is its share of a hundred months.
+        let mut human = human(Edition::SR4);
+        wanted.roommates = 0;
+        wanted.bought = vec!["Entertainment".to_string()];
+        let den = plan(&pool, &human, wanted.clone()).await.unwrap();
+        let rent = |points: i32| {
+            let wanted = wanted.clone();
+            let (pool, human) = (&pool, &human);
+            async move {
+                let levels = levels(&[("Neighborhood", 4), ("Necessities", 3), ("Comforts", 3)]);
+                let mut other = Plan {
+                    bought: vec![],
+                    ..wanted
+                };
+                if points == 12 {
+                    other.levels = levels;
+                    other.levels.insert("Security".to_string(), 3);
+                    other.levels.insert("Entertainment".to_string(), 0);
+                }
+                let home = plan(pool, human, other).await.unwrap();
+                assert_eq!(home.points, points);
+                home.price
+            }
+        };
+        let (whole, less) = (rent(15).await, rent(12).await);
+        assert_eq!((den.price, den.once), (less, whole * 20.0));
+        assert_eq!(den.cost, 2.0 * less + den.once);
+        assert_eq!(den.notes.len(), 1, "{:?}", den.notes);
+        human.items = vec![OwnedItem {
+            id: "den".to_string(),
+            ..den.item
+        }];
+        let rents = rents(&human).unwrap();
+        assert_eq!((rents[0].price, rents[0].for_good), (less, false));
+        assert_eq!(rents[0].buying, Some(less * 100.0));
+        let mut open = plan_of(&pool, Edition::SR4, &human.items[0]).await.unwrap();
+        assert_eq!(open.bought, ["Entertainment"]);
+        let same = plan(&pool, &human, open.clone()).await.unwrap();
+        assert_eq!(
+            (same.once, same.more, same.problems.len()),
+            (den.once, 0.0, 0)
+        );
+        open.levels.insert("Comforts".to_string(), 1);
+        let worse = plan(&pool, &human, open.clone()).await.unwrap();
+        assert_eq!((worse.once, worse.problems.len()), (den.once, 0));
+        open.bought.clear();
+        assert_eq!(plan(&pool, &human, open).await.unwrap().problems.len(), 1);
+
+        // p. 158: a hotel is paid by the day. p. 160: a fake SIN allows a point more than its rating.
+        human.items = vec![OwnedItem {
+            name: "Fake SIN".to_string(),
+            rating: 1,
+            ..Default::default()
+        }];
+        wanted.bought.clear();
+        let den = plan(&pool, &human, wanted.clone()).await.unwrap();
+        assert_eq!(den.notes.len(), 5);
+        human.items[0].rating = 2;
+        assert!(
+            plan(&pool, &human, wanted.clone())
+                .await
+                .unwrap()
+                .notes
+                .is_empty()
+        );
+        human.items.clear();
+        let inn = Plan {
+            base: "Hotel".to_string(),
+            ..wanted.clone()
+        };
+        let inn = plan(&pool, &human, inn).await.unwrap();
+        assert_eq!(
+            (inn.price, inn.per.as_str()),
+            ((whole / 30.0).round(), "day")
+        );
+        let again = plan_of(&pool, Edition::SR4, &inn.item).await.unwrap();
+        assert_eq!(again, inn.plan);
+
         // Everything of the best: 31 points, one more than the table's last row.
         for at in wanted.levels.values_mut() {
             *at = 9;
         }
-        let best = plan(&pool, &human(Edition::SR4), wanted).await.unwrap();
+        wanted.roommates = 1;
+        let best = plan(&pool, &human, wanted).await.unwrap();
         assert_eq!((best.points, best.price), (31, 137_500.0));
     }
 

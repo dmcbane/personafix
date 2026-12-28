@@ -158,7 +158,7 @@ export type LedgerEvent =
       ItemChanged: {
         item_id: string;
         item_name: string;
-        change: Partial<Pick<OwnedItem, "rating" | "grade" | "quantity" | "choice" | "equipped" | "wireless" | "bonded" | "loaded" | "rounds" | "active" | "stored" | "array" | "overclocked" | "by_hand">> & { months?: number; damage?: [number, number]; home?: boolean; off_hand?: boolean };
+        change: Partial<Pick<OwnedItem, "rating" | "grade" | "quantity" | "choice" | "equipped" | "wireless" | "bonded" | "loaded" | "rounds" | "active" | "stored" | "array" | "overclocked" | "by_hand">> & { months?: number; damage?: [number, number]; home?: boolean; off_hand?: boolean; pirated?: boolean };
         nuyen: number;
         karma: number;
       };
@@ -167,7 +167,7 @@ export type LedgerEvent =
   | { HouseRulesChanged: { house: HouseRules } }
   | { ContactSaved: { contact: Contact; karma: number; nuyen: number; reason: string } }
   | { EntryRecorded: { entry: Entry } }
-  | { ReputationChanged: { what: Standing; by: number; faction: string; reason: string; karma?: number; nuyen?: number; helper?: string; spreads?: boolean } }
+  | { ReputationChanged: { what: Standing; by: number; faction: string; reason: string; karma?: number; nuyen?: number; helper?: string; spreads?: boolean; spent?: boolean } }
   | { StreetCredBurned: { points: number } }
   | { RunCompleted: { run_id: string; name: string; date: string; notes: string } }
   | { WeekSaved: { week: Week } }
@@ -1712,7 +1712,8 @@ export interface MatrixDevice {
   attributes: { name: string; value: number }[];
   /** 0 in SR4. */
   device_rating: number;
-  programs: { item_id: string; name: string; running: boolean }[];
+  /** SR4: a pirated one has lost some of its rating since it was patched. */
+  programs: { item_id: string; name: string; running: boolean; rating: number; pirated: boolean; lost: number }[];
   running: string[];
   program_limit: number;
   boxes: number;
@@ -2239,6 +2240,8 @@ export interface Score {
   faction: string;
   total: number;
   parts: { label: string; value: number }[];
+  /** SR5: steps by which a faction's members like the character better, or worse. */
+  attitude: number;
 }
 
 export interface People {

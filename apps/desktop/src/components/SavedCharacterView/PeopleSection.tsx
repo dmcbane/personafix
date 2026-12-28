@@ -8,6 +8,7 @@ import { describe, details, nameOf, newContact } from "../people/contact";
 import { hasRule } from "../../store/houseRules";
 import { Button, Check, Count, FIELD, Line, Problem, Remove, Text, Value, useAnswer } from "../magic/parts";
 import { pageShown } from "../sr6/ui";
+import Factions, { attitudeShown } from "../people/Factions";
 import { Favours, StandingActions, effectsOf, type Band } from "../sr6/People";
 
 interface Props {
@@ -157,9 +158,10 @@ function ScoreLine({ score, effects }: { score: Score; effects: string[] }) {
 function Reputation({ saved, applying, apply }: Props) {
   const { scores, can_burn, career_karma } = saved.people;
   const sixth = saved.base.edition === "SR6";
+  const fifth = saved.base.edition === "SR5";
   const { answer, error } = useAnswer<Band[]>("list_bands", { edition: saved.base.edition });
   const kinds = [...new Set(scores.map((s) => s.what))];
-  const all: Standing[] = saved.base.edition === "SR5" ? [...kinds.filter((one) => one !== "Wild"), "Wild"] : kinds;
+  const all: Standing[] = fifth ? [...kinds.filter((one) => one !== "Wild" && one !== "Reputation"), "Wild"] : kinds;
   const [what, setWhat] = useState<Standing>(all[0]);
   const [by, setBy] = useState(1);
   const [faction, setFaction] = useState("");
@@ -170,7 +172,7 @@ function Reputation({ saved, applying, apply }: Props) {
     <>
       {!sixth && <Text>{t("{karma} karma earned in play", { karma: career_karma })}</Text>}
       <Problem text={error} />
-      {scores.map((s) => <ScoreLine key={s.what + s.faction} score={s} effects={effectsOf(answer ?? [], s)} />)}
+      {scores.map((s) => <ScoreLine key={s.what + s.faction} score={s} effects={[...effectsOf(answer ?? [], s), ...attitudeShown(s)]} />)}
       {sixth && factions.size > 1 && (
         <Check checked={spreads} onChange={setSpreads}>
           {t("Heat that reaches a multiple of 10 with one faction adds 1 with the others")} (SWC {pageShown(191)})
@@ -195,6 +197,7 @@ function Reputation({ saved, applying, apply }: Props) {
           {t("Change reputation")}
         </Button>
       </div>
+      {fifth && <Factions saved={saved} applying={applying} apply={apply} />}
     </>
   );
 }

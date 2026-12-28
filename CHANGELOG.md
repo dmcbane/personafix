@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.124.0] - 2026-12-27
+
+### Added
+
+- SR5 reputation with factions: what a faction hears of the character changes its opinion, which makes its members friendlier or not. The points can be spent on a contact's Connection, a new contact, street cred, less notoriety or a service. They go into Chummer files and come back.
+- SR5 play rolls social maneuvers with the dice they cost.
+- SR4 and SR5 lifestyles can be bought for good, for a hundred months' rent. In SR4 single parts of an advanced lifestyle can be bought too; the rent is then that of the rest.
+- SR4 lifestyles can be hotels, paid by the day, and say when they are better than a fake SIN, or none, allows.
+- SR4 programs can be marked as pirated. They lose rating with the weeks of the calendar until they are patched.
+- A house rule for SR4 lets weapons and vehicles take more mods than they have slots, at twice the price.
+
 ## [0.123.0] - 2026-12-27
 
 ### Added

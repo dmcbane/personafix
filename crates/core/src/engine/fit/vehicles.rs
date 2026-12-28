@@ -5,7 +5,10 @@ use crate::say;
 use serde_json::Value;
 
 use crate::engine::vehicles::{MOUNT, VEHICLE, slots};
-use crate::model::{edition::Edition, items::OwnedItem};
+use crate::model::{
+    items::OwnedItem,
+    rule_table::{Rule, Rules},
+};
 
 /// What a mount or mod says about the weapons it takes.
 #[derive(Debug, Clone, PartialEq)]
@@ -91,7 +94,9 @@ fn weapons(holder: &OwnedItem, out: &mut Vec<Said>) {
     }
 }
 
-pub fn problems(item: &OwnedItem, edition: Edition) -> Vec<Said> {
+pub fn problems<'a>(item: &OwnedItem, rules: impl Into<Rules<'a>>) -> Vec<Said> {
+    let rules = rules.into();
+    let edition = rules.edition;
     let mut out = vec![];
     if item.kind != VEHICLE {
         weapons(item, &mut out);
@@ -106,25 +111,29 @@ pub fn problems(item: &OwnedItem, edition: Edition) -> Vec<Said> {
             name = name(&item.kind, &item.name),
             problem
         )),
-        Ok(all) => out.extend(all.iter().filter(|s| s.used > s.total).map(|s| {
-            let (name, used) = (name(&item.kind, &item.name), s.used.to_string());
-            let total = s.total.to_string();
-            match s.name.as_str() {
-                "" => say!(
-                    "{name} has {total} slots, but its mods take {used}",
-                    name,
-                    total,
-                    used
-                ),
-                kind => say!(
-                    "{name} has {total} {kind} slots, but its mods take {used}",
-                    name,
-                    total,
-                    kind = word(kind),
-                    used
-                ),
-            }
-        })),
+        Ok(all) => out.extend(
+            all.iter()
+                .filter(|s| s.used > s.total && !rules.on(Rule::Overmodify))
+                .map(|s| {
+                    let (name, used) = (name(&item.kind, &item.name), s.used.to_string());
+                    let total = s.total.to_string();
+                    match s.name.as_str() {
+                        "" => say!(
+                            "{name} has {total} slots, but its mods take {used}",
+                            name,
+                            total,
+                            used
+                        ),
+                        kind => say!(
+                            "{name} has {total} {kind} slots, but its mods take {used}",
+                            name,
+                            total,
+                            kind = word(kind),
+                            used
+                        ),
+                    }
+                }),
+        ),
     }
     out
 }

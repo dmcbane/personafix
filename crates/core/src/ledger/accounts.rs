@@ -15,7 +15,7 @@ const QUALITY: &str = "qualities/qualities";
 
 /// What the app itself writes as the reason of a change. It is stored in English; anything else is
 /// the player's own words. `src/store/reasons.ts` has the same list.
-const OWN_REASONS: [&str; 40] = [
+const OWN_REASONS: [&str; 57] = [
     k("Run reward"),
     k("Monthly income"),
     k("Gear"),
@@ -56,6 +56,23 @@ const OWN_REASONS: [&str; 40] = [
     k("Broken down"),
     k("Left"),
     k("Used"),
+    k("A bargain kept"),
+    k("A bargain not kept"),
+    k("A con nobody noticed"),
+    k("A quick con that came out"),
+    k("A long con that came out"),
+    k("Another week of that con"),
+    k("Threatened a member"),
+    k("Hurt a member"),
+    k("Killed a member, and they know"),
+    k("Helped its goals"),
+    k("Set its goals back"),
+    k("Vouched for a contact"),
+    k("Introduced by a faction"),
+    k("A good word for the street"),
+    k("A good word against the rumours"),
+    k("Asked for a service"),
+    k("Got the service"),
 ];
 
 /// "Starting nuyen: Low lifestyle, rolled 8 on 3d6"

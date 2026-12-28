@@ -25,9 +25,9 @@ pub fn problems<'a>(items: &[OwnedItem], rules: impl Into<Rules<'a>>) -> Vec<Sai
     let mut out = vec![];
     for item in items {
         match item.kind.as_str() {
-            "weapons/weapons" => out.extend(weapons::problems(item, edition)),
+            "weapons/weapons" => out.extend(weapons::problems(item, rules)),
             "vehicles/vehicles" | "vehicles/weaponmounts" => {
-                out.extend(vehicles::problems(item, edition));
+                out.extend(vehicles::problems(item, rules));
             }
             _ => out.extend(capacity::problem(item, rules)),
         }

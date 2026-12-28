@@ -143,6 +143,9 @@ pub fn iso(date: &str) -> String {
     format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}")
 }
 
+/// Where our files keep what factions think of an SR5 character.
+pub(crate) const FACTIONS: &str = "personafixfactions";
+
 /// What a character already in play has gone through, so that it has the karma and nuyen that the
 /// file says. One still being created has neither.
 pub fn career(root: &Value) -> ImportResult<Vec<LedgerEvent>> {
@@ -213,8 +216,23 @@ pub fn career(root: &Value) -> ImportResult<Vec<LedgerEvent>> {
                 nuyen: 0,
                 helper: String::new(),
                 spreads: false,
+                spent: false,
             });
         }
+    }
+    // Chummer knows no factions, so these are ours.
+    for f in each(root, FACTIONS, "faction") {
+        out.push(LedgerEvent::ReputationChanged {
+            what: Standing::Reputation,
+            by: small(f, "reputation", "a faction")?,
+            faction: text(f, "name").to_string(),
+            reason: "Carried over from Chummer".to_string(),
+            karma: 0,
+            nuyen: 0,
+            helper: String::new(),
+            spreads: false,
+            spent: false,
+        });
     }
     for w in each(root, "calendar", "week") {
         out.push(LedgerEvent::WeekSaved {

@@ -461,7 +461,16 @@ pub fn project(
                     career.now().map(habits::week),
                 );
                 match items::find_mut(&mut working.items, item_id) {
-                    Some(item) => change.apply(item),
+                    Some(item) => {
+                        change.apply(item);
+                        if let Some(pirated) = change.pirated {
+                            crate::engine::programs::patch(
+                                item,
+                                pirated,
+                                career.now().map(habits::week),
+                            );
+                        }
+                    }
                     None => problems.push(say!(
                         "{item_name} was changed, but isn't there",
                         item_name = name("", item_name)

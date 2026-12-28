@@ -44,6 +44,8 @@ pub struct Modifiers {
     /// What restricted and forbidden items cost in percent of their price. None: no more than
     /// others.
     pub illegal: Option<(i32, i32)>,
+    /// SR4: mods beyond the slots of what they are in cost twice as much.
+    pub overmodified: bool,
     /// SR6: what the character pays more for.
     pub buyer: Buyer,
 }
@@ -69,6 +71,7 @@ impl Modifiers {
             stolen_nuyen: stolen.map(|e| e.value).sum(),
             limb_max: None,
             illegal: None,
+            overmodified: false,
             buyer: Buyer::default(),
             nuyen_maximum: total_effect(effects, EffectKind::NuyenMaximum, edition),
             trust_fund: of(EffectKind::TrustFund)

@@ -36,6 +36,7 @@ pub mod pairs;
 pub mod people;
 pub mod pools;
 pub mod prices;
+pub mod programs;
 pub mod qualities;
 pub mod quickening;
 pub mod requirements;

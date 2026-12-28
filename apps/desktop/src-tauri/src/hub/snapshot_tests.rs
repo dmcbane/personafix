@@ -234,7 +234,7 @@ async fn sample(pool: &SqlitePool, edition: Edition, critter: bool) -> Value {
         json!({"EntryRecorded": {"entry": {"date": "d", "reason": "r", "karma": 1, "nuyen": 1,
             "refund": false, "earned": true}}}),
         json!({"ReputationChanged": {"what": "StreetCred", "by": 1, "faction": "f", "reason": "r",
-            "helper": "h"}}),
+            "helper": "h", "spent": false}}),
         json!({"ReputationChanged": {"what": "Reputation", "by": 1, "faction": "f", "reason": "r"}}),
         json!({"StreetCredBurned": {"points": 1}}),
         json!({"WeekSaved": {"week": {"year": 2080, "week": 1, "notes": "n"}}}),

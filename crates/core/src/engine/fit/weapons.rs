@@ -10,7 +10,11 @@ use crate::engine::{
     expr,
     requirements::{Facts, Owned, check, details_match},
 };
-use crate::model::{edition::Edition, items::OwnedItem};
+use crate::model::{
+    edition::Edition,
+    items::OwnedItem,
+    rule_table::{Rule, Rules},
+};
 
 /// Modification slots of every SR4 weapon, and what a weapon fitted below it takes.
 const SLOTS: f64 = 6.0;
@@ -177,7 +181,9 @@ pub fn suited(weapon: &OwnedItem, part: &OwnedItem) -> (Vec<Said>, BTreeSet<Stri
     (out, found.unknown)
 }
 
-pub fn problems(weapon: &OwnedItem, edition: Edition) -> Vec<Said> {
+pub fn problems<'a>(weapon: &OwnedItem, rules: impl Into<Rules<'a>>) -> Vec<Said> {
+    let rules = rules.into();
+    let edition = rules.edition;
     let name = of(weapon);
     let mut out = vec![];
     let added = weapon.children.iter().filter(|p| !p.included && p.equipped);
@@ -208,22 +214,23 @@ pub fn problems(weapon: &OwnedItem, edition: Edition) -> Vec<Said> {
             )
         }));
     }
-    if edition == Edition::SR4 {
+    if edition == Edition::SR4 && !rules.on(Rule::Overmodify) {
         out.extend(slots(weapon));
     }
     out
 }
 
-fn slots(weapon: &OwnedItem) -> Option<Said> {
-    let mut used = 0.0;
+/// SR4: what each part takes of the modification slots.
+fn taken(weapon: &OwnedItem) -> Result<Vec<(&OwnedItem, f64)>, Said> {
+    let mut out = vec![];
     for part in weapon.children.iter().filter(|p| !p.included && p.equipped) {
-        used += match (part.kind.as_str(), part.field("slots")) {
+        let slots = match (part.kind.as_str(), part.field("slots")) {
             ("weapons/mods", "") => 0.0,
             ("weapons/mods", slots) => {
                 match expr::evaluate(slots, &[("Rating", f64::from(part.rating))]) {
                     Ok(slots) => slots,
                     Err(e) => {
-                        return Some(say!(
+                        return Err(say!(
                             "{name}: {problem}",
                             name = of(part),
                             problem = e.to_string()
@@ -234,7 +241,32 @@ fn slots(weapon: &OwnedItem) -> Option<Said> {
             ("weapons/weapons", _) if part.field("cost") != "0" => UNDERBARREL_SLOTS,
             _ => 0.0,
         };
+        out.push((part, slots));
     }
+    Ok(out)
+}
+
+/// SR4: the mods that were put in after the slots were full, which cost twice as much (Arsenal
+/// p. 129).
+pub fn beyond(weapon: &OwnedItem) -> Result<Vec<&OwnedItem>, Said> {
+    Ok(past(taken(weapon)?, SLOTS))
+}
+
+/// Those that end past the `most` there is, in the order they were put in.
+pub fn past(parts: Vec<(&OwnedItem, f64)>, most: f64) -> Vec<&OwnedItem> {
+    let mut used = 0.0;
+    let late = parts.into_iter().filter(|(_, slots)| {
+        used += slots.max(0.0);
+        *slots > 0.0 && used > most
+    });
+    late.map(|(part, _)| part).collect()
+}
+
+fn slots(weapon: &OwnedItem) -> Option<Said> {
+    let used: f64 = match taken(weapon) {
+        Ok(parts) => parts.iter().map(|(_, slots)| slots).sum(),
+        Err(problem) => return Some(problem),
+    };
     (used > SLOTS).then(|| {
         say!(
             "{name} has {slots} modification slots, but its mods take {used}",
@@ -248,6 +280,7 @@ fn slots(weapon: &OwnedItem) -> Option<Said> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::build::BuildSettings;
     use serde_json::json;
 
     fn part(name: &str, mount: &str) -> OwnedItem {
@@ -362,6 +395,14 @@ mod tests {
         let said = problems(&full, Edition::SR4);
         assert_eq!(said, ["Gun has 6 modification slots, but its mods take 7"]);
         assert!(problems(&full, Edition::SR5).is_empty());
+
+        // Arsenal p. 129: with the gamemaster's leave, at twice the price.
+        let mut build = BuildSettings::sr4_karma();
+        build.house.rules.insert(Rule::Overmodify, 1);
+        let lax = Rules::new(Edition::SR4, Some(&build));
+        assert!(problems(&full, lax).is_empty());
+        let late = beyond(&full).unwrap();
+        assert!(late.len() == 1 && std::ptr::eq(late[0], &full.children[2]));
         full.children[0].included = true;
         assert!(problems(&full, Edition::SR4).is_empty());
     }

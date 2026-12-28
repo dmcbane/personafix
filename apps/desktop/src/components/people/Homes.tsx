@@ -58,6 +58,10 @@ interface Rent {
   /** SR5: borough, district and city. */
   place: string;
   notes: string;
+  /** Bought: no rent is due any more. */
+  for_good: boolean;
+  /** Nuyen for that; null if it can't be. */
+  buying: number | null;
 }
 
 /** A place in a city. `security`: such as "AA"; empty if it isn't known. */
@@ -101,6 +105,8 @@ interface Plan {
   city: string;
   district: string;
   borough: string;
+  /** SR4: aspects bought for good, by name. */
+  bought: string[];
 }
 
 interface Extra {
@@ -128,6 +134,10 @@ interface Home {
   more: number;
   takes_bonus: boolean;
   problems: Said[];
+  /** What the rules ask besides, for the players to judge. */
+  notes: Said[];
+  /** SR4: what the aspects bought for good cost. */
+  once: number;
   item: OwnedItem;
   /** SR5: what the game data suggests. */
   cities: City[];
@@ -148,6 +158,7 @@ const NEW: Plan = {
   city: "",
   district: "",
   borough: "",
+  bought: [],
 };
 
 const yen = (n: number) => `${num((Math.ceil(n - 0.001) || 0))}¥`;
@@ -195,6 +206,11 @@ export default function Homes() {
     const home = item(rent.id);
     if (home) owner.pay(home, rent.months + by, by > 0 ? rent.price : 0);
   };
+  /** A hundred months at once are for good. */
+  const buy = (rent: Rent) => {
+    const home = item(rent.id);
+    if (home) owner.pay(home, nuyen === null ? 100 : rent.months + 100, rent.buying ?? 0);
+  };
   return (
     <div className="mt-6">
       <Block title={t("Where you live")}>
@@ -202,8 +218,10 @@ export default function Homes() {
         {rents?.map((r) => ({ ...r, says: PERIODS[r.per], called: { name: anything(r.name) } })).map((r) => (
           <Line key={r.id} name={r.called.name} details={[r.place, r.notes].filter(Boolean).join(" · ")}>
             <Value>{t(r.says.price, { price: yen(r.price) })}</Value>
-            <Text>{paid(r.months, r.per)}</Text>
-            {nuyen === null ? (
+            <Text>{r.for_good ? t("bought for good") : paid(r.months, r.per)}</Text>
+            {r.for_good ? (
+              nuyen === null && r.months >= 100 && <Button label={t("Rent {name} again", r.called)} onClick={() => owner.pay(item(r.id)!, 1, 0)}>{t("Rent")}</Button>
+            ) : nuyen === null ? (
               <>
                 <Button label={t(r.says.less, r.called)} disabled={r.months <= 1} onClick={() => pay(r, -1)}>−</Button>
                 <Button label={t(r.says.more, r.called)} onClick={() => pay(r, 1)}>+</Button>
@@ -217,6 +235,11 @@ export default function Homes() {
                   {t(r.says.passes)}
                 </Button>
               </>
+            )}
+            {r.buying !== null && r.buying > 0 && (
+              <Button label={t("Buy {name} for good", r.called)} disabled={busy || (nuyen !== null && r.buying > nuyen)} onClick={() => buy(r)}>
+                {t("Buy for {price}", { price: yen(r.buying) })}
+              </Button>
             )}
             {r.planned && (
               <Button label={t("Rebuild {name}", r.called)} disabled={busy} onClick={() => change(r.id)}>{t("Rebuild")}</Button>
@@ -281,7 +304,7 @@ function Planner({ plan, setPlan }: { plan: Plan; setPlan: (plan: Plan | null) =
       {edition === "SR5" && <Place plan={plan} cities={home.cities} set={set} />}
       <div className="flex gap-3 flex-wrap">
         {home.aspects.map((a) => (
-          <label key={a.name} className="flex items-center gap-1 text-xs font-mono text-cyber-text-dim">
+          <span key={a.name} className="flex items-center gap-1 text-xs font-mono text-cyber-text-dim">
             {anything(a.name)}
             <select
               aria-label={anything(a.name)}
@@ -295,7 +318,12 @@ function Planner({ plan, setPlan }: { plan: Plan; setPlan: (plan: Plan | null) =
                 </option>
               ))}
             </select>
-          </label>
+            {edition === "SR4" && home.plan.base === "Advanced" && (home.aspects.find((one) => one.name === a.name)?.levels[levels[a.name] ?? 0]?.points ?? 0) > 0 && (
+              <Check label={t("{name} bought for good", { name: anything(a.name) })} checked={plan.bought.includes(a.name)} onChange={(on) => set({ bought: on ? [...plan.bought, a.name] : plan.bought.filter((b) => b !== a.name) })}>
+                {t("for good")}
+              </Check>
+            )}
+          </span>
         ))}
       </div>
       <Finder
@@ -362,10 +390,11 @@ function Planner({ plan, setPlan }: { plan: Plan; setPlan: (plan: Plan | null) =
         {!plan.id && <Count label={t(PERIODS[home.per].paidFor)} value={plan.months} min={1} max={1200} onChange={(months) => set({ months })} />}
       </div>
       <textarea value={plan.notes} onChange={(e) => setPlan({ ...plan, notes: e.target.value })} placeholder={t("Notes about the place")} rows={2} className={`${FIELD} w-full`} />
-      {home.problems.map((p) => <p key={p.english} className="text-xs text-cyber-yellow">{said(p)}</p>)}
+      {[...home.problems, ...home.notes].map((p) => <p key={p.english} className="text-xs text-cyber-yellow">{said(p)}</p>)}
       <div className="flex gap-3 items-center flex-wrap">
         <Value>{t("Points {points}", { points: home.most === null ? home.points : `${home.points}/${home.most}` })}</Value>
         <Value>{t(PERIODS[home.per].price, { price: yen(home.price) })}</Value>
+        {home.once > 0 && <Value>{t("{price} once", { price: yen(home.once) })}</Value>}
         <Button disabled={busy || !answer || home.problems.length > 0 || (nuyen !== null && due > nuyen)} onClick={save}>
           {nuyen === null
             ? plan.id ? t("Save the lifestyle") : t("Move in")

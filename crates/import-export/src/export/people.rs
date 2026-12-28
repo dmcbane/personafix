@@ -12,7 +12,7 @@ use personafix_core::model::{magic::AdeptPower, people::Standing, qualities::Qua
 
 use super::kept;
 use super::sr5::escape_xml;
-use crate::people::STANDINGS;
+use crate::people::{FACTIONS, STANDINGS};
 
 /// What a character has gone through, with the time each event was written down.
 #[derive(Default)]
@@ -145,9 +145,13 @@ pub(super) fn career(career: &Career, extras: &Extras) -> String {
     let mut burned = 0;
     let mut standings = STANDINGS.map(|(tag, what)| (tag, what, 0));
     let mut weeks = std::collections::BTreeMap::new();
+    let mut factions = std::collections::BTreeMap::new();
     for (_, event) in accounts::effective(events) {
         match event {
             LedgerEvent::StreetCredBurned { points } => burned += points,
+            LedgerEvent::ReputationChanged { faction, by, .. } if !faction.is_empty() => {
+                *factions.entry(faction.as_str()).or_insert(0i32) += by;
+            }
             LedgerEvent::ReputationChanged { what, by, .. } => {
                 let of = standings
                     .iter_mut()
@@ -175,6 +179,15 @@ pub(super) fn career(career: &Career, extras: &Extras) -> String {
     );
     for (tag, _, total) in standings {
         out.push_str(&format!("  <{tag}>{total}</{tag}>\n"));
+    }
+    factions.retain(|_, by| *by != 0);
+    if !factions.is_empty() {
+        out.push_str(&format!("  <{FACTIONS}>\n"));
+        for (name, by) in factions {
+            let fields = element("name", name) + &element("reputation", &by.to_string());
+            out.push_str(&format!("    <faction>{fields}</faction>\n"));
+        }
+        out.push_str(&format!("  </{FACTIONS}>\n"));
     }
     out.push_str("  <expenses>\n");
     let mut expense = |kind: &str, amount: i64, l: &AccountLine| {
@@ -223,4 +236,47 @@ pub(super) fn career(career: &Career, extras: &Extras) -> String {
     }
     out.push_str("  </calendar>\n");
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Chummer has no factions, so they are in a field of ours that comes back with the file.
+    #[test]
+    fn what_factions_think_comes_back() {
+        let changed = |faction: &str, by| LedgerEvent::ReputationChanged {
+            what: Standing::Reputation,
+            by,
+            faction: faction.to_string(),
+            reason: String::new(),
+            karma: 0,
+            nuyen: 0,
+            helper: String::new(),
+            spreads: false,
+            spent: false,
+        };
+        let events = [
+            changed("Mops & Sons", 12),
+            changed("Rags", 3),
+            changed("Rags", -3),
+        ];
+        let career_of = |events: &[LedgerEvent]| {
+            let career = Career {
+                events,
+                written: &vec!["2027-01-01 00:00:00".to_string(); events.len()],
+            };
+            let xml = super::career(&career, &Extras::default());
+            personafix_data::catalog::xml_to_json(&format!("<character>{xml}</character>")).unwrap()
+        };
+        let file = career_of(&events);
+        let back = crate::people::career(&file).unwrap();
+        let mut factions = back.iter().filter_map(|e| match e {
+            LedgerEvent::ReputationChanged { faction, by, .. } => Some((faction.as_str(), *by)),
+            _ => None,
+        });
+        assert_eq!(factions.next(), Some(("Mops & Sons", 12)));
+        assert_eq!(factions.next(), None);
+        assert!(career_of(&[]).get(FACTIONS).is_none());
+    }
 }

@@ -1,6 +1,7 @@
 //! SR4 prices: `docs/parity/costs-sr4.md`.
 
 use super::{GEAR, Modifiers, Price, WARE, WEAPONS, children, formula, number};
+use crate::engine::{fit, vehicles};
 use crate::model::items::OwnedItem;
 
 /// Nearest whole number, halves to the even one.
@@ -28,7 +29,7 @@ pub fn total(item: &OwnedItem, modifiers: &Modifiers) -> Price {
     match item.kind.as_str() {
         "cyberware/cyberwares" | "bioware/biowares" => ware(item, modifiers),
         "gear/gears" => gear(item, None),
-        "weapons/weapons" => weapon(item),
+        "weapons/weapons" => weapon(item, modifiers),
         // Taken off a weapon.
         "weapons/accessories" => {
             let own = formula(item, &item.cost(), &[("Rating", rating(item))])?;
@@ -145,7 +146,19 @@ fn gear(item: &OwnedItem, holder: Option<Holder>) -> Price {
     Ok(own + parts * item.quantity)
 }
 
-fn weapon(item: &OwnedItem) -> Price {
+/// What a mod costs more for coming after the slots were full (Arsenal p. 129).
+const OVERMODIFIED: f64 = 2.0;
+
+fn late(m: &OwnedItem, beyond: &[&OwnedItem]) -> f64 {
+    let is = beyond.iter().any(|late| std::ptr::eq(*late, m));
+    if is { OVERMODIFIED } else { 1.0 }
+}
+
+fn weapon(item: &OwnedItem, modifiers: &Modifiers) -> Price {
+    let beyond = match modifiers.overmodified {
+        true => fit::weapons::beyond(item).map_err(|e| e.to_string())?,
+        false => vec![],
+    };
     let cost = formula(item, &item.cost(), &[])?;
     let vintage = children(item, &["weapons/mods"]).try_fold(1.0, |found, m| {
         let accessories = number(m, "accessorycostmultiplier", 1.0)?;
@@ -163,14 +176,15 @@ fn weapon(item: &OwnedItem) -> Price {
             text if text.starts_with("Total Cost") => of_total.push(m),
             text => {
                 let vars = [("Rating", rating(m)), ("Weapon Cost", cost)];
-                mods += discount(m, formula(m, text, &vars)? * vintage);
+                mods += discount(m, formula(m, text, &vars)? * vintage) * late(m, &beyond);
             }
         }
     }
     let with_mods = cost + mods;
     let mut total = discount(item, cost) + mods;
     for m in of_total {
-        total += discount(m, formula(m, &m.cost(), &[("Total Cost", with_mods)])?);
+        total +=
+            discount(m, formula(m, &m.cost(), &[("Total Cost", with_mods)])?) * late(m, &beyond);
     }
     for a in children(item, &["weapons/accessories"]).filter(|a| !a.included) {
         let vars = [("Rating", rating(a)), ("Weapon Cost", cost)];
@@ -181,7 +195,7 @@ fn weapon(item: &OwnedItem) -> Price {
     if category.starts_with("Cyberware") || category == "Gear" {
         total -= cost;
     }
-    Ok(total + sum(children(item, &WEAPONS).map(weapon))?)
+    Ok(total + sum(children(item, &WEAPONS).map(|w| weapon(w, modifiers)))?)
 }
 
 fn armor(item: &OwnedItem) -> Price {
@@ -194,6 +208,10 @@ fn armor(item: &OwnedItem) -> Price {
 }
 
 fn vehicle(item: &OwnedItem, modifiers: &Modifiers) -> Price {
+    let beyond = match modifiers.overmodified {
+        true => vehicles::beyond(item).map_err(|e| e.to_string())?,
+        false => vec![],
+    };
     let cost = formula(item, &item.cost(), &[])?;
     let body = match number(item, "body", 0.0)? {
         0.0 => 2.0,
@@ -218,9 +236,9 @@ fn vehicle(item: &OwnedItem, modifiers: &Modifiers) -> Price {
                 ("Accel Running", running),
             ];
             let text = &m.cost().replace("Accel(Running)", "Accel Running");
-            total += discount(m, even(formula(m, text, &vars)?));
+            total += discount(m, even(formula(m, text, &vars)?)) * late(m, &beyond);
         }
-        total += sum(children(m, &WEAPONS).map(weapon))?;
+        total += sum(children(m, &WEAPONS).map(|w| weapon(w, modifiers)))?;
         total += sum(children(m, &WARE).map(|w| ware(w, modifiers)))?;
     }
     Ok(total)
@@ -228,8 +246,10 @@ fn vehicle(item: &OwnedItem, modifiers: &Modifiers) -> Price {
 
 fn lifestyle(item: &OwnedItem, modifiers: &Modifiers) -> Price {
     let funded = modifiers.trust_fund.as_ref();
+    // Parts that were bought for good are paid once (Runner's Companion p. 159).
+    let once = number(item, "boughtcost", 0.0)?;
     if funded.is_some_and(|(_, id)| !id.is_empty() && *id == item.id) {
-        return Ok(0.0);
+        return Ok(once);
     }
     let standard = matches!(item.field("type"), "" | "Standard");
     let changes = modifiers.lifestyles.iter();
@@ -241,7 +261,7 @@ fn lifestyle(item: &OwnedItem, modifiers: &Modifiers) -> Price {
         * (1.0 + percent / 100.0)
         * (1.0 + 0.1 * number(item, "roommates", 0.0)?)
         * (number(item, "percentage", 100.0)? / 100.0);
-    Ok(even(monthly) * number(item, "months", 1.0)?)
+    Ok(even(monthly) * number(item, "months", 1.0)? + once)
 }
 
 #[cfg(test)]
@@ -343,6 +363,27 @@ mod tests {
     }
 
     #[test]
+    fn arsenal_p129_mods_beyond_the_slots_cost_twice_as_much() {
+        let own = |kind: &str| item(kind, json!({"cost": "100", "slots": "4"}), vec![]);
+        let gun = json!({"cost": "1000"});
+        let car = json!({"cost": "1000", "body": "6"});
+        let lax = Modifiers {
+            overmodified: true,
+            ..Default::default()
+        };
+        for (kind, mods, data) in [
+            ("weapons/weapons", "weapons/mods", gun),
+            ("vehicles/vehicles", "vehicles/mods", car),
+        ] {
+            let one = item(kind, data.clone(), vec![own(mods)]);
+            let two = item(kind, data, vec![own(mods), own(mods)]);
+            assert_eq!(total(&one, &lax), Ok(1100.0), "{kind}");
+            assert_eq!(total(&two, &lax), Ok(1300.0), "{kind}");
+            assert_eq!(total(&two, &Modifiers::default()), Ok(1200.0), "{kind}");
+        }
+    }
+
+    #[test]
     fn vehicle_mods_scale_with_the_vehicle() {
         let mut mods = item(
             "vehicles/mods",
@@ -367,6 +408,9 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(total(&home, &modifiers), Ok(2420.0));
+        let mut partly = home.clone();
+        partly.data["boughtcost"] = json!("7000");
+        assert_eq!(total(&partly, &modifiers), Ok(9420.0));
     }
 
     #[test]

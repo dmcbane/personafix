@@ -1,3 +1,5 @@
+import { labelled } from "./houserules.mjs";
+
 export default ({ page, shot, newCampaign }) => {
   const see = (title) =>
     page.evaluate((t) => {
@@ -63,6 +65,43 @@ export default ({ page, shot, newCampaign }) => {
       await page.text("AR initiative 3 + 2d6");
       await see("Matrix");
       await shot("gear-sr5-play");
+    },
+
+    async "SR4 pirated program gets worse until it is patched"() {
+      await newCampaign("SR4");
+      await page.click("Start Building");
+      await page.click("Gear");
+      await page.click("Gear", 1);
+      await page.select("CMT Clip");
+      await page.click("Add");
+      await page.click("Add a part to CMT Clip");
+      await page.select("Exploit");
+      await labelled(page, "Rating", 3);
+      await page.click("Add");
+      await page.click("Done");
+      await page.click("Save Character");
+      await page.click("// Calendar");
+      await page.click("Add week");
+      await page.text("Week 1 of 2072");
+      await page.click("// Character Sheet");
+      await page.click("▼ Pirated programs");
+      await page.until("the box for a pirated copy", () => {
+        const box = document.querySelector("[aria-label='Exploit 3 is pirated']");
+        box?.click();
+        return !!box;
+      });
+      await page.until("it is pirated", () => document.querySelector("[aria-label='Exploit 3 is pirated']").checked);
+      await page.text("rating 3");
+      for (let week = 2; week < 7; week++) {
+        await page.click("Add week");
+        await page.text(`Week ${week} of 2072`);
+      }
+      await page.text("rating 2 of 3");
+      await see("Matrix");
+      await shot("gear-sr4-pirated");
+      await page.click("Patch Exploit 3");
+      await page.until("it is as good as new", () => !document.body.innerText.includes("rating 2 of 3"));
+      await page.text("rating 3");
     },
 
     async "SR5 implant is improved in play"() {

@@ -8,7 +8,7 @@ use crate::engine::{
     effects::{EffectKind, total},
     pools::Situational,
 };
-use crate::model::said::k;
+use crate::model::said::{Said, k};
 use crate::model::{
     character::ComputedCharacter, edition::Edition, people::Standing, rule_table::Rule,
 };
@@ -25,6 +25,9 @@ pub struct Score {
     pub faction: String,
     pub total: i32,
     pub parts: Vec<Part>,
+    /// SR5: by how many steps the faction's members like the character better, or worse.
+    #[serde(default)]
+    pub attitude: i32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -43,6 +46,7 @@ fn score(what: Standing, least: i32, parts: Vec<(String, i32)>) -> Score {
         faction: String::new(),
         total: sum.max(least),
         parts: parts.map(|(label, value)| Part { label, value }).collect(),
+        attitude: 0,
     }
 }
 
@@ -71,6 +75,43 @@ pub fn known(c: &ComputedCharacter) -> Option<Situational> {
         when: say!("where the character's reputation is known (p. 368)"),
         source: k("Street cred").to_string(),
     })
+}
+
+/// Steps on the table of attitudes (Cutting Aces p. 160). It gives 10 to 25 three steps and 15 to 19
+/// two, so the first is read as 20 to 24, like its counterpart below nothing.
+fn attitude(total: i32) -> i32 {
+    (total.saturating_abs() / 5 - 1).clamp(0, 4) * total.signum()
+}
+
+/// SR5: what each faction thinks of the character, from what happened in play.
+fn factions(career: &Career) -> impl Iterator<Item = Score> {
+    let all = career.changes.iter();
+    let all = all.filter(|((what, with), _)| *what == Standing::Reputation && !with.is_empty());
+    all.map(|((what, with), by)| Score {
+        faction: with.clone(),
+        attitude: attitude(*by),
+        ..score(*what, i32::MIN, vec![(k("From play").to_string(), *by)])
+    })
+}
+
+/// Why these points can't be given up for a favour (Cutting Aces p. 159).
+pub(super) fn spend(
+    c: &ComputedCharacter,
+    what: Standing,
+    with: &str,
+    by: i32,
+) -> Result<(), Said> {
+    let mut scores = c.people.scores.iter();
+    let own = scores.find(|s| s.what == what && s.faction == with);
+    let left = own.map_or(0, |s| s.total);
+    if by >= 0 || left.saturating_add(by) < 0 {
+        return Err(say!(
+            "{faction}: only {left} reputation to spend",
+            faction = with,
+            left
+        ));
+    }
+    Ok(())
 }
 
 pub(super) fn of(c: &ComputedCharacter, career: &Career) -> Vec<Score> {
@@ -146,6 +187,7 @@ pub(super) fn of(c: &ComputedCharacter, career: &Career) -> Vec<Score> {
         }
         // Only those who have any to do with spirits.
         out.retain(|s| s.what != Standing::Wild || !s.parts.is_empty());
+        out.extend(factions(career));
     }
     out
 }
@@ -237,6 +279,7 @@ mod tests {
             nuyen: 0,
             helper: String::new(),
             spreads: false,
+            spent: false,
         }
     }
 
@@ -258,6 +301,46 @@ mod tests {
         assert!(none.is_empty());
         assert_eq!(social(Edition::SR5, 39), Some((plain, vec![3])));
         assert_eq!(social(Edition::SR4, 39), None);
+    }
+
+    /// Cutting Aces p. 156-160
+    #[test]
+    fn sr5_factions_have_their_own_opinion() {
+        let gang = |n| by(Standing::Reputation, n, "Mops");
+        let of = |events: &[LedgerEvent]| play(Edition::SR5, json!({}), events);
+        let steps = |n| {
+            let c = of(&[gang(n)]);
+            let mut scores = c.people.scores.iter();
+            let score = scores.find(|s| s.faction == "Mops").unwrap();
+            assert_eq!(score.total, n);
+            score.attitude
+        };
+        let all = [
+            99, 25, 24, 20, 19, 15, 14, 10, 9, 1, -1, -9, -10, -15, -20, -24, -25, -99,
+        ]
+        .map(steps);
+        assert_eq!(
+            all,
+            [4, 4, 3, 3, 2, 2, 1, 1, 0, 0, 0, 0, -1, -2, -3, -3, -4, -4]
+        );
+        assert!(check(&of(&[]), &by(Standing::Reputation, 1, "")).is_err());
+        assert!(check(&play(Edition::SR4, json!({}), &[]), &gang(1)).is_err());
+
+        // It never pays with more than it has, but can lose more.
+        let mut pay = gang(-10);
+        if let LedgerEvent::ReputationChanged { spent, .. } = &mut pay {
+            *spent = true;
+        }
+        assert!(check(&of(&[gang(9)]), &pay).is_err());
+        assert!(check(&of(&[gang(9)]), &gang(-10)).is_ok());
+        let rich = of(&[gang(10)]);
+        assert!(check(&rich, &pay).is_ok());
+        assert_eq!(
+            total(&of(&[gang(10), pay]), Standing::Reputation, "Mops"),
+            0
+        );
+        // Others think nothing of it.
+        assert_eq!(total(&rich, Standing::StreetCred, ""), 0);
     }
 
     #[test]
@@ -340,6 +423,7 @@ mod tests {
             nuyen,
             helper: helper.to_string(),
             spreads: false,
+            spent: false,
         };
         let mut c = base(Edition::SR6);
         c.contacts = vec![Contact {

@@ -181,6 +181,7 @@ impl CharacterDraft {
         let mut modifiers = Modifiers::from_effects(&effects, self.edition);
         let rules = self.rules();
         let illegal = [Rule::RestrictedPrice, Rule::ForbiddenPrice].map(|r| rules.get(r));
+        modifiers.overmodified = rules.on(Rule::Overmodify);
         modifiers.illegal = (illegal != [100, 100]).then_some(illegal.into());
         modifiers.limb_max = limits.map(|l| {
             let highest = |code, (min, max): (u8, u8)| {

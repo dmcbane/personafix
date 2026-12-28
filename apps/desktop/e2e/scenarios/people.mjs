@@ -112,6 +112,23 @@ export default ({ page, shot, newCampaign }) => ({
     await page.text("From play +1");
     await show(page, "// Contacts");
     await shot("people-reputation");
+    // A faction hears of twenty-one bargains, and pays back.
+    await page.fill("Name of the faction", "The Mops");
+    for (let i = 0; i < 20; i++) await page.click("Raise Times");
+    await page.click("The word gets around (+21)");
+    await page.text("Reputation: The Mops: 21");
+    await page.text("Its members are 3 steps friendlier");
+    await page.text("To spend with The Mops: 21");
+    await pick(page, "Contact it vouches for", 1);
+    await page.click("Connection +1 for 10");
+    await page.text("Reputation: The Mops: 11");
+    await page.click("Street cred +1 for 10");
+    await page.text("Reputation: The Mops: 1");
+    await page.text("From play +2");
+    await page.until("no service for a single point", () =>
+      [...document.querySelectorAll("button")].find((b) => b.innerText.startsWith("Ask for a service"))?.disabled);
+    await show(page, "// Reputation");
+    await shot("people-factions");
     await page.click("// Calendar");
     await write(page, "What happened that week", "Met the Johnson");
     await page.click("Add week");
@@ -125,7 +142,13 @@ export default ({ page, shot, newCampaign }) => ({
     await page.click("// Reputation");
     await page.text("From play +1");
     await page.click("// Contacts");
-    await page.text("Connection 2");
+    await page.text("Connection 3");
+    await page.click("⚔ Play");
+    await page.click("// Social maneuvers");
+    await page.click("Lower Dice it costs");
+    await page.text("most cost 4 dice");
+    await show(page, "// Social maneuvers");
+    await shot("people-maneuvers");
   },
 
   async "SR4: qualities bring a contact and money every month"() {
@@ -237,8 +260,24 @@ export default ({ page, shot, newCampaign }) => ({
     await page.click("Build a lifestyle");
     for (const part of ["Necessities", "Comforts", "Security", "Entertainment"]) await pick(page, part, 2);
     await page.text("Points 8");
+    await page.text("Without a SIN it can have 7 points at most");
     await shot("people-home-sr4");
     await page.click("Move in");
+    await page.text("paid for 1 month");
+    // A part of it for good, and then all of it.
+    await page.click("Rebuild Advanced");
+    await page.until("the box for the comforts", () => {
+      const box = document.querySelector("[aria-label='Comforts bought for good']");
+      box?.click();
+      return !!box;
+    });
+    await page.text("¥ once");
+    await show(page, "Save the lifestyle");
+    await shot("people-home-sr4-part");
+    await page.click("Save the lifestyle");
+    await page.click("Buy Advanced for good");
+    await page.text("bought for good");
+    await page.click("Rent Advanced again");
     await page.text("paid for 1 month");
   },
 

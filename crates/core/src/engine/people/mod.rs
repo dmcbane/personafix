@@ -310,6 +310,8 @@ pub fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<i32>, 
             karma,
             nuyen,
             helper,
+            faction,
+            spent,
             ..
         } => {
             if *karma < 0 || *nuyen < 0 || *nuyen > c.nuyen.max(0) {
@@ -324,8 +326,15 @@ pub fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<i32>, 
                     e != Edition::SR6
                 }
                 (Standing::Astral | Standing::Wild, e) => e == Edition::SR5,
-                (Standing::Reputation | Standing::Heat, e) => e == Edition::SR6,
+                (Standing::Reputation, Edition::SR5) if faction.is_empty() => {
+                    return Err(say!("Say which faction it is"));
+                }
+                (Standing::Reputation, e) => e != Edition::SR4,
+                (Standing::Heat, e) => e == Edition::SR6,
             };
+            if fits && *spent {
+                reputation::spend(c, *what, faction, *by)?;
+            }
             match fits {
                 false => Err(say!("This edition doesn't have that")),
                 true if *by == 0 => Err(say!("Say by how much it changes")),

@@ -9,6 +9,7 @@ use ts_rs::TS;
 use super::arms::{self, Facts, WeaponStats};
 use super::consoles;
 use super::expr;
+use super::fit::weapons;
 use super::habits;
 use super::pools::{Pools, SkillPool, attribute};
 use crate::model::said::{Said, k, name, names, skill_name, word};
@@ -530,6 +531,18 @@ fn slots_of(vehicle: &OwnedItem, part: &OwnedItem, edition: Edition) -> Result<i
         }
     }
     Ok(sum)
+}
+
+/// SR4: the mods that were put in after the slots were full, as for [`weapons::beyond`].
+pub fn beyond(vehicle: &OwnedItem) -> Result<Vec<&OwnedItem>, Said> {
+    let edition = Edition::SR4;
+    let most: i32 = slots(vehicle, edition)?.iter().map(|s| s.total).sum();
+    let own = vehicle.children.iter();
+    let own = own.filter(|c| c.kind == "vehicles/mods" && c.equipped && !c.included);
+    let parts: Result<Vec<_>, Said> = own
+        .map(|m| Ok((m, f64::from(slots_of(vehicle, m, edition)?))))
+        .collect();
+    Ok(weapons::past(parts?, most.into()))
 }
 
 /// The room a vehicle has for modifications, and what is taken.

@@ -294,7 +294,7 @@ pub enum LedgerEvent {
     ReputationChanged {
         what: Standing,
         by: i32,
-        /// SR6: whom it is with. Empty: everyone.
+        /// SR5 and SR6: whom it is with. Empty: everyone.
         faction: String,
         reason: String,
         /// What it cost.
@@ -309,6 +309,9 @@ pub enum LedgerEvent {
         /// from before this was counted don't have it.
         #[serde(default)]
         spreads: bool,
+        /// SR5: points given up for a favour of the faction, which there have to be.
+        #[serde(default)]
+        spent: bool,
     },
     /// SR4 and SR5: street cred given up to be less notorious.
     StreetCredBurned {
@@ -363,6 +366,8 @@ pub struct ItemChange {
     pub home: Option<bool>,
     /// The weapon is held in the hand that isn't the better one.
     pub off_hand: Option<bool>,
+    /// SR4: a pirated copy of a program that is up to date now, or a legal one that stays so.
+    pub pirated: Option<bool>,
 }
 
 impl ItemChange {

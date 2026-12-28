@@ -1,7 +1,7 @@
 //! Commlinks, cyberdecks and consoles with everything in them, and what the character rolls and
 //! acts at in the Matrix with the one in use or a living persona.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -9,7 +9,7 @@ use ts_rs::TS;
 use super::{
     consoles::{self, Console, NoiseReduction},
     effects::{Effect, EffectKind, total},
-    expr, habits, pools,
+    expr, habits, pools, programs as pirated,
 };
 use crate::model::said::{Said, k, name};
 use crate::model::{
@@ -25,6 +25,8 @@ use crate::say;
 pub struct Facts {
     /// SR4: the skill each program is used with.
     pub program_skills: HashMap<String, String>,
+    /// SR4: names of hacking programs, which age faster than others.
+    pub hacking: HashSet<String>,
     /// SR5: what can be done.
     pub actions: Vec<Action>,
 }
@@ -90,6 +92,14 @@ pub struct Program {
     pub item_id: String,
     pub name: String,
     pub running: bool,
+    #[serde(default)]
+    pub rating: i32,
+    /// SR4: a copy that gets worse unless it is patched.
+    #[serde(default)]
+    pub pirated: bool,
+    /// How much of its rating is lost by now.
+    #[serde(default)]
+    pub lost: i32,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
@@ -366,12 +376,22 @@ fn running(item: &OwnedItem, edition: Edition) -> Vec<&OwnedItem> {
     parts.filter(|c| is_program(c, edition)).collect()
 }
 
-fn programs(item: &OwnedItem, edition: Edition) -> Vec<Program> {
-    let all = item.children.iter().filter(|c| is_program(c, edition));
+/// What a program has lost by now; 0 as long as nobody can say.
+fn lost(c: &ComputedCharacter, program: &OwnedItem, facts: &Facts) -> Option<i32> {
+    let fast = program.field("category") == "Malware" || facts.hacking.contains(&program.name);
+    pirated::lost(c, program, fast)
+}
+
+fn programs(c: &ComputedCharacter, item: &OwnedItem, facts: &Facts) -> Vec<Program> {
+    let edition = c.base.edition;
+    let all = item.children.iter().filter(|p| is_program(p, edition));
     all.map(|p| Program {
         item_id: p.id.clone(),
         name: p.label(),
         running: p.equipped,
+        rating: p.rating,
+        pirated: pirated::is_pirated(p),
+        lost: lost(c, p, facts).unwrap_or(0),
     })
     .collect()
 }
@@ -426,7 +446,9 @@ fn sr4_pools(
         (skill.rating > 0).then(|| MatrixPool {
             name: format!("{} + {}", skill.name, program.name),
             // Programs run no better than the system they're on.
-            dice: skill.rating + skill.bonus + program.rating.min(system),
+            dice: skill.rating
+                + skill.bonus
+                + (program.rating - lost(c, program, facts).unwrap_or(0)).min(system),
             ..Default::default()
         })
     };
@@ -567,6 +589,13 @@ pub fn of(c: &ComputedCharacter, facts: &Facts) -> Matrix {
     let active = items.iter().position(|i| i.active);
     let active = active.or((!technomancer && !items.is_empty()).then_some(0));
     for (i, item) in items.iter().enumerate() {
+        let own = item.children.iter().filter(|p| is_program(p, edition));
+        for program in own.filter(|p| lost(c, p, facts).is_none()) {
+            out.notes.push(say!(
+                "{name}: write a week in the calendar and patch it, so that its age is known",
+                name = name(&program.kind, &program.name)
+            ));
+        }
         let device = match edition {
             Edition::SR4 => sr4_device(item, c.base.rules(), &mut out.problems, &mut out.notes),
             _ => sr5_device(item, overclocker, &mut out.problems),
@@ -575,7 +604,7 @@ pub fn of(c: &ComputedCharacter, facts: &Facts) -> Matrix {
             item_id: item.id.clone(),
             name: item.label(),
             active: active == Some(i),
-            programs: programs(item, edition),
+            programs: programs(c, item, facts),
             ..device
         });
     }
@@ -658,6 +687,10 @@ mod tests {
     }
 
     fn matrix(edition: Edition, items: Vec<OwnedItem>, bonus: Value, facts: &Facts) -> Matrix {
+        of(&hacker(edition, items, bonus), facts)
+    }
+
+    fn hacker(edition: Edition, items: Vec<OwnedItem>, bonus: Value) -> ComputedCharacter {
         let mut base = base(edition);
         base.items = items;
         base.qualities = vec![Quality {
@@ -681,7 +714,7 @@ mod tests {
             ..Default::default()
         };
         computed.pools = pools::of(&computed, &[hacking]);
-        of(&computed, facts)
+        computed
     }
 
     #[test]
@@ -735,6 +768,7 @@ mod tests {
         };
         let facts = Facts {
             program_skills: HashMap::from([("Exploit".to_string(), "Hacking".to_string())]),
+            hacking: HashSet::from(["Exploit".to_string()]),
             ..Default::default()
         };
         let hot = || json!({"matrixinitiative": "1", "matrixinitiativepass": "2", "matrixinitiativepassadd": "1"});
@@ -750,6 +784,23 @@ mod tests {
         assert_eq!(values(&run(&parts).devices[0])[0], 3);
         parts[2].equipped = false; // stopped
         assert_eq!(values(&run(&parts).devices[0])[0], 4);
+
+        // Unwired p. 109: a pirated copy without patches for three months.
+        parts[2].equipped = true;
+        parts[2].data["patched"] = json!((2085 * 52 + 1).to_string());
+        let mut c = hacker(Edition::SR4, vec![link(&parts)], hot());
+        c.people.calendar = vec![crate::model::people::Week {
+            year: 2085,
+            week: 14,
+            notes: String::new(),
+        }];
+        let m = of(&c, &facts);
+        let old = &m.devices[0].programs[0];
+        assert_eq!((old.rating, old.pirated, old.lost), (5, true, 3));
+        assert_eq!(m.pools[0].dice, 4 + 2);
+        c.people.calendar.clear();
+        let m = of(&c, &facts);
+        assert_eq!((m.pools[0].dice, m.notes.len()), (7, 2)); // and the firewall
     }
 
     #[test]

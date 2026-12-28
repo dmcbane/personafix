@@ -233,6 +233,7 @@ rules! {
         AutosoftForms "Technomancers can learn autosofts" Switch Is(0), No, 0..1;
         FormsWithAttribute "Complex forms are rolled with an attribute, not their rating" Switch Is(0), No, 0..1;
         EnforceCapacity "Parts have to fit in what they are put in" Switch Is(1), Is(1), 0..1;
+        Overmodify "Weapons and vehicles take more mods than they have slots, at twice the price" Switch Is(0), No, 0..1;
     }
     "Body and augmentations" {
         CyberadeptRecovers "Cyberadepts win back Resonance lost to cyberware" Switch No, Is(1), 0..1;

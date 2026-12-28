@@ -30,6 +30,9 @@ pub async fn facts(pool: &SqlitePool, edition: Edition) -> DataResult<Facts> {
             found.unwrap_or_default().to_string()
         };
         if edition == Edition::SR4 {
+            if text("/category") == "Hacking" {
+                facts.hacking.insert(name.clone());
+            }
             facts.program_skills.insert(name, text("/skill"));
         } else if text("/category") == "Matrix" {
             facts.actions.push(Action {
