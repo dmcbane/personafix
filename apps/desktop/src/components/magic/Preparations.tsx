@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { ComputedCharacter, LedgerEvent, Preparation } from "../../store/types";
 import { makingLimit, physicalDrain, potency, potencyAfter, TRIGGERS, triggersFor, type Trigger } from "../../preparations";
 import { lasts } from "./Kept";
+import Why from "../place/Why";
 import { Button, Count, FIELD, Line, Text } from "./parts";
 import { k, name, t } from "../../lang";
 
@@ -27,6 +28,7 @@ export default function Preparations(props: Props) {
   return (
     <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4 space-y-3">
       <h2 className="text-sm font-semibold text-cyber-heading font-mono">// {t("Preparations")}</h2>
+      <Why test="magic" />
       <Make {...props} />
       {made.map((p) => <Made key={p.id} one={p} {...props} />)}
     </div>

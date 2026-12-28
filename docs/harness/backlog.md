@@ -446,7 +446,7 @@ printing and Chummer's data differ, **the book wins** (PF-42, above).
   accept: a fight of a group and opponents can be run in each edition; nothing in a player's character changes unless the game master owns that file.
 - id: PF-47 status: done   deps: [PF-43, PF-10] desc: Game master, part 2: opponents from the books: grunts and prime runners of each edition with professional rating, SR6 stat blocks of Firing Squad (p. 135-150), and own ones saved for later. **0.132.0**; `docs/game-master.md`. SR4A p. 281-284, SR5 p. 381-384, SR6 core p. 204-210; not those of adventures. Prime runners are characters on the other side, as the books only have rules to build them.
   accept: an opponent can be picked, changed, copied and put in a fight; those of the books stay out of the repository.
-- id: PF-48 status: todo   deps: [PF-43]   desc: Game master, part 3: surroundings that change everybody's dice: light, weather, noise, background count, hostile places; barriers.
+- id: PF-48 status: done   deps: [PF-43]   desc: Game master, part 3: surroundings that change everybody's dice: light, weather, noise, background count, hostile places; barriers. **0.133.0**; `docs/game-master.md`. Hostile places and zones are modifiers typed by the game master; barriers are reminders with a monitor.
   accept: what is set shows as a modifier in the pools it changes, with its page, and goes when it is taken away.
 - id: PF-49 status: todo   deps: [PF-43]   desc: Game master, part 4: chases, hosts with their IC, and small-unit tactics (Run & Gun; Firing Squad p. 86-89).
   accept: one of each can be run from start to end in the editions that have rules for it.

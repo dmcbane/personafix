@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { thrown } from "../../dice";
 import { another, done, enlist, goOn, NEW_FIGHTER, NO_FIGHT, order, roll, start, takeBack, typed, without, wounds, type Now } from "../../fight";
@@ -7,7 +7,7 @@ import type { Hub, Listed } from "../../store/hubs";
 import { useHubStore } from "../../store/hubs";
 import { conditionWith, initiativeAt, monitors, placeAt, slowedBy } from "../../store/initiative";
 import { saver } from "../../store/saver";
-import type { CharacterSummary, ComputedCharacter, Condition, Edition, Fight, Fighter, HouseRules, Opponent } from "../../store/types";
+import type { CharacterSummary, ComputedCharacter, Condition, Edition, Fight, Fighter, HouseRules, Opponent, Surroundings } from "../../store/types";
 import { fmtErr } from "../../utils";
 import HubSheet from "../hub/HubSheet";
 import { button, Title } from "../sr6/ui";
@@ -16,6 +16,8 @@ import FromHub from "./FromHub";
 import Member from "./Group";
 import Opponents from "./Opponents";
 import { card, small } from "./parts";
+import PlaceCard, { type Somebody } from "../place/PlaceCard";
+import { aidsOf, aidsOfBlock, savePlace, SceneContext, sceneOf, sensesOf, usePlace, useScene, type Scene } from "../../store/scene";
 import Row from "./Row";
 import Squads from "./Squads";
 
@@ -32,6 +34,12 @@ function sheetNumbers(saved: ComputedCharacter, fighter: Fighter): Now {
     initiative: initiativeAt(saved, place) + slowedBy(saved), dice: place.dice, edge, reaction, intuition,
     physical, stun, physical_boxes: boxes.physical, stun_boxes: boxes.stun,
   };
+}
+
+/** What somebody's dice are in this place. */
+function Seen({ scene, children }: { scene: Scene | undefined; children: ReactNode }) {
+  const none = useScene();
+  return <SceneContext.Provider value={scene ?? none}>{children}</SceneContext.Provider>;
 }
 
 /** The game master's screen: the group side by side, and a fight. */
@@ -107,6 +115,16 @@ export default function FightView({ campaign, house, people, onOpen, onBack }: {
     void read();
   }, [people]);
 
+  const { place, change: setPlace } = usePlace(campaign.id, edition, house, (err) => setProblems((all) => [...all, fmtErr(err)]));
+  const surround = (all: Surroundings) => {
+    if (!fight) return;
+    // Whoever left the fight isn't kept.
+    const here = new Set([...people.map((p) => p.id), ...fight.fighters.map((f) => f.id)]);
+    const now = { ...all, people: Object.fromEntries(Object.entries(all.people).filter(([id]) => here.has(id))) };
+    setPlace(now);
+    saves.later("place", () => savePlace(campaign.id, now));
+  };
+
   const update = useCallback((next: Fight) => {
     setFight(next);
     saves.later("fight", () => invoke("save_fight", { campaignId: campaign.id, fight: next.fighters.length > 0 || next.foes.length > 0 ? next : null }));
@@ -168,9 +186,14 @@ export default function FightView({ campaign, house, people, onOpen, onBack }: {
     if (!from) return setProblems((all) => [...all, t("You don't belong to the hub of {name} any more.", { name })]);
     setReading({ hub: from, one: { id: hub.id, name, owner_name: "", mine: false, edition, shared: false, updated: 0 } });
   };
+  const sees = (id: string, suggested: string[]) => (place ? sceneOf(edition, place.now, place.sight, sensesOf(place.now, id, suggested)) : undefined);
+  const somebody: Somebody[] = [
+    ...people.flatMap((p) => (group[p.id] ? [{ id: p.id, name: p.name, suggested: aidsOf(group[p.id]) }] : [])),
+    ...fight.fighters.flatMap((f) => (f.block ? [{ id: f.id, name: f.name, suggested: aidsOfBlock(f.block) }] : [])),
+  ];
   const row = (fighter: Fighter, tied = false) => (
+    <Seen key={fighter.id} scene={fighter.block ? sees(fighter.id, aidsOfBlock(fighter.block)) : undefined}>
     <Row
-      key={fighter.id}
       edition={edition}
       fighter={fighter}
       now={nowOf(fighter)}
@@ -191,6 +214,7 @@ export default function FightView({ campaign, house, people, onOpen, onBack }: {
       onAnother={() => update(another(fight, fighter.id, id))}
       onKeep={keep}
     />
+    </Seen>
   );
   const where = fight.round === 0 ? t("Not begun") : edition === "SR6" ? t("Combat round {n}", { n: fight.round }) : t("Combat Turn {n}, pass {pass}", { n: fight.round, pass: fight.pass });
 
@@ -218,18 +242,22 @@ export default function FightView({ campaign, house, people, onOpen, onBack }: {
           {people.length === 0 && <p className="text-sm text-cyber-text-dim">{t("This campaign has no characters.")}</p>}
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
             {people.map((p) => group[p.id] && (
-              <Member key={p.id} saved={group[p.id]} foe={fight.foes.includes(p.id)}
+              <Seen key={p.id} scene={sees(p.id, aidsOf(group[p.id]))}>
+              <Member saved={group[p.id]} foe={fight.foes.includes(p.id)}
                 onFoe={(foe) => update({
                   ...fight,
                   foes: foe ? [...fight.foes, p.id] : fight.foes.filter((f) => f !== p.id),
                   fighters: fight.fighters.map((f) => (f.character === p.id ? { ...f, against: foe } : f)),
                 })}
                 onDamage={(condition) => damage(p.id, condition)} onOpen={() => void leave(() => onOpen(p.id))} />
+              </Seen>
             ))}
           </div>
         </section>
 
         <section className="space-y-3">
+          <Title>{t("The place")}</Title>
+          {place && <PlaceCard edition={edition} place={place} people={somebody} onChange={surround} />}
           <Title>{t("The fight")}</Title>
           <div className={`${card} space-y-3`}>
             <div className="flex flex-wrap items-center gap-2">

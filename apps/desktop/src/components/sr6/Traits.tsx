@@ -5,6 +5,9 @@ import { edgeForbidden, gainEdge, noMoreEdge } from "./edgeRules";
 import { diceNow, inStates, stateDice } from "./states";
 import Statuses, { useAsked, type Playing } from "./Statuses";
 import { anything, k, name, said, t } from "../../lang";
+import { useScene } from "../../store/scene";
+import Why from "../place/Why";
+import { kindOf, kindOfTest, type Kind } from "../../surroundings";
 
 /** What brings it: something with a name, or a page of the rulebook. */
 const from = (source: string) => {
@@ -116,7 +119,7 @@ interface TestsProps {
 }
 
 /** Damage takes no dice from these (p. 38, 121). */
-const unhurt = (name: string) => name === "Resist damage" || name.startsWith("Healing");
+export const unhurt = (name: string) => name === "Resist damage" || name.startsWith("Healing");
 
 function Test({ saved, wounds, sustained, change, roll, of }: TestsProps & { of: SkillPool | Pool }) {
   const [used, setUsed] = useState<number[]>([]);
@@ -125,7 +128,9 @@ function Test({ saved, wounds, sustained, change, roll, of }: TestsProps & { of:
   const names = skill ? [of.name, of.attribute] : [of.name];
   const more = of.situational.reduce((sum, s, i) => sum + (used.includes(i) ? s.value : 0), 0);
   const asked = useAsked(saved, names);
-  const less = (unhurt(of.name) ? 0 : wounds + sustained) + stateDice(saved, names) + asked.dice;
+  const scene = useScene();
+  const test: Kind = skill ? kindOf(of) : (kindOfTest(of) ?? "other");
+  const less = (unhurt(of.name) ? 0 : wounds + sustained + scene.extra(test)) + stateDice(saved, names) + asked.dice;
   const pool = asked.failed ? 0 : Math.max(0, (base ?? 0) + more + less);
   const shown = skill ? name("skills/skills", of.name) : anything(of.name);
   return (
@@ -143,6 +148,7 @@ function Test({ saved, wounds, sustained, change, roll, of }: TestsProps & { of:
           {s.value > 0 ? "+" : ""}{s.value} {said(s.when)} <span className="opacity-70">({from(s.source)})</span>
         </Check>
       ))}
+      {!unhurt(of.name) && <Why test={test} />}
       {asked.list}
       <Reminders saved={saved} change={change} at={[of.name]} />
     </div>

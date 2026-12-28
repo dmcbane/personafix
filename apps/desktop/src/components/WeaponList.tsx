@@ -3,6 +3,8 @@ import Loaded from "./Loaded";
 import { Check } from "./magic/parts";
 import { weaponNumbers, weaponShown } from "./weaponNumbers";
 import { anything, name, said, t } from "../lang";
+import { useScene } from "../store/scene";
+import Why from "./place/Why";
 
 interface Props {
   arms: Arms;
@@ -49,11 +51,13 @@ function Ranges({ weapon, bands }: { weapon: WeaponStats; bands: string[] }) {
 
 /** Every weapon the character can use, with its final numbers. */
 export default function WeaponList({ arms, wounds = 0, lucky = false, busy, onRoll, onLoad, onHand }: Props) {
+  const scene = useScene();
   return (
     <div className="space-y-2">
       {arms.weapons.map((w, i) => {
+        const test = w.reach === null ? "ranged" : "melee";
         const called = weaponShown(w.name);
-        const pool = w.pool === null ? null : Math.max(lucky ? -Infinity : 0, w.pool + wounds);
+        const pool = w.pool === null ? null : Math.max(lucky ? -Infinity : 0, w.pool + wounds + scene.extra(test));
         return (
           <div key={w.id || i} className="bg-cyber-surface border border-cyber-border rounded px-3 py-2 text-sm">
             <div className="flex items-center gap-2">
@@ -64,6 +68,7 @@ export default function WeaponList({ arms, wounds = 0, lucky = false, busy, onRo
               <span className="text-xs font-mono text-cyber-text-dim">
                 {[name("skills/skills", w.skill), name(["skills/specs", ""], w.specialization)].filter(Boolean).join(": ")}
               </span>
+              <Why test={test} />
               {pool !== null ? (
                 <button
                   disabled={pool === 0 && !lucky}

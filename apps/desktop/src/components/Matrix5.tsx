@@ -4,6 +4,7 @@ import { CONVERGENCE, mark, marked, noiseLeft, rebooted } from "../matrix5";
 import { anything, t } from "../lang";
 import { Button, Text } from "./magic/parts";
 import { pageShown } from "./sr6/ui";
+import { useScene } from "../store/scene";
 
 const FIELD = "bg-cyber-card border border-cyber-border rounded px-2 py-0.5 text-xs text-cyber-text";
 
@@ -19,6 +20,7 @@ export default function Matrix5({ saved, change, sum }: Online) {
   const [target, setTarget] = useState("");
   const state = saved.condition.sr5_matrix;
   const sources = saved.matrix.noise_reduction;
+  const { noise: around } = useScene();
   const reduction = sources.reduce((all, n) => all + n.value, 0);
   const later = (part: Partial<Sr5MatrixState>) => change({ ...state, ...part });
   const score = (n: number) => later({ overwatch: Math.max(0, state.overwatch + n) });
@@ -47,9 +49,10 @@ export default function Matrix5({ saved, change, sum }: Online) {
             className={`${FIELD} w-16`}
           />
         </label>
+        {around > 0 && <span className="text-cyber-yellow">+ {around} ({t("Surroundings")})</span>}
         {reduction > 0 && (
           <span>
-            − {reduction} = {noiseLeft(state.noise, reduction)} ({sources.map((n) => `${anything(n.source)} ${n.value}`).join(", ")})
+            − {reduction} = {noiseLeft(state.noise + around, reduction)} ({sources.map((n) => `${anything(n.source)} ${n.value}`).join(", ")})
           </span>
         )}
         <Text>{t("takes dice from actions, not from defenses; nothing when connected by cable")} ({pageShown(231)})</Text>

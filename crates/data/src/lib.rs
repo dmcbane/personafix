@@ -43,6 +43,7 @@ pub mod sr6_objects;
 pub mod sr6_refresh;
 pub mod sr6_shop;
 pub mod suites;
+pub mod surroundings;
 pub mod vehicles;
 mod xml;
 

@@ -1,5 +1,6 @@
 // Runs on the reader's own game data: gear is picked by category and position, and no entry is named
 // here.
+import { around } from "./matrix5.mjs";
 import { pick, spend, type } from "./sr6char.mjs";
 
 /** Picks the option that has this in its text. */
@@ -310,6 +311,14 @@ export default ({ page, shot, newCampaign }) => ({
     await page.until("noise to take the dice", (d) =>
       document.querySelector(`button[aria-label="Roll Handling, remote for ${d}"]`)?.innerText.includes(" 0 dice"), drone);
     await type(page, "Noise", "0");
+    // Noise of the place does the same.
+    for (const [noise, wanted] of [[99, 0], [0, remote]]) {
+      await page.click("← Sheet");
+      await around(page, noise);
+      await page.click("⚔ Play");
+      await page.until(`${wanted} dice with noise ${noise}`, (d, n) =>
+        document.querySelector(`button[aria-label="Roll Handling, remote for ${d}"]`)?.innerText.includes(` ${n} dice`), drone, wanted);
+    }
     await page.until("the autosoft to run", () => {
       const box = document.querySelector('input[aria-label^="Run "]');
       box?.click();

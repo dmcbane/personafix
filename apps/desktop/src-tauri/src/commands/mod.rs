@@ -24,6 +24,7 @@ pub mod plugins;
 pub mod sheets;
 pub mod shop;
 pub mod sr6;
+pub mod surroundings;
 #[cfg(test)]
 pub(crate) mod test_support;
 pub mod try_out;

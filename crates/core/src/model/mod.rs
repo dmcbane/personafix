@@ -26,4 +26,5 @@ pub mod sr4_priorities;
 pub mod sr6;
 pub mod sr6_life;
 pub mod sr6_methods;
+pub mod surroundings;
 pub mod validation;
