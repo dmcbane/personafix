@@ -425,3 +425,72 @@ fn weapons_from_before_items_offer_no_ammunition() {
     // They aren't items, so nothing can change them.
     assert!(of(&c, &facts()).weapons[0].loadable.is_empty());
 }
+
+#[test]
+fn the_worse_hand_costs_two_dice() {
+    // SR4A p. 150, 158; SR5 core p. 178
+    for edition in [Edition::SR4, Edition::SR5] {
+        let held = |off: &str, more: Vec<OwnedItem>| {
+            let mut gun = pistol(edition);
+            gun.data["offhand"] = json!(off);
+            let mut items = vec![gun];
+            items.extend(more);
+            let gun = first(edition, items);
+            (gun.off_hand, gun.pool)
+        };
+        let (better, pool) = held("False", vec![]);
+        let less = pool.map(|p| p - 2);
+        assert_eq!(better, Some(false));
+        assert_eq!(held("True", vec![]), (Some(true), less));
+        if edition == Edition::SR5 {
+            let both = ware(json!({"ambidextrous": ""}));
+            assert_eq!(held("True", vec![both]), (None, pool));
+        }
+    }
+    // SR4 has nothing about it in the quality's data.
+    let mut gun = pistol(Edition::SR4);
+    gun.data["offhand"] = json!("True");
+    let mut c = character(Edition::SR4, vec![gun]);
+    c.base.qualities = vec![crate::model::qualities::Quality {
+        name: "Ambidextrous".to_string(),
+        ..Default::default()
+    }];
+    let found = of(&c, &facts());
+    assert_eq!(found.weapons[0].off_hand, None);
+}
+
+#[test]
+fn it_makes_no_difference_to_what_is_no_weapon_in_hand() {
+    let blade = json!({
+        "category": "Blades", "type": "Melee", "damage": "4P", "ap": "-", "cyberware": "True",
+    });
+    let found = first(Edition::SR5, vec![weapon("Built in", blade)]);
+    assert_eq!(found.off_hand, None);
+}
+
+#[test]
+fn half_a_range_is_rounded_up_in_sr4() {
+    // Arsenal p. 19
+    let mut net = weapon(
+        "Net",
+        json!({
+            "category": "Throwing Weapons", "type": "Ranged", "damage": "0", "ap": "-",
+            "range": {"$text": "Knife", "@multiply": "0.5"},
+        }),
+    );
+    net.quantity = 1.0;
+    let found = first(Edition::SR4, vec![net]);
+    // Strength 3: 3, 6 and 9 meters.
+    assert_eq!(found.ranges[0].bands, ["0-2", "3-3", "4-5", ""]);
+}
+
+#[test]
+fn rifles_under_the_other_name_have_a_range() {
+    let mut facts = facts();
+    let table = facts.ranges["Assault Rifles"].clone();
+    facts.ranges.insert("Sports Rifles".to_string(), table);
+    let mut rifle = pistol(Edition::SR4);
+    rifle.data["category"] = json!("Sporting Rifles");
+    let found = of(&character(Edition::SR4, vec![rifle]), &facts);
+    assert_eq!(found.weapons[0].ranges[0].bands[0], "0-50");
+}

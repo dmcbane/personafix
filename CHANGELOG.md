@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.121.0] - 2026-12-27
+
+### Added
+
+- A weapon can be held in the off hand, in SR4 and SR5: two dice less, unless the character uses both hands alike.
+- SR4 characters and critters have the maximum of Initiative that the books print. What raises Reaction or Intuition above the usual raises it too. Characters made before this keep having none.
+- A body that a spirit possesses shows the portrait, the description and the looks of its vessel. What the vessel wrote about its past, its contacts and its reputation stay with it.
+- The highest Essence, and using both hands alike, can be written by hand as a bonus in SR5.
+
+### Fixed
+
+- Only the best piece of worn armor counts for characters from before armor was kept as an item. SR5 added half of the others, SR4 all of them.
+- The Edge of a true drake (SR4) can reach what the book says for all of them, whatever its metatype.
+- An SR5 A.I. that is fragmented has a lower Essence.
+- An SR4 rifle had no ranges, and half a range is rounded up.
+
 ## [0.120.0] - 2026-12-27
 
 ### Added

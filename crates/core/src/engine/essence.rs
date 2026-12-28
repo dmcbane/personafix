@@ -49,11 +49,7 @@ fn meaning(tag: &str, edition: Edition) -> Option<(EffectKind, &'static str, f64
 }
 
 pub fn support(tag: &str, edition: Edition) -> Option<Support> {
-    meaning(tag, edition).map(|_| match tag {
-        // It's the ceiling that Essence never comes back up to.
-        "essencemax" => Support::Recorded,
-        _ => Support::Applied,
-    })
+    meaning(tag, edition).map(|_| Support::Applied)
 }
 
 /// The effect of a tag about Essence whose number is given.
@@ -262,7 +258,8 @@ pub fn of(base: &CharacterBase) -> Left {
     };
     let (cyberware, mut bioware) = (total(true), total(false));
     let hole = f64::from(base.essence_hole);
-    let full = f64::from(base.attributes.essence);
+    // One that is lower from the start takes no Magic.
+    let full = f64::from(base.attributes.essence) + sum(EffectKind::EssenceMaximum, "");
     let cyborg = effects.iter().any(|e| e.kind == EffectKind::CyborgEssence);
 
     if edition == Edition::SR4 {
@@ -409,6 +406,14 @@ mod tests {
             json!({"bonus": {"cyborgessence": ""}}),
         );
         assert_eq!(left(Edition::SR4, json!({}), vec![jar]), (10, 6, 6));
+    }
+
+    #[test]
+    fn sr5_essence_can_have_a_lower_maximum() {
+        let fragmented = || json!({"essencemax": "-1"});
+        assert_eq!(left(Edition::SR5, fragmented(), vec![]), (500, 0, 0));
+        let arm = ware(CYBER, "1", Some(1.0), json!({}));
+        assert_eq!(left(Edition::SR5, fragmented(), vec![arm]), (400, 1, 1));
     }
 
     #[test]

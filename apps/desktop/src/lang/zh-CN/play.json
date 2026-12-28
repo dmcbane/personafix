@@ -466,5 +466,11 @@
   "The plugin isn't for this edition": "该插件不适用于此版本",
   "{name} comes with it": "附带{name}",
   "{name} goes": "{name}会失去",
-  "Also runs while a character is being made": "创建角色时也会运行"
+  "Also runs while a character is being made": "创建角色时也会运行",
+  "in the off hand": "在非惯用手",
+  "in the better hand": "在惯用手",
+  "{name} in the off hand": "{name}用非惯用手持",
+  "In the off hand (-2 dice)": "非惯用手（-2 骰）",
+  "Highest Essence": "最高精华",
+  "Points, negative for less": "点数，减少则为负"
 }

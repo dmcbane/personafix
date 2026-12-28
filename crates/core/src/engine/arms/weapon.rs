@@ -10,7 +10,7 @@ use super::{
 use crate::engine::{effects::EffectKind as K, expr, pools::SkillPool};
 use crate::model::rule_table::Rule;
 use crate::model::said::{Said, k, name, word};
-use crate::model::{edition::Edition, items::OwnedItem};
+use crate::model::{character::CharacterBase, edition::Edition, items::OwnedItem};
 use crate::say;
 
 /// Skills SR4's smartlinks help with.
@@ -51,7 +51,17 @@ struct Weapon<'a> {
     problems: Vec<Said>,
 }
 
+/// Dice that the worse hand costs (SR4A p. 150, 158; SR5 core p. 178).
+const OFF_HAND: i32 = 2;
+
 impl User<'_> {
+    fn ambidextrous(&self) -> bool {
+        // SR4's data only has the name of the quality.
+        let by_name = |c: &CharacterBase| c.qualities.iter().any(|q| q.name == "Ambidextrous");
+        self.c.effects.iter().any(|e| e.kind == K::Ambidextrous)
+            || (self.edition() == Edition::SR4 && by_name(&self.c.base))
+    }
+
     pub(super) fn stats(&self, held: &Held) -> WeaponStats {
         let (item, edition) = (&held.item, self.edition());
         let mut out = WeaponStats {
@@ -123,10 +133,22 @@ impl User<'_> {
         out.ammo = weapon.capacity();
         out.ranges = weapon.ranges();
         out.conceal = weapon.conceal();
+        let owned = &self.c.base.items;
+        let in_hand = !implanted
+            && !weapon.unarmed()
+            && !weapon.ordnance()
+            && owned
+                .iter()
+                .any(|i| i.id == item.id && i.kind == "weapons/weapons")
+            && !self.ambidextrous();
+        out.off_hand = in_hand.then(|| item.field("offhand") == "True");
         match weapon.skill.clone() {
             Some(skill) => {
                 out.skill = skill.full_name();
                 (out.pool, out.specialization) = weapon.pool(&skill);
+                if out.off_hand == Some(true) {
+                    out.pool = out.pool.map(|dice| (dice - OFF_HAND).max(0));
+                }
             }
             None if weapon.ordnance() => {}
             None => weapon.problems.push(say!(
@@ -520,7 +542,12 @@ impl Weapon<'_> {
         let replaced = replaced.or_else(|| self.replaced("userange"));
         let main = match (&replaced, own) {
             (Some(name), _) => name.clone(),
-            (None, "") => self.item.field("category").to_string(),
+            (None, "") => match self.item.field("category") {
+                // One rifle has its category under another name than the table.
+                "Sporting Rifles" if self.sr4() => "Sports Rifles",
+                category => category,
+            }
+            .to_string(),
             (None, own) => own.to_string(),
         };
         let alternate = self.item.field("alternaterange").to_string();
@@ -563,7 +590,12 @@ impl Weapon<'_> {
             match expr::evaluate(text(table, band), vars.as_slice()) {
                 Ok(end) if end < 0.0 => ends.push(-1),
                 Ok(end) => {
-                    let end = (end.floor() * multiply).floor() * f64::from(percent) / 100.0;
+                    // Arsenal p. 19: half the range is rounded up.
+                    let end = match self.sr4() {
+                        true => (end.floor() * multiply).ceil(),
+                        false => (end.floor() * multiply).floor(),
+                    } * f64::from(percent)
+                        / 100.0;
                     ends.push(away_from_zero(end));
                 }
                 Err(e) => {

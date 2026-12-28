@@ -34,6 +34,7 @@ export default function CharacterSheetSection({
   apply,
   onRoll,
   onLoad,
+  onHand,
 }: {
   saved: ComputedCharacter;
   showSheet: boolean;
@@ -45,6 +46,7 @@ export default function CharacterSheetSection({
   apply: (events: LedgerEvent[]) => void;
   onRoll: (pool: number, label: string) => void;
   onLoad: (weapon: WeaponStats, ammunition: string) => void;
+  onHand: (weapon: WeaponStats, offHand: boolean) => void;
 }) {
   const { base, belongings, unapplied, pools, arms } = saved;
   const arts = martialArts(base.items);
@@ -278,7 +280,7 @@ export default function CharacterSheetSection({
           )}
           {arms.weapons.length > 0 && (
             <SheetSection title={t("Weapons")}>
-              <WeaponList arms={arms} busy={applying} onRoll={onRoll} onLoad={onLoad} />
+              <WeaponList arms={arms} busy={applying} onRoll={onRoll} onLoad={onLoad} onHand={onHand} />
             </SheetSection>
           )}
 

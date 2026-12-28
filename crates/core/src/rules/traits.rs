@@ -54,7 +54,7 @@ pub trait CharacterRules: Send + Sync {
     /// Effective armor rating given a list of individual armor ratings.
     /// SR4: full stacking (sum). SR5: highest + half of each additional (floor).
     fn effective_armor(&self, ratings: &[u32]) -> u32 {
-        ratings.iter().copied().sum()
+        ratings.iter().copied().max().unwrap_or(0)
     }
 
     /// Karma cost to initiate to `grade` (Awakened): 10 + (grade × 3).

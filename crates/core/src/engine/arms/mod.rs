@@ -74,6 +74,8 @@ pub struct WeaponStats {
     pub pool: Option<i32>,
     /// The specialization counted in the pool.
     pub specialization: String,
+    /// Held in the worse hand, which costs dice. None: it makes no difference.
+    pub off_hand: Option<bool>,
     pub damage: String,
     pub ap: String,
     /// "" before SR5.

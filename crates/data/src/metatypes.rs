@@ -392,6 +392,10 @@ fn option(
     let cost = field(data, cost_key).unwrap_or_default();
     Ok(MetatypeOption {
         limits: RacialLimits {
+            most_initiative: match edition {
+                Edition::SR4 => critters::most_initiative(get, 0)?,
+                _ => None,
+            },
             animal,
             metatype: Metatype::from(name),
             edition,

@@ -477,5 +477,11 @@
   "The plugin isn't for this edition": "Le plugin n'est pas pour cette édition",
   "{name} comes with it": "{name} vient avec",
   "{name} goes": "{name} disparaît",
-  "Also runs while a character is being made": "Fonctionne aussi pendant la création d'un personnage"
+  "Also runs while a character is being made": "Fonctionne aussi pendant la création d'un personnage",
+  "in the off hand": "dans la mauvaise main",
+  "in the better hand": "dans la bonne main",
+  "{name} in the off hand": "{name} dans la mauvaise main",
+  "In the off hand (-2 dice)": "Dans la mauvaise main (-2 dés)",
+  "Highest Essence": "Essence maximale",
+  "Points, negative for less": "Points, négatifs pour moins"
 }

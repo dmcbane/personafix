@@ -212,6 +212,8 @@ pub fn possess(
             *range = (range.0.min(*value), *value);
         }
     }
+    // It was about the spirit's own body.
+    limits.most_initiative = None;
     out.racial_limits = Some(limits);
     if !has_power(spirit, is_immune) {
         out.items.push(immunity);
@@ -260,6 +262,7 @@ fn of_the_mind(item: &OwnedItem) -> bool {
 /// An ordinary animal that mutated: everything can rise by half.
 pub fn make_mutant(limits: &mut RacialLimits, now: &Attributes) {
     limits.category = MUTANT.to_string();
+    limits.most_initiative = None;
     let half_more = |v: u8| v.saturating_add(v.div_ceil(2));
     for (value, range) in [
         (now.body, &mut limits.body),

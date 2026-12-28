@@ -199,7 +199,10 @@ async fn every_correction_is_expected() {
         let text = |field: &str| c[field].as_str().unwrap().to_string();
         let (kind, id) = (text("kind"), text("id"));
         // Those have a test of their own.
-        if known.contains(&(&kind, &id)) || c["field"] == "favoredpowers" {
+        if known.contains(&(&kind, &id))
+            || c["field"] == "favoredpowers"
+            || kind == "weapons/weapons"
+        {
             continue;
         }
         let (_, data) = entry(&pool, &kind, &id).await;
@@ -286,7 +289,7 @@ async fn additions_have_their_printed_price() {
             continue;
         };
         let (kind, source) = (c["kind"].as_str().unwrap(), c["source"].as_str().unwrap());
-        let seen = ["contacts/contacts", "books/books"].contains(&kind);
+        let seen = ["contacts/contacts", "books/books", "ranges/ranges"].contains(&kind);
         if sold.contains(&kind.split('/').next().unwrap()) {
             assert!(priced.contains(&(kind, &id)), "{kind} {id} has no price");
         } else if !seen {
@@ -300,6 +303,44 @@ async fn additions_have_their_printed_price() {
         }
         if kind != "books/books" {
             assert!(books.iter().any(|b| b == source), "{id}: no book {source}");
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Range {
+    id: String,
+    /// Of every range it has, with Strength 3.
+    bands: Vec<Vec<String>>,
+}
+
+/// Weapons whose range is only in the text of their book.
+#[tokio::test]
+#[ignore = "needs game_data.db and vendor/sr4-book"]
+async fn weapons_have_the_range_of_their_text() {
+    let pool = game().await;
+    let facts = personafix_data::arms::facts(&pool, Edition::SR4, &[])
+        .await
+        .unwrap();
+    let all: Vec<Range> = read("ranges");
+    assert!(!all.is_empty());
+    for expected in &all {
+        let (name, data) = entry(&pool, "weapons/weapons", &expected.id).await;
+        let mut d = plain(false);
+        d.attributes.strength = 3;
+        d.items.push(item("weapons/weapons", &name, 0, data));
+        let c = SR4Rules.apply_improvements(&d.as_base(), &[]);
+        let arms = arms::of(&c, &facts);
+        let weapon = arms.weapons.iter().find(|w| w.name == name).unwrap();
+        let bands: Vec<_> = weapon.ranges.iter().map(|r| r.bands.clone()).collect();
+        assert_eq!(bands, expected.bands, "{name}: {:?}", weapon.problems);
+    }
+    let known: BTreeSet<_> = all.iter().map(|r| r.id.as_str()).collect();
+    for c in read::<Value>("corrections") {
+        if c["field"] == "range" {
+            let id = c["id"].as_str().unwrap();
+            assert!(known.contains(id), "no test looks at the range of {id}");
         }
     }
 }

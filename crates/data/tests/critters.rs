@@ -333,3 +333,34 @@ async fn powers_of_spirits_are_listed_for_allies() {
         assert!(of(&[]).await.is_empty());
     }
 }
+
+#[tokio::test]
+#[ignore = "needs game_data.db"]
+async fn no_sr4_critter_is_faster_than_its_entry_says() {
+    let pool = game().await;
+    let options = critters::list(&pool, Edition::SR4).await.unwrap();
+    let (mut seen, mut held_back) = (0, 0);
+    for option in options.into_iter().filter(|o| !o.sprite) {
+        let force = option.most.min(6);
+        let order = CritterOrder {
+            id: option.id,
+            force,
+            ..Default::default()
+        };
+        let (draft, _) = critters::build(&pool, Edition::SR4, &order).await.unwrap();
+        let mut base = draft.as_base();
+        let limits = base.racial_limits.as_ref().unwrap();
+        let Some(most) = limits.most_initiative else {
+            continue;
+        };
+        base.qualities.push(Quality {
+            data: Some(serde_json::json!({"bonus": {"initiative": "50"}})),
+            ..Default::default()
+        });
+        let fast = SR4Rules.apply_improvements(&base, &[]).initiative;
+        assert!(fast >= i32::from(most), "{}: {fast} of {most}", option.name);
+        held_back += i32::from(fast == i32::from(most));
+        seen += 1;
+    }
+    assert!(seen > 300 && held_back > 300, "{seen} {held_back}");
+}

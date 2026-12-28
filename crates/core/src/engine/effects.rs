@@ -10,7 +10,7 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 use ts_rs::TS;
 
 use super::expr::{self, Variables};
@@ -273,6 +273,7 @@ pub enum EffectKind {
     EssenceHeals,
     /// The group of a skill with a reflex recorder is tried untrained at no penalty.
     RecorderEasesGroup,
+    /// Neither hand is the worse one.
     Ambidextrous,
     /// Spells of a category, or categories, are all that can be learned.
     OnlySpellCategory,
@@ -875,14 +876,17 @@ impl<V: Variables + ?Sized> Compiler<'_, V> {
         let mut e = Effect::new(EffectKind::Attribute, name, 0.0);
         e.value = self.number(tag, node, &["val", "value"]);
         e.min = self.number(tag, node, &["min"]);
-        e.max = if text(node, "max").ends_with("-natural") {
-            self.problem(say!(
-                "{tag}: maximum relative to the metatype is not supported",
-                tag
-            ));
-            0.0
-        } else {
-            self.number(tag, node, &["max"])
+        // "8-natural": 8, whatever the metatype says.
+        let most = text(node, "max");
+        e.max = match most.strip_suffix("-natural") {
+            Some(whatever) => {
+                let mut own = Effect::new(EffectKind::ReplaceAttributeLimits, name, 0.0);
+                own.max = self.number(tag, &json!({"max": whatever}), &["max"]);
+                own.aug = own.max;
+                self.out.effects.push(own);
+                0.0
+            }
+            None => self.number(tag, node, &["max"]),
         };
         e.aug = self.number(tag, node, &["aug"]);
         e.to_base = node.get("affectbase").is_some();
@@ -1067,7 +1071,7 @@ pub fn total(effects: &[Effect], kind: EffectKind, edition: Edition) -> f64 {
 }
 
 /// An attribute's metatype limits: minimum, maximum and augmented maximum.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Limits {
     pub min: f64,
     pub max: f64,
@@ -1243,6 +1247,26 @@ mod tests {
             attribute_total(&c.effects, "BOD", 4.0, HUMAN, Edition::SR5),
             11
         );
+    }
+
+    #[test]
+    fn a_maximum_can_be_the_same_for_every_metatype() {
+        let c = run(
+            Edition::SR4,
+            json!({"specificattribute": {"name": "EDG", "max": "8-natural"}}),
+            1.0,
+            None,
+        );
+        assert!(c.problems.is_empty());
+        for max in [6.0, 7.0, 9.0] {
+            let limits = Limits {
+                min: 1.0,
+                max,
+                aug: max,
+            };
+            let found = effective_limits(&c.effects, "EDG", limits);
+            assert_eq!((found.min, found.max, found.aug), (1.0, 8.0, 8.0));
+        }
     }
 
     #[test]

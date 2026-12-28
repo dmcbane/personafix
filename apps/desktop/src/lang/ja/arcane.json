@@ -312,7 +312,6 @@
   "{tag}: no attribute named": "{tag}：能力値の指定がありません",
   "{tag}: there is no '{limit}' limit": "{tag}：「{limit}」というリミットはありません",
   "'{tag}' is not supported yet": "「{tag}」にはまだ対応していません",
-  "{tag}: maximum relative to the metatype is not supported": "{tag}：メタタイプ基準の最大値には対応していません",
   "{tag}: {problem}": "{tag}：{problem}",
   "unknown value '{name}' in formula '{expr}'": "式「{expr}」に不明な値「{name}」があります",
   "rating {rating} is not listed in '{expr}'": "レーティング{rating}は「{expr}」にありません",

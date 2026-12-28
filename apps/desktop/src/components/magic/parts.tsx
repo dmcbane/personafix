@@ -59,11 +59,12 @@ export function Remove({ name, onClick, disabled }: { name: string; onClick: () 
   );
 }
 
-export function Check(props: { checked: boolean; onChange: (on: boolean) => void; disabled?: boolean; children: ReactNode }) {
+export function Check(props: { label?: string; checked: boolean; onChange: (on: boolean) => void; disabled?: boolean; children: ReactNode }) {
   return (
     <label className="flex items-center gap-1 text-xs text-cyber-text-dim">
       <input
         type="checkbox"
+        aria-label={props.label}
         checked={props.checked}
         disabled={props.disabled}
         onChange={(e) => props.onChange(e.target.checked)}

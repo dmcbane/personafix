@@ -199,7 +199,7 @@ const ratings = (connection: number, loyalty: number) => t("C{connection}/L{loya
 type Change = Extract<LedgerEvent, { ItemChanged: unknown }>["ItemChanged"]["change"];
 
 function describeChange(change: Change): string {
-  const { rating, grade, quantity, choice, equipped, wireless, bonded, loaded, rounds, active, stored, array, overclocked, by_hand, months, damage, home } = change;
+  const { rating, grade, quantity, choice, equipped, wireless, bonded, loaded, rounds, active, stored, array, overclocked, by_hand, months, damage, home, off_hand } = change;
   const there = <T>(value: T | null | undefined): value is T => value !== null && value !== undefined;
   const either = (value: boolean | null | undefined, yes: string, no: string) => there(value) && (value ? t(yes) : t(no));
   // In the order it was written.
@@ -221,6 +221,7 @@ function describeChange(change: Change): string {
     months: there(months) && t("paid for {n} months ahead", { n: months }),
     damage: there(damage) && t("damaged: {n}", { n: damage.filter((n, i) => i === 0 || n > 0).join(" / ") }),
     home: either(home, k("home"), k("not home")),
+    off_hand: either(off_hand, k("in the off hand"), k("in the better hand")),
   };
   return Object.keys(change)
     .map((key) => said[key as keyof Change])

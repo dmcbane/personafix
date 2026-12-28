@@ -314,7 +314,6 @@
   "{tag}: no attribute named": "{tag} : aucun attribut nommé",
   "{tag}: there is no '{limit}' limit": "{tag} : il n’y a pas de limite « {limit} »",
   "'{tag}' is not supported yet": "« {tag} » n’est pas encore pris en charge",
-  "{tag}: maximum relative to the metatype is not supported": "{tag} : un maximum relatif au métatype n’est pas pris en charge",
   "{tag}: {problem}": "{tag} : {problem}",
   "unknown value '{name}' in formula '{expr}'": "valeur « {name} » inconnue dans la formule « {expr} »",
   "rating {rating} is not listed in '{expr}'": "l’indice {rating} n’est pas prévu dans « {expr} »",

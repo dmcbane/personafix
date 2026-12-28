@@ -1,5 +1,6 @@
 import type { Arms, WeaponStats } from "../store/types";
 import Loaded from "./Loaded";
+import { Check } from "./magic/parts";
 import { weaponNumbers, weaponShown } from "./weaponNumbers";
 import { anything, name, said, t } from "../lang";
 
@@ -13,6 +14,8 @@ interface Props {
   onRoll: (pool: number, label: string) => void;
   /** Puts ammunition in a weapon; "" takes it out. */
   onLoad: (weapon: WeaponStats, ammunition: string) => void;
+  /** Puts a weapon in the worse hand, or back in the better one. */
+  onHand: (weapon: WeaponStats, offHand: boolean) => void;
 }
 
 /** "Short", or "Medium (-1)" with what it does to the dice. */
@@ -45,7 +48,7 @@ function Ranges({ weapon, bands }: { weapon: WeaponStats; bands: string[] }) {
 }
 
 /** Every weapon the character can use, with its final numbers. */
-export default function WeaponList({ arms, wounds = 0, lucky = false, busy, onRoll, onLoad }: Props) {
+export default function WeaponList({ arms, wounds = 0, lucky = false, busy, onRoll, onLoad, onHand }: Props) {
   return (
     <div className="space-y-2">
       {arms.weapons.map((w, i) => {
@@ -86,6 +89,11 @@ export default function WeaponList({ arms, wounds = 0, lucky = false, busy, onRo
               <p className="mt-1 text-xs text-cyber-text-dim">{t("With {names}", { names: w.parts.map(anything).join(", ") })}</p>
             )}
             <Loaded weapon={w} busy={busy} onLoad={onLoad} />
+            {w.off_hand !== null && (
+              <Check label={t("{name} in the off hand", { name: called })} checked={w.off_hand} disabled={busy} onChange={(off) => onHand(w, off)}>
+                {t("In the off hand (-2 dice)")}
+              </Check>
+            )}
             {w.problems.map((p) => (
               <p key={p.english} className="mt-1 text-xs text-cyber-yellow">{t("Not worked out: {problem}", { problem: said(p) })}</p>
             ))}

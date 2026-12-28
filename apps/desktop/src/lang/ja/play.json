@@ -465,5 +465,11 @@
   "The plugin isn't for this edition": "このプラグインはこの版には対応していません",
   "{name} comes with it": "{name}が付いてきます",
   "{name} goes": "{name}はなくなります",
-  "Also runs while a character is being made": "キャラクター作成中にも動作します"
+  "Also runs while a character is being made": "キャラクター作成中にも動作します",
+  "in the off hand": "利き手でない手に",
+  "in the better hand": "利き手に",
+  "{name} in the off hand": "{name}を利き手でない手に",
+  "In the off hand (-2 dice)": "利き手でない手 (-2ダイス)",
+  "Highest Essence": "最大エッセンス",
+  "Points, negative for less": "点数、減らすなら負の値"
 }

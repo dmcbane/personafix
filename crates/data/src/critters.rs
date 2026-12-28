@@ -623,6 +623,7 @@ pub async fn build(
         ..Default::default()
     };
     let mut limits = RacialLimits {
+        most_initiative: None,
         animal: None,
         metatype: Metatype::from(name.as_str()),
         edition,
@@ -685,6 +686,9 @@ pub async fn build(
         true => Some(small(number(numbers.get("inimax"), force)?)),
         false => None,
     };
+    if edition == Edition::SR4 && !sprite(&entry) && order.vessel.is_empty() {
+        limits.most_initiative = most_initiative(|field| Some(numbers.get(field)), force)?;
+    }
     limits.critter = Some(Critter {
         catalog_id: id,
         force,
@@ -887,6 +891,19 @@ fn inhabit(
         mine[tag] = value.clone();
     }
     Ok(())
+}
+
+/// The most Initiative there can be (SR4A p. 81). `field` finds a number of the entry.
+pub(crate) fn most_initiative<'a>(
+    field: impl Fn(&str) -> Option<&'a str>,
+    force: u8,
+) -> DataResult<Option<u8>> {
+    let mut most = 0;
+    // Some animals have an augmented maximum below the natural one.
+    for name in ["inimax", "iniaug"] {
+        most = most.max(number(field(name).unwrap_or("0"), force)?);
+    }
+    Ok((most > 0).then(|| small(most)))
 }
 
 pub(crate) fn no_critter(name: &str) -> DataError {

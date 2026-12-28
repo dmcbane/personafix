@@ -172,6 +172,9 @@ export default function PlayView({ onBack }: Props) {
   const load = (weapon: WeaponStats, loaded: string) =>
     void apply([{ ItemChanged: { item_id: weapon.id, item_name: weapon.name, change: { loaded }, nuyen: 0, karma: 0 } }]);
 
+  const hand = (weapon: WeaponStats, off_hand: boolean) =>
+    void apply([{ ItemChanged: { item_id: weapon.id, item_name: weapon.name, change: { off_hand }, nuyen: 0, karma: 0 } }]);
+
   const rollDice = (label = t("{dice}d6", { dice: dicePool }), dice = dicePool, edge = true) => {
     const r = edge ? thrown(dice, label) : rollPool(dice, label, glitches);
     if (edge && luck.next) setLuck({ ...luck, next: false });
@@ -481,7 +484,7 @@ export default function PlayView({ onBack }: Props) {
       <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4">
         <h2 className="text-sm font-semibold text-cyber-heading font-mono mb-3">// {t("Weapons")}</h2>
         {error && <p className="text-cyber-red text-xs font-mono mb-2">{error}</p>}
-        <WeaponList arms={saved.arms} lucky={luck.next} wounds={lessDice} busy={loading} onRoll={(dice, label) => rollDice(label, dice)} onLoad={load} />
+        <WeaponList arms={saved.arms} lucky={luck.next} wounds={lessDice} busy={loading} onRoll={(dice, label) => rollDice(label, dice)} onLoad={load} onHand={hand} />
       </div>
       {saved.actions.length > 0 && (
         <ActionCard

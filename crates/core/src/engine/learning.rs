@@ -1084,6 +1084,23 @@ mod tests {
         }
     }
 
+    /// No book gives dragons and other critters a maximum of their own, so what they start with
+    /// is where a skill ends, if that is more than others can have.
+    #[test]
+    fn a_critter_keeps_a_skill_above_the_usual_maximum() {
+        let mut c = base(Edition::SR4);
+        c.racial_limits = SR4Rules.racial_limits(&c.metatype);
+        c.racial_limits.as_mut().unwrap().critter = Some(Critter::default());
+        c.skills = vec![skill("Pistols", 8, &[]), skill("Longarms", 5, &[])];
+        let computed = SR4Rules.apply_improvements(&c, &[]);
+        let learning = of(&computed, &facts());
+        let [best, other] = ["Pistols", "Longarms"].map(|n| find(&learning.skills, n));
+        assert_eq!((best.from, best.most), (8, 8));
+        assert!(!best.blocked.is_empty());
+        assert_eq!((other.from, other.most), (5, 6));
+        assert!(other.blocked.is_empty());
+    }
+
     #[test]
     fn aptitude_lifts_only_its_skill_at_creation() {
         for edition in [Edition::SR4, Edition::SR5] {
@@ -1118,7 +1135,7 @@ mod tests {
 
     use super::*;
     use crate::engine::sheet::tests::base;
-    use crate::model::{qualities::Quality, skills::SkillGroup};
+    use crate::model::{critter::Critter, qualities::Quality, skills::SkillGroup};
     use crate::rules::{sr4::SR4Rules, sr5::SR5Rules, traits::CharacterRules};
     use serde_json::{Value, json};
 

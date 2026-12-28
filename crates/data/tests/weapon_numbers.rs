@@ -123,16 +123,12 @@ async fn every_weapon_has_numbers() {
             }
         }
     }
-    // SR4 gives these neither a range table nor the name of one.
+    // For these the SR4 books give neither a range table nor the name of one. The others need what
+    // `vendor/sr4-book` takes from the text of the books.
     let expected = [
-        ("Clubs", 1),
-        ("Crossbows", 2),
-        ("Cyberware Exotic Ranged Weapons", 2),
+        ("Cyberware Exotic Ranged Weapons", 1),
         ("Cyberware Throwing Weapons", 1),
-        ("Exotic Ranged Weapons", 2),
         ("Special Weapons", 1),
-        ("Sporting Rifles", 1),
-        ("Vehicle Weapons", 3),
     ];
     let expected = expected.map(|(category, n)| (category.to_string(), n));
     assert_eq!(no_ranges, BTreeMap::from(expected));

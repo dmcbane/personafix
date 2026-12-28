@@ -164,7 +164,7 @@ fn a_block_is_told_in_words() {
         "selecttext": "",
         "addqualities": {"addquality": "Made Up"},
         "laserveins": "3",
-        "ambidextrous": "",
+        "fame": "",
     });
     let said = meaning(&bonus, Edition::SR5, 2, On::Character);
     assert_eq!(

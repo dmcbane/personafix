@@ -330,6 +330,7 @@ pub fn map_racial_limits(
             .map_err(|_| ImportError::Invalid(format!("metatype cost is '{text}'")))?,
     };
     Ok(Some(RacialLimits {
+        most_initiative: None,
         animal: None,
         metatype: metatype.clone(),
         edition: Edition::SR5,

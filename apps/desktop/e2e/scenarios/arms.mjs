@@ -46,7 +46,21 @@ export default ({ page, shot, newCampaign }) => ({
     await page.text("Ares Alpha (4)");
     await page.select("Plain rounds");
     await page.text("Damage 11P AP -2");
+    // The box only changes once the character has.
+    const hand = async (off) => {
+      const box = "[aria-label='Ares Alpha in the off hand']";
+      await page.until("the box for the hand", (box) => !!document.querySelector(box), box);
+      await page.evaluate((box) => document.querySelector(box).click(), box);
+      await page.until("the other hand", (box, off) => document.querySelector(box).checked === off, box, off);
+    };
+    await hand(true);
+    await page.click("Roll Ares Alpha");
+    await page.text("Ares Alpha (2)");
+    await page.evaluate(() => document.querySelector("[aria-label='Ares Alpha in the off hand']").scrollIntoView({ block: "center" }));
     await shot("arms-sr5-play");
+    await hand(false);
+    await page.click("Roll Ares Alpha");
+    await page.until("four dice again", () => (document.body.innerText.match(/Ares Alpha \(4\)/g) ?? []).length > 1);
   },
 
   async "SR4 rifle runs out of modification slots"() {

@@ -27,12 +27,12 @@ Unsupported tags: `improvesensor` (1)
 | Items with bonuses | 2021 |
 | Items whose every bonus is understood | 2021 |
 | Bonus tags in the data | 5302 |
-| Applied to a computed value | 3618 |
+| Applied to a computed value | 3621 |
 | Read elsewhere | 1674 |
-| Stored, not used yet | 10 |
+| Stored, not used yet | 7 |
 | Unsupported | 0 |
 
-Not used yet: `fame` (4), `ambidextrous` (2), `essencemax` (1), `knowledgeskillkarmacostmin` (1), `selectmentorspirit` (1), `selectparagon` (1)
+Not used yet: `fame` (4), `knowledgeskillkarmacostmin` (1), `selectmentorspirit` (1), `selectparagon` (1)
 
 Unsupported tags: none
 
@@ -56,9 +56,3 @@ Entries of the books say what they do in `effects`, which 133 have. Every field 
 
 ## Supported tags with values the engine can't use
 
-- SR4 True Drake (+1 Power): specificattribute: maximum relative to the metatype is not supported
-- SR4 True Drake (+2 Powers): specificattribute: maximum relative to the metatype is not supported
-- SR4 True Drake (+3 Powers): specificattribute: maximum relative to the metatype is not supported
-- SR4 True Drake (+4 Powers): specificattribute: maximum relative to the metatype is not supported
-- SR4 True Drake (+5 Powers): specificattribute: maximum relative to the metatype is not supported
-- SR4 True Drake: specificattribute: maximum relative to the metatype is not supported

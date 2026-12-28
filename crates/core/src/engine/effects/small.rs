@@ -20,9 +20,8 @@ pub(super) fn support(tag: &str, edition: Edition) -> Option<Support> {
         | "defensetest"
         | "addesstophysicalcmrecovery"
         | "addesstostuncmrecovery"
-        | "reflexrecorderoptimization" => Some(Support::Applied),
-        // Weapons aren't said to be in one hand or the other.
-        "ambidextrous" => Some(Support::Recorded),
+        | "reflexrecorderoptimization"
+        | "ambidextrous" => Some(Support::Applied),
         _ => None,
     }
 }

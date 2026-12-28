@@ -3,13 +3,18 @@ use sqlx::SqlitePool;
 use tauri::State;
 
 use personafix_core::model::{
-    character::CharacterDraft, edition::Edition, house_rules::HouseRules, said::Said,
+    character::CharacterDraft,
+    details::{Details, Extras},
+    edition::Edition,
+    house_rules::HouseRules,
+    said::Said,
 };
 use personafix_core::{engine::changed, ledger::events::LedgerEvent};
 use personafix_data::critters::{self, CritterOption, CritterOrder};
 
 use super::{
-    character::{add_character_db, get_character_base_db, get_character_db},
+    character::{add_played_character, get_character_base_db, get_character_db},
+    details::load_extras_db,
     get_pool,
     house_rules::{game_for, game_of},
     ledger::{append_event, check_events_db},
@@ -124,8 +129,44 @@ pub async fn possess_db(
         reason,
         run_id: None,
     };
-    add_character_db(pool, &both, &[karma, nuyen]).await?;
+    let looks = body(load_extras_db(pool, vessel_id).await?);
+    add_played_character(pool, &both, &[karma, nuyen], &[], &looks).await?;
     Ok(both.id)
+}
+
+/// What anyone can see of a character. The rest stays with the mind that isn't there now.
+fn body(of: Extras) -> Extras {
+    let Details {
+        sex,
+        age,
+        height,
+        weight,
+        eyes,
+        hair,
+        skin,
+        description,
+        ..
+    } = of.details;
+    let mut portraits = of.portraits;
+    portraits.retain(|p| p.contact_id.is_empty());
+    for portrait in &mut portraits {
+        portrait.id = uuid::Uuid::new_v4().to_string();
+    }
+    Extras {
+        details: Details {
+            sex,
+            age,
+            height,
+            weight,
+            eyes,
+            hair,
+            skin,
+            description,
+            ..Default::default()
+        },
+        portraits,
+        chummer: None,
+    }
 }
 
 /// Returns the id of the new character.
@@ -144,10 +185,15 @@ pub async fn possess(
 mod tests {
     use super::*;
     use crate::commands::{
-        character::create_character_db, ledger::apply_with_grants, test_support::setup_test_db,
+        character::create_character_db, details::save_extras, ledger::apply_with_grants,
+        test_support::setup_test_db,
     };
     use personafix_core::engine::critter;
-    use personafix_core::model::{attributes::Metatype, items::OwnedItem};
+    use personafix_core::model::{
+        attributes::Metatype,
+        details::{Media, Portrait},
+        items::OwnedItem,
+    };
     use serde_json::json;
 
     async fn data() -> SqlitePool {
@@ -215,7 +261,38 @@ mod tests {
         append_event(&mut db, "ghost", &karma).await.unwrap();
         drop(db);
         add(&pool, "ghost", "critterpowers/powers", "Possession", "").await;
+        let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\x0DIHDR".to_vec();
+        png.extend([0, 0, 0, 1, 0, 0, 0, 1]);
+        let picture = |contact: &str| Portrait {
+            id: format!("picture of {contact}"),
+            contact_id: contact.to_string(),
+            media: Media::Png,
+            data: png.clone(),
+        };
+        let seen = Extras {
+            details: Details {
+                height: "1.80 m".to_string(),
+                description: "Scars".to_string(),
+                background: "Secret".to_string(),
+                ..Default::default()
+            },
+            portraits: vec![picture(""), picture("fixer")],
+            chummer: Some(json!({})),
+        };
+        let mut db = pool.acquire().await.unwrap();
+        save_extras(&mut db, "zed", &seen).await.unwrap();
+        drop(db);
         let id = possess_db(&pool, &game, "ghost", "zed").await.unwrap();
+        // It looks like the vessel, whose past stays its own.
+        let looks = load_extras_db(&pool, &id).await.unwrap();
+        assert_eq!(looks.details.height, "1.80 m");
+        assert_eq!(looks.details.description, "Scars");
+        assert_eq!(looks.details.background, "");
+        assert_eq!(looks.portraits.len(), 1);
+        assert_eq!(looks.portraits[0].contact_id, "");
+        assert_eq!(looks.chummer, None);
+        let own = load_extras_db(&pool, "zed").await.unwrap();
+        assert_eq!(own.portraits.len(), 2);
         let both = get_character_db(&pool, &id).await.unwrap();
         assert_eq!(both.base.name, "zed (Possessed)");
         assert_eq!(both.total_karma_earned - both.total_karma_spent, 7);

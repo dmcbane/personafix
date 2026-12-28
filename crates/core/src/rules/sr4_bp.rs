@@ -442,6 +442,7 @@ mod tests {
 
     fn human_limits() -> RacialLimits {
         RacialLimits {
+            most_initiative: None,
             animal: None,
             metatype: Metatype::Human,
             edition: Edition::SR4,

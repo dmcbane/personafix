@@ -361,6 +361,8 @@ pub struct ItemChange {
     pub by_hand: Option<ByHand>,
     /// It is, or isn't, where an A.I. lives.
     pub home: Option<bool>,
+    /// The weapon is held in the hand that isn't the better one.
+    pub off_hand: Option<bool>,
 }
 
 impl ItemChange {
@@ -402,6 +404,10 @@ impl ItemChange {
         if let (Some(home), Value::Object(data)) = (self.home, &mut item.data) {
             let home = if home { "True" } else { "False" };
             data.insert("homenode".to_string(), Value::String(home.to_string()));
+        }
+        if let (Some(off), Value::Object(data)) = (self.off_hand, &mut item.data) {
+            let off = if off { "True" } else { "False" };
+            data.insert("offhand".to_string(), Value::String(off.to_string()));
         }
         if let Some(grade) = &self.grade {
             regrade(item, grade);

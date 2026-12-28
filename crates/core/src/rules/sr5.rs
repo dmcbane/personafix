@@ -862,6 +862,7 @@ impl CharacterRules for SR5Rules {
         let edition = Edition::SR5;
         let limits = match metatype {
             Metatype::Human => RacialLimits {
+                most_initiative: None,
                 animal: None,
                 metatype: metatype.clone(),
                 edition,
@@ -883,6 +884,7 @@ impl CharacterRules for SR5Rules {
                 depth: None,
             },
             Metatype::Elf => RacialLimits {
+                most_initiative: None,
                 animal: None,
                 metatype: metatype.clone(),
                 edition,
@@ -904,6 +906,7 @@ impl CharacterRules for SR5Rules {
                 depth: None,
             },
             Metatype::Dwarf => RacialLimits {
+                most_initiative: None,
                 animal: None,
                 metatype: metatype.clone(),
                 edition,
@@ -925,6 +928,7 @@ impl CharacterRules for SR5Rules {
                 depth: None,
             },
             Metatype::Ork => RacialLimits {
+                most_initiative: None,
                 animal: None,
                 metatype: metatype.clone(),
                 edition,
@@ -946,6 +950,7 @@ impl CharacterRules for SR5Rules {
                 depth: None,
             },
             Metatype::Troll => RacialLimits {
+                most_initiative: None,
                 animal: None,
                 metatype: metatype.clone(),
                 edition,
@@ -973,17 +978,6 @@ impl CharacterRules for SR5Rules {
 
     fn max_skill_rating(&self) -> u8 {
         12
-    }
-
-    fn effective_armor(&self, ratings: &[u32]) -> u32 {
-        if ratings.is_empty() {
-            return 0;
-        }
-        let mut sorted = ratings.to_vec();
-        sorted.sort_unstable_by(|a, b| b.cmp(a));
-        let highest = sorted[0];
-        let stacked: u32 = sorted[1..].iter().map(|&r| r / 2).sum();
-        highest + stacked
     }
 }
 
@@ -2072,16 +2066,12 @@ mod tests {
     }
 
     #[test]
-    fn effective_armor_sr5_stacking() {
+    fn only_the_best_armor_counts() {
+        // Core p. 169
         let rules = rules();
-        // Single piece: full value
-        assert_eq!(rules.effective_armor(&[12]), 12);
-        // Two pieces: highest + floor(second / 2)
-        assert_eq!(rules.effective_armor(&[12, 9]), 12 + 4); // 9/2 = 4.5 → 4
-        // Three pieces: highest + floor(second/2) + floor(third/2)
-        assert_eq!(rules.effective_armor(&[12, 9, 6]), 12 + 4 + 3);
-        // Empty: 0
         assert_eq!(rules.effective_armor(&[]), 0);
+        assert_eq!(rules.effective_armor(&[12]), 12);
+        assert_eq!(rules.effective_armor(&[9, 12, 6]), 12);
     }
 
     #[test]

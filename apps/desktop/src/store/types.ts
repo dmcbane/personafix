@@ -158,7 +158,7 @@ export type LedgerEvent =
       ItemChanged: {
         item_id: string;
         item_name: string;
-        change: Partial<Pick<OwnedItem, "rating" | "grade" | "quantity" | "choice" | "equipped" | "wireless" | "bonded" | "loaded" | "rounds" | "active" | "stored" | "array" | "overclocked" | "by_hand">> & { months?: number; damage?: [number, number]; home?: boolean };
+        change: Partial<Pick<OwnedItem, "rating" | "grade" | "quantity" | "choice" | "equipped" | "wireless" | "bonded" | "loaded" | "rounds" | "active" | "stored" | "array" | "overclocked" | "by_hand">> & { months?: number; damage?: [number, number]; home?: boolean; off_hand?: boolean };
         nuyen: number;
         karma: number;
       };
@@ -1581,6 +1581,8 @@ export interface WeaponStats {
   /** null: the character can't use it. */
   pool: number | null;
   specialization: string;
+  /** null: it makes no difference. */
+  off_hand: boolean | null;
   damage: string;
   ap: string;
   /** "" before SR5. */

@@ -229,6 +229,7 @@ pub const TABLE: &[Row] = &[
         num("replaceattribute/max", "Highest value"),
         num("replaceattribute/aug", "Highest value with bonuses"),
     ]),
+    row(Sr5, "ambidextrous", "Combat", "Uses both hands alike", NONE),
     row(Sr5, "attributemaxclamp", "Attributes", "No bonus above the natural maximum", &[
         attribute(""),
     ]),
@@ -683,6 +684,9 @@ pub const TABLE: &[Row] = &[
     ),
     row(Sr5, "overclocker", "Matrix", "One attribute of a cyberdeck can be raised", NONE),
     // -- Essence and implants --
+    row(Sr5, "essencemax", "Essence and implants", "Highest Essence", &[
+        num("", "Points, negative for less"),
+    ]),
     row(Sr5, "essencepenalty", "Essence and implants", "Essence", &[
         num("", "Points, negative to lose some"),
     ]),

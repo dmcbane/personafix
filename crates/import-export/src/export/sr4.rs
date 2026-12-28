@@ -303,6 +303,7 @@ fn attribute_lines(
     let mut line = |code: &str, (min, max): (i32, i32), value: i32, total: i32| {
         let highest = match code {
             "EDG" | "MAG" | "RES" | "ESS" => max,
+            "INI" => limits.most_initiative.map_or(max * 3 / 2, i32::from),
             _ => max * 3 / 2,
         };
         let fields = [

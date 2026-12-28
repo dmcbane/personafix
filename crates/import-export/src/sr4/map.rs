@@ -109,6 +109,12 @@ impl AttributeSet<'_> {
     fn value(&self, code: &str) -> ImportResult<u8> {
         rating(self.node(code)?, "value")
     }
+    /// None: the file has 0, as for characters without a body.
+    fn most_initiative(&self) -> ImportResult<Option<u8>> {
+        let node = self.node("INI")?;
+        let most = rating(node, "metatypemax")?.max(rating(node, "metatypeaugmax")?);
+        Ok((most > 0).then_some(most))
+    }
     fn range(&self, code: &str) -> ImportResult<(u8, u8)> {
         let node = self.node(code)?;
         Ok((rating(node, "metatypemin")?, rating(node, "metatypemax")?))
@@ -149,6 +155,7 @@ pub async fn import_sr4(
     };
     let grades = &shop::grades(pool, Edition::SR4).await?;
     let mut racial_limits = RacialLimits {
+        most_initiative: attributes.most_initiative()?,
         animal: None,
         metatype: metatype.clone(),
         edition: Edition::SR4,

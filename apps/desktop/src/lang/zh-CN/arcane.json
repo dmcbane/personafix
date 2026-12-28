@@ -312,7 +312,6 @@
   "{tag}: no attribute named": "{tag}：未指明属性",
   "{tag}: there is no '{limit}' limit": "{tag}：没有“{limit}”界限",
   "'{tag}' is not supported yet": "尚不支持“{tag}”",
-  "{tag}: maximum relative to the metatype is not supported": "{tag}：不支持相对于种族的上限",
   "{tag}: {problem}": "{tag}：{problem}",
   "unknown value '{name}' in formula '{expr}'": "公式“{expr}”中有未知值“{name}”",
   "rating {rating} is not listed in '{expr}'": "“{expr}”中未列出等级 {rating}",

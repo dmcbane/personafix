@@ -422,3 +422,41 @@ async fn networks_run_their_apps() {
         }
     }
 }
+
+/// Options that a book offers for one vehicle go in no other.
+#[tokio::test]
+#[ignore = "needs game_data.db and the user's own SR6 books"]
+async fn options_of_one_vehicle_fit_only_that() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+    let url = format!("sqlite:{root}/game_data.db?mode=ro");
+    let pool = SqlitePool::connect(&url).await.unwrap();
+    let made = |kind: &str, data: Value| OwnedItem {
+        id: data["id"].as_str().unwrap().to_string(),
+        catalog_id: data["id"].as_str().unwrap().to_string(),
+        kind: kind.to_string(),
+        name: data["name"].as_str().unwrap().to_string(),
+        quantity: 1.0,
+        equipped: true,
+        data,
+        ..Default::default()
+    };
+    const VEHICLES: &str = "vehicles/vehicles";
+    let vehicles = entries(&pool, VEHICLES).await;
+    let vehicles: Vec<_> = vehicles.into_iter().map(|v| made(VEHICLES, v)).collect();
+    let mut seen = 0;
+    for option in entries(&pool, "vehicles/mods").await {
+        let fits = option["rules"]["fits"].as_array().cloned();
+        let fits = fits.unwrap_or_default();
+        let own = |v: &&OwnedItem| fits.contains(&json!(v.catalog_id));
+        if !vehicles.iter().any(|v| own(&v)) {
+            continue;
+        }
+        let option = made("vehicles/mods", option);
+        for vehicle in &vehicles {
+            let expected = Ok(own(&vehicle));
+            assert_eq!(goes_in(&option, vehicle), expected, "{}", option.name);
+        }
+        seen += 1;
+    }
+    assert_eq!(seen, 3);
+}

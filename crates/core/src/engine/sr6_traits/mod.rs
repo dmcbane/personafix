@@ -354,6 +354,7 @@ pub(crate) mod tests {
             let limits =
                 base.racial_limits
                     .unwrap_or_else(|| crate::model::attributes::RacialLimits {
+                        most_initiative: None,
                         body: (1, 6),
                         ..crate::rules::sr5::SR5Rules
                             .racial_limits(&base.metatype)

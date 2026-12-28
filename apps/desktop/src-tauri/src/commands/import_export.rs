@@ -682,6 +682,8 @@ mod tests {
         create_campaign_db(&pool, "c1", "C", "SR5").await.unwrap();
         let mut limits = dryad();
         limits.edition = Edition::SR5;
+        // Only SR4 has one.
+        limits.most_initiative = None;
         create_character_db(
             &pool,
             "ch1",

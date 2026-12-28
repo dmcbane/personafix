@@ -318,6 +318,11 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
             setShowDice(true);
             handleRoll(pool, label);
           }}
+          onHand={(weapon, off_hand) =>
+            void applyWithReload({
+              ItemChanged: { item_id: weapon.id, item_name: weapon.name, change: { off_hand }, nuyen: 0, karma: 0 },
+            })
+          }
           onLoad={(weapon, loaded) =>
             void applyWithReload({
               ItemChanged: { item_id: weapon.id, item_name: weapon.name, change: { loaded }, nuyen: 0, karma: 0 },

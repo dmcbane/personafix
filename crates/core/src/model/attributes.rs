@@ -120,6 +120,9 @@ pub struct RacialLimits {
     /// SR5 shapeshifters: the animal, where all the rest is about the metahuman.
     #[serde(default)]
     pub animal: Option<Animal>,
+    /// SR4: the most Initiative there can be, whatever raises it (SR4A p. 81). None: not known.
+    #[serde(default)]
+    pub most_initiative: Option<u8>,
 }
 
 /// The other form of a shapeshifter. Its attributes are in the order of

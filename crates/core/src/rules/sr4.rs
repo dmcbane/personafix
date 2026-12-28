@@ -14,7 +14,7 @@ use crate::say;
 
 use crate::engine::{
     availability, books, changed, critter,
-    effects::EffectKind,
+    effects::{EffectKind, Limits, effective_limits},
     fit,
     learning::{self, Trait},
     magic, natural_magic, resolver, resonance, sheet, stacker,
@@ -444,8 +444,14 @@ impl CharacterRules for SR4Rules {
             |base: u8, kind: EffectKind| (i32::from(base) + bonus(kind)).clamp(0, 255) as u8;
         let physical = self.physical_condition_monitor(attributes.body);
         let stun = self.stun_condition_monitor(attributes.willpower);
-        let initiative = self.initiative_score(attributes.reaction, attributes.intuition)
+        let mut initiative = self.initiative_score(attributes.reaction, attributes.intuition)
             + bonus(EffectKind::Initiative);
+        if let Some(most) = limits.as_ref().and_then(|l| l.most_initiative) {
+            // It moves with the maximums of the attributes it comes from.
+            let none = Limits::default();
+            let lifted = |code| effective_limits(&sheet.effects, code, none).aug as i32;
+            initiative = initiative.min(i32::from(most) + lifted("REA") + lifted("INT"));
+        }
         let old_dice = all_improvements.iter().map(|imp| match imp {
             Improvement::InitiativeDice { value } => *value,
             _ => 0,
@@ -522,6 +528,7 @@ impl CharacterRules for SR4Rules {
         let edition = Edition::SR4;
         let limits = match metatype {
             Metatype::Human => RacialLimits {
+                most_initiative: Some(18),
                 animal: None,
                 metatype: metatype.clone(),
                 edition,
@@ -543,6 +550,7 @@ impl CharacterRules for SR4Rules {
                 depth: None,
             },
             Metatype::Elf => RacialLimits {
+                most_initiative: Some(18),
                 animal: None,
                 metatype: metatype.clone(),
                 edition,
@@ -564,6 +572,7 @@ impl CharacterRules for SR4Rules {
                 depth: None,
             },
             Metatype::Dwarf => RacialLimits {
+                most_initiative: Some(16),
                 animal: None,
                 metatype: metatype.clone(),
                 edition,
@@ -585,6 +594,7 @@ impl CharacterRules for SR4Rules {
                 depth: None,
             },
             Metatype::Ork => RacialLimits {
+                most_initiative: Some(18),
                 animal: None,
                 metatype: metatype.clone(),
                 edition,
@@ -606,6 +616,7 @@ impl CharacterRules for SR4Rules {
                 depth: None,
             },
             Metatype::Troll => RacialLimits {
+                most_initiative: Some(16),
                 animal: None,
                 metatype: metatype.clone(),
                 edition,
@@ -690,6 +701,7 @@ mod tests {
         qualities::{Quality, QualityType},
         skills::Skill,
     };
+    use serde_json::json;
 
     fn rules() -> SR4Rules {
         SR4Rules
@@ -1040,6 +1052,40 @@ mod tests {
     }
 
     #[test]
+    fn initiative_stops_at_its_own_maximum() {
+        let mut base = make_base_character();
+        let mut limits = rules().racial_limits(&base.metatype).unwrap();
+        limits.most_initiative = Some(9);
+        base.racial_limits = Some(limits);
+        let quality = |bonus| Quality {
+            data: Some(json!({ "bonus": bonus })),
+            ..Default::default()
+        };
+        let score = |base: &CharacterBase| rules().apply_improvements(base, &[]).initiative;
+        assert_eq!(score(&base), 6);
+        base.qualities = vec![quality(json!({"initiative": "7"}))];
+        assert_eq!(score(&base), 9);
+        // What lifts its attributes lifts this too.
+        let lifts = json!({"specificattribute": {"name": "REA", "max": "2"}});
+        base.qualities.push(quality(lifts));
+        assert_eq!(score(&base), 11);
+    }
+
+    #[test]
+    fn metatypes_have_their_printed_initiative_maximum() {
+        // SR4A p. 81
+        let most = |m| rules().racial_limits(&m).unwrap().most_initiative;
+        let all = [
+            Metatype::Human,
+            Metatype::Elf,
+            Metatype::Dwarf,
+            Metatype::Ork,
+            Metatype::Troll,
+        ];
+        assert_eq!(all.map(most), [18, 18, 16, 18, 16].map(Some));
+    }
+
+    #[test]
     fn apply_improvements_computes_essence() {
         let mut base = make_base_character();
         base.augmentations.push(make_aug(
@@ -1350,11 +1396,12 @@ mod tests {
     }
 
     #[test]
-    fn effective_armor_sr4_is_full_sum() {
+    fn only_the_best_armor_counts() {
+        // SR4A p. 161
         let rules = SR4Rules;
         assert_eq!(rules.effective_armor(&[]), 0);
         assert_eq!(rules.effective_armor(&[12]), 12);
-        assert_eq!(rules.effective_armor(&[12, 9]), 21);
-        assert_eq!(rules.effective_armor(&[12, 9, 6]), 27);
+        assert_eq!(rules.effective_armor(&[9, 12]), 12);
+        assert_eq!(rules.effective_armor(&[12, 9, 6]), 12);
     }
 }
