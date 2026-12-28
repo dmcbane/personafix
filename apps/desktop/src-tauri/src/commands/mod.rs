@@ -1,34 +1,54 @@
+#[cfg(desktop)]
 pub mod book_texts;
 pub mod campaign;
 pub mod character;
+#[cfg(desktop)]
 pub mod chummer_settings;
+#[cfg(desktop)]
 pub mod critters;
 pub mod custom_data;
+#[cfg(desktop)]
 pub mod deletion;
 pub mod details;
+#[cfg(desktop)]
 pub mod editor;
+#[cfg(desktop)]
 pub mod entries;
+#[cfg(desktop)]
 pub mod fight;
 pub mod game_data;
 pub mod house_rules;
+#[cfg(desktop)]
 pub mod import_export;
+#[cfg(desktop)]
 pub mod kits;
 pub mod ledger;
+#[cfg(desktop)]
 pub mod life_modules;
+#[cfg(desktop)]
 pub mod magic;
 pub mod metatypes;
+#[cfg(desktop)]
 pub mod own_data;
 pub mod paths;
+#[cfg(desktop)]
 pub mod people;
+#[cfg(desktop)]
 pub mod plugin_data;
+#[cfg(desktop)]
 pub mod plugins;
+#[cfg(desktop)]
 pub mod sheets;
+#[cfg(desktop)]
 pub mod shop;
 pub mod sr6;
+#[cfg(desktop)]
 pub mod surroundings;
+#[cfg(desktop)]
 pub mod tabletop;
 #[cfg(test)]
 pub(crate) mod test_support;
+#[cfg(desktop)]
 pub mod try_out;
 
 use sqlx::SqlitePool;

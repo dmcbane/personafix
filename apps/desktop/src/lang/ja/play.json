@@ -1141,5 +1141,12 @@
   "{n} box | {n} boxes": {
     "other": "{n}ボックス"
   },
-  "another dose": "もう一服"
+  "another dose": "もう一服",
+  "The game data isn't on this phone, so some numbers and texts are missing.": "このスマートフォンにはゲームデータがないため、一部の数値とテキストが欠けている。",
+  "Condition": "状態",
+  "Campaigns": "キャンペーン",
+  "There are no characters in this campaign.": "このキャンペーンにはキャラクターがいない。",
+  "Open a campaign file": "キャンペーンファイルを開く",
+  "Send yourself the .srx file of a campaign from your computer. The app works on a copy of its own.": "パソコンからキャンペーンの.srxファイルを自分に送る。アプリは自分用のコピーで動作する。",
+  "This file isn't a personafix campaign": "このファイルはpersonafixのキャンペーンではない"
 }

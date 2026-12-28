@@ -1186,5 +1186,12 @@
     "other": "{n} caixas",
     "many": "{n} caixas"
   },
-  "another dose": "mais uma dose"
+  "another dose": "mais uma dose",
+  "The game data isn't on this phone, so some numbers and texts are missing.": "Os dados do jogo não estão neste telefone, por isso faltam alguns números e textos.",
+  "Condition": "Condição",
+  "Campaigns": "Campanhas",
+  "There are no characters in this campaign.": "Não há personagens nesta campanha.",
+  "Open a campaign file": "Abrir um arquivo de campanha",
+  "Send yourself the .srx file of a campaign from your computer. The app works on a copy of its own.": "Envie para si o arquivo .srx de uma campanha do seu computador. O aplicativo trabalha com uma cópia própria.",
+  "This file isn't a personafix campaign": "Este arquivo não é uma campanha do personafix"
 }

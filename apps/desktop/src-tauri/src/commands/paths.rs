@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize};
 use tauri::State;
@@ -12,10 +13,29 @@ pub struct RecentCampaign {
     pub last_opened: String,
 }
 
+static FOLDER: OnceLock<PathBuf> = OnceLock::new();
+
+/// Phones have their own idea of where an app keeps its files, and say it when the app starts.
+#[cfg(mobile)]
+pub(crate) fn keep_files_in(folder: PathBuf) {
+    // Android starts the app's window anew in the same process: it is the same folder then.
+    let _ = FOLDER.set(folder);
+}
+
+fn folder_of(said: Option<&PathBuf>, usual: Option<PathBuf>) -> Option<PathBuf> {
+    said.cloned()
+        .or_else(|| usual.map(|folder| folder.join("personafix")))
+}
+
+/// Where the app keeps its files.
+pub(crate) fn own_folder() -> Option<PathBuf> {
+    folder_of(FOLDER.get(), dirs::data_dir())
+}
+
 // -- Recent campaigns helpers (filesystem, no pool needed) --
 
 fn recent_campaigns_path() -> Option<PathBuf> {
-    dirs::data_dir().map(|d| d.join("personafix").join("recent_campaigns.json"))
+    own_folder().map(|folder| folder.join("recent_campaigns.json"))
 }
 
 fn unix_now_string() -> String {
@@ -77,9 +97,8 @@ pub(super) async fn remember_campaign(state: &AppState, campaign: &str, name: &s
 }
 
 pub(super) fn campaigns_dir() -> PathBuf {
-    dirs::data_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join("personafix")
+    own_folder()
+        .unwrap_or_else(|| PathBuf::from("./personafix"))
         .join("campaigns")
 }
 
@@ -154,6 +173,17 @@ pub async fn get_recent_campaigns(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_phone_says_where_files_are_kept() {
+        let (phone, usual) = (PathBuf::from("/data/app"), PathBuf::from("/home/me"));
+        assert_eq!(folder_of(Some(&phone), Some(usual.clone())), Some(phone));
+        assert_eq!(
+            folder_of(None, Some(usual)),
+            Some("/home/me/personafix".into())
+        );
+        assert_eq!(folder_of(None, None), None);
+    }
 
     #[test]
     fn the_last_opened_comes_first_and_once() {

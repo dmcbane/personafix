@@ -37,12 +37,12 @@ fn io(what: &str, path: &Path, e: impl std::fmt::Display) -> AppError {
 
 /// Where the player's own files of this kind are kept.
 pub(crate) fn own_file(name: &str) -> Result<PathBuf, AppError> {
-    let folder = dirs::data_dir().ok_or_else(|| AppError {
+    let folder = super::paths::own_folder().ok_or_else(|| AppError {
         said: None,
         kind: "io".to_string(),
         message: "This computer has no folder for the app's files".to_string(),
     })?;
-    Ok(folder.join("personafix").join(name))
+    Ok(folder.join(name))
 }
 
 /// None yet: an empty list.

@@ -485,11 +485,11 @@ three above; most stats of SR5 weapons, vehicles and critters (a sample of price
 gear, vehicles and Companion qualities entry by entry; SR4 data printed as prose or in pictures.
 
 ## PE — Phones and tablets (plan: `docs/mobile-plan.md`)
-- id: PE-1  status: todo   deps: [PD-4] desc: Trial on Android: one character on a real phone. The six questions in `docs/mobile-plan.md` were decided on 2026-12-27. Needs Dale's phone for the trial.
+- id: PE-1  status: todo   deps: [PD-4] desc: Trial on Android: one character on a real phone. The six questions in `docs/mobile-plan.md` were decided on 2026-12-27. Built on `feature/android` (2026-12-28) and tried in the emulator; needs Dale's phone for the trial.
 - id: PE-2  status: todo   deps: [PE-1] desc: Files on phones: copy in, export, open from other apps, own folder, game data.
 - id: PE-3  status: todo   deps: [PE-2] desc: Reading characters of all three editions on a phone and tablet.
 - id: PE-4  status: todo   deps: [PE-3] desc: Tracking play: damage, Edge, ammunition, karma, nuyen.
 - id: PE-5  status: todo   deps: [PE-4] desc: Handing a character over between devices.
 - id: PE-6  status: parked deps: [PE-5] desc: iOS. Needs a Mac and Apple's paid developer programme; Dale has neither Mac nor iPhone or iPad (2026-12-27). A page from the hub is the other way, see `docs/mobile-plan.md`.
-- id: PE-7  status: todo   deps: [PE-5] desc: Hub on phones.
+- id: PE-7  status: todo   deps: [PE-5] desc: Hub on phones, for players; the game master stays on the desktop.
 - id: PE-8  status: todo   deps: [PE-5] desc: Release: CI, signing, guide; stores only if decided.

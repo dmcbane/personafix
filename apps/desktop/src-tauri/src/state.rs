@@ -7,7 +7,9 @@ use personafix_data::layer::Layer;
 use sqlx::SqlitePool;
 use tokio::sync::{Mutex, RwLock};
 
-use crate::commands::{custom_data, house_rules::own_file, plugins::Waiting};
+#[cfg(desktop)]
+use crate::commands::plugins::Waiting;
+use crate::commands::{custom_data, house_rules::own_file};
 use crate::error::AppError;
 
 /// Layers kept ready, so that going back and forth between characters is quick.
@@ -56,10 +58,12 @@ pub struct AppState {
     pub game_data_pool: Arc<RwLock<Option<SqlitePool>>>,
     game_data: Mutex<GameData>,
     /// What a plugin has proposed, until the player says yes or asks for something else.
+    #[cfg(desktop)]
     pub proposed: Mutex<Option<Waiting>>,
     /// Why the last opened campaign isn't in the list of recent ones, until that is shown.
     pub recents_problem: Mutex<Option<AppError>>,
     /// What is being fetched from a hub.
+    #[cfg(desktop)]
     pub reading: crate::hub::reading::Reading,
 }
 
@@ -69,8 +73,10 @@ impl AppState {
             campaign: RwLock::new(None),
             game_data_pool: Arc::new(RwLock::new(None)),
             game_data: Mutex::new(GameData::default()),
+            #[cfg(desktop)]
             proposed: Mutex::new(None),
             recents_problem: Mutex::new(None),
+            #[cfg(desktop)]
             reading: Default::default(),
         }
     }

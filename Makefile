@@ -1,4 +1,4 @@
-.PHONY: dev build test test-all test-core test-desktop test-migrate lint fmt clean install migrate extract-sr6-book check-sr6-book test-sr4-book test-sr6-book extract-texts test-book-text plugins test-plugins check-wasm chummer-data game-data rebuild-game-data game-data-status copy-book-data test-browser help check-deps setup
+.PHONY: dev build apk test test-all test-core test-desktop test-migrate lint fmt clean install migrate extract-sr6-book check-sr6-book test-sr4-book test-sr6-book extract-texts test-book-text plugins test-plugins check-wasm chummer-data game-data rebuild-game-data game-data-status copy-book-data test-browser help check-deps setup
 
 DESKTOP_DIR = apps/desktop
 GAME_DATA = game_data.db
@@ -52,6 +52,9 @@ dev: check-deps ## Launch the desktop app in development mode
 
 build: check-deps ## Build production desktop installers (AppImage, deb, dmg, msi)
 	cd $(DESKTOP_DIR) && npm run tauri build
+
+apk: ## Build the unsigned Android app for 64-bit ARM phones (needs JAVA_HOME, ANDROID_HOME, NDK_HOME)
+	cd $(DESKTOP_DIR) && npm run tauri -- android build --apk --target aarch64 --ci
 
 test: check-deps ## Run all Rust tests (excludes migration tests that need vendor/ data)
 	cargo test

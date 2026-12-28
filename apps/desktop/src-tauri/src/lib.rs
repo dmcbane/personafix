@@ -1,24 +1,48 @@
+// Phones only have a part of the commands, see `docs/mobile-plan.md`.
+#![cfg_attr(mobile, allow(dead_code))]
+
 mod commands;
 mod error;
+#[cfg(desktop)]
 mod hub;
+#[cfg(desktop)]
 mod lang;
+#[cfg(desktop)]
 mod pages;
+#[cfg(desktop)]
 mod plugins;
 mod state;
 
 /// For tests of the whole app.
+#[cfg(desktop)]
 #[doc(hidden)]
 pub use hub::viewer as hub_viewer;
 
 use state::AppState;
 
+/// State and commands of the companion on phones.
+#[cfg(mobile)]
+fn companion(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
+    builder
+        .manage(AppState::new())
+        .invoke_handler(tauri::generate_handler![
+            commands::campaign::open_campaign,
+            commands::campaign::take_in_campaign,
+            commands::character::list_characters,
+            commands::character::get_character,
+            commands::paths::get_recent_campaigns,
+        ])
+}
+
 /// State and commands, for the app and for the end-to-end test's mock runtime.
+#[cfg(desktop)]
 pub fn configure<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
     builder
         .manage(AppState::new())
         .invoke_handler(tauri::generate_handler![
             commands::campaign::create_campaign,
             commands::campaign::open_campaign,
+            commands::campaign::take_in_campaign,
             commands::character::list_characters,
             commands::character::get_starting_balance,
             commands::character::get_character,
@@ -188,7 +212,27 @@ pub fn configure<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builde
         ])
 }
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
+#[cfg(mobile)]
+#[tauri::mobile_entry_point]
+pub fn run() {
+    companion(tauri::Builder::default())
+        .plugin(tauri_plugin_fs::init())
+        .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            use tauri::Manager;
+            commands::paths::keep_files_in(app.path().app_data_dir()?);
+            // The usual folder for temporary files isn't the app's to write to.
+            let passing = app.path().app_cache_dir()?;
+            std::fs::create_dir_all(&passing)?;
+            let _ = tempfile::env::override_temp_dir(&passing);
+            Ok(())
+        })
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}
+
+#[cfg(desktop)]
 pub fn run() {
     // Before there is any window.
     if std::env::args_os()

@@ -63,10 +63,9 @@ fn answer(mut stream: TcpStream, window: &Window, dist: &Path) {
         let (status, reply) = call(window, std::str::from_utf8(&body).unwrap());
         (status, "application/json", reply.into_bytes())
     } else {
-        let file = if path == "/" {
-            "index.html"
-        } else {
-            &path[1..]
+        let file = match path.split('?').next().unwrap() {
+            "/" => "index.html",
+            file => &file[1..],
         };
         let kind = match Path::new(file).extension().and_then(|e| e.to_str()) {
             Some("html") => "text/html",

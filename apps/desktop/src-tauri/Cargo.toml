@@ -6,6 +6,10 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[lib]
+# Phones load the app as a library.
+crate-type = ["staticlib", "cdylib", "rlib"]
+
 [features]
 # Tests of plugins that `make plugins` has built
 built-plugins = []
@@ -17,8 +21,6 @@ serde_json = { workspace = true }
 [dependencies]
 personafix-core = { workspace = true }
 personafix-data = { workspace = true }
-personafix-import-export = { workspace = true }
-personafix-hub = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 base64 = { workspace = true }
@@ -30,6 +32,12 @@ tauri-plugin-shell = "2"
 tauri-plugin-dialog = "2"
 uuid = { version = "1", features = ["v4"] }
 dirs = "6"
+tempfile = "3"
+
+# Not on phones: sheets as pages, plugins, the hub, files of other programs
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+personafix-import-export = { workspace = true }
+personafix-hub = { workspace = true }
 # Sheets as pages: layout, PDF and preview
 typst = "0.15"
 typst-pdf = "0.15"
@@ -40,7 +48,6 @@ fontdb = "0.23"
 # The order of names in other languages: Typst brings the same version already
 icu_collator = "2.4"
 icu_locale_core = "2.4"
-tempfile = "3"
 open = "5"
 # Plugins: Typst brings the same version of wasmi already
 wasmi = { version = "1.1", default-features = false, features = ["std", "simd"] }
@@ -55,6 +62,9 @@ http-body-util = "0.1"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 rustls-native-certs = "0.8"
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+
+[target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
+tauri-plugin-fs = "2"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 rustix = { version = "1", features = ["process"] }

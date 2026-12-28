@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 
+use personafix_core::say;
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
 use sqlx::sqlite::SqliteConnectOptions;
@@ -154,6 +155,72 @@ pub async fn open_campaign(path: String, state: State<'_, AppState>) -> Result<C
     Ok(campaign)
 }
 
+/// Copies a campaign from elsewhere into the app's folder, once it is sure that it is one. The
+/// original is only read.
+pub async fn take_in(dir: &Path, source: &mut impl std::io::Read) -> Result<PathBuf, AppError> {
+    let io = |e: std::io::Error| AppError {
+        said: None,
+        kind: "io".to_string(),
+        message: e.to_string(),
+    };
+    std::fs::create_dir_all(dir).map_err(io)?;
+    let mut copy = tempfile::Builder::new()
+        .prefix("new-")
+        .suffix(".part")
+        .tempfile_in(dir)
+        .map_err(io)?;
+    std::io::copy(source, &mut copy).map_err(io)?;
+    let pool = SqlitePool::connect_with(options(copy.path())).await?;
+    let one = sqlx::query("SELECT id FROM campaigns LIMIT 1");
+    let found = match one.fetch_one(&pool).await {
+        Ok(_) => open_campaign_db(&pool).await,
+        Err(sqlx::Error::Database(_) | sqlx::Error::RowNotFound) => Err(AppError::validation(
+            say!("This file isn't a personafix campaign"),
+        )),
+        Err(e) => Err(e.into()),
+    };
+    pool.close().await;
+    found?;
+    let path = dir.join(format!("{}.srx", uuid::Uuid::new_v4()));
+    copy.persist_noclobber(&path).map_err(|e| io(e.error))?;
+    Ok(path)
+}
+
+/// Phones give an address where the desktop gives a path.
+#[cfg(mobile)]
+fn chosen(app: &tauri::AppHandle, file: &str) -> std::io::Result<std::fs::File> {
+    use tauri_plugin_fs::{FilePath, FsExt, OpenOptions};
+    let Ok(file) = file.parse::<FilePath>();
+    let mut read = OpenOptions::new();
+    read.read(true);
+    app.fs().open(file, read)
+}
+
+/// Brings a file that the player has chosen to where the app can work with it, and says where.
+#[cfg(mobile)]
+#[tauri::command]
+pub async fn take_in_campaign(file: String, app: tauri::AppHandle) -> Result<String, AppError> {
+    let mut source = chosen(&app, &file).map_err(|e| AppError {
+        said: None,
+        kind: "io".to_string(),
+        message: e.to_string(),
+    })?;
+    let path = take_in(&campaigns_dir(), &mut source).await?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+#[cfg(desktop)]
+#[tauri::command]
+pub async fn take_in_campaign(file: String) -> Result<String, AppError> {
+    let mut source = std::fs::File::open(&file).map_err(|e| AppError {
+        said: None,
+        kind: "io".to_string(),
+        message: format!("{file}: {e}"),
+    })?;
+    let path = take_in(&campaigns_dir(), &mut source).await?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -283,6 +350,40 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(name, "Test Campaign");
+    }
+
+    #[tokio::test]
+    async fn a_campaign_is_copied_and_the_original_stays() {
+        let folder = tempfile::tempdir().unwrap();
+        let theirs = folder.path().join("sent.srx");
+        let made = options(&theirs).create_if_missing(true);
+        let pool = SqlitePool::connect_with(made).await.unwrap();
+        create_campaign_db(&pool, "c1", "Sent", "SR6")
+            .await
+            .unwrap();
+        pool.close().await;
+        let before = std::fs::read(&theirs).unwrap();
+        let own = folder.path().join("own");
+
+        let mut source = std::fs::File::open(&theirs).unwrap();
+        let path = take_in(&own, &mut source).await.unwrap();
+        assert!(path.starts_with(&own) && path.extension().unwrap() == "srx");
+        let pool = SqlitePool::connect_with(options(&path)).await.unwrap();
+        assert_eq!(open_campaign_db(&pool).await.unwrap().name, "Sent");
+        pool.close().await;
+        assert_eq!(std::fs::read(&theirs).unwrap(), before);
+    }
+
+    #[tokio::test]
+    async fn what_is_no_campaign_is_not_taken_in() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut half = &b"SQLite format 3\0 and then nothing"[..];
+        for source in [&mut &b"a holiday picture"[..], &mut &b""[..], &mut half] {
+            let refused = take_in(folder.path(), source).await.unwrap_err();
+            assert_eq!(refused.message, "This file isn't a personafix campaign");
+        }
+        // Nothing is left of it either.
+        assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 0);
     }
 
     #[tokio::test]

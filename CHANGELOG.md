@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- First trial of the companion for Android, for players: opens a copy of a campaign's file and shows its characters,
+  with attributes, condition, weapons, skills and qualities. It doesn't change anything yet. `make apk` builds it.
+
+### Changed
+
+- Tauri's JavaScript packages have the same version as its Rust ones.
+
 ## [0.146.1] - 2026-12-28
 
 ### Security

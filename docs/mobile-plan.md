@@ -1,6 +1,6 @@
 # Phones and tablets: plan for Android and iOS
 
-Status: **decided 2026-12-27** (all six questions below). Nothing is built. Written 2026-12-26 at version 0.91.0, for backlog items PE-1 to PE-8.
+Status: **decided 2026-12-27** (all six questions below). PE-1 is built and waits for its trial on a real phone. Written 2026-12-26 at version 0.91.0, for backlog items PE-1 to PE-8.
 The original plan (phase 3 of the implementation plan) wanted a companion for the table, made with Tauri from the same Rust core and React screens. This plan keeps that and adds what the app has become since.
 
 ## Recommendation in short
@@ -9,6 +9,9 @@ The original plan (phase 3 of the implementation plan) wanted a companion for th
 2. **Android first**, iOS second, from the same code. Android can be built and tried on Linux; iOS needs a Mac.
 3. **No public store at first**: an APK for Android, TestFlight for iOS.
 4. A first step of a few screens on a real phone before anything else is decided for good.
+
+**Who it is for** (Dale, 2026-12-28): players who look after their own character during a session. Running the session
+(fights, opponents, chases, the group) stays on the desktop.
 
 ## Decided by Dale, 2026-12-27
 
@@ -51,6 +54,25 @@ bigger step, since the hub would then keep the real character.
 - **Screens.** 148 component files, hardly any of which adapt to a narrow window. New screens for the companion are cheaper than bending all the old ones. Store, translations and number formats can be shared.
 - **Interruptions.** A phone may end the app at any moment. Every change is already written to the ledger at once; half-typed input isn't kept.
 
+## The trial (PE-1), 2026-12-28
+
+The companion is the same Tauri project as the desktop app, with a short list of commands and screens of its own
+(`apps/desktop/src/phone`). Sheets as pages, plugins, the hub and files of Chummer aren't compiled into it.
+
+| | Release build in the emulator (x86_64, Android 16) | Real phone |
+|---|---|---|
+| Size of the APK | 33 MB for one kind of processor, of which 30 MB are the Rust library | |
+| Start until the first screen | 0.2 to 0.3 s | |
+| Memory with a character open | 98 MB (PSS) | |
+
+An emulator on a desktop computer is faster than a phone, so the last column decides. Tried there: choosing a file with
+Android's own picker, a copy in the app's folder with the original unchanged, SR4 and SR5 characters, back gesture, being
+ended in between, a file that is no campaign. Not tried: SR6 characters, other makers' phones, tablets.
+
+- The project is made for Android 7 and later, which is what Tauri needs.
+- Android's backup of the app is off, so no character leaves the phone unasked. Until PE-2 has an export, the desktop's file is the backup.
+- `make apk` builds it (tools: JDK 17, Android SDK 36 with its NDK, Rust's Android targets). The result has to be signed.
+
 ## Stores
 
 - **Shadowrun is somebody else's.** Apple's 5.2.1 rules out protected material without permission, and Google has similar rules. A public store entry needs a neutral name and pictures, no book data, and a careful look at the rights first. This is the main reason to start without stores.
@@ -69,7 +91,7 @@ Each ends with something that can be tried on a real phone.
 | PE-4 | **Play.** Damage, Edge, ammunition, spirits and sprites, karma, nuyen, undo of the last entry as a new entry. | An evening can be tracked with one hand and arrives in the ledger on the desktop. |
 | PE-5 | **Handing over.** One device has the character for changes; the others show that and only read. | Two devices can't both change it unnoticed; a lost phone can be overruled. |
 | PE-6 | **iOS.** The same on iPhone and iPad, files in the Files app, signing, TestFlight. | PE-2 to PE-5 pass on a real device. |
-| PE-7 | **Hub on phones.** Invitation as a QR code, keys in the system's store, reading and sending; handing over through the hub. | A player and a game master get through an evening with phones only. |
+| PE-7 | **Hub on phones.** Invitation as a QR code, keys in the system's store, reading and sending; handing over through the hub. | A player gets a character onto the phone through the hub, plays an evening and hands it back; the game master is at a desktop. |
 | PE-8 | **Release.** Builds in CI (Android on every change, iOS for tags), signing keys as secrets, a guide; stores only if decided. | Others can install and update it. |
 
 ## Risks

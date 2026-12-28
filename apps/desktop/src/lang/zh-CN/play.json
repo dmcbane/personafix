@@ -1143,5 +1143,12 @@
   "{n} box | {n} boxes": {
     "other": "{n}格"
   },
-  "another dose": "又一剂"
+  "another dose": "又一剂",
+  "The game data isn't on this phone, so some numbers and texts are missing.": "此手机上没有游戏数据,因此缺少部分数值和文本。",
+  "Condition": "状态",
+  "Campaigns": "战役",
+  "There are no characters in this campaign.": "此战役中没有角色。",
+  "Open a campaign file": "打开战役文件",
+  "Send yourself the .srx file of a campaign from your computer. The app works on a copy of its own.": "从电脑把战役的 .srx 文件发给自己。应用只在自己的副本上工作。",
+  "This file isn't a personafix campaign": "此文件不是 personafix 战役"
 }
