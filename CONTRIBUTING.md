@@ -28,7 +28,8 @@ make dev        # Launch the app
 ```sh
 make help          # Show all available commands
 make test          # Run the Rust tests that need no game data
-make test-all      # Run all Rust tests (needs vendor/ and game_data.db, see the README)
+make test-all      # Run all Rust tests (needs vendor/ and game_data.db, see docs/setup.md)
+make game-data     # Make game_data.db from scratch, see docs/setup.md
 make check-wasm    # Build the rules engine for WASM
 make test-plugins  # Build and test the sample plugins
 make test-sr6-book # Test the SR6 book extractor

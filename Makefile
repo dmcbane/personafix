@@ -1,10 +1,11 @@
-.PHONY: dev build test test-all test-core test-desktop test-migrate lint fmt clean install migrate extract-sr6-book check-sr6-book test-sr4-book test-sr6-book plugins test-plugins check-wasm chummer-data test-browser help check-deps setup
+.PHONY: dev build test test-all test-core test-desktop test-migrate lint fmt clean install migrate extract-sr6-book check-sr6-book test-sr4-book test-sr6-book plugins test-plugins check-wasm chummer-data game-data rebuild-game-data game-data-status copy-book-data test-browser help check-deps setup
 
 DESKTOP_DIR = apps/desktop
+GAME_DATA = game_data.db
 REQUIRED_TOOLS = cargo rustc node npm
 
 help: ## Show this help
-	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | \
+	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | \
 		awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-17s\033[0m %s\n", $$1, $$2}'
 
 check-deps: ## Verify required toolchains (cargo, rustc, node, npm) are installed
@@ -108,7 +109,19 @@ chummer-data: ## Fetch the parts of Chummer that the game data is made from into
 test-browser: check-deps ## Drive the real app in Chrome (requires game_data.db; E2E_PUBLIC=1 leaves out what needs the books)
 	cargo test -p personafix-desktop --test e2e -- --include-ignored --nocapture
 
-migrate: check-deps ## Run the data migration tool (requires vendor/ repos)
+game-data: check-deps ## Make game_data.db from scratch: fetch Chummer, read the SR6 PDFs if needed, migrate (docs/setup.md)
+	@MAKE="$(MAKE)" bash tools/game_data.sh build
+
+rebuild-game-data: check-deps ## Make game_data.db anew from what is in vendor/, replacing the old one if all goes well
+	@MAKE="$(MAKE)" bash tools/game_data.sh rebuild
+
+game-data-status: ## Show which sources of game_data.db are there and which are missing
+	@bash tools/game_data.sh status
+
+copy-book-data: ## Copy the private book data from another checkout: make copy-book-data FROM=host:Projects/personafix
+	@bash tools/game_data.sh copy "$(FROM)"
+
+migrate: check-deps ## Only the last step of game-data: write vendor/ data into game_data.db, on top of what it has
 	cargo run --bin personafix-migrate -- \
 		--sr5-path vendor/chummer5a/Chummer/data \
 		--sr5-corrections vendor/sr5-book/corrections \
@@ -116,7 +129,7 @@ migrate: check-deps ## Run the data migration tool (requires vendor/ repos)
 		--sr4-corrections vendor/sr4-book/corrections \
 		--sr6-path vendor/chummer6e/Chummer/data \
 		--sr6-book-path vendor/sr6-book \
-		--output game_data.db
+		--output $(GAME_DATA)
 
 clean: ## Clean all build artifacts
 	cargo clean

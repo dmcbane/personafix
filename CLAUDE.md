@@ -10,6 +10,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ```sh
 make install    # Install Node dependencies (first time)
+make game-data  # Make game_data.db from scratch (rebuild-game-data: anew from vendor/; docs/setup.md)
 make dev        # Launch the desktop app in dev mode
 make test       # Run the Rust tests that need no game data
 make test-all   # Run all Rust tests (needs vendor/ and game_data.db)
