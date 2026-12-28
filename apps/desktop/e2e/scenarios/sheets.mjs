@@ -12,7 +12,7 @@ function files(folder, ending) {
 }
 
 /** Answers the next windows that ask for a file with this path. */
-const choose = (page, path) =>
+export const choose = (page, path) =>
   page.evaluate((p) => {
     const tauri = window.__TAURI_INTERNALS__;
     tauri.asked ??= tauri.invoke;

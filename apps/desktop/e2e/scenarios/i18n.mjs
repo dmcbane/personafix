@@ -141,7 +141,7 @@ export default ({ page, shot, home, temp }) => {
         const before = stored(newest);
         await invoke("export_character_json", { characterId: character, outPath: json });
         await invoke("export_chummer_character", { characterId: character, outPath: chummer });
-        await invoke("export_tabletop", { characterId: character, outPath: table });
+        await invoke("export_tabletop", { characterId: character, outPath: table, target: "Sr5" });
         await invoke("import_character_json", { campaignId: campaign, filePath: json });
         await invoke("import_chummer_character", { campaignId: campaign, chumPath: chummer, settings: null });
         made[language] = {

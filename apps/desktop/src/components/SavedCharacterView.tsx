@@ -37,6 +37,14 @@ interface Props {
   onPlayMode?: () => void;
 }
 
+type Tabletop = "Sr5" | "SixthWorld" | "SixthGerman";
+
+/** The names of the sheets, which are the same in every language. */
+const SIXTH_SHEETS: [Tabletop, string][] = [
+  ["SixthWorld", "Roll20: Shadowrun Sixth World"],
+  ["SixthGerman", "Roll20: Shadowrun6th-German"],
+];
+
 export default function SavedCharacterView({ onPlayMode }: Props) {
   const saved = useCharacterStore((s) => s.savedCharacter);
   if (!saved) return null;
@@ -73,6 +81,7 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
   const [notesSaving, setNotesSaving] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
   const [exportNotes, setExportNotes] = useState<string[]>([]);
+  const [choosingTabletop, setChoosingTabletop] = useState(false);
 
   const [showPages, setShowPages] = useState(false);
   const [sending, setSending] = useState<Sending | null>(null);
@@ -135,7 +144,8 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
     }
   };
 
-  const handleExportTabletop = async () => {
+  const handleExportTabletop = async (target: Tabletop) => {
+    setChoosingTabletop(false);
     setExportError(null);
     setExportNotes([]);
     try {
@@ -146,7 +156,7 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
       });
       if (!outPath) return;
       await saveCondition();
-      const notes = await invoke<Said[]>("export_tabletop", { characterId: base.id, outPath });
+      const notes = await invoke<Said[]>("export_tabletop", { characterId: base.id, outPath, target });
       setExportNotes(notes.map(said));
     } catch (err) {
       setExportError(fmtErr(err));
@@ -234,8 +244,26 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
           reset={reset}
           handleExportJson={handleExportJson}
           handleExportChummer={handleExportChummer}
-          handleExportTabletop={handleExportTabletop}
+          handleExportTabletop={async () => {
+            if (base.edition === "SR5") await handleExportTabletop("Sr5");
+            else setChoosingTabletop(!choosingTabletop);
+          }}
         />
+
+        {choosingTabletop && (
+          <div className="border border-cyber-border rounded p-3 mb-4 flex flex-wrap items-center gap-2 text-sm">
+            <span className="text-cyber-text-dim">{t("Which sheet is the file for?")}</span>
+            {SIXTH_SHEETS.map(([target, label]) => (
+              <button
+                key={target}
+                onClick={() => handleExportTabletop(target)}
+                className="px-3 py-1 bg-cyber-card border border-cyber-border hover:border-cyber-blue text-cyber-blue rounded transition-colors font-mono"
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
 
         {exportError && (
           <div className="bg-cyber-red-dim/30 border border-cyber-red/50 rounded p-3 text-cyber-red text-sm mb-4">

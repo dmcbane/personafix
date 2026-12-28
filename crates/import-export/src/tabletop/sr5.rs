@@ -51,9 +51,25 @@ pub(super) fn file(
         "characters": {"character": made.character()},
     });
     Ok(Made {
-        text: format!("{file:#}"),
+        text: in_order(format!("{file:#}")),
         notes: made.notes(),
     })
+}
+
+/// One sheet strings them together as they stand in the file, and the rest of it is sorted.
+const BANDS: [&str; 4] = ["short", "medium", "long", "extreme"];
+
+/// A name that is sorted by its place. The sign before it is in no text of the character.
+fn in_place(n: usize, band: &str) -> String {
+    format!("\u{1}{n}{band}")
+}
+
+fn in_order(mut text: String) -> String {
+    for (n, band) in BANDS.iter().enumerate() {
+        let sorted = Value::String(in_place(n, band)).to_string();
+        text = text.replace(&format!("{sorted}:"), &format!("\"{band}\":"));
+    }
+    text
 }
 
 /// What each thing costs with all that is in it, and how hard it is to get, by its id. Whatever
@@ -948,10 +964,10 @@ impl Sheet<'_> {
         let mut ranges = Entry::default();
         let first = w.ranges.first();
         let name = first.map_or("", |r| r.name.as_str());
-        ranges.text("name", name).text("name_english", name);
-        for (n, band) in ["short", "medium", "long", "extreme"].iter().enumerate() {
+        ranges.text("name", name);
+        for (n, band) in BANDS.iter().enumerate() {
             let meters = first.and_then(|r| r.bands.get(n));
-            ranges.set(band, meters.map_or("", String::as_str));
+            ranges.set(&in_place(n, band), meters.map_or("", String::as_str));
         }
         one.0.insert("ranges".into(), ranges.done());
         let children = item.map_or(&[][..], |i| &i.children);
@@ -1137,7 +1153,7 @@ impl Sheet<'_> {
             ));
         }
         notes.push(say!(
-            "Bonuses for certain situations only are in none of them. Compare the dice pools once."
+            "Bonuses for certain situations only aren't in the file. Compare the dice pools once."
         ));
         notes
     }

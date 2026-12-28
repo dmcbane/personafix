@@ -69,6 +69,7 @@ mod tests {
     use crate::commands::test_support::game_file;
     use crate::hub::commands::look;
     use crate::pages::Paper;
+    use personafix_import_export::tabletop::Target;
 
     const MARK: &str = "Honkmarked canvas";
 
@@ -92,13 +93,15 @@ mod tests {
         ] {
             sqlx::query(sql).execute(&mut db).await.unwrap();
         }
-        sqlx::query(
-            "INSERT INTO texts VALUES ('SR5', 'gear/gears', 'tent', 'TENT', 1, 'SR5', '7', ?)",
-        )
-        .bind(MARK)
-        .execute(&mut db)
-        .await
-        .unwrap();
+        for edition in ["SR5", "SR6"] {
+            sqlx::query("INSERT INTO texts VALUES (?, 'gear/gears', 'tent', 'TENT', 1, ?, '7', ?)")
+                .bind(edition)
+                .bind(edition)
+                .bind(MARK)
+                .execute(&mut db)
+                .await
+                .unwrap();
+        }
         db.close().await.unwrap();
     }
 
@@ -110,15 +113,25 @@ mod tests {
         let game = game_file(folder.path()).await;
         let game_data = at("game.db");
         texts(&game_data).await;
-        // The file for tabletops isn't made without any skills.
         sqlx::query(
-            "INSERT INTO catalog (edition, kind, id, name, category, data_json) \
-             VALUES ('SR5', 'skills/skills', 'camping', 'Camping', 'Outdoors', ?)",
+            "INSERT INTO catalog (edition, kind, id, name, category, source, page, data_json) \
+             VALUES ('SR6', 'gear/gears', 'tent', 'Tent', '', 'SR6', '', '{\"name\": \"Tent\"}')",
         )
-        .bind(json!({"attribute": "WIL", "default": "True"}).to_string())
         .execute(&game)
         .await
         .unwrap();
+        // The file for tabletops isn't made without any skills.
+        for edition in ["SR5", "SR6"] {
+            sqlx::query(
+                "INSERT INTO catalog (edition, kind, id, name, category, data_json) \
+                 VALUES (?, 'skills/skills', 'camping', 'Camping', 'Outdoors', ?)",
+            )
+            .bind(edition)
+            .bind(json!({"name": "Camping", "attribute": "WIL", "default": "True", "untrained": true}).to_string())
+            .execute(&game)
+            .await
+            .unwrap();
+        }
 
         let url = format!("sqlite:{}?mode=rwc", at("own.srx").display());
         let pool = SqlitePool::connect(&url).await.unwrap();
@@ -172,9 +185,51 @@ mod tests {
         export_chummer_character_db(&pool, &game, "a", &written("a.chum5"))
             .await
             .unwrap();
-        export_tabletop_db(&pool, Some(&game), "a", &written("a.tabletop.json"))
+        export_tabletop_db(
+            &pool,
+            Some(&game),
+            "a",
+            &written("a.tabletop.json"),
+            Target::Sr5,
+        )
+        .await
+        .unwrap();
+        create_campaign_db(&pool, "d", "Campaign", "SR6")
             .await
             .unwrap();
+        let limits = serde_json::from_value(json!({
+            "metatype": "Human", "edition": "SR6", "body": [1, 6], "agility": [1, 6],
+            "reaction": [1, 6], "strength": [1, 6], "willpower": [1, 6], "logic": [1, 6],
+            "intuition": [1, 6], "charisma": [1, 6], "edge": [1, 5],
+        }));
+        let limits = Some(limits.unwrap());
+        create_character_db(
+            &pool,
+            "b",
+            "d",
+            &Edition::SR6,
+            "Edge",
+            &human,
+            limits.as_ref(),
+        )
+        .await
+        .unwrap();
+        let mut sixth = get_character_base_db(&pool, "b").await.unwrap();
+        sixth.items = base.items.clone();
+        save_character_base_db(&pool, &sixth).await.unwrap();
+        let shown = describe_db(&game, &game_data, "SR6", &tent())
+            .await
+            .unwrap();
+        assert_eq!(shown[0].text.as_ref().unwrap().text, MARK);
+        for (name, target) in [
+            ("b.sixth.json", Target::SixthWorld),
+            ("b.german.json", Target::SixthGerman),
+        ] {
+            export_tabletop_db(&pool, Some(&game), "b", &written(name), target)
+                .await
+                .unwrap();
+            out.push((name, std::fs::read(at(name)).unwrap()));
+        }
         pool.close().await;
         game.close().await;
         for name in ["a.json", "a.chum5", "a.tabletop.json", "own.srx", "game.db"] {

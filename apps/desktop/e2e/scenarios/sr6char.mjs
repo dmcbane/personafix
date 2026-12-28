@@ -1,6 +1,10 @@
 // Runs on the reader's own game data, so entries are picked by position and none is named here.
 
-import { drawn } from "./sheets.mjs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { choose, drawn } from "./sheets.mjs";
 
 /** Chooses the nth option that can be chosen of the select with this label; returns its text. */
 export const pick = (page, label, nth) =>
@@ -60,6 +64,9 @@ export async function followTradition(page) {
   await page.text("dice against drain");
 }
 
+const check = (ok, what) => {
+  if (!ok) throw new Error(`wrong: ${what}`);
+};
 const available = (page) => number(page, "Available:");
 const scrollTo = (page, heading) =>
   page.evaluate((h) => {
@@ -121,6 +128,29 @@ export default ({ page, shot, newCampaign }) => ({
     await shot("sr6char-contacts");
     await page.click("Save Character");
     await page.text("// Derived Stats");
+
+    const temp = mkdtempSync(join(tmpdir(), "personafix-e2e-"));
+    const table = join(temp, "sixth.json");
+    await choose(page, table);
+    for (const [sheet, words] of [
+      ["Roll20: Shadowrun Sixth World", /^(Agility|Reaction|Willpower|Logic|Intuition|Charisma|Magic|Resonance)$/],
+      ["Roll20: Shadowrun6th-German", /^(Geschicklichkeit|Reaktion|Willenskraft|Logik|Intuition|Charisma|Magie|Resonanze)$/],
+    ]) {
+      writeFileSync(table, "");
+      await page.click("↓ Tabletop");
+      await page.text("Which sheet is the file for?");
+      await shot("sr6char-tabletop");
+      await page.click(sheet);
+      await page.text("Copy the whole text of the file");
+      const file = JSON.parse(readFileSync(table).toString());
+      check(file.name === "Sixth" && file.contacts[0].name.startsWith("Aunt"), `the character for ${sheet}`);
+      check(file.attributes[0].id === "BODY" && file.attributes[0].modifiedValue === 4, `Body for ${sheet}`);
+      const speech = file.skills.find((s) => s.id === "language");
+      check(speech.name === "Mumbling" && speech.rating === 4, `the native language for ${sheet}`);
+      const known = file.skills.filter((s) => s.attribute !== "");
+      check(known.length > 0 && known.every((s) => words.test(s.attribute)), `words for ${sheet}`);
+    }
+    rmSync(temp, { recursive: true });
 
     // Advancement: 5 karma for each new rating, and 5 for a specialization or an expertise.
     for (let i = 1; i <= 13; i++) {

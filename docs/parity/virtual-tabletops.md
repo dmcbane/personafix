@@ -35,7 +35,8 @@ the Roll20 sheets is that of their common repository.
 2. **SR4, Chummer's printed XML**: for the Foundry module. The `.chum` file does not do, as it
    has no `base` and `total` for the attributes.
 3. **SR6, an actor for Foundry**: an actor document of the type `Player` with its items.
-4. **SR6, Genesis JSON**: for the two Roll20 sheets.
+4. **SR6, Genesis JSON** (done, `crates/import-export/src/tabletop/genesis.rs`): for the two Roll20
+   sheets, but once for each, as one reads English words and the other German ones.
 
 ## SR5: what arrives
 
@@ -72,6 +73,44 @@ Things that are easy to get wrong:
 - Weapons have their numbers with and without the loaded ammunition, as Foundry adds it again. It
   takes the armor of modifications off the total for the same reason, and what a grade does to price,
   availability and Essence.
+
+## SR6 on Roll20: what arrives
+
+Tested like SR5 with characters of ten kinds and two who own and know everything in the books. The
+test also tells the sheets of every change, as Roll20 does, since they work out some values anew.
+Both importers run through without an error. Attributes, the dice pools of skills and weapons and
+the Defense Rating match, or a note at the export names the difference; and the name of each thing
+owned is somewhere on the sheet, or a note names its kind. Nobody has pasted such a file on Roll20
+itself yet.
+
+| | `Shadowrun Sixth World` | `Shadowrun6th-German` |
+|---|---|---|
+| Attributes, skills, qualities, contacts, SINs | yes | yes |
+| Weapons | yes; the sheet works out the pool | yes, without what is fitted to them |
+| Armor, gear, augmentations | yes | yes; ratings and contents only in the name or description |
+| Vehicles | yes, their weapons by name | as drones, the same |
+| Spells, adept powers | yes | yes |
+| Rituals, complex forms, metamagics, echoes, martial arts | yes | no |
+| Devices for the Matrix | yes, with programs | by name, among the gear |
+| Essence | 6 less what the augmentations took | not taken |
+| Nuyen, street name, notes, Heat, Reputation | yes | no |
+| Favors of contacts | yes | no |
+| Tradition, mentor spirit, spirits, sprites, damage | not in the file | not in the file |
+
+Things that are easy to get wrong:
+
+- The German sheet finds the attributes by their place, and takes the first and the last sign of a
+  weapon's damage: given a list it takes the first and last entry, so that 12 stays 12.
+- It reads a drone's handling from the *vehicle* in the same place, and stops if there is none.
+- It has no German word for Charisma, and enters Agility for the two skills that need it.
+- The English sheet ignores a weapon's pool: Agility and the skill (−1 without it), and a die more
+  if a part has "smartgun" in its name. So the file only has that part if the die counts.
+- It looks for "(2 FP)" in a contact's name for favors, and stops at any other "FP", as in a police
+  force's name. So every name has the brackets.
+- Empty notes become the word "undefined"; one space doesn't.
+- The German sheet spells Resonance "Resonanze", knows no skill rating below 1, and takes a thing's
+  page for its description.
+- A license or a lifestyle that names an unknown SIN stops the import; two SINs of one name are one.
 
 ## Importing from there
 

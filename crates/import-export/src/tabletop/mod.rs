@@ -4,6 +4,7 @@
 //! These files hold what a character has and rolls, in finished numbers. The app puts
 //! no text of a book into them. The notes of a character go along as they are.
 
+mod genesis;
 mod sr5;
 
 use personafix_core::engine::arms::WeaponStats;
@@ -11,6 +12,7 @@ use personafix_core::model::{
     character::ComputedCharacter, details::Extras, edition::Edition, said::Said,
 };
 use personafix_core::say;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 /// A file, and what it leaves out.
@@ -20,19 +22,43 @@ pub struct Made {
     pub notes: Vec<Said>,
 }
 
+/// What the file is for. Each edition has its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Target {
+    /// Three importers for SR5 read the same file.
+    Sr5,
+    /// Roll20's sheet "Shadowrun Sixth World".
+    SixthWorld,
+    /// Roll20's sheet "Shadowrun6th-German".
+    SixthGerman,
+}
+
 /// `character` has its pools, weapons and devices already. `unloaded` are its weapons without any
 /// ammunition in them.
 pub fn file(
     character: &ComputedCharacter,
     unloaded: &[WeaponStats],
     extras: &Extras,
+    target: Target,
 ) -> Result<Made, Said> {
-    match character.base.edition {
-        Edition::SR5 => sr5::file(character, unloaded, extras),
-        Edition::SR4 | Edition::SR6 => Err(say!(
-            "Files for virtual tabletops can only be made of SR5 characters so far"
+    match (character.base.edition, target) {
+        (Edition::SR5, Target::Sr5) => sr5::file(character, unloaded, extras),
+        (Edition::SR6, Target::SixthWorld) => genesis::file(character, extras, false),
+        (Edition::SR6, Target::SixthGerman) => genesis::file(character, extras, true),
+        _ => Err(say!(
+            "This virtual tabletop has no import for characters of this edition"
         )),
     }
+}
+
+/// "Fire resistance" -> "Fire Resistance".
+fn title_case(text: &str) -> String {
+    let words = text.split(' ').map(|word| {
+        let mut letters = word.chars();
+        let first = letters.next().map(|c| c.to_uppercase().to_string());
+        first.unwrap_or_default() + letters.as_str()
+    });
+    words.collect::<Vec<_>>().join(" ")
 }
 
 /// An entry of a list in the file. Every value in it is a text, a list or nothing.

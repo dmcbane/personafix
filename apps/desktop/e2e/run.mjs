@@ -86,7 +86,8 @@ for (const [name, step] of steps) {
     console.log(`ok   ${name}`);
   } catch (error) {
     failed++;
-    console.log(`FAIL ${name}\n${error.message}`);
+    // A command that refuses throws a text or an object, not an Error.
+    console.log(`FAIL ${name}\n${error?.message ?? JSON.stringify(error)}`);
   }
   // What a scenario put in place of the game data, see booktexts.mjs.
   await page.evaluate(() => { if (location.protocol.startsWith("http")) delete sessionStorage.gameData; });

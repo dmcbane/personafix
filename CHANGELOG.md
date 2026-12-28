@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.138.0] - 2026-12-28
+
+### Added
+
+- SR6 characters for Roll20: "↓ Tabletop" writes a file for the sheet "Shadowrun Sixth World" or for
+  "Shadowrun6th-German", which read different words. The app says what each leaves out.
+
+### Fixed
+
+- SR5 files for Roll20: the sheet "Shadowrun5thEdition" mixed up the order of a weapon's ranges.
+
 ## [0.137.0] - 2026-12-28
 
 ### Added

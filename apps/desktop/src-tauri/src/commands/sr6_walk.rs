@@ -5,7 +5,7 @@ use personafix_core::engine::sr6::ATTRIBUTES;
 use personafix_core::ledger::events::LedgerEvent;
 use personafix_core::model::{
     build::{BuildMethod, BuildSettings},
-    character::{CharacterDraft, ComputedCharacter},
+    character::{CharacterBase, CharacterDraft, ComputedCharacter},
     condition::Condition,
     items::OwnedItem,
     magic::MagicTradition,
@@ -588,18 +588,17 @@ const SHOPS: [&str; 12] = [
     "vehicles/mods",
 ];
 
-/// Every entry of the shops is bought once: loose, or in the first thing that takes it.
-#[tokio::test]
-#[ignore = "needs game_data.db and the user's own SR6 book"]
-async fn everything_in_the_shops_can_be_had() {
-    let game = game().await;
-    let settings = presets(&game.pool).await.unwrap().remove(0).settings;
-    let mut draft = blank(&settings, &game.metatypes[0]);
+/// Buys every entry of the shops once: loose, or in the first thing that takes it. Says which it
+/// got, and what went wrong.
+async fn buy_everything(
+    game: &Game,
+    draft: &mut CharacterDraft,
+) -> (std::collections::BTreeSet<String>, Vec<String>) {
     let mut wrong = vec![];
     let mut had = std::collections::BTreeSet::new();
     for kind in SHOPS {
         for listed in sr6_shop::list(&game.pool, kind).await.unwrap() {
-            match ordered(&game, &draft, (kind, &listed), None).await {
+            match ordered(game, draft, (kind, &listed), None).await {
                 Ok(item) => {
                     had.insert(listed.id.clone());
                     draft.items.push(item);
@@ -614,12 +613,12 @@ async fn everything_in_the_shops_can_be_had() {
         let mut parts_that_hold = vec![];
         for kind in SHOPS {
             for holder in &holders {
-                let parts = sr6_shop::list_parts(&game.pool, &draft, kind, holder).await;
+                let parts = sr6_shop::list_parts(&game.pool, draft, kind, holder).await;
                 for listed in parts.unwrap() {
                     if had.contains(&listed.id) {
                         continue;
                     }
-                    match ordered(&game, &draft, (kind, &listed), Some(holder)).await {
+                    match ordered(game, draft, (kind, &listed), Some(holder)).await {
                         Ok(item) => {
                             had.insert(listed.id);
                             parts_that_hold.push(item);
@@ -632,6 +631,16 @@ async fn everything_in_the_shops_can_be_had() {
         holders = parts_that_hold.iter().map(|i| i.id.clone()).collect();
         draft.items.extend(parts_that_hold);
     }
+    (had, wrong)
+}
+
+#[tokio::test]
+#[ignore = "needs game_data.db and the user's own SR6 book"]
+async fn everything_in_the_shops_can_be_had() {
+    let game = game().await;
+    let settings = presets(&game.pool).await.unwrap().remove(0).settings;
+    let mut draft = blank(&settings, &game.metatypes[0]);
+    let (had, mut wrong) = buy_everything(&game, &mut draft).await;
     for kind in SHOPS {
         let rows = sqlx::query_as::<_, (String, String)>(
             "SELECT id, name FROM catalog WHERE edition = 'SR6' AND kind = ?
@@ -648,4 +657,64 @@ async fn everything_in_the_shops_can_be_had() {
         println!("{w}");
     }
     assert_eq!(wrong.len(), 0);
+}
+
+/// One of each kind, and a mystic adept and a technomancer who have and know all there is. For
+/// tests of files.
+pub(super) async fn everyone() -> (SqlitePool, Vec<CharacterBase>) {
+    let game = game().await;
+    let preset = presets(&game.pool).await.unwrap().remove(0);
+    let mut all = vec![];
+    for kind in KINDS {
+        let mut notes = vec![];
+        let draft = Box::pin(build(&game, &preset, kind, &mut notes)).await;
+        let mut draft = draft.unwrap_or_else(|| panic!("{kind:?}: {notes:?}"));
+        draft.name = format!("{kind:?}");
+        let mut more = draft.clone();
+        all.push(draft);
+        let learned = match kind {
+            MysticAdept => {
+                let spells = sr6_shop::list(&game.pool, "spells/spells").await.unwrap();
+                more.spells.clear();
+                for s in spells {
+                    let one = spell(&game.pool, &s.name, s.name.clone()).await.unwrap();
+                    more.spells.push(one);
+                }
+                let powers = sr6_shop::list(&game.pool, "powers/powers").await.unwrap();
+                more.adept_powers.clear();
+                for p in powers {
+                    let id = p.name.clone();
+                    let one = personafix_data::sr6_magic::power(&game.pool, &p.name, id).await;
+                    more.adept_powers.push(one.unwrap().0);
+                }
+                Box::pin(buy_everything(&game, &mut more)).await;
+                "metamagic/metamagics"
+            }
+            Technomancer => {
+                let forms = resonance(&game.pool).await.unwrap().forms;
+                more.complex_forms = forms.into_iter().map(|f| f.entry).collect();
+                "echoes/echoes"
+            }
+            _ => continue,
+        };
+        for kind in [learned, "martialarts/martialarts", "martialarts/techniques"] {
+            let rows = sqlx::query_as::<_, (String, String, String)>(
+                "SELECT id, name, data_json FROM catalog WHERE edition = 'SR6' AND kind = ?",
+            );
+            for (id, name, data) in rows.bind(kind).fetch_all(&game.pool).await.unwrap() {
+                more.items.push(OwnedItem {
+                    id: id.clone(),
+                    kind: kind.to_string(),
+                    catalog_id: id,
+                    name,
+                    quantity: 1.0,
+                    data: serde_json::from_str(&data).unwrap(),
+                    ..Default::default()
+                });
+            }
+        }
+        more.name = format!("{kind:?} with everything");
+        all.push(more);
+    }
+    (game.pool, all.iter().map(CharacterDraft::as_base).collect())
 }
