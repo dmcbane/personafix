@@ -594,5 +594,13 @@
   },
   "Its members are {n} step less friendly (core p. 140) | Its members are {n} steps less friendly (core p. 140)": {
     "other": "構成員の態度が{n}段階悪い（基本 p. 140）"
-  }
+  },
+  "The points of Magic set aside for powers. Each gives half a power point, and so does each point of Magic gained later.": "パワーのために取り分けた魔力です。1点ごとにパワーポイント0.5点になり、後で得た魔力も1点ごとに0.5点になります。",
+  "Alternate mystic adept": "別型のミスティック・アデプト",
+  "this kind of mystic adept neither conjures nor enchants": "この種のミスティック・アデプトは召喚も付呪もできません",
+  "only with the house rule \"{rule}\"": "ハウスルール「{rule}」がある場合のみ",
+  "A skill can have any number of specializations, without an expertise first": "技能は専門化をいくつでも持て、先に熟練は要らない",
+  "There is another kind of mystic adept, who only has Sorcery but gains power points with Magic": "魔術しか使えないが魔力とともにパワーポイントを得る別種のミスティック・アデプトがいる",
+  "SINs are national, corporate or criminal, each a quality of its own": "SINは国家・企業・犯罪者に分かれ、それぞれ別の資質になる",
+  "Karma can be turned into nuyen in play, and nuyen into karma": "プレイ中にカルマを新円に、新円をカルマに換えられる"
 }

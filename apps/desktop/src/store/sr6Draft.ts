@@ -1,3 +1,4 @@
+import { hasRule } from "./houseRules";
 import { asBefore, innateMagic, talentBefore } from "./sr6Qualities";
 import type {
   BuildSettings,
@@ -40,7 +41,11 @@ export const lettersOf = (build: BuildSettings | null): PriorityLevel[] =>
 /** What the character can be, besides mundane. */
 export function talents({ build, priority_selection }: CharacterDraft): Sr6Talent[] {
   const row = rowOf(build, priority_selection?.magic_or_resonance ?? "E");
-  return pointBuy(build)?.talents ?? lifePath(build)?.talents ?? build?.sr6?.talents[row] ?? [];
+  const other = pointBuy(build)?.talents ?? lifePath(build)?.talents;
+  if (other) return other;
+  const all = build?.sr6?.talents[row] ?? [];
+  const mystic = hasRule(build, "alternate_mystics") && all.find((t) => t.tradition === "MysticAdept");
+  return mystic ? [...all, { ...mystic, tradition: "AlternateMystic" }] : all;
 }
 
 /** Whether someone with a priority for talents can still be mundane. */

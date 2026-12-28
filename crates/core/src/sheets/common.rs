@@ -84,6 +84,7 @@ pub(super) fn tradition_name(s: &Subject, tradition: MagicTradition) -> String {
         MagicTradition::Magician => s.t("Magician"),
         MagicTradition::Adept => s.t("Adept"),
         MagicTradition::MysticAdept => s.t("Mystic Adept"),
+        MagicTradition::AlternateMystic => s.t("Alternate mystic adept"),
         MagicTradition::Technomancer => s.t("Technomancer"),
         MagicTradition::AspectedSorcery => s.t("Aspected Magician: Sorcery"),
         MagicTradition::AspectedConjuring => s.t("Aspected Magician: Conjuring"),

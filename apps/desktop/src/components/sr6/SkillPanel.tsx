@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useCharacterStore } from "../../store/characterStore";
+import { hasRule } from "../../store/houseRules";
 import { lifePath } from "../../store/sr6Draft";
 import type { KnowledgeSkill, Raise, Skill } from "../../store/types";
 import Suggest from "../Suggest";
@@ -19,10 +20,11 @@ function changeSkill(name: string, next: (skill: Skill) => Skill) {
 function SkillRow({ skill, raise, life }: { skill: Skill; raise: Raise | undefined; life: boolean }) {
   const [name, setName] = useState("");
   const [paid, setPaid] = useState(life);
+  const free = useCharacterStore((s) => hasRule(s.draft?.build, "free_specializations"));
   const karma = skill.karma ?? 0;
   const shown = skillShown(skill.name);
   const canRaise = skill.rating < (raise?.most ?? 0);
-  const room = skill.specializations.length === 0 || skill.exotic;
+  const room = skill.specializations.length === 0 || skill.exotic || free;
   const step = (rating: number, bought: number) =>
     changeSkill(skill.name, (s) => ({ ...s, rating: s.rating + rating, karma: karma + bought }));
   const specialize = () => {

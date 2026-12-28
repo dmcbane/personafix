@@ -1446,6 +1446,7 @@ export type MagicTradition =
   | "Magician"
   | "Adept"
   | "MysticAdept"
+  | "AlternateMystic"
   | "Technomancer"
   | "AspectedSorcery"
   | "AspectedConjuring"

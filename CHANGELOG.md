@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.125.0] - 2026-12-27
+
+### Added
+
+- SR6 has house rules, too. All its optional rules are off until a table turns them on, for a campaign or for one character:
+  - Another kind of mystic adept, who only has Sorcery, but whose power points grow with Magic.
+  - National, corporate and criminal SINs as qualities of their own, each with its price to be rid of it.
+  - Skills with any number of specializations, and a highest rank in play that the table chooses.
+  - Working for the Man or for the people, which turns karma into nuyen and back.
+
+### Changed
+
+- `make extract-sr6-book` and `make migrate` have to run again for the kinds of SIN, which stand in the private additions.
+
 ## [0.124.0] - 2026-12-27
 
 ### Added

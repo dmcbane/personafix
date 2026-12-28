@@ -604,5 +604,13 @@
   "Its members are {n} step less friendly (core p. 140) | Its members are {n} steps less friendly (core p. 140)": {
     "one": "Ihre Mitglieder sind {n} Stufe unfreundlicher (GRW S. 140)",
     "other": "Ihre Mitglieder sind {n} Stufen unfreundlicher (GRW S. 140)"
-  }
+  },
+  "The points of Magic set aside for powers. Each gives half a power point, and so does each point of Magic gained later.": "Die Punkte Magie, die für Kräfte beiseitegelegt sind. Jeder gibt einen halben Kraftpunkt, ebenso jeder später gewonnene Punkt Magie.",
+  "Alternate mystic adept": "Alternativer Mystischer Adept",
+  "this kind of mystic adept neither conjures nor enchants": "diese Art Mystischer Adept beschwört und verzaubert nicht",
+  "only with the house rule \"{rule}\"": "nur mit der Hausregel „{rule}“",
+  "A skill can have any number of specializations, without an expertise first": "Eine Fertigkeit kann beliebig viele Spezialisierungen haben, ohne vorherige Expertise",
+  "There is another kind of mystic adept, who only has Sorcery but gains power points with Magic": "Es gibt eine weitere Art Mystischer Adepten, die nur Hexerei hat, aber mit Magie Kraftpunkte gewinnt",
+  "SINs are national, corporate or criminal, each a quality of its own": "SINs sind national, konzerneigen oder kriminell, jede eine eigene Eigenschaft",
+  "Karma can be turned into nuyen in play, and nuyen into karma": "Im Spiel kann Karma in Nuyen und Nuyen in Karma getauscht werden"
 }

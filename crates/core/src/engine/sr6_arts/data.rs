@@ -9,6 +9,7 @@ use serde_json::Value;
 use super::brought::{BroughtContact, BroughtKnowledge};
 use super::infected::Infection;
 use crate::model::qualities::Quality;
+use crate::model::rule_table::Rule;
 use crate::model::said::Said;
 use crate::say;
 
@@ -31,6 +32,8 @@ pub struct QualityRules {
     pub minds_cyberware: bool,
     pub creation_only: bool,
     pub play_only: bool,
+    /// Only at tables that use this optional rule.
+    pub house_rule: Option<Rule>,
     /// Only for those who work magic. Adepts alone don't.
     pub magic_users: bool,
     /// Not for those with Magic or Resonance.
@@ -63,6 +66,8 @@ pub struct QualityRules {
     pub weapons: Vec<Value>,
     /// Reminders for play.
     pub notes: Vec<String>,
+    /// More points for the contacts of a new character.
+    pub contact_points: i32,
     /// A contact who comes with it.
     pub contact: Option<BroughtContact>,
     /// It raises the Connection of the contact it was taken for, by the price that was paid.

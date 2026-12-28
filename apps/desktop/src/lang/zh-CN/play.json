@@ -595,5 +595,13 @@
   },
   "Its members are {n} step less friendly (core p. 140) | Its members are {n} steps less friendly (core p. 140)": {
     "other": "其成员的态度恶劣{n}级（核心 第140页）"
-  }
+  },
+  "The points of Magic set aside for powers. Each gives half a power point, and so does each point of Magic gained later.": "为异能留出的魔法点数。每点给予半个能力点，之后获得的每点魔法也是如此。",
+  "Alternate mystic adept": "另类神秘修士",
+  "this kind of mystic adept neither conjures nor enchants": "这类神秘修士既不召唤也不附魔",
+  "only with the house rule \"{rule}\"": "仅限启用房规“{rule}”时",
+  "A skill can have any number of specializations, without an expertise first": "技能可以有任意数量的专精，无需先有专精特长",
+  "There is another kind of mystic adept, who only has Sorcery but gains power points with Magic": "存在另一类神秘修士，只会巫术，但随魔法获得能力点",
+  "SINs are national, corporate or criminal, each a quality of its own": "SIN分为国家、企业和罪犯三种，各为独立的特质",
+  "Karma can be turned into nuyen in play, and nuyen into karma": "游戏中业力可以换成新円，新円也可以换成业力"
 }

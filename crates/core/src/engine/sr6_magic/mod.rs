@@ -133,7 +133,7 @@ impl Points {
 /// Adepts and mystic adepts (p. 156-158).
 pub fn has_powers(talent: Option<MagicTradition>) -> bool {
     use MagicTradition::*;
-    matches!(talent, Some(Adept | MysticAdept))
+    matches!(talent, Some(Adept | MysticAdept | AlternateMystic))
 }
 
 /// What is wrong with someone's magic, and where. Empty for those without any.

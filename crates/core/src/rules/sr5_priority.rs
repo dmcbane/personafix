@@ -71,6 +71,8 @@ pub fn starting_magic(level: PriorityLevel, tradition: MagicTradition) -> Option
         (AspectedSorcery | AspectedConjuring | AspectedEnchanting, D) => Some(2),
         (Adept | AspectedSorcery | AspectedConjuring | AspectedEnchanting, A)
         | (Magician | MysticAdept | Technomancer, D)
+        // Only SR6 has them.
+        | (AlternateMystic, _)
         | (_, E) => None,
     }
 }

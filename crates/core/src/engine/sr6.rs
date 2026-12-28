@@ -277,6 +277,10 @@ pub fn skill_blocked(
         ("RES", Some(Technomancer)) => None,
         ("RES", _) => Some(say!("only technomancers can learn it")),
         ("MAG", Some(Magician | MysticAdept)) => None,
+        ("MAG", Some(AlternateMystic)) if name == "Sorcery" => None,
+        ("MAG", Some(AlternateMystic)) => Some(say!(
+            "this kind of mystic adept neither conjures nor enchants"
+        )),
         // p. 159
         ("MAG", Some(t)) if t.aspect() == Some(name) => None,
         ("MAG", Some(t)) if t.aspect().is_some() => {

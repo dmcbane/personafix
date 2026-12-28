@@ -11,6 +11,7 @@ use super::sr6_fighting;
 use super::sr6_magic::{self, foci, grades, tradition::is_magical};
 use super::sr6_matrix::{emerged::raised_limit, learning as resonance};
 use crate::ledger::events::LedgerEvent;
+use crate::model::rule_table::Rule;
 use crate::model::said::{self, Arg, Said, k, skill_name, word};
 use crate::model::{
     character::ComputedCharacter,
@@ -18,7 +19,6 @@ use crate::model::{
 };
 use crate::rules::{
     martial_arts::Prices,
-    sr6::MOST_IN_PLAY,
     sr6_creation::{EXPERTISE, KNOWLEDGE, MOST_AT_CREATION, SPECIALIZATION, levels},
 };
 use crate::say;
@@ -46,15 +46,18 @@ fn raise(name: &str, from: u8, most: i32, reason: Option<Said>) -> Raise {
 fn skill(c: &ComputedCharacter, traits: &Traits, fact: &SkillFacts, creation: bool) -> Raise {
     let own = c.base.skills.iter().find(|s| s.name == fact.name);
     let from = own.map_or(0, |s| s.rating);
+    let rules = c.base.rules();
     let usual = match creation {
         true => MOST_AT_CREATION,
-        false => MOST_IN_PLAY.into(),
+        // Those of the Companion p. 153 are off unless the table wants them.
+        false => rules.get(Rule::SkillInPlay),
     };
     let most = traits.skill_maximum(&fact.name, usual);
     let reason = skill_blocked(c.base.magic_tradition, traits, &fact.name, &fact.attribute);
     let special = own.map(|s| s.specializations.as_slice()).unwrap_or(&[]);
     // The first has to become an expertise before there can be another (p. 69).
     let room = match creation {
+        _ if rules.on(Rule::FreeSpecializations) => true,
         true => special.is_empty(),
         false => !has(special, SPECIALIZED),
     };
@@ -586,6 +589,38 @@ mod tests {
         assert_eq!(c.total_karma_spent, 15);
         let dig = &c.learning.skills[0];
         assert_eq!((dig.specialization, dig.expertise), (None, None));
+    }
+
+    #[test]
+    fn swc_p153_tables_can_lift_the_limits_of_skills() {
+        let house = |base: CharacterBase, rule, value| {
+            let mut base = base;
+            let build = base.build.as_mut().unwrap();
+            build.house.rules.insert(rule, value);
+            base
+        };
+        let higher = LedgerEvent::SkillImproved {
+            skill_name: "Dig".to_string(),
+            from: 9,
+            to: 10,
+            karma_cost: 50,
+            linked_attribute: None,
+            subject: String::new(),
+        };
+        assert!(play(&miner(9), std::slice::from_ref(&higher)).is_err());
+        let free = house(miner(9), Rule::SkillInPlay, 99);
+        let c = play(&free, &[higher]).unwrap();
+        assert_eq!(c.pools.skills[0].pool, Some(14));
+
+        let more = [specialize("Sand"), specialize("Clay"), specialize("Rock")];
+        assert!(play(&miner(1), &more).is_err());
+        let free = house(miner(1), Rule::FreeSpecializations, 1);
+        let c = play(&free, &more).unwrap();
+        assert_eq!(c.base.skills[0].specializations.len(), 3);
+
+        assert_eq!(c.people.exchange, None);
+        let trade = house(miner(1), Rule::WorkForKarma, 1);
+        assert_eq!(play(&trade, &[]).unwrap().people.exchange, Some([2000; 2]));
     }
 
     #[test]

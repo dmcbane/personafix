@@ -12,7 +12,7 @@ use crate::model::{
     items::OwnedItem,
     magic::{AdeptPower, MagicTradition, power_key},
 };
-use crate::rules::sr6_point_buy::powers_not_bought;
+use crate::rules::{sr6_point_buy::powers_not_bought, sr6_start::magic_gained};
 use crate::say;
 
 const POWER: &str = "powers/powers";
@@ -216,6 +216,15 @@ pub fn points(base: &CharacterBase) -> Points {
         Some(MagicTradition::MysticAdept) => base.purchases.power_points.unwrap_or(0).into(),
         _ => base.attributes.magic.map_or(0, i32::from) - powers_not_bought(base),
     };
+    let own = match base.magic_tradition {
+        // Half a point for each point of Magic set aside or gained since, and so half a point goes
+        // with each that is lost (Companion p. 148).
+        Some(MagicTradition::AlternateMystic) => {
+            let share = i32::from(base.purchases.power_points.unwrap_or(0));
+            50 * (share + magic_gained(base) - lost)
+        }
+        _ => 100 * (own - lost),
+    };
     // Taken instead of a metamagic (p. 168).
     let taught = grades::count(base, |r| r.power_points > 0);
     let used = base.adept_powers.iter();
@@ -223,7 +232,7 @@ pub fn points(base: &CharacterBase) -> Points {
         used: used
             .map(|p| price(p).unwrap_or(0))
             .fold(0, i32::saturating_add),
-        available: ((own - lost).max(0) + taught) * 100,
+        available: own.max(0) + taught * 100,
     }
 }
 
@@ -293,7 +302,9 @@ pub(crate) mod tests {
     use super::super::grades::tests::lesson;
     use super::*;
     use crate::engine::sheet::tests::base;
-    use crate::model::edition::Edition;
+    use crate::engine::sr6::Traits;
+    use crate::model::{edition::Edition, priority::PriorityLevel, rule_table::Rule};
+    use crate::rules::sr6_creation::tests::blank;
     use crate::rules::{sr6::SR6Rules, traits::CharacterRules};
     use serde_json::json;
 
@@ -349,6 +360,53 @@ pub(crate) mod tests {
         let now = SR6Rules.apply_improvements(&c, &[]);
         assert_eq!(now.initiative_dice, 3);
         assert_eq!(now.initiative, plain.initiative + 2);
+    }
+
+    #[test]
+    fn swc_p148_another_kind_of_mystic_adept() {
+        use crate::engine::sr6::skill_blocked;
+        use crate::rules::sr6_start::Start;
+        let mut d = blank();
+        d.priority_selection.as_mut().unwrap().magic_or_resonance = PriorityLevel::C;
+        d.magic_tradition = Some(MagicTradition::AlternateMystic);
+        // Without the rule nobody can be one.
+        let start = Start::of(&d).unwrap();
+        assert!(start.talent.is_none());
+        assert!(start.problems.iter().any(|p| p.0 == "magic_tradition"));
+
+        let build = d.build.as_mut().unwrap();
+        build.house.rules.insert(Rule::AlternateMystics, 1);
+        let usual = build.sr6.as_mut().unwrap();
+        for talent in usual.talents.get_mut(&PriorityLevel::C).unwrap() {
+            talent.tradition = MagicTradition::MysticAdept;
+            talent.rating = 4;
+        }
+        d.attributes.magic = Some(4);
+        d.purchases.power_points = Some(2);
+        let start = Start::of(&d).unwrap();
+        assert_eq!((start.talent, start.most_for_powers), (Some(4), 4));
+        assert_eq!(start.learning.free, 4);
+        assert_eq!(points(&d.as_base()).available, 100);
+        // Raised with adjustment points, with karma, or in play.
+        d.attributes.magic = Some(7);
+        assert_eq!(points(&d.as_base()).available, 250);
+        assert_eq!(Start::of(&d).unwrap().learning.free, 4);
+        let mut c = d.as_base();
+        c.items.push(crate::model::items::OwnedItem {
+            kind: "cyberware/cyberwares".to_string(),
+            data: json!({"ess": 1.0}),
+            ..Default::default()
+        });
+        assert_eq!(points(&c).available, 200);
+
+        let traits = Traits::of(&[]);
+        let blocked = |skill| skill_blocked(d.magic_tradition, &traits, skill, "MAG").is_some();
+        assert_eq!(
+            ["Sorcery", "Conjuring", "Enchanting"].map(blocked),
+            [false, true, true]
+        );
+        assert!(!super::super::spells::enchants(d.magic_tradition));
+        assert!(!super::super::spirits::summons(d.magic_tradition));
     }
 
     #[test]

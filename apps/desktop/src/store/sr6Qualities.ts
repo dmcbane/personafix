@@ -1,5 +1,6 @@
 import { t } from "../lang/words";
-import type { CharacterDraft, MagicTradition, Quality, Sr6InfectedPicks } from "./types";
+import { hasRule } from "./houseRules";
+import type { BuildSettings, CharacterDraft, MagicTradition, Quality, Sr6InfectedPicks } from "./types";
 
 /** `arts` of a quality's game data, as far as the choices need it. */
 interface Rules {
@@ -13,6 +14,7 @@ interface Rules {
     ends?: string[];
   };
   infectedPower?: boolean;
+  houseRule?: string;
   buyOff?: number;
   notDoubled?: boolean;
   /** Levels it adds to attributes for good, or takes. */
@@ -23,6 +25,11 @@ export const PHYSICAL = ["body", "agility", "reaction", "strength"];
 export const MENTAL = ["willpower", "logic", "intuition", "charisma"];
 
 export const rulesOf = (q: Quality) => (q.data?.arts ?? {}) as Rules;
+/** Whether the table has it at all: some come with an optional rule. */
+export const atTable = (q: Quality, build: BuildSettings | null | undefined) => {
+  const rule = rulesOf(q).houseRule;
+  return !rule || hasRule(build, rule);
+};
 const picksOf = (q: Quality) => q.data?.picks as Sr6InfectedPicks | undefined;
 const entry = (q: Quality) => (q.data?.id as string | undefined) ?? q.id;
 const infection = (draft: CharacterDraft) => draft.qualities.find((q) => rulesOf(q).infection);

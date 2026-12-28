@@ -612,5 +612,13 @@
     "one": "Os membros são {n} passo menos amigáveis (básico p. 140)",
     "many": "Os membros são {n} passos menos amigáveis (básico p. 140)",
     "other": "Os membros são {n} passos menos amigáveis (básico p. 140)"
-  }
+  },
+  "The points of Magic set aside for powers. Each gives half a power point, and so does each point of Magic gained later.": "Os pontos de Magia reservados para poderes. Cada um dá meio ponto de poder, assim como cada ponto de Magia ganho depois.",
+  "Alternate mystic adept": "Adepto místico alternativo",
+  "this kind of mystic adept neither conjures nor enchants": "este tipo de adepto místico não conjura nem encanta",
+  "only with the house rule \"{rule}\"": "somente com a regra da casa \"{rule}\"",
+  "A skill can have any number of specializations, without an expertise first": "Uma perícia pode ter qualquer número de especializações, sem precisar antes de uma expertise",
+  "There is another kind of mystic adept, who only has Sorcery but gains power points with Magic": "Existe outro tipo de adepto místico, que só tem Feitiçaria, mas ganha pontos de poder com a Magia",
+  "SINs are national, corporate or criminal, each a quality of its own": "Os SINs são nacionais, corporativos ou criminais, cada um uma qualidade própria",
+  "Karma can be turned into nuyen in play, and nuyen into karma": "Em jogo, karma pode virar neoienes e neoienes podem virar karma"
 }

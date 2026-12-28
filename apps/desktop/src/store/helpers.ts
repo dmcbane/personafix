@@ -27,10 +27,15 @@ const TRADITIONS: Record<MagicTradition, string> = {
   Adept: k("Adept"),
   Technomancer: k("Technomancer"),
   MysticAdept: k("Mystic Adept"),
+  AlternateMystic: k("Alternate mystic adept"),
   AspectedSorcery: k("Aspected Magician: Sorcery"),
   AspectedConjuring: k("Aspected Magician: Conjuring"),
   AspectedEnchanting: k("Aspected Magician: Enchanting"),
 };
+
+/** Splits Magic between spells and powers. */
+export const isMystic = (talent: MagicTradition | null) => talent === "MysticAdept" || talent === "AlternateMystic";
+export const hasPowers = (talent: MagicTradition | null) => talent === "Adept" || isMystic(talent);
 
 /** What a talent can do with magic, SR6 aside. */
 export function magicOf(talent: MagicTradition | null) {
@@ -38,8 +43,8 @@ export function magicOf(talent: MagicTradition | null) {
   const aspected = talent?.startsWith("Aspected") ?? false;
   return {
     /** Has a tradition, for drain. */
-    casts: full || aspected,
-    learnsSpells: full || talent === "AspectedSorcery" || talent === "AspectedEnchanting",
+    casts: full || aspected || talent === "AlternateMystic",
+    learnsSpells: full || talent === "AlternateMystic" || talent === "AspectedSorcery" || talent === "AspectedEnchanting",
     summons: full || talent === "AspectedConjuring",
     awakened: talent !== null && talent !== "Technomancer",
   };

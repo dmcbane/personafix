@@ -64,10 +64,16 @@ type Row = (
     Usual,
     i32,
     i32,
+    Usual,
 );
 
+/// SR6 comes last and may be left out.
+const fn last(all: &[Usual]) -> Usual {
+    all[all.len() - 1]
+}
+
 macro_rules! rules {
-    ($($group:literal { $($rule:ident $label:literal $kind:ident $sr4:expr, $sr5:expr, $min:literal..$max:literal;)* })*) => {
+    ($($group:literal { $($rule:ident $label:literal $kind:ident $sr4:expr, $sr5:expr, $min:literal..$max:literal $(, $sr6:expr)?;)* })*) => {
         /// Something a table can decide for itself.
         #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS)]
         #[ts(export)]
@@ -75,7 +81,7 @@ macro_rules! rules {
         pub enum Rule { $($($rule,)*)* }
 
         /// In the order of [`Rule`].
-        const ROWS: &[Row] = &[$($((Rule::$rule, $group, $label, $kind, $sr4, $sr5, $min, $max),)*)*];
+        const ROWS: &[Row] = &[$($((Rule::$rule, $group, $label, $kind, $sr4, $sr5, $min, $max, last(&[No $(, $sr6)?])),)*)*];
     };
 }
 
@@ -200,14 +206,18 @@ rules! {
         NuyenKept "Most nuyen kept for play" Nuyen No, Is(5_000), 0..100_000_000;
     }
     "In play" {
-        SkillInPlay "Highest skill" Number Is(6), Is(12), 1..99;
+        SkillInPlay "Highest skill" Number Is(6), Is(12), 1..99, Is(9);
         SpecializationBreaksGroup "A specialization breaks a skill group" Switch Is(1), Is(1), 0..1;
         Regroup "Skills that are equal again count as a group again" Switch Is(0), Is(1), 0..1;
         PowerPointsInPlay "Mystic adepts can buy power points in play" Switch No, Is(0), 0..1;
         EqualSkillsAsGroup "Skills of a group that are raised together cost what the group would" Switch No, Is(0), 0..1;
         ArtSpecializations "Martial arts give the specializations they allow for nothing" Switch No, Is(0), 0..1;
-        KarmaToNuyen "Nuyen for a point of karma when working for the Man" Nuyen No, Is(2_000), 1..1_000_000;
-        NuyenToKarma "Nuyen for a point of karma when working for the people" Nuyen No, Is(2_000), 1..1_000_000;
+        FreeSpecializations "A skill can have any number of specializations, without an expertise first" Switch No, No, 0..1, Is(0);
+        AlternateMystics "There is another kind of mystic adept, who only has Sorcery but gains power points with Magic" Switch No, No, 0..1, Is(0);
+        SinKinds "SINs are national, corporate or criminal, each a quality of its own" Switch No, No, 0..1, Is(0);
+        WorkForKarma "Karma can be turned into nuyen in play, and nuyen into karma" Switch No, No, 0..1, Is(0);
+        KarmaToNuyen "Nuyen for a point of karma when working for the Man" Nuyen No, Is(2_000), 1..1_000_000, Is(2_000);
+        NuyenToKarma "Nuyen for a point of karma when working for the people" Nuyen No, Is(2_000), 1..1_000_000, Is(2_000);
         AwarenessFromName "Street cred and notoriety add to public awareness" Switch Is(1), Is(0), 0..1;
         FreeGrids "Lifestyles come with grids even without the book that has them" Switch No, Is(0), 0..1;
         LicenseForThings "Licences are for one thing the character has" Switch No, Is(0), 0..1;
@@ -303,7 +313,7 @@ impl Rule {
         match edition {
             Edition::SR4 => self.row().4,
             Edition::SR5 => self.row().5,
-            Edition::SR6 => No,
+            Edition::SR6 => self.row().8,
         }
     }
 
@@ -420,7 +430,11 @@ impl<'a> Rules<'a> {
     }
 
     pub(crate) fn exchange(self) -> Option<[i32; 2]> {
-        let has = self.has(Rule::KarmaToNuyen);
+        // SR6 has it only as an option (Companion p. 153).
+        let has = match self.edition {
+            Edition::SR6 => self.on(Rule::WorkForKarma),
+            _ => self.has(Rule::KarmaToNuyen),
+        };
         has.then(|| [Rule::KarmaToNuyen, Rule::NuyenToKarma].map(|r| self.get(r)))
     }
 
@@ -533,14 +547,18 @@ mod tests {
     fn every_row_is_in_its_place_and_its_usual_value_is_allowed() {
         for (at, row) in ROWS.iter().enumerate() {
             assert_eq!(row.0 as usize, at, "{}", row.2);
-            for usual in [row.4, row.5] {
+            for usual in [row.4, row.5, row.8] {
                 if let Usual::Is(value) = usual {
                     assert_eq!(row.0.within(value), value, "{}", row.2);
                 }
             }
             assert!(row.3 != Switch || (row.6, row.7) == (0, 1), "{}", row.2);
         }
-        assert!(list(Edition::SR6).is_empty());
+        // SR6's switches are all optional rules, which a table has to ask for.
+        let sixth = list(Edition::SR6);
+        assert!(!sixth.is_empty());
+        let switches = sixth.iter().filter(|f| f.kind == Switch);
+        assert!(switches.map(|f| f.usual).all(|usual| usual == Some(0)));
     }
 
     #[test]

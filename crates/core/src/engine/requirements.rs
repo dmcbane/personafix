@@ -146,7 +146,7 @@ impl Facts {
             name: match t {
                 MagicTradition::Magician => "Magician",
                 MagicTradition::Adept => "Adept",
-                MagicTradition::MysticAdept => "Mystic Adept",
+                MagicTradition::MysticAdept | MagicTradition::AlternateMystic => "Mystic Adept",
                 MagicTradition::Technomancer => "Technomancer",
                 MagicTradition::AspectedSorcery
                 | MagicTradition::AspectedConjuring

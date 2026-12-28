@@ -1,14 +1,16 @@
 //! What a new SR6 character starts with. Every way to make one fills in the same numbers, and the
 //! rules read nothing else. Page numbers are those of the core rulebook.
 
-use crate::engine::{sr6::attribute, sr6_arts::infected};
+use crate::engine::{sr6::attribute, sr6_arts::infected, sr6_magic::mentors::is_mystic};
 use crate::model::said::{Said, name};
 use crate::model::{
     attributes::PriorityGrant,
     build::BuildSettings,
-    character::CharacterDraft,
+    character::{CharacterBase, CharacterDraft},
+    edition::Edition,
     magic::MagicTradition,
-    priority::PrioritySelection,
+    priority::{PriorityLevel, PrioritySelection},
+    rule_table::{Rule, Rules},
     sr6::Sr6Priorities,
     sr6_methods::{Sr6Method, Sr6Pool},
 };
@@ -77,7 +79,14 @@ pub fn learns(talent: Option<MagicTradition>) -> bool {
     use MagicTradition::*;
     matches!(
         talent,
-        Some(Magician | MysticAdept | AspectedSorcery | AspectedEnchanting | Technomancer)
+        Some(
+            Magician
+                | MysticAdept
+                | AlternateMystic
+                | AspectedSorcery
+                | AspectedEnchanting
+                | Technomancer
+        )
     )
 }
 
@@ -110,14 +119,14 @@ fn by_priority(draft: &CharacterDraft, build: &BuildSettings, table: &Sr6Priorit
     let rows = rows(build, chosen);
     let grant = grant(draft, &rows);
     let level = rows.magic_or_resonance;
-    let talent = first_talent(draft).and_then(|t| table.talent(level, t));
+    let talent = first_talent(draft).and_then(|t| starting(build, level, t));
     let talent = talent.map(i32::from);
     let start = talent.unwrap_or(0);
-    let mystic = draft.magic_tradition == Some(MysticAdept);
+    let mystic = is_mystic(draft.magic_tradition);
     let left = match draft.magic_tradition {
         Some(Magician | AspectedSorcery | AspectedEnchanting | Technomancer) => start,
         // Only here does the book take off what Essence costs; a power point goes first (p. 158).
-        Some(MysticAdept) => {
+        Some(MysticAdept | AlternateMystic) => {
             let lost = i32::from(draft.essence().magic_loss);
             let share: i32 = draft.purchases.power_points.unwrap_or(0).into();
             start - share.max(lost)
@@ -143,6 +152,32 @@ fn by_priority(draft: &CharacterDraft, build: &BuildSettings, table: &Sr6Priorit
         problems: priority_problems(draft, build, table, chosen),
         life: None,
     }
+}
+
+/// Magic or Resonance that a talent starts with. None: not to be had.
+fn starting(build: &BuildSettings, level: PriorityLevel, talent: MagicTradition) -> Option<u8> {
+    let table = build.sr6.as_ref()?;
+    match talent {
+        // The table doesn't name them; they start like the usual ones (Companion p. 148).
+        MagicTradition::AlternateMystic => {
+            let wanted = Rules::new(Edition::SR6, Some(build)).on(Rule::AlternateMystics);
+            let usual = table.talent(level, MagicTradition::MysticAdept);
+            usual.filter(|_| wanted)
+        }
+        _ => table.talent(level, talent),
+    }
+}
+
+/// By how much Magic was raised, before play and in it, from what the priority gave.
+pub fn magic_gained(base: &CharacterBase) -> i32 {
+    let start = || {
+        let build = base.build.as_ref()?;
+        let level = rows(build, base.priority_selection.as_ref()?).magic_or_resonance;
+        let table = build.sr6.as_ref()?;
+        table.talent(level, MagicTradition::MysticAdept)
+    };
+    let now = base.attributes.magic.map_or(0, i32::from);
+    start().map_or(0, |start| (now - i32::from(start)).max(0))
 }
 
 /// The rows of the table that the letters stand for.
@@ -209,7 +244,7 @@ fn priority_problems(
                 level = format!("{level:?}")
             )
         }
-        Some(t) if table.talent(row, t).is_none() => {
+        Some(t) if starting(build, row, t).is_none() => {
             say!(
                 "This talent isn't available at Magic or Resonance priority {level}",
                 level = format!("{level:?}")

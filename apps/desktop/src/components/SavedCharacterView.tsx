@@ -2,7 +2,7 @@ import type { ComputedCharacter } from "../store/types";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
-import { magicOf, saveCondition, useCharacterStore, type LedgerEvent } from "../store/characterStore";
+import { hasPowers, magicOf, saveCondition, useCharacterStore, type LedgerEvent } from "../store/characterStore";
 import { PLAIN, pushBefore, rollPool, type RollResult } from "../dice";
 import { fmtErr } from "../utils";
 import Header from "./SavedCharacterView/Header";
@@ -187,7 +187,7 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
   const tradition = base.magic_tradition;
 
   const hasSpells = magicOf(tradition).learnsSpells || base.edition === "SR4";
-  const hasPowers = tradition === "Adept" || tradition === "MysticAdept";
+  const adept = hasPowers(tradition);
   const hasForms = tradition === "Technomancer";
 
   if (showPages) {
@@ -310,7 +310,7 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
           showSheet={showSheet}
           setShowSheet={setShowSheet}
           hasSpells={hasSpells}
-          hasPowers={hasPowers}
+          hasPowers={adept}
           hasForms={hasForms}
           applying={applying}
           apply={(events) => void applyWithReload(...events)}

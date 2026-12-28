@@ -29,7 +29,10 @@ const RADIUS: i32 = 2;
 
 pub fn casts(talent: Option<MagicTradition>) -> bool {
     use MagicTradition::*;
-    matches!(talent, Some(Magician | MysticAdept | AspectedSorcery))
+    matches!(
+        talent,
+        Some(Magician | MysticAdept | AlternateMystic | AspectedSorcery)
+    )
 }
 
 pub fn enchants(talent: Option<MagicTradition>) -> bool {

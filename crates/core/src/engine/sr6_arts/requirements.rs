@@ -64,6 +64,14 @@ impl Who<'_> {
         if r.play_only && self.creation {
             error(say!("it only comes in play"));
         }
+        if let Some(rule) = r.house_rule
+            && !base.rules().on(rule)
+        {
+            error(say!(
+                "only with the house rule \"{rule}\"",
+                rule = word(rule.label())
+            ));
+        }
         if let Some(most) = r.essence_at_most
             && self.essence > most
         {
@@ -245,6 +253,7 @@ mod tests {
     use super::*;
     use crate::engine::sheet::tests::base;
     use crate::model::character::CharacterDraft;
+    use crate::model::rule_table::Rule;
     use crate::model::{
         contacts::Contact,
         edition::Edition,
@@ -343,6 +352,20 @@ mod tests {
         ]);
         assert!(errors(&c, true)[0].starts_with("old"));
         assert!(errors(&c, false)[0].starts_with("young"));
+    }
+
+    #[test]
+    fn some_are_only_for_tables_with_an_optional_rule() {
+        let mut c = with(vec![(
+            "tag",
+            3,
+            json!({"arts": {"houseRule": "sin_kinds"}}),
+        )]);
+        c.build = blank().build;
+        assert!(errors(&c, true)[0].starts_with("tag: only with the house rule"));
+        let build = c.build.as_mut().unwrap();
+        build.house.rules.insert(Rule::SinKinds, 1);
+        assert!(errors(&c, true).is_empty());
     }
 
     #[test]

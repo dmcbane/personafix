@@ -7,7 +7,7 @@ use crate::engine::availability;
 use crate::engine::sr6::{
     ATTRIBUTES, EXPERT, LANGUAGE, SPECIAL, Traits, adjustable, attribute, skill_blocked,
 };
-use crate::engine::sr6_arts::{brought, infected, requirements};
+use crate::engine::sr6_arts::{brought, data::rules as arts_rules, infected, requirements};
 use crate::engine::sr6_fighting;
 use crate::engine::sr6_gear::{self, essence, fit};
 use crate::engine::sr6_magic;
@@ -16,6 +16,7 @@ use crate::engine::sr6_matrix::{
     learning::check_form,
 };
 use crate::engine::sr6_traits;
+use crate::model::rule_table::Rule;
 use crate::model::said::{Arg, Joint, Said, k, list, name, names, skill_name, word};
 use crate::model::{
     attributes::RacialLimits,
@@ -205,6 +206,14 @@ impl Creation<'_> {
         }
     }
 
+    /// From qualities.
+    fn more_contact_points(&self) -> i32 {
+        let all = self.draft.qualities.iter();
+        // What can't be read is reported with the qualities.
+        all.filter_map(|q| arts_rules(q).ok())
+            .fold(0, |sum, r| sum.saturating_add(r.contact_points))
+    }
+
     fn accounts(&self) -> Accounts {
         let draft = self.draft;
         let fields = || ATTRIBUTES.iter().chain(&SPECIAL).map(|a| a.0);
@@ -225,7 +234,10 @@ impl Creation<'_> {
             + self.knowledge_karma()
             + self.start.metatype_karma
             + self.learned_karma()
-            + self.life().map_or(0, |life| life.contact_karma)
+            // Points for contacts pay for what a life path takes karma for.
+            + self.life().map_or(0, |life| {
+                (life.contact_karma - self.more_contact_points()).max(0)
+            })
             + sr6_magic::foci::karma(&draft.items)
             + sr6_fighting::karma(&draft.items, &draft.qualities)
             + draft.purchases.nuyen_points.unwrap_or(0);
@@ -299,7 +311,7 @@ impl Creation<'_> {
         let knowledge = self.free_knowledge();
         let contacts = match self.life() {
             Some(_) => 0,
-            None => charisma * self.build.contact_multiplier,
+            None => charisma * self.build.contact_multiplier + self.more_contact_points(),
         };
         let rest = vec![
             line("karma", k("Karma"), spent.karma, self.build.points),
@@ -521,7 +533,8 @@ impl Creation<'_> {
                 highest.push(name);
             }
             // p. 66
-            if s.specializations.len() > 1 && !s.exotic {
+            let free = self.draft.rules().on(Rule::FreeSpecializations);
+            if s.specializations.len() > 1 && !s.exotic && !free {
                 error(say!("only one specialization to start with"));
             }
             let unnamed = s.exotic && s.specializations.is_empty();
@@ -925,8 +938,11 @@ pub fn validate(draft: &CharacterDraft) -> Vec<ValidationError> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::engine::pools::SkillFacts;
     use crate::engine::sheet::tests::base;
     use crate::engine::sr6_magic::tradition::tests::belief;
+    use crate::engine::{people, sr6::pools, sr6_learning};
+    use crate::model::rule_table;
     use crate::model::{
         attributes::{Metatype, PriorityGrant},
         build::Sr6Level,
@@ -937,8 +953,10 @@ pub(crate) mod tests {
         skills::Specialization,
         sr6::{Sr6Priorities, Sr6Talent},
     };
+    use crate::rules::{sr6::SR6Rules, traits::CharacterRules};
     use PriorityLevel::{A, B, C, D, E};
     use serde_json::json;
+    use std::collections::BTreeMap;
 
     /// Someone with invented limits, under an invented priority table.
     pub(crate) fn blank() -> CharacterDraft {
@@ -1101,6 +1119,77 @@ pub(crate) mod tests {
             (claimed.contacts.len(), claimed.knowledge_skills.len()),
             (0, 1)
         );
+    }
+
+    #[test]
+    fn a_quality_can_bring_points_for_contacts() {
+        let mut draft = blank();
+        let before = line(&draft, "contacts").1;
+        draft.qualities = vec![bringing("Pals", 0, json!({"contactPoints": 4}))];
+        assert_eq!(line(&draft, "contacts").1, before + 4);
+    }
+
+    /// Someone whom each optional rule treats another way.
+    #[test]
+    fn every_optional_rule_changes_something() {
+        let mut draft = blank();
+        draft.skills = vec![Skill {
+            name: "Dig".to_string(),
+            linked_attribute: "BOD".to_string(),
+            rating: 3,
+            specializations: ["Sand", "Clay"]
+                .map(|name| Specialization {
+                    name: name.to_string(),
+                    bonus: 2,
+                    karma: true,
+                    free: false,
+                })
+                .to_vec(),
+            ..Default::default()
+        }];
+        draft
+            .priority_selection
+            .as_mut()
+            .unwrap()
+            .magic_or_resonance = C;
+        draft.magic_tradition = Some(MagicTradition::AlternateMystic);
+        draft.attributes.magic = Some(4);
+        draft.purchases.power_points = Some(2);
+        draft.qualities = vec![bringing("Tag", 0, json!({"houseRule": "sin_kinds"}))];
+        let table = draft.build.as_mut().unwrap().sr6.as_mut().unwrap();
+        for talent in table.talents.values_mut().flatten() {
+            talent.tradition = MagicTradition::MysticAdept;
+        }
+        let facts = [SkillFacts {
+            name: "Dig".to_string(),
+            attribute: "BOD".to_string(),
+            ..Default::default()
+        }];
+        let outcome = |rules: BTreeMap<Rule, i32>| {
+            let mut draft = draft.clone();
+            draft.build.as_mut().unwrap().house.rules = rules;
+            let mut now = SR6Rules.apply_improvements(&draft.as_base(), &[]);
+            now.pools = pools(&now, &facts);
+            now.learning = sr6_learning::of(&now, &facts, false);
+            now.people = people::of(&now, Default::default());
+            let magic = sr6_magic::of(&now);
+            now.base.build = None;
+            json!([
+                SR6Rules.validate_creation(&draft),
+                SR6Rules.budget(&draft),
+                now,
+                magic
+            ])
+        };
+        for fact in rule_table::list(Edition::SR6) {
+            let mut rules = BTreeMap::new();
+            if matches!(fact.rule, Rule::KarmaToNuyen | Rule::NuyenToKarma) {
+                rules.insert(Rule::WorkForKarma, 1);
+            }
+            let usual = outcome(rules.clone());
+            rules.insert(fact.rule, fact.usual.unwrap() + 1);
+            assert_ne!(outcome(rules), usual, "nothing comes of {:?}", fact.rule);
+        }
     }
 
     #[test]
@@ -1332,6 +1421,11 @@ pub(crate) mod tests {
         assert_eq!(line(&draft, "skills").0, 2);
         assert_eq!(line(&draft, "karma").0, 20);
         draft.skills[0].specializations.push(special(true));
+        let mut free = draft.clone();
+        let build = free.build.as_mut().unwrap();
+        build.house.rules.insert(Rule::FreeSpecializations, 1);
+        let one = |d: &CharacterDraft| errors(d).iter().any(|e| e.contains("only one spec"));
+        assert_eq!((one(&draft), one(&free)), (true, false));
         assert_eq!(errors(&draft).len(), 1);
         draft.skills[0].exotic = true;
         assert!(errors(&draft).is_empty());

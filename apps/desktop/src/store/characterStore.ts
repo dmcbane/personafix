@@ -45,7 +45,7 @@ import {
   STARTING_DEPTH,
 } from "./rulesTables";
 
-import { magicOf } from "./helpers";
+import { hasPowers, isMystic, magicOf } from "./helpers";
 import { startSr6, withResult } from "./sr6Draft";
 
 export * from "./types";
@@ -273,7 +273,7 @@ const EMERGED = ["streams/", "echoes/", "paragons/"];
 /** What the draft keeps when its talent becomes this one: nothing that needs another. */
 function withTalent(draft: CharacterDraft, tradition: MagicTradition | null) {
   const { casts, learnsSpells, awakened } = magicOf(tradition);
-  const adept = tradition === "Adept" || tradition === "MysticAdept";
+  const adept = hasPowers(tradition);
   const tech = tradition === "Technomancer";
   const lost = [...(tech ? [] : EMERGED), ...(casts ? [] : CASTING), ...(awakened ? [] : ["mentors/", ...LESSONS])];
   return {
@@ -286,7 +286,7 @@ function withTalent(draft: CharacterDraft, tradition: MagicTradition | null) {
       ...draft.purchases,
       initiations: awakened ? draft.purchases.initiations : [],
       submersions: tech ? draft.purchases.submersions : [],
-      power_points: tradition === "MysticAdept" ? draft.purchases.power_points : null,
+      power_points: isMystic(tradition) ? draft.purchases.power_points : null,
     },
   };
 }

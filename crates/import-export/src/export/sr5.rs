@@ -86,7 +86,9 @@ fn magic_flags(
     match tradition {
         Some(MagicTradition::Adept) => ("True", "True", "False", "False"),
         Some(MagicTradition::Magician) => ("True", "False", "True", "False"),
-        Some(MagicTradition::MysticAdept) => ("True", "True", "True", "False"),
+        Some(MagicTradition::MysticAdept | MagicTradition::AlternateMystic) => {
+            ("True", "True", "True", "False")
+        }
         Some(
             MagicTradition::AspectedSorcery
             | MagicTradition::AspectedConjuring

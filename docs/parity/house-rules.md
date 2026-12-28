@@ -10,8 +10,8 @@ change. An ignored test (`crates/data/tests/house_rules_doc.rs`) checks that no 
 - **not relevant**: it is about something this program does another way.
 - **not done**: it would change a rule, and we don't have it.
 
-SR6 has none of these. Its own options are methods of making a character (`sr6_methods`) and the
-choice of books.
+SR6 has none of these options. Its own are methods of making a character (`sr6_methods`), the choice
+of books, and the optional rules of the Companion (below).
 
 Rules are saved with the character (`build.house`, over `build.rules`, which the way of making it
 brought). Changing them later is an event; what was paid stays paid.
@@ -179,3 +179,20 @@ brought). Changing them later is an event; what was paid stays paid.
 | Option | In | What it decides | Ours | State |
 |---|---|---|---|---|
 | `confirmdelete`, `confirmkarmaexpense`, `createbackuponcareer`, `allowskilldicerolling`, `printexpenses`, `printleadershipalternates`, `printarcanaalternates`, `printnotes`, `printzeroratingskills`, `nuyenformat` | 4 5 | Questions, backups, dice, printing and formats | - | not relevant |
+
+## Optional rules of SR6
+
+From the Sixth World Companion. All are off at first; `every_optional_rule_changes_something` in
+`crates/core/src/rules/sr6_creation.rs` checks each.
+
+| Rule | Page | Ours | State |
+|---|---|---|---|
+| Alternate mystic adept | 148 | `alternate_mystics` | applied, with priorities only: the page speaks of splitting the Magic of the priority. Half a power point goes with each point of Magic lost |
+| Unrestricted skill ranks | 153 | `skill_in_play`, 99 for no limit | applied |
+| Expanded specializations | 153 | `free_specializations` | applied |
+| Working for the Man or the people | 153 | `work_for_karma`, `karma_to_nuyen`, `nuyen_to_karma` | applied; the other rate, for augmentations only, isn't |
+| Alternate SIN qualities | 155 | `sin_kinds` | applied; what they do to reputation and Heat is a reminder |
+| Transhumanism, burning out, latent awakening | 146 | - | next (PF-40) |
+| Edge, healing, armor, Strength, Matrix, drug addiction | 143-154 | - | PF-46 |
+| Aspected magicians with more, faster preparations | 148 | - | PF-46 |
+| Free will, spirit doorways, blasts, dodging as a threshold, practice, SIN checks, availability | 147-155 | - | decided at the table: no number on the sheet changes |

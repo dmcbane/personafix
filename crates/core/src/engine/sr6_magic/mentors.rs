@@ -52,9 +52,15 @@ pub struct Way<'a> {
     pub gifts: Option<&'a Vec<Gift>>,
 }
 
+/// Both kinds of mystic adept.
+pub fn is_mystic(talent: Option<MagicTradition>) -> bool {
+    use MagicTradition::*;
+    matches!(talent, Some(MysticAdept | AlternateMystic))
+}
+
 /// Every way to have it. Mystic adepts choose one side for good.
 pub fn ways(mentor: &Mentor, talent: Option<MagicTradition>) -> Vec<Way<'_>> {
-    let mystic = talent == Some(MagicTradition::MysticAdept);
+    let mystic = is_mystic(talent);
     let edges: Vec<Option<&String>> = match mentor.edge.is_empty() {
         true => vec![None],
         false => mentor.edge.iter().map(Some).collect(),

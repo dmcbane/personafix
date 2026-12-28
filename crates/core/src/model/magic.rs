@@ -14,6 +14,8 @@ pub enum MagicTradition {
     Magician,
     Adept,
     MysticAdept,
+    /// SR6, if the table wants it (Companion p. 148): more for the powers later, and Sorcery only.
+    AlternateMystic,
     Technomancer,
     /// SR6: has only one of the three magical skills. SR5: only one of the three groups of them.
     AspectedSorcery,
@@ -38,7 +40,11 @@ impl MagicTradition {
             Self::AspectedSorcery => Some("Sorcery"),
             Self::AspectedConjuring => Some("Conjuring"),
             Self::AspectedEnchanting => Some("Enchanting"),
-            Self::Magician | Self::Adept | Self::MysticAdept | Self::Technomancer => None,
+            Self::Magician
+            | Self::Adept
+            | Self::MysticAdept
+            | Self::AlternateMystic
+            | Self::Technomancer => None,
         }
     }
 }

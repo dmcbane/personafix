@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { cameWith, qualityLabel, qualityShown } from "../../store/helpers";
-import { canLeave, priceInPlay, rulesOf } from "../../store/sr6Qualities";
+import { canLeave, priceInPlay, atTable, rulesOf } from "../../store/sr6Qualities";
 import type { ComputedCharacter, Condition, LedgerEvent, Quality } from "../../store/types";
 import StatBox from "../SavedCharacterView/StatBox";
 import type { RollResult } from "../DiceRoller";
@@ -143,7 +143,7 @@ export function Qualities({
             blocked={blocked}
             metatype={saved.base.metatype}
             talent={saved.base.magic_tradition}
-            offered={(q) => !rulesOf(q).infectedPower || !!arts?.infected?.optional.includes(q.id)}
+            offered={(q) => atTable(q, saved.base.build) && (!rulesOf(q).infectedPower || !!arts?.infected?.optional.includes(q.id))}
             onAdd={(quality) =>
               void apply({
                 QualityAdded: {

@@ -1,4 +1,5 @@
 // Runs on the reader's own game data, so entries are picked by position and none is named here.
+import { allow } from "./houserules.mjs";
 import { followTradition, pick, spend } from "./sr6char.mjs";
 
 const filled = (page, label) =>
@@ -205,6 +206,41 @@ export default ({ page, shot, newCampaign }) => ({
     await page.text("Sustained spells");
     await press(page, "Send ");
     await page.until("no spirit", () => ![...document.querySelectorAll("button")].some((b) => b.innerText === "Send away"));
+  },
+
+  async "SR6 optional rules: another kind of mystic adept, kinds of SIN, and specializations"() {
+    const talents = () => page.evaluate(() => [...document.querySelectorAll("button")].filter((b) => /mystic adept/i.test(b.innerText)).length);
+    const offered = async (wanted) => {
+      await page.click("Qualities");
+      await filled(page, "Quality");
+      const kinds = await page.evaluate(() =>
+        [...document.querySelector('select[aria-label="Quality"]').options].filter((o) => /^(National|Corporate|Criminal) SIN/.test(o.text)).length);
+      if (kinds !== wanted) throw new Error(`${kinds} kinds of SIN, not ${wanted}`);
+    };
+    await newCampaign("SR6");
+    await page.click("Start Building");
+    await priorities(page, { "Magic/Resonance": "A" }, "Mystic Adept");
+    if ((await talents()) !== 1) throw new Error("the other mystic adept is there without its rule");
+    await offered(0);
+
+    await newCampaign("SR6");
+    await allow(page, "There is another kind of mystic adept", "SINs are national", "A skill can have any number of spec", "Karma can be turned into nuyen in play");
+    await page.fill("Character name", "Greywillow");
+    await page.click("Start Building");
+    await priorities(page, { "Magic/Resonance": "A" }, "Alternate mystic adept");
+    await offered(3);
+    await page.click("Gear");
+    await spend(page);
+    await followTradition(page);
+    for (let i = 0; i < 2; i++) await page.click("Raise power points");
+    await page.text("of 1.00 power points");
+    await page.text("Each gives half a power point");
+    await shot("sr6-other-mystic");
+    await page.click("Save Character");
+    await page.text("Alternate mystic adept");
+    await page.text("A skill can have any number of specializations, without an expertise first: yes");
+    await page.click("// Accounts");
+    await page.text("Work for the Man for 2,000¥");
   },
 
   async "SR6 magic: a mystic adept divides Magic and follows a mentor"() {

@@ -436,9 +436,9 @@ Arsenal, Augmentation, Runner's Companion and Unwired are there in a later print
 SR6 optional rules, SR4 by priorities, tools for the game master and the wishes in `notes.md` are in scope. Where our SR5
 printing and Chummer's data differ, **the book wins** (PF-42, above).
 
-- id: PF-40 status: todo   deps: []        desc: SR6 house rules, part 1: switches saved with the character like those of SR4 and SR5 (`docs/parity/house-rules.md`), all off at first; then the optional rules of creation and advancement (Companion p. 146-155).
+- id: PF-40 status: todo   deps: []        desc: SR6 house rules, part 1: switches saved with the character like those of SR4 and SR5 (`docs/parity/house-rules.md`), all off at first; then the optional rules of creation and advancement (Companion p. 146-155). **0.125.0**: the switches, and the rules in the table at the end of `docs/parity/house-rules.md`. Left: transhumanism, burning out and latent awakening (p. 146), which all depend on the order of events.
   accept: every switch is off for old and new characters and changes nothing then; each has a test on and off; changing one in play is an event and what was paid stays paid.
-- id: PF-46 status: todo   deps: [PF-40, PF-10] desc: SR6 house rules, part 2: those that change numbers on the sheet, healing by lifestyle among them (Companion p. 145-153), those about Edge (p. 143-144) with their actions (p. 144, 157), and the optional rules of Firing Squad.
+- id: PF-46 status: todo   deps: [PF-40, PF-10] desc: SR6 house rules, part 2: those that change numbers on the sheet, healing by lifestyle among them (Companion p. 145-153), those about Edge (p. 143-144) with their actions (p. 144, 157), and the optional rules of Firing Squad. Also the aspected magicians with more and faster preparations (p. 148), and addiction tests (p. 154).
   accept: as PF-40.
 - id: PF-41 status: todo   deps: [PF-7]    desc: SR4 by priorities (Runner's Companion p. 38-41), beside build points and Karma. The table is read from the user's own book or entered in the ignored additions of PF-7.
   accept: a character of each kind of talent can be made, saved, reopened and advanced; each priority is used once; without the table the method isn't offered and the app says why; tests use an invented table.

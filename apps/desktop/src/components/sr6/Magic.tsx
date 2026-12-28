@@ -1,5 +1,6 @@
 import { said } from "../../lang";
 import { useState } from "react";
+import { hasPowers, isMystic } from "../../store/helpers";
 import { lifePath } from "../../store/sr6Draft";
 import type { DraftAdeptPower, DraftSpell, OwnedItem, Sr6Magic } from "../../store/types";
 import ChoiceField, { undecided, type Pick } from "../ChoiceField";
@@ -19,7 +20,7 @@ export default function Magic() {
   if (!sr6) return null;
   const talent = character.magic_tradition;
   const conjures = talent === "AspectedConjuring";
-  const adept = talent === "Adept" || talent === "MysticAdept";
+  const adept = hasPowers(talent);
   return (
     <>
       {karma !== null && sr6.problems.map((p) => <Problem key={p.english} text={said(p)} />)}
@@ -44,7 +45,7 @@ function ChooseItem({ kind, what, verb, label }: { kind: string; what: string; v
   const { options, error } = useNames(character.edition, kind);
   const offer = useOffer(kind, name);
   const pick = offer.answer?.pick;
-  const adept = ["Adept", "MysticAdept"].includes(character.magic_tradition ?? "");
+  const adept = hasPowers(character.magic_tradition);
   const barred = offer.answer?.item.data.adeptsOnly === true && !adept;
   const add = () => {
     if (!offer.answer) return;
@@ -199,12 +200,15 @@ function Powers({ sr6 }: { sr6: Sr6Magic }) {
     >
       {sr6.start && sr6.start.most_for_powers > 0 && (
         <div className="flex items-center gap-4 mb-3 text-xs font-mono text-cyber-text-dim">
-          <span>{t("Power points")}</span>
+          <span>{character.magic_tradition === "AlternateMystic" ? t("Magic for powers") : t("Power points")}</span>
           <Stepper
             name={t("power points")} value={character.purchases.power_points ?? 0} min={0} max={sr6.start.most_for_powers}
             onChange={(n) => setPowerPoints(n, 0)}
           />
-          {character.magic_tradition === "MysticAdept" && (
+          {character.magic_tradition === "AlternateMystic" && (
+            <span>{t("The points of Magic set aside for powers. Each gives half a power point, and so does each point of Magic gained later.")}</span>
+          )}
+          {isMystic(character.magic_tradition) && (
             <span>
               {lifePath(character.build)
                 ? t("Each other point of Magic gives a spell without karma.")
