@@ -8,8 +8,8 @@ use std::time::{Duration, Instant};
 
 use personafix_core::engine::{learning, may_take};
 use personafix_core::ledger::{accounts, events::LedgerEvent, projection::project};
-use personafix_core::model::character::ComputedCharacter;
-use personafix_core::model::{edition::Edition, said::Said};
+use personafix_core::model::character::{CharacterDraft, ComputedCharacter};
+use personafix_core::model::{build::Budget, edition::Edition, said::Said};
 use personafix_core::say;
 use personafix_core::sheets::plain::plain;
 use personafix_data::custom;
@@ -29,10 +29,12 @@ use crate::error::AppError;
 use crate::plugins::answer::{Answer, Event, Part, Shown, ask, tidy};
 use crate::plugins::changes::{Change, Told};
 use crate::plugins::folder::{Plugins, State as Switched};
-use crate::plugins::manifest::Manifest;
+use crate::plugins::manifest::{Manifest, Want};
 use crate::plugins::package::{self, CUSTOM_DATA, MODULE, Package, SHEETS};
 use crate::plugins::run::Limits;
 use crate::state::{AppState, OpenCampaign};
+
+mod creation;
 
 /// All plugins together, whenever the character is shown anew.
 const TIME_FOR_ALL: Duration = Duration::from_secs(8);
@@ -252,13 +254,15 @@ pub struct Panel {
 }
 
 /// What a plugin wants to change, for the player to say yes or no.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Proposed {
     token: String,
     changes: Vec<Told>,
-    /// Before and after.
+    /// In play, before and after.
     karma: [i32; 2],
     nuyen: [i64; 2],
+    /// While a character is being made. There is no karma or nuyen then.
+    draft: Option<creation::Drafted>,
 }
 
 /// The last thing proposed, as it will happen.
@@ -282,12 +286,38 @@ async fn beside<T: Send + 'static>(
     done.map_err(|e| AppError::validation(format!("Reading plugins failed: {e}")))?
 }
 
-/// A character of the open campaign, and what can be done to it.
+/// Whom plugins are asked about.
+#[derive(Clone, Copy)]
+enum Who<'a> {
+    /// A character of the open campaign, by its id.
+    Saved(&'a str),
+    /// One that is being made. It has no id yet, so nothing can be kept about it.
+    Draft(&'a CharacterDraft),
+}
+
+/// All that plugins are told of someone.
+struct Known {
+    sheet: sheets::Loaded,
+    /// Of a draft.
+    budget: Option<Vec<Budget>>,
+}
+
+impl Known {
+    fn shown(&self) -> Shown<'_> {
+        let plain = plain(&self.sheet.subject());
+        match &self.budget {
+            Some(budget) => Shown::draft(plain, budget),
+            None => Shown::new(&self.sheet.character, plain),
+        }
+    }
+}
+
+/// The open campaign, somebody at the table, and what can be done to them.
 struct Table<'a> {
     plugins: &'a Plugins,
     pool: &'a SqlitePool,
     game: Option<&'a SqlitePool>,
-    character: &'a str,
+    who: Who<'a>,
     limits: Limits,
 }
 
@@ -309,10 +339,25 @@ impl Table<'_> {
         .await
     }
 
-    async fn load(&self) -> Result<Arc<sheets::Loaded>, AppError> {
-        let character = get_character_db(self.pool, self.character).await?;
-        let loaded = sheets::load(self.pool, self.game, self.character, character).await?;
-        Ok(Arc::new(loaded))
+    async fn load(&self) -> Result<Arc<Known>, AppError> {
+        Ok(Arc::new(match self.who {
+            Who::Saved(id) => {
+                let character = get_character_db(self.pool, id).await?;
+                Known {
+                    sheet: sheets::load(self.pool, self.game, id, character).await?,
+                    budget: None,
+                }
+            }
+            Who::Draft(draft) => Box::pin(creation::load(self.game, draft)).await?,
+        }))
+    }
+
+    /// Whether the plugin has anything to say about them.
+    fn is_for(&self, package: &Package, edition: Edition) -> bool {
+        let there = matches!(self.who, Who::Saved(_));
+        package.files.contains_key(MODULE)
+            && package.manifest.is_for(edition)
+            && (there || package.manifest.wants(Want::DuringCreation))
     }
 
     /// Asks the module, beside everything else and one at a time.
@@ -320,19 +365,26 @@ impl Table<'_> {
         &self,
         package: &Package,
         module: Vec<u8>,
-        loaded: &Arc<sheets::Loaded>,
+        loaded: &Arc<Known>,
         event: &Event,
         data: Option<Value>,
     ) -> Result<Result<Answer, String>, AppError> {
         static RUNNING: Mutex<()> = Mutex::new(());
-        let (manifest, loaded, event) = (package.manifest.clone(), loaded.clone(), event.clone());
+        let (manifest, known, event) = (package.manifest.clone(), loaded.clone(), event.clone());
         let limits = self.limits;
         let asked = tokio::task::spawn_blocking(move || {
             let _one = RUNNING.lock().unwrap_or_else(|e| e.into_inner());
-            let shown = Shown::new(&loaded.character, plain(&loaded.subject()));
-            let edition = loaded.character.base.edition;
+            let edition = known.sheet.character.base.edition;
             let data = data.as_ref();
-            ask(&manifest, &module, &event, edition, &shown, data, limits)
+            ask(
+                &manifest,
+                &module,
+                &event,
+                edition,
+                &known.shown(),
+                data,
+                limits,
+            )
         });
         // It can only have panicked.
         let broke = |_| Ok(Err("it broke the part of the app that runs it".to_string()));
@@ -343,7 +395,7 @@ impl Table<'_> {
         &self,
         campaign: &str,
         mut package: Package,
-        loaded: &Arc<sheets::Loaded>,
+        loaded: &Arc<Known>,
         event: &Event,
     ) -> Result<(Panel, Option<(Vec<Change>, Option<PluginData>)>), AppError> {
         let mut out = Panel {
@@ -354,7 +406,10 @@ impl Table<'_> {
         let Some(module) = package.files.remove(MODULE) else {
             return Ok((out, None));
         };
-        let data = plugin_data::of_plugin_db(self.pool, self.character, &out.id).await?;
+        let data = match self.who {
+            Who::Saved(id) => plugin_data::of_plugin_db(self.pool, id, &out.id).await?,
+            Who::Draft(_) => None,
+        };
         match self.ask(&package, module, loaded, event, data).await? {
             Err(why) => {
                 let stopped = Some(why.clone());
@@ -382,7 +437,7 @@ impl Table<'_> {
             return Ok(out);
         }
         let loaded = self.load().await?;
-        let edition = loaded.character.base.edition;
+        let edition = loaded.sheet.character.base.edition;
         let until = Instant::now() + TIME_FOR_ALL;
         for id in ids {
             let mut panel = Panel {
@@ -405,7 +460,7 @@ impl Table<'_> {
                     continue;
                 }
             };
-            if !package.files.contains_key(MODULE) || !package.manifest.is_for(edition) {
+            if !self.is_for(&package, edition) {
                 continue;
             }
             panel.name = package.manifest.name.clone();
@@ -441,14 +496,37 @@ impl Table<'_> {
             return Err(AppError::validation(say!("The plugin isn't switched on")));
         }
         let loaded = self.load().await?;
+        if !self.is_for(&package, loaded.sheet.character.base.edition) {
+            return Err(AppError::validation(match self.who {
+                Who::Draft(_) => say!("The plugin doesn't run while a character is made"),
+                Who::Saved(_) => say!("The plugin isn't for this edition"),
+            }));
+        }
         let event = Event::Press { button, fields };
         let (mut out, asked) = self.run(&campaign, package, &loaded, &event).await?;
         let Some((changes, data)) = asked else {
             return Ok((out, None));
         };
+        let character = match self.who {
+            Who::Saved(id) => id,
+            Who::Draft(draft) => {
+                if data.is_some() {
+                    out.message = Some(say!(
+                        "It can only keep data about a character that has been saved"
+                    ));
+                }
+                if !changes.is_empty() {
+                    match Box::pin(creation::propose(self.game, draft, &changes)).await? {
+                        Ok(proposed) => out.proposal = Some(proposed),
+                        Err(why) => out.message = Some(say!("It can't be done: {why}", why)),
+                    }
+                }
+                return Ok((out, None));
+            }
+        };
         if let Some(data) = &data {
             let mut db = self.pool.acquire().await?;
-            if let Err(e) = plugin_data::check_db(&mut db, self.character, data).await {
+            if let Err(e) = plugin_data::check_db(&mut db, character, data).await {
                 out.message = Some(e.told());
                 return Ok((out, None));
             }
@@ -456,11 +534,11 @@ impl Table<'_> {
         if changes.is_empty() {
             if let Some(data) = data {
                 let mut db = self.pool.acquire().await?;
-                plugin_data::save_db(&mut db, self.character, &data).await?;
+                plugin_data::save_db(&mut db, character, &data).await?;
             }
             return Ok((out, None));
         }
-        match self.propose(&changes).await? {
+        match self.propose(character, &changes).await? {
             Err(why) => {
                 out.message = Some(say!("It can't be done: {why}", why));
                 Ok((out, None))
@@ -469,7 +547,7 @@ impl Table<'_> {
                 let waiting = Waiting {
                     token: proposed.token.clone(),
                     campaign: None,
-                    character: self.character.to_string(),
+                    character: character.to_string(),
                     known,
                     events,
                     data,
@@ -484,11 +562,12 @@ impl Table<'_> {
     #[allow(clippy::type_complexity)]
     async fn propose(
         &self,
+        character: &str,
         changes: &[Change],
     ) -> Result<Result<(Proposed, Vec<LedgerEvent>, usize), Said>, AppError> {
-        let base = get_character_base_db(self.pool, self.character).await?;
+        let base = get_character_base_db(self.pool, character).await?;
         let rules = rules_for_edition(&base.edition)?;
-        let mut events = get_ledger_db(self.pool, self.character).await?;
+        let mut events = get_ledger_db(self.pool, character).await?;
         let known = events.len();
         let mut now = with_pools(project(&base, &events, rules.as_ref()), self.game).await?;
         let has = |c: &ComputedCharacter| (c.total_karma_earned - c.total_karma_spent, c.nuyen);
@@ -537,6 +616,7 @@ impl Table<'_> {
             changes: told,
             karma: [before.0, after.0],
             nuyen: [before.1, after.1],
+            draft: None,
         };
         Ok(Ok((proposed, asked, known)))
     }
@@ -650,7 +730,7 @@ pub async fn show_plugins(
         plugins: &here()?,
         pool: &pool,
         game: game.as_ref(),
-        character: &character_id,
+        who: Who::Saved(&character_id),
         limits: Limits::default(),
     };
     table.show().await
@@ -671,12 +751,51 @@ pub async fn press_plugin(
         plugins: &here()?,
         pool: &pool,
         game: game.as_ref(),
-        character: &character_id,
+        who: Who::Saved(&character_id),
         limits: Limits::default(),
     };
     let (panel, waiting) = table.press(&id, button, fields).await?;
     *state.proposed.lock().await = waiting.map(|w| Waiting { campaign, ..w });
     Ok(panel)
+}
+
+/// The panels of the plugins that also want to run while a character is made.
+#[tauri::command]
+pub async fn show_draft_plugins(
+    draft: CharacterDraft,
+    state: State<'_, AppState>,
+) -> Result<Vec<Panel>, AppError> {
+    let pool = get_pool(&state).await?;
+    let game = game_of(&state, draft.edition, draft.build.as_ref()).await?;
+    let table = Table {
+        plugins: &here()?,
+        pool: &pool,
+        game: game.as_ref(),
+        who: Who::Draft(&draft),
+        limits: Limits::default(),
+    };
+    table.show().await
+}
+
+/// What is proposed has the new draft with it, as only the page has the old one.
+#[tauri::command]
+pub async fn press_draft_plugin(
+    draft: CharacterDraft,
+    id: String,
+    button: String,
+    fields: BTreeMap<String, String>,
+    state: State<'_, AppState>,
+) -> Result<Panel, AppError> {
+    let pool = get_pool(&state).await?;
+    let game = game_of(&state, draft.edition, draft.build.as_ref()).await?;
+    let table = Table {
+        plugins: &here()?,
+        pool: &pool,
+        game: game.as_ref(),
+        who: Who::Draft(&draft),
+        limits: Limits::default(),
+    };
+    Ok(table.press(&id, button, fields).await?.0)
 }
 
 #[derive(Debug, Serialize)]

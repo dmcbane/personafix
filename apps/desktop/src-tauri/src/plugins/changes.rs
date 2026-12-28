@@ -5,7 +5,7 @@ use personafix_core::engine::learning::Raise;
 use personafix_core::ledger::{accounts, events::LedgerEvent};
 use personafix_core::model::said::{self, Arg, IntoArg, Said, k, skill_name, word};
 use personafix_core::model::{
-    character::ComputedCharacter,
+    character::{CharacterDraft, ComputedCharacter},
     edition::Edition,
     people::Week,
     skills::{KnowledgeSkill, Skill, Specialization},
@@ -291,7 +291,61 @@ fn learned(
     Ok((event, Told { what, quote }))
 }
 
+/// Karma and nuyen that all of them take.
+fn price(events: &[LedgerEvent]) -> (i32, i64) {
+    events
+        .iter()
+        .map(accounts::change)
+        .fold((0, 0), |sum, by| (sum.0 - by.karma, sum.1 - by.nuyen))
+}
+
 impl Change {
+    /// What a purchase brings, and what the player is told. `career`: in play.
+    pub async fn buy(
+        &self,
+        game: &SqlitePool,
+        draft: &CharacterDraft,
+        career: bool,
+        new_id: propose::NewId<'_>,
+    ) -> Result<(Vec<LedgerEvent>, Told), DataError> {
+        let Change::Buy {
+            what,
+            name,
+            rating,
+            quantity,
+            grade,
+            choice,
+        } = self
+        else {
+            return Err(say!("There is nothing to buy").into());
+        };
+        let order = Order {
+            rating: *rating,
+            quantity: f64::from(*quantity),
+            grade: (!grade.is_empty()).then(|| grade.clone()),
+            choice: choice.clone(),
+            career,
+            ..Order::of(what, name)
+        };
+        let events = propose::goods(game, draft, order, new_id).await?;
+        let mut parts = vec![choice.clone()];
+        if let LedgerEvent::ItemAcquired { item, .. } = &events[0] {
+            parts.extend(item.grade.as_ref().map(|g| g.name.clone()));
+            if item.rating > 0 {
+                parts.push(item.rating.to_string());
+            }
+        }
+        parts.retain(|p| !p.is_empty());
+        let what = say!(
+            "Buy {quantity} × {name}, for {n} nuyen",
+            quantity = *quantity,
+            name = said::name(what, name),
+            n = price(&events).1
+        );
+        let quote = parts.join(", ");
+        Ok((events, Told { what, quote }))
+    }
+
     /// The events for a character as it is now, and what the player is told. `game`: where names
     /// are looked up.
     pub async fn events(
@@ -301,52 +355,17 @@ impl Change {
     ) -> Result<(Vec<LedgerEvent>, Told), DataError> {
         let mut new_id = || uuid::Uuid::new_v4().to_string();
         let data = || game.ok_or_else(|| DataError::from(say!("There is no game data")));
-        let price = |events: &[LedgerEvent]| {
-            let mut sum = accounts::change(&events[0]);
-            for e in &events[1..] {
-                let by = accounts::change(e);
-                (sum.karma, sum.nuyen) = (sum.karma + by.karma, sum.nuyen + by.nuyen);
-            }
-            (-sum.karma, -sum.nuyen)
-        };
         let (events, what, quote) = match self {
-            Change::Buy {
-                what,
-                name,
-                rating,
-                quantity,
-                grade,
-                choice,
-            } => {
-                let order = Order {
-                    rating: *rating,
-                    quantity: f64::from(*quantity),
-                    grade: (!grade.is_empty()).then(|| grade.clone()),
-                    choice: choice.clone(),
-                    ..Order::of(what, name)
-                };
-                let events = propose::goods(data()?, c, order, &mut new_id).await?;
-                let nuyen = price(&events).1;
-                if nuyen > c.nuyen {
+            Change::Buy { .. } => {
+                let (events, told) = self
+                    .buy(data()?, &c.base.as_draft(), true, &mut new_id)
+                    .await?;
+                let n = price(&events).1;
+                if n > c.nuyen {
                     let left = c.nuyen;
-                    let n = nuyen;
                     return Err(say!("That costs {n} nuyen, and {left} is left", n, left).into());
                 }
-                let mut parts = vec![choice.clone()];
-                if let LedgerEvent::ItemAcquired { item, .. } = &events[0] {
-                    parts.extend(item.grade.as_ref().map(|g| g.name.clone()));
-                    if item.rating > 0 {
-                        parts.push(item.rating.to_string());
-                    }
-                }
-                parts.retain(|p| !p.is_empty());
-                let what = say!(
-                    "Buy {quantity} × {name}, for {n} nuyen",
-                    quantity = *quantity,
-                    name = said::name(what, name),
-                    n = nuyen
-                );
-                (events, what, parts.join(", "))
+                return Ok((events, told));
             }
             Change::Quality {
                 name,

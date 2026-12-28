@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use personafix_core::engine::learning::Raise;
-use personafix_core::model::{character::ComputedCharacter, edition::Edition};
+use personafix_core::model::{build::Budget, character::ComputedCharacter, edition::Edition};
 use personafix_core::say;
 use personafix_core::sheets::plain::Plain;
 use serde::{Deserialize, Serialize};
@@ -67,13 +67,28 @@ struct Learnable<'a> {
 pub struct Shown<'a> {
     #[serde(flatten)]
     plain: Plain,
-    karma: i32,
-    nuyen: i64,
+    /// None: it is still being made, and `budget` says what there is instead.
+    karma: Option<i32>,
+    nuyen: Option<i64>,
     raises: Vec<Raisable<'a>>,
     learns: Vec<Learnable<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    budget: Option<&'a [Budget]>,
 }
 
 impl<'a> Shown<'a> {
+    /// One that is still being made. Its attributes and skills aren't raised by plugins.
+    pub fn draft(plain: Plain, budget: &'a [Budget]) -> Self {
+        Shown {
+            plain,
+            karma: None,
+            nuyen: None,
+            raises: vec![],
+            learns: vec![],
+            budget: Some(budget),
+        }
+    }
+
     pub fn new(c: &'a ComputedCharacter, plain: Plain) -> Self {
         let raises = Kind::ALL.into_iter().flat_map(|what| {
             what.list(c).iter().map(move |r| Raisable {
@@ -106,10 +121,11 @@ impl<'a> Shown<'a> {
         let learns = learns.chain(known.map(|r| learnable(Kind::Knowledge, r)));
         Shown {
             plain,
-            karma: c.total_karma_earned - c.total_karma_spent,
-            nuyen: c.nuyen,
+            karma: Some(c.total_karma_earned - c.total_karma_spent),
+            nuyen: Some(c.nuyen),
             raises: raises.filter(|r| r.from > 0).collect(),
             learns: learns.collect(),
+            budget: None,
         }
     }
 }
@@ -119,6 +135,8 @@ struct Question<'a> {
     interface: u32,
     event: &'a Event,
     edition: Edition,
+    /// Whether the character is still being made.
+    creation: bool,
     /// Only for one that wants to read it.
     character: Option<&'a Shown<'a>>,
     data: Option<&'a Value>,
@@ -315,6 +333,7 @@ pub fn question(
         interface: INTERFACE,
         event,
         edition,
+        creation: character.budget.is_some(),
         character: manifest.wants(Want::ReadCharacter).then_some(character),
         data: data.filter(|_| manifest.wants(Want::KeepData)),
     })

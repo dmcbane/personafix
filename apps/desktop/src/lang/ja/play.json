@@ -454,5 +454,16 @@
   "Quality: {name}, for {n} karma": "資質：{name}、カルマ{n}",
   "A change is about no damage at all": "ダメージがまったくない変更があります",
   "Damage: {physical} physical, {stun} stun": "ダメージ：身体{physical}、精神{stun}",
-  "Left with what brought it": "もたらしたものと一緒に失われた"
+  "Left with what brought it": "もたらしたものと一緒に失われた",
+  "{name} changes more than a plugin can. Take it under Qualities": "{name}はプラグインにできる以上のことを変えます。「資質」で取得してください",
+  "That can't be proposed while a character is made": "キャラクター作成中は提案できません",
+  "Quality: {name}": "資質：{name}",
+  "Spell: {name}": "呪文：{name}",
+  "There is nothing to buy": "購入するものがありません",
+  "It can only keep data about a character that has been saved": "データを保持できるのは保存済みのキャラクターについてだけです",
+  "The plugin doesn't run while a character is made": "このプラグインはキャラクター作成中には動作しません",
+  "The plugin isn't for this edition": "このプラグインはこの版には対応していません",
+  "{name} comes with it": "{name}が付いてきます",
+  "{name} goes": "{name}はなくなります",
+  "Also runs while a character is being made": "キャラクター作成中にも動作します"
 }

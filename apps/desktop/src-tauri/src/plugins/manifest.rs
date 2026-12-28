@@ -16,6 +16,8 @@ pub enum Want {
     ReadCharacter,
     ProposeChanges,
     KeepData,
+    /// It also runs while a character is being made. Others only know those in play.
+    DuringCreation,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

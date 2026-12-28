@@ -13,6 +13,8 @@ import PriorityPanel from "./PriorityPanel";
 import Sr6Builder from "./sr6/Builder";
 import OtherBooks from "./house/OtherBooks";
 import SummaryBar from "./SummaryBar";
+import PluginSection from "./plugins/PluginSection";
+import { useDraftPlugins } from "./plugins/usePlugins";
 import { k, t, tn } from "../lang";
 import { fmtErr } from "../utils";
 
@@ -26,7 +28,8 @@ type Tab =
   | "magic"
   | "contacts"
   | "life"
-  | "kits";
+  | "kits"
+  | "plugins";
 
 /** The first tab, where the SR6 method isn't about priorities. */
 const SR6_START: Record<string, string> = { PointBuy: k("Points"), LifeModules: k("Life") };
@@ -44,6 +47,7 @@ export default function BuilderShell({
   const cancelDraft = useCharacterStore((s) => s.cancelDraft);
   const validate = useCharacterStore((s) => s.validate);
   const otherBooks = useCharacterStore((s) => s.otherBooks);
+  const plugins = useDraftPlugins(draft);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -69,6 +73,7 @@ export default function BuilderShell({
     { key: "magic", label: t("Magic") },
     { key: "contacts", label: t("Contacts") },
     { key: "kits", label: t("Kits") },
+    ...(plugins.panels.length > 0 || plugins.error ? [{ key: "plugins" as Tab, label: t("Plugins") }] : []),
   ];
 
   const [activeTab, setActiveTab] = useState<Tab>(
@@ -156,6 +161,7 @@ export default function BuilderShell({
           >
             {tab.label}
             {tab.key !== "priority" &&
+              tab.key !== "plugins" &&
               tab.key !== "life" &&
               realErrors.some((e) =>
                 e.field.startsWith(
@@ -181,7 +187,12 @@ export default function BuilderShell({
 
       {/* Panel content */}
       <div className="flex-1 overflow-y-auto p-6">
-        {activeTab === "kits" ? <KitPanel /> : isSR6 ? <Sr6Builder tab={activeTab} /> : <>
+        {activeTab === "plugins" ? (
+          <div className="max-w-3xl">
+            {plugins.problems.map((p, i) => <p key={i} className="text-sm text-cyber-yellow mb-2">{p}</p>)}
+            <PluginSection plugins={plugins} />
+          </div>
+        ) : activeTab === "kits" ? <KitPanel /> : isSR6 ? <Sr6Builder tab={activeTab} /> : <>
         {activeTab === "priority" && <PriorityPanel />}
         {activeTab === "life" && <LifeModulePanel />}
         {activeTab === "attributes" && <AttributePanel />}

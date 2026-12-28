@@ -466,5 +466,16 @@
   "Quality: {name}, for {n} karma": "Qualidade: {name}, por {n} de carma",
   "A change is about no damage at all": "Uma mudança não envolve dano algum",
   "Damage: {physical} physical, {stun} stun": "Dano: {physical} físico, {stun} atordoamento",
-  "Left with what brought it": "Foi embora com o que o trouxe"
+  "Left with what brought it": "Foi embora com o que o trouxe",
+  "{name} changes more than a plugin can. Take it under Qualities": "{name} muda mais do que um plugin pode. Pegue em Qualidades",
+  "That can't be proposed while a character is made": "Isso não pode ser proposto durante a criação de um personagem",
+  "Quality: {name}": "Qualidade: {name}",
+  "Spell: {name}": "Magia: {name}",
+  "There is nothing to buy": "Não há nada para comprar",
+  "It can only keep data about a character that has been saved": "Ele só pode guardar dados sobre um personagem que já foi salvo",
+  "The plugin doesn't run while a character is made": "O plugin não funciona durante a criação de um personagem",
+  "The plugin isn't for this edition": "O plugin não é para esta edição",
+  "{name} comes with it": "{name} vem junto",
+  "{name} goes": "{name} vai embora",
+  "Also runs while a character is being made": "Também funciona durante a criação de um personagem"
 }

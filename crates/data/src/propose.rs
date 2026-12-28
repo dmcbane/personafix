@@ -1,4 +1,4 @@
-//! Things that somebody else than the player proposes to get in play, such as a plugin. They only
+//! Things that somebody else than the player proposes to get, such as a plugin. They only
 //! name an entry of the game data: what it is, what it costs and whether it can be had is worked
 //! out here, as for the player's own.
 
@@ -6,7 +6,7 @@ use personafix_core::engine::qualities::is_free;
 use personafix_core::engine::{spell_limits, sr6_arts, sr6_magic as arcane};
 use personafix_core::ledger::events::LedgerEvent;
 use personafix_core::model::{
-    character::ComputedCharacter,
+    character::{CharacterBase, CharacterDraft, ComputedCharacter},
     edition::Edition,
     items::OwnedItem,
     magic::Spell,
@@ -46,7 +46,7 @@ fn in_numbers(kind: &str, edition: Edition) -> bool {
     }
 }
 
-type NewId<'a> = &'a mut (dyn FnMut() -> String + Send);
+pub type NewId<'a> = &'a mut (dyn FnMut() -> String + Send);
 
 /// Whether what has to be picked was picked, and nothing else.
 fn answered(kind: &str, called: &str, pick: Option<&Pick>, choice: &str) -> Result<(), Said> {
@@ -90,10 +90,11 @@ fn acquired(item: OwnedItem, nuyen: i64) -> LedgerEvent {
     }
 }
 
-/// Buys something that isn't put into anything else, and what comes with it.
+/// Buys something that isn't put into anything else, and what comes with it. `order` says whether
+/// it is in play.
 pub async fn goods(
     pool: &SqlitePool,
-    c: &ComputedCharacter,
+    c: &CharacterDraft,
     mut order: Order,
     new_id: NewId<'_>,
 ) -> DataResult<Vec<LedgerEvent>> {
@@ -108,13 +109,12 @@ pub async fn goods(
     if !(order.quantity >= 1.0 && order.quantity <= 1000.0 && order.quantity.fract() == 0.0) {
         return Err(say!("{name}: there can be 1 to 1000 at once", name = called).into());
     }
-    order.career = true;
     if order.grade.is_none() && order.kind.contains("ware/") {
         order.grade = Some("Standard".to_string());
     }
     let (rating, quantity) = (order.rating, order.quantity);
     let grade = order.grade.clone();
-    let offer = shop::offer(pool, &c.base.as_draft(), &order, None, new_id).await?;
+    let offer = shop::offer(pool, c, &order, None, new_id).await?;
     if !offer.blocked.is_empty() {
         let why = list(offer.blocked, Joint::Comma);
         return Err(say!("{name} can't be taken: {why}", name = called, why).into());
@@ -134,7 +134,7 @@ pub async fn goods(
         return Err(say!("{name} can't be of the grade {grade}", name = called, grade).into());
     }
     // SR6 sells some things in lots.
-    let counted = in_numbers(&order.kind, c.base.edition);
+    let counted = in_numbers(&order.kind, c.edition);
     if quantity > 1.0 && !counted || offer.item.quantity != quantity {
         return Err(say!("{name} is bought one at a time", name = called).into());
     }
@@ -143,18 +143,19 @@ pub async fn goods(
     Ok(out)
 }
 
-/// A quality, at its price in play. `level`: of those that have some. 0: the only or first one.
-pub async fn quality(
+/// A quality as it is taken when a character is made. `level`: of those that have some. 0: the
+/// only or first one.
+pub async fn one_quality(
     pool: &SqlitePool,
-    c: &ComputedCharacter,
+    base: &CharacterBase,
     named: &str,
     level: u8,
     choice: &str,
     new_id: NewId<'_>,
-) -> DataResult<LedgerEvent> {
+) -> DataResult<Quality> {
     let called = name(QUALITY, named);
     let no_level = || say!("{name} has no level {level}", name = called.clone(), level);
-    let (quality, karma_cost) = match c.base.edition {
+    match base.edition {
         Edition::SR6 => {
             let list = sr6::qualities(pool).await?;
             let mut offers = list.offers.into_iter();
@@ -176,7 +177,7 @@ pub async fn quality(
                 _ => prices.find(|p| p.level == level),
             };
             let price = price.ok_or_else(no_level)?;
-            let quality = Quality {
+            Ok(Quality {
                 id: new_id(),
                 cost: price.karma,
                 level: price.level,
@@ -186,9 +187,7 @@ pub async fn quality(
                 },
                 choice: choice.to_string(),
                 ..offer.quality
-            };
-            let karma = sr6_arts::price(&c.base, &quality, false)?.unwrap_or(0);
-            (quality, karma)
+            })
         }
         edition => {
             if level > 0 {
@@ -199,13 +198,26 @@ pub async fn quality(
             let mut quality = grants::quality(edition, found.data, choice.to_string())?;
             quality.id = new_id();
             quality.free = false;
-            let free = is_free(&quality, &c.effects);
-            let karma = match free || quality.quality_type == QualityType::Negative {
-                true => 0,
-                false => grants::karma_in_play(&quality, c.base.rules()),
-            };
-            (quality, karma)
+            Ok(quality)
         }
+    }
+}
+
+/// A quality, at its price in play.
+pub async fn quality(
+    pool: &SqlitePool,
+    c: &ComputedCharacter,
+    named: &str,
+    level: u8,
+    choice: &str,
+    new_id: NewId<'_>,
+) -> DataResult<LedgerEvent> {
+    let quality = one_quality(pool, &c.base, named, level, choice, new_id).await?;
+    let karma_cost = match c.base.edition {
+        Edition::SR6 => sr6_arts::price(&c.base, &quality, false)?.unwrap_or(0),
+        _ if is_free(&quality, &c.effects) => 0,
+        _ if quality.quality_type == QualityType::Negative => 0,
+        _ => grants::karma_in_play(&quality, c.base.rules()),
     };
     Ok(LedgerEvent::QualityAdded {
         quality_id: quality.id.clone(),
@@ -213,6 +225,27 @@ pub async fn quality(
         karma_cost,
         quality: Some(Box::new(quality)),
     })
+}
+
+/// A spell or ritual.
+pub async fn one_spell(
+    pool: &SqlitePool,
+    edition: Edition,
+    named: &str,
+    choice: &str,
+    new_id: NewId<'_>,
+) -> DataResult<Spell> {
+    let (mut spell, pick) = match edition {
+        Edition::SR6 => (sr6_magic::spell(pool, named, new_id()).await?, None),
+        _ => {
+            let found = shop::describe(pool, edition, SPELL, named).await?;
+            let spell = Spell::new(new_id(), found.data).map_err(DataError::Invalid)?;
+            (spell, found.pick)
+        }
+    };
+    answered(SPELL, named, pick.as_ref(), choice)?;
+    spell.choice = choice.to_string();
+    Ok(spell)
 }
 
 /// A spell or ritual, at its price now.
@@ -223,16 +256,7 @@ pub async fn spell(
     choice: &str,
     new_id: NewId<'_>,
 ) -> DataResult<LedgerEvent> {
-    let (mut spell, pick) = match c.base.edition {
-        Edition::SR6 => (sr6_magic::spell(pool, named, new_id()).await?, None),
-        edition => {
-            let found = shop::describe(pool, edition, SPELL, named).await?;
-            let spell = Spell::new(new_id(), found.data).map_err(DataError::Invalid)?;
-            (spell, found.pick)
-        }
-    };
-    answered(SPELL, named, pick.as_ref(), choice)?;
-    spell.choice = choice.to_string();
+    let spell = one_spell(pool, c.base.edition, named, choice, new_id).await?;
     let karma_cost = match c.base.edition {
         Edition::SR6 => arcane::spells::LEARN,
         Edition::SR4 | Edition::SR5 => spell_limits::price(c, &spell),

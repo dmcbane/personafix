@@ -93,7 +93,8 @@ fn answer(mut stream: TcpStream, window: &Window, dist: &Path) {
     }
 }
 
-/// Two plugins with modules for `plugins.mjs`: one that keeps a log, and one that is broken.
+/// Plugins with modules for `plugins.mjs`: one that keeps a log, one that is broken, and one that
+/// helps to make characters.
 fn make_plugins(folder: &Path) {
     let open = r#"{"problems": ["The log is empty"], "panel": [
         {"kind": "numbers", "numbers": [{"label": "Runs", "value": "0"}]},
@@ -111,6 +112,12 @@ fn make_plugins(folder: &Path) {
         {"kind": "buy", "what": "gear/gears", "name": "Flashlight"},
         {"kind": "damage", "stun": 1}]}"#;
     let log = replies::replies(open, press);
+    let help = r#"{"problems": ["Nothing to see by"], "panel": [
+        {"kind": "button", "id": "help", "label": "Help me"}]}"#;
+    let helps = r#"{"changes": [
+        {"kind": "buy", "what": "gear/gears", "name": "Flashlight", "quantity": 2},
+        {"kind": "quality", "name": "Ambidextrous"}]}"#;
+    let helper = replies::replies(help, helps);
     let broken = replies::replies("<script>alert(1)</script>", "");
     for (id, name, wants, module) in [
         (
@@ -120,6 +127,12 @@ fn make_plugins(folder: &Path) {
             log,
         ),
         ("broken", "Broken", "[]", broken),
+        (
+            "helper",
+            "Helper",
+            r#"["propose_changes", "during_creation"]"#,
+            helper,
+        ),
     ] {
         let manifest = format!(
             r#"{{"interface": 1, "id": "{id}", "name": "{name}", "version": "1.0", "wants": {wants}}}"#

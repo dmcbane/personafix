@@ -11,6 +11,7 @@ const WANTS: Record<Want, string> = {
   read_character: k("Wants to read all of a character, with its notes and contacts"),
   propose_changes: k("Wants to propose changes to a character, which only happen when you say yes"),
   keep_data: k("Wants to keep data of its own about a character in the campaign"),
+  during_creation: k("Also runs while a character is being made"),
 };
 
 /** Installs plugins and switches them on for the open campaign. */

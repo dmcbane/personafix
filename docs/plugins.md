@@ -58,6 +58,7 @@ it is for all. Other fields are refused. `wants` says what the program needs bes
 | `read_character` | it is given the character |
 | `propose_changes` | it may propose changes |
 | `keep_data` | it may keep data for each character |
+| `during_creation` | it also runs while a character is being made (since version 0.120.0 of the app; older ones refuse to install such a plugin) |
 
 `plugins/homemade` in the source of the app is a plugin without a program, and `plugins/session-log`
 one with a program in Rust.
@@ -87,6 +88,7 @@ SIMD or tail calls. What Rust makes for `wasm32-unknown-unknown` fits.
   "interface": 1,
   "event": {"kind": "press", "button": "add", "fields": {"name": "Milk run"}},
   "edition": "SR5",
+  "creation": false,
   "character": {
     "name": "Testa",
     "about": "SR5 · Human",
@@ -112,6 +114,12 @@ that sheets use, see [own-sheets.md](own-sheets.md). `raises` is what karma can 
 its price, and in `blocked` why it can't be raised. `learns` is the same for skills it doesn't have;
 of knowledge skills it only names the category, in `subject`. An `exotic` skill has to be learned for
 something.
+
+**While a character is being made** `creation` is true. `karma` and `nuyen` are `null` then, and `raises`
+and `learns` are empty. Instead there is `budget`, a list such as
+`{"key": "karma", "label": "Karma", "spent": 10, "available": 25, "soft": false}`; `available` is `null`
+for a part of another line, and `soft` says that going over it is paid some other way. The character has no
+data yet, and what the plugin wants to keep is dropped, which the player is told.
 
 ### The answer
 
@@ -172,6 +180,10 @@ comes with an implant, is shown to the player with it.
 The app works out the prices and checks each change by the same rules as the player's own. When one
 isn't possible, the player is told why and nothing happens. Things that go into others, such as
 modifications, can't be proposed, nor those whose price the player chooses.
+
+While a character is being made only `buy`, `quality` and `spell` can be proposed, by the rules and prices
+of creation. The player sees what the budget comes to and what would be wrong with the character then.
+Qualities that also change attributes or awaken somebody are refused, as the player has more to choose there.
 
 ## Building the sample
 

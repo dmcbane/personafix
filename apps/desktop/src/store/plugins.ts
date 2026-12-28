@@ -1,7 +1,7 @@
 import type { Said } from "../lang/words";
-import type { Edition } from "./types";
+import type { CharacterDraft, Edition } from "./types";
 
-export type Want = "read_character" | "propose_changes" | "keep_data";
+export type Want = "read_character" | "propose_changes" | "keep_data" | "during_creation";
 
 /** What a plugin says of itself and is made of. */
 export interface PluginOffer {
@@ -52,6 +52,13 @@ export interface Proposal {
   changes: { what: Said; quote: string }[];
   karma: [number, number];
   nuyen: [number, number];
+  /** While a character is made: the new draft, instead of karma and nuyen. */
+  draft: {
+    draft: CharacterDraft;
+    budget: { label: string; spent: [number, number]; available: number | null }[];
+    /** What would be wrong then and isn't now. */
+    problems: Said[];
+  } | null;
 }
 
 export interface PluginPanel {

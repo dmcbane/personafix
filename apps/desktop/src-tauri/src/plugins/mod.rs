@@ -3,6 +3,7 @@
 
 pub mod answer;
 pub mod changes;
+pub mod drafted;
 pub mod folder;
 pub mod manifest;
 pub mod package;

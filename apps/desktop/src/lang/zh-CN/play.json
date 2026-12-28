@@ -455,5 +455,16 @@
   "Quality: {name}, for {n} karma": "特质：{name}，花费{n}业力",
   "A change is about no damage at all": "有一项更改不涉及任何伤害",
   "Damage: {physical} physical, {stun} stun": "伤害：物理{physical}，晕眩{stun}",
-  "Left with what brought it": "随带来它的东西一起失去"
+  "Left with what brought it": "随带来它的东西一起失去",
+  "{name} changes more than a plugin can. Take it under Qualities": "{name}改变的内容超出插件的能力。请在“特质”中选取",
+  "That can't be proposed while a character is made": "创建角色时不能提议此项",
+  "Quality: {name}": "特质：{name}",
+  "Spell: {name}": "法术：{name}",
+  "There is nothing to buy": "没有可购买的东西",
+  "It can only keep data about a character that has been saved": "它只能保留已保存角色的数据",
+  "The plugin doesn't run while a character is made": "该插件在创建角色时不运行",
+  "The plugin isn't for this edition": "该插件不适用于此版本",
+  "{name} comes with it": "附带{name}",
+  "{name} goes": "{name}会失去",
+  "Also runs while a character is being made": "创建角色时也会运行"
 }

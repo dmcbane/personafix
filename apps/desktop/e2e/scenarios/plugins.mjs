@@ -116,5 +116,52 @@ export default ({ page, shot, newCampaign, temp }) => {
       await page.click("Delete its data");
       await has(page, "has kept data", false);
     },
+
+    async "a plugin helps to make a character"() {
+      await newCampaign("SR5");
+      await page.click("Plugins…");
+      await install(join(temp, "plugins/helper"), "Helper");
+      await install(join(temp, "plugins/log"), "Log");
+      for (const name of ["Helper", "Log"]) {
+        await toggle(page, `Use ${name}`);
+        await page.until(`${name} to be on`, (l) => document.querySelector(`[aria-label="${l}"]`)?.checked, `Use ${name}`);
+      }
+      await page.text("Also runs while a character is being made");
+      await page.click("← Back");
+      await page.click("Start Building");
+      await page.text("Priority Selection");
+      await page.click("Plugins");
+      await page.text("Helper: Nothing to see by");
+      check(!(await page.evaluate(() => document.body.innerText.includes("Plugin: Log"))), "the log only runs in play");
+      const propose = async () => {
+        await page.click("Help me");
+        await page.text("Helper wants to change the character:");
+      };
+      await propose();
+      await page.text("Buy 2 × Flashlight, for 50 nuyen");
+      await page.text("Quality: Ambidextrous");
+      await page.until("the budget", () => /¥: 0 → 50\/6,000/.test(document.body.innerText));
+      await shot("plugins-draft");
+      // Changed in between, so it is no longer what was looked at.
+      await page.click("Attributes");
+      await page.until("Body to go up", () => {
+        const plus = [...document.querySelectorAll("button")].find((b) => b.innerText.trim() === "+" && !b.disabled);
+        plus?.click();
+        return !!plus;
+      });
+      await page.click("Plugins");
+      await page.click("Make these changes");
+      await page.text("That was proposed before something else changed");
+      await propose();
+      await page.click("Make these changes");
+      await has(page, "wants to change", false);
+      await page.click("Qualities");
+      await page.text("Ambidextrous");
+      await page.click("Gear");
+      await page.text("Flashlight");
+      await page.click("Save Character");
+      await page.click("// Belongings");
+      await page.text("Flashlight");
+    },
   };
 };

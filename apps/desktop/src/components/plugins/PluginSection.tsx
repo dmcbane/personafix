@@ -1,13 +1,13 @@
 import { useState } from "react";
-import type { PanelPart, PluginPanel } from "../../store/plugins";
+import type { PanelPart, PluginPanel, Proposal } from "../../store/plugins";
 import { button, field } from "../sr6/ui";
-import type { usePlugins } from "./usePlugins";
+import type { Plugins } from "./usePlugins";
 import { num, rich, said, t } from "../../lang";
 
 type Field = Extract<PanelPart, { kind: "field" }>;
 
 /** What the campaign's plugins show of a character. Everything is drawn here, from texts. */
-export default function PluginSection({ plugins }: { plugins: ReturnType<typeof usePlugins> }) {
+export default function PluginSection({ plugins }: { plugins: Plugins }) {
   const { panels, kept, error, forget, busy } = plugins;
   const gone = kept.filter(([id]) => !panels.some((p) => p.id === id));
   if (panels.length === 0 && gone.length === 0 && !error) return null;
@@ -32,7 +32,7 @@ export default function PluginSection({ plugins }: { plugins: ReturnType<typeof 
   );
 }
 
-function Panel({ panel, plugins }: { panel: PluginPanel; plugins: ReturnType<typeof usePlugins> }) {
+function Panel({ panel, plugins }: { panel: PluginPanel; plugins: Plugins }) {
   const [typed, setTyped] = useState<Record<string, string>>({});
   const fields = panel.panel.filter((p): p is Field => p.kind === "field");
   const value = (f: Field) => typed[f.id] ?? (f.input === "choice" ? f.value || (f.options[0] ?? "") : f.value);
@@ -72,18 +72,19 @@ function Panel({ panel, plugins }: { panel: PluginPanel; plugins: ReturnType<typ
               </li>
             ))}
           </ul>
-          <p className="font-mono text-xs">
+          {panel.proposal.draft && <Drafted of={panel.proposal.draft} />}
+          {!panel.proposal.draft && <p className="font-mono text-xs">
             {t("Karma left: {karma} · Nuyen: {nuyen}", {
               karma: panel.proposal.karma.join(" → "),
               nuyen: panel.proposal.nuyen.map((n) => num(n)).join(" → "),
             })}
-          </p>
+          </p>}
           <div className="flex gap-2">
             <button
               className={button}
               disabled={plugins.busy}
               onClick={async () => {
-                await plugins.accept(panel.proposal!.token);
+                await plugins.accept(panel.proposal!);
                 setTyped({});
               }}
             >
@@ -96,6 +97,23 @@ function Panel({ panel, plugins }: { panel: PluginPanel; plugins: ReturnType<typ
         </div>
       )}
     </section>
+  );
+}
+
+/** What a new draft comes to. */
+function Drafted({ of }: { of: NonNullable<Proposal["draft"]> }) {
+  return (
+    <>
+      <ul className="font-mono text-xs">
+        {of.budget.map((b) => (
+          <li key={b.label}>
+            {t(b.label)}: {b.spent.map((n) => num(n)).join(" → ")}
+            {b.available !== null && `/${num(b.available)}`}
+          </li>
+        ))}
+      </ul>
+      {of.problems.map((p, i) => <p key={i} className="text-xs text-cyber-red">{said(p)}</p>)}
+    </>
   );
 }
 

@@ -137,6 +137,8 @@ pub fn configure<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builde
             commands::plugins::list_plugin_sheets,
             commands::plugins::show_plugins,
             commands::plugins::press_plugin,
+            commands::plugins::show_draft_plugins,
+            commands::plugins::press_draft_plugin,
             commands::plugins::accept_plugin_changes,
             commands::plugins::list_plugin_data,
             commands::plugins::delete_plugin_data,

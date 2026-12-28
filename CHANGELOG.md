@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.120.0] - 2026-12-27
+
+### Added
+
+- Plugins can help while a character is being made, if they say that they want to: they have a tab in the builder, are told what is left to spend, and can propose gear, qualities and spells by the rules of creation. The player sees what the budget comes to and what would be wrong before saying yes.
+
 ## [0.119.0] - 2026-12-27
 
 ### Added

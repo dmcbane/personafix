@@ -122,7 +122,7 @@ impl Place {
             plugins,
             pool: &self.pool,
             game: self.game.as_ref(),
-            character: "a",
+            who: Who::Saved("a"),
             limits: Limits {
                 steps: 20_000_000,
                 ..Default::default()
@@ -252,14 +252,14 @@ async fn a_module_only_sees_what_it_asked_for() {
     let loaded = place.table(&place.plugins()).load().await.unwrap();
     let asked = |wants: &str| -> Value {
         let manifest = Manifest::read(manifest("abc", wants).as_bytes()).unwrap();
-        let shown = Shown::new(&loaded.character, plain(&loaded.subject()));
+        let shown = loaded.shown();
         let data = json!("private");
         let asked = question(&manifest, &Event::Open, Edition::SR5, &shown, Some(&data));
         serde_json::from_slice(&asked.unwrap()).unwrap()
     };
     let bare = json!({
         "interface": 1, "event": {"kind": "open"}, "edition": "SR5",
-        "character": null, "data": null,
+        "creation": false, "character": null, "data": null,
     });
     assert_eq!(asked("[]"), bare);
     assert_eq!(asked(r#"["keep_data"]"#)["data"], "private");
@@ -519,7 +519,7 @@ async fn all_kinds_of_things_can_be_proposed_in_all_editions() {
                     change["what"] = json!(kind);
                 }
                 let change: Change = serde_json::from_value(change).unwrap();
-                match table.propose(&[change]).await.unwrap() {
+                match table.propose("a", &[change]).await.unwrap() {
                     Ok((proposed, events, _)) => {
                         assert!(!proposed.changes.is_empty() && !events.is_empty());
                         assert!(proposed.nuyen[1] >= 0 && proposed.karma[1] >= 0);
@@ -778,4 +778,214 @@ async fn the_built_sample_runs() {
         waiting.unwrap().data.unwrap().data["runs"][0]["name"],
         "Milk run"
     );
+}
+
+/// Someone of the metatype whose making has just begun.
+async fn draft(place: &Place) -> CharacterDraft {
+    let base = get_character_base_db(&place.pool, "a").await.unwrap();
+    let priorities = json!({
+        "metatype": "D", "attributes": "B", "magic_or_resonance": "A", "skills": "E",
+        "resources": "C",
+    });
+    let build = match (&place.game, base.edition) {
+        (Some(game), Edition::SR6) => {
+            let mut all = personafix_data::sr6::presets(game).await.unwrap();
+            Some(all.remove(0).settings)
+        }
+        _ => None,
+    };
+    CharacterDraft {
+        build,
+        priority_selection: serde_json::from_value(priorities).unwrap(),
+        ..base.as_draft()
+    }
+}
+
+const MAKING: &str = r#"["read_character", "propose_changes", "during_creation"]"#;
+
+impl Place {
+    async fn press_draft(&self, draft: &CharacterDraft, all: Value) -> Panel {
+        self.add("abc", MAKING, &changes(all)).await;
+        let plugins = self.plugins();
+        let table = Table {
+            who: Who::Draft(draft),
+            ..self.table(&plugins)
+        };
+        let (panel, waiting) = table
+            .press("abc", "go".into(), BTreeMap::new())
+            .await
+            .unwrap();
+        assert!(
+            waiting.is_none() && panel.stopped.is_none(),
+            "{:?}",
+            panel.stopped
+        );
+        panel
+    }
+}
+
+#[tokio::test]
+async fn only_plugins_that_want_to_run_while_a_character_is_made() {
+    let place = Place::new().await;
+    let open = json!({"panel": [{"kind": "text", "text": "Hi"}]}).to_string();
+    place.add("abc", WANTS, &replies(&open, "{}")).await;
+    let draft = draft(&place).await;
+    let plugins = place.plugins();
+    let table = Table {
+        who: Who::Draft(&draft),
+        ..place.table(&plugins)
+    };
+    assert!(table.show().await.unwrap().is_empty());
+    let pressed = table.press("abc", "go".into(), BTreeMap::new()).await;
+    assert!(
+        pressed
+            .unwrap_err()
+            .message
+            .contains("while a character is made")
+    );
+    let data = json!({"data": {"runs": 1}}).to_string();
+    place
+        .add(
+            "def",
+            r#"["keep_data", "during_creation"]"#,
+            &replies(&open, &data),
+        )
+        .await;
+    let shown = table.show().await.unwrap();
+    assert_eq!((shown.len(), shown[0].id.as_str()), (1, "def"));
+    // Nothing can be kept yet, and the player is told.
+    let (panel, _) = table
+        .press("def", "go".into(), BTreeMap::new())
+        .await
+        .unwrap();
+    assert!(panel.message.unwrap().contains("has been saved"));
+
+    let known = table.load().await.unwrap();
+    let manifest = Manifest::read(manifest("abc", MAKING).as_bytes()).unwrap();
+    let asked = question(&manifest, &Event::Open, Edition::SR5, &known.shown(), None).unwrap();
+    let asked: Value = serde_json::from_slice(&asked).unwrap();
+    assert_eq!(asked["creation"], true);
+    let seen = &asked["character"];
+    assert!(seen["karma"].is_null() && seen["nuyen"].is_null());
+    assert!(!seen["budget"].as_array().unwrap().is_empty());
+    assert_eq!(seen["parts"]["attributes"]["numbers"]["body"], "1");
+}
+
+#[tokio::test]
+#[ignore = "needs game_data.db"]
+async fn drafts_get_things_of_the_game_data() {
+    for (edition, item, quality, spell) in [
+        (Edition::SR4, "Flashlight", "Ambidextrous", "Stunbolt"),
+        (Edition::SR5, "Flashlight", "Ambidextrous", "Stunbolt"),
+        (Edition::SR6, "Flashlight", "Ambidextrous", "Stunbolt"),
+    ] {
+        let place = Place::with_game(edition).await;
+        let draft = draft(&place).await;
+        let all = json!([
+            {"kind": "buy", "what": "gear/gears", "name": item, "quantity": 2},
+            {"kind": "quality", "name": quality},
+            {"kind": "spell", "name": spell},
+        ]);
+        let panel = place.press_draft(&draft, all).await;
+        assert!(panel.message.is_none(), "{edition}: {:?}", panel.message);
+        let proposed = panel.proposal.unwrap();
+        assert!(proposed.changes.len() >= 3);
+        let new = proposed.draft.unwrap();
+        assert!(!new.budget.is_empty(), "{edition}");
+        assert_eq!(new.draft.items.last().unwrap().quantity, 2.0);
+        assert!(new.draft.qualities.iter().any(|q| q.name == quality));
+        assert!(new.draft.spells.iter().any(|s| s.name == spell));
+        assert_eq!(new.draft.attributes.body, draft.attributes.body);
+        // It is only proposed, and the character in the campaign is another.
+        assert!(draft.spells.is_empty());
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs game_data.db"]
+async fn drafts_have_the_rules_of_creation() {
+    let place = Place::with_game(Edition::SR5).await;
+    let draft = draft(&place).await;
+    let weapon = json!([{"kind": "buy", "what": "weapons/weapons", "name": "Panther XXL"}]);
+    // In play it only costs too much.
+    place.add("abc", WANTS, &changes(weapon.clone())).await;
+    let message = place.press("abc").await.0.message.unwrap();
+    assert!(message.contains("1000 is left"), "{message}");
+    let panel = place.press_draft(&draft, weapon).await;
+    let wrong = match panel.proposal {
+        Some(p) => p
+            .draft
+            .unwrap()
+            .problems
+            .iter()
+            .map(|p| p.to_string())
+            .collect(),
+        None => panel.message.unwrap().to_string(),
+    };
+    assert!(wrong.to_lowercase().contains("availab"), "{wrong:?}");
+
+    for (all, why) in [
+        (
+            json!([{"kind": "karma", "amount": 5, "reason": "x"}]),
+            "is made",
+        ),
+        (json!([{"kind": "damage", "stun": 1}]), "is made"),
+        (
+            json!([{"kind": "raise", "what": "attribute", "name": "body"}]),
+            "is made",
+        ),
+        (json!([{"kind": "spell", "name": "Nonsense"}]), "Nonsense"),
+        (json!([{"kind": "quality", "name": "Magician"}]), "Magician"),
+    ] {
+        let panel = place.press_draft(&draft, all.clone()).await;
+        assert!(panel.proposal.is_none(), "{all}");
+        let message = panel.message.unwrap();
+        assert!(message.contains(why), "{all}: {message}");
+    }
+}
+
+#[tokio::test]
+#[ignore = "needs game_data.db"]
+async fn what_comes_along_in_a_draft_is_shown() {
+    let place = Place::with_game(Edition::SR5).await;
+    let mut draft = draft(&place).await;
+    let (name, brings) = bringing(place.game.as_ref().unwrap()).await;
+    let all = json!([{"kind": "quality", "name": name}]);
+    let panel = place.press_draft(&draft, all).await;
+    let proposed = panel
+        .proposal
+        .unwrap_or_else(|| panic!("{name}: {:?}", panel.message));
+    let told: Vec<String> = proposed
+        .changes
+        .iter()
+        .map(|c| c.what.to_string())
+        .collect();
+    let expected = format!("{brings} comes with it");
+    assert!(told.contains(&expected), "{name}: {told:?}");
+    let new = proposed.draft.unwrap().draft;
+    assert!(new.qualities.iter().any(|q| q.name == brings && q.free));
+    // What was there already isn't told again.
+    draft = *new;
+    let more = json!([{"kind": "buy", "what": "gear/gears", "name": "Flashlight"}]);
+    let panel = place.press_draft(&draft, more).await;
+    assert_eq!(panel.proposal.unwrap().changes.len(), 1);
+}
+
+/// A quality for anyone that brings exactly one other, and which.
+async fn bringing(game: &SqlitePool) -> (String, String) {
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT name, json_extract(data_json, '$.bonus.addqualities.addquality') FROM catalog
+         WHERE edition = 'SR5' AND kind = 'qualities/qualities'
+           AND json_type(data_json, '$.bonus.addqualities.addquality') = 'text'
+           AND json_extract(data_json, '$.required') IS NULL
+           AND json_extract(data_json, '$.careeronly') IS NULL
+           AND json_extract(data_json, '$.hide') IS NULL
+         ORDER BY name",
+    )
+    .fetch_all(game)
+    .await
+    .unwrap();
+    rows.into_iter()
+        .next()
+        .expect("a quality that brings another")
 }
