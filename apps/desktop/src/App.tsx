@@ -18,6 +18,7 @@ import PlayView from "./components/PlayView";
 import SettingsPanel from "./components/SettingsPanel";
 import DataEditor from "./components/editor/DataEditor";
 import NewCritter from "./components/NewCritter";
+import FightView from "./components/fight/FightView";
 import SheetView from "./components/sheets/SheetView";
 import PluginManager from "./components/plugins/PluginManager";
 import DeleteCharacter from "./components/hub/DeleteCharacter";
@@ -63,6 +64,7 @@ function App() {
   const [playMode, setPlayMode] = useState(false);
   const [editing, setEditing] = useState(false);
   const [sheets, setSheets] = useState(false);
+  const [fighting, setFighting] = useState(false);
   const [plugins, setPlugins] = useState(false);
   const [hubsOpen, setHubsOpen] = useState(false);
   const [deleting, setDeleting] = useState<CharacterSummary | null>(null);
@@ -208,6 +210,14 @@ function App() {
 
   if (sheets && campaign) {
     return <SheetView people={characters} first={characters.slice(0, 10).map((c) => c.id)} onBack={() => setSheets(false)} />;
+  }
+
+  if (fighting && campaign) {
+    const open = (id: string) => {
+      setFighting(false);
+      loadCharacter(id).then(() => setError(null), (err) => setError(fmtErr(err)));
+    };
+    return <FightView campaign={{ ...campaign, edition: activeEdition }} people={characters} onOpen={open} onBack={() => setFighting(false)} />;
   }
 
   if (hubsOpen) return <HubsView onBack={() => setHubsOpen(false)} />;
@@ -557,6 +567,12 @@ function App() {
                       {t("Sheets…")}
                     </button>
                   )}
+                  <button
+                    onClick={() => setFighting(true)}
+                    className="flex-1 px-3 py-1.5 border border-cyber-border text-cyber-text-dim hover:border-cyber-border-bright hover:text-cyber-text rounded text-xs font-mono transition-colors"
+                  >
+                    {t("Game master…")}
+                  </button>
                   <button
                     onClick={() => setPlugins(true)}
                     className="flex-1 px-3 py-1.5 border border-cyber-border text-cyber-text-dim hover:border-cyber-border-bright hover:text-cyber-text rounded text-xs font-mono transition-colors"

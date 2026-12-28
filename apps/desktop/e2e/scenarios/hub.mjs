@@ -163,6 +163,28 @@ export default ({ page, shot, home, temp }) => {
       await see("hub-lock-out", mine);
       await page.click(w("Cancel"));
 
+      // Into a fight. The copy stays as it was sent.
+      await home(language);
+      await create("SR5", w);
+      const onHub = async () => {
+        const { id } = (await invoke("hub_list")).find((h) => h.name === name);
+        return JSON.stringify(await invoke("hub_characters", { hub: id }));
+      };
+      const sent = await onHub();
+      await page.click(w("Game master…"));
+      await page.click(w("From a hub…"));
+      await page.click(put("Ask {hub}", { hub: name }));
+      await page.click(put("Take {name} into the fight", { name: character }));
+      await see("hub-fight-take", [...mine, campaign]);
+      await page.click(w("Add to the fight"));
+      await page.click(put("{name}: {monitor} box {n}", { name: character, monitor: w("Physical"), n: 4 }));
+      await page.click(put("Read {name}", { name: character }));
+      await page.until("a page", () => document.querySelector("img")?.naturalWidth > 0);
+      await page.click(`← ${w("Back")}`);
+      await page.until("four boxes", () => document.querySelectorAll("[data-fighter] button.border-cyber-red").length === 4);
+      await see("hub-fight", [...mine, campaign]);
+      check((await onHub()) === sent, "a fight changes nothing on the hub");
+
       // Shared, and not any more.
       await openCharacter();
       await page.click(w("Share with the group…"));

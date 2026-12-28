@@ -18,6 +18,7 @@ export default [
   "SR6 critters: an animal and a spirit with two optional powers",
   "SR6 decker: devices, programs and actions, saved and reopened",
   "SR6 downtime: favours are counted by month",
+  "SR6 fight: the order stands, opponents and damage",
   "SR6 gear: buy, fit, save, reopen and use it in play",
   "SR6 in German: a life path",
   "SR6 in German: a mage uses reagents and makes a focus",

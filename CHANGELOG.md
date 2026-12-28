@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.131.0] - 2026-12-27
+
+### Added
+
+- A screen for the game master ("Game master…" in a campaign): the group side by side with monitors, attributes and tests, and a fight with initiative, passes and ties as each edition has them. Opponents are made up on the spot, damaged and removed; copies from a hub can take part and stay as they are. The fight is kept with the campaign. See `docs/game-master.md`.
+
 ## [0.130.0] - 2026-12-27
 
 ### Added

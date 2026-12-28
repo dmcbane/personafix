@@ -1608,6 +1608,41 @@ export interface Pool {
   situational: Situational[];
 }
 
+/** A fight that the game master runs, see `src/fight.ts`. */
+export interface Fight {
+  /** 0: it hasn't begun. */
+  round: number;
+  pass: number;
+  fighters: Fighter[];
+}
+
+export interface Fighter {
+  id: string;
+  name: string;
+  against: boolean;
+  /** One of the campaign's: its numbers and damage are its own, and those below aren't used. */
+  character: string | null;
+  /** A copy on a hub, which can only be read. */
+  hub: { hub: string; id: string } | null;
+  place: string;
+  initiative: number;
+  /** Initiative Dice, or passes in SR4. */
+  dice: number;
+  edge: number;
+  reaction: number;
+  intuition: number;
+  physical_boxes: number;
+  /** 0: there is only one monitor. */
+  stun_boxes: number;
+  physical: number;
+  stun: number;
+  /** What the dice added to the initiative. null: not rolled yet. */
+  rolled: number | null;
+  acted: boolean;
+  out: boolean;
+  notes: string;
+}
+
 export interface Pools {
   skills: SkillPool[];
   /** Empty before SR5. */

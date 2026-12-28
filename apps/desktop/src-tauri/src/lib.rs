@@ -104,6 +104,8 @@ pub fn configure<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builde
             commands::sr6::sr6_focus_formula,
             commands::sr6::list_sr6_objects,
             commands::character::save_new_character,
+            commands::fight::get_fight,
+            commands::fight::save_fight,
             commands::game_data::load_game_data,
             commands::game_data::get_skills,
             commands::game_data::get_qualities,

@@ -33,7 +33,7 @@ export const PLAIN: Glitches = { twos: false, critical: false };
 /** Throws so many dice. Tests bring their own. */
 export type Throw = (count: number) => number[];
 
-const thrown: Throw = (count) => Array.from({ length: Math.max(0, count) }, () => Math.floor(Math.random() * 6) + 1);
+export const thrown: Throw = (count) => Array.from({ length: Math.max(0, count) }, () => Math.floor(Math.random() * 6) + 1);
 
 const hitsOf = (dice: number[]) => dice.filter((d) => d >= 5).length;
 

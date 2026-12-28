@@ -2,8 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { metatypeLabel, saveCondition, useCharacterStore } from "../store/characterStore";
 import { act, defended, edgeOf, NEW_TURN, pay, scoreNow } from "../turn";
 import ActionCard from "./ActionCard";
-import { hasRule } from "../store/houseRules";
-import { initiativeShown, oneMonitor, sustainPenalty, woundModifier } from "../store/helpers";
+import { initiativeShown, oneMonitor, sustainPenalty } from "../store/helpers";
 import Kept from "./magic/Kept";
 import { Check } from "./magic/parts";
 import Casting from "./magic/Casting";
@@ -25,8 +24,7 @@ import Edge from "./sr6/Edge";
 import { PlayCard } from "./sr6/Sheet";
 import { EdgeBlocked, Reminders } from "./sr6/Traits";
 import { OnFoot } from "./sr6/Statuses";
-import { afterWounds } from "./sr6/wounds";
-import { boxesFrom, shiftOf, statusInitiative } from "./sr6/states";
+import { ASTRAL, conditionWith, initiativeAt, monitors, placeAt, placesOf, slowedBy, woundsOf } from "../store/initiative";
 import { Shortcuts } from "./SavedCharacterView/DiceRollerSection";
 import VehicleCard, { vehicleShown } from "./VehicleCard";
 import { pushBefore, rollPool, rollSum, type RollResult } from "../dice";
@@ -34,10 +32,7 @@ import { Dice } from "./DiceRoller";
 import EdgeUses, { BLITZ_DICE, EdgeOnRoll, NO_LUCK } from "./EdgeCard";
 import WeaponList from "./WeaponList";
 import { fmtErr } from "../utils";
-import { k, rich, t, within } from "../lang";
-
-/** Where projecting magicians act. */
-const ASTRAL = k("Astral plane");
+import { rich, t, within } from "../lang";
 
 interface Props {
   onBack: () => void;
@@ -65,20 +60,14 @@ export default function PlayView({ onBack }: Props) {
   if (!saved) return null;
 
   const attrs = saved.computed_attributes;
-  const physBoxes = saved.physical_condition_monitor + boxesFrom(saved, "BOD", attrs.body);
-  const stunBoxes = saved.stun_condition_monitor + boxesFrom(saved, "WIL", attrs.willpower);
+  const { physical: physBoxes, stun: stunBoxes } = monitors(saved);
   const edgeMax = attrs.edge;
 
   const { condition } = saved;
   const { physical: physFilled, stun: stunFilled } = condition;
   // Burning Edge can leave less than what was spent.
   const edgeSpent = Math.min(edgeMax, condition.edge_spent);
-  const change = (part: Partial<Condition>) => {
-    const next = { ...condition, ...part };
-    const rules = { bleeding: hasRule(saved.base.build, "bleeding"), dying: hasRule(saved.base.build, "deaths_door") };
-    const wounds = rules.bleeding || rules.dying;
-    setCondition(wounds ? { ...next, states: afterWounds(condition, next, { body: attrs.body, boxes: physBoxes }, rules) } : next);
-  };
+  const change = (part: Partial<Condition>) => setCondition(conditionWith(saved, part));
   useEffect(() => () => void saveCondition(), []);
   const [dicePool, setDicePool] = useState(saved.initiative);
   const [rollResults, setRollResults] = useState<RollResult[]>([]);
@@ -98,7 +87,7 @@ export default function PlayView({ onBack }: Props) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  const woundMod = woundModifier(saved.pools, physFilled, stunFilled, saved.sr6?.play.wounds);
+  const woundMod = woundsOf(saved);
   const sr6 = saved.base.edition === "SR6";
   const sustained = condition.sustained ?? [];
   const sustainMod = sr6 ? 0 : sustainPenalty(saved.pools, sustained);
@@ -114,22 +103,13 @@ export default function PlayView({ onBack }: Props) {
   const sr5 = saved.base.edition === "SR5";
   const noise = sr5 ? condition.sr5_matrix.noise : 0;
   const reduction = saved.matrix.noise_reduction.reduce((all, n) => all + n.value, 0);
-  // Another initiative counts in VR: a living persona's, or that of the device in use.
-  const device = saved.matrix.initiative.filter((i) => i.mode !== "AR").map((i) => ({ ...i, name: i.mode }));
-  const vr = saved.sr6?.matrix.modes.filter((m) => m.name !== "AR").map((m) => ({ name: m.name, score: m.initiative, dice: m.dice }));
-  const matrix = saved.ai ? [] : vr ?? (saved.matrix.devices.some((d) => d.active) ? device : saved.resonance.persona?.initiatives ?? []);
-  const away = saved.sr6?.magic?.astral?.projection;
-  const projected = away ? { score: away.initiative, dice: away.initiative_dice } : saved.magic.astral;
-  const astral = projected ? [{ ...projected, name: ASTRAL }] : [];
-  const places = [...matrix, ...astral];
+  const places = placesOf(saved);
   const [chosen, setChosen] = useState("");
   const where = sr6 ? condition.sr6_matrix.mode : chosen;
   const setWhere = (mode: string) => (sr6 ? change({ sr6_matrix: { ...condition.sr6_matrix, mode } }) : setChosen(mode));
-  const here = places.find((i) => i.name === where) ?? { name: "", score: saved.initiative, dice: saved.initiative_dice };
-  const bodily = here.name === "" ? shiftOf(saved, "REA") + shiftOf(saved, "INT") : 0;
-  const initiative = Math.max(0, here.score + (sr6 ? bodily : woundMod));
-  // It counts from now on, also for a score that was rolled before.
-  const slowed = sr6 ? statusInitiative(saved) : 0;
+  const here = placeAt(saved, where);
+  const initiative = initiativeAt(saved, here);
+  const slowed = slowedBy(saved);
   const play = saved.sr6?.play;
   const glitches = { twos: !!play?.twos_glitch, critical: !!play?.glitches_critical, half: sr4 };
   const edgeRemaining = edgeMax - edgeSpent;
