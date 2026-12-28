@@ -3,7 +3,7 @@
 import re
 from dataclasses import dataclass
 
-from pages import BUYER, mended, norm
+from pages import BUYER, mended, norm, titles_of_numbers
 
 MOST = 9000  # letters; more than that is a chapter, not a description
 FAR = 12  # pages between a table and the texts of what is in it
@@ -55,6 +55,12 @@ def same(printed, wanted):
         if key and (key == wanted or key + "s" == wanted or key == wanted + "s"):
             return True
     return False
+
+
+def in_group(printed, wanted):
+    """Whether a heading is this name after that of its group: "Manipulation: Body Glove"."""
+    group, colon, own = printed.partition(": ")
+    return bool(colon and group.strip()) and same(own, wanted)
 
 
 def says_something(text):
@@ -199,6 +205,8 @@ class Finder:
         def stop(j):
             if prose and prose(lines[j]):
                 return False
+            if j == at and titles_of_numbers(lines[j].text):
+                return False
             return book.heading(lines[j]) and (lines[j].style == style or lines[j].style.size >= style.size)
 
         _, at = self._title(i)
@@ -277,7 +285,7 @@ class Finder:
                 if not 0 <= p < len(book.pages):
                     continue
                 for i in range(book.start[p], book.start[p + 1]):
-                    got = self._try(i, wanted)
+                    got = self._try(i, wanted, exact)
                     if not got:
                         continue
                     form, heading, lines = got
@@ -291,15 +299,17 @@ class Finder:
                         best = score, Found(text, heading, exact, p - book.offset)
         return best and best[1]
 
-    def _try(self, i, wanted):
+    def _try(self, i, wanted, exact):
         book = self.book
         if book.heading(book.lines[i]):
             for title in {self._title(i)[0], book.lines[i].text.strip()}:
-                if same(title, wanted) and (lines := self._under(i)):
+                own = same(title, wanted)
+                if (own or exact and in_group(title, wanted)) and (lines := self._under(i)):
                     kept = self._without_cells(lines)
                     first = next((l for l in kept if not isinstance(l, str)), None)
                     if first:
-                        return (0 if kept == lines and self._near(i, first) else 3), title, kept
+                        form = 0 if kept == lines and self._near(i, first) else 3
+                        return (form if own else max(form, 2)), title, kept
         if (run := self._run_in(i)) and same(run[1], wanted):
             return (1 if run[0] == "strong" else 2), run[1], self._after(i, run[0])
         return None

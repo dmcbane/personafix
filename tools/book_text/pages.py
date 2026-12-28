@@ -61,6 +61,16 @@ def mended(text):
     return re.sub(r"(?<![\w-])([\w-]*(?:ffi|ffl|ff|fi|fl)) +([a-z]+)", join, text)
 
 
+# What stands above the numbers of a vehicle or a critter. Some books set it like a heading.
+COLUMNS = set("handl handling accel speed pilot bod body arm armor sens sensor avail cost structure b a r s c i l w edg ess m init ip".split())
+
+
+def titles_of_numbers(text):
+    """Whether a line is the first row of a table of numbers: "Handl Accel Speed", "B A R S"."""
+    words = re.findall(r"[a-z]+", text.lower())
+    return len(words) >= 5 and sum(w in COLUMNS for w in words) * 4 >= len(words) * 3
+
+
 def norm(text):
     return re.sub(r"[^a-z0-9+]+", "", text.lower())
 
