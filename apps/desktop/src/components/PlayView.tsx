@@ -245,6 +245,13 @@ export default function PlayView({ campaignId, onBack }: Props) {
     change({ animal });
   };
 
+  /** What a full Stun monitor can't take is Physical, one for two in SR5 (p. 170), each in SR4 (SR4A p. 163). */
+  const hurt = (kind: "physical" | "stun", boxes: number) => {
+    if (kind === "physical") return change({ physical: physFilled + boxes });
+    const over = Math.max(0, stunFilled + boxes - stunBoxes);
+    change({ stun: stunFilled + boxes - over, physical: physFilled + (sr4 ? over : Math.floor(over / 2)) });
+  };
+
   const togglePhys = (i: number) => change({ physical: physFilled === i + 1 ? i : i + 1 });
   const toggleStun = (i: number) => change({ stun: stunFilled === i + 1 ? i : i + 1 });
 
@@ -618,7 +625,13 @@ export default function PlayView({ campaignId, onBack }: Props) {
       {saved.drugs.length > 0 && (
         <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4">
           <h2 className="text-sm font-semibold text-cyber-heading font-mono mb-3">// {t("Drugs")}</h2>
-          <DrugList drugs={saved.drugs} busy={loading} apply={(events) => void apply(events)} />
+          <DrugList
+            drugs={saved.drugs}
+            busy={loading}
+            apply={(events) => void apply(events)}
+            roll={(dice, label) => rollDice(label, dice).hits}
+            hurt={hurt}
+          />
           {sr6 && <Reminders saved={saved} change={change} at={["Drugs"]} />}
         </div>
       )}

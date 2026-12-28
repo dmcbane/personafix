@@ -476,7 +476,7 @@ pub fn project(
                 habits::taking(
                     &mut working,
                     item_id,
-                    change.active,
+                    change,
                     career.now().map(habits::week),
                 );
                 match items::find_mut(&mut working.items, item_id) {

@@ -1131,5 +1131,17 @@
   "Pay for work, which fame raises": "工作报酬,会因名气而提高",
   "Pay for work, multiplied": "工作报酬倍率",
   "{n} nuyen every month from work": "每月工作收入{n}新円",
-  "Work pays {n} times as much": "工作报酬变为{n}倍"
+  "Work pays {n} times as much": "工作报酬变为{n}倍",
+  "The next dose is an overdose on top of {drugs}: {n} Stun against Body + Willpower (SR5 p. 415).": "下一剂会与{drugs}叠加造成用药过量:{n}点晕眩伤害,以体质+意志抵抗(SR5 p. 415)。",
+  "By the guideline of SR4A p. 257 the next dose is one too many: {n} box of damage, if the game master says so.": "按SR4A p. 257的参考规则,下一剂过量:若主持人认可,受{n}格伤害。",
+  "Overdose of {name}": "用药过量:{name}",
+  "Resist with {n} dice": "用{n}颗骰子抵抗",
+  "{n} doses working now": "{n}剂正在生效",
+  "Take another {name}": "再服用{name}",
+  "Take another": "再来一剂",
+  "with tolerance, an optional rule, {n} doses at once do what one did (Arsenal p. 73)": "若使用耐药性可选规则,一次{n}剂才有以往一剂的效果(Arsenal p. 73)",
+  "{n} box | {n} boxes": {
+    "other": "{n}格"
+  },
+  "another dose": "又一剂"
 }

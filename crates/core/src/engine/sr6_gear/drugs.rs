@@ -47,6 +47,7 @@ pub fn of(items: &[OwnedItem]) -> Vec<DrugSheet> {
         quantity: i.quantity,
         taken: i.active,
         facts: facts(i),
+        ..Default::default()
     })
     .collect()
 }
@@ -62,11 +63,14 @@ mod tests {
             kind: "drugs/drugs".to_string(),
             data: json!({"modifiers": [{"target": "Sleep", "value": -2}], "vector": ["Cup"],
                 "durationText": "a while", "power": 3}),
+            active: true,
             ..Default::default()
         };
-        let facts = &of(&[cocoa])[0].facts;
+        let sheet = &of(&[cocoa])[0];
+        // SR6 has no overdoses, so the screen offers no dose on top.
+        assert_eq!((sheet.taken, sheet.doses), (true, 0));
         assert_eq!(
-            *facts,
+            sheet.facts,
             ["Sleep -2", "taken by cup", "lasts a while", "power 3"]
         );
     }

@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.146.0] - 2026-12-28
+
+### Added
+
+- Overdoses: the list of drugs says what the next dose does on top of what works already. In SR5 that is Stun damage by
+  the Addiction Ratings of drugs that share an effect, against Body + Willpower (p. 415); in SR4 a box for as many doses
+  as Body, a guideline (SR4A p. 257). On the play screen the player rolls, and says what damage comes of it.
+- Another dose of a drug that works already can be taken, and taken back.
+- SR4: how many doses an addict with tolerance would need, an optional rule (Arsenal p. 73), stands with the drug.
+
+### Fixed
+
+- Several doses of a drug bought together: its name is translated again, and printed sheets give the number only once.
+
 ## [0.145.0] - 2026-12-28
 
 ### Added

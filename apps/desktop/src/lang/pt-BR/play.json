@@ -1172,5 +1172,19 @@
   "Pay for work, which fame raises": "Salário, que a fama aumenta",
   "Pay for work, multiplied": "Salário, multiplicado",
   "{n} nuyen every month from work": "{n} neoienes de salário por mês",
-  "Work pays {n} times as much": "O trabalho paga {n} vezes mais"
+  "Work pays {n} times as much": "O trabalho paga {n} vezes mais",
+  "The next dose is an overdose on top of {drugs}: {n} Stun against Body + Willpower (SR5 p. 415).": "A próxima dose é uma overdose junto com {drugs}: {n} de Atordoamento contra Corpo + Vontade (SR5 p. 415).",
+  "By the guideline of SR4A p. 257 the next dose is one too many: {n} box of damage, if the game master says so.": "Pela orientação de SR4A p. 257, a próxima dose é demais: {n} caixa de dano, se o Mestre disser.",
+  "Overdose of {name}": "Overdose de {name}",
+  "Resist with {n} dice": "Resistir com {n} dados",
+  "{n} doses working now": "{n} doses fazendo efeito agora",
+  "Take another {name}": "Tomar mais {name}",
+  "Take another": "Tomar outra",
+  "with tolerance, an optional rule, {n} doses at once do what one did (Arsenal p. 73)": "com tolerância, uma regra opcional, {n} doses de uma vez fazem o efeito de uma (Arsenal p. 73)",
+  "{n} box | {n} boxes": {
+    "one": "{n} caixa",
+    "other": "{n} caixas",
+    "many": "{n} caixas"
+  },
+  "another dose": "mais uma dose"
 }

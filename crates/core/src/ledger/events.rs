@@ -379,7 +379,12 @@ pub struct ItemChange {
     pub off_hand: Option<bool>,
     /// SR4: a pirated copy of a program that is up to date now, or a legal one that stays so.
     pub pirated: Option<bool>,
+    /// How many doses of the drug work now, once another was taken on top.
+    pub doses: Option<u32>,
 }
+
+/// Where a drug that works has its doses, if there are several.
+pub(crate) const DOSES: &str = "doses";
 
 impl ItemChange {
     pub fn apply(&self, item: &mut OwnedItem) {
@@ -424,6 +429,14 @@ impl ItemChange {
         if let (Some(off), Value::Object(data)) = (self.off_hand, &mut item.data) {
             let off = if off { "True" } else { "False" };
             data.insert("offhand".to_string(), Value::String(off.to_string()));
+        }
+        if let Value::Object(data) = &mut item.data {
+            if self.active == Some(false) {
+                data.remove(DOSES);
+            }
+            if let Some(doses) = self.doses {
+                data.insert(DOSES.to_string(), Value::String(doses.to_string()));
+            }
         }
         if let Some(grade) = &self.grade {
             regrade(item, grade);

@@ -161,7 +161,7 @@ export type LedgerEvent =
       ItemChanged: {
         item_id: string;
         item_name: string;
-        change: Partial<Pick<OwnedItem, "rating" | "grade" | "quantity" | "choice" | "equipped" | "wireless" | "bonded" | "loaded" | "rounds" | "active" | "stored" | "array" | "overclocked" | "by_hand">> & { months?: number; damage?: [number, number]; home?: boolean; off_hand?: boolean; pirated?: boolean };
+        change: Partial<Pick<OwnedItem, "rating" | "grade" | "quantity" | "choice" | "equipped" | "wireless" | "bonded" | "loaded" | "rounds" | "active" | "stored" | "array" | "overclocked" | "by_hand">> & { months?: number; damage?: [number, number]; home?: boolean; off_hand?: boolean; pirated?: boolean; doses?: number };
         nuyen: number;
         karma: number;
       };
@@ -2067,7 +2067,13 @@ export interface DrugSheet {
   quantity: number;
   taken: boolean;
   facts: Said[];
+  /** How many work now. */
+  doses: number;
+  /** What taking one, or another one, does now. `resist`: dice against it, 0 if nothing helps. */
+  overdose: Overdose | null;
 }
+
+export interface Overdose { boxes: number; resist: number; with: string[] }
 
 /** Something karma can raise by one level. */
 export interface Raise {
