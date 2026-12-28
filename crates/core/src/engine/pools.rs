@@ -7,7 +7,7 @@ use ts_rs::TS;
 
 use super::effects::{Effect, EffectKind, stack, total};
 use super::load::{self, Load};
-use super::{conditions, habits, knowledge, learning, magic, resonance, sheet};
+use super::{conditions, habits, knowledge, learning, magic, people::reputation, resonance, sheet};
 use crate::model::said::{Said, k, name, word};
 use crate::model::{
     character::ComputedCharacter, edition::Edition, items::OwnedItem, rule_table::Rule,
@@ -759,6 +759,7 @@ pub(crate) fn limits(c: &ComputedCharacter) -> Vec<Pool> {
         of("Mental", mental, EffectKind::MentalLimit),
         of("Social", social, EffectKind::SocialLimit),
     ];
+    out[2].situational.extend(reputation::known(c));
     if c.computed_attributes.magic.is_some_and(|m| m > 0) {
         out.push(Pool {
             name: "Astral".to_string(),

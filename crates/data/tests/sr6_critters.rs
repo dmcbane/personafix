@@ -73,6 +73,7 @@ async fn animals_are_as_printed() {
     let options = critters::list(&pool, Edition::SR6).await.unwrap();
     let mut wrong = vec![];
     let (mut same, mut seen) = (0, 0);
+    let mut ways = std::collections::BTreeSet::new();
     for option in options
         .iter()
         .filter(|o| o.force_for_power == 0 && !o.sprite)
@@ -91,8 +92,19 @@ async fn animals_are_as_printed() {
         }
         let weapons = &c.sr6.as_ref().unwrap().weapons;
         assert!(!weapons.is_empty(), "{}", option.name);
+        // How far it gets is printed for each, and isn't what everyone else has.
+        let paces = &c.sr6.as_ref().unwrap().play.paces;
+        assert!(!paces.is_empty(), "{}", option.name);
+        let unread = c.unapplied.iter().map(|n| n.to_string());
+        let unread: Vec<String> = unread.filter(|n| n.contains("how far it gets")).collect();
+        assert!(unread.is_empty(), "{unread:?}");
+        ways.extend(paces.iter().map(|p| p.way.clone()));
     }
     assert_eq!(seen, expected.len() - 1);
+    assert_eq!(
+        ways.into_iter().collect::<Vec<_>>(),
+        ["", "Flying", "Swimming"]
+    );
     let known = expected["known"].iter();
     let known: Vec<(String, String)> = known
         .flat_map(|(name, all)| {

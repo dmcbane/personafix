@@ -5,7 +5,8 @@ use ts_rs::TS;
 
 use super::{
     data::play,
-    statuses::{self, SPRINT, Sr6Status, WALK},
+    pace::{self, Sr6Pace},
+    statuses::{self, Sr6Status},
 };
 use crate::engine::{
     pools::{Pools, Situational},
@@ -48,9 +49,9 @@ pub struct Sr6Play {
     pub twos_glitch: bool,
     /// Every glitch is a critical one.
     pub glitches_critical: bool,
-    /// Metres of a Move, and of a Sprint without hits.
-    pub walk: i32,
-    pub sprint: i32,
+    /// How far it gets, first in the usual way. Empty: it has no body.
+    #[serde(default)]
+    pub paces: Vec<Sr6Pace>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
@@ -193,8 +194,7 @@ pub fn of(bonuses: &Bonuses, pools: &Pools, body: i32, notes: &mut Vec<Said>) ->
         overflow: (body * 2 + bonuses.overflow()).max(0),
         twos_glitch: bonuses.gives("glitches on twos"),
         glitches_critical: bonuses.gives("only critical glitches"),
-        walk: WALK,
-        sprint: SPRINT,
+        paces: vec![pace::usual()],
         ..Default::default()
     };
     for (item, play) in lines(bonuses) {
@@ -213,6 +213,22 @@ pub fn of(bonuses: &Bonuses, pools: &Pools, body: i32, notes: &mut Vec<Said>) ->
                     continue;
                 }
             };
+            // What a metatype or an entry of the critters says of how it moves.
+            if line.at == ["Movement"] {
+                if let Some(paces) = pace::read(&line.text) {
+                    out.paces = paces;
+                    continue;
+                }
+                // Its label has the numbers too.
+                let own = item.name.starts_with("Movement (");
+                if own && line.text.starts_with(|c: char| c.is_ascii_digit()) {
+                    notes.push(say!(
+                        "{name}: how far it gets can't be read: {text}",
+                        name = said::name(&item.kind, &item.name),
+                        text = &line.text
+                    ));
+                }
+            }
             // Those with dice are shown with the pools.
             if line.dice == 0 {
                 out.reminders.push(Sr6Reminder {
@@ -488,9 +504,33 @@ mod tests {
         let willpower = c.computed_attributes.willpower.into();
         assert!(play(&c).states.contains(&shock(willpower)));
         // p. 42, 44
-        assert_eq!((play(&c).walk, play(&c).sprint), (10, 15));
+        let pace = &play(&c).paces[..];
+        assert!(matches!(pace, [p] if (p.walk, p.sprint, p.per_hit) == (10, 15, 100)));
         let dazed = play(&c).states.iter().filter(|s| s.id == "dazed");
         assert_eq!(dazed.count(), 1);
+    }
+
+    #[test]
+    fn a_printed_pace_replaces_the_usual_one() {
+        let moves = |text: &str| {
+            let quality = crate::model::qualities::Quality {
+                name: "Movement".to_string(),
+                choice: text.to_string(),
+                data: Some(json!({"play": {"lines": [{"at": ["Movement"], "text": text}]}})),
+                ..Default::default()
+            };
+            let c = show(vec![quality], vec![]);
+            let paces = play(&c).paces.iter().map(|p| (p.walk, p.sprint));
+            let unread = c
+                .unapplied
+                .iter()
+                .any(|n| n.to_string().contains("can't be read"));
+            (paces.collect::<Vec<_>>(), play(&c).reminders.len(), unread)
+        };
+        assert_eq!(moves("7/9/+3"), (vec![(7, 9)], 0, false));
+        assert_eq!(moves("7/9/+3 (8/88/+4 flying)").0, [(7, 9), (8, 88)]);
+        assert_eq!(moves("as Ogre"), (vec![(10, 15)], 1, false));
+        assert_eq!(moves("7/9"), (vec![(10, 15)], 1, true));
     }
 
     #[test]

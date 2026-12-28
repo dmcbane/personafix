@@ -32,6 +32,8 @@ pub struct Line {
     pub per_level: bool,
     /// For each die of Initiative.
     pub per_initiative_die: bool,
+    /// One of the dice of an attack is a wild die (core rulebook p. 48).
+    pub wild: bool,
     /// The dice always count, not only then.
     pub always: bool,
     /// In braces: "choice", "option", or a formula with "Rating", or "NuyenKarma" for the karma that was

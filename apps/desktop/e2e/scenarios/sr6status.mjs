@@ -40,6 +40,17 @@ const tick = (page, test, text) =>
     return !!label;
   }, test, text);
 
+/** Ticks a box by the text beside it. */
+const tickBox = (page, text) =>
+  page.until(`the box "${text}"`, (t) => {
+    const label = [...document.querySelectorAll("label")].find((l) => l.innerText.trim() === t);
+    label?.querySelector("input").click();
+    return !!label;
+  }, text);
+
+const healing = (page, left) =>
+  page.until(`${left} to heal`, (n) => document.querySelector("[data-healing]")?.dataset.healing === String(n), left);
+
 const metres = (page, walk, sprint) =>
   page.until(`${walk} m and "${sprint}"`, (w, s) => {
     const line = document.querySelector("[data-on-foot]");
@@ -83,6 +94,38 @@ export default ({ page, shot, newCampaign }) => ({
     ];
     const [armor, attack] = [await box(page, "Defense Rating"), await box(page, "Unarmed Attack Rating")];
     await metres(page, 10, "Sprint: 15 m");
+
+    // Two targets share the dice, and each attack is rolled.
+    await page.click("Raise Targets at once (p. 111)");
+    const [half, rest] = [Math.ceil(unarmed / 2), Math.floor(unarmed / 2)];
+    await page.until("shared dice", (n) => document.querySelector('button[aria-label="Roll Unarmed"]').innerText === n, `${half} + ${rest} dice`);
+    await tickBox(page, "The next roll has a wild die (p. 48)");
+    await page.click("Roll Unarmed");
+    await page.text(`Unarmed, target 1 (${half})`);
+    if (rest > 0) await page.text(`Unarmed, target 2 (${rest})`);
+    await page.until("a wild die in each", (n) => document.querySelectorAll('[title="Wild die"]').length === n, rest > 0 ? 2 : 1);
+    await page.click("Lower Targets at once (p. 111)");
+    await becomes(page, "Unarmed", unarmed);
+
+    // Someone else treats the character: nothing was ever put in, which is a hit more.
+    await page.click("Physical damage box 3");
+    await page.click("Stun damage box 1");
+    await page.evaluate(() => [...document.querySelectorAll("summary")].forEach((s) => s.click()));
+    for (let i = 0; i < 2; i++) await page.click("Raise Hits of the treatment");
+    await healing(page, 3);
+    await page.click("Heal a box of Stun");
+    await healing(page, 2);
+    await page.click("Heal a box of Physical");
+    await healing(page, 0);
+    await page.until("a box of each less", () => /2\/\d+/.test(document.body.innerText) && !document.querySelector('button[aria-label="Raise Hits of the treatment"]').disabled);
+    await page.click("Raise Net hits of the grab");
+    await page.text("Get a hold (");
+    await page.evaluate(() => document.querySelector("[data-healing]").scrollIntoView({ block: "center" }));
+    await shot("sr6status-healing");
+    await page.evaluate(() => [...document.querySelectorAll("summary")].find((s) => s.innerText.startsWith("Grapple")).scrollIntoView({ block: "center" }));
+    await shot("sr6status-grapple");
+    await page.click("Physical damage box 1");
+    await page.click("Physical damage box 1");
 
     // A score that was rolled before falls too.
     await page.click("Roll Initiative");

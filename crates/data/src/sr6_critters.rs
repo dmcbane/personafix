@@ -627,7 +627,7 @@ mod tests {
         assert_eq!(draft.skills[0].rating, 4);
         personafix_core::engine::sr6::arm(&mut c);
         let sheet = c.sr6.as_ref().unwrap();
-        assert!(sheet.weapons.is_empty() && sheet.play.walk == 0);
+        assert!(sheet.weapons.is_empty() && sheet.play.paces.is_empty());
         let line = &draft.qualities[0].data.as_ref().unwrap()["play"]["lines"][0];
         assert_eq!(line["text"], "Digging + Resonance vs. Firewall: annoys");
         assert!(build(&pool, &order("gnat", 0, &[])).await.is_err());

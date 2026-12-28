@@ -15,6 +15,7 @@ use crate::engine::{
     pools::Pools,
     sr6::attribute,
     sr6_traits::{
+        data::play,
         statuses::{BOW, MELEE, SHOT, THROWN},
         weapon_notes,
     },
@@ -64,6 +65,12 @@ pub struct Sr6Weapon {
     /// It is gone when it is used: how many there are.
     pub thrown: Option<i32>,
     pub parts: Vec<String>,
+    /// One of the dice is a wild die (p. 48).
+    #[serde(default)]
+    pub wild: bool,
+    /// Whether it is in the worse hand. None: no hand is worse for it.
+    #[serde(default)]
+    pub off_hand: Option<bool>,
     /// Parts of it that can be set or switched in play.
     pub settings: Vec<Sr6Setting>,
     pub notes: Vec<Said>,
@@ -136,6 +143,10 @@ pub fn unarmed_attack_rating(attributes: &Attributes, bonuses: &Bonuses) -> i32 
 impl User<'_> {
     fn unarmed_attack_rating(&self) -> i32 {
         unarmed_attack_rating(self.attributes, self.bonuses)
+    }
+
+    fn ambidextrous(&self) -> bool {
+        self.bonuses.used.iter().any(|i| i.name == "Ambidextrous")
     }
 
     fn strength(&self) -> i32 {
@@ -728,6 +739,21 @@ pub fn weapon(
             (rules.skill.clone(), specialization, pool)
         }
     };
+    let own = user.items.iter().any(|i| i.id == item.id);
+    let in_hand = own && mounted.is_none() && holder.is_empty() && !user.ambidextrous();
+    let off_hand = in_hand.then(|| text(item, "offhand") == "True");
+    if off_hand == Some(true) {
+        notes.push(say!(
+            "In the off hand no Edge can be gained or spent with it (p. 110)"
+        ));
+    }
+    let mut wild = false;
+    for one in std::iter::once(item).chain(item.children.iter().filter(|p| p.in_use())) {
+        wild |= play(one)?.lines.iter().any(|l| l.wild);
+    }
+    if let Some(ammunition) = loaded {
+        wild |= play(ammunition)?.lines.iter().any(|l| l.wild);
+    }
     let left = loaded.map_or(0, count);
     let used_up = rules.thrown || (text(item, "category").starts_with("Throwing") && magazine == 0);
     Ok(Some(Sr6Weapon {
@@ -762,6 +788,8 @@ pub fn weapon(
         thrown: used_up.then(|| count(item)),
         parts: item.children.iter().map(OwnedItem::label).collect(),
         settings: changes.settings,
+        wild,
+        off_hand,
         notes,
     }))
 }
@@ -906,6 +934,33 @@ mod tests {
         assert_eq!(both, (ratings, pool));
         choir.wireless = false;
         assert_eq!(first(&[linked, choir]), (SHOT, alone));
+    }
+
+    /// p. 48 and 110
+    #[test]
+    fn a_wild_die_and_the_off_hand_are_told() {
+        let mut ammunition = item("weapons/ammunition", "Water", json!({"class": "Water"}));
+        assert!(!all(&[hose()])[1].wild);
+        let mut gun = hose();
+        gun.data["play"] = json!({"lines": [{"at": ["Attacks"], "text": "x", "wild": true}]});
+        assert!(all(&[gun.clone()])[1].wild);
+        ammunition.data["play"] = gun.data["play"].clone();
+        let mut part = item("weapons/mods", "Part", json!({}));
+        part.data["play"] = gun.data["play"].clone();
+        assert!(with(hose(), &[part.clone()]).wild);
+        part.equipped = false;
+        assert!(!with(hose(), &[part]).wild);
+
+        let bare = &all(&[hose()])[0];
+        assert_eq!((bare.off_hand, bare.wild), (None, false));
+        assert_eq!(all(&[hose()])[1].off_hand, Some(false));
+        let mut left = hose();
+        left.data["offhand"] = json!("True");
+        let shown = &all(&[left.clone()])[1];
+        assert_eq!((shown.off_hand, shown.pool), (Some(true), Some(9)));
+        assert_eq!(shown.notes.len(), 1);
+        let either = item("qualities/qualities", "Ambidextrous", json!({}));
+        assert_eq!(all(&[left, either])[1].off_hand, None);
     }
 
     #[test]

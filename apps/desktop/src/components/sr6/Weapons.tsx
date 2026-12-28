@@ -1,6 +1,9 @@
+import { useState } from "react";
 import type { AttackRatings, ComputedCharacter, LedgerEvent, Sr6Weapon } from "../../store/types";
 import { attackRating, stateDice } from "./states";
 import { useAsked } from "./Statuses";
+import { split } from "../../dice";
+import { Check, Count } from "../magic/parts";
 import { button } from "./ui";
 import { weaponShown } from "../weaponNumbers";
 import { anything, codes, name, rich, said, t, tIn } from "../../lang";
@@ -21,11 +24,28 @@ function Ratings({ of }: { of: AttackRatings }) {
   );
 }
 
-function Weapon({ weapon: w, saved, wounds, shift, busy, apply, onRoll, playing }: Props & { weapon: Sr6Weapon }) {
+/** How an attack is shared between targets. */
+interface Several {
+  targets: number;
+  kinds: boolean;
+  twice: boolean;
+}
+
+const ONE: Several = { targets: 1, kinds: false, twice: false };
+
+function Weapon({ weapon: w, saved, wounds, shift, busy, apply, onRoll, playing, several }: Props & { weapon: Sr6Weapon; several: Several }) {
   const names = ["AGI", w.skill, "Attacks", w.way];
   const asked = useAsked(saved, names);
   const more = (wounds ?? 0) + (shift?.(w.skill) ?? 0) + (saved ? stateDice(saved, names) : 0) + asked.dice;
   const pool = w.pool === null ? null : asked.failed ? 0 : Math.max(0, w.pool + more);
+  const twice = several.twice && w.way !== "Melee";
+  const parts = pool === null ? [] : split(pool, several.targets, several.kinds, twice);
+  const roll = () => {
+    for (const [i, dice] of parts.entries()) {
+      const label = parts.length > 1 ? t("{name}, target {n} ({dice})", { name: shown, n: i + 1, dice }) : `${shown} (${dice})`;
+      if (dice > 0) onRoll(dice, label, w.wild);
+    }
+  };
   const rated = (all: AttackRatings) => (saved ? (all.map((r) => attackRating(saved, w.way, r)) as AttackRatings) : all);
   const inside = w.ammunition.find((a) => a.id === w.loaded);
   const modes = [{ name: "", rounds: 1, attack_ratings: w.attack_ratings, damage: w.damage }, ...w.modes];
@@ -55,16 +75,21 @@ function Weapon({ weapon: w, saved, wounds, shift, busy, apply, onRoll, playing 
           <span className="text-xs font-mono text-cyber-yellow">{t("no dice")}</span>
         ) : (
           <button
-            disabled={pool === 0}
-            onClick={() => onRoll(pool, `${shown} (${pool})`)}
+            disabled={parts[0] === 0}
+            onClick={roll}
             aria-label={t("Roll {name}", { name: shown })}
             className={button}
           >
-            {t("{dice} dice", { dice: pool })}
+            {t("{dice} dice", { dice: parts.join(" + ") })}
           </button>
         )}
       </div>
       {asked.list}
+      {playing && w.off_hand !== null && (
+        <Check label={t("{name} in the off hand", { name: shown })} checked={w.off_hand} disabled={busy} onChange={(off_hand) => apply([change(w.id, w.name, { off_hand })])}>
+          {t("In the off hand")}
+        </Check>
+      )}
       <table className="mt-1 text-xs font-mono text-cyber-text-dim">
         <thead>
           <tr>
@@ -193,16 +218,24 @@ export interface Props {
   shift?: (skill: string) => number;
   busy: boolean;
   apply: (events: LedgerEvent[]) => void;
-  onRoll: (pool: number, label: string) => void;
+  onRoll: (pool: number, label: string, wild?: boolean) => void;
   /** Whether it can be fired. */
   playing?: boolean;
 }
 
 /** Everything the character can attack with. */
 export default function Weapons({ weapons, ...props }: Props & { weapons: Sr6Weapon[] }) {
+  const [several, setSeveral] = useState(ONE);
   return (
     <div className="space-y-2">
-      {weapons.map((w, i) => <Weapon key={w.id || i} weapon={w} {...props} />)}
+      {props.playing && weapons.length > 0 && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <Count label={t("Targets at once (p. 111)")} value={several.targets} min={1} max={10} onChange={(targets) => setSeveral({ ...several, targets })} />
+          <Check checked={several.kinds} onChange={(kinds) => setSeveral({ ...several, kinds })}>{t("with two kinds of attack")}</Check>
+          <Check checked={several.twice} onChange={(twice) => setSeveral({ ...several, twice })}>{t("Anticipation, for 4 Edge: twice the dice at range")}</Check>
+        </div>
+      )}
+      {weapons.map((w, i) => <Weapon key={w.id || i} weapon={w} several={several} {...props} />)}
     </div>
   );
 }

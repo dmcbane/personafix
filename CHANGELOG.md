@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.123.0] - 2026-12-27
+
+### Added
+
+- SR6 play knows the wild die: weapons and ammunition that bring one roll it by themselves, and any other roll can be given one. A hit with it counts three, a one on it cancels all fives.
+- SR6 attacks on several targets, or with two kinds of attack, share their dice, with Anticipation if it is paid for.
+- SR6 weapons can be held in the off hand, where they neither gain nor spend Edge.
+- SR6 grapples: the dice for getting a hold, keeping it, hurting and bringing down, and for getting out of one.
+- SR6 first aid and medkits: dice, threshold by Essence, and the boxes they heal.
+- SR5 shows street cred with the Social limit, for tests where the character's reputation is known.
+
+### Fixed
+
+- SR6 critters move as far as the book prints, also when they swim or fly, not as far as people.
+- An SR6 sprite's damage takes dice from its tests on the card of its technomancer too, and its own play screen calls its monitor by its name.
+
+### Changed
+
+- `make migrate` has to run again for weapons to bring their wild die.
+
 ## [0.122.0] - 2026-12-27
 
 ### Added

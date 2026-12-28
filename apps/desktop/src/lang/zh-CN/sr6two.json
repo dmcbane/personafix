@@ -602,8 +602,6 @@
   "Take it and start the next round": "承受并开始下一轮",
   "Add a status": "添加状态",
   "{name}: not while {other}": "{name}：处于{other}时不可",
-  "Sprint: half of {metres} m and 1 m a hit, rounded up": "冲刺：{metres} 米加每个成功 1 米，减半后进位",
-  "Sprint: {metres} m and 1 m a hit": "冲刺：{metres} 米，每个成功加 1 米",
   "Move: {metres} m": "移动：{metres} 米",
   "on everything but Damage Resistance": "除抵抗伤害外的一切",
   "on all actions": "所有动作",

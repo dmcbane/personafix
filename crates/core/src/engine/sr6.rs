@@ -10,6 +10,7 @@ use super::sr6_fighting::{self, Sr6CheaperEdge};
 use super::sr6_gear::{
     arms::{self, Sr6Weapon, User},
     bonuses::Bonuses,
+    close::{self, Sr6Grapple, Sr6Healing},
     data::without_rules,
     drugs,
     limbs::{self, Sr6Limb},
@@ -77,6 +78,11 @@ pub struct Sr6Sheet {
     /// Filled in with the pools, which they need.
     #[serde(default)]
     pub weapons: Vec<Sr6Weapon>,
+    /// None: no hands to hold anyone with.
+    #[serde(default)]
+    pub grapple: Option<Sr6Grapple>,
+    #[serde(default)]
+    pub healing: Sr6Healing,
     #[serde(default)]
     pub vehicles: Vec<Sr6Vehicle>,
     #[serde(default)]
@@ -423,10 +429,12 @@ pub fn arm(c: &mut ComputedCharacter) {
     c.drugs = drugs::of(&c.base.items);
     let mut weapons = arms::of(&user, &mut notes);
     weapons.extend(sr6_arts::weapons(&c.base, &user, &mut notes));
+    let mut grapple = close::grapple(&user);
     if c.base.racial_limits.as_ref().is_some_and(is_sprite) {
+        grapple = None;
         // Without a body there are no fists and no steps.
         weapons.retain(|w| !w.id.is_empty());
-        (play.walk, play.sprint) = (0, 0);
+        play.paces.clear();
     }
     let vehicles = rides::of(&user, &mut notes);
     c.unapplied.extend(notes);
@@ -435,6 +443,9 @@ pub fn arm(c: &mut ComputedCharacter) {
     if let Some(sheet) = &mut c.sr6 {
         (sheet.weapons, sheet.vehicles) = (weapons, vehicles);
         sheet.play = play;
+        sheet.grapple = grapple;
+        let a = &c.computed_attributes;
+        sheet.healing = close::healing(&c.pools, a.logic, a.essence);
         sheet.cheaper_edge = sr6_fighting::cheaper_edge(&c.base.items);
         sheet.magic = magic;
         sheet.arts = arts;
@@ -462,6 +473,8 @@ pub fn sheet(
         lift_overhead_kg: strength * strength * 5,
         limbs: limbs::of(bonuses),
         weapons: vec![],
+        grapple: None,
+        healing: Default::default(),
         vehicles: vec![],
         matrix: Default::default(),
         magic: None,

@@ -4,6 +4,7 @@ pub mod armor;
 pub mod arms;
 pub mod availability;
 pub mod bonuses;
+pub mod close;
 pub mod data;
 pub mod drugs;
 pub mod essence;

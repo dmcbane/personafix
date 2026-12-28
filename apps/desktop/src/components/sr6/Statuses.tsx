@@ -5,7 +5,7 @@ import { Button, Check, Count, Stepper, Text } from "../magic/parts";
 import { hurt } from "./damage";
 import { harming, keptOff, linesAt, onFoot, stateDice, statusLines, withState } from "./states";
 import { field, pageShown } from "./ui";
-import { anything, k, said, t } from "../../lang";
+import { anything, decimal, k, said, t } from "../../lang";
 
 type Change = (part: Partial<Condition>) => void;
 
@@ -157,15 +157,15 @@ export function useAsked(saved: ComputedCharacter | undefined, names: string[]) 
   return { dice: on.reduce((sum, l) => sum + l.now, 0), failed: on.some((l) => l.failed), list };
 }
 
-/** How far a character gets on foot (p. 42, 44). */
+/** How far a character gets (p. 42, 44). A sprite has no body, and nothing is shown. */
 export function OnFoot({ saved }: { saved: ComputedCharacter }) {
-  const { walk, sprint, halved } = onFoot(saved);
-  // A sprite has no body.
-  if (saved.sr6?.play.walk === 0) return null;
-  const run = halved ? t("Sprint: half of {metres} m and 1 m a hit, rounded up", { metres: sprint }) : t("Sprint: {metres} m and 1 m a hit", { metres: sprint });
-  return (
-    <p className="mt-2 text-xs font-mono text-cyber-text-dim" data-on-foot={walk}>
-      {t("Move: {metres} m", { metres: walk })} · {sprint > 0 ? run : t("no Sprint")}
-    </p>
-  );
+  return onFoot(saved).map(({ way, walk, sprint, per_hit, halved }) => {
+    const parts = { metres: sprint, more: decimal(per_hit / 100) };
+    const run = halved ? t("Sprint: half of {metres} m and {more} m a hit, rounded up", parts) : t("Sprint: {metres} m and {more} m a hit", parts);
+    return (
+      <p key={way} className="mt-2 text-xs font-mono text-cyber-text-dim" data-on-foot={walk}>
+        {way && `${t(way)}: `}{t("Move: {metres} m", { metres: walk })} · {sprint > 0 ? run : t("no Sprint")}
+      </p>
+    );
+  });
 }

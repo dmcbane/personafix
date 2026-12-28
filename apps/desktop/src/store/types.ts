@@ -760,6 +760,9 @@ export interface Sr6Sheet {
   lift_overhead_kg: number;
   limbs: { name: string; agility: number; strength: number }[];
   weapons: Sr6Weapon[];
+  /** null: it can't hold anyone. */
+  grapple: Sr6Grapple | null;
+  healing: Sr6Healing;
   vehicles: Sr6Vehicle[];
   matrix: Sr6Matrix;
   /** null: not Awakened. */
@@ -768,6 +771,29 @@ export interface Sr6Sheet {
   play: Sr6Play;
   /** Uses of Edge that techniques make cheaper, by id. */
   cheaper_edge: { id: string; less: number; free: boolean }[];
+}
+
+/** Tests of a grapple (p. 111). */
+export interface Sr6Grapple {
+  /** Close Combat + Strength. */
+  force: number;
+  strength: number;
+  /** Strength + Reaction. */
+  resist: number;
+  /** Body + Strength. */
+  stand: number;
+  /** Stun of being brought down, before the net hits. */
+  tackle: number;
+}
+
+/** First aid and medkits (p. 119). */
+export interface Sr6Healing {
+  /** null: the character can't try. */
+  pool: number | null;
+  logic: number;
+  /** Hits that the character needs as a patient. */
+  threshold: number;
+  natural: boolean;
 }
 
 export interface Sr6Arts {
@@ -864,9 +890,18 @@ export interface Sr6Play {
   twos_glitch: boolean;
   /** Every glitch is a critical one. */
   glitches_critical: boolean;
+  /** How far it gets, first in the usual way. Empty: it has no body. */
+  paces: Sr6Pace[];
+}
+
+export interface Sr6Pace {
+  /** "Swimming" or "Flying"; "" on the ground. */
+  way: string;
   /** Metres of a Move, and of a Sprint without hits. */
   walk: number;
   sprint: number;
+  /** Hundredths of a metre for each hit of a Sprint. */
+  per_hit: number;
 }
 
 export interface Sr6Reminder {
@@ -1372,6 +1407,10 @@ export interface Sr6Weapon {
   parts: string[];
   /** Parts that can be set or switched in play. */
   settings: { id: string; name: string; kind: string; options: string[]; now: string; switch: boolean | null }[];
+  /** One of its dice is a wild die. */
+  wild: boolean;
+  /** null: no hand is worse for it. */
+  off_hand: boolean | null;
   notes: Said[];
 }
 

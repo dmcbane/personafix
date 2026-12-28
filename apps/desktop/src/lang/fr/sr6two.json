@@ -612,8 +612,6 @@
   "Take it and start the next round": "Subir et commencer le tour suivant",
   "Add a status": "Ajouter un état",
   "{name}: not while {other}": "{name} : pas avec {other}",
-  "Sprint: half of {metres} m and 1 m a hit, rounded up": "Sprint : la moitié de {metres} m et 1 m par succès, arrondie au supérieur",
-  "Sprint: {metres} m and 1 m a hit": "Sprint : {metres} m et 1 m par succès",
   "Move: {metres} m": "Déplacement : {metres} m",
   "on everything but Damage Resistance": "à tout sauf la résistance aux dommages",
   "on all actions": "à toutes les actions",

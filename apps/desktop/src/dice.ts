@@ -12,6 +12,8 @@ export interface RollResult {
   again?: number[];
   /** A point of Edge was used on it, and there can't be a second one. */
   edged?: boolean;
+  /** SR6: the first of the dice is a wild one. */
+  wild?: boolean;
   /** The dice are added up instead of counting hits. */
   sum?: boolean;
 }
@@ -56,8 +58,25 @@ function counted(dice: number[], again: number[], label: string, { twos, critica
   return { dice, hits, ones, isGlitch, isCriticalGlitch, label, ...(again.length > 0 && { again }) };
 }
 
-export const rollPool = (count: number, label: string, glitches: Glitches = PLAIN, roll: Throw = thrown): RollResult =>
-  counted(roll(Math.max(0, count)), [], label, glitches);
+/** `wild`: one of the dice is a wild one (SR6 p. 48). It counts three hits, but a one on it cancels all fives. */
+export function rollPool(count: number, label: string, glitches: Glitches = PLAIN, roll: Throw = thrown, wild = false): RollResult {
+  const dice = roll(Math.max(0, count));
+  const plain = counted(dice, [], label, glitches);
+  if (!wild || dice.length === 0) return plain;
+  const [first, ...others] = dice;
+  const hits = first === 1 ? others.filter((d) => d === 6).length : hitsOf(others) + (first >= 5 ? 3 : 0);
+  // A glitch without hits is a critical one, and the hits aren't those of plain dice.
+  const more = Math.floor(dice.length / 2) + 1;
+  const critical = glitches.critical ? plain.isGlitch : plain.ones >= more && hits === 0;
+  return { ...plain, hits: glitches.critical && plain.isGlitch ? 0 : hits, isCriticalGlitch: critical, wild: true };
+}
+
+/** The dice of each of several attacks at once (SR6 p. 111). `kinds`: with two kinds of attack, of which this is one.
+ *  `twice`: with Anticipation (p. 47) there are twice as many to share. */
+export function split(pool: number, targets: number, kinds = false, twice = false): number[] {
+  const all = Math.floor((Math.max(0, pool) * (twice ? 2 : 1)) / (kinds ? 2 : 1));
+  return Array.from({ length: targets }, (_, i) => Math.floor(all / targets) + (i < all % targets ? 1 : 0));
+}
 
 /** Dice that are added up, as for Initiative. They have no hits and no glitches. */
 export function rollSum(count: number, label: string, roll: Throw = thrown): RollResult {

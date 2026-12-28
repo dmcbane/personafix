@@ -4,6 +4,7 @@ import { act, defended, edgeOf, NEW_TURN, pay, scoreNow } from "../turn";
 import ActionCard from "./ActionCard";
 import { initiativeShown, oneMonitor, sustainPenalty, woundModifier } from "../store/helpers";
 import Kept from "./magic/Kept";
+import { Check } from "./magic/parts";
 import Casting from "./magic/Casting";
 import type { Condition, LedgerEvent, Sustained, WeaponStats } from "../store/types";
 import DrugList from "./DrugList";
@@ -78,6 +79,8 @@ export default function PlayView({ onBack }: Props) {
   /** The roll that the score came from: Edge can still change it. */
   const [initRoll, setInitRoll] = useState<RollResult | null>(null);
   const [luck, setLuck] = useState(NO_LUCK);
+  /** SR6: the next roll has a wild die. */
+  const [wild, setWild] = useState(false);
   const [turn, setTurn] = useState(NEW_TURN);
   /** Initiative Scores of drones that act by themselves. */
   const [flying, setFlying] = useState<Record<string, number>>({});
@@ -175,8 +178,9 @@ export default function PlayView({ onBack }: Props) {
   const hand = (weapon: WeaponStats, off_hand: boolean) =>
     void apply([{ ItemChanged: { item_id: weapon.id, item_name: weapon.name, change: { off_hand }, nuyen: 0, karma: 0 } }]);
 
-  const rollDice = (label = t("{dice}d6", { dice: dicePool }), dice = dicePool, edge = true) => {
-    const r = edge ? thrown(dice, label) : rollPool(dice, label, glitches);
+  const rollDice = (label = t("{dice}d6", { dice: dicePool }), dice = dicePool, edge = true, wildly = false) => {
+    const r = sr6 ? rollPool(dice, label, glitches, undefined, wild || wildly) : edge ? thrown(dice, label) : rollPool(dice, label, glitches);
+    setWild(false);
     if (edge && luck.next) setLuck({ ...luck, next: false });
     setRollResults((prev) => [...prev, r]);
     setTimeout(() => rollScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" }), 50);
@@ -235,7 +239,7 @@ export default function PlayView({ onBack }: Props) {
           {/* Physical CM */}
           <div className="bg-cyber-card border border-cyber-border rounded-lg p-4">
             <div className="flex items-center justify-between mb-3">
-              <h2 className="text-sm font-semibold text-cyber-heading font-mono">// {saved.ai ? t("Core") : t("Physical")}</h2>
+              <h2 className="text-sm font-semibold text-cyber-heading font-mono">// {saved.ai ? t("Core") : play?.paces.length === 0 ? t("Matrix") : t("Physical")}</h2>
               <span className="text-xs font-mono text-cyber-text-dim">
                 {physFilled}/{physBoxes}
               </span>
@@ -281,7 +285,7 @@ export default function PlayView({ onBack }: Props) {
           )}
 
           {sr6 && <Reminders saved={saved} change={change} at={["Damage", "Healing"]} />}
-          {play && physFilled >= physBoxes && (
+          {play && play.paces.length > 0 && physFilled >= physBoxes && (
             <p className="text-xs font-mono text-cyber-red">{t("Dies at {n} boxes of Overflow", { n: play.overflow })}</p>
           )}
 
@@ -417,6 +421,7 @@ export default function PlayView({ onBack }: Props) {
               {t("Roll")}
             </button>
           </div>
+          {sr6 && <Check checked={wild} onChange={setWild}>{t("The next roll has a wild die (p. 48)")}</Check>}
 
           {rollResults.length > 0 && (
             <div ref={rollScrollRef} className="max-h-64 overflow-y-auto space-y-2 pr-1">
@@ -452,7 +457,7 @@ export default function PlayView({ onBack }: Props) {
         wounds={woundMod - (saved.sr6?.matrix.resonance?.sustaining ?? 0)}
         busy={loading}
         apply={(events) => void apply(events)}
-        onRoll={(dice, label) => rollDice(label, dice)}
+        onRoll={(dice, label, wildly) => rollDice(label, dice, true, wildly)}
         onDamage={(id, boxes) => change({ vehicles: { ...condition.vehicles, [id]: boxes } })}
         change={change}
       /> : <>

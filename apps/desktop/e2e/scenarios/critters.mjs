@@ -69,6 +69,8 @@ export default ({ page, shot, newCampaign }) => {
       await page.click("⚔ Play");
       await page.text("// Powers");
       await page.until("one monitor", () => !document.body.innerText.includes("// Stun"));
+      // As the book prints it, not what everyone has.
+      await page.until("its own pace", () => /Move: \d+ m · Sprint: \d+ m and [\d.]+ m a hit/.test(document.body.innerText));
       await shot("critters-sr6-play");
 
       await newCampaign("SR6");
@@ -105,6 +107,8 @@ export default ({ page, shot, newCampaign }) => {
       await page.until("one monitor", () => !document.body.innerText.includes("// Stun"));
       await page.text("Attack Rating");
       await page.text("Legal actions (");
+      await page.text("// Matrix");
+      await page.until("no choice of VR", () => !document.querySelector('[aria-label="Connected with"]'));
       await page.until("no body to move or strike with", () => !/Move: |Unarmed Combat/.test(document.body.innerText));
       await page.evaluate(() => [...document.querySelectorAll("*")].findLast((e) => e.textContent === "// Matrix")?.scrollIntoView());
       await shot("critters-sr6-sprite-play");

@@ -1,7 +1,7 @@
 // Run with `node --test`, which reads TypeScript by itself.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { closeCall, PLAIN, pushAfter, pushBefore, rollPool, rollSum, secondChance } from "../src/dice.ts";
+import { closeCall, PLAIN, pushAfter, pushBefore, rollPool, rollSum, secondChance, split } from "../src/dice.ts";
 
 /** Throws these dice, one after the other, and says if they were too few or too many. */
 function loaded(...dice) {
@@ -84,4 +84,29 @@ test("SR4 p. 62 and 74, SR5 p. 56: a close call makes a glitch one step better",
 test("dice that are added up have no glitches", () => {
   const r = rollSum(3, "", loaded(1, 1, 4));
   assert.deepEqual([r.hits, state(r), r.sum], [6, "fine", true]);
+});
+
+test("SR6 p. 48: a hit with the wild die is three, and a one on it cancels the fives", () => {
+  const wild = (...dice) => rollPool(dice.length, "", PLAIN, loaded(...dice), true);
+  assert.equal(wild(5, 5, 6, 2).hits, 5);
+  assert.equal(wild(6, 1, 2).hits, 3);
+  assert.equal(wild(1, 5, 5, 6).hits, 1);
+  assert.equal(wild(4, 5, 6).hits, 2);
+  assert.equal(wild(4, 5).wild, true);
+  // It is one of the dice when it comes to glitches.
+  assert.equal(state(wild(1, 1, 5)), "critical");
+  assert.equal(state(wild(1, 1, 6)), "glitch");
+  assert.equal(rollPool(0, "", PLAIN, loaded(), true).wild, undefined);
+  assert.equal(rollPool(1, "", PLAIN, loaded(5)).hits, 1);
+});
+
+test("SR6 p. 111: several attacks share the dice as evenly as they can", () => {
+  assert.deepEqual(split(11, 3), [4, 4, 3]);
+  assert.deepEqual(split(11, 1), [11]);
+  // Two kinds of attack: half for each, rounded down, and then by targets.
+  assert.deepEqual(split(11, 2, true), [3, 2]);
+  assert.deepEqual(split(2, 3), [1, 1, 0]);
+  // p. 47: Anticipation doubles the dice first.
+  assert.deepEqual(split(11, 3, false, true), [8, 7, 7]);
+  assert.deepEqual(split(-2, 2), [0, 0]);
 });

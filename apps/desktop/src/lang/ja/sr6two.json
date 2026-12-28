@@ -602,8 +602,6 @@
   "Take it and start the next round": "受けて次のラウンドへ",
   "Add a status": "状態を追加",
   "{name}: not while {other}": "{name}：{other}の間は不可",
-  "Sprint: half of {metres} m and 1 m a hit, rounded up": "疾走：{metres}m＋1ヒットごとに1mの半分（切り上げ）",
-  "Sprint: {metres} m and 1 m a hit": "疾走：{metres}m＋1ヒットごとに1m",
   "Move: {metres} m": "移動：{metres}m",
   "on everything but Damage Resistance": "ダメージ抵抗以外のすべてに",
   "on all actions": "すべてのアクションに",

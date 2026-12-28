@@ -16,6 +16,8 @@ import { Remember, Reminders, States, Tests } from "./Traits";
 import { attackRating, defenseRating, stateDice } from "./states";
 import { RemoveButton, row } from "./ui";
 import { byLimb, LimbSkills, useLimb } from "./Limbs";
+import Grapple from "./Grapple";
+import Healing from "./Healing";
 import Vehicles from "./Vehicles";
 import Weapons from "./Weapons";
 import { anything, name, rich, said, t } from "../../lang";
@@ -46,7 +48,7 @@ export function PlayCard({
   wounds: number;
   busy: boolean;
   apply: (events: LedgerEvent[]) => void;
-  onRoll: (pool: number, label: string) => RollResult;
+  onRoll: (pool: number, label: string, wild?: boolean) => RollResult;
   /** Saves how many boxes of a vehicle are filled. */
   onDamage: (id: string, boxes: number) => void;
   change: (part: Partial<Condition>) => void;
@@ -82,6 +84,7 @@ export function PlayCard({
       {list}
       {limb && <LimbSkills saved={saved} limb={limb} wounds={hindered + state("AGI")} onRoll={onRoll} />}
       <Weapons saved={saved} weapons={saved.sr6?.weapons ?? []} shift={byLimb(saved, limb)} wounds={hindered} busy={busy} apply={apply} onRoll={onRoll} playing />
+      {saved.sr6?.grapple && <Grapple saved={saved} of={saved.sr6.grapple} wounds={hindered} onRoll={onRoll} />}
       <Vehicles saved={saved} wounds={hindered + state("REA")} busy={busy} apply={apply} onRoll={onRoll} damage={saved.condition.vehicles} onDamage={onDamage} playing />
       <Reminders saved={saved} change={change} at={["Attacks", "Vehicles"]} />
     </div>
@@ -90,6 +93,7 @@ export function PlayCard({
       <Matrix saved={saved} wounds={hindered + state("LOG")} resisting={resisting("LOG")} busy={busy} apply={apply} onRoll={onRoll} change={change} dumpshock={<Dumpshock saved={saved} change={change} roll={onRoll} />} />
       <Reminders saved={saved} change={change} at={["Matrix"]} />
     </div>
+    {(saved.sr6?.play.paces.length ?? 0) > 0 && <Healing saved={saved} wounds={hindered} change={change} onRoll={onRoll} />}
     <Powers saved={saved} wounds={hindered} busy={busy} apply={apply} change={change} roll={onRoll} />
     {magic && <MagicPlay saved={saved} magic={magic} wounds={wounds + state("MAG")} resisting={resisting("MAG")} busy={busy} apply={apply} change={change} roll={onRoll} />}
     <Remember saved={saved} change={change} places={elsewhere} />

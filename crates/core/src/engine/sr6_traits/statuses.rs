@@ -8,10 +8,6 @@ use super::play::Sr6State;
 use crate::model::said::{Said, k};
 use crate::say;
 
-/// How far one gets on foot with a Move and with a Sprint, in metres (core p. 42, 44).
-pub const WALK: i32 = 10;
-pub const SPRINT: i32 = 15;
-
 /// Names that go with a weapon's test, besides its skill.
 pub const ATTACKS: &str = "Attacks";
 pub const MELEE: &str = "Melee";

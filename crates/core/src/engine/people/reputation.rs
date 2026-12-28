@@ -4,11 +4,15 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::Career;
-use crate::engine::effects::{EffectKind, total};
+use crate::engine::{
+    effects::{EffectKind, total},
+    pools::Situational,
+};
 use crate::model::said::k;
 use crate::model::{
     character::ComputedCharacter, edition::Edition, people::Standing, rule_table::Rule,
 };
+use crate::say;
 
 /// Street cred that is burned at a time, for one point of notoriety.
 pub const BURN: i32 = 2;
@@ -52,6 +56,21 @@ pub fn heat(c: &ComputedCharacter) -> i32 {
 pub(super) fn can_burn(scores: &[Score]) -> bool {
     let mut cred = scores.iter().filter(|s| s.what == Standing::StreetCred);
     cred.any(|s| s.total >= BURN)
+}
+
+/// SR5 p. 368: street cred raises the limit of social tests where people know of the character. That
+/// is for the players to say, so the limit itself stays.
+pub fn known(c: &ComputedCharacter) -> Option<Situational> {
+    let cred = c.people.scores.iter();
+    let cred = cred
+        .filter(|s| s.what == Standing::StreetCred)
+        .map(|s| s.total);
+    let cred: i32 = cred.sum();
+    (cred > 0).then(|| Situational {
+        value: cred,
+        when: say!("where the character's reputation is known (p. 368)"),
+        source: k("Street cred").to_string(),
+    })
 }
 
 pub(super) fn of(c: &ComputedCharacter, career: &Career) -> Vec<Score> {
@@ -160,8 +179,8 @@ fn sixth(career: &Career) -> Vec<Score> {
 
 #[cfg(test)]
 mod tests {
-    use crate::engine::sheet::tests::base;
     use crate::engine::sr6_learning::check;
+    use crate::engine::{pools, sheet::tests::base};
     use crate::ledger::accounts;
     use crate::ledger::{events::LedgerEvent, projection::project};
     use crate::model::{
@@ -219,6 +238,26 @@ mod tests {
             helper: String::new(),
             spreads: false,
         }
+    }
+
+    /// SR5 p. 368
+    #[test]
+    fn street_cred_counts_for_the_social_limit_where_it_is_known() {
+        let social = |edition, earned| {
+            let c = play(edition, json!({}), &[karma(earned)]);
+            let limits = pools::of(&c, &[]).limits;
+            let limit = limits.into_iter().find(|l| l.name == "Social");
+            limit.map(|l| {
+                (
+                    l.value,
+                    l.situational.iter().map(|s| s.value).collect::<Vec<_>>(),
+                )
+            })
+        };
+        let (plain, none) = social(Edition::SR5, 9).unwrap();
+        assert!(none.is_empty());
+        assert_eq!(social(Edition::SR5, 39), Some((plain, vec![3])));
+        assert_eq!(social(Edition::SR4, 39), None);
     }
 
     #[test]

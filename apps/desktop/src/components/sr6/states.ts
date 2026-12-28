@@ -1,4 +1,4 @@
-import type { ComputedCharacter, Sr6State, Sr6Status, Sr6StatusDice } from "../../store/types";
+import type { ComputedCharacter, Sr6Pace, Sr6State, Sr6Status, Sr6StatusDice } from "../../store/types";
 
 /** States that are on. */
 export const inStates = ({ sr6, condition }: ComputedCharacter): Sr6State[] =>
@@ -63,13 +63,14 @@ export function attackRating(saved: ComputedCharacter, way: string, rating: numb
   return rating ? Math.max(0, counting.reduce((sum, s) => sum + s.does.attack_rating, rating)) : rating;
 }
 
-/** Metres on foot: of a Move, and of a Sprint without hits. The shortest counts, and is halved last. */
-export function onFoot(saved: ComputedCharacter): { walk: number; sprint: number; halved: boolean } {
-  const { walk, sprint } = saved.sr6!.play;
+/** How far it gets in each way, in metres. The shortest counts, and is halved last. */
+export function onFoot(saved: ComputedCharacter): (Sr6Pace & { halved: boolean })[] {
   const does = statuses(saved).map((s) => s.does);
   const halved = does.some((d) => d.halved);
-  const least = Math.min(walk, ...does.map((d) => d.walk ?? walk));
-  return { walk: halved ? Math.ceil(least / 2) : least, sprint: Math.min(sprint, ...does.map((d) => d.sprint ?? sprint)), halved };
+  return saved.sr6!.play.paces.map((pace) => {
+    const least = Math.min(pace.walk, ...does.map((d) => d.walk ?? pace.walk));
+    return { ...pace, walk: halved ? Math.ceil(least / 2) : least, sprint: Math.min(pace.sprint, ...does.map((d) => d.sprint ?? pace.sprint)), halved };
+  });
 }
 
 /** What keeps this status from beginning: the name of another, or "". */

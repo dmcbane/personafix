@@ -2,6 +2,7 @@
 //! sheet: dice for some tests, Edge, and states such as being ill.
 
 pub mod data;
+pub mod pace;
 pub mod play;
 pub mod statuses;
 

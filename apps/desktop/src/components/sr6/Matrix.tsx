@@ -181,7 +181,7 @@ export default function Matrix(props: Props) {
         <span>{t("Defense Rating {rating}", { rating: persona.defense_rating })}</span>
       </div>
       <div className={`flex flex-wrap items-center gap-x-4 gap-y-1 ${small}`}>
-        {change && (
+        {change && modes.length > 0 && (
           <select
             aria-label={t("Connected with")}
             value={state.mode}

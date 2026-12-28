@@ -187,6 +187,8 @@ function Sprite({ sprite: s, wounds = 0, saved, busy, apply, change, later, onRo
   const [own, setOwn] = useState(0);
   const state = saved.condition.sr6_matrix;
   const damage = saved.condition.matrix[s.id] ?? 0;
+  // A box in three takes a die, as from everything with a Matrix monitor (p. 174).
+  const dice = Math.max(0, s.pool - Math.floor(damage / 3));
   const score = state.sprites[s.id] ?? 0;
   const watched = (value: number) => later({ sprites: { ...state.sprites, [s.id]: Math.max(0, value) } });
   const full = resonance.sprites.filter((o) => o.registered).length >= resonance.resonance;
@@ -233,14 +235,14 @@ function Sprite({ sprite: s, wounds = 0, saved, busy, apply, change, later, onRo
       </div>
       <div className={`flex flex-wrap items-center gap-x-4 gap-y-1 ${small}`}>
         {s.skills.map((skill) => (
-          <button key={skill} onClick={() => onRoll(s.pool, `${name}: ${shown("skills/skills", skill)} (${s.pool})`)} className="hover:text-cyber-green">
-            {shown("skills/skills", skill)} <span className="text-cyber-blue font-bold">{s.pool}</span>
+          <button key={skill} onClick={() => onRoll(dice, `${name}: ${shown("skills/skills", skill)} (${dice})`)} className="hover:text-cyber-green">
+            {shown("skills/skills", skill)} <span className="text-cyber-blue font-bold">{dice}</span>
           </button>
         ))}
         {s.powers.map((p) => (
           <span key={p.name}>
             {p.test
-              ? <button onClick={() => onRoll(s.pool, `${name}: ${shown(POWER, p.name)} (${s.pool})`)} className="text-cyber-text hover:text-cyber-green">{shown(POWER, p.name)} <span className="text-cyber-blue font-bold">{s.pool}</span></button>
+              ? <button onClick={() => onRoll(dice, `${name}: ${shown(POWER, p.name)} (${dice})`)} className="text-cyber-text hover:text-cyber-green">{shown(POWER, p.name)} <span className="text-cyber-blue font-bold">{dice}</span></button>
               : <span className="text-cyber-text">{shown(POWER, p.name)}</span>}
             {p.against && ` ${t("against {what}", { what: testShown(p.against) })}`}: {said(p.summary)}
           </span>
