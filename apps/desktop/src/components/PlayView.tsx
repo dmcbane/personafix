@@ -24,7 +24,7 @@ import Edge from "./sr6/Edge";
 import { PlayCard } from "./sr6/Sheet";
 import { EdgeBlocked, Reminders } from "./sr6/Traits";
 import { OnFoot } from "./sr6/Statuses";
-import { ASTRAL, conditionWith, initiativeAt, monitors, placeAt, placesOf, slowedBy, woundsOf } from "../store/initiative";
+import { ASTRAL, conditionWith, initiativeAt, monitors, placeAt, placesOf, slowedBy, burdenOf, woundsOf } from "../store/initiative";
 import { Shortcuts } from "./SavedCharacterView/DiceRollerSection";
 import VehicleCard, { vehicleShown } from "./VehicleCard";
 import { pushBefore, rollPool, rollSum, type RollResult } from "../dice";
@@ -113,7 +113,7 @@ export default function PlayView({ campaignId, onBack }: Props) {
   const sustainMod = sr6 ? 0 : sustainPenalty(saved.pools, sustained);
   // What takes dice from every test. Resisting damage loses only those of the load.
   const loadDice = saved.pools.load?.dice ?? 0;
-  const lessDice = woundMod + sustainMod - loadDice + around;
+  const lessDice = burdenOf(saved) + around;
   // With Edge even what is below nothing counts (SR5 p. 56).
   const fewest = luck.next && !sr6 ? -Infinity : 0;
   // What every test loses is in `lessDice` already.

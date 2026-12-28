@@ -45,6 +45,7 @@ pub mod sr6_refresh;
 pub mod sr6_shop;
 pub mod suites;
 pub mod surroundings;
+pub mod tactics;
 pub mod vehicles;
 mod xml;
 

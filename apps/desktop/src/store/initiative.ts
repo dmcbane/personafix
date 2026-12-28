@@ -2,7 +2,7 @@
 import { boxesFrom, shiftOf, statusInitiative } from "../components/sr6/states";
 import { afterWounds } from "../components/sr6/wounds";
 import { k } from "../lang/words";
-import { woundModifier } from "./helpers";
+import { sustainPenalty, woundModifier } from "./helpers";
 import { hasRule } from "./houseRules";
 import type { ComputedCharacter, Condition } from "./types";
 
@@ -38,6 +38,10 @@ export const monitors = (saved: ComputedCharacter) => ({
 
 export const woundsOf = (saved: ComputedCharacter) =>
   woundModifier(saved.pools, saved.condition.physical, saved.condition.stun, saved.sr6?.play.wounds);
+
+/** What takes dice from every test: wounds, sustained magic and the load. */
+export const burdenOf = (saved: ComputedCharacter) =>
+  woundsOf(saved) + (saved.base.edition === "SR6" ? 0 : sustainPenalty(saved.pools, saved.condition.sustained ?? [])) - (saved.pools.load?.dice ?? 0);
 
 /** Before anything is rolled. */
 export function initiativeAt(saved: ComputedCharacter, { name, score }: Place): number {

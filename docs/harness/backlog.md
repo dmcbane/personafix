@@ -448,7 +448,7 @@ printing and Chummer's data differ, **the book wins** (PF-42, above).
   accept: an opponent can be picked, changed, copied and put in a fight; those of the books stay out of the repository.
 - id: PF-48 status: done   deps: [PF-43]   desc: Game master, part 3: surroundings that change everybody's dice: light, weather, noise, background count, hostile places; barriers. **0.133.0**; `docs/game-master.md`. Hostile places and zones are modifiers typed by the game master; barriers are reminders with a monitor.
   accept: what is set shows as a modifier in the pools it changes, with its page, and goes when it is taken away.
-- id: PF-49 status: todo   deps: [PF-43]   desc: Game master, part 4: chases, hosts with their IC, and small-unit tactics (Run & Gun; Firing Squad p. 86-89).
+- id: PF-49 status: done   deps: [PF-43]   desc: Game master, part 4: chases, hosts with their IC, and small-unit tactics (Run & Gun; Firing Squad p. 86-89). **0.134.0** (hosts), **0.135.0** (maneuvers, chases); `docs/game-master.md`. SR4 has no rules for maneuvers and SR6 none for chases.
   accept: one of each can be run from start to end in the editions that have rules for it.
 - id: PF-45 status: todo   deps: []        desc: Descriptions of all items when building and playing, read from the user's own PDFs into an ignored folder on their machine, like SR6 data. Never in the repository, a release or on the hub.
   accept: with the PDFs, an item shows its text and page, and what wasn't found is listed; without them only book and page; a test makes sure that a hub upload and an export hold none of it.

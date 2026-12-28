@@ -1,4 +1,4 @@
-import type { Barrier, Edition, Senses, Surroundings } from "../../store/types";
+import type { Barrier, Edition, OtherModifier, Senses, Surroundings } from "../../store/types";
 import type { Place } from "../../store/scene";
 import { behind, cleared, isQuiet } from "../../surroundings";
 import { name, t, tn } from "../../lang";
@@ -22,9 +22,11 @@ const SR5_LIGHT: [string, () => string][] = [
   ["weak", () => t("Weak glare")], ["glare", () => t("Glare")], ["blinding", () => t("Blinding glare")],
 ];
 const TESTS: [string, () => string][] = [
-  ["", () => t("every test")], ["ranged", () => t("shots and throws")], ["melee", () => t("close combat")], ["defense", () => t("Defense")],
+  ["", () => t("every test")], ["ranged", () => t("shots and throws")], ["melee", () => t("close combat")], ["attack", () => t("shots, throws and close combat")], ["defense", () => t("Defense")],
   ["sight", () => t("noticing something")], ["magic", () => t("magic")], ["matrix", () => t("the Matrix")],
 ];
+
+export const testsShown = (tests: string) => TESTS.find(([id]) => id === tests)?.[1]() ?? tests;
 
 function Choice({ label, value, options, onChange }: { label: string; value: string; options: [string, string][]; onChange: (value: string) => void }) {
   return (
@@ -35,6 +37,21 @@ function Choice({ label, value, options, onChange }: { label: string; value: str
       </select>
     </label>
   );
+}
+
+/** "Attack Rating +2", or what somebody wrote. */
+export function noteShown(note: string): string {
+  const [, on, by] = /^(ar|dr|dv|initiative) (-?\d+)$/.exec(note) ?? [];
+  if (!on) return name("tactics/maneuvers", note);
+  const signed = Number(by) > 0 ? `+${by}` : by;
+  return `${on === "ar" ? t("Attack Rating") : on === "dr" ? t("Defense Rating") : on === "dv" ? t("Damage") : t("Initiative")} ${signed}`;
+}
+
+/** For whom a modifier is, and how long. */
+export function limitsShown({ who, until, note }: OtherModifier, people: Somebody[]): string {
+  const called = who.flatMap((id) => people.find((p) => p.id === id)?.name ?? []);
+  const end = until && (until.pass > 0 ? t("until pass {pass} of turn {round} is over", until) : t("until turn {round} is over", { round: until.round }));
+  return [note && noteShown(note), who.length > 0 && t("only for {names}", { names: called.join(", ") || "—" }), end].filter(Boolean).join(" · ");
 }
 
 const steps = (first: string, ...rest: string[]): [string, string][] => [first, ...rest].map((text, i) => [String(i), text]);
@@ -86,12 +103,13 @@ export default function PlaceCard({ edition, place, people, onChange }: {
             <input aria-label={t("What modifier {n} is", { n: i + 1 })} placeholder={t("What it is")} value={o.what} onChange={(e) => other(i, { what: e.target.value })} className={`${field} flex-1 min-w-32`} />
             <Count label={t("Dice, + or −")} value={o.dice} least={-20} most={20} onChange={(dice) => other(i, { dice })} />
             <Choice label={t("For")} value={o.tests} options={TESTS.map(([id, label]) => [id, label()])} onChange={(tests) => other(i, { tests })} />
+            {limitsShown(o, people) && <span className={`${small} basis-full`} data-limits>{limitsShown(o, people)}</span>}
             <RemoveButton name={o.what || t("the modifier")} onClick={() => set({ others: now.others.filter((_, j) => j !== i) })} />
           </div>
         ))}
         {now.barriers.map((b) => <BarrierRow key={b.id} edition={edition} barrier={b} onChange={(part) => barrier(b.id, part)} onRemove={() => set({ barriers: now.barriers.filter((x) => x.id !== b.id) })} />)}
         <div className="flex flex-wrap gap-2">
-          <button className={button} onClick={() => set({ others: [...now.others, { what: "", dice: -1, tests: "" }] })}>{t("Another modifier")}</button>
+          <button className={button} onClick={() => set({ others: [...now.others, { what: "", dice: -1, tests: "", who: [], until: null, note: "" }] })}>{t("Another modifier")}</button>
           <button className={button} onClick={() => set({ barriers: [...now.barriers, { id: crypto.randomUUID(), name: "", structure: 1, armor: 0, damage: 0, transparent: false }] })}>{t("A barrier")}</button>
         </div>
       </div>

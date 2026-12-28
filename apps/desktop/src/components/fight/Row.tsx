@@ -2,17 +2,18 @@ import { useState } from "react";
 import { isDown, numbersOf, scoreOf, type Now } from "../../fight";
 import { wounded } from "../../host";
 import { initiativeShown } from "../../store/helpers";
+import { noteShown, testsShown } from "../place/PlaceCard";
 import { ASTRAL, placesOf } from "../../store/initiative";
-import type { ComputedCharacter, Edition, Fighter, Host, Opponent } from "../../store/types";
+import type { ComputedCharacter, Edition, Fighter, Host, Opponent, OtherModifier } from "../../store/types";
 import { Check } from "../magic/parts";
 import { button, field, RemoveButton } from "../sr6/ui";
-import { t, within } from "../../lang";
+import { name, t, within } from "../../lang";
 import { BlockEditor, BlockShown } from "./Block";
 import IcLine from "./IcLine";
 import { Monitor, small } from "./parts";
 
 /** Someone in the fight. `saved`: a character of the campaign. */
-export default function Row({ edition, fighter, now, saved, host, inside, pass, next, tied, onChange, onDamage, onScore, onActed, onRead, onRemove, onAnother, onKeep }: {
+export default function Row({ edition, fighter, now, saved, host, inside, affected, pass, next, tied, onChange, onDamage, onScore, onActed, onRead, onRemove, onAnother, onKeep }: {
   edition: Edition;
   fighter: Fighter;
   now: Now;
@@ -20,6 +21,8 @@ export default function Row({ edition, fighter, now, saved, host, inside, pass, 
   host: Host | null;
   /** Those in the host. */
   inside: ComputedCharacter[];
+  /** What a maneuver does to this one. */
+  affected: OtherModifier[];
   pass: number;
   /** It is this one's turn. */
   next: boolean;
@@ -80,6 +83,11 @@ export default function Row({ edition, fighter, now, saved, host, inside, pass, 
         </button>
         <RemoveButton name={fighter.name} onClick={onRemove} />
       </div>
+      {affected.length > 0 && (
+        <p className="text-xs font-mono text-cyber-yellow" data-affected={fighter.name}>
+          {affected.map((o) => `${name("tactics/maneuvers", o.what)}: ${o.dice === 0 ? noteShown(o.note) : `${testsShown(o.tests)} ${o.dice > 0 ? "+" : ""}${o.dice}`}`).join(" · ")}
+        </p>
+      )}
       {places.length > 0 && (
         <select aria-label={t("Where {name} acts", { name: fighter.name })} value={fighter.place} onChange={(e) => onChange({ place: e.target.value, rolled: null })} className={`${field} text-xs`}>
           <option value="">{t("Physical world")}</option>

@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::{
+    chase::Chase,
     host::{Host, Ic},
     opponent::Opponent,
 };
@@ -24,6 +25,7 @@ pub struct Fight {
     pub foes: Vec<String>,
     /// Where the fight is in the Matrix.
     pub host: Option<Host>,
+    pub chase: Option<Chase>,
 }
 
 /// Opponents that act as one group: they share their Edge and one roll for Initiative.

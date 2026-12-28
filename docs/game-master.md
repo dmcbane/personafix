@@ -105,6 +105,67 @@ the host. This one is invented:
    "page": "1", "defense": "CHA Sleaze", "effect": "{Icon: Rating} feathers fly" } }]
 ```
 
+## Maneuvers of a team (`src/tactics.ts`, `model/tactics.rs`)
+
+Run & Gun p. 98-102 (SR5), Firing Squad p. 86-89 (SR6). SR4 has no such rules: a maneuver there is one that you
+type. "A maneuver of a team…" asks for the team, whose first member leads, the maneuver, the hits and who had a
+glitch. The result is a modifier of the place, for those in the team or on the other side only.
+
+- SR5: it lasts for the Combat Turn. If it fails, everybody in the team loses as many dice for defense as the
+  maneuver would have given, in this pass, and after a critical glitch for the whole turn. Whoever has a glitch
+  in a maneuver that succeeds pays alone.
+- SR6: it lasts for the round, since the book names no time. Changes of the Attack and Defense Rating, damage
+  and Initiative are notes. Two hits more than needed give the leader a point of Edge.
+- Everybody on the other side is an enemy. Countering a maneuver by an opposed test is up to the table.
+
+Maneuvers from the books are entries of the kind `tactics/maneuvers`, read by `crates/data/src/tactics.rs`. A
+change is one of `all`, `attack`, `defense`, `sight`, `ar`, `dr`, `dv` and `initiative`, with an amount, or with
+one for so many hits (`1/2`). `hits` 0: the hits only say how much it does. These are invented:
+
+```json
+[{ "kind": "tactics/maneuvers", "add": "goose-step", "name": "Goose Step", "source": "RG", "page": "1",
+   "set": { "hits": "9", "team": "defense 7, attack 1/5", "enemy": "all -6", "note": "Only for geese" } }]
+```
+
+```json
+[{ "add": { "kind": "tactics/maneuvers", "id": "fs-tactics-maneuvers-goose-step", "name": "Goose Step", "category": "",
+   "source": "FS", "page": "1", "hits": "9", "team": "dr 7", "enemy": "", "note": "Only for geese" } }]
+```
+
+## Chases (`src/chase.ts`, `model/chase.rs`)
+
+SR4A p. 167-171, SR5 p. 199-205. "A chase…" adds one to the fight. It is part of the fight, and goes when that ends.
+**SR6 has no chase rules** in the core rulebook, the Companion or Firing Squad, so there is no button.
+
+Whoever flees is the quarry, the others are the pursuers. A character joins with a vehicle of their own: dice and
+numbers come from the sheet, with wounds, sustained magic, load, noise and the place, as on the play screen. "How …
+drives" says whether they are jumped in: in SR5 the control rig then raises Handling and Speed and lowers thresholds
+to no less than 1 (p. 201, 452). Everything else is typed. Initiative is that of the fight.
+
+| | SR4 | SR5 |
+|---|---|---|
+| Range | one for everybody | one for each pursuer |
+| Each turn begins | with a test of each driver; the winner may change the range | with the environment, which says whether Speed or Handling limits |
+| A driver's one action | break off, cut off, maneuver, ram | catch up, break away, cut off, ram, stunt |
+| Away for good | three turns in a row at Long | out of Extreme, or a stunt that isn't followed there |
+| No action | out of control, then a crash | out of control for a turn, then the Pilot takes over (p. 202) |
+
+- Tests that an action brings (avoid a crash, keep them in sight, follow a stunt) wait on the screen until they
+  are settled, also after leaving it.
+- The threshold is the game master's; the terrain is added to it. Only the thresholds of a ram (SR4) and the net
+  hits of a cut off (SR5) come from the rules.
+- SR5: while a vehicle is out of control, its driver can only regain control (p. 203). SR4 only takes 2 dice.
+- SR4: the Speed of all on a side is added up for stunts (p. 171). For the test that opens a turn (p. 170) the book
+  names no sum; the fastest of each side are compared.
+- SR5: if several flee, a pursuer has one range to all of them. The tests that both drivers make after a ram by
+  p. 203 aren't used, as the chase action on p. 204 has none.
+- The road's Handling and Speed count, not those off the road.
+- SR4: damage of a ram depends on the speed, so the screen names Body and leaves the table on p. 169 to you.
+  SR5: Body and net hits, by the chase rules on p. 204, not by the table on p. 203.
+- Left to the table: ties, glitches, more than two sides, the lower threshold for VR in SR4, called shots
+  at vehicles, and damage to vehicles and passengers.
+- Not built: the other chase rules of Rigger 5.0 (p. 173-182) and aerial combat in War! (p. 141-144).
+
 ## Groups of opponents (`src/fight.ts`)
 
 Those with the same "Belongs to" and Professional Rating are one group. SR4A p. 280-281, SR5 p. 379-381,

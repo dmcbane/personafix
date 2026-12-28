@@ -107,6 +107,7 @@ pub fn configure<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builde
             commands::fight::get_fight,
             commands::fight::save_fight,
             commands::fight::list_ic,
+            commands::fight::list_maneuvers,
             commands::fight::list_opponents,
             commands::surroundings::get_surroundings,
             commands::surroundings::save_surroundings,

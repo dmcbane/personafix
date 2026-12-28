@@ -29,7 +29,7 @@ export const NEW_FIGHTER: Fighter = {
   squad: null, lieutenant: false, block: null, ic: null,
 };
 
-export const NO_FIGHT: Fight = { round: 0, pass: 1, fighters: [], squads: [], foes: [], host: null };
+export const NO_FIGHT: Fight = { round: 0, pass: 1, fighters: [], squads: [], foes: [], host: null, chase: null };
 
 /** Dice lost: one for so many boxes on each monitor. Grunts of SR6 lose one for each two (core p. 203). */
 export const wounds = ({ physical, stun }: Pick<Now, "physical" | "stun">, step = 3) => Math.floor(physical / step) + Math.floor(stun / step);

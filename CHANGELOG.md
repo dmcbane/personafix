@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.135.0] - 2026-12-28
+
+### Added
+
+- Game master: maneuvers of a team in SR5 and SR6. The team rolls or types its hits, and what the maneuver
+  brings counts for those it concerns until the turn, round or pass is over. Failure and glitches count, too.
+  The maneuvers come from your own books, and you can type one of your own in every edition.
+- Game master: chases in SR4 and SR5, from the first turn until one side is gone. Vehicles of the characters
+  bring their dice and numbers, others are typed. SR6 has no rules for chases.
+- Modifiers of a place can be for some people only, and end by themselves.
+
 ## [0.134.0] - 2026-12-28
 
 ### Added

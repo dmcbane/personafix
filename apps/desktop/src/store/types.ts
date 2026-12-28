@@ -1619,6 +1619,55 @@ export interface Fight {
   foes: string[];
   /** Where the fight is in the Matrix. */
   host: Host | null;
+  chase: Chase | null;
+}
+
+/** A chase of vehicles. The rules are in `src/chase.ts`. */
+export interface Chase {
+  turn: number;
+  /** SR4: of all, 0 (Short) to 3 (Extreme). */
+  range: number;
+  /** SR5: the environment is one of speed, not of handling. */
+  fast: boolean;
+  /** What the terrain adds to thresholds. */
+  terrain: number;
+  cars: Car[];
+  /** Tests that somebody still has to make: "crash", "sight" or "follow". */
+  tests: { car: string; kind: string; threshold: number; dice: number }[];
+}
+
+export interface Car {
+  id: string;
+  name: string;
+  /** Hunted by the others. */
+  flees: boolean;
+  /** A character of the campaign, with `vehicle` of their own. "": typed. */
+  driver: string;
+  vehicle: string;
+  /** With which test they drive it. */
+  way: string;
+  /** SR5: the rating of the control rig of someone who is jumped in. */
+  rig: number;
+  /** Of a Vehicle Test, with Handling in SR4. */
+  dice: number;
+  handling: number;
+  speed: number;
+  accel: number;
+  body: number;
+  /** SR5: how far a pursuer is behind. */
+  range: number;
+  /** SR4: dice from the last turn's maneuver, and from this one's. */
+  bonus: number;
+  earned: number;
+  /** SR4: turns in a row in which it could break off, and whether it tried in this one. */
+  broke: number;
+  tried: boolean;
+  /** The driver's one action of this turn is spent. */
+  drove: boolean;
+  /** The turn in which control was lost. 0: it wasn't. */
+  loose: number;
+  /** "", "escaped", "lost" or "crashed". */
+  gone: string;
 }
 
 /** A host, or a node in SR4. The rules are in `src/host.ts`. */
@@ -1686,10 +1735,41 @@ export interface Surroundings {
   noise: number;
   /** Below 0: a mana ebb. */
   background: number;
-  others: { what: string; dice: number; tests: string }[];
+  others: OtherModifier[];
   barriers: Barrier[];
   /** By the id of a character, or of an opponent in the fight. */
   people: Record<string, Senses>;
+}
+
+export interface OtherModifier {
+  what: string;
+  dice: number;
+  tests: string;
+  /** Ids as in `people`. Empty: everybody. */
+  who: string[];
+  /** null: until somebody takes it away. `pass` 0: the whole turn. */
+  until: { round: number; pass: number } | null;
+  /** What isn't dice, such as "ar 2": the Attack Rating. */
+  note: string;
+}
+
+/** What a maneuver changes: so many, or so many for each `per` hits. */
+export interface Shift {
+  on: string;
+  by: number;
+  per: number;
+}
+
+/** What a team can do together, see `src/tactics.ts`. */
+export interface Maneuver {
+  name: string;
+  /** 0: the hits say how much it does. */
+  hits: number;
+  team: Shift[];
+  enemy: Shift[];
+  note: string;
+  source: string;
+  page: string;
 }
 
 export interface Barrier {

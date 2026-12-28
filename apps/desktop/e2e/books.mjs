@@ -55,6 +55,8 @@ export default [
   "SR6 rigger: a console, a drone with an autosoft and a control rig",
   "SR6 statuses: dice, scores, ratings, movement and damage while they last",
   "SR6 street level: letters twice, a focus of one's own, and dumpshock",
+  "SR5 tactics: every maneuver of the book can be carried out",
+  "SR6 tactics: ratings change, and two hits more bring Edge",
   "SR6 tactical network: bought in play, linked, and an app that runs on it",
   "SR6 technomancer: forms, submersion, sprites and fading, saved and reopened",
   "SR6 trade: a contact finds more for more, and heat keeps the price down",

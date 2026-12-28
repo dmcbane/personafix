@@ -33,8 +33,24 @@ pub struct Surroundings {
 pub struct OtherModifier {
     pub what: String,
     pub dice: i32,
-    /// "": every test. Otherwise a kind, such as "ranged".
+    /// "": every test. Otherwise a kind, such as "ranged"; "attack" is shots and close combat.
     pub tests: String,
+    /// Ids as in [`Surroundings::people`]. Empty: everybody.
+    pub who: Vec<String>,
+    /// None: until somebody takes it away.
+    pub until: Option<Until>,
+    /// What isn't dice, such as "ar 2": the Attack Rating.
+    pub note: String,
+}
+
+/// The last moment of a fight in which something counts.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(default)]
+pub struct Until {
+    pub round: u32,
+    /// 0: the whole turn.
+    pub pass: u32,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
