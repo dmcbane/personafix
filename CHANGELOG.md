@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.133.1] - 2026-12-28
+
+### Fixed
+
+- The message that the SR4 priority table is missing is one sentence that can be translated as a whole.
+
 ## [0.133.0] - 2026-12-28
 
 ### Added

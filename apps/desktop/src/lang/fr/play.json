@@ -741,7 +741,7 @@
     "many": "{n} points pour les formes complexes",
     "other": "{n} points pour les formes complexes"
   },
-  "Priorities aren't offered: their table (Runner's Companion p. 38-39) isn't in the game data. {file} says how to add it from your own book.": "Les priorités ne sont pas proposées : leur table (Runner's Companion p. 38-39) n'est pas dans les données du jeu. {file} explique comment l'ajouter depuis ton propre livre.",
+  "Priorities aren't offered: their table (Runner's Companion p. 38-39) isn't in the game data. docs/sr4-priorities.md says how to add it from your own book.": "Les priorités ne sont pas proposées : leur table (Runner's Companion p. 38-39) n'est pas dans les données du jeu. docs/sr4-priorities.md explique comment l'ajouter depuis ton propre livre.",
   "Game master…": "Meneur de jeu…",
   "The last change couldn't be saved: {error}": "La dernière modification n’a pas pu être enregistrée : {error}",
   "You don't belong to the hub of {name} any more.": "Vous ne faites plus partie du hub de {name}.",

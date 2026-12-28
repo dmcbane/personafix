@@ -711,7 +711,7 @@
   "{n} point for complex forms | {n} points for complex forms": {
     "other": "複合体のポイント{n}"
   },
-  "Priorities aren't offered: their table (Runner's Companion p. 38-39) isn't in the game data. {file} says how to add it from your own book.": "優先度は選べません。表（Runner's Companion p. 38-39）がゲームデータにありません。自分の本から追加する方法は{file}にあります。",
+  "Priorities aren't offered: their table (Runner's Companion p. 38-39) isn't in the game data. docs/sr4-priorities.md says how to add it from your own book.": "優先度は選べません。表（Runner's Companion p. 38-39）がゲームデータにありません。自分の本から追加する方法はdocs/sr4-priorities.mdにあります。",
   "Game master…": "ゲームマスター…",
   "The last change couldn't be saved: {error}": "最後の変更を保存できませんでした：{error}",
   "You don't belong to the hub of {name} any more.": "{name} のハブにはもう参加していません。",

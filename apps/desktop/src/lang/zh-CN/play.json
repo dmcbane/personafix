@@ -712,7 +712,7 @@
   "{n} point for complex forms | {n} points for complex forms": {
     "other": "{n} 点复合程式点数"
   },
-  "Priorities aren't offered: their table (Runner's Companion p. 38-39) isn't in the game data. {file} says how to add it from your own book.": "未提供优先级方式：游戏数据中没有其表格（Runner's Companion 第38-39页）。{file} 说明了如何从你自己的书中添加。",
+  "Priorities aren't offered: their table (Runner's Companion p. 38-39) isn't in the game data. docs/sr4-priorities.md says how to add it from your own book.": "未提供优先级方式：游戏数据中没有其表格（Runner's Companion 第38-39页）。docs/sr4-priorities.md 说明了如何从你自己的书中添加。",
   "Game master…": "主持人…",
   "The last change couldn't be saved: {error}": "无法保存最后的更改：{error}",
   "You don't belong to the hub of {name} any more.": "你已不再属于 {name} 所在的中心。",

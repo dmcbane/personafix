@@ -656,7 +656,7 @@ function App() {
                   )}
                   {activeEdition === "SR4" && presets.length > 0 && !presets.some((p) => p.settings.sr4) && (
                     <p className="text-xs text-cyber-text-dim mt-1">
-                      {t("Priorities aren't offered: their table (Runner's Companion p. 38-39) isn't in the game data. {file} says how to add it from your own book.", { file: "docs/sr4-priorities.md" })}
+                      {t("Priorities aren't offered: their table (Runner's Companion p. 38-39) isn't in the game data. docs/sr4-priorities.md says how to add it from your own book.")}
                     </p>
                   )}
                 </div>
