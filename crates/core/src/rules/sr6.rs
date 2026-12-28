@@ -60,7 +60,7 @@ impl CharacterRules for SR6Rules {
         improvements: &[Improvement],
     ) -> ComputedCharacter {
         let extras = sr6_traits::extras(base);
-        let bonuses = Bonuses::of(&base.items).with(&extras);
+        let bonuses = Bonuses::at_table(base).with(&extras);
         let mut attributes = bonuses.augmented(&base.attributes);
         let essence = base.essence();
         attributes.essence = essence.essence.0;

@@ -28,6 +28,8 @@ export function sr6Stats({ sr6 }: ComputedCharacter): [string, string | number][
     [t("Defense Rating"), sr6.defense_rating],
     [t("Unarmed Attack Rating"), sr6.unarmed_attack_rating],
     ...(sr6.social_rating == null ? [] : [[t("Social Rating"), sr6.social_rating] as [string, number]]),
+    // Companion p. 149
+    ...(sr6.armor_stuns ? [[t("Physical to Stun / from blasts"), `${Math.floor(sr6.defense_rating / 8)} / ${Math.floor(sr6.defense_rating / 4)}`] as [string, string]] : []),
     [t("Major / Minor Actions"), `${sr6.major_actions} / ${sr6.minor_actions}`],
     [t("Lift / Overhead"), `${sr6.lift_kg} / ${sr6.lift_overhead_kg} kg`],
     ...sr6.limbs.map((l): [string, string] => [`${anything(l.name)}: ${t("AGI")} / ${t("STR")}`, `${l.agility} / ${l.strength}`]),

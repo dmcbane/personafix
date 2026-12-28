@@ -93,6 +93,41 @@ const pointsLeft = (page, place) =>
   }, place);
 
 export default ({ page, shot, newCampaign }) => ({
+  async "SR6 optional rules: Strength in a fight, and healing"() {
+    await newCampaign("SR6");
+    await allow(page, "Close Combat can be rolled with Strength", "Armor turns part", "Skill with implants", "Bioware doesn't make healing harder");
+    await page.fill("Character name", "Anvil");
+    await page.click("Start Building");
+    await page.click("Attributes");
+    for (let i = 0; i < 3; i++) await page.click("Raise strength: points");
+    await page.click("Skills");
+    await page.evaluate(() => {
+      const list = document.querySelector('select[aria-label="Skill to add"]');
+      const at = [...list.options].findIndex((o) => o.text.startsWith("Close Combat"));
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "selectedIndex").set.call(list, at);
+      list.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await page.click("Add skill");
+    await page.click("Raise Close Combat: points");
+    await page.click("Gear");
+    await spend(page);
+    await saveAndReopen(page);
+    await page.click("⚔ Play");
+    await page.text("With Strength instead of Agility, in both hands");
+    await page.text("Physical to Stun / from blasts");
+    const dice = (label) => page.evaluate((l) => Number.parseInt(document.querySelector(`button[aria-label="${l}"]`).innerText), label);
+    const [usual, strong] = [await dice("Roll Unarmed"), await dice("Roll Unarmed with Strength")];
+    if (strong !== usual + 3) throw new Error(`${strong} dice with Strength, ${usual} without`);
+    await page.click("Roll Unarmed with Strength");
+    await shot("sr6-strong");
+    await page.evaluate(() => [...document.querySelectorAll("details")].find((d) => /First aid/.test(d.innerText)).setAttribute("open", ""));
+    await page.text("Threshold 0");
+    await page.evaluate(() => [...document.querySelectorAll("label")].find((l) => /treating the implants/.test(l.innerText)).click());
+    await page.text("Threshold 6");
+    await page.evaluate(() => [...document.querySelectorAll("details")].find((d) => /First aid/.test(d.innerText)).scrollIntoView());
+    await shot("sr6-ports");
+  },
+
   async "SR6 optional rules: training for augmentations, or awakening late"() {
     await newCampaign("SR6");
     await allow(page, "The mundane can train", "The mundane can awaken", "Who loses the last");

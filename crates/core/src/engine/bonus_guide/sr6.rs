@@ -165,7 +165,7 @@ pub const PARTS: &[Part] = &[
 
 /// How an effect works, and what only the raw view takes.
 #[cfg(test)]
-pub(super) const DETAILS: [&str; 17] = [
+pub(super) const DETAILS: [&str; 18] = [
     "when",
     "perRating",
     "group",
@@ -174,6 +174,7 @@ pub(super) const DETAILS: [&str; 17] = [
     "addsWhenWireless",
     "includedInRating",
     "halfAgain",
+    "stacksByRule",
     "ranges",
     "needs",
     "leastRecoil",

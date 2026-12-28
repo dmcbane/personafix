@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.127.0] - 2026-12-27
+
+### Added
+
+- Ten more optional rules for SR6, off until a table turns them on:
+  - Strength instead of Agility in Close Combat, Strength that adds to melee damage, and Strength that holds down recoil
+  - six Minor Actions at the start of a turn
+  - a gland that adds to every other augmentation, and fast reflexes that disturb social and careful tests
+  - armor that turns part of the Physical damage into Stun
+  - healing by lifestyle, first aid by skill with implants, and bioware that doesn't make healing harder
+
+### Fixed
+
+- SR6: part of a point of Essence no longer makes first aid a hit harder. The example in the Companion (p. 145) counts it in the patient's favor.
+
 ## [0.126.0] - 2026-12-27
 
 ### Added

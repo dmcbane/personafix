@@ -4,7 +4,11 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use super::sr6_magic::grades::NextGrade;
+use super::sr6_magic::{
+    grades::NextGrade,
+    tradition::{MENTOR, METAMAGIC, PREPARATION, SPIRIT, TRADITION},
+};
+use super::sr6_matrix::emerged::{ECHO, SPRITE};
 use crate::ledger::events::LedgerEvent;
 use crate::model::rule_table::Rule;
 use crate::model::said::Said;
@@ -17,15 +21,15 @@ const GRADE: i32 = 10;
 const ROOM: i32 = 100;
 const ASPECTED: i32 = 15;
 const FULL: i32 = 25;
-/// What a burnout has no use for any more: kinds of items, or how they start.
+/// What a burnout has no more. Foci stay, unbound.
 const MAGICAL: [&str; 7] = [
-    "traditions/",
-    "mentors/",
-    "metamagic/",
-    "magic/",
-    "streams/",
-    "echoes/",
-    "paragons/",
+    TRADITION,
+    MENTOR,
+    METAMAGIC,
+    SPIRIT,
+    PREPARATION,
+    ECHO,
+    SPRITE,
 ];
 
 /// A talent that can still come, and its karma.
@@ -193,8 +197,7 @@ pub fn burn_out(base: &mut CharacterBase, before: Option<(u8, u8)>) {
     base.purchases.submersions.clear();
     base.purchases.power_points = None;
     base.purchases.sr6.burned_out = true;
-    base.items
-        .retain(|i| !MAGICAL.iter().any(|kind| i.kind.starts_with(kind)));
+    base.items.retain(|i| !MAGICAL.contains(&i.kind.as_str()));
     unbind(&mut base.items);
 }
 

@@ -775,6 +775,8 @@ export interface Sr6Sheet {
   magic: Sr6Magic | null;
   arts: Sr6Arts;
   change: Sr6Change;
+  /** Armor turns some Physical damage into Stun. */
+  armor_stuns: boolean;
   play: Sr6Play;
   /** Uses of Edge that techniques make cheaper, by id. */
   cheaper_edge: { id: string; less: number; free: boolean }[];
@@ -810,6 +812,10 @@ export interface Sr6Healing {
   /** Hits that the character needs as a patient. */
   threshold: number;
   natural: boolean;
+  /** Treating implants instead of flesh. null: not at this table. */
+  ports: { pool: number | null; threshold: number } | null;
+  /** Essence in bioware that makes nothing harder, in hundredths. null: not at this table. */
+  bioware: number | null;
 }
 
 export interface Sr6Arts {
@@ -1427,6 +1433,8 @@ export interface Sr6Weapon {
   wild: boolean;
   /** null: no hand is worse for it. */
   off_hand: boolean | null;
+  /** null: the table doesn't play that way, or not with this weapon. */
+  strong: { pool: number; attack_rating: number } | null;
   notes: Said[];
 }
 

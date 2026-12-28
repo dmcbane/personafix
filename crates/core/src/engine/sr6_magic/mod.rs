@@ -207,7 +207,7 @@ pub fn of(c: &ComputedCharacter) -> Option<Sr6Magic> {
         _ => i32::from(grade),
     };
     let items = sr6_traits::extras(&c.base);
-    let bonuses = Bonuses::of(&c.base.items).with(&items);
+    let bonuses = Bonuses::at_table(&c.base).with(&items);
     let (sustains, sustains_drain) = sustains(&c.base);
     let grade_shield = by_grade(|r| r.shield_dice);
     Some(Sr6Magic {

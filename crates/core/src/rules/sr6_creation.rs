@@ -941,7 +941,7 @@ pub(crate) mod tests {
     use crate::engine::pools::SkillFacts;
     use crate::engine::sheet::tests::base;
     use crate::engine::sr6_magic::tradition::tests::belief;
-    use crate::engine::{people, sr6::pools, sr6_change, sr6_learning};
+    use crate::engine::{people, sr6::pools, sr6_change, sr6_learning, sr6_table};
     use crate::ledger::{events::LedgerEvent, projection::project};
     use crate::model::rule_table;
     use crate::model::{
@@ -1167,6 +1167,9 @@ pub(crate) mod tests {
             ..Default::default()
         }];
         let outcome = |rules: BTreeMap<Rule, i32>| {
+            let on: Vec<Rule> = rules.keys().copied().collect();
+            let mut armed = sr6_table::sheet(&sr6_table::sample(), &on);
+            armed.base.build = None;
             let mut draft = draft.clone();
             draft.build.as_mut().unwrap().house.rules = rules;
             let mut now = SR6Rules.apply_improvements(&draft.as_base(), &[]);
@@ -1185,6 +1188,7 @@ pub(crate) mod tests {
             let mut burned = project(&draft.as_base(), &[lost], &SR6Rules);
             burned.base.build = None;
             json!([
+                armed,
                 sr6_change::sheet(&mundane),
                 burned.base,
                 SR6Rules.validate_creation(&draft),

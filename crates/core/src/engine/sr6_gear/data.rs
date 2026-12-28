@@ -204,6 +204,8 @@ pub struct ItemRules {
     /// Of a quality: the brackets in its name say which kind it is. They ask nothing.
     pub variant: bool,
     pub highest_rating: Option<u8>,
+    /// Of a lifestyle: dice for natural healing, by an optional rule (Companion p. 145).
+    pub healing_dice: Option<i32>,
     /// Nothing in its text changes a number of the character.
     pub plain: bool,
     /// Its effects are only part of what the text says.
@@ -291,6 +293,8 @@ pub struct Effect {
     pub chosen_attribute: i32,
     /// What is added to those two can't be more than half of what the character has.
     pub half_again: bool,
+    /// By an optional rule it adds to everything else (Companion p. 149).
+    pub stacks_by_rule: bool,
     /// Boxes on each monitor before damage takes dice.
     pub wound_offset: i32,
     /// Added to the damage of attacks in close combat.

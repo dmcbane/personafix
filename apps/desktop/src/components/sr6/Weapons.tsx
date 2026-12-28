@@ -61,6 +61,7 @@ function Weapon({ weapon: w, saved, wounds, shift, busy, apply, onRoll, playing,
     apply([change(w.id, w.name, { loaded: id, rounds: Math.min(w.magazine, left) })]);
   };
   const shown = w.id ? weaponShown(w.name) : t(w.name);
+  const strongDice = w.strong && (asked.failed ? 0 : Math.max(0, w.strong.pool + (wounds ?? 0) + (saved ? stateDice(saved, ["STR", w.skill, "Attacks", w.way]) : 0) + asked.dice));
   return (
     <div className="bg-cyber-surface border border-cyber-border rounded px-3 py-2 text-sm">
       <div className="flex items-center gap-2">
@@ -89,6 +90,19 @@ function Weapon({ weapon: w, saved, wounds, shift, busy, apply, onRoll, playing,
         <Check label={t("{name} in the off hand", { name: shown })} checked={w.off_hand} disabled={busy} onChange={(off_hand) => apply([change(w.id, w.name, { off_hand })])}>
           {t("In the off hand")}
         </Check>
+      )}
+      {w.strong && strongDice !== null && (
+        <div className="flex items-center gap-2 mt-1 text-xs font-mono text-cyber-text-dim">
+          <span className="flex-1">{t("With Strength instead of Agility, in both hands: Attack Rating {rating}", { rating: w.strong.attack_rating })}</span>
+          <button
+            disabled={strongDice === 0}
+            onClick={() => onRoll(strongDice, `${shown} (${strongDice})`, w.wild)}
+            aria-label={t("Roll {name} with Strength", { name: shown })}
+            className={button}
+          >
+            {t("{dice} dice", { dice: strongDice })}
+          </button>
+        </div>
       )}
       <table className="mt-1 text-xs font-mono text-cyber-text-dim">
         <thead>

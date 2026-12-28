@@ -20,6 +20,7 @@ use crate::engine::{
         weapon_notes,
     },
 };
+use crate::model::rule_table::Rule;
 use crate::model::said::{self, Said, k};
 use crate::model::{attributes::Attributes, items::OwnedItem};
 use crate::say;
@@ -73,7 +74,19 @@ pub struct Sr6Weapon {
     pub off_hand: Option<bool>,
     /// Parts of it that can be set or switched in play.
     pub settings: Vec<Sr6Setting>,
+    /// An optional rule: how it goes with Strength instead of Agility, held in both hands.
+    #[serde(default)]
+    pub strong: Option<Sr6Strong>,
     pub notes: Vec<Said>,
+}
+
+/// Companion p. 150
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Sr6Strong {
+    pub pool: i32,
+    /// At close range.
+    pub attack_rating: i32,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
@@ -153,9 +166,23 @@ impl User<'_> {
         i32::from(self.attributes.strength)
     }
 
+    /// Strength for Agility in the pool, and Agility for Strength in the Attack Rating.
+    fn strong(&self, pool: Option<i32>, rating: Option<i32>) -> Option<Sr6Strong> {
+        if !self.bonuses.plays(Rule::StrengthForAgility) {
+            return None;
+        }
+        let more = self.strength() - i32::from(self.attributes.agility);
+        Some(Sr6Strong {
+            pool: (pool? + more).max(0),
+            attack_rating: (rating? - more).max(0),
+        })
+    }
+
     fn unarmed_damage(&self) -> Damage {
         let own = self.strength().div_ceil_two();
-        let more = self.bonuses.melee_damage() + self.bonuses.unarmed_damage();
+        let more = self.bonuses.melee_damage()
+            + self.bonuses.unarmed_damage()
+            + self.bonuses.strong(Rule::StrongDamage, self.strength());
         let mut out = Damage {
             value: Some(own),
             kind: "S".to_string(),
@@ -507,6 +534,8 @@ fn modes(
     ratings: &AttackRatings,
     damage: &Damage,
     recoil: &[Effect],
+    // What strong hands take off it.
+    steady: i32,
 ) -> Vec<Sr6Mode> {
     let own = weapon.data["firingModes"].as_array();
     let own: Vec<&str> = own
@@ -527,6 +556,7 @@ fn modes(
         let least = recoil.iter().filter_map(|e| e.least_recoil.get(name)).max();
         let least = least.map_or(0, |l| *l.min(&off));
         let off = (off - less).max(least);
+        let off = (off - steady).max(off.min(0));
         out.push(Sr6Mode {
             name: name.to_string(),
             rounds,
@@ -611,9 +641,18 @@ pub fn weapon(
         }
     }
     let strong = rules.strong_damage.filter(|_| mounted.is_none());
-    if let Some(strong) = strong.filter(|s| user.strength() >= s.strength.into()) {
-        damage.raise(strong.damage.into());
-    }
+    let own = strong.filter(|s| user.strength() >= s.strength.into());
+    let own = own.map_or(0, |s| i32::from(s.damage));
+    // Weapons that need no Strength don't have it in their Attack Rating.
+    let by_strength = mounted.is_none()
+        && rules.skill == "Close Combat"
+        && rules.attack_attribute.split('+').any(|a| a == "strength");
+    // The rule widens what a few weapons have by themselves.
+    let more = match by_strength {
+        true => user.bonuses.strong(Rule::StrongDamage, user.strength()),
+        false => 0,
+    };
+    damage.raise(own.max(more));
     if rules.thrown {
         // p. 115
         let own = user.unarmed_attack_rating();
@@ -747,6 +786,12 @@ pub fn weapon(
             "In the off hand no Edge can be gained or spent with it (p. 110)"
         ));
     }
+    let strong = user.strong(pool.map(|p| (p + more_dice).max(0)), ratings[0]);
+    let strong = strong.filter(|_| by_strength && off_hand != Some(true));
+    let steady = match mounted.is_none() && off_hand != Some(true) {
+        true => user.bonuses.strong(Rule::StrongRecoil, user.strength()),
+        false => 0,
+    };
     let mut wild = false;
     for one in std::iter::once(item).chain(item.children.iter().filter(|p| p.in_use())) {
         wild |= play(one)?.lines.iter().any(|l| l.wild);
@@ -765,7 +810,7 @@ pub fn weapon(
         specialization,
         pool: pool.map(|p| (p + more_dice).max(0)),
         damage: damage.shown(0),
-        modes: modes(item, magazine, &ratings, &damage, &changes.recoil),
+        modes: modes(item, magazine, &ratings, &damage, &changes.recoil, steady),
         attack_ratings: ratings,
         magazine,
         magazines: magazines
@@ -790,6 +835,7 @@ pub fn weapon(
         settings: changes.settings,
         wild,
         off_hand,
+        strong,
         notes,
     }))
 }
@@ -798,13 +844,16 @@ pub fn weapon(
 pub fn of(user: &User, notes: &mut Vec<Said>) -> Vec<Sr6Weapon> {
     let skill = "Close Combat";
     let kind = "Unarmed Combat";
+    let pool = user.pool(skill, kind, kind);
+    let rating = Some(user.unarmed_attack_rating());
     let mut out = vec![Sr6Weapon {
+        strong: user.strong(pool, rating),
         name: k("Unarmed").to_string(),
         skill: skill.to_string(),
         specialization: kind.to_string(),
         way: MELEE.to_string(),
-        pool: user.pool(skill, kind, kind),
-        attack_ratings: [Some(user.unarmed_attack_rating()), None, None, None, None],
+        pool,
+        attack_ratings: [rating, None, None, None, None],
         damage: user.unarmed_damage().shown(0),
         ..Default::default()
     }];

@@ -14,8 +14,9 @@ use crate::engine::{
     sr6_matrix::devices,
     sr6_traits::{note, play::Sr6Wounds},
 };
-use crate::model::said::{self, Said, word};
-use crate::model::{attributes::Attributes, items::OwnedItem};
+use crate::model::rule_table::{Rule, Rules};
+use crate::model::said::{self, Said, k, word};
+use crate::model::{attributes::Attributes, character::CharacterBase, items::OwnedItem};
 use crate::say;
 
 /// No attribute or skill can be raised by more (p. 37, 39).
@@ -31,6 +32,8 @@ pub struct Bonuses<'a> {
     pub used: Vec<&'a OwnedItem>,
     /// Data that couldn't be read, and effects that aren't applied.
     pub notes: Vec<Said>,
+    /// None: the rulebook's.
+    rules: Option<Rules<'a>>,
 }
 
 /// Drugs list what they change by name.
@@ -120,6 +123,19 @@ impl<'a> Bonuses<'a> {
             }
         }
         out
+    }
+
+    /// Of a character, by the rules of its table.
+    pub fn at_table(base: &'a CharacterBase) -> Self {
+        Bonuses {
+            rules: Some(base.rules()),
+            ..Self::of(&base.items)
+        }
+    }
+
+    /// Whether an optional rule is in use.
+    pub fn plays(&self, rule: Rule) -> bool {
+        self.rules.is_some_and(|r| r.on(rule))
     }
 
     /// With powers and qualities, which are items too when it comes to what they do.
@@ -215,7 +231,11 @@ impl<'a> Bonuses<'a> {
             let own = e.attributes.get(field).copied().unwrap_or(0);
             (i, e, own.saturating_add(limited(e, chosen, natural.into())))
         });
-        combine(all).min(MOST)
+        // Companion p. 149
+        let apart = self.plays(Rule::StackingGland);
+        let (gland, others): (Vec<_>, Vec<_>) = all.partition(|a| apart && a.1.stacks_by_rule);
+        let sum = combine(others.into_iter()).saturating_add(combine(gland.into_iter()));
+        sum.min(MOST)
     }
 
     /// The attributes with everything that raises or lowers them.
@@ -428,6 +448,35 @@ impl<'a> Bonuses<'a> {
         out
     }
 
+    /// Dice for initiative disturb whoever has to be careful (Companion p. 153).
+    fn twitch(&self, pools: &mut Pools) {
+        let dice = self.initiative_dice().clamp(0, MOST_DICE - 1);
+        for skill in pools.skills.iter_mut().filter(|_| dice > 0) {
+            match skill.name.as_str() {
+                "Con" | "Influence" => {
+                    skill.bonus -= dice;
+                    skill.pool = skill.pool.map(|p| (p - dice).max(0));
+                }
+                "Engineering" | "Stealth" | "Biotech" => skill.situational.push(Situational {
+                    value: -dice,
+                    when: say!("for locks and other work that takes a steady hand"),
+                    source: k("Twitching").to_string(),
+                }),
+                _ => {}
+            }
+        }
+    }
+
+    /// Damage and recoil that great Strength changes (Companion p. 150).
+    pub fn strong(&self, rule: Rule, strength: i32) -> i32 {
+        match strength {
+            _ if !self.plays(rule) => 0,
+            10.. => 2,
+            7.. => 1,
+            _ => 0,
+        }
+    }
+
     /// Adds what skills and tests get.
     pub fn add_to(&self, pools: &mut Pools) {
         pools.wound_offset = self.wound_offset();
@@ -444,6 +493,9 @@ impl<'a> Bonuses<'a> {
             skill.pool = skill.pool.map(|p| (p + skill.bonus).max(0));
             let other = mine.map(|(_, _, s)| s).filter(|s| s.value != 0);
             skill.situational.extend(other.cloned());
+        }
+        if self.plays(Rule::TwitchyReflexes) {
+            self.twitch(pools);
         }
         for test in &mut pools.tests {
             if test.name == "Resist damage" {

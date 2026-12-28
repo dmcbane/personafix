@@ -29,6 +29,7 @@ use crate::model::{
     character::{CharacterBase, ComputedCharacter},
     magic::MagicTradition,
     qualities::{GRANTED, Quality},
+    rule_table::Rule,
     skills::{KnowledgeSkill, Skill},
     sr6::{Sr6Effects, effects},
 };
@@ -93,6 +94,10 @@ pub struct Sr6Sheet {
     pub magic: Option<Sr6Magic>,
     #[serde(default)]
     pub arts: Sr6Arts,
+    /// An optional rule: a box of Physical damage becomes Stun for every 8 points of Defense Rating,
+    /// or every 4 against blasts (Companion p. 149).
+    #[serde(default)]
+    pub armor_stuns: bool,
     /// What optional rules made of the character, and what they could.
     #[serde(default)]
     pub change: Sr6Change,
@@ -402,9 +407,10 @@ pub fn pools(c: &ComputedCharacter, facts: &[SkillFacts]) -> Pools {
         load: None,
     };
     let extras = sr6_traits::extras(&c.base);
-    let bonuses = Bonuses::of(&c.base.items).with(&extras);
+    let bonuses = Bonuses::at_table(&c.base).with(&extras);
     bonuses.add_to(&mut pools);
     play::add_to(&bonuses, &mut pools);
+    close::rest(&c.base, &mut pools);
     pools
 }
 
@@ -417,7 +423,7 @@ fn is_sprite(limits: &RacialLimits) -> bool {
 /// Fills in what needs the pools.
 pub fn arm(c: &mut ComputedCharacter) {
     let extras = sr6_traits::extras(&c.base);
-    let bonuses = Bonuses::of(&c.base.items).with(&extras);
+    let bonuses = Bonuses::at_table(&c.base).with(&extras);
     let mut items = sr6_traits::weapons(&c.base);
     items.extend(c.base.items.iter().cloned());
     let user = User {
@@ -452,8 +458,7 @@ pub fn arm(c: &mut ComputedCharacter) {
         (sheet.weapons, sheet.vehicles) = (weapons, vehicles);
         sheet.play = play;
         sheet.grapple = grapple;
-        let a = &c.computed_attributes;
-        sheet.healing = close::healing(&c.pools, a.logic, a.essence);
+        sheet.healing = close::healing(&c.base, &c.computed_attributes, &c.pools);
         sheet.cheaper_edge = sr6_fighting::cheaper_edge(&c.base.items);
         sheet.magic = magic;
         sheet.arts = arts;
@@ -470,13 +475,15 @@ pub fn sheet(
 ) -> Sr6Sheet {
     let strength = i32::from(a.strength);
     let worn = armor + bonuses.defense_rating();
+    // Companion p. 151
+    let turn = 5 + i32::from(bonuses.plays(Rule::SixMinorActions));
     Sr6Sheet {
         defense_rating: i32::from(a.body) + traits.defense_rating() + worn,
         unarmed_attack_rating: arms::unarmed_attack_rating(a, bonuses),
         social_rating: None,
         major_actions: 1,
         // p. 40, and no more than 5 at the start of a turn (p. 107)
-        minor_actions: (1 + i32::from(initiative_dice) + bonuses.minor_actions()).clamp(0, 5),
+        minor_actions: (1 + i32::from(initiative_dice) + bonuses.minor_actions()).clamp(0, turn),
         // p. 68
         lift_kg: strength * strength * 10,
         lift_overhead_kg: strength * strength * 5,
@@ -491,6 +498,7 @@ pub fn sheet(
         change: Default::default(),
         play: Default::default(),
         cheaper_edge: vec![],
+        armor_stuns: bonuses.plays(Rule::ArmorStuns),
     }
 }
 
@@ -498,9 +506,10 @@ pub fn sheet(
 pub fn unapplied(base: &CharacterBase) -> Vec<Said> {
     let mut notes = Traits::of(&base.qualities).problems;
     let extras = sr6_traits::extras(base);
-    notes.extend(Bonuses::of(&base.items).with(&extras).notes);
+    notes.extend(Bonuses::at_table(base).with(&extras).notes);
     notes.extend(without_rules(&base.items));
     notes.extend(sr6_fighting::notes(&base.items));
+    notes.extend(close::untold(base));
     notes.extend(sr6_life_path::unapplied(base));
     notes.extend(sr6_magic::spells::untold(&base.spells));
     let unknown = base.qualities.iter().filter(|q| q.data.is_none());

@@ -20,13 +20,18 @@ export default function Healing({ saved, wounds, change, onRoll }: {
   const [bare, setBare] = useState(false);
   const [self, setSelf] = useState(true);
   const [essence, setEssence] = useState(6);
+  const [bioware, setBioware] = useState(0);
+  const [implants, setImplants] = useState(false);
   const [hits, setHits] = useState(0);
   const [used, setUsed] = useState(0);
-  // Less than a full point needs a hit more, as there are no parts of a hit.
-  const threshold = self ? own.threshold : Math.max(0, 5 - Math.floor(essence));
+  // Optional rules of the Companion (p. 145): treating the implants, and bioware that does no harm.
+  const ports = implants ? own.ports : null;
+  const whole = (n: number) => Math.max(0, Math.floor(n + 1e-6));
+  const usual = self ? own.threshold : whole(5 - essence - (own.bioware === null ? 0 : bioware));
+  const threshold = ports ? (self ? ports.threshold : whole(essence)) : usual;
   const natural = self ? own.natural : essence >= 6;
   const left = Math.max(0, hits + (natural ? 1 : 0) - threshold - used);
-  const base = medkit && alone ? rating + own.logic : own.pool;
+  const base = medkit && alone ? rating + own.logic + (ports ? 2 : 0) : ports ? ports.pool : own.pool;
   const names = medkit && alone ? ["LOG"] : ["LOG", "Biotech"];
   const pool = base === null ? null : Math.max(0, base + wounds + stateDice(saved, names) - (!medkit && bare ? 2 : 0));
   const label = medkit ? t("Medkit") : t("First aid");
@@ -68,6 +73,17 @@ export default function Healing({ saved, wounds, change, onRoll }: {
               />
             </label>
           )}
+          {!self && own.bioware !== null && (
+            <label className="flex items-center gap-1 text-xs font-mono text-cyber-text-dim">
+              {t("Essence in bioware")}
+              <input
+                type="number" min={0} max={6} step={0.1} value={bioware}
+                onChange={(e) => setBioware(Math.min(6, Math.max(0, Number(e.target.value))))}
+                className={`${field} w-20`}
+              />
+            </label>
+          )}
+          {own.ports && <Check checked={implants} onChange={(yes) => { setImplants(yes); count(0); }}>{t("treating the implants")}</Check>}
           <Text>{t("Threshold {n}", { n: threshold })}{natural && ` · ${t("a hit more, as nothing was ever put in")}`}</Text>
         </div>
         <div className="flex flex-wrap items-center gap-3">

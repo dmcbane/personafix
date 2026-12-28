@@ -53,6 +53,8 @@ pub mod sr6_gear;
 pub mod sr6_learning;
 pub mod sr6_magic;
 pub mod sr6_matrix;
+#[cfg(test)]
+pub(crate) mod sr6_table;
 pub mod sr6_traits;
 pub mod stacker;
 pub mod two_forms;

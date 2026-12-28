@@ -195,6 +195,15 @@ From the Sixth World Companion. All are off at first; `every_optional_rule_chang
 | Transhumanism | 146 | `transhumanism` | applied. Only without Magic and Resonance |
 | Latent awakening | 146 | `late_awakening` | applied. Not for transhumanists, whom the sidebar sets against it. Essence lost before only lowers the maximum. A mystic adept gets no power points this way, as those are chosen at the start |
 | Burning out | 146 | `burning_out` | applied when Essence takes the last point; who only starts at 0 is safe |
-| Edge, healing, armor, Strength, Matrix, drug addiction | 143-154 | - | PF-46 |
+| Strength in Close Combat | 150 | `strength_for_agility` | applied as a second roll beside the usual one, with bare hands and weapons that have Strength in their Attack Rating. That both hands are used is up to the player |
+| High Strength and damage, and recoil | 150 | `strong_damage`, `strong_recoil` | applied. Not on top of what a weapon has of this by itself, and no less recoil in the off hand |
+| Six Minor Actions | 151 | `six_minor_actions` | applied |
+| Gland that stacks | 149 | `stacking_gland` | applied. One bought before 0.127.0 has to be bought anew |
+| Twitchy wires | 153 | `twitchy_reflexes` | applied: always to Con and Influence, by choice to Engineering, Stealth and Biotech. An augmentation that isn't in use disturbs nothing |
+| Armor lessens Physical damage | 149 | `armor_stuns` | the sheet shows how many boxes |
+| Lifestyle and healing | 145 | `lifestyle_healing` | applied; the best home in use counts. Hospitals and DocWagon are left to the player, as is the longer test of life on the street |
+| First aid for the augmented | 145 | `healing_ports` | applied, as a choice for each treatment |
+| Bioware heals naturally | 145 | `bioware_heals` | applied |
+| Edge, Matrix, drug addiction, bleeding | 143-154 | - | PF-46 |
 | Aspected magicians with more, faster preparations | 148 | - | PF-46 |
-| Free will, spirit doorways, blasts, dodging as a threshold, practice, SIN checks, availability | 147-155 | - | decided at the table: no number on the sheet changes |
+| Free will, spirit doorways, blasts, dodging as a threshold, two weapons at once, overwatch, better ammunition and rockets, noise, speed intervals, practice, SIN checks, availability | 147-155 | - | decided at the table: no number on the sheet changes |

@@ -217,6 +217,16 @@ rules! {
         Transhumanism "The mundane can train to bear more augmentations, in grades" Switch No, No, 0..1, Is(0);
         LateAwakening "The mundane can awaken or emerge in play" Switch No, No, 0..1, Is(0);
         BurningOut "Who loses the last of Magic or Resonance is mundane for good" Switch No, No, 0..1, Is(0);
+        StrengthForAgility "Close Combat can be rolled with Strength instead of Agility" Switch No, No, 0..1, Is(0);
+        StrongDamage "Strength 7 adds 1 to melee damage, Strength 10 adds 2" Switch No, No, 0..1, Is(0);
+        StrongRecoil "Strength 7 takes 1 off the recoil of firing modes, Strength 10 takes 2" Switch No, No, 0..1, Is(0);
+        SixMinorActions "A turn can start with 6 Minor Actions instead of 5" Switch No, No, 0..1, Is(0);
+        StackingGland "A gland that raises several attributes adds to every other augmentation" Switch No, No, 0..1, Is(0);
+        TwitchyReflexes "Bonus dice for initiative are taken from social and careful tests" Switch No, No, 0..1, Is(0);
+        ArmorStuns "Armor turns part of the Physical damage into Stun" Switch No, No, 0..1, Is(0);
+        LifestyleHealing "The lifestyle changes natural healing" Switch No, No, 0..1, Is(0);
+        HealingPorts "Skill with implants makes treating the augmented easier" Switch No, No, 0..1, Is(0);
+        BiowareHeals "Bioware doesn't make healing harder" Switch No, No, 0..1, Is(0);
         SinKinds "SINs are national, corporate or criminal, each a quality of its own" Switch No, No, 0..1, Is(0);
         WorkForKarma "Karma can be turned into nuyen in play, and nuyen into karma" Switch No, No, 0..1, Is(0);
         KarmaToNuyen "Nuyen for a point of karma when working for the Man" Nuyen No, Is(2_000), 1..1_000_000, Is(2_000);
