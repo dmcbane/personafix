@@ -316,6 +316,11 @@ pub const TABLE: &[Row] = &[
         txt("spec", "Specialization"),
         attribute("attribute"),
     ]),
+    row(Both, "rollwith", "Skills", "Another attribute for a skill, if it is better", &[
+        of("skill", "Skill", SKILL),
+        attribute("attribute"),
+        flag("unaugmented", "Without what raises it", "yes"),
+    ]),
     row(Sr4, "swapskillattribute", "Skills", "A mental attribute in place of a physical one", NONE)
         .asks("a physical attribute"),
     row(Sr5, "addskillspecializationoption", "Skills", "One more specialization to pick", &[
@@ -472,6 +477,8 @@ pub const TABLE: &[Row] = &[
     row(Both, "memory", "Tests", "Memory", DICE),
     row(Both, "surprise", "Tests", "Surprise", DICE),
     row(Sr5, "defensetest", "Tests", "Defense tests", DICE),
+    row(Both, "fearresist", "Tests", "Resist fear", DICE),
+    row(Sr5, "intimidationresist", "Tests", "Resist Intimidation", DICE),
     row(Sr5, "fatigueresist", "Tests", "Resist fatigue", DICE),
     row(Sr5, "radiationresist", "Tests", "Resist radiation", DICE),
     row(Sr5, "sonicresist", "Tests", "Resist sound", DICE),
@@ -771,7 +778,11 @@ pub const TABLE: &[Row] = &[
     ]),
     row(Both, "lifestylecost", "Money and goods", "Price of lifestyles", MORE),
     row(Both, "basiclifestylecost", "Money and goods", "Price of standard lifestyles", MORE),
-    row(Both, "income", "Money and goods", "Money every month", &[num("", "Nuyen")]),
+    row(Both, "income", "Money and goods", "Money every month", &[
+        num("", "Nuyen"),
+        flag("@job", "Pay for work, which fame raises", "yes"),
+    ]),
+    row(Both, "wages", "Money and goods", "Pay for work, multiplied", &[num("", "Times")]),
     row(Both, "trustfund", "Money and goods", "A trust fund", &[num("", "Level, 1 to 4")]),
     row(Both, "genetechcostmultiplier", "Money and goods", "Price of genetic work", PERCENT),
     row(Both, "transgenicsgenetechcost", "Money and goods", "Price of transgenics", PERCENT),
@@ -783,6 +794,9 @@ pub const TABLE: &[Row] = &[
         num("availability", "Up to availability"),
     ]),
     row(Sr5, "availability", "Money and goods", "Availability of everything", NUMBER),
+    row(Both, "contactdiscount", "Money and goods", "10% off from a contact", &[
+        one("", "Goods", &[("weapons", k("weapons")), ("armor", k("armor")), ("vehicles", k("vehicles"))]),
+    ]),
     row(Sr4, "blackmarketdiscount", "Money and goods", "10% off on the black market", NONE),
     row(Sr5, "blackmarketdiscount", "Money and goods", "10% off a kind of goods", NONE)
         .asks("a kind of goods"),
@@ -845,6 +859,9 @@ pub const TABLE: &[Row] = &[
         num("", "Karma"),
     ])
     .on(On::Quality),
+    row(Both, "lookup", "What comes with it", "A line that says what no number has", &[
+        txt("", "What to look up"),
+    ]),
     row(Both, "selecttext", "What comes with it", "The player writes what it is for", NONE)
         .asks("anything"),
     // -- Vehicles --

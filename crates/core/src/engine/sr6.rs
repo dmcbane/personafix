@@ -408,6 +408,7 @@ pub fn pools(c: &ComputedCharacter, facts: &[SkillFacts]) -> Pools {
         wound_shared: 0,
         sustain: Default::default(),
         load: None,
+        look_up: vec![],
     };
     let extras = sr6_traits::extras(&c.base);
     let bonuses = Bonuses::at_table(&c.base).with(&extras);

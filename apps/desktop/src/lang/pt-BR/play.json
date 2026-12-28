@@ -1155,5 +1155,22 @@
   "lessons of {art}": "lições: {art}",
   "Learn it with the art": "Aprender com a arte",
   "{lesson} comes with none of the arts this character entered": "{lesson} não vem com nenhuma das artes em que este personagem entrou",
-  "metamagic": "metamagia"
+  "metamagic": "metamagia",
+  "Not in these numbers; the book has the rest:": "Não está nestes números; o resto está no livro:",
+  "weapons": "armas",
+  "Another attribute for a skill, if it is better": "Outro atributo para uma perícia, se for melhor",
+  "Resist fear": "Resistir ao medo",
+  "Resist Intimidation": "Resistir à intimidação",
+  "10% off from a contact": "10% de desconto com um contato",
+  "A line that says what no number has": "Uma linha que diz o que nenhum número mostra",
+  "Without what raises it": "Sem o que o aumenta",
+  "Goods": "Mercadorias",
+  "What to look up": "O que consultar",
+  "10% off {what} from a contact": "10% de desconto em {what} com um contato",
+  "To look up: {what}": "Consultar: {what}",
+  "{tag}: there are no goods called '{odd}'": "{tag}: não há mercadorias chamadas “{odd}”",
+  "Pay for work, which fame raises": "Salário, que a fama aumenta",
+  "Pay for work, multiplied": "Salário, multiplicado",
+  "{n} nuyen every month from work": "{n} neoienes de salário por mês",
+  "Work pays {n} times as much": "O trabalho paga {n} vezes mais"
 }

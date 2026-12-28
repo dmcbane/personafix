@@ -32,7 +32,7 @@ import { Dice } from "./DiceRoller";
 import EdgeUses, { BLITZ_DICE, EdgeOnRoll, NO_LUCK } from "./EdgeCard";
 import WeaponList from "./WeaponList";
 import { fmtErr } from "../utils";
-import { name as named, rich, t, within } from "../lang";
+import { anything, name as named, rich, t, within } from "../lang";
 import { aidsOf, savePlace, SceneContext, usePlace, useSceneOf } from "../store/scene";
 import { isQuiet, kindOf, kindOfTest } from "../surroundings";
 import { BOOK_RULES } from "../store/houseRules";
@@ -574,6 +574,14 @@ export default function PlayView({ campaignId, onBack }: Props) {
       <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4">
         <p className="flex flex-wrap gap-x-3"><Why test="other" /><Why test="sight" />{saved.magic.magician > 0 && <Why test="drain" />}</p>
         <Shortcuts title={t("Other tests")} rolls={otherTests} roll={(r) => rollDice(`${r.name} (${r.pool})`, r.pool)} />
+        {!!saved.pools.look_up?.length && (
+          <div className="mt-3 text-xs text-cyber-text-dim">
+            <p className="text-cyber-yellow">{t("Not in these numbers; the book has the rest:")}</p>
+            <ul className="mt-1 space-y-1">
+              {saved.pools.look_up.map((l, i) => <li key={i}>{t("{name}: {what}", { name: anything(l.from) + (l.choice && ` (${anything(l.choice)})`), what: l.what })}</li>)}
+            </ul>
+          </div>
+        )}
       </div>
       {sr5 && <Maneuvers saved={saved} wounds={lessDice} lucky={luck.next} roll={(dice, label) => rollDice(label, dice)} />}
       </>}

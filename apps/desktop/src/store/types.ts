@@ -1886,6 +1886,8 @@ export interface Pools {
   sustain?: { dice: number; free: [number, number][] };
   /** SR5: in kilograms, if anything has a weight; and the dice lost to it. */
   load?: { carried: number; carry: number; lift: number; dice: number } | null;
+  /** What no number has, and the quality or thing it is from. */
+  look_up?: { from: string; choice: string; what: string }[];
 }
 
 /** What an SR5 character can do in a fight. */

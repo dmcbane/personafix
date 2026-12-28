@@ -1114,5 +1114,22 @@
   "lessons of {art}": "{art}的课程",
   "Learn it with the art": "随秘技一同学习",
   "{lesson} comes with none of the arts this character entered": "{lesson}不随该角色已入门的任何秘技而来",
-  "metamagic": "超魔"
+  "metamagic": "超魔",
+  "Not in these numbers; the book has the rest:": "未计入以上数字,其余请查阅书籍:",
+  "weapons": "武器",
+  "Another attribute for a skill, if it is better": "技能改用另一属性(若更高)",
+  "Resist fear": "抵抗恐惧",
+  "Resist Intimidation": "抵抗威吓",
+  "10% off from a contact": "人脉处九折",
+  "A line that says what no number has": "一行说明,写出数字中没有的内容",
+  "Without what raises it": "不计提升部分",
+  "Goods": "货物",
+  "What to look up": "要查阅的内容",
+  "10% off {what} from a contact": "从人脉处购买{what}享九折",
+  "To look up: {what}": "需查阅:{what}",
+  "{tag}: there are no goods called '{odd}'": "{tag}:没有名为“{odd}”的货物",
+  "Pay for work, which fame raises": "工作报酬,会因名气而提高",
+  "Pay for work, multiplied": "工作报酬倍率",
+  "{n} nuyen every month from work": "每月工作收入{n}新円",
+  "Work pays {n} times as much": "工作报酬变为{n}倍"
 }

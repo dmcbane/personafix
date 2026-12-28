@@ -88,7 +88,7 @@ fn only_the_tests_of_the_edition_are_listed() {
         "Recover from injury",
     ];
     assert_eq!(mundane[..first.len()], first);
-    assert_eq!(mundane.len(), 35);
+    assert_eq!(mundane.len(), 36);
     let mut once = mundane.clone();
     once.sort();
     once.dedup();

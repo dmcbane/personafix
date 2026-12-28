@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.145.0] - 2026-12-28
+
+### Added
+
+- A test against fear in SR4 and SR5, and one against Intimidation in SR5, that qualities can add to.
+- Bonuses can take 10% off one kind of goods from a contact, let a skill use another attribute without what raises it,
+  and say in a line what no number has. Such lines stand on the sheet and on the play screen.
+- With the private corrections of the books: SR4 qualities of The Way of the Samurai with each of their choices, spirit
+  pacts, immunity to one toxin or disease, sealed armor and feywear, Guts and fame in both editions (fame multiplies the
+  pay of a day job), and the monthly income of SR5 day jobs and trust funds. Characters who have such a quality keep it as it was until they take it anew.
+
 ## [0.144.0] - 2026-12-28
 
 ### Added

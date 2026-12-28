@@ -392,7 +392,7 @@ pub async fn offer(
         id: new_id(),
         kind: kind.to_string(),
         catalog_id,
-        discounted: dealer == Some(&Dealer::BlackMarket),
+        discounted: matches!(dealer, Some(Dealer::BlackMarket | Dealer::Contact)),
         name: name.clone(),
         rating: rating.into(),
         grade,
@@ -493,6 +493,7 @@ pub async fn offer(
 fn dealer_name(dealer: Dealer) -> &'static str {
     match dealer {
         Dealer::BlackMarket => "Black market contact",
+        Dealer::Contact => "Contact for these goods",
         Dealer::Vehicles => "Vehicle dealer",
     }
 }
@@ -1076,6 +1077,29 @@ pub(crate) mod tests {
         let mut gun = order("weapons/weapons", "Ares Predator V", 0);
         gun.dealer = wired.dealer;
         assert!(ask(&pool, &draft, &gun, None).await.is_err());
+    }
+
+    #[tokio::test]
+    #[ignore = "needs game_data.db"]
+    async fn a_contact_takes_a_tenth_off_one_kind_of_goods() {
+        let (pool, mut draft) = (game().await, human(Edition::SR4));
+        draft.qualities = vec![Quality {
+            data: Some(json!({"bonus": {"contactdiscount": "weapons"}})),
+            ..Default::default()
+        }];
+        for (kind, name, less) in [
+            ("weapons/weapons", "Ares Predator IV", true),
+            ("armor/armors", "Armor Jacket", false),
+        ] {
+            let mut order = order(kind, name, 0);
+            let usual = ask(&pool, &draft, &order, None).await.unwrap();
+            assert_eq!(usual.dealers.len(), usize::from(less), "{name}");
+            order.dealer = "Contact for these goods".to_string();
+            match ask(&pool, &draft, &order, None).await {
+                Ok(offer) => assert!(less && offer.cost == usual.cost * 0.9, "{name}"),
+                Err(_) => assert!(!less, "{name}"),
+            }
+        }
     }
 
     #[tokio::test]

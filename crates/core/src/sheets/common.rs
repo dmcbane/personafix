@@ -1355,6 +1355,13 @@ pub(super) fn reminders(s: &Subject) -> Section {
             add(&note.name, note.lines.join("; "));
         }
     }
+    for l in &c.pools.look_up {
+        let from = s.name(&[""], &l.from);
+        match l.choice.as_str() {
+            "" => add(&from, l.what.clone()),
+            choice => add(&format!("{from} ({choice})"), l.what.clone()),
+        }
+    }
     let columns = vec![
         s.wide("source", "From"),
         s.wide("text", "What to keep in mind"),

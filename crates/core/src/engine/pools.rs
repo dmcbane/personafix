@@ -51,6 +51,19 @@ pub struct Pools {
     /// SR5: what it carries, if anything has a weight.
     #[serde(default)]
     pub load: Option<Load>,
+    /// What no number has, and the book has to be asked about.
+    #[serde(default)]
+    pub look_up: Vec<LookUp>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct LookUp {
+    /// The quality or thing that has it.
+    pub from: String,
+    /// What the player chose or wrote for it.
+    pub choice: String,
+    pub what: String,
 }
 
 /// What keeping up a spell or complex form costs.
@@ -142,6 +155,14 @@ const SR5_TESTS: &[(&str, &[&str], &str, &str)] = &[
         k("Recover from injury"),
         &["BOD", "BOD"],
         "physicalcmrecovery",
+        "",
+    ),
+    // p. 397 and 141
+    (k("Resist fear"), &["WIL", "LOG"], "fearresist", ""),
+    (
+        k("Resist Intimidation"),
+        &["CHA", "WIL"],
+        "intimidationresist",
         "",
     ),
     (k("Resist fatigue"), &["BOD", "WIL"], "fatigueresist", ""),
@@ -315,12 +336,13 @@ const SR5_TESTS: &[(&str, &[&str], &str, &str)] = &[
 ];
 const SPELLS: &str = "Spell resistance";
 
-/// The tests SR4 has too, with its own attributes (SR4A p. 165, 204-210, 252-256; Augmentation
+/// The tests SR4 has too, with its own attributes (SR4A p. 165, 204-210, 252-256, 295; Augmentation
 /// p. 130).
 const SR4_TESTS: &[(&str, &[&str])] = &[
     ("Surprise", &["REA", "INT"]),
     ("Recover from stun", &["BOD", "WIL"]),
     ("Recover from injury", &["BOD", "BOD"]),
+    ("Resist fear", &["WIL"]),
     ("Resist toxin: contact", &["BOD"]),
     ("Resist toxin: ingested", &["BOD"]),
     ("Resist toxin: inhaled", &["BOD"]),
@@ -378,7 +400,18 @@ pub fn of(c: &ComputedCharacter, facts: &[SkillFacts]) -> Pools {
         wound_shared: sum(EffectKind::WoundShared).max(0),
         sustain: sustaining(c),
         load: load::of(&c.base, attribute(c, "STR")),
+        look_up: look_up(c),
     }
+}
+
+fn look_up(c: &ComputedCharacter) -> Vec<LookUp> {
+    let mine = c.effects.iter().filter(|e| e.kind == EffectKind::LookUp);
+    let all = mine.map(|e| LookUp {
+        from: e.source.clone(),
+        choice: e.detail.clone(),
+        what: e.name.clone(),
+    });
+    all.collect()
 }
 
 fn sustaining(c: &ComputedCharacter) -> Sustaining {
@@ -669,7 +702,10 @@ fn skill(c: &ComputedCharacter, s: Subject, eased: bool) -> SkillPool {
 fn other_attributes(c: &ComputedCharacter, skill: &str, usual: &str) -> Vec<Situational> {
     let mine = c.effects.iter().filter(|e| e.kind == EffectKind::RollWith);
     let better = mine.filter(|e| e.name == skill).map(|e| Situational {
-        value: attribute(c, &e.detail) - attribute(c, usual),
+        value: match e.aug > 0.0 {
+            true => natural(c, &e.detail) - attribute(c, usual),
+            false => attribute(c, &e.detail) - attribute(c, usual),
+        },
         when: match e.condition.as_str() {
             "" => say!("rolled with {attribute}", attribute = word(&e.detail)),
             spec => say!(

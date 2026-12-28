@@ -285,6 +285,8 @@ pub fn sentence(e: &Effect, edition: Edition) -> Said {
             what = named("", n, k("everything"))
         ),
         K::DealerConnection => say!("10% off {what}", what = named("", n, k("vehicles"))),
+        K::ContactDiscount => say!("10% off {what} from a contact", what = word(n)),
+        K::LookUp => say!("To look up: {what}", what = n),
         K::ExtraLimbs => say!("Limbs ({which}): {n}", which = limb(n), n = plus()),
         K::Overclocker => say!("One attribute of a cyberdeck can be raised"),
         K::DrugAttributes => say!(
@@ -316,7 +318,9 @@ pub fn sentence(e: &Effect, edition: Edition) -> Said {
         K::Nuyen => say!("Nuyen for a new character: {n}", n = plus()),
         K::NuyenMaximum if sr4 => say!("Up to {n} points can become nuyen", n = number(v)),
         K::NuyenMaximum => say!("Karma that can become nuyen: {n}", n = plus()),
+        K::Income if n == "job" => say!("{n} nuyen every month from work", n = number(v)),
         K::Income => say!("{n} nuyen every month", n = number(v)),
+        K::Wages => say!("Work pays {n} times as much", n = number(v)),
         K::TrustFund => say!(
             "A trust fund of level {n} pays for a lifestyle",
             n = number(v)

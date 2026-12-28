@@ -1112,5 +1112,22 @@
   "lessons of {art}": "{art}の講習",
   "Learn it with the art": "奥義とともに習得",
   "{lesson} comes with none of the arts this character entered": "{lesson}は、このキャラクターが入門したどの奥義にも伴わない",
-  "metamagic": "メタマジック"
+  "metamagic": "メタマジック",
+  "Not in these numbers; the book has the rest:": "以下は数値に含まれない。詳しくは本を参照：",
+  "weapons": "武器",
+  "Another attribute for a skill, if it is better": "技能に別の能力値(その方が高い場合)",
+  "Resist fear": "恐怖への抵抗",
+  "Resist Intimidation": "威圧への抵抗",
+  "10% off from a contact": "コンタクトから10%引き",
+  "A line that says what no number has": "数値に表れないことを示す一行",
+  "Without what raises it": "上昇分を除く",
+  "Goods": "品物",
+  "What to look up": "参照すること",
+  "10% off {what} from a contact": "コンタクトから{what}が10%引き",
+  "To look up: {what}": "参照：{what}",
+  "{tag}: there are no goods called '{odd}'": "{tag}：「{odd}」という品物はない",
+  "Pay for work, which fame raises": "名声で増える給与",
+  "Pay for work, multiplied": "給与の倍率",
+  "{n} nuyen every month from work": "毎月の給与{n}新円",
+  "Work pays {n} times as much": "給与が{n}倍になる"
 }

@@ -159,6 +159,10 @@ export default ({ page, shot, newCampaign }) => ({
       await page.select(`${sign} ${name}`);
       await page.click("Add");
     }
+    // Which pact it is stands in no list, and what it does in no number.
+    await page.select("+ Spirit Pact (1 EDG)");
+    await page.fill("Your choice…", "A kind one");
+    await page.click("Add");
     await page.click("Contacts");
     await page.text("Made Man");
     await page.click("Save Character");
@@ -173,6 +177,10 @@ export default ({ page, shot, newCampaign }) => ({
     await page.text("Surprise");
     await page.click("⚔ Play");
     await page.text("Resist direct physical spells");
+    await page.text("Resist fear");
+    await page.text("Not in these numbers; the book has the rest:");
+    await page.text("Spirit Pact (1 EDG) (A kind one): ");
+    await shot("sr4-look-up");
   },
 
   async "SR4 groups and enemies"() {
