@@ -309,6 +309,14 @@ mod tests {
         ] {
             let mut fake = item("fake", "gear/gears", sin.clone(), json!([licence.clone()]));
             fake["name"] = json!("Fake SIN");
+            // What a file only gets once the rest of a thing is written.
+            let mut arm = item("arm", "cyberware/cyberwares", page.clone(), json!([]));
+            arm["grade"] = json!({"name": BAD, "cost": 1.0, "essence": 1.0});
+            let skill = |name: &str, exotic: bool| {
+                json!({"id": name, "name": name, "linked_attribute": "AGI", "group": null,
+                    "rating": 2, "exotic": exotic,
+                    "specializations": [{"name": BAD, "bonus": 2}]})
+            };
             let (file, _) = written(
                 edition,
                 json!({
@@ -319,8 +327,11 @@ mod tests {
                     "qualities": [{"id": "q", "name": BAD, "quality_type": "Positive",
                         "cost": 1, "source": BAD, "page": BAD, "choice": BAD,
                         "incompatible_with": [], "improvements": []}],
+                    "skills": [skill("Pistols", false), skill("Firearms", false),
+                        skill("Exotic Ranged Weapon", true), skill("Exotic Weapons", true)],
                     "items": [
                         fake,
+                        arm,
                         item("thing", "gear/gears", page.clone(), json!([licence.clone()])),
                         item("home", "lifestyles/lifestyles", page.clone(), json!([licence.clone()])),
                         item("coat", "armor/armors", page.clone(), json!([licence.clone()])),

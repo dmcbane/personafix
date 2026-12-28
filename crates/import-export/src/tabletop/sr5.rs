@@ -25,7 +25,7 @@ use personafix_core::rules::martial_arts::ART;
 use personafix_core::say;
 use serde_json::{Value, json};
 
-use super::{Entry, Made, list};
+use super::{Entry, Made, disarm, list};
 use crate::export::people::uuid_of;
 use crate::own_notes;
 
@@ -35,10 +35,11 @@ pub(super) fn file(
     extras: &Extras,
 ) -> Result<Made, Said> {
     let made = Sheet::new(c, unloaded, extras)?;
-    let file = json!({
+    let mut file = json!({
         "?xml": {"@version": "1.0", "@encoding": "utf-8"},
         "characters": {"character": made.character()},
     });
+    disarm(&mut file);
     Ok(Made {
         text: in_order(format!("{file:#}")),
         notes: made.notes(),

@@ -23,7 +23,7 @@ use personafix_core::say;
 use serde_json::Value;
 
 use super::sr5::{Sheet, plain};
-use super::{Entry, Made};
+use super::{Entry, Made, disarm};
 use crate::export::magic::element;
 use crate::export::people::uuid_of;
 use crate::own_notes;
@@ -36,7 +36,9 @@ pub(super) fn file(
     let sheet = Sr4 {
         sheet: Sheet::new(c, unloaded, extras)?,
     };
-    let character = element("character", &sheet.character());
+    let mut character = sheet.character();
+    disarm(&mut character);
+    let character = element("character", &character);
     let character =
         character.map_err(|e| say!("The file can't be written: {e}", e = e.to_string()))?;
     Ok(Made {
