@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { metatypeLabel, saveCondition, useCharacterStore } from "../store/characterStore";
 import { act, defended, edgeOf, NEW_TURN, pay, scoreNow } from "../turn";
 import ActionCard from "./ActionCard";
@@ -24,7 +24,7 @@ import Edge from "./sr6/Edge";
 import { PlayCard } from "./sr6/Sheet";
 import { EdgeBlocked, Reminders } from "./sr6/Traits";
 import { OnFoot } from "./sr6/Statuses";
-import { ASTRAL, conditionWith, initiativeAt, monitors, placeAt, placesOf, slowedBy, burdenOf, woundsOf } from "../store/initiative";
+import { ASTRAL, conditionWith, inForm, initiativeAt, monitors, placeAt, placesOf, slowedBy, burdenOf, woundsOf } from "../store/initiative";
 import { Shortcuts } from "./SavedCharacterView/DiceRollerSection";
 import VehicleCard, { vehicleShown } from "./VehicleCard";
 import { pushBefore, rollPool, rollSum, type RollResult } from "../dice";
@@ -60,7 +60,8 @@ function ConditionBox({ filled }: { filled: boolean }) {
 }
 
 export default function PlayView({ campaignId, onBack }: Props) {
-  const saved = useCharacterStore((s) => s.savedCharacter);
+  const whole = useCharacterStore((s) => s.savedCharacter);
+  const saved = useMemo(() => whole && inForm(whole), [whole]);
   const applyEvents = useCharacterStore((s) => s.applyEvents);
   const setCondition = useCharacterStore((s) => s.setCondition);
   const conditionError = useCharacterStore((s) => s.conditionError);
@@ -235,6 +236,15 @@ export default function PlayView({ campaignId, onBack }: Props) {
     await apply([{ AttributeImproved: { attribute: "edge", from: edge, to: edge - 1, karma_cost: 0 } }]);
   };
 
+  /** A change of the Initiative counts at once (SR5 p. 160). */
+  const shift = (animal: boolean) => {
+    if (!whole) return;
+    const next = inForm({ ...whole, condition: { ...condition, animal } });
+    const by = initiativeAt(next, placeAt(next, where)) - initiative;
+    setInitScore((s) => (s === null ? null : s + by));
+    change({ animal });
+  };
+
   const togglePhys = (i: number) => change({ physical: physFilled === i + 1 ? i : i + 1 });
   const toggleStun = (i: number) => change({ stun: stunFilled === i + 1 ? i : i + 1 });
 
@@ -257,6 +267,18 @@ export default function PlayView({ campaignId, onBack }: Props) {
         </button>
       </div>
 
+      {saved.as_animal && (
+        <div className="bg-cyber-card border border-cyber-border rounded-lg p-4 mb-4 flex flex-wrap items-center gap-3" data-testid="form">
+          <h2 className="text-sm font-semibold text-cyber-heading font-mono">// {condition.animal ? t("Animal form") : t("Metahuman form")}</h2>
+          <button onClick={() => shift(!condition.animal)}
+            className="px-3 py-1 text-xs font-mono border border-cyber-blue text-cyber-blue hover:bg-cyber-blue/10 rounded transition-colors">
+            {condition.animal ? t("Become the metahuman") : t("Become the animal")}
+          </button>
+          <p className="text-xs text-cyber-text-dim basis-full">
+            {t("A Complex Action. Clothes and equipment don't change along: most fabrics tear, and what you can still use is up to you and the game master. Implants below deltaware are rejected and cause damage (Run Faster p. 123).")}
+          </p>
+        </div>
+      )}
       {conditionError && <p className="text-cyber-red text-sm font-mono mb-4">{conditionError}</p>}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {/* Column 1: Condition Monitors */}

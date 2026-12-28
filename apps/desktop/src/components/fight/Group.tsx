@@ -50,6 +50,9 @@ export default function Member({ saved, foe, onFoe, onDamage, onOpen }: {
         <button className={button} aria-label={t("Open {name}", { name: base.name })} onClick={onOpen}>{t("Open")}</button>
       </div>
       <Check label={t("{name} is on the other side", { name: base.name })} checked={foe} onChange={onFoe}>{t("On the other side")}</Check>
+      {saved.as_animal && (
+        <Check label={t("{name} is in the animal form", { name: base.name })} checked={condition.animal ?? false} onChange={(animal) => change({ animal })}>{t("Animal form")}</Check>
+      )}
       <p className={small}>{metatypeLabel(base.metatype, base.racial_limits?.metavariant)}</p>
       <Monitor of={base.name} label={boxes.stun === 0 ? t("Damage") : t("Physical")} filled={condition.physical} boxes={boxes.physical} onChange={(physical) => change({ physical })} />
       <Monitor of={base.name} label={t("Stun")} filled={condition.stun} boxes={boxes.stun} onChange={(stun) => change({ stun })} />

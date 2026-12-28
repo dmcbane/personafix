@@ -25,6 +25,7 @@ use super::pairs;
 use super::people;
 use super::qualities;
 use super::resonance::{ECHO, SPRITE};
+use super::two_forms;
 use crate::model::rule_table::Rule;
 use crate::model::said::{self, Said, name};
 use crate::model::{
@@ -33,6 +34,7 @@ use crate::model::{
     edition::Edition,
     items::{OwnedItem, find},
     magic::AdeptPower,
+    qualities::Quality,
 };
 use crate::say;
 
@@ -219,7 +221,7 @@ fn sources(base: &CharacterBase) -> Vec<Source<'_>> {
         .iter()
         .map(|s| (s.label.as_str(), s.bonus))
         .collect();
-    for q in &base.qualities {
+    for q in base.qualities.iter().filter(|q| two_forms::counts(base, q)) {
         if let (Some(data), None) = (&q.data, qualities::off(q, &bonuses)) {
             push(&mut out, &q.name, data, 0, &q.choice, false);
             // What only the first of several levels does.
@@ -374,30 +376,62 @@ pub(super) fn magic_sources(base: &CharacterBase) -> Vec<NaturalMagic> {
     out
 }
 
-/// Weapons that come with something the character has: its own natural weapons, and the names of
-/// others in the game data.
-pub(super) fn weapons_given(base: &CharacterBase) -> (Vec<Value>, Vec<String>) {
-    let all = |node: Option<&Value>| match node {
+/// One thing or several of them.
+fn all(node: Option<&Value>) -> Vec<Value> {
+    match node {
         Some(Value::Array(all)) => all.clone(),
         Some(one) => vec![one.clone()],
         None => vec![],
-    };
-    let (mut own, mut named) = (vec![], vec![]);
-    for q in &base.qualities {
-        let list = q
-            .data
-            .as_ref()
-            .and_then(|d| d.pointer("/naturalweapons/naturalweapon"));
-        own.extend(all(list));
     }
+}
+
+/// Weapons that come with something the character has: its own natural weapons, and the names of
+/// others in the game data.
+pub(super) fn weapons_given(base: &CharacterBase) -> (Vec<Value>, Vec<String>) {
+    let (mut own, mut named) = (vec![], vec![]);
+    let counted = base.qualities.iter();
+    for q in counted.filter(|q| two_forms::counts(base, q)) {
+        let data = q.data.as_ref();
+        let list = data.and_then(|d| d.pointer("/naturalweapons/naturalweapon"));
+        own.extend(all(list));
+        // Named beside the bonus.
+        let more = all(data.and_then(|d| d.get("addweapon")));
+        named.extend(more.into_iter().filter_map(weapon_name));
+    }
+    let race = base.racial_limits.as_ref().and_then(|l| l.bonus.as_ref());
     for source in sources(base) {
-        own.extend(all(source.bonus.get("naturalweapon")));
+        let natural = all(source.bonus.get("naturalweapon")).into_iter();
+        let of_race = race.is_some_and(|race| std::ptr::eq(race, source.bonus));
+        own.extend(natural.filter_map(|w| match of_race {
+            true => two_forms::weapon(base, w),
+            false => Some(w),
+        }));
         let more = all(source.bonus.get("addweapon")).into_iter();
-        let name = |w: Value| w.get("name").unwrap_or(&w).as_str().map(str::to_string);
-        named.extend(more.filter_map(name));
+        named.extend(more.filter_map(weapon_name));
     }
     own.extend(natural_weapons::of(base));
     (own, named)
+}
+
+fn weapon_name(w: Value) -> Option<String> {
+    w.get("name").unwrap_or(&w).as_str().map(str::to_string)
+}
+
+pub(super) fn natural_weapon_names(list: Option<&Value>) -> Vec<String> {
+    all(list).into_iter().filter_map(weapon_name).collect()
+}
+
+/// Names of all weapons that come with a quality.
+pub(super) fn weapon_names(q: &Quality) -> Vec<String> {
+    let data = q.data.as_ref();
+    let places = [
+        "/naturalweapons/naturalweapon",
+        "/bonus/naturalweapon",
+        "/addweapon",
+        "/bonus/addweapon",
+    ];
+    let named = |place| natural_weapon_names(data.and_then(|d| d.pointer(place)));
+    places.into_iter().flat_map(named).collect()
 }
 
 /// Full limbs, with how many they stand for (None: every one of that kind), looking inside connectors for the limb attached to them.

@@ -1,13 +1,12 @@
 //! Metatypes and metavariants from the game-data catalogue.
 
-use personafix_core::engine::movement::Rates;
+use personafix_core::engine::movement::{self, Rates};
 use personafix_core::model::said;
 use personafix_core::model::{
     attributes::{Animal, Metatype, PriorityGrant, RacialLimits},
     character::CharacterBase,
     critter::Critter,
     edition::Edition,
-    said::k,
 };
 use personafix_core::say;
 use serde::{Deserialize, Serialize};
@@ -271,8 +270,8 @@ fn sr5_rates(speeds: [Option<&Value>; 3]) -> Result<Vec<Rates>, String> {
     };
     Ok(match (set("$text")?, set("@alt")?) {
         (Some(own), Some(other)) => vec![
-            named(own, k("Animal form")),
-            named(other, k("Metahuman form")),
+            named(own, movement::ANIMAL),
+            named(other, movement::METAHUMAN),
         ],
         (own, _) => own.into_iter().collect(),
     })

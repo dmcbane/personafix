@@ -1,10 +1,10 @@
 //! The two forms of SR5 shapeshifters: Run Faster p. 102-103. The numbers are invented.
 
-use personafix_core::engine::{learning, two_forms};
+use personafix_core::engine::{arms, learning, movement, pools, two_forms};
 use personafix_core::ledger::{events::LedgerEvent, projection::project};
 use personafix_core::model::{
     build::{BuildMethod, BuildSettings},
-    character::CharacterDraft,
+    character::{CharacterBase, CharacterDraft},
     edition::Edition,
 };
 use personafix_core::rules::{sr5::SR5Rules, traits::CharacterRules};
@@ -175,4 +175,149 @@ fn in_play_each_is_raised_by_itself() {
     let after = project(&base, &[earned, raise("reaction", 4, 25)], &SR5Rules);
     assert_eq!(after.computed_attributes.reaction, 5);
     assert_eq!(after.animal.unwrap().natural[2], 5);
+}
+
+/// What the game data marks for one form does nothing in the other; the rest works in both.
+#[test]
+fn some_things_belong_to_one_form() {
+    let quality = |name: &str, choice: &str, armor: &str| {
+        json!({"id": name, "name": name, "quality_type": "Positive", "cost": 0, "source": "XX",
+            "page": "1", "improvements": [], "incompatible_with": [], "choice": choice,
+            "data": {"name": name, "addweapon": format!("{name} weapon"),
+                "bonus": {"armor": armor}}})
+    };
+    let mut d = draft(json!({"qualities": [
+        quality("Horns", "Shapeshifter Form Only", "1"),
+        quality("Hat", "Red; Metahuman Form Only", "20"),
+        quality("Hide", "", "300"),
+    ]}));
+    let weapon = |name: &str| json!({"name": name, "damage": "({STR})P", "type": "Melee"});
+    d.racial_limits.as_mut().unwrap().bonus = Some(json!({"naturalweapon": [
+        weapon("Bite (Test Form)"), weapon("Claws"), weapon("Talons (Test Form)")
+    ]}));
+    let base = d.as_base();
+    let seen = |base: &CharacterBase| {
+        let now = SR5Rules.apply_improvements(base, &[]);
+        let own = arms::of(&now, &Default::default()).weapons;
+        let own: Vec<String> = own.into_iter().map(|w| w.name).collect();
+        let mut named = arms::needed(&now);
+        named.retain(|n| n.ends_with(" weapon"));
+        (now.effective_armor, own, named)
+    };
+    let (armor, own, named) = seen(&base);
+    assert_eq!(armor, 320);
+    assert!(
+        own.contains(&"Claws".into()) && own.contains(&"Talons".into()),
+        "{own:?}"
+    );
+    assert!(!own.iter().any(|n| n.starts_with("Bite")), "{own:?}");
+    assert_eq!(named, ["Hat weapon", "Hide weapon"]);
+
+    let (armor, own, named) = seen(&two_forms::as_animal(&base).unwrap());
+    assert_eq!(armor, 301);
+    for name in ["Bite (Test Form)", "Claws", "Talons (Test Form)"] {
+        assert!(own.contains(&name.to_string()), "{own:?}");
+    }
+    assert_eq!(named, ["Horns weapon", "Hide weapon"]);
+
+    // Saved before there were two forms: everything counts, as it did.
+    let mut old = base.clone();
+    old.racial_limits.as_mut().unwrap().animal = None;
+    let (armor, own, named) = seen(&old);
+    assert_eq!((armor, named.len()), (321, 3));
+    assert!(own.contains(&"Bite (Test Form)".to_string()));
+}
+
+/// Everything is worked out for both, and damage is the same whatever the form.
+#[test]
+fn the_animal_is_whole() {
+    let base = draft(json!({})).as_base();
+    let hurt = LedgerEvent::ConditionChanged {
+        now: Box::new(serde_json::from_value(json!({"physical": 4, "animal": true})).unwrap()),
+    };
+    let now = project(&base, &[hurt], &SR5Rules);
+    assert!(now.condition.animal);
+    let animal = now.as_animal.unwrap();
+    assert_eq!(animal.condition, now.condition);
+    assert_eq!(animal.computed_attributes.body, 5);
+    assert_eq!(animal.physical_condition_monitor, 11);
+    assert!(animal.as_animal.is_none());
+    let resists = |c| {
+        let tests = pools::of(c, &[]).tests;
+        tests
+            .iter()
+            .find(|t| t.name == "Resist damage")
+            .unwrap()
+            .value
+    };
+    // Body.
+    let human = SR5Rules.apply_improvements(&base, &[]);
+    assert_eq!((resists(&human), resists(&animal)), (3, 5));
+}
+
+/// Files of Chummer have the weapons of the body among what was bought.
+#[test]
+fn bodily_weapons_of_files_follow_the_form() {
+    let item = |name: &str| {
+        json!({"id": name, "kind": "weapons/weapons", "name": name, "rating": 0, "quantity": 1,
+            "equipped": true, "data": {"type": "Melee", "damage": "({STR})P"}})
+    };
+    let mut d = draft(json!({"items": [
+        item("Bite (Test Form)"), item("Talons (Test Form)"), item("Knife")
+    ]}));
+    d.racial_limits.as_mut().unwrap().bonus = Some(json!({"naturalweapon": [
+        {"name": "Bite (Test Form)", "damage": "({STR})P"},
+        {"name": "Talons (Test Form)", "damage": "({STR})P"},
+    ]}));
+    let names = |base: &CharacterBase| {
+        let now = SR5Rules.apply_improvements(base, &[]);
+        let all = arms::of(&now, &Default::default()).weapons.into_iter();
+        let all = all.map(|w| w.name).filter(|n| n != "Unarmed Attack");
+        all.collect::<Vec<_>>()
+    };
+    let base = d.as_base();
+    let talons = "Talons (Test Form)";
+    assert_eq!(names(&base), [talons, "Knife"]);
+    let animal = two_forms::as_animal(&base).unwrap();
+    assert_eq!(names(&animal), ["Bite (Test Form)", talons, "Knife"]);
+
+    // The same in lists of both forms, whether the weapons are among its things or not.
+    let mut made = base.clone();
+    made.items.retain(|i| i.name == "Knife");
+    for (base, metahuman) in [(base, [talons, "Knife"]), (made, ["Knife", "Talons"])] {
+        let mut now = SR5Rules.apply_improvements(&base, &[]);
+        let mut animal = *now.as_animal.take().unwrap();
+        animal.arms = arms::of(&animal, &Default::default());
+        now.arms = arms::of(&now, &Default::default());
+        let now = two_forms::joined(now, Some(animal));
+        let names = |all: &[arms::WeaponStats]| {
+            let all = all.iter().map(|w| w.name.clone());
+            all.filter(|n| n != "Unarmed Attack").collect::<Vec<_>>()
+        };
+        let own = &now.animal.as_ref().unwrap().weapons;
+        assert_eq!(names(own), ["Bite (Test Form)", talons]);
+        let every = names(&two_forms::every_weapon(&now));
+        assert_eq!(every[..2], metahuman);
+        assert_eq!(every[2..], ["Bite (Test Form)"]);
+    }
+}
+
+#[test]
+fn each_form_moves_its_own_way() {
+    let base = draft(json!({})).as_base();
+    let ways = |human: &str| {
+        let mut c = SR5Rules.apply_improvements(&base, &[]);
+        let line = |form: &str, walk| movement::Movement {
+            form: form.to_string(),
+            walk,
+            ..Default::default()
+        };
+        c.movement = vec![line("Animal form", 1.0), line(human, 2.0)];
+        let mut animal = *c.as_animal.take().unwrap();
+        animal.movement = vec![line("Animal form", 3.0), line(human, 4.0)];
+        let c = two_forms::joined(c, Some(animal));
+        let walks = |all: &[movement::Movement]| all.iter().map(|m| m.walk).collect::<Vec<_>>();
+        (walks(&c.movement), walks(&c.as_animal.unwrap().movement))
+    };
+    assert_eq!(ways("Metahuman form"), (vec![3.0, 2.0], vec![3.0]));
 }

@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.143.0] - 2026-12-28
+
+### Added
+
+- SR5: shapeshifters change their form on the play screen, and the game master can do it in the group's list. Dice
+  pools, limits, condition monitors, Initiative, movement and weapons are those of the form; damage, Edge, money and
+  belongings stay. The sheet's dice roller uses the same form and says which.
+- SR5: the bite and the goring horns of a shapeshifter belong to the animal, its claws to both forms (Run Faster
+  p. 102). What the game data marks for one form does nothing in the other. The sheet, the printed one too, lists what
+  the animal fights with, with the animal's numbers.
+
+### Fixed
+
+- SR4 and SR5: weapons that come with a quality, such as goring horns, claws and fangs, were missing from the weapons
+  of characters made here.
+- SR5: a shapeshifter's speed as the animal was worked out with the attributes of the metahuman.
+
 ## [0.142.0] - 2026-12-28
 
 ### Added

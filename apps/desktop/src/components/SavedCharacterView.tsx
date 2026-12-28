@@ -1,3 +1,4 @@
+import { inForm } from "../store/initiative";
 import type { ComputedCharacter } from "../store/types";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -215,6 +216,7 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
   };
 
   const attrs = saved.computed_attributes;
+  const now = inForm(saved);
   const tradition = base.magic_tradition;
 
   const hasSpells = magicOf(tradition).learnsSpells || base.edition === "SR4";
@@ -327,7 +329,8 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
 
         {/* Dice Roller */}
         <DiceRollerSection
-          attrs={attrs}
+          attrs={now.computed_attributes}
+          form={saved.as_animal ? (saved.condition.animal ? "Animal form" : "Metahuman form") : ""}
           showDice={showDice}
           setShowDice={setShowDice}
           dicePool={dicePool}
@@ -335,7 +338,7 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
           rollResults={rollResults}
           diceScrollRef={diceScrollRef}
           handleRoll={handleRoll}
-          pools={saved.pools}
+          pools={now.pools}
         />
 
         {/* Full Character Sheet (collapsible) */}

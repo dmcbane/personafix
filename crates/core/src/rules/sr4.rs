@@ -491,6 +491,7 @@ impl CharacterRules for SR4Rules {
         ComputedCharacter {
             people: Default::default(),
             animal: None,
+            as_animal: None,
             physical_condition_monitor: boxes(physical, EffectKind::PhysicalMonitor),
             stun_condition_monitor: boxes(stun, EffectKind::StunMonitor),
             initiative,

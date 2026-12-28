@@ -60,6 +60,8 @@ export interface AnimalForm {
   physical_limit: number;
   mental_limit: number;
   social_limit: number;
+  /** Part of its body. */
+  weapons: WeaponStats[];
 }
 
 export interface Ai {
@@ -2216,6 +2218,8 @@ export interface Condition {
   states?: Record<string, number>;
   /** SR6: boxes of damage, by the spirit's id. */
   spirits?: Record<string, number>;
+  /** SR5 shapeshifters: it is in its animal form. */
+  animal?: boolean;
 }
 
 /** Something that Edge can be spent on in SR6. */
@@ -2253,6 +2257,8 @@ export interface Movement {
 
 export interface ComputedCharacter {
   animal?: AnimalForm | null;
+  /** All of it as the animal. Read it with `inForm`. */
+  as_animal?: ComputedCharacter | null;
   belongings: Belongings;
   validation_errors: ValidationError[];
   /** Bonuses in the game data that aren't applied yet. */

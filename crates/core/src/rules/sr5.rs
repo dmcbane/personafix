@@ -816,11 +816,13 @@ impl CharacterRules for SR5Rules {
         let old_armor = self.effective_armor(&worn) as i32;
         let armor = sheet.worn.rating.max(old_armor) + bonus(EffectKind::Armor);
 
-        let animal = two_forms::as_animal(base)
-            .and_then(|animal| two_forms::summary(&self.apply_improvements(&animal, improvements)));
+        let as_animal = two_forms::as_animal(base)
+            .map(|animal| Box::new(self.apply_improvements(&animal, improvements)));
+        let animal = as_animal.as_deref().and_then(two_forms::summary);
 
         ComputedCharacter {
             animal,
+            as_animal,
             people: Default::default(),
             physical_condition_monitor: boxes(physical, EffectKind::PhysicalMonitor),
             stun_condition_monitor: boxes(stun, EffectKind::StunMonitor),

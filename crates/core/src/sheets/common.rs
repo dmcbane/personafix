@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 use serde_json::Value;
 
 use super::{
-    Block, Monitor, Options, Row, Section, SkillOrder, Stat, Subject, Table, dice, joined, place,
-    signed, text,
+    Block, Monitor, Options, Row, Section, SkillOrder, Stat, Subject, Table, classic, dice, joined,
+    place, signed, text,
 };
 use crate::engine::{
     ai, critter, drugs, magic, pools::Situational, resonance, sr6_traits::play::Sr6State,
@@ -254,7 +254,11 @@ pub(super) fn attributes(s: &Subject) -> Section {
     s.section(
         "attributes",
         "Attributes",
-        stats(all).into_iter().chain(limbs).chain(animal(s)),
+        stats(all)
+            .into_iter()
+            .chain(limbs)
+            .chain(animal(s))
+            .chain(animal_weapons(s)),
     )
 }
 
@@ -291,6 +295,16 @@ fn animal(s: &Subject) -> Option<Block> {
         s.number("animal_value", "Rating"),
     ];
     Table::block("", columns, rows.collect())
+}
+
+/// What the animal fights with, with the animal's numbers.
+fn animal_weapons(s: &Subject) -> Option<Block> {
+    let own = s.character.animal.iter().flat_map(|a| &a.weapons);
+    let mut block = classic::weapon_table(s, own)?;
+    if let Block::Table(table) = &mut block {
+        table.title = s.t("Animal form");
+    }
+    Some(block)
 }
 
 /// SR4 acts several times; the others add dice.

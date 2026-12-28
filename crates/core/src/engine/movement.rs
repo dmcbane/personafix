@@ -9,6 +9,7 @@ use super::{
     pools::attribute,
     sheet::{agility_of_legs, agility_without_limbs},
 };
+use crate::model::said::k;
 use crate::model::{character::ComputedCharacter, edition::Edition, rule_table::Rule};
 use crate::rules::{sr5::SR5Rules, traits::CharacterRules};
 
@@ -27,6 +28,10 @@ pub struct Rates {
     pub run: [f64; 3],
     pub sprint: [f64; 3],
 }
+
+/// The forms of a shapeshifter.
+pub const ANIMAL: &str = k("Animal form");
+pub const METAHUMAN: &str = k("Metahuman form");
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]

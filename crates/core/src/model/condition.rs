@@ -33,6 +33,8 @@ pub struct Condition {
     pub states: BTreeMap<String, u32>,
     /// SR6: boxes of damage, by the spirit's id.
     pub spirits: BTreeMap<String, u32>,
+    /// SR5 shapeshifters: it is in its animal form.
+    pub animal: bool,
 }
 
 /// How an SR5 character is in the Matrix now, and how its drones are set up.

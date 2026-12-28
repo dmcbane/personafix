@@ -160,6 +160,9 @@ fn character(of: &ComputedCharacter, share: Share) -> ComputedCharacter {
         plain_items(&mut base.items);
         c.people.calendar.clear();
     }
+    c.as_animal = c
+        .as_animal
+        .map(|animal| Box::new(character(&animal, share)));
     c
 }
 

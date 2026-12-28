@@ -104,7 +104,10 @@ fn weapon(s: &Subject, w: &WeaponStats) -> Row {
     }
 }
 
-fn weapon_table<'a>(s: &Subject, all: impl Iterator<Item = &'a WeaponStats>) -> Option<Block> {
+pub(super) fn weapon_table<'a>(
+    s: &Subject,
+    all: impl Iterator<Item = &'a WeaponStats>,
+) -> Option<Block> {
     let columns = vec![
         s.wide("weapon", "Weapon"),
         s.number("dice", "Dice"),

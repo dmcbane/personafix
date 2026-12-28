@@ -6,7 +6,7 @@ import { wounded } from "../../host";
 import { saveCondition } from "../../store/characterStore";
 import type { Hub, Listed } from "../../store/hubs";
 import { useHubStore } from "../../store/hubs";
-import { conditionWith, initiativeAt, monitors, placeAt, slowedBy } from "../../store/initiative";
+import { conditionWith, inForm, initiativeAt, monitors, placeAt, slowedBy } from "../../store/initiative";
 import { saver } from "../../store/saver";
 import type { CharacterSummary, ComputedCharacter, Condition, Edition, Fight, Fighter, HouseRules, Opponent, OtherModifier, Surroundings } from "../../store/types";
 import { fmtErr } from "../../utils";
@@ -57,7 +57,9 @@ export default function FightView({ campaign, house, people, onOpen, onBack }: {
   onBack: () => void;
 }) {
   const { edition } = campaign;
-  const [group, setGroup] = useState<Record<string, ComputedCharacter>>({});
+  const [sheets, setGroup] = useState<Record<string, ComputedCharacter>>({});
+  /** Each in the form it is in. */
+  const group = useMemo(() => Object.fromEntries(Object.entries(sheets).map(([id, saved]) => [id, inForm(saved)])), [sheets]);
   const [fight, setFight] = useState<Fight | null>(null);
   /** Before the last turn, and what ended with it. */
   const [before, setBefore] = useState<{ fight: Fight; gone: OtherModifier[] } | null>(null);

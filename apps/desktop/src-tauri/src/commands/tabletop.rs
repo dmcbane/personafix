@@ -1,5 +1,6 @@
 //! Files for virtual tabletops.
 
+use personafix_core::engine::two_forms;
 use personafix_core::model::{items::OwnedItem, said::Said};
 use personafix_import_export::tabletop::{self, Target};
 use sqlx::SqlitePool;
@@ -25,12 +26,13 @@ pub async fn export_tabletop_db(
     path: &str,
     target: Target,
 ) -> Result<Vec<Said>, AppError> {
-    let character = with_pools(get_character_db(pool, id).await?, game).await?;
+    let mut character = with_pools(get_character_db(pool, id).await?, game).await?;
+    character.arms.weapons = two_forms::every_weapon(&character);
     let mut unloaded = get_character_db(pool, id).await?;
     for item in &mut unloaded.base.items {
         empty(item);
     }
-    let unloaded = with_pools(unloaded, game).await?.arms.weapons;
+    let unloaded = two_forms::every_weapon(&with_pools(unloaded, game).await?);
     let extras = load_extras_db(pool, id).await?;
     let made =
         tabletop::file(&character, &unloaded, &extras, target).map_err(AppError::validation)?;

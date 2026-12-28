@@ -16,7 +16,7 @@ use personafix_core::engine::{
     resonance::{self, Resonance},
     sheet,
     sr6_magic::Sr6Magic,
-    vehicles,
+    two_forms, vehicles,
 };
 use personafix_core::ledger::{events::LedgerEvent, projection};
 use personafix_core::model::said::Said;
@@ -293,6 +293,18 @@ pub async fn get_character_db(pool: &SqlitePool, id: &str) -> Result<ComputedCha
 /// The character with its dice pools and weapons, for which the game data has the skills and
 /// ranges.
 pub async fn with_pools(
+    mut computed: ComputedCharacter,
+    game: Option<&SqlitePool>,
+) -> Result<ComputedCharacter, AppError> {
+    let animal = match computed.as_animal.take() {
+        Some(animal) => Some(Box::pin(filled(*animal, game)).await?),
+        None => None,
+    };
+    let computed = Box::pin(filled(computed, game)).await?;
+    Ok(two_forms::joined(computed, animal))
+}
+
+async fn filled(
     mut computed: ComputedCharacter,
     game: Option<&SqlitePool>,
 ) -> Result<ComputedCharacter, AppError> {

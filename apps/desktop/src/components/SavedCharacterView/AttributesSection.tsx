@@ -1,5 +1,6 @@
 import { type ComputedCharacter } from "../../store/characterStore";
 import { initiativeShown } from "../../store/helpers";
+import { weaponNumbers, weaponShown } from "../weaponNumbers";
 import StatBox from "./StatBox";
 import { t } from "../../lang";
 
@@ -53,6 +54,12 @@ export default function AttributesSection({
             <StatBox label={t("Mental limit")} value={animal.mental_limit} />
             <StatBox label={t("Social limit")} value={animal.social_limit} />
           </div>
+          {animal.weapons.map((w) => (
+            <p key={w.name} className="text-xs font-mono text-cyber-text-dim mt-1">
+              <span className="text-cyber-text">{weaponShown(w.name)}</span>{" "}
+              {[w.pool !== null && t("{n} dice", { n: w.pool }), ...weaponNumbers(w).map(([label, value]) => `${t(label)} ${value}`)].filter(Boolean).join(" · ")}
+            </p>
+          ))}
         </>
       )}
     </div>

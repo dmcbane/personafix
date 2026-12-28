@@ -227,7 +227,7 @@ async fn sample(pool: &SqlitePool, edition: Edition, critter: bool) -> Value {
         // What was in both of them is gone.
         json!({"ItemRemoved": {"item_id": "i9", "item_name": "Thing", "reason": "r"}}),
         json!({"ConditionChanged": {"now": {
-            "matrix": {"i1": 1}, "vehicles": {"i4": 1}, "states": {"s": 1}, "spirits": {"s": 1},
+            "matrix": {"i1": 1}, "vehicles": {"i4": 1}, "states": {"s": 1}, "spirits": {"s": 1}, "animal": true,
             "sustained": [{"name": "Glow", "category": "c", "drain": 1, "focus": "f", "of": "s", "hits": 1,
                 "force": 1}],
             "preparations": [{"id": "p", "name": "Glow", "category": "c", "force": 1,
