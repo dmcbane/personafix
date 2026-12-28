@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `make game-data` makes `game_data.db` from scratch and `make rebuild-game-data` makes it anew, leaving the old file alone if something fails. `make game-data-status` shows which sources are missing, and `make copy-book-data` copies the private ones from another machine. `docs/setup.md` describes it all.
+
+### Fixed
+
+- `make help` left out the targets with a digit in their name.
+
 ## [0.132.0] - 2026-12-27
 
 ### Added

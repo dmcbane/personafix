@@ -48,10 +48,11 @@ Rules text and tables of the books aren't in this repository. The app works on a
 make yourself:
 
 ```sh
-make chummer-data        # SR4 and SR5, from the Chummer projects
-make extract-sr6-book    # SR6, from your own PDFs in vendor/6e-books/ (needs poppler)
-make migrate             # writes game_data.db
+make game-data           # fetches the Chummer data, reads your SR6 PDFs in vendor/6e-books/, writes game_data.db
+make rebuild-game-data   # makes it anew after a change in vendor/ or an update of personafix
 ```
+
+See [Setting up a new machine](docs/setup.md) for what each step needs and for private corrections.
 
 ### Build Production Installers
 
