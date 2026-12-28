@@ -446,7 +446,7 @@ pub(crate) fn many(v: Option<&Value>) -> Vec<&Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::catalog::{Filter, load_dir, xml_to_json};
+    use crate::catalog::{load_dir, xml_to_json};
     use personafix_core::rules::{sr4::SR4Rules, sr5::SR5Rules, traits::CharacterRules};
     use serde_json::json;
     use std::path::Path;
@@ -534,7 +534,7 @@ mod tests {
         ];
         let mut different = Vec::new();
         for (dir, edition, rules, at_least) in editions {
-            let catalog = load_dir(&vendor.join(dir), Filter::Everything).unwrap();
+            let catalog = load_dir(&vendor.join(dir)).unwrap();
             let priorities: Vec<_> = catalog
                 .items
                 .iter()

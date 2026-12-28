@@ -32,12 +32,11 @@ fn invalid(message: String) -> DataError {
     DataError::Invalid(message)
 }
 
-/// Animals, then spirits and sprites. Those that aren't in the books are left out.
+/// Animals, then spirits and sprites.
 async fn entries(pool: &SqlitePool) -> DataResult<Vec<Value>> {
     let mut all = load(pool, KIND).await?;
     all.extend(load(pool, SPIRITS).await?);
     all.extend(load(pool, SPRITES).await?);
-    all.retain(|e| e["notInBook"] != true);
     Ok(all)
 }
 
@@ -535,12 +534,10 @@ mod tests {
             "powerList": ["Buzz"], "powers": [{"name": "Buzz", "test": "Digging + Resonance",
                 "against": "Firewall", "summary": "annoys"}],
         });
-        let other = json!({"id": "imp", "name": "Imp", "category": "Spirits", "notInBook": true});
         for (kind, data) in [
             (KIND, mole),
             (SPIRITS, fog),
             (SPRITES, gnat),
-            (SPIRITS, other),
             (
                 POWERS,
                 json!({"id": "hum", "name": "Hum", "source": "XX", "page": "5",
@@ -666,6 +663,5 @@ mod tests {
             ..Default::default()
         };
         assert!(build(&pool, &by_name).await.is_ok());
-        assert!(build(&pool, &order("imp", 1, &[])).await.is_err());
     }
 }

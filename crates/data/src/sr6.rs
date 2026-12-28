@@ -378,9 +378,8 @@ pub async fn metatypes(pool: &SqlitePool) -> DataResult<Vec<MetatypeOption>> {
     heritage.retain(|p| p["category"] == "Heritage");
     let items = offered(pool, METATYPES).await?;
     let qualities = load(pool, QUALITIES).await?;
-    let offered = items.iter().filter(|i| i["notInBook"] != true);
     let mut all = vec![];
-    for item in offered {
+    for item in &items {
         all.extend(options(item, &heritage, &qualities)?);
     }
     Ok(all)
@@ -390,7 +389,6 @@ pub async fn metatypes(pool: &SqlitePool) -> DataResult<Vec<MetatypeOption>> {
 
 pub async fn skills(pool: &SqlitePool) -> DataResult<Vec<SkillFacts>> {
     let items = load(pool, "skills/skills").await?;
-    let offered = items.iter().filter(|i| i["notInBook"] != true);
     let fact = |item: &Value| {
         let untrained = item["untrained"].as_bool();
         let suggested = item["specializations"].as_array().into_iter().flatten();
@@ -406,7 +404,7 @@ pub async fn skills(pool: &SqlitePool) -> DataResult<Vec<SkillFacts>> {
             ..Default::default()
         })
     };
-    offered.map(fact).collect()
+    items.iter().map(fact).collect()
 }
 
 // -- Qualities --
@@ -558,7 +556,7 @@ pub async fn qualities(pool: &SqlitePool) -> DataResult<QualityList> {
     let attributes: Vec<String> = ATTRIBUTES.iter().map(|a| a.2.to_string()).collect();
     let mut list = QualityList::default();
     for item in &offered(pool, QUALITIES).await? {
-        if item["notInBook"] == true || item["isGroup"] == true {
+        if item["isGroup"] == true {
             continue;
         }
         let place = say!(
@@ -852,7 +850,6 @@ mod tests {
                 "allergenKarmaModifier": {"Owl": 0, "Cat": 4}, "severityKarmaModifier": {"Bad": 0, "Mild": 3}}),
             json!({"id": "odd", "name": "Odd", "category": "Positive", "karmaMissing": true, "source": "XX", "page": "8"}),
             json!({"id": "horns", "name": "Horns", "category": "Positive", "karma": "2", "metagenic": true}),
-            json!({"id": "fork", "name": "Fork", "category": "Positive", "karma": "2", "notInBook": true}),
         ] {
             items.push((QUALITIES, q));
         }

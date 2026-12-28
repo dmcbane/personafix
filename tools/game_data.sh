@@ -11,7 +11,7 @@ cd "$(dirname "$0")/.."
 MAKE=${MAKE:-make}
 out=game_data.db
 new=target/game_data.new.db
-chummer="vendor/chummer5a/Chummer/data vendor/ChummerGenSR4/bin/data vendor/chummer6e/Chummer/data"
+chummer="vendor/chummer5a/Chummer/data vendor/ChummerGenSR4/bin/data"
 books=vendor/6e-books
 core="Shadowrun_Sixth_World_Core_Rulebook_City_Edition_Hong_Kong.pdf"
 companion="Shadowrun_Sixth_World_Companion_(Core_Character_Rulebook).pdf"
@@ -34,7 +34,7 @@ status() {
     line "$dir" "$there" "needed; \`make chummer-data\` fetches it"
   done
   there=no; has_json vendor/sr6-book && there=yes
-  line "vendor/sr6-book" "$there" "without it, SR6 has only a few entries; read from your PDFs or copied"
+  line "vendor/sr6-book" "$there" "without it, there is no SR6; read from your PDFs or copied"
   for dir in sr4 sr5 sr6; do
     there=no; has_json "vendor/$dir-book/corrections" && there=yes
     line "vendor/$dir-book/corrections" "$there" "optional, made by hand; \`make copy-book-data\` copies it from another machine"
@@ -48,7 +48,7 @@ read_sr6_book() {
     return
   fi
   if [ ! -f "$books/$core" ] || [ ! -f "$books/$companion" ]; then
-    echo "warning: no SR6 book data, and not both PDFs in $books/. SR6 will have only a few entries." >&2
+    echo "warning: no SR6 book data, and not both PDFs in $books/. There will be no SR6." >&2
     return
   fi
   if ! command -v pdftohtml >/dev/null 2>&1 || ! command -v python3 >/dev/null 2>&1; then

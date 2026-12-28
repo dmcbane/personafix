@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `make game-data` makes `game_data.db` from scratch and `make rebuild-game-data` makes it anew, leaving the old file alone if something fails. `make game-data-status` shows which sources are missing, and `make copy-book-data` copies the private ones from another machine. `docs/setup.md` describes it all.
 
+### Changed
+
+- SR6 game data comes from your own books alone. Chummer's SR6 fork is no longer fetched or read, only `make check-sr6-book` still compares with it if `make chummer6e-data` fetched it. After updating, run `make extract-sr6-book` and `make rebuild-game-data`: the list of books needs entries that older files lack, and older game data still has a few entries of the fork.
+
 ### Fixed
 
 - `make help` left out the targets with a digit in their name.

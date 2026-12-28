@@ -52,7 +52,7 @@ Cargo workspace:
 
 - **`crates/data`** — `GameDataRepository` trait + SQLite implementation. SQLite migrations in `crates/data/migrations/`.
 
-- **`crates/migrate`** — Makes `game_data.db` from the data files of ChummerGenSR4/Chummer5a/chummer6e, private corrections and the SR6 books (`make migrate`).
+- **`crates/migrate`** — Makes `game_data.db` from the data files of ChummerGenSR4/Chummer5a, private corrections and the SR6 books (`make migrate`).
 
 - **`crates/import-export`** — Chummer character files (`.chum`, `.chum5`), reading and writing.
 
