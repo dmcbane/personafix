@@ -1,16 +1,13 @@
 //! SR6 entries extracted from the user's own books by `tools/sr6_book/extract.py`.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
 
-use personafix_data::catalog::{CatalogItem, SR6_BOOKS};
+use personafix_data::catalog::CatalogItem;
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
 use crate::error::{MigrateError, MigrateResult};
-
-/// Kinds the book describes completely. The Chummer fork's version of these has another shape.
-const REPLACED_WHOLE: [&str; 1] = ["priorities/priorities"];
 
 #[derive(Deserialize)]
 struct KindFile {
@@ -72,61 +69,14 @@ fn catalog_item(kind: &str, data: Map<String, Value>) -> Result<CatalogItem, Str
     })
 }
 
-pub struct Merged {
-    pub items: Vec<CatalogItem>,
-    pub replaced: usize,
-    /// Fork entries that cite one of the user's books, but that the book doesn't have.
-    pub not_in_book: Vec<String>,
-}
-
-/// The book wins: it replaces every fork entry of the same kind and name.
-pub fn merge(fork: Vec<CatalogItem>, book: Vec<CatalogItem>) -> Merged {
-    let mut names: HashMap<&str, HashSet<String>> = HashMap::new();
-    for item in &book {
-        let of_kind = names.entry(&item.kind).or_default();
-        of_kind.insert(plain(&item.name));
-        of_kind.insert(plain(without_brackets(&item.name)));
-        // Fork names for the same thing, set by hand where the spelling differs.
-        for name in item.data["replaces"].as_array().into_iter().flatten() {
-            of_kind.extend(name.as_str().map(plain));
-        }
-    }
-
-    let mut kept = Vec::new();
-    let mut not_in_book = Vec::new();
-    let mut replaced = 0;
-    for mut item in fork {
-        let known = names.get(item.kind.as_str()).is_some_and(|n| {
-            n.contains(&plain(&item.name)) || n.contains(&plain(without_brackets(&item.name)))
-        });
-        if known || (REPLACED_WHOLE.contains(&item.kind.as_str()) && !book.is_empty()) {
-            replaced += 1;
-            continue;
-        }
-        if SR6_BOOKS.contains(&item.source.as_str()) {
-            not_in_book.push(format!("{} {}", item.kind, item.name));
-            if let Value::Object(data) = &mut item.data {
-                data.insert("notInBook".to_string(), Value::Bool(true));
-            }
-        }
-        kept.push(item);
-    }
-    kept.extend(book);
-    Merged {
-        items: kept,
-        replaced,
-        not_in_book,
-    }
-}
-
-fn without_brackets(name: &str) -> &str {
-    name.split(['(', '[']).next().unwrap_or(name)
-}
-
-fn plain(name: &str) -> String {
-    name.chars()
-        .filter(|c| c.is_alphanumeric())
-        .flat_map(char::to_lowercase)
+/// Books that entries cite, but that aren't in the list of books. A table can't choose those, as
+/// happens with files read by an older extractor.
+pub fn unlisted(items: &[CatalogItem]) -> BTreeSet<&str> {
+    let books = items.iter().filter(|i| i.kind == "books/books");
+    let listed: HashSet<_> = books.filter_map(|i| i.data["code"].as_str()).collect();
+    let cited = items.iter().map(|i| i.source.as_str());
+    cited
+        .filter(|s| !s.is_empty() && !listed.contains(s))
         .collect()
 }
 
@@ -188,36 +138,11 @@ mod tests {
     }
 
     #[test]
-    fn a_book_entry_can_name_what_it_replaces() {
-        let mut entry = item("q", "Colour Blind", "SR6");
-        entry.data["replaces"] = json!(["Color Sight"]);
-        let merged = merge(vec![item("q", "Color Sight", "SR6")], vec![entry]);
-        assert_eq!((merged.replaced, merged.items.len()), (1, 1));
-    }
-
-    #[test]
-    fn the_book_replaces_entries_of_the_same_name_only() {
-        let fork = vec![
-            item("q", "Loud hum (Soft)", "SR6"),
-            item("q", "Invented", "SR6"),
-            item("q", "Elsewhere", "BTB"),
-            item("other", "Loud Hum", "SR6"),
-            item("q", "Bang", "FS"),
-            item("priorities/priorities", "A - 1", "SR5"),
-        ];
-        let merged = merge(fork, vec![item("q", "Loud Hum", "SR6")]);
-        let names: Vec<_> = merged.items.iter().map(|i| i.name.as_str()).collect();
-        assert_eq!(
-            names,
-            ["Invented", "Elsewhere", "Loud Hum", "Bang", "Loud Hum"]
-        );
-        assert_eq!(merged.replaced, 2);
-        assert_eq!(
-            merged.not_in_book,
-            ["q Invented", "other Loud Hum", "q Bang"]
-        );
-        assert_eq!(merged.items[0].data["notInBook"], true);
-        assert!(merged.items[1].data.get("notInBook").is_none());
+    fn books_missing_from_the_list_are_named() {
+        let mut listed = item("books/books", "Hum Rules", "");
+        listed.data["code"] = json!("HUM");
+        let items = [listed, item("q", "Loud", "HUM"), item("q", "Bang", "BNG")];
+        assert_eq!(unlisted(&items), BTreeSet::from(["BNG"]));
     }
 
     /// Reads the user's own data, so it names no entry in the code.

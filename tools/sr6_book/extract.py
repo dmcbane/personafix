@@ -112,8 +112,10 @@ def absent(books):
 
 def extract(folder, aliases=None):
     core = read_core(folder / CORE)
+    core.add_itself("Shadowrun 6th Edition", 2)
     extra = kinds.Book(layout.read_pdf(folder / COMPANION), "SWC")
     extra.aliases = aliases or {}
+    extra.add_itself("Shadowrun Sixth World Companion", 2)
     for step in COMPANION_STEPS:
         kinds.run(extra, step)
     for item in core.items:

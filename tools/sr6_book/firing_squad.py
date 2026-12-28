@@ -450,9 +450,7 @@ def networks(book):
 
 
 def itself(book):
-    """The book in the list that a table chooses from. The fork lists the other two."""
-    book.add("books/books", "Shadowrun: Firing Squad", 2, code=book.source)
-    book.items[-1]["source"] = ""
+    book.add_itself("Shadowrun: Firing Squad", 2)
 
 
 STEPS = (itself, weapons, grenades, ammunition, customizing, armor, edge, qualities, martial_arts, networks)

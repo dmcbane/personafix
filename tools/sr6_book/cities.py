@@ -55,8 +55,8 @@ def book(pages, city):
 
 def itself(book):
     """The city in the list of books that a table chooses from."""
-    book.add("books/books", f"City Edition: {BY_SOURCE[book.source].name}", BY_SOURCE[book.source].qualities[0] + 1, code=book.source)
-    book.items[-1]["source"] = ""
+    city = BY_SOURCE[book.source]
+    book.add_itself(f"City Edition: {city.name}", city.qualities[0] + 1)
 
 
 def qualities(book):

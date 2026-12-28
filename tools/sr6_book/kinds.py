@@ -105,6 +105,10 @@ class Book:
         self.items.append(item)
         return item
 
+    def add_itself(self, name, page):
+        """The book in the list that a table chooses from."""
+        self.add("books/books", name, page, code=self.source)["source"] = ""
+
     def read(self, where, reader, text):
         """Apply a reader of values.py; what it can't read is reported and kept as text."""
         try:

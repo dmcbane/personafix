@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use personafix_core::engine::requirements::{Facts, check};
-use personafix_data::catalog::{Filter, load_dir};
+use personafix_data::catalog::load_dir;
 
 /// Conditions the checker reports instead of deciding.
 const NOT_DECIDED: [(&str, &str); 15] = [
@@ -87,12 +87,8 @@ fn every_condition_is_known() {
     let vendor = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../vendor");
     let mut unexpected = BTreeSet::new();
     let mut checked = 0;
-    for (dir, filter) in [
-        ("ChummerGenSR4/bin/data", Filter::Everything),
-        ("chummer5a/Chummer/data", Filter::Everything),
-        ("chummer6e/Chummer/data", Filter::SixthEditionOnly),
-    ] {
-        for item in load_dir(&vendor.join(dir), filter).unwrap().items {
+    for dir in ["ChummerGenSR4/bin/data", "chummer5a/Chummer/data"] {
+        for item in load_dir(&vendor.join(dir)).unwrap().items {
             if item.data.get("required").is_none() && item.data.get("forbidden").is_none() {
                 continue;
             }

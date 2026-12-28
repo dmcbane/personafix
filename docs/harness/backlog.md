@@ -299,7 +299,7 @@ Ground rules for every item and every agent brief:
   formats from the source; write original code. Never translate the C#. Never commit vendor data.
 - **6e:** data comes from Dale's own books, as PDFs in `vendor/6e-books/` (core rulebook, Hong Kong printing, and
   the Sixth World Companion; Firing Squad and the city chapters of the Berlin and Seattle printings are there
-  too, but not read yet, see PF-10 and PF-19). The book wins over `vendor/chummer6e`, which only cross-checks. This
+  too, but not read yet, see PF-10 and PF-19). `vendor/chummer6e` only cross-checks. This
   repository is public: extracted data goes in the ignored `vendor/sr6-book/`, and no table, text or
   real entry from the books may be in code, tests, documents or `coverage.md`. Rules get a page
   reference and our own words. Leave gaps visibly empty; never fill them from memory or with 5e items.

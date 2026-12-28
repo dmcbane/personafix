@@ -457,6 +457,18 @@ class FiringSquad(unittest.TestCase):
         self.assertEqual([(i["kind"], i["code"]) for i in b.items], [("books/books", "FS")])
         self.assertEqual(b.items[0]["source"], "")  # it's no entry of a book
 
+    def test_the_core_book_and_the_companion_can_be_chosen(self):
+        pages = [layout.Page(n, 1, 1, [], 0) for n in range(3)]
+        core = lambda path: kinds.Book(pages, "SR6")  # noqa: E731
+        with (
+            unittest.mock.patch.object(extract, "read_core", core),
+            unittest.mock.patch.object(extract, "COMPANION_STEPS", ()),
+            unittest.mock.patch.object(extract.layout, "read_pdf", lambda path: pages),
+        ):
+            _, items = extract.extract(Path("no-such-folder"))
+        books = [(i["kind"], i["code"], i["source"]) for i in items]
+        self.assertEqual(books, [("books/books", "SR6", ""), ("books/books", "SWC", "")])
+
     def test_corrections_of_a_book_that_is_not_there_are_left_out(self):
         with tempfile.TemporaryDirectory() as d:
             all_ = [{"id": "fs-k-x", "field": "a", "from": 1, "to": 2}, {"add": {"kind": "k", "id": "fs-k-y"}}]
