@@ -24,6 +24,7 @@ use crate::model::{
     character::{CharacterBase, ComputedCharacter},
     items::OwnedItem,
     magic::MagicTradition,
+    rule_table::Rule,
 };
 use astral::Astral;
 use data::rules;
@@ -57,6 +58,12 @@ pub struct Sr6Magic {
     pub mentor: Option<MentorLine>,
     /// Dice to resist the drain of spells, spirits and preparations.
     pub drain: Option<i32>,
+    /// By an optional rule a dram is a hit against drain (Companion p. 148).
+    #[serde(default)]
+    pub dram_soaks: bool,
+    /// Preparations that can be made at once: 1, or Magic by the same rule.
+    #[serde(default)]
+    pub batch: i32,
     /// Of combat spells and in astral combat.
     pub attack_rating: Option<i32>,
     /// Most adjustments that a spell can have.
@@ -210,6 +217,9 @@ pub fn of(c: &ComputedCharacter) -> Option<Sr6Magic> {
     let bonuses = Bonuses::at_table(&c.base).with(&items);
     let (sustains, sustains_drain) = sustains(&c.base);
     let grade_shield = by_grade(|r| r.shield_dice);
+    let better = talent.is_some_and(|t| t.aspect().is_some());
+    let better = better && c.base.rules().on(Rule::BetterAspected);
+    let enchants = talent == Some(MagicTradition::AspectedEnchanting);
     Some(Sr6Magic {
         magic,
         lost: c.base.essence().magic_loss.into(),
@@ -231,6 +241,8 @@ pub fn of(c: &ComputedCharacter) -> Option<Sr6Magic> {
         reagents: reagents(&c.base.items),
         spirit_force: spirits::summons(talent).then(|| spirits::force(&c.base)),
         drain: tradition.as_ref().map(Tradition::drain),
+        dram_soaks: better && !enchants,
+        batch: if better && enchants { magic.max(1) } else { 1 },
         mentor: mentors::line(&c.base, a),
         attack_rating: caster.attack_rating(),
         adjustments: caster.adjustments(),

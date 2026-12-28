@@ -80,15 +80,23 @@ function Row({ of: s, saved, change, roll, hindered }: Playing & { of: Sr6State 
   );
 }
 
+/** The count of the rounds until death, by an optional rule. */
+const DOOR = "deaths-door";
+
 /** What burning, acid and poison do when a round ends (p. 51). */
 function RoundEnd({ saved, change, roll }: Playing) {
   /** Boxes that are left of each, by id. null: not rolled yet. */
   const [left, setLeft] = useState<Record<string, number> | null>(null);
   const all = harming(saved);
-  if (all.length === 0) return null;
+  const door = (saved.sr6?.play.states ?? []).find((s) => s.id === DOOR);
+  const dying = door ? saved.condition.states?.[DOOR] ?? 0 : 0;
+  if (all.length === 0 && dying === 0) return null;
+  const resisted = all.some(({ does }) => !does.unresisted);
+  const last = !!door && dying >= door.most;
   const body = saved.pools.tests.find((p) => p.name === "Resist damage");
   const dice = Math.max(0, (body?.value ?? saved.computed_attributes.body) + stateDice(saved, ["Resist damage"]));
-  const resist = () => setLeft(Object.fromEntries(all.map(({ state, level }) => {
+  const resist = () => setLeft(Object.fromEntries(all.map(({ state, does, level }) => {
+    if (does.unresisted) return [state.id, level];
     const label = anything(state.label);
     return [state.id, Math.max(0, level - (dice > 0 ? roll(dice, `${label} (${dice})`).hits : 0))];
   })));
@@ -99,13 +107,15 @@ function RoundEnd({ saved, change, roll }: Playing) {
       next = { ...next, ...hurt({ ...saved, condition: next }, boxes, does.damage === "Physical") };
       if (does.fades) next = { ...next, states: { ...next.states, [state.id]: level - 1 } };
     }
+    if (door && dying > 0) next = { ...next, states: { ...next.states, [DOOR]: Math.min(door.most, dying + 1) } };
     change({ physical: next.physical, stun: next.stun, states: next.states, edge_round: 0, edge_bank: 0 });
     setLeft(null);
   };
   return (
     <div className="border border-cyber-yellow/50 rounded p-3 flex flex-wrap items-center gap-3">
       <span className="text-sm text-cyber-yellow">{t("End of the round")}</span>
-      <Button label={t("Resist what the statuses do")} onClick={resist}>{t("Resist with {dice} dice", { dice })}</Button>
+      {last && <span className="text-xs text-cyber-red">{t("Death comes with the end of this round, unless a box of overflow is healed or Edge is burned.")}</span>}
+      {resisted && <Button label={t("Resist what the statuses do")} onClick={resist}>{t("Resist with {dice} dice", { dice })}</Button>}
       {left && all.map(({ state, does }) => (
         <span key={state.id} className="flex items-center gap-2">
           <Count
@@ -114,7 +124,7 @@ function RoundEnd({ saved, change, roll }: Playing) {
           />
         </span>
       ))}
-      {left && <Button onClick={take}>{t("Take it and start the next round")}</Button>}
+      {(left || !resisted) && <Button onClick={take}>{t("Take it and start the next round")}</Button>}
     </div>
   );
 }

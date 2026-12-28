@@ -1,6 +1,7 @@
 //! SR6: what karma can raise, at creation and in play. Core p. 68-69.
 
 use super::downtime;
+use super::habits;
 use super::learning::{Learning, Raise};
 use super::pools::SkillFacts;
 use super::sr6::{
@@ -356,7 +357,11 @@ fn price(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<(i32, i32)
         | LedgerEvent::WeekRemoved { .. }
         | LedgerEvent::HouseRulesChanged { .. }
         | LedgerEvent::Undone { .. } => return Ok(None),
-        LedgerEvent::Habit { .. } | LedgerEvent::Quickening { .. } | LedgerEvent::Ally { .. } => {
+        LedgerEvent::Habit { .. } => match habits::check(c, event)?.unwrap_or(0) {
+            0 => return Ok(None),
+            karma => (karma, karma),
+        },
+        LedgerEvent::Quickening { .. } | LedgerEvent::Ally { .. } => {
             return Err(say!("That belongs to SR4 and SR5"));
         }
         LedgerEvent::Fed { .. } => {

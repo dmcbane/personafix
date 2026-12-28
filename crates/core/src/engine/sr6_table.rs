@@ -317,3 +317,38 @@ fn swc_p144_the_edge_of_cheap_qualities_does_not_last() {
     assert_eq!(fleeting(&[]), all(false));
     assert_eq!(fleeting(&[Rule::CheapEdge]), all(true));
 }
+
+#[test]
+fn swc_p145_wounds_can_bleed_and_kill() {
+    let states = |rules: &[Rule]| {
+        let play = sheet(&sample(), rules).sr6.unwrap().play;
+        let all = play.states.into_iter();
+        all.filter(|s| ["bleeding", "deaths-door"].contains(&s.id.as_str()))
+            .collect::<Vec<_>>()
+    };
+    assert!(states(&[]).is_empty());
+    let all = states(&[Rule::Bleeding, Rule::DeathsDoor]);
+    let blood = all[0].status.as_ref().unwrap();
+    assert!(blood.unresisted && blood.damage == "Physical");
+    // As many rounds as Body.
+    assert_eq!(all[1].most, 6);
+}
+
+#[test]
+fn swc_p148_aspected_magicians_can_do_more() {
+    use crate::model::magic::MagicTradition::{self, *};
+    let magic = |talent: MagicTradition, rules: &[Rule]| {
+        let mut base = sample();
+        // Nothing here takes Essence.
+        base.items.clear();
+        (base.magic_tradition, base.attributes.magic) = (Some(talent), Some(4));
+        let magic = sheet(&base, rules).sr6.unwrap().magic.unwrap();
+        (magic.dram_soaks, magic.batch)
+    };
+    let rule = [Rule::BetterAspected];
+    assert_eq!(magic(AspectedEnchanting, &[]), (false, 1));
+    assert_eq!(magic(AspectedEnchanting, &rule), (false, 4));
+    assert_eq!(magic(AspectedSorcery, &rule), (true, 1));
+    assert_eq!(magic(AspectedConjuring, &rule), (true, 1));
+    assert_eq!(magic(Magician, &rule), (false, 1));
+}

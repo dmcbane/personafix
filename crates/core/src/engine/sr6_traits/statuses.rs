@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::play::Sr6State;
+use crate::model::rule_table::{Rule, Rules};
 use crate::model::said::{Said, k};
 use crate::say;
 
@@ -55,6 +56,9 @@ pub struct Sr6Status {
     pub no_reaction: bool,
     /// "Physical" or "Stun", for one that does its number in damage at the end of each round.
     pub damage: String,
+    /// Nothing resists that damage.
+    #[serde(default)]
+    pub unresisted: bool,
     /// The number falls by 1 each round.
     pub fades: bool,
     pub test: Option<Sr6StatusTest>,
@@ -552,9 +556,46 @@ fn firing_squad() -> Vec<Sr6State> {
     ]
 }
 
-pub fn all() -> Vec<Sr6State> {
+/// Those of optional rules (Companion p. 145).
+fn by_rule(rules: Rules, body: i32) -> Vec<Sr6State> {
+    let more = |id, label, most, text, does| Sr6State {
+        source: "Sixth World Companion p. 145".to_string(),
+        ..one(id, 0, label, most, text, does)
+    };
+    let mut all = vec![];
+    if rules.on(Rule::Bleeding) {
+        all.push(more(
+            "bleeding",
+            k("Bleeding"),
+            1,
+            say!(
+                "any healing, a trauma patch, or Biotech + Logic (4, 1 round) ends it; 2 more hits without a kit"
+            ),
+            Sr6Status {
+                unresisted: true,
+                ..harm("Physical")
+            },
+        ));
+    }
+    if rules.on(Rule::DeathsDoor) {
+        all.push(more(
+            "deaths-door",
+            k("At death's door"),
+            body.clamp(1, 255) as u32,
+            say!(
+                "rounds since the overflow began; death after {body}, unless a box of it is healed or Edge is burned",
+                body
+            ),
+            Sr6Status::default(),
+        ));
+    }
+    all
+}
+
+pub fn all(rules: Rules, body: i32) -> Vec<Sr6State> {
     let mut all = core();
     all.extend(firing_squad());
+    all.extend(by_rule(rules, body));
     all
 }
 
@@ -563,7 +604,10 @@ mod tests {
     use super::*;
 
     fn status(id: &str) -> (Sr6State, Sr6Status) {
-        let found = all().into_iter().find(|s| s.id == id).unwrap();
+        let found = all(crate::model::edition::Edition::SR6.into(), 3)
+            .into_iter()
+            .find(|s| s.id == id)
+            .unwrap();
         let does = found.status.clone().unwrap();
         (found, does)
     }
@@ -580,7 +624,7 @@ mod tests {
 
     #[test]
     fn every_status_has_its_own_id_and_cancels_known_ones() {
-        let all = all();
+        let all = all(crate::model::edition::Edition::SR6.into(), 3);
         let ids: Vec<&str> = all.iter().map(|s| s.id.as_str()).collect();
         for (i, s) in all.iter().enumerate() {
             assert!(!ids[..i].contains(&s.id.as_str()), "{} twice", s.id);

@@ -323,7 +323,7 @@ pub fn boosts() -> Vec<Sr6State> {
 }
 
 /// States that anyone can get into.
-pub fn common(willpower: i32) -> Vec<Sr6State> {
+pub fn common(rules: crate::model::rule_table::Rules, body: i32, willpower: i32) -> Vec<Sr6State> {
     let state = |id: &str, page: u32, label: &str, text: Said| Sr6State {
         id: id.to_string(),
         source: format!("p. {page}"),
@@ -346,7 +346,7 @@ pub fn common(willpower: i32) -> Vec<Sr6State> {
         ..state("spam", 108, k("In high spam"), Said::default())
     };
     let mut all = vec![shock, spam];
-    all.extend(statuses::all());
+    all.extend(statuses::all(rules, body));
     all
 }
 
@@ -500,7 +500,9 @@ mod tests {
 
     #[test]
     fn dumpshock_lasts_longer_with_less_willpower() {
-        let shock = |willpower| super::common(willpower).remove(0);
+        let shock = |willpower| {
+            super::common(crate::model::edition::Edition::SR6.into(), 3, willpower).remove(0)
+        };
         assert_eq!(shock(3).text, "for 7 minutes");
         assert_eq!(shock(12).text, "for 0 minutes");
         assert!(shock(3).no_edge && shock(3).only.is_empty());

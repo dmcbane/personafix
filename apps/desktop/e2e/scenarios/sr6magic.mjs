@@ -1,6 +1,6 @@
 // Runs on the reader's own game data, so entries are picked by position and none is named here.
 import { allow } from "./houserules.mjs";
-import { followTradition, pick, spend } from "./sr6char.mjs";
+import { followTradition, pick, spend, type } from "./sr6char.mjs";
 
 const filled = (page, label) =>
   page.until(`the list "${label}"`, (l) => document.querySelector(`select[aria-label="${l}"]`)?.options.length > 1, label);
@@ -79,6 +79,67 @@ async function earn(page, times) {
 }
 
 export default ({ page, shot, newCampaign }) => ({
+  async "SR6 optional rules: aspected magicians make preparations in batches, or spend a dram on drain"() {
+    for (const [talent, skill] of [["Enchanting", "Enchanting"], ["Sorcery", "Sorcery"]]) {
+      await newCampaign("SR6");
+      await allow(page, "Aspected magicians can do more");
+      await page.fill("Character name", talent);
+      await page.click("Start Building");
+      await priorities(page, { "Magic/Resonance": "A", Resources: "C" }, `Aspected Magician: ${talent}`);
+      await page.click("Skills");
+      await train(page, skill, 1);
+      await page.click("Gear");
+      await page.click("Gear", 1);
+      await filled(page, "Gear");
+      await page.until("the reagents", () => {
+        const select = document.querySelector('select[aria-label="Category"]');
+        const found = [...select.options].find((o) => o.text.startsWith("Magical Supplies"));
+        if (!found) return false;
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(select, found.value);
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+        return true;
+      });
+      await pick(page, "Gear", 1);
+      await type(page, "Quantity", "20");
+      await page.click("Add");
+      await spend(page);
+      await followTradition(page);
+      await filled(page, "spells");
+      await pick(page, "spells", 0);
+      await page.click("Learn spell");
+      await page.click("Save Character");
+      await page.text("// Derived Stats");
+      await page.click("⚔ Play");
+      const drams = () => page.until("the drams", () => document.body.innerText.match(/Reagents \((\d+) drams?\)/)?.[1]).then(Number);
+      const had = await drams();
+      const spent = (n) => page.until(`${n} drams less`, (left) =>
+        Number(document.body.innerText.match(/Reagents \((\d+) drams?\)/)?.[1]) === left, had - n);
+      if (talent === "Enchanting") {
+        await pick(page, "Spell to prepare", 0);
+        await page.click("Raise Reagents for each");
+        await page.click("Raise Preparations at once");
+        await page.click("Prepare");
+        await spent(2);
+        await page.text("Drain of preparing");
+        await page.click("Drain of the next, 1 left");
+        await page.click("Close drain");
+        await page.click("Raise Potency");
+        await page.click("Keep the preparation");
+        await page.until("two of them", () => document.querySelectorAll('button[aria-label^="Trigger "]').length === 2);
+        await shot("sr6-batch");
+      } else {
+        await pick(page, "Spell to cast", 0);
+        await page.click("Cast");
+        await page.evaluate(() => [...document.querySelectorAll("label")].find((l) => /A dram of reagents for a hit/.test(l.innerText)).click());
+        await press(page, "Resist with ");
+        await spent(1);
+        await shot("sr6-dram");
+      }
+      await page.click("← Sheet");
+      await page.click("← Characters");
+    }
+  },
+
   async "SR6 magic: a magician learns, bonds, casts, summons, prepares and initiates"() {
     await newCampaign("SR6");
     await page.fill("Character name", "Tealeaf");

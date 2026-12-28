@@ -438,8 +438,11 @@ pub fn arm(c: &mut ComputedCharacter) {
     let body = c.computed_attributes.body.into();
     let mut notes = vec![];
     let mut play = play::of(&bonuses, &c.pools, body, &mut notes);
-    play.states
-        .extend(play::common(c.computed_attributes.willpower.into()));
+    play.states.extend(play::common(
+        c.base.rules(),
+        body,
+        c.computed_attributes.willpower.into(),
+    ));
     if infected::lives_on_essence(&c.base) {
         play.states.extend(play::boosts());
     }

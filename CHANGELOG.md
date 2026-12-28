@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.129.0] - 2026-12-27
+
+### Added
+
+- More optional rules for SR6, off until a table turns them on: bleeding after a heavy wound, a count of rounds until death once damage overflows, tests against addiction with a price for getting rid of it, and aspected magicians who spend a dram on drain or make preparations in batches.
+
 ## [0.128.0] - 2026-12-27
 
 ### Added

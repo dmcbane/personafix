@@ -233,6 +233,10 @@ rules! {
         EdgeAsDice "Edge can be taken as a die more, and Edge actions paid with dice" Switch No, No, 0..1, Is(0);
         CheapEdge "Qualities for less than 8 karma only give Edge for skill tests, where it is used or lost" Switch No, No, 0..1, Is(0);
         EdgeActions "There are more Edge actions, and a quality for debates" Switch No, No, 0..1, Is(0);
+        Bleeding "Who takes more Physical damage at once than their Body bleeds" Switch No, No, 0..1, Is(0);
+        DeathsDoor "Overflow damage kills after as many rounds as Body, unless someone helps" Switch No, No, 0..1, Is(0);
+        BetterAspected "Aspected magicians can do more: a reagent against drain, or preparations in batches" Switch No, No, 0..1, Is(0);
+        AddictionTests "Drugs taken again within two weeks ask for a test against addiction" Switch No, No, 0..1, Is(0);
         SinKinds "SINs are national, corporate or criminal, each a quality of its own" Switch No, No, 0..1, Is(0);
         WorkForKarma "Karma can be turned into nuyen in play, and nuyen into karma" Switch No, No, 0..1, Is(0);
         KarmaToNuyen "Nuyen for a point of karma when working for the Man" Nuyen No, Is(2_000), 1..1_000_000, Is(2_000);

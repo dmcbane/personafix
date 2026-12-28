@@ -303,6 +303,8 @@ export type HabitStep =
   | { Withdrawal: { substance: string; on: boolean } }
   /** SR5: the test after weeks without it. */
   | { StayedClean: { substance: string; failed: boolean } }
+  /** SR6: 4 karma for a level less, or for each of all levels. */
+  | { Eased: { substance: string; karma_cost: number } }
   | { Belongs: { substance: string; quality: string } };
 
 export interface HabitSheet {
@@ -325,6 +327,10 @@ export interface HabitSheet {
   beaten: boolean;
   /** SR5: which attribute a failed test takes at the worst level. */
   pays: string[];
+  /** SR6: dice against addiction. */
+  dice: number | null;
+  /** SR6: days without to be rid of it, and for one level less. */
+  days: [number, number] | null;
 }
 
 /** SR5: what the Infected do with Essence. No karma: a geas. */
@@ -982,6 +988,7 @@ export interface Sr6Status {
   no_reaction: boolean;
   /** Its number in damage at the end of each round. "": none. */
   damage: "" | "Physical" | "Stun";
+  unresisted: boolean;
   fades: boolean;
   test: { attributes: string[]; hits: number; ends: boolean } | null;
   /** Ids of those that end when this one begins. */
@@ -1212,6 +1219,10 @@ export interface Sr6Magic {
   mentor: { name: string; advantages: Said[]; drawback: string; resist: number | null } | null;
   /** Dice against drain. */
   drain: number | null;
+  /** A dram can be a hit against drain. */
+  dram_soaks: boolean;
+  /** Preparations that can be made at once. */
+  batch: number;
   attack_rating: number | null;
   adjustments: number;
   spells: Sr6Spell[];

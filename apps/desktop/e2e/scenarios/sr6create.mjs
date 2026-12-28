@@ -126,6 +126,62 @@ export default ({ page, shot, newCampaign }) => ({
     await page.until("Edge at the attribute", () => document.querySelector("[data-edge]").innerText === "1");
   },
 
+  async "SR6 optional rules: bleeding, dying and addiction tests"() {
+    await newCampaign("SR6");
+    await allow(page, "Who takes more Physical damage at once", "Overflow damage kills", "Drugs taken again within two weeks");
+    await page.fill("Character name", "Rust");
+    await page.click("Start Building");
+    await page.click("Gear");
+    await spend(page);
+    await saveAndReopen(page);
+    await earn(page, 2);
+    await page.click("⚔ Play");
+    const on = (id, is) => page.until(`${is ? "" : "no "}${id}`, (i, there) => !!document.querySelector(`[data-status="${i}"]`) === there, id, is);
+    await page.click("Physical damage box 1");
+    await on("bleeding", false);
+    await page.click("Physical damage box 5");
+    await on("bleeding", true);
+    await page.click("Physical damage box 4");
+    await on("bleeding", false);
+    await page.click("Physical damage box 9");
+    await on("bleeding", true);
+    await on("deaths-door", false);
+    // Nothing resists it.
+    await page.click("Take it and start the next round");
+    await on("deaths-door", true);
+    // Body 1: one round is all there is.
+    await page.text("Death comes with the end of this round");
+    await page.evaluate(() => document.querySelector('[data-status="bleeding"]').scrollIntoView({ block: "center" }));
+    await shot("sr6-bleeding");
+    await page.click("Clear");
+    await on("bleeding", false);
+    await on("deaths-door", false);
+
+    const habits = (text, there = true) => page.until(`${there ? "" : "no "}"${text}" with the addictions`, (wanted, is) =>
+      document.querySelector("[data-habits]").innerText.replace(/\s+/g, " ").includes(wanted) === is, text, there);
+    await page.evaluate(() => { document.querySelector("[data-habits]").open = true; });
+    await page.click("Something else that is addictive…");
+    await page.fill("What it is, such as hot-sim", "Glow");
+    await page.click("Used it");
+    await habits("No test is due.");
+    await habits("Threshold 1");
+    await page.click("Used Glow again");
+    await habits("An Addiction Test is due as soon as it wears off.");
+    await page.click("Addiction Test: Glow");
+    await page.click("Failed: Glow");
+    await habits("The lifestyle costs 5 % more a month, and at least 100¥ more.");
+    await habits("No test is due.");
+    await page.click("Failed: Glow");
+    await habits("After 10 days without: rid of it for 8 karma");
+    await page.evaluate(() => document.querySelector("[data-habits]").scrollIntoView({ block: "center" }));
+    await shot("sr6-addiction");
+    await page.click("One level less: Glow");
+    await habits("After 5 days without: one level less for 4 karma");
+    await habits("rid of it for", false);
+    await page.click("One level less: Glow");
+    await habits("The lifestyle costs", false);
+  },
+
   async "SR6 optional rules: Strength in a fight, and healing"() {
     await newCampaign("SR6");
     await allow(page, "Close Combat can be rolled with Strength", "Armor turns part", "Skill with implants", "Bioware doesn't make healing harder");

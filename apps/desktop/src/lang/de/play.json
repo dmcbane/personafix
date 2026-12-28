@@ -668,5 +668,37 @@
   "{n} die | {n} dice": {
     "one": "{n} Würfel",
     "other": "{n} Würfel"
+  },
+  "One level less: {name}": "Eine Stufe weniger: {name}",
+  "Power {n}": "Stärke {n}",
+  "An Addiction Test is due as soon as it wears off.": "Eine Suchtprobe ist fällig, sobald die Wirkung nachlässt.",
+  "Without weeks in the calendar every dose counts as taken within two weeks.": "Ohne Wochen im Kalender zählt jede Dosis als innerhalb von zwei Wochen genommen.",
+  "Addiction Test: {name}": "Suchtprobe: {name}",
+  "Failed: a level more": "Misslungen: eine Stufe mehr",
+  "The lifestyle costs {percent} % more a month, and at least {nuyen}¥ more.": "Der Lebensstil kostet im Monat {percent} % mehr, mindestens aber {nuyen}¥ mehr.",
+  "Rid of it: {name}": "Davon los: {name}",
+  "A dram of reagents for a hit": "Ein Dram Reagenzien für einen Erfolg",
+  "Reagents for each": "Reagenzien für jedes",
+  "Preparations at once": "Präparate auf einmal",
+  "Drain of the next, {n} left": "Entzug des nächsten, noch {n}",
+  "Death comes with the end of this round, unless a box of overflow is healed or Edge is burned.": "Mit dem Ende dieser Runde kommt der Tod, wenn kein überzähliges Kästchen geheilt oder Edge verbrannt wird.",
+  "That belongs to SR6": "Das gehört zu SR6",
+  "The house rules don't have tests against addiction": "Die Hausregeln sehen keine Suchtproben vor",
+  "A level less costs {karma} karma": "Eine Stufe weniger kostet {karma} Karma",
+  "any healing, a trauma patch, or Biotech + Logic (4, 1 round) ends it; 2 more hits without a kit": "jede Heilung, ein Traumapatch oder Biotech + Logik (4, 1 Runde) beendet es; ohne Ausrüstung 2 Erfolge mehr",
+  "rounds since the overflow began; death after {body}, unless a box of it is healed or Edge is burned": "Runden seit den ersten überzähligen Kästchen; nach {body} der Tod, wenn keines davon geheilt oder Edge verbrannt wird",
+  "Bleeding": "Blutend",
+  "At death's door": "An der Schwelle des Todes",
+  "Who takes more Physical damage at once than their Body bleeds": "Wer auf einmal mehr körperlichen Schaden nimmt, als die Konstitution beträgt, blutet",
+  "Overflow damage kills after as many rounds as Body, unless someone helps": "Überzähliger Schaden tötet nach so vielen Runden wie Konstitution, wenn niemand hilft",
+  "Aspected magicians can do more: a reagent against drain, or preparations in batches": "Aspektzauberer können mehr: ein Reagens gegen Entzug oder mehrere Präparate auf einmal",
+  "Drugs taken again within two weeks ask for a test against addiction": "Wer innerhalb von zwei Wochen wieder Drogen nimmt, muss eine Suchtprobe ablegen",
+  "After {n} day without: one level less for {karma} karma | After {n} days without: one level less for {karma} karma": {
+    "one": "Nach {n} Tag ohne: eine Stufe weniger für {karma} Karma",
+    "other": "Nach {n} Tagen ohne: eine Stufe weniger für {karma} Karma"
+  },
+  "After {n} day without: rid of it for {karma} karma | After {n} days without: rid of it for {karma} karma": {
+    "one": "Nach {n} Tag ohne: davon los für {karma} Karma",
+    "other": "Nach {n} Tagen ohne: davon los für {karma} Karma"
   }
 }

@@ -171,6 +171,7 @@ export function formatEvent(evt: LedgerEvent): { label: string; detail: string; 
       const { substance, failed } = step.StayedClean;
       return { label: failed ? t("Couldn't stay clean: {name}", { name: drug(substance) }) : t("Stayed clean: {name}", { name: drug(substance) }), detail: "", color: PURPLE };
     }
+    if ("Eased" in step) return { label: t("One level less: {name}", { name: drug(step.Eased.substance) }), detail: `${step.Eased.karma_cost}k`, color: PURPLE };
     if ("Belongs" in step) return { label: t("What {name} belongs to", { name: drug(step.Belongs.substance) }), detail: "", color: PURPLE };
     const { substance, failed, quality, attribute } = step.Tested;
     return {

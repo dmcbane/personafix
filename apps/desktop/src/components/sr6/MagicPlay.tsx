@@ -196,17 +196,26 @@ function Drams({ saved, magic, force, busy, change, apply, what }: Own & { force
 }
 
 /** Rolls against drain, and fills the boxes that are left. */
-function Resist({ saved, magic, wounds, resisting, change, roll, drain, done }: Props & { drain: Drain; done: () => void }) {
+function Resist({ saved, magic, wounds, resisting, busy, apply, change, roll, drain, done }: Props & { drain: Drain; done: () => void }) {
   const [value, setValue] = useState(drain.value);
   const [centered, setCentered] = useState(false);
   const [left, setLeft] = useState<number | null>(null);
   const [chosen, setChosen] = useState(drain.physical);
+  const [soaking, setSoaking] = useState(false);
+  // By an optional rule, for spells and spirits (Companion p. 148).
+  const soaks = magic.dram_soaks && drain.physical === null;
   // What is left of most drain does Physical damage if it is above Magic (p. 132, 147, 150).
   const physical = chosen ?? (left !== null && left > magic.magic);
   const take = () => {
     if (left === null) return;
     change(hurt(saved, left, physical));
     done();
+  };
+  const resist = () => {
+    const dram = soaking ? 1 : 0;
+    if (dram > 0) apply(spendReagents(magic, dram));
+    setLeft(Math.max(0, value - dram - roll(Math.max(0, dice), t("Drain of {name}", { name: drain.what })).hits));
+    setSoaking(false);
   };
   const dice = drain.dice + wounds + resisting + (centered ? magic.grade_drain : 0);
   return (
@@ -215,7 +224,10 @@ function Resist({ saved, magic, wounds, resisting, change, roll, drain, done }: 
       <Count label={t("Drain")} value={value} max={99} onChange={(n) => { setValue(n); setLeft(null); }} />
       {magic.grade_drain > 0 && <Check checked={centered} onChange={setCentered}>{t("With the metamagic, a Minor Action (+{n})", { n: magic.grade_drain })}</Check>}
       {chosen !== null && <Check checked={chosen} onChange={setChosen}>{t("Physical")}</Check>}
-      <Button onClick={() => setLeft(Math.max(0, value - roll(Math.max(0, dice), t("Drain of {name}", { name: drain.what })).hits))}>
+      {soaks && (
+        <Check checked={soaking} disabled={busy || lacking(magic, 1) !== ""} onChange={setSoaking}>{t("A dram of reagents for a hit")}</Check>
+      )}
+      <Button onClick={resist}>
         {t("Resist with {dice} dice", { dice: Math.max(0, dice) })}
       </Button>
       {left !== null && left > 0 && <Button onClick={take}>{t("Take {left} {type}", { left, type: physical ? t("Physical") : t("Stun") })}</Button>}
@@ -479,6 +491,9 @@ function Prepare(props: Own) {
   const [trigger, setTrigger] = useState("Command");
   const [reagents, setReagents] = useState(0);
   const [potency, setPotency] = useState(0);
+  /** By an optional rule several are made at once, and each has its own drain (Companion p. 148). */
+  const [many, setMany] = useState(1);
+  const [undrained, setUndrained] = useState(0);
   const pool = magic.rolls.find((r) => r.name === "Make a preparation")?.pool ?? 0;
   // Only its maker can trigger a Health spell (p. 150).
   const triggers = Object.keys(TRIGGERS).filter((o) => spell?.category !== "Health" || o === "Command");
@@ -487,17 +502,23 @@ function Prepare(props: Own) {
   const value = Math.max(0, hours - reagents);
   const make = () => {
     if (!spell) return;
-    if (reagents > 0) apply(spendReagents(magic, reagents));
+    if (reagents > 0) apply(spendReagents(magic, reagents * many));
     setPotency(Math.max(0, act(pool, t("Prepare {name}", { name: shown(SPELL, spell.name) })).hits - roll(value, t("Against the preparation")).hits));
+    drained(many);
+  };
+  const drained = (of: number) => {
+    if (!spell) return;
     resist(t("preparing {name}", { name: shown(SPELL, spell.name) }), value);
+    setUndrained(of - 1);
   };
   const keep = () => {
     const data = saved.base.spells.find((s) => s.id === spell?.id)?.data;
     if (!spell || !data) return;
     const adjusted = { ...data, magic: { ...(data.magic as object | undefined), ampUp: amp, moreArea: area } };
-    const item = newItem({ kind: PREPARATION, name: spell.name, rating: potency, choice: by, data: adjusted });
-    apply([{ ItemAcquired: { item, parent_id: null, nuyen: 0, karma: 0 } }]);
+    const made = () => newItem({ kind: PREPARATION, name: spell.name, rating: potency, choice: by, data: adjusted });
+    apply(Array.from({ length: many }, () => ({ ItemAcquired: { item: made(), parent_id: null, nuyen: 0, karma: 0 } })));
     choose("");
+    setUndrained(0);
     setPotency(0);
   };
   return (
@@ -508,12 +529,14 @@ function Prepare(props: Own) {
           {triggers.map((o) => <option key={o} value={o}>{triggerShown(o)}</option>)}
         </select>
         {fields}
-        <Count label={t("Reagents")} value={reagents} max={MOST_REAGENTS} onChange={setReagents} />
+        <Count label={magic.batch > 1 ? t("Reagents for each") : t("Reagents")} value={reagents} max={MOST_REAGENTS} onChange={setReagents} />
+        {magic.batch > 1 && <Count label={t("Preparations at once")} value={many} min={1} max={magic.batch} onChange={(n) => { setMany(n); setPotency(0); setUndrained(0); }} />}
         {spell && <Button label={t("Prepare")} onClick={make}>{t("Prepare ({pool} dice, drain {value}, {hours} hours)", { pool, value, hours })}</Button>}
         <Count label={t("Potency")} value={potency} max={99} onChange={setPotency} />
+        {undrained > 0 && <Button onClick={() => drained(undrained)}>{t("Drain of the next, {n} left", { n: undrained })}</Button>}
         <Button label={t("Keep the preparation")} disabled={busy || !spell || potency < 1} onClick={keep}>{t("Keep it")}</Button>
       </div>
-      {reagents > 0 && <Problem text={lacking(magic, reagents)} />}
+      {reagents > 0 && <Problem text={lacking(magic, reagents * many)} />}
       {magic.preparations.map((p) => (
         <Line
           key={p.id}

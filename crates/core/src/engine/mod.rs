@@ -51,6 +51,7 @@ pub mod sr6_change;
 pub mod sr6_edge;
 pub mod sr6_fighting;
 pub mod sr6_gear;
+pub mod sr6_habits;
 pub mod sr6_learning;
 pub mod sr6_magic;
 pub mod sr6_matrix;

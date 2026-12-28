@@ -211,6 +211,9 @@ From the Sixth World Companion. All are off at first; `every_optional_rule_chang
 | Rebalanced Edge qualities | 144 | `cheap_edge` | a reminder with each quality |
 | New Edge actions, Philosophical Debate Club | 144, 157 | `edge_actions` | listed; prices that depend on the target are paid point by point |
 | Stacking advantage, streamlined Edge | 144 | - | decided at the table: the app doesn't compare Attack and Defense Rating |
-| Drug addiction, bleeding | 145, 154 | - | PF-46 |
-| Aspected magicians with more, faster preparations | 148 | - | PF-46 |
+| Bleeding | 145 | `bleeding` | applied: it begins when more Physical boxes than Body are filled at once, and ends with any box healed. The test that stops it is left to who rolls it |
+| Increased overflow lethality | 145 | `deaths_door` | applied: the rounds are counted, and the app says which is the last. Nobody dies by themselves |
+| Drug addiction | 154 | `addiction_tests` | applied, for drugs and for anything written in by hand. Weeks come from the calendar: this one and the last count as two weeks. What the lifestyle costs more is only said, and the days without are counted by hand |
+| Enhanced aspected magicians | 148 | `better_aspected` | applied: a dram for a hit against drain of spells and spirits, or as many preparations at once as Magic, each with its own drain |
+| Faster preparations | 148 | - | decided at the table: the app doesn't time them |
 | Free will, spirit doorways, blasts, dodging as a threshold, two weapons at once, overwatch, better ammunition and rockets, noise, speed intervals, practice, SIN checks, availability | 147-155 | - | decided at the table: no number on the sheet changes |

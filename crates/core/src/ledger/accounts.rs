@@ -183,6 +183,9 @@ pub fn change(event: &LedgerEvent) -> Change {
         E::Fed {
             step: FeedStep::Reconnected { karma },
         } => (-karma, 0),
+        E::Habit {
+            step: HabitStep::Eased { karma_cost, .. },
+        } => (-karma_cost, 0),
         E::Quickening {
             step: QuickenStep::Quickened { spell },
         } => (-spell.karma, 0),
@@ -350,6 +353,9 @@ pub fn reason(event: &LedgerEvent) -> Said {
                 true => say!("Couldn't stay clean: {name}", name = drug(substance)),
                 false => say!("Stayed clean: {name}", name = drug(substance)),
             },
+            HabitStep::Eased { substance, .. } => {
+                say!("One level less: {name}", name = drug(substance))
+            }
             HabitStep::Belongs { substance, .. } => {
                 say!("What {name} belongs to", name = drug(substance))
             }

@@ -268,3 +268,16 @@ async fn every_module_fits_the_method() {
         }
     }
 }
+
+/// The optional tests against addiction find it by its name, and start with its first level.
+#[tokio::test]
+#[ignore = "needs game_data.db and the user's own SR6 book"]
+async fn a_failed_test_against_addiction_finds_its_quality() {
+    let all = personafix_data::sr6::qualities(&pool().await)
+        .await
+        .unwrap();
+    let mut named = all.offers.iter();
+    let found = named.find(|o| o.quality.name == personafix_core::engine::sr6_habits::ADDICTION);
+    let levels: Vec<u8> = found.unwrap().prices.iter().map(|p| p.level).collect();
+    assert_eq!(levels, [1, 2, 3, 4, 5, 6]);
+}

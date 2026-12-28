@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { metatypeLabel, saveCondition, useCharacterStore } from "../store/characterStore";
 import { act, defended, edgeOf, NEW_TURN, pay, scoreNow } from "../turn";
 import ActionCard from "./ActionCard";
+import { hasRule } from "../store/houseRules";
 import { initiativeShown, oneMonitor, sustainPenalty, woundModifier } from "../store/helpers";
 import Kept from "./magic/Kept";
 import { Check } from "./magic/parts";
@@ -24,6 +25,7 @@ import Edge from "./sr6/Edge";
 import { PlayCard } from "./sr6/Sheet";
 import { EdgeBlocked, Reminders } from "./sr6/Traits";
 import { OnFoot } from "./sr6/Statuses";
+import { afterWounds } from "./sr6/wounds";
 import { boxesFrom, shiftOf, statusInitiative } from "./sr6/states";
 import { Shortcuts } from "./SavedCharacterView/DiceRollerSection";
 import VehicleCard, { vehicleShown } from "./VehicleCard";
@@ -71,7 +73,12 @@ export default function PlayView({ onBack }: Props) {
   const { physical: physFilled, stun: stunFilled } = condition;
   // Burning Edge can leave less than what was spent.
   const edgeSpent = Math.min(edgeMax, condition.edge_spent);
-  const change = (part: Partial<Condition>) => setCondition({ ...condition, ...part });
+  const change = (part: Partial<Condition>) => {
+    const next = { ...condition, ...part };
+    const rules = { bleeding: hasRule(saved.base.build, "bleeding"), dying: hasRule(saved.base.build, "deaths_door") };
+    const wounds = rules.bleeding || rules.dying;
+    setCondition(wounds ? { ...next, states: afterWounds(condition, next, { body: attrs.body, boxes: physBoxes }, rules) } : next);
+  };
   useEffect(() => () => void saveCondition(), []);
   const [dicePool, setDicePool] = useState(saved.initiative);
   const [rollResults, setRollResults] = useState<RollResult[]>([]);

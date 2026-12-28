@@ -938,6 +938,7 @@ pub fn validate(draft: &CharacterDraft) -> Vec<ValidationError> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::engine::habits::{self, HabitStep, Substance};
     use crate::engine::pools::SkillFacts;
     use crate::engine::sheet::tests::base;
     use crate::engine::sr6_magic::tradition::tests::belief;
@@ -1187,6 +1188,16 @@ pub(crate) mod tests {
             };
             let mut burned = project(&draft.as_base(), &[lost], &SR6Rules);
             burned.base.build = None;
+            let mut enchanter = now.clone();
+            enchanter.base.build = draft.build.clone();
+            enchanter.base.magic_tradition = Some(MagicTradition::AspectedEnchanting);
+            let used = HabitStep::Used {
+                substance: Substance {
+                    name: "Fizz".to_string(),
+                    ..Default::default()
+                },
+            };
+            let followed = habits::step(&mut draft.as_base(), &used, None).is_ok();
             json!([
                 armed,
                 sr6_change::sheet(&mundane),
@@ -1194,7 +1205,9 @@ pub(crate) mod tests {
                 SR6Rules.validate_creation(&draft),
                 SR6Rules.budget(&draft),
                 now,
-                magic
+                magic,
+                sr6_magic::of(&enchanter),
+                followed
             ])
         };
         for fact in rule_table::list(Edition::SR6) {

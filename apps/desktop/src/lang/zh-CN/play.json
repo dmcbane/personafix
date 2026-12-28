@@ -658,5 +658,35 @@
   "There are more Edge actions, and a quality for debates": "有更多边缘动作，以及一项辩论特质",
   "{n} die | {n} dice": {
     "other": "{n} 骰"
+  },
+  "One level less: {name}": "降低一级：{name}",
+  "Power {n}": "强度 {n}",
+  "An Addiction Test is due as soon as it wears off.": "药效消退后立即进行成瘾检定。",
+  "Without weeks in the calendar every dose counts as taken within two weeks.": "日历中没有周次时，每次用药都视为在两周之内。",
+  "Addiction Test: {name}": "成瘾检定：{name}",
+  "Failed: a level more": "失败：提高一级",
+  "The lifestyle costs {percent} % more a month, and at least {nuyen}¥ more.": "生活方式每月多花 {percent}%，且至少多花 {nuyen}¥。",
+  "Rid of it: {name}": "戒除：{name}",
+  "A dram of reagents for a hit": "用 1 打兰试剂换 1 次成功",
+  "Reagents for each": "每件的试剂",
+  "Preparations at once": "同时制作的预制物",
+  "Drain of the next, {n} left": "下一件的耗竭，还剩 {n}",
+  "Death comes with the end of this round, unless a box of overflow is healed or Edge is burned.": "除非治好一格超量伤害或燃烧边缘，否则本轮结束时死亡。",
+  "That belongs to SR6": "这属于 SR6",
+  "The house rules don't have tests against addiction": "房规没有启用成瘾检定",
+  "A level less costs {karma} karma": "降低一级需要 {karma} 业力",
+  "any healing, a trauma patch, or Biotech + Logic (4, 1 round) ends it; 2 more hits without a kit": "任何治疗、创伤贴片或生物技术＋逻辑（4，1 轮）可止住；没有医疗包需多 2 次成功",
+  "rounds since the overflow began; death after {body}, unless a box of it is healed or Edge is burned": "超量开始后的轮数；除非治好其中一格或燃烧边缘，{body} 轮后死亡",
+  "Bleeding": "流血",
+  "At death's door": "濒死",
+  "Who takes more Physical damage at once than their Body bleeds": "一次受到的物理伤害超过体质者会流血",
+  "Overflow damage kills after as many rounds as Body, unless someone helps": "若无人救助，超量伤害会在等同体质的轮数后致死",
+  "Aspected magicians can do more: a reagent against drain, or preparations in batches": "专精法师能力更强：用试剂抵抗耗竭，或成批制作预制物",
+  "Drugs taken again within two weeks ask for a test against addiction": "两周内再次用药需要进行成瘾检定",
+  "After {n} day without: one level less for {karma} karma | After {n} days without: one level less for {karma} karma": {
+    "other": "停用 {n} 天后：花费 {karma} 业力降低一级"
+  },
+  "After {n} day without: rid of it for {karma} karma | After {n} days without: rid of it for {karma} karma": {
+    "other": "停用 {n} 天后：花费 {karma} 业力完全戒除"
   }
 }

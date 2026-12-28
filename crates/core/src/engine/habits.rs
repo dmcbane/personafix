@@ -7,6 +7,7 @@ use ts_rs::TS;
 
 use super::drugs;
 use super::effects::{Effect, EffectKind};
+use super::sr6_habits;
 use crate::ledger::events::LedgerEvent;
 use crate::model::said::Said;
 use crate::model::{
@@ -58,6 +59,11 @@ pub struct Habit {
     pub withdrawal: bool,
     /// The addiction it belongs to, if that goes by another name. Empty: by its own.
     pub quality: String,
+    /// SR6: the weeks of the doses and tests that still count. None: there was no calendar.
+    pub doses: Vec<Option<i32>>,
+    pub tests: Vec<Option<i32>>,
+    /// SR6: a dose came soon after another, and nobody rolled for it yet.
+    pub due: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -80,6 +86,8 @@ pub enum HabitStep {
     Withdrawal { substance: String, on: bool },
     /// SR5: the test after weeks without. A failed one starts them anew.
     StayedClean { substance: String, failed: bool },
+    /// SR6: karma for one level less, or for all of them, after days without.
+    Eased { substance: String, karma_cost: i32 },
     /// Which addiction it belongs to, by the quality's id.
     Belongs { substance: String, quality: String },
 }
@@ -110,6 +118,10 @@ pub struct HabitSheet {
     pub beaten: bool,
     /// SR5, at the worst level: which attribute a failed test takes. Both: a coin says.
     pub pays: Vec<String>,
+    /// SR6: dice against addiction.
+    pub dice: Option<i32>,
+    /// SR6: days without to be rid of it, and for one level less.
+    pub days: Option<(i32, i32)>,
 }
 
 fn level(quality: &Quality) -> Option<usize> {
@@ -183,8 +195,11 @@ fn used(base: &mut CharacterBase, substance: Substance, now: Option<i32>) {
 
 /// An item is about to change: taking a drug is using it.
 pub fn taking(base: &mut CharacterBase, item_id: &str, active: Option<bool>, now: Option<i32>) {
-    if active != Some(true) || base.edition == Edition::SR6 {
+    if active != Some(true) {
         return;
+    }
+    if base.edition == Edition::SR6 {
+        return sr6_habits::taking(base, item_id, now);
     }
     let item = items::find(&base.items, item_id).filter(|i| !i.active);
     if let Some(substance) = item.and_then(|i| substance(i, base.edition)) {
@@ -216,13 +231,13 @@ fn pays(base: &CharacterBase, substance: &Substance) -> Vec<String> {
     all.iter().map(|c| c.to_string()).collect()
 }
 
-fn unknown(name: &str) -> Said {
+pub(super) fn unknown(name: &str) -> Said {
     say!("{name} was never used", name)
 }
 
 pub fn step(base: &mut CharacterBase, step: &HabitStep, now: Option<i32>) -> Result<(), Said> {
     if base.edition == Edition::SR6 {
-        return Err(say!("That belongs to SR4 and SR5"));
+        return sr6_habits::step(base, step, now);
     }
     let find = |base: &CharacterBase, name: &str| {
         let mut all = base.purchases.habits.iter();
@@ -257,6 +272,7 @@ pub fn step(base: &mut CharacterBase, step: &HabitStep, now: Option<i32>) -> Res
                 habit.clean = now;
             }
         }
+        HabitStep::Eased { .. } => return Err(say!("That belongs to SR6")),
         HabitStep::Belongs { substance, quality } => {
             let at = find(base, substance).ok_or_else(|| unknown(substance))?;
             let mut all = base.qualities.iter();
@@ -345,7 +361,11 @@ fn tested(
 pub fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<i32>, Said> {
     match event {
         LedgerEvent::Habit { step: taken } => {
-            step(&mut c.base.clone(), taken, None).map(|()| Some(0))
+            step(&mut c.base.clone(), taken, None)?;
+            Ok(Some(match taken {
+                HabitStep::Eased { karma_cost, .. } => *karma_cost,
+                _ => 0,
+            }))
         }
         _ => Ok(None),
     }
@@ -391,6 +411,9 @@ pub fn effects(base: &CharacterBase) -> Vec<Effect> {
 
 pub fn of(c: &ComputedCharacter, now: Option<i32>) -> Vec<HabitSheet> {
     let base = &c.base;
+    if base.edition == Edition::SR6 {
+        return sr6_habits::of(c, now);
+    }
     let sr5 = base.edition == Edition::SR5;
     let one = |habit: &Habit| {
         let quality = addiction(base, habit);
@@ -425,6 +448,7 @@ pub fn of(c: &ComputedCharacter, now: Option<i32>) -> Vec<HabitSheet> {
                 true => pays(base, &habit.substance),
                 false => vec![],
             },
+            ..Default::default()
         }
     };
     base.purchases.habits.iter().map(one).collect()

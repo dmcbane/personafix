@@ -657,5 +657,35 @@
   "There are more Edge actions, and a quality for debates": "追加のエッジ・アクションと討論用の資質がある",
   "{n} die | {n} dice": {
     "other": "ダイス{n}個"
+  },
+  "One level less: {name}": "1レベル下げる：{name}",
+  "Power {n}": "威力{n}",
+  "An Addiction Test is due as soon as it wears off.": "効果が切れたら中毒テストが必要だ。",
+  "Without weeks in the calendar every dose counts as taken within two weeks.": "カレンダーに週がないと、すべての服用が2週間以内とみなされる。",
+  "Addiction Test: {name}": "中毒テスト：{name}",
+  "Failed: a level more": "失敗：1レベル上がる",
+  "The lifestyle costs {percent} % more a month, and at least {nuyen}¥ more.": "ライフスタイルの費用は毎月{percent}％、最低でも{nuyen}¥増える。",
+  "Rid of it: {name}": "克服：{name}",
+  "A dram of reagents for a hit": "試薬1ドラムでヒット1",
+  "Reagents for each": "1つあたりの試薬",
+  "Preparations at once": "同時に作る調合物",
+  "Drain of the next, {n} left": "次のドレイン、残り{n}",
+  "Death comes with the end of this round, unless a box of overflow is healed or Edge is burned.": "超過を1マス癒やすかエッジを燃やさないと、このラウンドの終わりに死亡する。",
+  "That belongs to SR6": "それはSR6のものだ",
+  "The house rules don't have tests against addiction": "ハウスルールに中毒テストがない",
+  "A level less costs {karma} karma": "1レベル下げるには{karma}カルマかかる",
+  "any healing, a trauma patch, or Biotech + Logic (4, 1 round) ends it; 2 more hits without a kit": "治療、トラウマパッチ、またはバイオテック＋論理力（4、1ラウンド）で止まる。キットなしなら必要ヒット数＋2",
+  "rounds since the overflow began; death after {body}, unless a box of it is healed or Edge is burned": "超過が始まってからのラウンド数。1マス癒やすかエッジを燃やさないと{body}ラウンドで死亡",
+  "Bleeding": "出血",
+  "At death's door": "瀕死",
+  "Who takes more Physical damage at once than their Body bleeds": "一度に強靭力を超える身体ダメージを受けると出血する",
+  "Overflow damage kills after as many rounds as Body, unless someone helps": "超過ダメージは、誰かが助けないと強靭力と同じラウンド数で死をもたらす",
+  "Aspected magicians can do more: a reagent against drain, or preparations in batches": "偏位魔法使いの強化：ドレインに試薬、または調合物をまとめて作成",
+  "Drugs taken again within two weeks ask for a test against addiction": "2週間以内に再び薬物を使うと中毒テストが必要",
+  "After {n} day without: one level less for {karma} karma | After {n} days without: one level less for {karma} karma": {
+    "other": "{n}日間断った後：{karma}カルマで1レベル下げる"
+  },
+  "After {n} day without: rid of it for {karma} karma | After {n} days without: rid of it for {karma} karma": {
+    "other": "{n}日間断った後：{karma}カルマで克服"
   }
 }

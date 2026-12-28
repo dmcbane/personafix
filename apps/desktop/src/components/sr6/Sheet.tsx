@@ -17,6 +17,8 @@ import { attackRating, defenseRating, stateDice } from "./states";
 import { RemoveButton, row } from "./ui";
 import { byLimb, LimbSkills, useLimb } from "./Limbs";
 import Grapple from "./Grapple";
+import { hasRule } from "../../store/houseRules";
+import Addiction from "./Addiction";
 import Healing from "./Healing";
 import Vehicles from "./Vehicles";
 import Weapons from "./Weapons";
@@ -96,6 +98,7 @@ export function PlayCard({
       <Reminders saved={saved} change={change} at={["Matrix"]} />
     </div>
     {(saved.sr6?.play.paces.length ?? 0) > 0 && <Healing saved={saved} wounds={hindered} change={change} onRoll={onRoll} />}
+    {hasRule(saved.base.build, "addiction_tests") && <Addiction saved={saved} busy={busy} hindered={hindered} apply={apply} roll={onRoll} />}
     <Powers saved={saved} wounds={hindered} busy={busy} apply={apply} change={change} roll={onRoll} />
     {magic && <MagicPlay saved={saved} magic={magic} wounds={wounds + state("MAG")} resisting={resisting("MAG")} busy={busy} apply={apply} change={change} roll={onRoll} />}
     <Remember saved={saved} change={change} places={elsewhere} />

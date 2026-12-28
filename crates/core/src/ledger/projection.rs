@@ -4,6 +4,7 @@
 //! This is the core of the append-only ledger model: the character's current
 //! sheet is always a projection of the creation base + all career events.
 
+use crate::engine::habits::HabitStep;
 use crate::engine::sr6_change;
 use crate::engine::{
     allies, changed, downtime, feeding, habits, magic, people, quickening, resonance,
@@ -407,8 +408,10 @@ pub fn project(
 
             LedgerEvent::Habit { step } => {
                 let now = career.now().map(habits::week);
-                if let Err(problem) = habits::step(&mut working, step, now) {
-                    problems.push(problem);
+                match (habits::step(&mut working, step, now), step) {
+                    (Err(problem), _) => problems.push(problem),
+                    (Ok(()), HabitStep::Eased { karma_cost, .. }) => karma_spent += karma_cost,
+                    (Ok(()), _) => {}
                 }
             }
 
