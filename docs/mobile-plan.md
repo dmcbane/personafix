@@ -62,8 +62,8 @@ The companion is the same Tauri project as the desktop app, with a short list of
 | | Release build in the emulator (x86_64, Android 16) | Real phone |
 |---|---|---|
 | Size of the APK | 33 MB for one kind of processor, of which 30 MB are the Rust library | |
-| Start until the first screen | 0.2 to 0.3 s | |
-| Memory with a character open | 98 MB (PSS) | |
+| Start until the first screen | 0.7 s the first time, then 0.2 to 0.3 s | |
+| Memory with a character open | 98 to 108 MB (PSS) | |
 
 An emulator on a desktop computer is faster than a phone, so the last column decides. Tried there: choosing a file with
 Android's own picker, a copy in the app's folder with the original unchanged, SR4 and SR5 characters, back gesture, being
@@ -72,6 +72,8 @@ ended in between, a file that is no campaign. Not tried: SR6 characters, other m
 - The project is made for Android 7 and later, which is what Tauri needs.
 - Android's backup of the app is off, so no character leaves the phone unasked. Until PE-2 has an export, the desktop's file is the backup.
 - `make apk` builds it (tools: JDK 17, Android SDK 36 with its NDK, Rust's Android targets). The result has to be signed.
+- Before an APK goes to anybody else: the Rust library holds paths of the computer that built it, with the login name.
+  Build it in CI or remap the paths (`--remap-path-prefix`), and sign it with a permanent key.
 
 ## Stores
 
