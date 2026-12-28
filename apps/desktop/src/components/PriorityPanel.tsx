@@ -5,12 +5,13 @@ import {
   PRIORITY_TABLE,
   PRIORITY_VALUE,
   sr5SpecialPoints,
-  sr5StartingMagic,
+  startingMagic,
   type PriorityCategory,
   type PriorityLevel,
   type MagicTradition,
 } from "../store/characterStore";
-import { k, num, rich, t } from "../lang";
+import { specialPoints, talentAt } from "../store/sr4Priorities";
+import { k, num, rich, t, tn } from "../lang";
 
 const TRADITIONS: { value: MagicTradition; label: string; desc: string }[] = [
   { value: "Magician", label: k("Magician"), desc: k("Casts spells and summons spirits") },
@@ -32,12 +33,22 @@ export default function PriorityPanel() {
 
   const selection = draft.priority_selection;
 
+  const sr4 = draft.build?.sr4;
+  const traditions = TRADITIONS.filter((one) => !sr4 || PRIORITY_LEVELS.some((level) => talentAt(sr4, level, one.value)));
+
   const describe = (category: PriorityCategory, level: PriorityLevel): string => {
     if (category === "resources") {
-      return `${num((draft.build?.resources[level] ?? 0))}¥`;
+      const nuyen = `${num((draft.build?.resources[level] ?? 0))}¥`;
+      return sr4 ? `${nuyen}, ${tn(sr4.contacts[level] ?? 0, "{n} contact", "{n} contacts")}` : nuyen;
     }
+    if (sr4 && category === "magic_or_resonance") {
+      const all = traditions.filter((one) => talentAt(sr4, level, one.value));
+      return all.map((one) => `${t(one.label)} (${talentAt(sr4, level, one.value)!.rating})`).join(", ") || t("Mundane");
+    }
+    if (sr4 && category === "attributes") return String(sr4.attributes[level] ?? 0);
+    if (sr4 && category === "skills") return `${sr4.skills[level]?.points ?? 0}/${sr4.skills[level]?.groups ?? 0}`;
     if (category !== "metatype") return t(PRIORITY_TABLE[category][level]);
-    const points = limits && sr5SpecialPoints(limits, level);
+    const points = limits && (sr4 ? specialPoints(sr4, limits, level) : sr5SpecialPoints(limits, level));
     return points == null ? t("Not available") : t("{n} special", { n: points });
   };
 
@@ -150,7 +161,7 @@ export default function PriorityPanel() {
       </div>
 
       {/* Awakened tradition selector — shown when magic priority is not E */}
-      {selection.magic_or_resonance !== "E" && !draft.racial_limits?.depth && (
+      {(sr4 ? sr4.talents[selection.magic_or_resonance]?.length : selection.magic_or_resonance !== "E") && !draft.racial_limits?.depth && (
         <div className="mt-6">
           <h3 className="text-base font-semibold text-cyber-heading font-mono mb-2">
             // {t("Awakened Tradition")}
@@ -159,9 +170,10 @@ export default function PriorityPanel() {
             {t("Choose your tradition. This determines which abilities you can use.")}
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {TRADITIONS.map((one) => {
+            {traditions.map((one) => {
               const isSelected = draft.magic_tradition === one.value;
-              const starting = sr5StartingMagic(selection.magic_or_resonance, one.value);
+              const starting = startingMagic(draft.build, selection.magic_or_resonance, one.value);
+              const gives = sr4 && talentAt(sr4, selection.magic_or_resonance, one.value);
               return (
                 <button
                   key={one.value}
@@ -179,12 +191,29 @@ export default function PriorityPanel() {
                       ? ` (${starting})`
                       : ` — ${t("not available at priority {level}", { level: selection.magic_or_resonance })}`}
                   </div>
-                  <div className="text-xs mt-0.5 opacity-70">{t(one.desc)}</div>
+                  <div className="text-xs mt-0.5 opacity-70">
+                    {t(one.desc)}
+                    {!!gives?.spells && ` · ${tn(gives.spells, "{n} spell", "{n} spells")}`}
+                    {!!gives?.forms && ` · ${tn(gives.forms, "{n} point for complex forms", "{n} points for complex forms")}`}
+                  </div>
                 </button>
               );
             })}
+            {sr4?.knack === selection.magic_or_resonance && (
+              <button
+                onClick={() => { setMagicTradition(null); }}
+                className={`text-left px-3 py-2 rounded border text-sm font-mono transition-all ${
+                  draft.magic_tradition
+                    ? "bg-cyber-card border-cyber-border text-cyber-text-dim hover:border-cyber-border-bright"
+                    : "bg-cyber-green-dim border-cyber-green text-cyber-green shadow-glow"
+                }`}
+              >
+                <div className="font-semibold">{t("Only a knack")}</div>
+                <div className="text-xs mt-0.5 opacity-70">{t("Astral Sight or a knack, taken as a quality, which costs nothing here")}</div>
+              </button>
+            )}
           </div>
-          {!draft.magic_tradition && (
+          {!draft.magic_tradition && sr4?.knack !== selection.magic_or_resonance && (
             <p className="mt-2 text-cyber-red text-xs font-mono">
               {t("Tradition required — choose one above.")}
             </p>

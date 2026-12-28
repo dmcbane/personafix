@@ -688,5 +688,29 @@
   },
   "After {n} day without: rid of it for {karma} karma | After {n} days without: rid of it for {karma} karma": {
     "other": "停用 {n} 天后：花费 {karma} 业力完全戒除"
-  }
+  },
+  "Only a knack": "仅有天赋",
+  "Astral Sight or a knack, taken as a quality, which costs nothing here": "星界视觉或一种天赋，作为特质选取，在此不花费点数",
+  "The priorities of this character are missing": "此角色缺少优先级",
+  "{metatype} isn't available at priority {level}": "优先级{level}不能选择{metatype}",
+  "Positive qualities cost {spent} BP, and negative ones only give {available}": "正面特质花费{spent} BP，负面特质只提供{available}",
+  "Priorities can't pay for this: {what}": "优先级无法支付：{what}",
+  "{talent} isn't available at priority {level}": "优先级{level}不能选择{talent}",
+  "{name} comes with the priority for talent": "{name}来自天赋的优先级",
+  "{name} can't be had with priorities": "使用优先级时不能选择{name}",
+  "{name} needs priority {level} for talent": "{name}需要天赋优先级{level}",
+  "The priority for talent only gives one talent": "天赋的优先级只提供一种天赋",
+  "Magic from a knack can't be raised": "来自天赋的魔法不能提升",
+  "The priority gives {least}, not {now}": "优先级提供{least}，而不是{now}",
+  "Points for complex forms": "复合程式点数",
+  "{n} contact | {n} contacts": {
+    "other": "{n} 个人脉"
+  },
+  "{n} spell | {n} spells": {
+    "other": "{n} 个法术"
+  },
+  "{n} point for complex forms | {n} points for complex forms": {
+    "other": "{n} 点复合程式点数"
+  },
+  "Priorities aren't offered: their table (Runner's Companion p. 38-39) isn't in the game data. {file} says how to add it from your own book.": "未提供优先级方式：游戏数据中没有其表格（Runner's Companion 第38-39页）。{file} 说明了如何从你自己的书中添加。"
 }

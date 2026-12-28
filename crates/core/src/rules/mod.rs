@@ -4,6 +4,7 @@ pub mod life_modules;
 pub mod martial_arts;
 pub mod sr4;
 pub mod sr4_bp;
+pub mod sr4_priority;
 pub mod sr5;
 pub mod sr5_karma;
 pub mod sr5_priority;

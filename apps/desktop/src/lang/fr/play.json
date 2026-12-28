@@ -711,5 +711,35 @@
     "one": "Après {n} jour sans : libéré pour {karma} de karma",
     "many": "Après {n} jours sans : libéré pour {karma} de karma",
     "other": "Après {n} jours sans : libéré pour {karma} de karma"
-  }
+  },
+  "Only a knack": "Seulement un don",
+  "Astral Sight or a knack, taken as a quality, which costs nothing here": "La vision astrale ou un don, pris comme trait, qui ne coûte rien ici",
+  "The priorities of this character are missing": "Les priorités de ce personnage manquent",
+  "{metatype} isn't available at priority {level}": "{metatype} n'est pas disponible avec la priorité {level}",
+  "Positive qualities cost {spent} BP, and negative ones only give {available}": "Les traits positifs coûtent {spent} PC, et les négatifs n'en donnent que {available}",
+  "Priorities can't pay for this: {what}": "Les priorités ne peuvent pas payer ceci : {what}",
+  "{talent} isn't available at priority {level}": "{talent} n'est pas disponible avec la priorité {level}",
+  "{name} comes with the priority for talent": "{name} vient avec la priorité du talent",
+  "{name} can't be had with priorities": "{name} n'est pas possible avec les priorités",
+  "{name} needs priority {level} for talent": "{name} demande la priorité {level} pour le talent",
+  "The priority for talent only gives one talent": "La priorité du talent ne donne qu'un seul talent",
+  "Magic from a knack can't be raised": "La Magie d'un don ne peut pas être augmentée",
+  "The priority gives {least}, not {now}": "La priorité donne {least}, pas {now}",
+  "Points for complex forms": "Points pour les formes complexes",
+  "{n} contact | {n} contacts": {
+    "one": "{n} contact",
+    "many": "{n} contacts",
+    "other": "{n} contacts"
+  },
+  "{n} spell | {n} spells": {
+    "one": "{n} sort",
+    "many": "{n} sorts",
+    "other": "{n} sorts"
+  },
+  "{n} point for complex forms | {n} points for complex forms": {
+    "one": "{n} point pour les formes complexes",
+    "many": "{n} points pour les formes complexes",
+    "other": "{n} points pour les formes complexes"
+  },
+  "Priorities aren't offered: their table (Runner's Companion p. 38-39) isn't in the game data. {file} says how to add it from your own book.": "Les priorités ne sont pas proposées : leur table (Runner's Companion p. 38-39) n'est pas dans les données du jeu. {file} explique comment l'ajouter depuis ton propre livre."
 }

@@ -1,5 +1,7 @@
 import { k } from "../lang/words";
+import { talentAt } from "./sr4Priorities";
 import type {
+  BuildSettings,
   MagicTradition,
   RacialLimits,
   PriorityLevel,
@@ -87,7 +89,13 @@ const SR5_STARTING_MAGIC: Partial<Record<MagicTradition, Partial<Record<Priority
 /** Depth of an A.I. at each priority for magic. */
 export const STARTING_DEPTH: Record<PriorityLevel, number> = { A: 6, B: 4, C: 3, D: 2, E: 1 };
 
-export function sr5StartingMagic(
+/** Magic or Resonance that a letter gives. 0 when mundane, or when it doesn't have that talent. */
+export function startingMagic(build: BuildSettings | null | undefined, level: PriorityLevel | undefined, tradition: MagicTradition | null): number {
+  if (!build?.sr4) return sr5StartingMagic(level, tradition);
+  return (level && talentAt(build.sr4, level, tradition)?.rating) || 0;
+}
+
+function sr5StartingMagic(
   level: PriorityLevel | undefined,
   tradition: MagicTradition | null,
 ): number {

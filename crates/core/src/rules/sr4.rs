@@ -20,7 +20,7 @@ use crate::engine::{
     magic, natural_magic, resolver, resonance, sheet, stacker,
 };
 
-use super::{critters, martial_arts, sr4_bp, traits::CharacterRules};
+use super::{critters, martial_arts, sr4_bp, sr4_priority, traits::CharacterRules};
 
 /// SR4 rules implementation using the Build Point system.
 pub struct SR4Rules;
@@ -58,6 +58,9 @@ impl CharacterRules for SR4Rules {
         else {
             return vec![];
         };
+        if let Some(made) = sr4_priority::of(draft, &limits) {
+            return made.budget();
+        }
         let build = build_of(draft);
         let method = sr4_bp::method(draft);
         let unit = if method.karma { k("Karma") } else { k("BP") };
@@ -117,6 +120,14 @@ impl CharacterRules for SR4Rules {
                 message,
             });
         };
+        let by_priority = sr4_priority::of(draft, &limits);
+        let points = !sr4_priority::chosen(draft);
+        if !points && by_priority.is_none() {
+            error(
+                "priority",
+                say!("The priorities of this character are missing"),
+            );
+        }
         let build = build_of(draft);
         let method = sr4_bp::method(draft);
         let unit = word(if method.karma { k("karma") } else { k("BP") });
@@ -136,7 +147,7 @@ impl CharacterRules for SR4Rules {
             (primary, build.points / 2)
         };
         let rules = draft.rules();
-        if build.points > 0 && counted > half && rules.on(Rule::HalfOnAttributes) {
+        if points && build.points > 0 && counted > half && rules.on(Rule::HalfOnAttributes) {
             error(
                 "attributes",
                 say!(
@@ -231,7 +242,7 @@ impl CharacterRules for SR4Rules {
 
         let total = sr4_bp::total(draft, &limits);
         // A budget of 0 counts points without limiting them.
-        if build.points > 0 && total > build.points {
+        if points && build.points > 0 && total > build.points {
             error(
                 "bp_total",
                 say!(
@@ -283,9 +294,13 @@ impl CharacterRules for SR4Rules {
             );
         }
 
+        for (field, problem) in by_priority.iter().flat_map(|made| made.problems()) {
+            error(field, problem);
+        }
+        let by_points = points;
         let points = sr4_bp::cost_resources(draft);
         let max_points = sr4_bp::max_nuyen_points(draft);
-        if points > max_points {
+        if by_points && points > max_points {
             error(
                 "resources",
                 say!(
@@ -298,7 +313,7 @@ impl CharacterRules for SR4Rules {
         }
         let gear = draft.gear_account();
         let bought = i64::from(points) * method.nuyen_per_point + gear.extra_nuyen;
-        if gear.cost > bought {
+        if by_points && gear.cost > bought {
             error(
                 "nuyen",
                 say!(
@@ -335,7 +350,8 @@ impl CharacterRules for SR4Rules {
         let casting =
             rating("Spellcasting", "Sorcery").max(rating("Ritual Spellcasting", "Sorcery"));
         let max_spells = 2 * usize::from(casting);
-        if draft.spells.len() > max_spells {
+        // The example with priorities (p. 40) has more, so there the letter alone decides.
+        if by_points && draft.spells.len() > max_spells {
             error(
                 "spells",
                 say!(

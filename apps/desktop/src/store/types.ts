@@ -1,3 +1,4 @@
+import type { Sr4Priorities } from "./sr4Priorities";
 import type { Said } from "../lang/words";
 
 // Types matching the Rust model types
@@ -546,6 +547,8 @@ export interface BuildSettings {
   contact_multiplier: number;
   max_nuyen_karma: number;
   resources: Partial<Record<PriorityLevel, number>>;
+  /** SR4: what the priorities give. */
+  sr4?: Sr4Priorities | null;
   /** SR6: the rest of the priority table. */
   sr6?: Sr6Priorities | null;
   /** SR6: how else than with priorities the character is made. */

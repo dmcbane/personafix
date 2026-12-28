@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   useCharacterStore,
   isPointBuy,
+  isSr4Priority,
   KNOWLEDGE_SKILL_CATEGORIES,
   type Skill,
   type KnowledgeSkill,
@@ -100,6 +101,7 @@ export default function SkillPanel() {
   const sr5 = draft.edition === "SR5";
   // With priorities, points and karma are spent separately.
   const isSR5 = sr5 && !pointBuy;
+  const priority = isSR5 || isSr4Priority(draft);
   const line = (key: string) => budget.find((b) => b.key === key);
   const sr5SkillSpent = line("skills")?.spent ?? 0;
   const sr5SkillAlloc = line("skills")?.available ?? 0;
@@ -202,14 +204,14 @@ export default function SkillPanel() {
         // {t("Skills")}
       </h2>
       <div className="flex gap-4 text-sm text-cyber-text-dim mb-4 font-mono">
-        {!isSR5 && (
+        {!priority && (
           <span>
             {rich(pointBuy || draft.build?.method === "Karma" ? "Karma spent: {spent}" : "BP spent: {spent}", {
               spent: <span className="text-cyber-green">{line("skills")?.spent ?? 0}</span>,
             })}
           </span>
         )}
-        {isSR5 && (
+        {priority && (
           <span>
             {t("Skills")}:{" "}
             <span

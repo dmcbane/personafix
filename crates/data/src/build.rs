@@ -78,7 +78,56 @@ pub async fn presets(pool: &SqlitePool, edition: Edition) -> DataResult<Vec<Buil
                 }),
         );
     }
+    if edition == Edition::SR4 {
+        for item in load(pool, edition, SR4_PRIORITIES).await? {
+            presets.push(sr4_priorities(&item)?);
+        }
+    }
     Ok(presets)
+}
+
+/// Tables of priorities for SR4. They are only in the data that someone entered from their book.
+const SR4_PRIORITIES: &str = "priorities/sr4";
+
+/// The data of SR4 has all its numbers as text.
+fn as_numbers(value: &Value) -> Value {
+    match value {
+        Value::String(s) => s.parse::<i64>().map_or(value.clone(), Value::from),
+        Value::Array(all) => all.iter().map(as_numbers).collect(),
+        Value::Object(all) => all
+            .iter()
+            .map(|(k, v)| (k.clone(), as_numbers(v)))
+            .collect(),
+        _ => value.clone(),
+    }
+}
+
+fn sr4_priorities(item: &Value) -> DataResult<BuildPreset> {
+    let name = text(item, SR4_PRIORITIES, "name")?;
+    let bad = |e: serde_json::Error| DataError::Invalid(format!("{SR4_PRIORITIES} {name}: {e}"));
+    let read = |field: &str| item.get(field).map_or(Value::Null, as_numbers);
+    let mut table = read("table");
+    if let Some(talents) = table["talents"].as_object_mut() {
+        for one in talents.values_mut().filter(|t| t.is_object()) {
+            *one = Value::Array(vec![one.take()]);
+        }
+    }
+    Ok(BuildPreset {
+        settings: BuildSettings {
+            name: name.to_string(),
+            method: BuildMethod::Priority,
+            points: 0,
+            priority_array: PriorityLevel::ALL.to_vec(),
+            resources: serde_json::from_value(read("nuyen")).map_err(bad)?,
+            sr4: Some(serde_json::from_value(table).map_err(bad)?),
+            rules: match read("rules") {
+                Value::Null => BTreeMap::new(),
+                rules => serde_json::from_value(rules).map_err(bad)?,
+            },
+            ..BuildSettings::standard(Edition::SR4)
+        },
+        ignored: vec![],
+    })
 }
 
 /// Nuyen per priority for a priority table ("Prime Runner") or for the presets of a gameplay
@@ -178,6 +227,7 @@ pub(crate) fn from_item(
             .get(table)
             .cloned()
             .ok_or_else(|| DataError::Invalid(format!("{name}: no priority table '{table}'")))?,
+        sr4: None,
         sr6: None,
         sr6_method: None,
         house,
@@ -344,6 +394,33 @@ mod tests {
             item[field] = value.into();
             assert!(from_item(&item, None, &tables()).is_err(), "{field}");
         }
+    }
+
+    #[test]
+    fn a_table_for_sr4_is_read_whole_or_not_at_all() {
+        let mut item = json!({
+            "name": "Ours", "nuyen": {"A": 900, "E": 1}, "rules": {"free_knowledge": 4},
+            "table": {"heritage": {"A": {"Human": 9}}, "talents": {}, "attributes": {"A": 19},
+                "skills": {"A": {"points": 33, "groups": 3}}, "contacts": {"A": 7}, "contactPoints": 4}
+        });
+        let read = sr4_priorities(&item).unwrap().settings;
+        assert_eq!((read.method, read.points), (BuildMethod::Priority, 0));
+        assert_eq!(read.resources[&A], 900);
+        assert_eq!(read.rules, [(Rule::FreeKnowledge, 4)].into());
+        assert_eq!(read.sr4.as_ref().unwrap().skills[&A].groups, 3);
+
+        // As it comes back from a folder that changes it: all is text, and a list of one is none.
+        item["table"]["talents"] = json!({"A": [{"tradition": "Adept", "rating": 4}]});
+        let whole = sr4_priorities(&item).unwrap().settings;
+        let back = json!({
+            "name": "Ours", "nuyen": {"A": "900", "E": "1"}, "rules": {"free_knowledge": "4"},
+            "table": {"heritage": {"A": {"Human": "9"}}, "talents": {"A": {"tradition": "Adept", "rating": "4"}},
+                "attributes": {"A": "19"}, "skills": {"A": {"points": "33", "groups": "3"}},
+                "contacts": {"A": "7"}, "contactPoints": "4"}
+        });
+        assert_eq!(sr4_priorities(&back).unwrap().settings, whole);
+        item["table"]["skils"] = json!({});
+        assert!(sr4_priorities(&item).is_err());
     }
 
     #[tokio::test]

@@ -5,8 +5,9 @@ import SecondMagic from "./SecondMagic";
 import {
   useCharacterStore,
   isPointBuy,
+  isSr4Priority,
   ATTRIBUTE_NAMES,
-  sr5StartingMagic,
+  startingMagic,
   type AttributeName,
 } from "../store/characterStore";
 import { k, rich, t } from "../lang";
@@ -43,6 +44,8 @@ export default function AttributePanel() {
 
   const pointBuy = isPointBuy(draft);
   const isSR5 = draft.edition === "SR5" && !pointBuy;
+  // Attribute points and special ones, each with an account.
+  const priority = isSR5 || isSr4Priority(draft);
   const attributeKarma = draft.purchases.attribute_karma ?? {};
   const line = (key: string) => budget.find((b) => b.key === key);
   const sr5AttrSpent = line("attributes")?.spent ?? 0;
@@ -50,9 +53,9 @@ export default function AttributePanel() {
   const critter = draft.racial_limits?.critter;
   const natural = draft.magic_tradition ? null : naturalMagic;
   const special = critter ? critter.resonance ?? critter.magic : natural;
-  const magicStarting = critter || natural ? special?.[0] ?? 0 : isSR5 && draft.priority_selection
-    ? sr5StartingMagic(draft.priority_selection.magic_or_resonance, draft.magic_tradition)
-    : !isSR5 && draft.magic_tradition
+  const magicStarting = critter || natural ? special?.[0] ?? 0 : priority && draft.priority_selection
+    ? startingMagic(draft.build, draft.priority_selection.magic_or_resonance, draft.magic_tradition)
+    : !priority && draft.magic_tradition
       ? 1
       : 0;
   // Hard cap for magic/resonance is 6 for all SR5 metatypes.
@@ -66,14 +69,14 @@ export default function AttributePanel() {
       <h2 className="text-xl font-semibold mb-4 text-cyber-heading">
         // {t("Attributes")}
       </h2>
-      {!isSR5 && !critter && (
+      {!priority && !critter && (
         <p className="text-sm text-cyber-text-dim mb-4 font-mono">
           {rich(pointBuy || draft.build?.method === "Karma" ? "Karma spent: {spent}" : "BP spent: {spent}", {
             spent: <span className="text-cyber-green">{line("attributes")?.spent ?? 0}</span>,
           })}
         </p>
       )}
-      {isSR5 && (
+      {priority && (
         <p className="text-sm text-cyber-text-dim mb-4 font-mono">
           {rich("Attribute points: {spent} / {available}", {
             spent: <span className={sr5AttrSpent > sr5AttrAlloc ? "text-cyber-red" : "text-cyber-green"}>{sr5AttrSpent}</span>,
@@ -154,7 +157,7 @@ export default function AttributePanel() {
         <div className="mt-4">
           <h3 className="text-sm font-mono text-cyber-text-dim mb-2">
             {critter ? t("{name} — from {least}, max {most}", limitsOf) : t("{name} — starting {least}, max {most}", limitsOf)}
-            {isSR5 && ` ${t("(raises above {n} cost special attribute points)", { n: magicStarting })}`}
+            {priority && magicPriorityMax > magicStarting && ` ${t("(raises above {n} cost special attribute points)", { n: magicStarting })}`}
           </h3>
           <div className="flex items-center gap-3 bg-cyber-card border border-cyber-border rounded px-3 py-2">
             <span className="text-cyber-purple font-mono w-10 text-sm font-semibold">
@@ -180,7 +183,7 @@ export default function AttributePanel() {
             <span className="text-cyber-text-dim text-xs ml-1 font-mono">
               {magicStarting}-{magicPriorityMax}
             </span>
-            {isSR5 && curVal > magicStarting && (
+            {priority && curVal > magicStarting && (
               <span className={`text-xs font-mono ml-2 ${sr5SpecialSpent > sr5SpecialPool ? "text-cyber-red" : "text-cyber-yellow"}`}>
                 +{curVal - magicStarting}
               </span>
@@ -197,7 +200,7 @@ export default function AttributePanel() {
           {draft.edition === "SR5" && draft.magic_tradition === "MysticAdept" && hasRule(draft.build, "second_magic") && (
             <SecondMagic start={magicStarting} most={magicPriorityMax} />
           )}
-          {isSR5 && (
+          {priority && (
             <p className="text-xs text-cyber-text-dim font-mono mt-1">
               {rich("Special pool: {pool} spent (includes Edge above racial min)", {
                 pool: <span className={sr5SpecialSpent > sr5SpecialPool ? "text-cyber-red" : "text-cyber-green"}>{sr5SpecialSpent}/{sr5SpecialPool}</span>,
@@ -207,7 +210,7 @@ export default function AttributePanel() {
         </div>
         );
       })()}
-      {isSR5 && magicPriorityMax === 0 && !limits.depth && (
+      {priority && magicPriorityMax === 0 && !limits.depth && (
         <p className="mt-3 text-xs text-cyber-text-dim font-mono">
           {t("Mundane priority — no magic or resonance attribute")}
         </p>

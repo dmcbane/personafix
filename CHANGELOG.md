@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.130.0] - 2026-12-27
+
+### Added
+
+- SR4 characters by priorities (Runner's Companion p. 38-40): each category has an account of its own, with magicians, adepts, mystic adepts, technomancers and those who only have a knack. The table comes from your own book; `docs/sr4-priorities.md` says how to enter it. Until then the app says why the method isn't offered.
+
 ## [0.129.0] - 2026-12-27
 
 ### Added

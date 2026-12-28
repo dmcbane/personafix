@@ -3,6 +3,10 @@
 export default [
   "SR4: a Way that takes over the powers of another",
   "SR4: qualities bring a contact and money every month",
+  "SR4 priorities: a magician with spells goes on learning in play",
+  "SR4 priorities: an adept grows, and can follow a Way",
+  "SR4 priorities: a mystic adept has both kinds of Magic",
+  "SR4 priorities: a technomancer, and someone with only a knack",
   "SR6 character points: a mystic adept from start to play",
   "SR6 character: create, save, reopen and advance",
   "SR6 character: what a metatype and a talent bring, and what is refused",

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Contact } from "../store/types";
 import { hasRule } from "../store/houseRules";
-import { useCharacterStore } from "../store/characterStore";
+import { isSr4Priority, useCharacterStore } from "../store/characterStore";
 import ContactForm from "./people/ContactForm";
 import { describe, nameOf, newContact } from "./people/contact";
 import { Button, Line, Remove, Text } from "./magic/parts";
@@ -20,7 +20,8 @@ export default function ContactPanel() {
 
   const { edition, contacts } = draft;
   const changing = contacts.some((c) => c.id === contact.id);
-  const unit = edition === "SR4" && draft.build?.method !== "Karma" ? t("BP") : edition === "SR4" ? t("karma") : t("points");
+  const priority = isSr4Priority(draft);
+  const unit = priority ? t("points") : edition === "SR4" && draft.build?.method !== "Karma" ? t("BP") : edition === "SR4" ? t("karma") : t("points");
   const line = budget.find((b) => b.key === "contacts");
   const over = line?.available != null ? Math.max(0, line.spent - line.available) : 0;
 
@@ -40,7 +41,7 @@ export default function ContactPanel() {
           {line.available != null && `/${line.available}`} {unit}
           {edition === "SR5" && over > 0 && <span className="text-cyber-yellow ml-2">{t("+{n} karma", { n: over })}</span>}
           {edition === "SR5" && ` · ${t("groups count as positive qualities")}`}
-          {enemies && ` · ${edition === "SR4" ? t("enemies give points back") : t("enemies give karma")}`}
+          {enemies && !priority && ` · ${edition === "SR4" ? t("enemies give points back") : t("enemies give karma")}`}
         </div>
       )}
 

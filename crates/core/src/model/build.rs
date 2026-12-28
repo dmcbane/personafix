@@ -15,6 +15,7 @@ use super::{
     magic::GradeStep,
     priority::PriorityLevel,
     rule_table::Rule,
+    sr4_priorities::Sr4Priorities,
     sr6::Sr6Priorities,
     sr6_methods::{Sr6Method, Sr6Purchases},
 };
@@ -62,6 +63,9 @@ pub struct BuildSettings {
     /// Limbs a cyberlimb's attributes are averaged over.
     #[serde(default = "default_limb_count")]
     pub limb_count: u32,
+    /// SR4: what the priorities give.
+    #[serde(default)]
+    pub sr4: Option<Sr4Priorities>,
     /// SR6: what the priorities give.
     #[serde(default)]
     pub sr6: Option<Sr6Priorities>,
@@ -149,6 +153,7 @@ impl BuildSettings {
             max_nuyen_karma: default_max_nuyen_karma(),
             max_availability: default_max_availability(),
             limb_count: default_limb_count(),
+            sr4: None,
             sr6: None,
             sr6_method: None,
             house: HouseRules::default(),

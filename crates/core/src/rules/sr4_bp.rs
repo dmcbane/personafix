@@ -134,7 +134,7 @@ fn skill_rating(rating: i32, rules: Rules, karma: bool) -> i32 {
 }
 
 /// What qualities make of a category's price, in percent.
-fn price(category: &str, effects: &[Effect]) -> i32 {
+pub(super) fn price(category: &str, effects: &[Effect]) -> i32 {
     learning::percent(EffectKind::CategoryKarmaPercent, category, effects, false)
 }
 
@@ -275,14 +275,18 @@ pub fn cost_qualities(draft: &CharacterDraft) -> i32 {
         + beyond
 }
 
-/// Negative for an enemy.
-pub fn cost_contact(draft: &CharacterDraft, contact: &Contact) -> i32 {
+/// What its ratings add up to. A free one and a pet count for nothing.
+pub(super) fn contact_ratings(contact: &Contact) -> i32 {
     if contact.free || contact.pet {
         return 0;
     }
     let ratings = [contact.connection, contact.loyalty, contact.group_rating];
-    let points: i32 = ratings.into_iter().map(i32::from).sum();
-    points * method(draft).contact * if contact.enemy { -1 } else { 1 }
+    ratings.into_iter().map(i32::from).sum()
+}
+
+/// Negative for an enemy.
+pub fn cost_contact(draft: &CharacterDraft, contact: &Contact) -> i32 {
+    contact_ratings(contact) * method(draft).contact * if contact.enemy { -1 } else { 1 }
 }
 
 fn contact_points(draft: &CharacterDraft, enemies: bool) -> i32 {
@@ -344,7 +348,7 @@ pub fn cost_complex_forms(draft: &CharacterDraft) -> i32 {
 }
 
 /// Bonded foci, services of spirits and sprites, initiation and submersion.
-fn cost_magic(draft: &CharacterDraft) -> [(&'static str, &'static str, i32); 5] {
+pub(super) fn cost_magic(draft: &CharacterDraft) -> [(&'static str, &'static str, i32); 5] {
     let karma = method(draft).karma;
     let now = SR4Rules.apply_improvements(&draft.as_base(), &[]);
     let (services, _) = magic::services(&now.base);

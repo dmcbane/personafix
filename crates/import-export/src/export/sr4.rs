@@ -603,6 +603,14 @@ fn write(
     let kept_up = condition.sustained.iter().filter(|s| !s.name.is_empty());
     notes
         .extend(kept_up.map(|s| format!("{} is kept up, which Chummer for SR4 can't say", s.name)));
+    let build = base.build.as_ref();
+    if build.is_some_and(|b| b.method == BuildMethod::Priority) {
+        notes.push(
+            "Chummer for SR4 has no priorities: there, the character seems to be made with build \
+             points, and too few of them"
+                .to_string(),
+        );
+    }
     let made_up = made_up::write(&base.items, Edition::SR4, &mut notes);
     let improvements = improvements
         .into_iter()

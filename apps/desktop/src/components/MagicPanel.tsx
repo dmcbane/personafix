@@ -1,4 +1,4 @@
-import { useCharacterStore, isPointBuy } from "../store/characterStore";
+import { useCharacterStore, isPointBuy, isSr4Priority } from "../store/characterStore";
 import { traditionLabel } from "../store/helpers";
 import DraftMagic from "./magic/DraftMagic";
 import { t } from "../lang";
@@ -36,7 +36,9 @@ export default function MagicPanel() {
       {/* Warning if not awakened (SR4 only) */}
       {draft.edition === "SR4" && !tradition && (
         <div className="text-cyber-yellow text-sm font-mono mb-4 bg-cyber-yellow-dim/20 border border-cyber-yellow/30 rounded px-3 py-2">
-          {t("Take the Magician, Adept, Mystic Adept or Technomancer quality to use magic or resonance")}
+          {isSr4Priority(draft)
+            ? t("Choose an awakened tradition in the Priority tab to unlock Magic options.")
+            : t("Take the Magician, Adept, Mystic Adept or Technomancer quality to use magic or resonance")}
         </div>
       )}
 

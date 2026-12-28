@@ -41,11 +41,12 @@ import type {
   PriorityCategory,
 } from "./rulesTables";
 import {
-  sr5StartingMagic,
+  startingMagic,
   STARTING_DEPTH,
 } from "./rulesTables";
 
 import { hasPowers, isMystic, magicOf } from "./helpers";
+import { firstTalent } from "./sr4Priorities";
 import { startSr6, withResult } from "./sr6Draft";
 
 export * from "./types";
@@ -216,9 +217,11 @@ function mapItems(
 function defaultTradition(
   level: PriorityLevel,
   current: MagicTradition | null,
+  build: BuildSettings | null | undefined,
 ): MagicTradition | null {
+  if (build?.sr4) return firstTalent(build.sr4, level, current);
   if (level === "E") return null;
-  const fits = (t: MagicTradition | null) => sr5StartingMagic(level, t) > 0;
+  const fits = (t: MagicTradition | null) => startingMagic(build, level, t) > 0;
   if (fits(current)) return current;
   return fits("Magician") ? "Magician" : "Adept";
 }
@@ -246,10 +249,15 @@ export function isPointBuy(draft: CharacterDraft): boolean {
   return draft.edition === "SR5" && isPointMethod(draft.build?.method);
 }
 
-/** What a quality changes by awakening the character; undefined if it doesn't. With SR5
+/** SR4 with priorities, which has an account for each of them. */
+export function isSr4Priority(draft: CharacterDraft): boolean {
+  return draft.edition === "SR4" && draft.build?.method === "Priority";
+}
+
+/** What a quality changes by awakening the character; undefined if it doesn't. With
  *  priorities the priority decides instead. */
 function talent(draft: CharacterDraft, quality: Quality | undefined) {
-  const byQuality = draft.edition === "SR4" || isPointBuy(draft);
+  const byQuality = (draft.edition === "SR4" && !isSr4Priority(draft)) || isPointBuy(draft);
   if (!byQuality || !quality) return undefined;
   const tradition = quality.name === "Aspected Magician" ? ASPECTS[quality.choice ?? ""] : TALENTS[quality.name];
   if (!tradition) return undefined;
@@ -345,8 +353,8 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
     console.log("[personafix] startNewCharacter:", { edition, limits, name });
 
     const levels = build.priority_array;
-    const priorities = edition === "SR5" && !isPointMethod(build.method);
-    const tradition = priorities && !limits.depth ? defaultTradition(levels[2], "Magician") : null;
+    const priorities = edition === "SR4" ? build.method === "Priority" : edition === "SR5" && !isPointMethod(build.method);
+    const tradition = priorities && !limits.depth ? defaultTradition(levels[2], "Magician", build) : null;
     const draft: CharacterDraft = {
       name,
       edition,
@@ -365,8 +373,8 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
         charisma: limits.charisma[0],
         edge: limits.edge[0],
         essence: 600,
-        magic: sr5StartingMagic(levels[2], tradition) || null,
-        resonance: null,
+        magic: tradition === "Technomancer" ? null : startingMagic(build, levels[2], tradition) || null,
+        resonance: tradition === "Technomancer" ? startingMagic(build, levels[2], tradition) : null,
         depth: limits.depth ? (priorities ? STARTING_DEPTH[levels[2]] : limits.depth[0]) : null,
       },
       skills: [],
@@ -470,7 +478,8 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
   setMagicTradition: (tradition) => {
     const { draft } = get();
     if (!draft) return;
-    const startingVal = sr5StartingMagic(
+    const startingVal = startingMagic(
+      draft.build,
       draft.priority_selection?.magic_or_resonance,
       tradition,
     );
@@ -868,13 +877,13 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
     if (category === "magic_or_resonance" && draft.racial_limits?.depth) {
       newAttrs = { ...draft.attributes, depth: STARTING_DEPTH[level] };
     } else if (category === "magic_or_resonance") {
-      newTradition = defaultTradition(level, newTradition);
-      const startingMagic = sr5StartingMagic(level, newTradition) || null;
+      newTradition = defaultTradition(level, newTradition, draft.build);
+      const starting = startingMagic(draft.build, level, newTradition) || null;
       const isTech = newTradition === "Technomancer";
       newAttrs = {
         ...draft.attributes,
-        magic: isTech ? null : startingMagic,
-        resonance: isTech ? startingMagic : null,
+        magic: isTech ? null : starting,
+        resonance: isTech ? starting : null,
       };
     }
     set({

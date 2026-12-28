@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { isPointBuy, metatypeLabel, useCharacterStore } from "../store/characterStore";
+import { isPointBuy, isSr4Priority, metatypeLabel, useCharacterStore } from "../store/characterStore";
 import AttributePanel from "./AttributePanel";
 import SkillPanel from "./SkillPanel";
 import QualityPanel from "./QualityPanel";
@@ -60,10 +60,11 @@ export default function BuilderShell({
   const isSR6 = draft.edition === "SR6";
   const isSR5 = draft.edition === "SR5" && !isPointBuy(draft);
 
+  const priority = isSR5 || isSR6 || isSr4Priority(draft);
   const lifeModules = draft.edition === "SR5" && draft.build?.method === "LifeModules";
 
   const tabs: { key: Tab; label: string }[] = [
-    ...(isSR5 || isSR6 ? [{ key: "priority" as Tab, label: t(SR6_START[draft.build?.method ?? ""] ?? "Priority") }] : []),
+    ...(priority ? [{ key: "priority" as Tab, label: t(SR6_START[draft.build?.method ?? ""] ?? "Priority") }] : []),
     ...(lifeModules ? [{ key: "life" as Tab, label: t("Life") }] : []),
     { key: "attributes", label: t("Attributes") },
     { key: "skills", label: t("Skills") },
@@ -77,7 +78,7 @@ export default function BuilderShell({
   ];
 
   const [activeTab, setActiveTab] = useState<Tab>(
-    isSR5 || isSR6 ? "priority" : lifeModules ? "life" : "attributes",
+    priority ? "priority" : lifeModules ? "life" : "attributes",
   );
 
   const handleSave = async () => {

@@ -306,7 +306,11 @@ mod tests {
     use crate::commands::details::save_extras;
     use crate::commands::ledger::apply_event_db;
     use crate::commands::test_support::{dryad, setup_game_data_db, setup_test_db};
-    use personafix_core::model::{attributes::Metatype, details::Extras};
+    use personafix_core::model::{
+        attributes::Metatype,
+        build::{BuildMethod, BuildSettings},
+        details::Extras,
+    };
 
     #[tokio::test]
     async fn an_sr6_campaign_takes_no_chummer_files() {
@@ -349,6 +353,18 @@ mod tests {
         drop(db);
         let notes = export_chummer_character_db(&pool, &game, "a", file).await;
         assert_eq!(notes.unwrap(), Vec::<String>::new());
+
+        // Chummer for SR4 has no priorities.
+        let mut base = get_character_db(&pool, "a").await.unwrap().base;
+        base.build = Some(BuildSettings {
+            method: BuildMethod::Priority,
+            ..BuildSettings::standard(Edition::SR4)
+        });
+        save_character_base_db(&pool, &base).await.unwrap();
+        let notes = export_chummer_character_db(&pool, &game, "a", file).await;
+        let notes = notes.unwrap();
+        assert!(notes[0].contains("priorities"), "{notes:?}");
+
         let id = import_chummer_character_db(&pool, &game, "a", file).await;
         let id = id.unwrap();
         let back = get_character_db(&pool, &id).await.unwrap();

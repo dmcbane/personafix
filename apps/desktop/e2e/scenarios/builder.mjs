@@ -1,3 +1,21 @@
+const earn = async (page, times) => {
+  for (let i = 1; i <= times; i++) {
+    await page.click("Apply", 0);
+    await page.text(`Available: ${5 * i} karma`);
+  }
+};
+/** Out to the list of characters, and in again. */
+const reopen = async (page) => {
+  await page.click("← Characters");
+  await page.click("Open");
+};
+/** The Magic that the priorities gave: whatever the book says. */
+const pointsOf = (page, more = 0) =>
+  page.until("power points", (least) => {
+    const all = document.body.innerText.match(/of (\d+\.\d+) power points/);
+    return all && Number(all[1]) >= least ? Number(all[1]) : null;
+  }, more);
+
 export default ({ page, shot, newCampaign }) => ({
   async "SR4 character is built, saved and reopened"() {
     await newCampaign("SR4");
@@ -65,6 +83,148 @@ export default ({ page, shot, newCampaign }) => ({
     await page.text("Composure (2)");
     await page.text("Computer (0)");
     await shot("sr4-pools");
+  },
+
+  // What the letters give is only in the reader's own data, so no number of it is here.
+  async "SR4 priorities: a magician with spells goes on learning in play"() {
+    await newCampaign("SR4");
+    await page.select("Priority");
+    await page.click("Start Building");
+    await page.text("Priority Selection");
+    await page.click("Magician (");
+    const chosen = () => page.until("a magician", () =>
+      [...document.querySelectorAll("button")].some((b) => b.innerText.startsWith("Magician (") && b.className.includes("shadow-glow") && b.innerText.includes("Casts spells")));
+    await chosen();
+    for (const account of ["Attr: 0/", "Special: 0/", "Skills: 0/", "Contacts: 0/", "Spells: 0/"]) await page.text(account);
+    if (await page.evaluate(() => /\bBP: /.test(document.body.innerText))) throw new Error("build points beside the priorities");
+    await shot("sr4-priority");
+    await page.click("Attributes");
+    await page.text("Attribute points: 0 /");
+    await page.click("+", 0);
+    await page.text("Attr: 1/");
+    await page.click("+", 9);
+    await page.text("Special: 1/");
+    await shot("sr4-priority-attributes");
+    await page.click("Skills");
+    await page.select("Spellcasting");
+    await page.click("Add");
+    await page.text("Skills: 1/");
+    await page.click("Magic");
+    await page.select("Hermetic");
+    await page.click("Follow tradition");
+    await page.select("Invisibility");
+    await page.click("Learn");
+    await page.text("Spells: 1/");
+    await page.click("Save Character");
+    await page.text("SR4 Human");
+    // Its talent is no quality: in play it counts all the same.
+    await reopen(page);
+    await earn(page, 6);
+    await page.click("// Magic");
+    await page.select("Manabolt");
+    await page.click("Learn (5 karma)");
+    await page.text("Available: 25 karma");
+    await page.click("Initiate to grade 1 (13 karma)");
+    await page.text("Available: 12 karma");
+    await shot("sr4-priority-sheet");
+  },
+
+  async "SR4 priorities: an adept grows, and can follow a Way"() {
+    await newCampaign("SR4");
+    await page.select("Priority");
+    await page.click("Start Building");
+    // One letter has adepts first.
+    await page.click("Adept (");
+    await page.click("Qualities");
+    // It needs an adept, which here is no quality.
+    const open = () => page.until("the Way to be offered", () => [...document.querySelectorAll("option")].some((o) => o.text.includes("The Warrior's Way") && !o.disabled));
+    await open();
+    await page.click("Magic");
+    await page.select("Rooting");
+    await page.click("Add power");
+    const before = await pointsOf(page);
+    await page.click("Save Character");
+    await page.text("SR4 Human");
+    await reopen(page);
+    await earn(page, 12);
+    await page.click("// Karma Improvements");
+    await page.click("Raise magic in play");
+    await page.click("// Magic");
+    await pointsOf(page, before + 1);
+    await shot("sr4-priority-adept");
+  },
+
+  async "SR4 priorities: a mystic adept has both kinds of Magic"() {
+    await newCampaign("SR4");
+    await page.select("Priority");
+    await page.click("Start Building");
+    await page.click("Magician (");
+    await page.click("Mystic Adept (");
+    await page.click("Skills");
+    await page.select("Spellcasting");
+    await page.click("Add");
+    await page.click("Magic");
+    await page.select("Hermetic");
+    await page.click("Follow tradition");
+    await page.select("Invisibility");
+    await page.click("Learn");
+    await page.select("Rooting");
+    await page.click("Add power");
+    await page.text("Magic for spells: ");
+    await page.click("Save Character");
+    await page.text("SR4 Human");
+    await reopen(page);
+    await earn(page, 3);
+    await page.click("// Magic");
+    await page.text("Magic for spells: ");
+    await page.select("Manabolt");
+    await page.click("Learn (5 karma)");
+    await page.text("Available: 10 karma");
+    await shot("sr4-priority-mystic");
+  },
+
+  async "SR4 priorities: a technomancer, and someone with only a knack"() {
+    await newCampaign("SR4");
+    await page.select("Priority");
+    await page.click("Start Building");
+    await page.click("Magician (");
+    await page.click("Technomancer (");
+    await page.text("Forms: 0/");
+    await page.click("Attributes");
+    for (let i = 0; i < 2; i++) await page.click("+", 5);
+    await page.click("Magic");
+    await page.select("Analyze");
+    await page.click("Learn");
+    await page.text("Forms: 1/");
+    await page.click("Save Character");
+    await page.click("// Resonance");
+    await page.text("Analyze");
+    await shot("sr4-priority-technomancer");
+    await reopen(page);
+    await earn(page, 2);
+    await page.click("// Resonance");
+    await page.click("Raise Analyze");
+    await page.until("karma spent on the form", () => /Available: [0-9] karma/.test(document.body.innerText));
+
+    await newCampaign("SR4");
+    await page.select("Priority");
+    await page.click("Start Building");
+    // The letter of a knack is the last one with a talent.
+    await page.until("the letter of a knack", () => {
+      const cells = [...document.querySelectorAll("tbody tr:nth-child(3) button")];
+      cells.filter((b) => b.innerText !== "Mundane").at(-1)?.click();
+      return cells.length === 5;
+    });
+    await page.click("Only a knack");
+    await page.click("Qualities");
+    await page.select("+ Spell Knack");
+    await page.click("Add");
+    await page.text("Qual: 0/0");
+    await page.click("Attributes");
+    await page.text("1-1");
+    await shot("sr4-priority-knack");
+    await page.click("Save Character");
+    await page.text("SR4 Human");
   },
 
   async "SR5 priorities trade places"() {

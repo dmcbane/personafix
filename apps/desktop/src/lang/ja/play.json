@@ -687,5 +687,29 @@
   },
   "After {n} day without: rid of it for {karma} karma | After {n} days without: rid of it for {karma} karma": {
     "other": "{n}日間断った後：{karma}カルマで克服"
-  }
+  },
+  "Only a knack": "小さな才能のみ",
+  "Astral Sight or a knack, taken as a quality, which costs nothing here": "アストラル視覚か小さな才能を資質として選びます。ここでは無料です",
+  "The priorities of this character are missing": "このキャラクターの優先度がありません",
+  "{metatype} isn't available at priority {level}": "{metatype}は優先度{level}では選べません",
+  "Positive qualities cost {spent} BP, and negative ones only give {available}": "有利な資質は{spent}BPかかりますが、不利な資質からは{available}しか得られません",
+  "Priorities can't pay for this: {what}": "優先度では支払えません：{what}",
+  "{talent} isn't available at priority {level}": "{talent}は優先度{level}では選べません",
+  "{name} comes with the priority for talent": "{name}は才能の優先度に含まれます",
+  "{name} can't be had with priorities": "{name}は優先度では選べません",
+  "{name} needs priority {level} for talent": "{name}には才能の優先度{level}が必要です",
+  "The priority for talent only gives one talent": "才能の優先度で得られる才能は一つだけです",
+  "Magic from a knack can't be raised": "小さな才能による魔力は上げられません",
+  "The priority gives {least}, not {now}": "優先度で得られるのは{now}ではなく{least}です",
+  "Points for complex forms": "複合体のポイント",
+  "{n} contact | {n} contacts": {
+    "other": "コンタクト{n}人"
+  },
+  "{n} spell | {n} spells": {
+    "other": "呪文{n}個"
+  },
+  "{n} point for complex forms | {n} points for complex forms": {
+    "other": "複合体のポイント{n}"
+  },
+  "Priorities aren't offered: their table (Runner's Companion p. 38-39) isn't in the game data. {file} says how to add it from your own book.": "優先度は選べません。表（Runner's Companion p. 38-39）がゲームデータにありません。自分の本から追加する方法は{file}にあります。"
 }

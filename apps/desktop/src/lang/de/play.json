@@ -700,5 +700,32 @@
   "After {n} day without: rid of it for {karma} karma | After {n} days without: rid of it for {karma} karma": {
     "one": "Nach {n} Tag ohne: davon los für {karma} Karma",
     "other": "Nach {n} Tagen ohne: davon los für {karma} Karma"
-  }
+  },
+  "Only a knack": "Nur ein Talentfunke",
+  "Astral Sight or a knack, taken as a quality, which costs nothing here": "Astrale Sicht oder ein Talentfunke, als Eigenschaft gewählt, die hier nichts kostet",
+  "The priorities of this character are missing": "Die Prioritäten dieses Charakters fehlen",
+  "{metatype} isn't available at priority {level}": "{metatype} gibt es nicht mit Priorität {level}",
+  "Positive qualities cost {spent} BP, and negative ones only give {available}": "Positive Eigenschaften kosten {spent} GP, negative bringen nur {available}",
+  "Priorities can't pay for this: {what}": "Prioritäten können das nicht bezahlen: {what}",
+  "{talent} isn't available at priority {level}": "{talent} gibt es nicht mit Priorität {level}",
+  "{name} comes with the priority for talent": "{name} kommt mit der Priorität für das Talent",
+  "{name} can't be had with priorities": "{name} gibt es nicht mit Prioritäten",
+  "{name} needs priority {level} for talent": "{name} braucht Priorität {level} für das Talent",
+  "The priority for talent only gives one talent": "Die Priorität für das Talent gibt nur ein Talent",
+  "Magic from a knack can't be raised": "Magie aus einem Talentfunken kann nicht gesteigert werden",
+  "The priority gives {least}, not {now}": "Die Priorität gibt {least}, nicht {now}",
+  "Points for complex forms": "Punkte für Komplexe Formen",
+  "{n} contact | {n} contacts": {
+    "one": "{n} Connection",
+    "other": "{n} Connections"
+  },
+  "{n} spell | {n} spells": {
+    "one": "{n} Zauber",
+    "other": "{n} Zauber"
+  },
+  "{n} point for complex forms | {n} points for complex forms": {
+    "one": "{n} Punkt für Komplexe Formen",
+    "other": "{n} Punkte für Komplexe Formen"
+  },
+  "Priorities aren't offered: their table (Runner's Companion p. 38-39) isn't in the game data. {file} says how to add it from your own book.": "Prioritäten werden nicht angeboten: Ihre Tabelle (Runner's Companion S. 38-39) fehlt in den Spieldaten. {file} erklärt, wie du sie aus deinem eigenen Buch ergänzt."
 }

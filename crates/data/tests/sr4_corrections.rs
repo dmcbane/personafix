@@ -6,9 +6,15 @@ use std::path::PathBuf;
 
 use personafix_core::engine::{arms, people, pools};
 use personafix_core::model::{
-    character::CharacterDraft, edition::Edition, items::OwnedItem, qualities::Quality,
+    attributes::RacialLimits,
+    build::BuildSettings,
+    character::CharacterDraft,
+    edition::Edition,
+    items::OwnedItem,
+    priority::{PriorityLevel, PrioritySelection},
+    qualities::Quality,
 };
-use personafix_core::rules::{sr4::SR4Rules, traits::CharacterRules};
+use personafix_core::rules::{sr4::SR4Rules, sr4_priority::special_points, traits::CharacterRules};
 use personafix_data::{choices::options, shop};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -289,7 +295,14 @@ async fn additions_have_their_printed_price() {
             continue;
         };
         let (kind, source) = (c["kind"].as_str().unwrap(), c["source"].as_str().unwrap());
-        let seen = ["contacts/contacts", "books/books", "ranges/ranges"].contains(&kind);
+        let seen = [
+            "contacts/contacts",
+            "books/books",
+            "ranges/ranges",
+            // `characters_by_priorities_add_up_as_printed` does.
+            "priorities/sr4",
+        ]
+        .contains(&kind);
         if sold.contains(&kind.split('/').next().unwrap()) {
             assert!(priced.contains(&(kind, &id)), "{kind} {id} has no price");
         } else if !seen {
@@ -425,4 +438,104 @@ async fn categories_left_out_of_a_choice_exist() {
     }
     assert!(odd.is_empty(), "{odd:?}");
     assert_eq!(Edition::SR4, plain(false).edition);
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ByPriority {
+    #[allow(dead_code)]
+    page: String,
+    letters: Value,
+    /// What is different from a character with nothing.
+    draft: BTreeMap<String, Value>,
+    /// Spent and available.
+    budget: BTreeMap<String, (i64, i64)>,
+}
+
+/// A character that a book makes with priorities, step by step, comes out as printed.
+#[tokio::test]
+#[ignore = "needs game_data.db and vendor/sr4-book"]
+async fn characters_by_priorities_add_up_as_printed() {
+    let pool = game().await;
+    let presets = personafix_data::build::presets(&pool, Edition::SR4);
+    let presets = presets.await.unwrap();
+    let build = presets.iter().find(|p| p.settings.sr4.is_some());
+    let build = build.expect("a table of priorities").settings.clone();
+    let all: Vec<ByPriority> = read("priorities");
+    assert!(!all.is_empty());
+    for e in all {
+        let mut whole = serde_json::to_value(plain(false)).unwrap();
+        whole["build"] = serde_json::to_value(&build).unwrap();
+        whole["priority_selection"] = e.letters;
+        for (field, value) in e.draft {
+            whole[field] = value;
+        }
+        let d: CharacterDraft = serde_json::from_value(whole).unwrap();
+        let errors = SR4Rules.validate_creation(&d);
+        assert!(errors.is_empty(), "{errors:?}");
+        let budget = SR4Rules.budget(&d).into_iter();
+        let budget: BTreeMap<_, _> = budget
+            .map(|l| (l.key, (l.spent, l.available.unwrap())))
+            .collect();
+        assert_eq!(budget, e.budget);
+    }
+}
+
+/// What is wrong with someone at Heritage A who has spent nothing, but has all that the metatype
+/// brings.
+async fn with_nothing(pool: &SqlitePool, build: &BuildSettings, who: &RacialLimits) -> Vec<String> {
+    let mut d = plain(false);
+    d.metatype = who.metatype.clone();
+    d.racial_limits = Some(who.clone());
+    d.build = Some(build.clone());
+    let letter = |l: &str| serde_json::from_value(json!(l)).unwrap();
+    d.priority_selection = Some(PrioritySelection {
+        metatype: letter("A"),
+        attributes: letter("B"),
+        skills: letter("C"),
+        resources: letter("D"),
+        magic_or_resonance: letter("E"),
+    });
+    let a = &mut d.attributes;
+    (a.body, a.agility, a.reaction) = (who.body.0, who.agility.0, who.reaction.0);
+    (a.strength, a.willpower, a.logic) = (who.strength.0, who.willpower.0, who.logic.0);
+    (a.intuition, a.charisma, a.edge) = (who.intuition.0, who.charisma.0, who.edge.0);
+    personafix_data::grants::settle(pool, &mut d, 6.0)
+        .await
+        .unwrap();
+    let errors = SR4Rules.validate_creation(&d).into_iter();
+    errors.map(|e| e.message.to_string()).collect()
+}
+
+/// Metavariants share the points of their metatype, a letter lower; what isn't a metahuman or a
+/// sapient critter can't be had with priorities.
+#[tokio::test]
+#[ignore = "needs game_data.db and vendor/sr4-book"]
+async fn priorities_know_every_metatype() {
+    let pool = game().await;
+    let presets = personafix_data::build::presets(&pool, Edition::SR4);
+    let presets = presets.await.unwrap();
+    let build = presets.iter().find(|p| p.settings.sr4.is_some());
+    let build = build.expect("a table of priorities").settings.clone();
+    let table = build.sr4.as_ref().unwrap();
+    let at_all = |who: &RacialLimits| special_points(table, who, PriorityLevel::A).is_some();
+    let all = personafix_data::metatypes::list(&pool, Edition::SR4);
+    let mut seen = BTreeSet::new();
+    for one in all.await.unwrap() {
+        let who = &one.limits;
+        if at_all(who) {
+            let errors = with_nothing(&pool, &build, who).await;
+            assert!(errors.is_empty(), "{:?} {errors:?}", who.metavariant);
+        }
+        let at = |letter| special_points(table, who, letter);
+        let can = match who.category.as_str() {
+            "Metahuman" | "Sapient Critter" => true,
+            "Shapeshifter" | "Special" => false,
+            other => panic!("{other}: what is that?"),
+        };
+        assert_eq!(at(PriorityLevel::A).is_some(), can, "{:?}", who.metatype);
+        assert!(!can || at(PriorityLevel::A) > at(PriorityLevel::B));
+        seen.insert((who.category.clone(), who.metavariant.is_some()));
+    }
+    assert!(seen.contains(&("Metahuman".to_string(), true)), "{seen:?}");
 }

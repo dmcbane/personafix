@@ -607,7 +607,7 @@ function App() {
                     {metatypes.map((m, i) => (
                       <option key={i} value={i}>
                         {metatypeLabel(m.limits.metatype, m.limits.metavariant)}
-                        {activeEdition === "SR4" ? ` · ${t("{cost} BP", { cost: m.limits.cost })}` : ""}
+                        {activeEdition === "SR4" && !preset?.settings.sr4 ? ` · ${t("{cost} BP", { cost: m.limits.cost })}` : ""}
                       </option>
                     ))}
                   </select>
@@ -636,6 +636,11 @@ function App() {
                   {(presets[presetIndex]?.ignored.length ?? 0) > 0 && (
                     <p className="text-xs text-cyber-yellow mt-1">
                       {t("House rules not applied yet: {names}", { names: presets[presetIndex].ignored.join(", ") })}
+                    </p>
+                  )}
+                  {activeEdition === "SR4" && presets.length > 0 && !presets.some((p) => p.settings.sr4) && (
+                    <p className="text-xs text-cyber-text-dim mt-1">
+                      {t("Priorities aren't offered: their table (Runner's Companion p. 38-39) isn't in the game data. {file} says how to add it from your own book.", { file: "docs/sr4-priorities.md" })}
                     </p>
                   )}
                 </div>
