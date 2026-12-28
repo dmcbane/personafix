@@ -1,7 +1,11 @@
 # Setting up a new machine
 
-From nothing to a running app with its game data. If you only want to use the app, install a
-[release](https://github.com/dmcbane/personafix/releases) and do the part about game data here.
+From nothing to a running app with its game data. This is for everybody, players and game masters too: there is no
+finished download yet, so you build the app from its source. It takes a few commands and, the first time, a
+while to compile.
+
+Afterwards, go on with [Running a campaign](campaign-guide.md) or [Playing with personafix](player-guide.md).
+Coming from another computer? [Moving to a new computer](characters-and-files.md#moving-to-a-new-computer) says what else to bring along.
 
 ## In short
 
@@ -15,7 +19,8 @@ make game-data
 make dev
 ```
 
-Leave out `copy-book-data` if you have no other machine with corrections of your own.
+Leave out `copy-book-data` if you have no other machine with corrections of your own. Most people don't. For SR6, put
+your PDFs in place before `make game-data`, see [below](#from-scratch).
 
 ## 1. Tools
 
@@ -28,6 +33,9 @@ Leave out `copy-book-data` if you have no other machine with corrections of your
 
 `make setup` installs Rust if it is missing, and says how to get Node.js. Open a new shell after it has
 installed Rust. `make install` then fetches the Node dependencies.
+
+The `make` commands need a shell with make and bash. Linux and macOS have both, or offer them with their developer tools. On Windows
+use one that brings them, such as MSYS2; that way is not tried regularly.
 
 ## 2. Game data
 
@@ -44,13 +52,20 @@ it nor its sources in `vendor/` are in the repository: Git ignores both.
 | `sr6-book` | SR6 entries read from those PDFs | `make game-data` reads them, or you copy them |
 | `sr4-book/corrections`, `sr5-book/corrections`, `sr6-book/corrections` | Corrections and additions made by hand | **Only by copying.** Nothing can make them again, so keep a backup |
 
-Without the optional ones the file is still made, but has less in it:
+### What you get without private files
 
-- No SR4 corrections: some qualities, powers and ware have no effect, and there are no SR4 opponents.
-- No SR5 corrections: there are no SR5 opponents.
+SR4 and SR5 work with what `make game-data` fetches by itself. Without the optional files the game data is still made, but has less in it:
+
+- No SR4 corrections: some qualities, powers and ware have no effect, and there are no SR4 opponents, no table for light
+  and weather, and no [priorities](sr4-priorities.md).
+- No SR5 corrections: there are no SR5 opponents, no team maneuvers and no table for light and weather, and only the IC of
+  the core rulebook.
 - No `sr6-book`: there is no SR6.
 - `sr6-book` without its corrections: misprints and values that can't be read stay as they are, and many
   effects are missing.
+
+[The game master's screen](game-master.md) says how to enter such things from your own books. `game_data.db` holds content of
+the books, so don't pass it on: everybody makes their own.
 
 ### From scratch
 
@@ -87,8 +102,7 @@ make rebuild-game-data
 
 Do this after you change a correction or update personafix. It uses what is in `vendor/`, fetches nothing,
 and starts from an empty file, so entries that are gone from the sources are gone from the result. The new
-file takes the place of the old one only once it is complete. If the app is open, load the game data again
-there.
+file takes the place of the old one only once it is complete. If the app is open, close it and start it again.
 
 To renew a source as well:
 
@@ -106,7 +120,42 @@ make game-data-status    # which sources are there
 make test-all            # all Rust tests, needs all of vendor/ and game_data.db
 ```
 
-## 3. All commands for game data
+## 3. Start the app
+
+`make dev` starts it from the source. To install it like any other program, build an installer:
+
+```sh
+make build
+```
+
+The installers are then in `target/release/bundle/`: `.AppImage` and `.deb` on Linux, `.dmg` on macOS, `.msi` and `.exe` on Windows.
+
+**Keep the folder with the source.** The app looks for `game_data.db` there, also when it is installed. If you move that folder, or
+install the app on a computer where it wasn't built, the app can't find the file by itself:
+
+1. Create or open a campaign.
+2. Under **New Character**, open **Game data not found — using built-in data**.
+3. Click **Browse**, choose `game_data.db`, then click **Retry Load**.
+
+It doesn't remember that choice, so you have to do this each time you start it. When all is well, a green line there says how much was loaded.
+
+### Updating
+
+```sh
+git pull
+make install
+make rebuild-game-data
+make dev               # or make build, and install it again
+```
+
+Campaigns from older versions are brought up to date when they are opened, and an older app may not read them afterwards. Make a
+[backup](characters-and-files.md#backups) first.
+
+### Optional: texts from your own books
+
+`make extract-texts` lets the app show what your own PDFs say about a thing, see [Texts from your own books](book-texts.md).
+
+## 4. All commands for game data
 
 | Command | What it does |
 |---|---|
@@ -128,4 +177,4 @@ make test-all            # all Rust tests, needs all of vendor/ and game_data.db
   corrections. `make game-data` carries on without them.
 - **`Correction not applied`:** a correction no longer fits what was read from the PDF, often as the PDF is
   another printing. Nothing is written until you change or remove that correction.
-- **The app says that the game data file isn't found:** choose `game_data.db` on its home screen.
+- **The app says that the game data isn't found:** see [Start the app](#3-start-the-app).

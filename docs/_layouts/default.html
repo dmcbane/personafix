@@ -120,13 +120,27 @@
       box-shadow: var(--glow-green);
     }
 
+    /* -- Site navigation -- */
+    .site-nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.25rem 1.25rem;
+      padding-bottom: 1rem;
+      margin-bottom: 1.5rem;
+      border-bottom: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 0.85rem;
+    }
+
+    .site-nav a[aria-current] { color: var(--text-heading); }
+
     /* -- Typography -- */
     h1, h2, h3 {
       color: var(--text-heading);
       font-weight: 700;
     }
 
-    h1 { display: none; } /* Hidden — logo serves as h1 */
+    h1 { font-size: 1.9rem; line-height: 1.3; margin: 1rem 0; }
 
     h2 {
       font-size: 1.4rem;
@@ -257,12 +271,19 @@
     @media (max-width: 640px) {
       .wrapper { padding: 1rem; }
       .hero img { width: 100%; }
+      table { display: block; overflow-x: auto; }
       h2 { font-size: 1.2rem; }
     }
   </style>
 </head>
 <body>
   <div class="wrapper">
+    <nav class="site-nav" aria-label="Guides">
+      {% assign guides = "/|Home,/setup.html|Setup,/campaign-guide.html|Game masters,/player-guide.html|Players,/characters-and-files.html|Where characters live,/hub.html|Hub" | split: "," %}
+      {% for guide in guides %}{% assign part = guide | split: "|" %}<a href="{{ part[0] | relative_url }}"{% if page.url == part[0] %} aria-current="page"{% endif %}>{{ part[1] }}</a>
+      {% endfor %}
+    </nav>
+
     {{ content }}
 
     <div class="footer">

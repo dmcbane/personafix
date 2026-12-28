@@ -94,7 +94,9 @@ git tag v0.X.0
 git push --tags
 ```
 
-This builds Tauri desktop installers for Linux, macOS, and Windows and creates a draft GitHub Release.
+This builds Tauri desktop installers and the hub's server for Linux, macOS, and Windows and creates a draft GitHub Release.
+Nobody sees it until it is published. After the first one, update what the README, `docs/index.md`, `docs/setup.md` and
+`docs/hub.md` say about downloads. An installed app doesn't find `game_data.db` by itself, see `docs/setup.md`.
 
 ## License
 

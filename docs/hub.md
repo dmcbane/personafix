@@ -4,6 +4,9 @@ A hub is a small server that a group runs for itself. Players send a character t
 whether only the game master or the whole group may read it. There is no server of ours, and nobody
 needs a hub: without one, the app never uses the network.
 
+**A hub holds copies to read, not the characters themselves.** The real one stays in a campaign file on somebody's computer, see
+[Where characters live](characters-and-files.md). Joining a hub isn't joining a campaign, and nobody can change a character there.
+
 ## What you should know first
 
 - **Whoever runs the server can read everything that is sent to it.** The connection is encrypted,
@@ -56,11 +59,18 @@ invite, lock out a computer, and remove members.
 
 ## Setting up a server
 
-You need a computer that is on while you play or plan; an old laptop is enough. Download
-`personafix-hub` for its system from the [releases](https://github.com/dmcbane/personafix/releases):
-Linux and Windows on usual PCs (x86-64), and macOS on Apple's own chips. For anything else, such as a
-Raspberry Pi, make it there with `cargo build --release -p personafix-hub`. On Linux and macOS, make it a program with
-`chmod +x personafix-hub-linux`. The names below leave out the system.
+You need a computer that is on while you play or plan; an old laptop is enough. There is no finished download yet, so build the
+program there. It needs [Rust](https://rustup.rs/), git and a C compiler (`build-essential` on Debian and Ubuntu, `xcode-select --install` on
+macOS, the C++ build tools of Visual Studio on Windows), but neither Node.js nor game data:
+
+```sh
+git clone https://github.com/dmcbane/personafix.git
+cd personafix
+cargo build --release -p personafix-hub
+```
+
+The program is then `target/release/personafix-hub`, with `.exe` on Windows. Copy it where you like, or call it with that path. Below it is
+only `personafix-hub`.
 
 1. Start it with the address that players will use, which can be a name or number:
 

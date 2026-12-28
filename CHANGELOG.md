@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Documentation
+
+- Guides for game masters and players, from making a campaign to the end of a session, and a page on where characters live: which copy
+  counts, backups, and moving characters and computers. The site has a menu on every page.
+- The setup guide covers starting, installing and updating the app. It, the README, the site and the hub's guide no longer send
+  anybody to downloads, as there are none yet.
+
 ## [0.146.1] - 2026-12-28
 
 ### Security

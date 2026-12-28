@@ -9,74 +9,76 @@ title: personafix
 </div>
 
 <div class="nav-bar">
-  <a href="https://github.com/dmcbane/personafix/releases">Downloads</a>
+  <a href="setup.html">Set it up</a>
+  <a href="campaign-guide.html">Run a campaign</a>
+  <a href="player-guide.html">Play</a>
   <a href="https://github.com/dmcbane/personafix">Source Code</a>
-  <a href="https://github.com/dmcbane/personafix/blob/main/CONTRIBUTING.md">Contribute</a>
   <a href="https://github.com/dmcbane/personafix/blob/main/CHANGELOG.md">Changelog</a>
 </div>
 
 ## What is personafix?
 
-personafix is a desktop application for building and managing Shadowrun characters. It supports 4th, 5th and 6th Edition in a single app, with a pure Rust rules engine that enforces game mechanics in real time.
+personafix is a desktop app for Linux, macOS and Windows that builds, plays and manages Shadowrun characters. It supports 4th, 5th and 6th Edition
+in a single app, checks the rules while you build, and works out the sheet for you.
 
-Your characters live in portable `.srx` files (SQLite databases) that you can copy, share, or back up with any file manager. Every change is recorded in an append-only career ledger, so you always have a complete history.
+It works offline and needs no account. A group that wants to read each other's characters can run a small server of its own.
 
-## Download
+## Start here
 
-Releases are available on the [GitHub Releases page](https://github.com/dmcbane/personafix/releases).
+| You want to | Read |
+|---|---|
+| Install it on a new machine | [Setting up a new machine](setup.md) |
+| Run a game: make a campaign, invite players, lead a session | [Running a campaign](campaign-guide.md) |
+| Join a game: make a character, play and advance it | [Playing with personafix](player-guide.md) |
+| Know which copy of a character counts, make backups, move to another computer | [Where characters live](characters-and-files.md) |
+| Run the group's server | [The online hub](hub.md) |
 
-| Platform | Format |
-|----------|--------|
-| Windows | `.msi` installer or `.exe` (NSIS) |
-| macOS | `.dmg` disk image |
-| Linux | `.AppImage` (portable) or `.deb` (Debian/Ubuntu) |
+There are no finished downloads yet. You build the app from its source, which the setup guide explains step by step.
+
+## How a group uses it
+
+1. **The game master makes a campaign**, chooses the edition and sets the house rules.
+2. **Everybody agrees who keeps the characters:** each player on their own computer, or the game master for all.
+3. **Players make their characters**, or bring them from Chummer.
+4. **If the group has a hub**, the game master invites the players there, and they send copies of their characters to read.
+5. **At the table**, players use the play view, and the game master the screen for the group, the place and the fight.
+6. **Afterwards**, karma, nuyen and purchases go into the character's history.
+
+**The real character is always in one campaign file, on one computer.** What is on a hub, printed or exported is a copy. A copy on the hub only
+changes when its player sends it again.
 
 ## Features
 
-### Character Creation
-- **SR4** — Build Points or karma, with real-time validation of attribute bounds, skill caps, quality limits, and resource allocation
+### Making characters
+- **SR4** — Build Points or karma, and priorities with the table from your own book
 - **SR5** — priorities, Sum to Ten, karma or life modules
 - **SR6** — priorities, point buy or a life path, with data from your own books
-- **Metatypes of each edition** — with their variants and attribute limits
-
-### Career Tracking
-- **Append-only ledger** — every karma gain, nuyen transaction, skill improvement, and gear purchase is recorded as an event
-- **Full history** — view your character's complete career timeline
-- **Always worked out anew** — the current character sheet is always re-projected from the creation base plus all events
-
-### Portable Data
-- **One file per campaign** — `.srx` is just a SQLite database
-- **No cloud required** — fully offline, no account needed; a group can run a hub of its own to share characters
+- **Your table's rules** — house rules, a choice of books, custom data, and an editor for entries of your own
 - **Chummer characters** — read and written for SR4 and SR5
-- **Game data** — SR4 and SR5 from the XML files of ChummerGenSR4 and Chummer5a, SR6 from your own PDFs. It isn't part of the download: see the [README](https://github.com/dmcbane/personafix#game-data)
 
-## Getting Started
+### In a session
+- **Players** — damage, Edge, Initiative, dice, weapons and ammunition, magic and resonance, the Matrix, vehicles and drugs
+- **Game masters** — the group side by side, the order of a fight, opponents, light, weather and noise, hosts with IC, maneuvers of a team, and chases
 
-1. Download the installer for your platform from the [releases page](https://github.com/dmcbane/personafix/releases)
-2. Install and launch personafix
-3. Create a campaign
-4. Create a character (choose edition and metatype)
-5. Build your runner: set attributes, add skills, pick qualities
-6. Save and start logging career events
+### Between sessions
+- **Career history** — every change is an entry, and the sheet is worked out from them anew
+- **Downtime** — learning, contacts, reputation, a calendar and lifestyles
+- **Sheets** — PDF, HTML and text, also from [templates of your own](own-sheets.md)
+- **Virtual tabletops** — FoundryVTT for all editions, Roll20 for SR5 and SR6
+- **[Plugins](plugins.md)** that a group writes for itself
+- **[Six languages](translations.md)** — English, German, French, Japanese, Brazilian Portuguese and Chinese
 
-## For Developers
+Phones and tablets are [planned](mobile-plan.md), with Android first. There will be no web version.
 
-### Tech Stack
-- **Rules engine** — Rust (pure, no I/O — compiles to native + WASM)
-- **Desktop shell** — [Tauri 2.x](https://tauri.app/)
-- **Frontend** — React 19 + TypeScript + Tailwind CSS + Zustand
-- **Database** — SQLite (one file per campaign)
-- **CI/CD** — GitHub Actions (builds for Linux, macOS, Windows)
+## Game data
 
-### Quick Start
+The books' content isn't part of personafix. The setup makes a file with it on your computer: SR4 and SR5 from the data files of
+ChummerGenSR4 and Chummer5a, SR6 from your own PDFs. Opponents and a few tables have to come [from your own books](game-master.md#opponents-from-your-books).
 
-```sh
-git clone https://github.com/dmcbane/personafix.git
-cd personafix
-make install    # Install Node dependencies
-make dev        # Launch the desktop app
-make test       # Run the tests that need no game data
-```
+## For developers
+
+The rules engine is Rust without any input or output of its own, the app is [Tauri 2](https://tauri.app/) with React and TypeScript, and each campaign is a SQLite
+file. [CONTRIBUTING](https://github.com/dmcbane/personafix/blob/main/CONTRIBUTING.md) says how to build, test and send changes.
 
 ## Disclaimer
 

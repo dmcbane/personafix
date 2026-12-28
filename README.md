@@ -8,13 +8,14 @@
 
 *Because every street sam needs a clean override.* Create and manage Shadowrun characters with a suite of tools that make "becoming someone else" easy.
 
-**[Project Homepage](https://dmcbane.github.io/personafix/)** | **[Downloads](https://github.com/dmcbane/personafix/releases)** | **[Changelog](CHANGELOG.md)**
+**[Project Homepage](https://dmcbane.github.io/personafix/)** | **[Set it up](docs/setup.md)** | **[Changelog](CHANGELOG.md)**
 
 ## Features
 
 - **Three editions** — SR4, SR5 and SR6 in the same app, with their usual ways to make a character: Build Points, karma, priorities, Sum to Ten, point buy and life modules
 - **Character builder** — attributes, skills, qualities, magic, gear, augmentations, vehicles and contacts, with real-time validation and point tracking
-- **At the table** — a play view with damage, Edge, ammunition, dice and what belongs to a turn
+- **At the table** — a play view with damage, Edge, ammunition, dice, magic, the Matrix and vehicles
+- **For the game master** — the group side by side, Initiative order, opponents, light and noise, hosts with IC, team maneuvers and chases
 - **Virtual tabletops** — writes characters of all three editions for FoundryVTT, and SR5 and SR6 ones for two of Roll20's sheets each
 - **Chummer files** — reads characters from Chummer for SR4 and SR5, and writes them
 - **Your table's rules** — house rules, books to choose from, custom data and an editor for entries of your own
@@ -26,7 +27,24 @@
 - **Rules engine in pure Rust** — compiles to native code and WASM, with no input or output of its own
 - **Game data migration** — SR4 and SR5 data come from the XML files of ChummerGenSR4 and Chummer5a, SR6 data from your own PDFs of the books
 
+## Guides
+
+| Guide | For |
+|---|---|
+| [Setting up a new machine](docs/setup.md) | Everybody: tools, game data, starting and updating the app |
+| [Running a campaign](docs/campaign-guide.md) | Game masters: campaign, house rules, inviting players, a session from start to end |
+| [Playing with personafix](docs/player-guide.md) | Players: joining, making a character, playing and advancing it |
+| [Where characters live](docs/characters-and-files.md) | Which copy counts, backups, moving characters and computers |
+| [The online hub](docs/hub.md) | Whoever runs the group's server |
+
+Also: [the game master's screen in detail](docs/game-master.md), [texts from your own books](docs/book-texts.md), [files for Chummer](docs/chummer-files.md),
+[your own sheets](docs/own-sheets.md), [plugins](docs/plugins.md) and [translations](docs/translations.md).
+
+**In one sentence:** each character lives in one campaign file (`.srx`) on one computer, and what a group shares over a hub are copies to read.
+
 ## Quick Start
+
+There are no finished downloads yet: you build the app from its source.
 
 ### Prerequisites
 
@@ -40,6 +58,7 @@
 git clone https://github.com/dmcbane/personafix.git
 cd personafix
 make install    # Install Node dependencies
+make game-data  # Make the game data, see below
 make dev        # Launch the desktop app with hot reload
 ```
 
@@ -62,7 +81,7 @@ See [Setting up a new machine](docs/setup.md) for what each step needs and for p
 make build
 ```
 
-Produces native installers in `apps/desktop/src-tauri/target/release/bundle/`:
+Produces native installers in `target/release/bundle/`:
 - **Linux**: `.AppImage` + `.deb`
 - **macOS**: `.dmg`
 - **Windows**: `.msi` + `.exe`
@@ -96,8 +115,6 @@ personafix/
 The **rules engine** (`crates/core`) is the heart of the project. It has no I/O, no database, no UI dependencies — just pure game math behind a `CharacterRules` trait that each edition implements. This makes it testable and portable; CI builds it for WASM too.
 
 The **desktop app** uses [Tauri](https://tauri.app/) to wrap the rules engine with a React frontend. All changes of a character in play are events that are appended to its ledger, and the character is worked out from them anew.
-
-To share characters within a group, see [the online hub](docs/hub.md).
 
 For more details, see [CLAUDE.md](CLAUDE.md) (development guide) or the [design document](docs/shadowrun-manager-implementation-plan.docx).
 

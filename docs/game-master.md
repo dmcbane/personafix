@@ -1,6 +1,7 @@
 # The game master's screen
 
-"Game master…" in a campaign shows its characters side by side, and a fight.
+"Game master…" in a campaign shows its characters side by side, and a fight. This page has the details and the rules behind
+them. To set up a campaign and run a session step by step, read [Running a campaign](campaign-guide.md).
 
 ## What it reads and what it changes
 
@@ -108,7 +109,7 @@ the host. This one is invented:
 ## Maneuvers of a team (`src/tactics.ts`, `model/tactics.rs`)
 
 Run & Gun p. 98-102 (SR5), Firing Squad p. 86-89 (SR6). SR4 has no such rules: a maneuver there is one that you
-type. "A maneuver of a team…" asks for the team, whose first member leads, the maneuver, the hits and who had a
+type. "A maneuver…" asks for the team, whose first member leads, the maneuver, the hits and who had a
 glitch. The result is a modifier of the place, for those in the team or on the other side only.
 
 - SR5: it lasts for the Combat Turn. If it fails, everybody in the team loses as many dice for defense as the
