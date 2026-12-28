@@ -12,12 +12,18 @@
 
 ## Features
 
-- **Dual edition support** — SR4 (Build Points) and SR5 (Priority System) in the same app, no edition-specific forks
-- **Character builder** — interactive attribute, skill, and quality selection with real-time validation and point tracking
+- **Three editions** — SR4, SR5 and SR6 in the same app, with their usual ways to make a character: Build Points, karma, priorities, Sum to Ten, point buy and life modules
+- **Character builder** — attributes, skills, qualities, magic, gear, augmentations, vehicles and contacts, with real-time validation and point tracking
+- **At the table** — a play view with damage, Edge, ammunition, dice and what belongs to a turn
+- **Chummer files** — reads characters from Chummer for SR4 and SR5, and writes them
+- **Your table's rules** — house rules, books to choose from, custom data and an editor for entries of your own
+- **Sheets** — PDF, HTML and text, also from templates of your own
+- **[Plugins](docs/plugins.md)** and an optional **[hub](docs/hub.md)** that a group runs itself
+- **Six languages** — English, German, French, Japanese, Brazilian Portuguese and Chinese
 - **Append-only career ledger** — every change is an event; the current character sheet is always a projection of creation base + career history
 - **Portable character files** — each campaign is a `.srx` SQLite file you can copy, email, or back up
-- **Rules engine in pure Rust** — compiles to native (desktop) and WASM (future web), no runtime dependencies
-- **Game data migration** — imports SR4 and SR5 data from ChummerGenSR4 and Chummer5a XML files
+- **Rules engine in pure Rust** — compiles to native code and WASM, with no input or output of its own
+- **Game data migration** — SR4 and SR5 data come from the XML files of ChummerGenSR4 and Chummer5a, SR6 data from your own PDFs of the books
 
 ## Quick Start
 
@@ -36,6 +42,17 @@ make install    # Install Node dependencies
 make dev        # Launch the desktop app with hot reload
 ```
 
+### Game Data
+
+Rules text and tables of the books aren't in this repository. The app works on a `game_data.db` that you
+make yourself:
+
+```sh
+make chummer-data        # SR4 and SR5, from the Chummer projects
+make extract-sr6-book    # SR6, from your own PDFs in vendor/6e-books/ (needs poppler)
+make migrate             # writes game_data.db
+```
+
 ### Build Production Installers
 
 ```sh
@@ -50,7 +67,8 @@ Produces native installers in `apps/desktop/src-tauri/target/release/bundle/`:
 ### Run Tests
 
 ```sh
-make test       # All 153+ Rust tests
+make test       # Rust tests that need no game data
+make test-all   # All Rust tests (needs vendor/ and game_data.db)
 make lint       # Clippy + TypeScript type check
 make help       # Show all available commands
 ```
@@ -59,17 +77,22 @@ make help       # Show all available commands
 
 ```
 personafix/
-  crates/core/          Pure Rust rules engine (SR4 + SR5)
+  crates/core/          Pure Rust rules engine for all editions
   crates/data/          SQLite data repository + schema migrations
+  crates/import-export/ Chummer character files, reading and writing
+  crates/hub/           Server where a group shares characters
   crates/migrate/       XML -> SQLite game data migration tool
   apps/desktop/         Tauri 2.x desktop app
     src-tauri/            Rust backend (IPC commands)
     src/                  React + TypeScript + Tailwind frontend
+    e2e/                  Browser scenarios that drive the real app
+  plugins/              Sample plugins
+  tools/                SR6 book extractor, check of translations
 ```
 
-The **rules engine** (`crates/core`) is the heart of the project. It has no I/O, no database, no UI dependencies — just pure game math behind a `CharacterRules` trait that SR4 and SR5 each implement. This makes it testable, portable, and future-proof for WASM compilation.
+The **rules engine** (`crates/core`) is the heart of the project. It has no I/O, no database, no UI dependencies — just pure game math behind a `CharacterRules` trait that each edition implements. This makes it testable and portable; CI builds it for WASM too.
 
-The **desktop app** uses [Tauri](https://tauri.app/) to wrap the rules engine with a React frontend. All character mutations flow through a single `apply_event` IPC command that appends to the ledger and re-projects the character state.
+The **desktop app** uses [Tauri](https://tauri.app/) to wrap the rules engine with a React frontend. All changes of a character in play are events that are appended to its ledger, and the character is worked out from them anew.
 
 To share characters within a group, see [the online hub](docs/hub.md).
 
@@ -80,8 +103,8 @@ For more details, see [CLAUDE.md](CLAUDE.md) (development guide) or the [design 
 | Phase | Target | Status |
 |-------|--------|--------|
 | Phase 1 | Desktop app (Tauri + React) | In progress |
-| Phase 2 | Web app (Next.js + Axum + WASM) | Planned |
-| Phase 3 | Mobile companion for Android and iOS (Tauri Mobile) | [Planned](docs/mobile-plan.md) |
+| Phase 2 | Web app | Dropped in favour of the companion |
+| Phase 3 | Mobile companion for play, on Android first (Tauri Mobile) | [Planned](docs/mobile-plan.md) |
 
 See the [CHANGELOG](CHANGELOG.md) for version history.
 

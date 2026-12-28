@@ -508,6 +508,7 @@ mod tests {
     // -- L3a data smoke (requires a real game_data.db; blocked on backlog P1-1) --
 
     #[tokio::test]
+    #[ignore = "needs game_data.db"]
     async fn data_smoke_real_game_data_db() {
         let db_path = std::env::var("GAME_DATA_DB").unwrap_or_else(|_| {
             PathBuf::from(env!("CARGO_MANIFEST_DIR"))

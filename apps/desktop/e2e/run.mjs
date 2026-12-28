@@ -1,7 +1,9 @@
 // End-to-end checks of the app. Started by src-tauri/tests/e2e.rs, which serves the app.
+// $E2E_PUBLIC leaves out what needs data from the books, see books.mjs.
 // Screenshots go to $E2E_SHOTS if set. $E2E_LANGUAGE=x-marked runs everything in the made-up language.
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
+import books from "./books.mjs";
 import { launch } from "./browser.mjs";
 import { watchMarks } from "./marks.mjs";
 import { OTHER } from "./words.mjs";
@@ -68,9 +70,16 @@ for (const file of files) {
   steps.push(...Object.entries(scenarios({ page, shot, newCampaign, home, temp })));
 }
 if (steps.length === 0) throw new Error("No scenarios to run");
+// A name that is gone would leave out nothing, or hide that its scenario now runs.
+const gone = process.env.E2E_ONLY ? [] : books.filter((b) => !steps.some(([name]) => name === b));
+if (gone.length > 0) throw new Error(`books.mjs names scenarios that don't exist: ${gone.join("; ")}`);
 
 let failed = 0;
 for (const [name, step] of steps) {
+  if (process.env.E2E_PUBLIC && books.includes(name)) {
+    console.log(`left out, as it needs the books: ${name}`);
+    continue;
+  }
   try {
     await step();
     if (page.errors.length) throw new Error(`Console errors:\n${page.errors.join("\n")}`);

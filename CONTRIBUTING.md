@@ -27,7 +27,11 @@ make dev        # Launch the app
 
 ```sh
 make help          # Show all available commands
-make test          # Run all Rust tests
+make test          # Run the Rust tests that need no game data
+make test-all      # Run all Rust tests (needs vendor/ and game_data.db, see the README)
+make check-wasm    # Build the rules engine for WASM
+make test-plugins  # Build and test the sample plugins
+make test-sr6-book # Test the SR6 book extractor
 make test-core     # Run core crate tests only
 make test-desktop  # Run desktop IPC tests only
 make lint          # Clippy + TypeScript type check
@@ -40,9 +44,14 @@ make fmt           # Auto-format Rust code
 |------|---------|
 | `crates/core/` | Pure rules engine. No I/O, no DB, no UI. |
 | `crates/data/` | SQLite data repository and migrations |
-| `crates/migrate/` | One-time Chummer XML -> SQLite tool |
+| `crates/import-export/` | Chummer character files, reading and writing |
+| `crates/hub/` | Server where a group shares characters |
+| `crates/migrate/` | Makes the game data from Chummer's XML files and the SR6 books |
 | `apps/desktop/src-tauri/` | Tauri Rust backend (IPC commands) |
 | `apps/desktop/src/` | React + TypeScript frontend |
+| `apps/desktop/e2e/` | Browser scenarios that drive the real app (need Chrome and `game_data.db`) |
+| `plugins/` | Sample plugins |
+| `tools/` | SR6 book extractor, check of translations |
 
 ## Development Practices
 
@@ -60,7 +69,12 @@ IPC command logic is extracted into testable `*_db` functions that take `&Sqlite
 
 ### Error Handling
 
-Every `{:error, _}` or error branch must either log the error, propagate it, or present it to the user. Never silently swallow errors.
+Every error branch must either log the error, propagate it, or present it to the user. Never silently swallow errors.
+
+### What stays out of the repository
+
+Text, tables and entries of the rulebooks, and data or code of Chummer (which is GPL-3). Tests use invented
+entries. Rules get a page reference and our own words.
 
 ## Pull Request Process
 

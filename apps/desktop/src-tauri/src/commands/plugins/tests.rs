@@ -906,7 +906,18 @@ async fn drafts_get_things_of_the_game_data() {
 async fn drafts_have_the_rules_of_creation() {
     let place = Place::with_game(Edition::SR5).await;
     let draft = draft(&place).await;
-    let weapon = json!([{"kind": "buy", "what": "weapons/weapons", "name": "Panther XXL"}]);
+    let (rare,): (String,) = sqlx::query_as(
+        "SELECT name FROM catalog WHERE edition = 'SR5' AND kind = 'weapons/weapons'
+           AND json_extract(data_json, '$.avail') = '20F'
+           AND CAST(json_extract(data_json, '$.cost') AS INTEGER) > 1000
+           AND json_extract(data_json, '$.required') IS NULL
+           AND json_extract(data_json, '$.hide') IS NULL
+         ORDER BY name LIMIT 1",
+    )
+    .fetch_one(place.game.as_ref().unwrap())
+    .await
+    .unwrap();
+    let weapon = json!([{"kind": "buy", "what": "weapons/weapons", "name": rare}]);
     // In play it only costs too much.
     place.add("abc", WANTS, &changes(weapon.clone())).await;
     let message = place.press("abc").await.0.message.unwrap();

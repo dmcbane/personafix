@@ -1,6 +1,6 @@
 [package]
 name = "personafix-core"
-description = "Pure rules engine for Shadowrun character management (SR4 + SR5)"
+description = "Pure rules engine for Shadowrun character management (SR4, SR5 and SR6)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

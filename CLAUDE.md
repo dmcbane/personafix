@@ -4,14 +4,16 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-**personafix** is a ShadowRun character creation and management tool supporting SR4 and SR5 editions (SR6 in progress). Named after the in-game "personafix" chip. Three-phase roadmap: Desktop (Tauri + React) -> Web (Next.js + Axum) -> Mobile (Tauri Mobile).
+**personafix** is a ShadowRun character creation and management tool supporting the SR4, SR5 and SR6 editions. Named after the in-game "personafix" chip. Roadmap: Desktop (Tauri + React) -> Mobile companion for play (Tauri Mobile, Android first; `docs/mobile-plan.md`). There will be no web version. The plan of open work is `docs/harness/backlog.md`.
 
 ## Quick Start
 
 ```sh
 make install    # Install Node dependencies (first time)
 make dev        # Launch the desktop app in dev mode
-make test       # Run all Rust tests
+make test       # Run the Rust tests that need no game data
+make test-all   # Run all Rust tests (needs vendor/ and game_data.db)
+make check-wasm # Build crates/core for WASM
 make lint       # Clippy + TypeScript type check
 make build      # Build production installers
 make help       # Show all available commands
@@ -21,10 +23,10 @@ make help       # Show all available commands
 
 ```sh
 cargo build                          # Build all crates
-cargo test                           # Run all tests (153+)
-cargo test -p personafix-core        # Test only the core crate (121 tests)
-cargo test -p personafix-desktop     # Test desktop IPC commands (16 tests)
-cargo test -p personafix-migrate     # Test XML parsers (16 tests)
+cargo test                           # Run the tests that need no game data
+cargo test -- --include-ignored      # Run all tests (needs vendor/ and game_data.db)
+cargo test -p personafix-core        # Test only the core crate
+cargo test -p personafix-desktop     # Test desktop IPC commands
 cargo test <test_name>               # Run a single test by name
 cargo clippy -- -D warnings          # Lint (treat warnings as errors)
 cargo fmt --all --check              # Check formatting
@@ -39,17 +41,21 @@ cd apps/desktop && npm run tauri build   # Production installers
 
 ## Architecture
 
-Cargo workspace with four crates:
+Cargo workspace:
 
 - **`crates/core`** — Pure rules engine. No I/O, no DB, no UI. Must compile to both native and WASM. Contains:
   - `model/` — Pure data types (Character, Attributes, Skills, Qualities, Gear, Magic, Ledger events, etc.)
-  - `rules/` — `CharacterRules` trait with `SR4Rules` and `SR5Rules` implementations. All game math lives here. `sr4_bp.rs` has BP cost helpers, `sr5_priority.rs` has priority table helpers.
+  - `rules/` — `CharacterRules` trait with `SR4Rules`, `SR5Rules` and `SR6Rules` implementations. All game math lives here.
   - `engine/` — Improvement resolver, modifier stacker
   - `ledger/` — Append-only event types and projection logic (replays events to compute current state)
 
 - **`crates/data`** — `GameDataRepository` trait + SQLite implementation. SQLite migrations in `crates/data/migrations/`.
 
-- **`crates/migrate`** — One-time XML -> SQLite migration binary for ChummerGenSR4/Chummer5a data files.
+- **`crates/migrate`** — Makes `game_data.db` from the data files of ChummerGenSR4/Chummer5a/chummer6e, private corrections and the SR6 books (`make migrate`).
+
+- **`crates/import-export`** — Chummer character files (`.chum`, `.chum5`), reading and writing.
+
+- **`crates/hub`** — Server where a group shares characters (`docs/hub.md`).
 
 - **`apps/desktop/src-tauri`** — Tauri 2.x desktop app. IPC commands in `commands/` (testable `*_db` functions + thin Tauri wrappers). State management in `state.rs`. React frontend in `apps/desktop/src/`.
 
@@ -58,7 +64,7 @@ Frontend: React 19 + TypeScript + Vite + Tailwind CSS + Zustand. Character store
 ## Key Design Constraints
 
 - **Append-only ledger**: Character state is never mutated in place. All changes are events. Current sheet is a projection. The `ledger` table has triggers preventing UPDATE/DELETE.
-- **Edition as a discriminant**: SR4 and SR5 coexist via trait dispatch (`CharacterRules`), not boolean flags.
+- **Edition as a discriminant**: the editions coexist via trait dispatch (`CharacterRules`), not boolean flags.
 - **Essence as centessence**: Stored as integer hundredths (600 = 6.00) to avoid floating point.
 - **Game-data catalogue**: `catalog` table holds every Chummer item as JSON, keyed by edition + kind (`"<file>/<container>"`, e.g. `armor/mods`). Prefer it over the older typed tables for new work.
 - **Migrations are embedded** (`personafix_data::MIGRATOR`) and shared by `game_data.db` and `.srx` files. Never edit a released migration.
@@ -68,10 +74,10 @@ Frontend: React 19 + TypeScript + Vite + Tailwind CSS + Zustand. Character store
 
 ## CI/CD
 
-- **CI** (`.github/workflows/ci.yml`): Runs on push to main and PRs. Tests, clippy, fmt check, TypeScript type check.
+- **CI** (`.github/workflows/ci.yml`): Runs on push to main and PRs. Tests, clippy, fmt check, TypeScript type check, translations, `crates/core` for WASM, the sample plugins and the SR6 extractor.
 - **Release** (`.github/workflows/release.yml`): Triggered by `v*.*.*` tags. Builds Tauri installers for Linux, macOS, Windows via `tauri-apps/tauri-action`. Creates draft GitHub Release with artifacts.
 
-To release: `git tag v0.8.0 && git push --tags`
+To release: tag the version of `Cargo.toml`, `git tag vX.Y.Z && git push --tags`
 
 ## Licensing
 

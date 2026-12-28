@@ -1,6 +1,6 @@
 [package]
 name = "personafix-data"
-description = "Data repository layer for Shadowrun character manager (SQLite + Postgres)"
+description = "Data repository layer for Shadowrun character manager (SQLite)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

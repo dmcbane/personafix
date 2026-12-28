@@ -1,6 +1,6 @@
 [package]
 name = "personafix-migrate"
-description = "One-time XML → SQLite migration tool for Chummer SR4/SR5 game data"
+description = "Makes the game data in SQLite from Chummer's XML files and the user's own SR6 books"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

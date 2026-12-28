@@ -17,7 +17,7 @@ title: personafix
 
 ## What is personafix?
 
-personafix is a desktop application for building and managing Shadowrun characters. It supports both 4th Edition (Build Points) and 5th Edition (Priority System) in a single app, with a pure Rust rules engine that enforces game mechanics in real time.
+personafix is a desktop application for building and managing Shadowrun characters. It supports 4th, 5th and 6th Edition in a single app, with a pure Rust rules engine that enforces game mechanics in real time.
 
 Your characters live in portable `.srx` files (SQLite databases) that you can copy, share, or back up with any file manager. Every change is recorded in an append-only career ledger, so you always have a complete history.
 
@@ -34,19 +34,21 @@ Releases are available on the [GitHub Releases page](https://github.com/dmcbane/
 ## Features
 
 ### Character Creation
-- **SR4 Build Points** — 400 BP budget with real-time validation of attribute bounds, skill caps, quality limits, and resource allocation
-- **SR5 Priority System** — interactive priority table (A-E) for Metatype, Attributes, Magic/Resonance, Skills, and Resources with smart swap
-- **All 5 core metatypes** — Human, Elf, Dwarf, Ork, Troll with edition-accurate racial attribute limits
+- **SR4** — Build Points or karma, with real-time validation of attribute bounds, skill caps, quality limits, and resource allocation
+- **SR5** — priorities, Sum to Ten, karma or life modules
+- **SR6** — priorities, point buy or a life path, with data from your own books
+- **Metatypes of each edition** — with their variants and attribute limits
 
 ### Career Tracking
 - **Append-only ledger** — every karma gain, nuyen transaction, skill improvement, and gear purchase is recorded as an event
 - **Full history** — view your character's complete career timeline
-- **Undo-safe** — the current character sheet is always re-projected from the creation base plus all events
+- **Always worked out anew** — the current character sheet is always re-projected from the creation base plus all events
 
 ### Portable Data
 - **One file per campaign** — `.srx` is just a SQLite database
-- **No cloud required** — fully offline, no account needed
-- **Import game data** — migrates SR4 and SR5 data from ChummerGenSR4 and Chummer5a XML files
+- **No cloud required** — fully offline, no account needed; a group can run a hub of its own to share characters
+- **Chummer characters** — read and written for SR4 and SR5
+- **Game data** — SR4 and SR5 from the XML files of ChummerGenSR4 and Chummer5a, SR6 from your own PDFs. It isn't part of the download: see the [README](https://github.com/dmcbane/personafix#game-data)
 
 ## Getting Started
 
@@ -73,7 +75,7 @@ git clone https://github.com/dmcbane/personafix.git
 cd personafix
 make install    # Install Node dependencies
 make dev        # Launch the desktop app
-make test       # Run all 153+ tests
+make test       # Run the tests that need no game data
 ```
 
 ## Disclaimer
