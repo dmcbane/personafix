@@ -192,7 +192,9 @@ From the Sixth World Companion. All are off at first; `every_optional_rule_chang
 | Expanded specializations | 153 | `free_specializations` | applied |
 | Working for the Man or the people | 153 | `work_for_karma`, `karma_to_nuyen`, `nuyen_to_karma` | applied; the other rate, for augmentations only, isn't |
 | Alternate SIN qualities | 155 | `sin_kinds` | applied; what they do to reputation and Heat is a reminder |
-| Transhumanism, burning out, latent awakening | 146 | - | next (PF-40) |
+| Transhumanism | 146 | `transhumanism` | applied. Only without Magic and Resonance |
+| Latent awakening | 146 | `late_awakening` | applied. Not for transhumanists, whom the sidebar sets against it. Essence lost before only lowers the maximum. A mystic adept gets no power points this way, as those are chosen at the start |
+| Burning out | 146 | `burning_out` | applied when Essence takes the last point; who only starts at 0 is safe |
 | Edge, healing, armor, Strength, Matrix, drug addiction | 143-154 | - | PF-46 |
 | Aspected magicians with more, faster preparations | 148 | - | PF-46 |
 | Free will, spirit doorways, blasts, dodging as a threshold, practice, SIN checks, availability | 147-155 | - | decided at the table: no number on the sheet changes |

@@ -603,5 +603,19 @@
   "A skill can have any number of specializations, without an expertise first": "技能可以有任意数量的专精，无需先有专精特长",
   "There is another kind of mystic adept, who only has Sorcery but gains power points with Magic": "存在另一类神秘修士，只会巫术，但随魔法获得能力点",
   "SINs are national, corporate or criminal, each a quality of its own": "SIN分为国家、企业和罪犯三种，各为独立的特质",
-  "Karma can be turned into nuyen in play, and nuyen into karma": "游戏中业力可以换成新円，新円也可以换成业力"
+  "Karma can be turned into nuyen in play, and nuyen into karma": "游戏中业力可以换成新円，新円也可以换成业力",
+  "Transhumanism grade {new_grade}": "超人主义级别 {new_grade}",
+  "Awakened": "觉醒",
+  "Burned out: Magic and Resonance are gone for good.": "燃尽：魔法和共鸣已永远失去。",
+  "Transhumanism": "超人主义",
+  "Train for grade {grade} ({karma} karma)": "训练至级别 {grade}（{karma} 业力）",
+  "Takes a week. Each grade makes room for another point of Essence, which the next augmentations fill first.": "需要一周。每个级别腾出一点精华的空间，之后的改造会先填满它。",
+  "Late awakening": "迟来的觉醒",
+  "Awaken ({karma} karma)": "觉醒（{karma} 业力）",
+  "Magic or Resonance starts at 0 and is raised with karma, up to the Essence that is left.": "魔法或共鸣从0开始，用业力提升，上限为剩余精华。",
+  "Only the mundane can train for more augmentations, if the house rules have it": "仅凡俗者可以训练以承受更多改造，且需房规允许",
+  "This character can't awaken": "该角色无法觉醒",
+  "The mundane can train to bear more augmentations, in grades": "凡俗者可以分级别训练以承受更多改造",
+  "The mundane can awaken or emerge in play": "凡俗者可以在游戏中觉醒或显现",
+  "Who loses the last of Magic or Resonance is mundane for good": "失去最后一点魔法或共鸣者永远成为凡俗者"
 }

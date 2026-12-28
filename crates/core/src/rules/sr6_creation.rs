@@ -941,7 +941,8 @@ pub(crate) mod tests {
     use crate::engine::pools::SkillFacts;
     use crate::engine::sheet::tests::base;
     use crate::engine::sr6_magic::tradition::tests::belief;
-    use crate::engine::{people, sr6::pools, sr6_learning};
+    use crate::engine::{people, sr6::pools, sr6_change, sr6_learning};
+    use crate::ledger::{events::LedgerEvent, projection::project};
     use crate::model::rule_table;
     use crate::model::{
         attributes::{Metatype, PriorityGrant},
@@ -1174,7 +1175,18 @@ pub(crate) mod tests {
             now.people = people::of(&now, Default::default());
             let magic = sr6_magic::of(&now);
             now.base.build = None;
+            let mut mundane = draft.as_base();
+            mundane.magic_tradition = None;
+            mundane.attributes.magic = None;
+            let lost = LedgerEvent::EssenceLost {
+                amount: 400,
+                reason: String::new(),
+            };
+            let mut burned = project(&draft.as_base(), &[lost], &SR6Rules);
+            burned.base.build = None;
             json!([
+                sr6_change::sheet(&mundane),
+                burned.base,
                 SR6Rules.validate_creation(&draft),
                 SR6Rules.budget(&draft),
                 now,

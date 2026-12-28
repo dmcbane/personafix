@@ -214,6 +214,9 @@ rules! {
         ArtSpecializations "Martial arts give the specializations they allow for nothing" Switch No, Is(0), 0..1;
         FreeSpecializations "A skill can have any number of specializations, without an expertise first" Switch No, No, 0..1, Is(0);
         AlternateMystics "There is another kind of mystic adept, who only has Sorcery but gains power points with Magic" Switch No, No, 0..1, Is(0);
+        Transhumanism "The mundane can train to bear more augmentations, in grades" Switch No, No, 0..1, Is(0);
+        LateAwakening "The mundane can awaken or emerge in play" Switch No, No, 0..1, Is(0);
+        BurningOut "Who loses the last of Magic or Resonance is mundane for good" Switch No, No, 0..1, Is(0);
         SinKinds "SINs are national, corporate or criminal, each a quality of its own" Switch No, No, 0..1, Is(0);
         WorkForKarma "Karma can be turned into nuyen in play, and nuyen into karma" Switch No, No, 0..1, Is(0);
         KarmaToNuyen "Nuyen for a point of karma when working for the Man" Nuyen No, Is(2_000), 1..1_000_000, Is(2_000);

@@ -48,6 +48,7 @@ enum Kind {
     Quality,
     Initiation,
     Submersion,
+    Transhumanism,
 }
 
 impl Kind {
@@ -178,6 +179,10 @@ fn step(event: &LedgerEvent) -> Option<Step> {
             karma_cost,
             ..
         } => (Kind::Submersion, String::new(), *new_grade, karma_cost),
+        E::Transhumanized {
+            new_grade,
+            karma_cost,
+        } => (Kind::Transhumanism, String::new(), *new_grade, karma_cost),
         _ => return None,
     };
     (*karma > 0).then_some(Step { kind, of, to })
@@ -250,7 +255,7 @@ fn time(c: &ComputedCharacter, kind: Kind, to: u8) -> Time {
         (Edition::SR6, Kind::Skill) => takes(new, Unit::Month),
         (Edition::SR6, Kind::Specialization) => takes(1.0, Unit::Month),
         (Edition::SR6, Kind::Expertise) => takes(2.0, Unit::Month),
-        (Edition::SR6, Kind::Quality | Kind::Form) => takes(1.0, Unit::Week),
+        (Edition::SR6, Kind::Quality | Kind::Form | Kind::Transhumanism) => takes(1.0, Unit::Week),
         (Edition::SR6, Kind::Spell) => Time::Test(say!(
             "about 1 week: 12 days, divided by the hits with Sorcery or Enchanting + Intuition"
         )),
@@ -458,7 +463,7 @@ fn notes(c: &ComputedCharacter, steps: &[(Step, &LedgerEvent)]) -> Vec<Said> {
     match c.base.edition {
         Edition::SR4 => {
             too_often(&|kind| match kind {
-                Kind::Quality | Kind::Initiation | Kind::Submersion => None,
+                Kind::Quality | Kind::Initiation | Kind::Submersion | Kind::Transhumanism => None,
                 _ => Some(1),
             });
             let new = steps.iter().filter(|(_, e)| is_new(e)).count();

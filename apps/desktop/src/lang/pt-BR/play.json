@@ -620,5 +620,19 @@
   "A skill can have any number of specializations, without an expertise first": "Uma perícia pode ter qualquer número de especializações, sem precisar antes de uma expertise",
   "There is another kind of mystic adept, who only has Sorcery but gains power points with Magic": "Existe outro tipo de adepto místico, que só tem Feitiçaria, mas ganha pontos de poder com a Magia",
   "SINs are national, corporate or criminal, each a quality of its own": "Os SINs são nacionais, corporativos ou criminais, cada um uma qualidade própria",
-  "Karma can be turned into nuyen in play, and nuyen into karma": "Em jogo, karma pode virar neoienes e neoienes podem virar karma"
+  "Karma can be turned into nuyen in play, and nuyen into karma": "Em jogo, karma pode virar neoienes e neoienes podem virar karma",
+  "Transhumanism grade {new_grade}": "Transumanismo, grau {new_grade}",
+  "Awakened": "Despertar",
+  "Burned out: Magic and Resonance are gone for good.": "Esgotado: Magia e Ressonância se foram para sempre.",
+  "Transhumanism": "Transumanismo",
+  "Train for grade {grade} ({karma} karma)": "Treinar para o grau {grade} ({karma} de carma)",
+  "Takes a week. Each grade makes room for another point of Essence, which the next augmentations fill first.": "Leva uma semana. Cada grau abre espaço para mais um ponto de Essência, que os próximos implantes ocupam primeiro.",
+  "Late awakening": "Despertar tardio",
+  "Awaken ({karma} karma)": "Despertar ({karma} de carma)",
+  "Magic or Resonance starts at 0 and is raised with karma, up to the Essence that is left.": "Magia ou Ressonância começa em 0 e sobe com carma, até a Essência que resta.",
+  "Only the mundane can train for more augmentations, if the house rules have it": "Só quem é mundano pode treinar para mais implantes, se as regras da casa permitirem",
+  "This character can't awaken": "Este personagem não pode despertar",
+  "The mundane can train to bear more augmentations, in grades": "Os mundanos podem treinar para suportar mais implantes, em graus",
+  "The mundane can awaken or emerge in play": "Os mundanos podem despertar ou emergir em jogo",
+  "Who loses the last of Magic or Resonance is mundane for good": "Quem perde o último ponto de Magia ou Ressonância fica mundano para sempre"
 }

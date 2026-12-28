@@ -220,6 +220,8 @@ export type LedgerEvent =
       };
     }
   | { ContactLost: { contact_id: string; reason: string } }
+  | { Transhumanized: { new_grade: number; karma_cost: number } }
+  | { Awakened: { talent: MagicTradition; karma_cost: number } }
   | { Initiated: { new_grade: number; karma_cost: number; step?: GradeStep; nuyen?: number } }
   | { SpellLearned: { spell: DraftSpell; karma_cost: number } }
   | { PowerChanged: { power: DraftAdeptPower } }
@@ -379,6 +381,10 @@ export interface Sr6Purchases {
   /** Spells, rituals or complex forms paid with character points. */
   learned: number;
   life?: Sr6Life | null;
+  transhuman?: number;
+  awakened?: boolean;
+  spared?: number;
+  burned_out?: boolean;
 }
 
 /** How a grade of initiation was taken. */
@@ -768,9 +774,19 @@ export interface Sr6Sheet {
   /** null: not Awakened. */
   magic: Sr6Magic | null;
   arts: Sr6Arts;
+  change: Sr6Change;
   play: Sr6Play;
   /** Uses of Edge that techniques make cheaper, by id. */
   cheaper_edge: { id: string; less: number; free: boolean }[];
+}
+
+/** What optional rules made of the character, and what they could (Companion p. 146). */
+export interface Sr6Change {
+  transhuman: number;
+  /** null: not for this character, or not at this table. */
+  next: { grade: number; karma: number; blocked: Said } | null;
+  awakenings: { talent: MagicTradition; karma: number }[];
+  burned_out: boolean;
 }
 
 /** Tests of a grapple (p. 111). */

@@ -7,6 +7,7 @@ use super::sr6::{
     ATTRIBUTES, EXPERT, LANGUAGE, SPECIAL, SPECIALIZED, Traits, attribute, skill_blocked,
 };
 use super::sr6_arts;
+use super::sr6_change;
 use super::sr6_fighting;
 use super::sr6_magic::{self, foci, grades, tradition::is_magical};
 use super::sr6_matrix::{emerged::raised_limit, learning as resonance};
@@ -420,6 +421,9 @@ fn price(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option<(i32, i32)
             check_nuyen(*nuyen)?;
             resonance::lose(c, item_id)?;
             return Ok(None);
+        }
+        LedgerEvent::Transhumanized { .. } | LedgerEvent::Awakened { .. } => {
+            return sr6_change::price(&c.base, event);
         }
         LedgerEvent::Submerged {
             new_grade,

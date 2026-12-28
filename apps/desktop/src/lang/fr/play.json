@@ -620,5 +620,19 @@
   "A skill can have any number of specializations, without an expertise first": "Une compétence peut avoir autant de spécialisations qu'on veut, sans expertise préalable",
   "There is another kind of mystic adept, who only has Sorcery but gains power points with Magic": "Il existe un autre type d'adepte mystique, qui n'a que la Sorcellerie mais gagne des points de pouvoir avec la Magie",
   "SINs are national, corporate or criminal, each a quality of its own": "Les SIN sont nationaux, corporatistes ou criminels, chacun étant un trait à part",
-  "Karma can be turned into nuyen in play, and nuyen into karma": "En jeu, le karma peut devenir des nuyens et les nuyens du karma"
+  "Karma can be turned into nuyen in play, and nuyen into karma": "En jeu, le karma peut devenir des nuyens et les nuyens du karma",
+  "Transhumanism grade {new_grade}": "Transhumanisme, grade {new_grade}",
+  "Awakened": "Éveil",
+  "Burned out: Magic and Resonance are gone for good.": "Grillé : Magie et Résonance sont perdues pour de bon.",
+  "Transhumanism": "Transhumanisme",
+  "Train for grade {grade} ({karma} karma)": "S'entraîner pour le grade {grade} ({karma} karma)",
+  "Takes a week. Each grade makes room for another point of Essence, which the next augmentations fill first.": "Prend une semaine. Chaque grade fait de la place pour un point d'Essence de plus, que les prochaines augmentations remplissent d'abord.",
+  "Late awakening": "Éveil tardif",
+  "Awaken ({karma} karma)": "S'éveiller ({karma} karma)",
+  "Magic or Resonance starts at 0 and is raised with karma, up to the Essence that is left.": "La Magie ou la Résonance commence à 0 et augmente avec du karma, jusqu'à l'Essence restante.",
+  "Only the mundane can train for more augmentations, if the house rules have it": "Seuls les ordinaires peuvent s'entraîner pour plus d'augmentations, si les règles maison le prévoient",
+  "This character can't awaken": "Ce personnage ne peut pas s'éveiller",
+  "The mundane can train to bear more augmentations, in grades": "Les ordinaires peuvent s'entraîner à supporter plus d'augmentations, par grades",
+  "The mundane can awaken or emerge in play": "Les ordinaires peuvent s'éveiller ou émerger en jeu",
+  "Who loses the last of Magic or Resonance is mundane for good": "Qui perd son dernier point de Magie ou de Résonance devient ordinaire pour de bon"
 }

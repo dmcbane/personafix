@@ -27,6 +27,7 @@ export default [
   "SR6 leftovers: a complex form runs an autosoft for a drone",
   "SR6 leftovers: tests with one limb",
   "SR6 life path: from birth to play",
+  "SR6 optional rules: training for augmentations, or awakening late",
   "SR6 optional rules: another kind of mystic adept, kinds of SIN, and specializations",
   "SR6 magic: a magician learns, bonds, casts, summons, prepares and initiates",
   "SR6 magic: a mystic adept divides Magic and follows a mentor",

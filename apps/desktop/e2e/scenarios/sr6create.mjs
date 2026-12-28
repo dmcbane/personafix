@@ -1,4 +1,5 @@
 // Runs on the reader's own game data, so entries are picked by position and none is named here.
+import { allow } from "./houserules.mjs";
 import { followTradition, pick, spend } from "./sr6char.mjs";
 
 /** Chooses the nth way to build a character; `first`: what the list can call the first one. */
@@ -92,6 +93,32 @@ const pointsLeft = (page, place) =>
   }, place);
 
 export default ({ page, shot, newCampaign }) => ({
+  async "SR6 optional rules: training for augmentations, or awakening late"() {
+    await newCampaign("SR6");
+    await allow(page, "The mundane can train", "The mundane can awaken", "Who loses the last");
+    await page.fill("Character name", "Tinder");
+    await page.click("Start Building");
+    await page.click("Gear");
+    await spend(page);
+    await saveAndReopen(page);
+    await earn(page, 6);
+    await page.click("Train for grade 1 (11 karma)");
+    await page.text("Train for grade 2 (12 karma)");
+    if (await page.evaluate(() => document.body.innerText.includes("Awaken (25 karma)"))) {
+      throw new Error("someone who trains for augmentations can still awaken");
+    }
+    await page.evaluate(() => [...document.querySelectorAll("button")].find((b) => /^(Train for|Initiate)/.test(b.innerText))?.scrollIntoView({ block: "center" }));
+    await shot("sr6-transhuman");
+    await page.click("// Accounts");
+    await page.click("Take back: Transhumanism grade 1");
+    await page.text("Train for grade 1 (11 karma)");
+    await page.click("Awaken (25 karma)");
+    await page.until("the training to be gone", () => !document.body.innerText.includes("Train for grade"));
+    await page.text("Magician");
+    await page.evaluate(() => [...document.querySelectorAll("button")].find((b) => /^(Train for|Initiate)/.test(b.innerText))?.scrollIntoView({ block: "center" }));
+    await shot("sr6-awakened");
+  },
+
   async "SR6 priorities whose values add up"() {
     await newCampaign("SR6");
     await page.fill("Character name", "Tally");

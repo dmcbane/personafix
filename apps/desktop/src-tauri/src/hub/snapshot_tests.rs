@@ -198,6 +198,8 @@ async fn sample(pool: &SqlitePool, edition: Edition, critter: bool) -> Value {
         json!({"PowerChanged": {"power": power}}),
         json!({"PowerRemoved": {"power_id": "none", "power_name": "n"}}),
         json!({"PowerPointsChanged": {"points": 1, "karma_cost": 1}}),
+        json!({"Transhumanized": {"new_grade": 1, "karma_cost": 1}}),
+        json!({"Awakened": {"talent": "Adept", "karma_cost": 1}}),
         json!({"Submerged": {"new_grade": 1, "karma_cost": 1}}),
         json!({"GroupMembershipChanged": {"member": true, "karma_cost": 1}}),
         json!({"FormChanged": {"form": form, "karma_cost": 1}}),

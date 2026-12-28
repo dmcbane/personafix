@@ -1,7 +1,7 @@
 //! What augmentations take of an SR6 character's Essence, in hundredths.
 
 use super::data::number;
-use crate::engine::{essence::Left, sr6::Traits, sr6_arts::infected};
+use crate::engine::{essence::Left, sr6::Traits, sr6_arts::infected, sr6_change};
 use crate::model::said::{self, Said};
 use crate::model::{augmentations::Essence, character::CharacterBase, items::OwnedItem};
 use crate::say;
@@ -34,7 +34,8 @@ pub fn lost(base: &CharacterBase) -> i32 {
     let full = infected::full_essence(base).unwrap_or(base.attributes.essence);
     let traits = Traits::of(&base.qualities);
     let gone = traits.essence_loss(full, used.saturating_add(old));
-    gone + base.essence_hole
+    // It can be less than nothing until the hole is counted.
+    gone + base.essence_hole - sr6_change::room(base)
 }
 
 pub fn of(base: &CharacterBase) -> Left {
@@ -50,10 +51,13 @@ pub fn of(base: &CharacterBase) -> Left {
     // A point for each whole number that it goes below (p. 38).
     let lost = ((full - left).max(0) + 99) / 100;
     let lost = lost.min(255) as u8;
+    let spared = base.purchases.sr6.spared;
     Left {
         essence: Essence(left),
-        magic_loss: lost.max(infected::magic_out_of_reach(base, left)),
-        resonance_loss: lost,
+        magic_loss: lost
+            .max(infected::magic_out_of_reach(base, left))
+            .saturating_sub(spared),
+        resonance_loss: lost.saturating_sub(spared),
     }
 }
 

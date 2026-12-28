@@ -1,4 +1,5 @@
 import type { LedgerEvent } from "../../store/characterStore";
+import { traditionLabel } from "../../store/helpers";
 import { attributeShown, skillShown, specShown } from "../../store/helpers";
 import { reasonShown } from "../../store/reasons";
 import type { Standing } from "../../store/types";
@@ -90,6 +91,8 @@ export function formatEvent(evt: LedgerEvent): { label: string; detail: string; 
   if ("PowerRemoved" in evt) return { label: `− ${name("powers/powers", evt.PowerRemoved.power_name)}`, detail: "", color: RED };
   if ("PowerPointsChanged" in evt) return { label: t("Power points: {points}", { points: evt.PowerPointsChanged.points }), detail: `${evt.PowerPointsChanged.karma_cost}k`, color: PURPLE };
   if ("GroupMembershipChanged" in evt) return { label: evt.GroupMembershipChanged.member ? t("Joined a group") : t("Left the group"), detail: `${evt.GroupMembershipChanged.karma_cost}k`, color: PURPLE };
+  if ("Transhumanized" in evt) return { label: t("Transhumanism grade {new_grade}", { new_grade: evt.Transhumanized.new_grade }), detail: `${evt.Transhumanized.karma_cost}k`, color: PURPLE };
+  if ("Awakened" in evt) return { label: `${t("Awakened")}: ${traditionLabel(evt.Awakened.talent)}`, detail: `${evt.Awakened.karma_cost}k`, color: PURPLE };
   if ("Initiated" in evt) return { label: t("Initiated Grade {n}", { n: evt.Initiated.new_grade }), detail: `${evt.Initiated.karma_cost}k`, color: PURPLE };
   if ("Submerged" in evt) return { label: t("Submerged Grade {n}", { n: evt.Submerged.new_grade }), detail: `${evt.Submerged.karma_cost}k`, color: BLUE };
   if ("FormChanged" in evt) {

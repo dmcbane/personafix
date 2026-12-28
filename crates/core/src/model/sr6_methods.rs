@@ -80,6 +80,19 @@ pub struct Sr6Purchases {
     /// The life that a character with a life path had.
     #[serde(default)]
     pub life: Option<Sr6Life>,
+    // -- Optional rules, in play (Companion p. 146) --
+    /// Grades of training to bear more augmentations.
+    #[serde(default)]
+    pub transhuman: u8,
+    /// Magic or Resonance came in play.
+    #[serde(default)]
+    pub awakened: bool,
+    /// Points that Essence had taken before that, which count no more.
+    #[serde(default)]
+    pub spared: u8,
+    /// Lost all of it, for good.
+    #[serde(default)]
+    pub burned_out: bool,
 }
 
 /// The rating this talent starts with.

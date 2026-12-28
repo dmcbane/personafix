@@ -6,6 +6,7 @@ use ts_rs::TS;
 
 use super::pools::{Pool, Pools, SkillFacts, SkillPool};
 use super::sr6_arts::{self, Sr6Arts, infected};
+use super::sr6_change::{self, Sr6Change};
 use super::sr6_fighting::{self, Sr6CheaperEdge};
 use super::sr6_gear::{
     arms::{self, Sr6Weapon, User},
@@ -92,6 +93,9 @@ pub struct Sr6Sheet {
     pub magic: Option<Sr6Magic>,
     #[serde(default)]
     pub arts: Sr6Arts,
+    /// What optional rules made of the character, and what they could.
+    #[serde(default)]
+    pub change: Sr6Change,
     pub play: Sr6Play,
     #[serde(default)]
     pub cheaper_edge: Vec<Sr6CheaperEdge>,
@@ -453,6 +457,7 @@ pub fn arm(c: &mut ComputedCharacter) {
         sheet.cheaper_edge = sr6_fighting::cheaper_edge(&c.base.items);
         sheet.magic = magic;
         sheet.arts = arts;
+        sheet.change = sr6_change::sheet(&c.base);
     }
 }
 
@@ -483,6 +488,7 @@ pub fn sheet(
         matrix: Default::default(),
         magic: None,
         arts: Default::default(),
+        change: Default::default(),
         play: Default::default(),
         cheaper_edge: vec![],
     }

@@ -170,6 +170,9 @@ fn starting(build: &BuildSettings, level: PriorityLevel, talent: MagicTradition)
 
 /// By how much Magic was raised, before play and in it, from what the priority gave.
 pub fn magic_gained(base: &CharacterBase) -> i32 {
+    if base.purchases.sr6.awakened {
+        return base.attributes.magic.map_or(0, i32::from);
+    }
     let start = || {
         let build = base.build.as_ref()?;
         let level = rows(build, base.priority_selection.as_ref()?).magic_or_resonance;

@@ -161,6 +161,8 @@ pub fn change(event: &LedgerEvent) -> Change {
         | E::SpecializationLearned { karma_cost, .. }
         | E::ExpertiseLearned { karma_cost, .. }
         | E::AttributeImproved { karma_cost, .. }
+        | E::Transhumanized { karma_cost, .. }
+        | E::Awakened { karma_cost, .. }
         | E::SpellLearned { karma_cost, .. }
         | E::PowerPointsChanged { karma_cost, .. }
         | E::GroupMembershipChanged { karma_cost, .. }
@@ -284,6 +286,10 @@ pub fn reason(event: &LedgerEvent) -> Said {
         } => say!("{what} {from} → {to}", what = word(attribute), from, to),
         E::Initiated { new_grade, .. } => say!("Initiation grade {new_grade}", new_grade),
         E::Submerged { new_grade, .. } => say!("Submersion grade {new_grade}", new_grade),
+        E::Transhumanized { new_grade, .. } => {
+            say!("Transhumanism grade {new_grade}", new_grade)
+        }
+        E::Awakened { .. } => say!("Awakened"),
         E::SpellLearned { spell, .. } => say!("Learned {name}", name = name("", &spell.name)),
         E::PowerChanged { power } => called("powers/powers", &power.name),
         E::PowerRemoved { power_name, .. } => {
@@ -419,6 +425,8 @@ fn stands_alone(event: &LedgerEvent) -> bool {
         | E::Quickening { .. }
         | E::Ally { .. }
         | E::CyberzombieMade { .. }
+        | E::Transhumanized { .. }
+        | E::Awakened { .. }
         | E::StreetCredBurned { .. }
         | E::WeekSaved { .. }
         | E::WeekRemoved { .. } => true,

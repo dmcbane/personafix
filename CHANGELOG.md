@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.126.0] - 2026-12-27
+
+### Added
+
+- Three more optional rules for SR6, off until a table turns them on:
+  - The mundane can train for more augmentations. Each grade makes room for a point of Essence, which only what is put in later fills.
+  - The mundane can awaken or emerge in play, with Magic or Resonance 0 and the maximum that their Essence allows.
+  - Who loses the last of Magic or Resonance is mundane for good, without spells, powers, spirits, bonds and grades.
+
 ## [0.125.0] - 2026-12-27
 
 ### Added

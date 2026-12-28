@@ -4,6 +4,7 @@
 //! This is the core of the append-only ledger model: the character's current
 //! sheet is always a projection of the creation base + all career events.
 
+use crate::engine::sr6_change;
 use crate::engine::{
     allies, changed, downtime, feeding, habits, magic, people, quickening, resonance,
     sr6_arts::{brought, infected, paths},
@@ -58,7 +59,9 @@ pub fn project(
         karma: accounts::career_karma(events),
         ..Default::default()
     };
+    let sixth = base.edition == Edition::SR6;
     for (_, event) in accounts::effective(events) {
+        let at_stake = sixth.then(|| sr6_change::at_stake(&working)).flatten();
         match event {
             LedgerEvent::RunCompleted { .. } => {
                 // Informational only — karma/nuyen come from separate events
@@ -257,6 +260,19 @@ pub fn project(
                 if let Some(ref mut mag) = working.attributes.magic {
                     *mag = (*mag).max(*new_grade);
                 }
+                karma_spent += karma_cost;
+            }
+
+            LedgerEvent::Transhumanized {
+                new_grade,
+                karma_cost,
+            } => {
+                sr6_change::train(&mut working, *new_grade);
+                karma_spent += karma_cost;
+            }
+
+            LedgerEvent::Awakened { talent, karma_cost } => {
+                sr6_change::awaken(&mut working, *talent);
                 karma_spent += karma_cost;
             }
 
@@ -599,6 +615,7 @@ pub fn project(
             sr6_magic::grades::lose(&mut working);
         }
         feeding::settle(&mut working);
+        sr6_change::burn_out(&mut working, at_stake);
     }
 
     // Compute derived stats using the rules engine

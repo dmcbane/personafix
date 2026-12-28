@@ -20,6 +20,7 @@ import ThingNotes from "./SavedCharacterView/ThingNotes";
 import TimelineSection from "./SavedCharacterView/TimelineSection";
 import ImprovementsSection from "./SavedCharacterView/ImprovementsSection";
 import { Submersion as Sr6Submersion } from "./sr6/Resonance";
+import Changes from "./sr6/Changes";
 import { Qualities as Sr6Qualities } from "./sr6/Sheet";
 import HouseRulesSection from "./house/HouseRulesSection";
 import PeopleSection from "./SavedCharacterView/PeopleSection";
@@ -291,6 +292,7 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
         {base.edition === "SR6" ? (
           <>
             <BelongingsSection saved={saved} applying={applying} apply={applyWithReload} />
+            <Changes saved={saved} applying={applying} apply={applyWithReload} />
             <Sr6Qualities saved={saved} applying={applying} apply={applyWithReload} />
             <Sr6Submersion saved={saved} applying={applying} apply={applyWithReload} />
             {saved.sr6?.magic && <MagicSection saved={saved} />}

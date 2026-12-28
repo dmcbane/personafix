@@ -7,12 +7,13 @@ use crate::engine::feeding::FeedStep;
 use crate::engine::habits::HabitStep;
 use crate::engine::quickening::QuickenStep;
 use crate::engine::sr6_arts::paths::StepTaken;
+
 use crate::model::{
     condition::Condition,
     contacts::Contact,
     house_rules::HouseRules,
     items::{ByHand, Grade, OwnedItem},
-    magic::{AdeptPower, ComplexForm, GradeStep, Spell},
+    magic::{AdeptPower, ComplexForm, GradeStep, MagicTradition, Spell},
     people::{Entry, Standing, Week},
     qualities::Quality,
     skills::{KnowledgeSkill, Skill},
@@ -148,6 +149,16 @@ pub enum LedgerEvent {
         /// SR5: paid for schooling.
         #[serde(default)]
         nuyen: i64,
+    },
+    /// SR6: another grade of training to bear augmentations.
+    Transhumanized {
+        new_grade: u8,
+        karma_cost: i32,
+    },
+    /// SR6: someone mundane gets Magic or Resonance after all.
+    Awakened {
+        talent: MagicTradition,
+        karma_cost: i32,
     },
     /// A spell, ritual or preparation learned.
     SpellLearned {

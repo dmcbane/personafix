@@ -602,5 +602,19 @@
   "A skill can have any number of specializations, without an expertise first": "技能は専門化をいくつでも持て、先に熟練は要らない",
   "There is another kind of mystic adept, who only has Sorcery but gains power points with Magic": "魔術しか使えないが魔力とともにパワーポイントを得る別種のミスティック・アデプトがいる",
   "SINs are national, corporate or criminal, each a quality of its own": "SINは国家・企業・犯罪者に分かれ、それぞれ別の資質になる",
-  "Karma can be turned into nuyen in play, and nuyen into karma": "プレイ中にカルマを新円に、新円をカルマに換えられる"
+  "Karma can be turned into nuyen in play, and nuyen into karma": "プレイ中にカルマを新円に、新円をカルマに換えられる",
+  "Transhumanism grade {new_grade}": "超人主義階梯{new_grade}",
+  "Awakened": "覚醒",
+  "Burned out: Magic and Resonance are gone for good.": "燃え尽き：魔力も共振力も永久に失われました。",
+  "Transhumanism": "超人主義",
+  "Train for grade {grade} ({karma} karma)": "階梯{grade}の訓練をする（{karma}カルマ）",
+  "Takes a week. Each grade makes room for another point of Essence, which the next augmentations fill first.": "1週間かかります。階梯ごとにエッセンス1点分の余地ができ、次の身体強化はまずそこを埋めます。",
+  "Late awakening": "遅い覚醒",
+  "Awaken ({karma} karma)": "覚醒する（{karma}カルマ）",
+  "Magic or Resonance starts at 0 and is raised with karma, up to the Essence that is left.": "魔力または共振力は0から始まり、残りのエッセンスまでカルマで上げられます。",
+  "Only the mundane can train for more augmentations, if the house rules have it": "ハウスルールで認められていれば、非覚醒者だけがより多くの身体強化のために訓練できます",
+  "This character can't awaken": "このキャラクターは覚醒できません",
+  "The mundane can train to bear more augmentations, in grades": "非覚醒者は訓練により、階梯ごとにより多くの身体強化に耐えられる",
+  "The mundane can awaken or emerge in play": "非覚醒者もプレイ中に覚醒・発現できる",
+  "Who loses the last of Magic or Resonance is mundane for good": "魔力または共振力をすべて失った者は永久に非覚醒者になる"
 }
