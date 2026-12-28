@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `make extract-texts` finds more texts: those below a row of titles such as "Handl Accel Speed", and those whose heading
+  names a group first, such as "Critter Bond: Lost". Run it again to have them.
+
 ## [0.146.1] - 2026-12-28
 
 ### Security

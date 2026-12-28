@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import extract  # noqa: E402
 from extract import pdf_for  # noqa: E402
 from find import Finder, names, same  # noqa: E402
-from pages import Book, mended, parse  # noqa: E402
+from pages import Book, mended, parse, titles_of_numbers  # noqa: E402
 
 BODY, HEAD, CELL, STRONG, BIG, HUGE, OTHER = range(7)
 FONTS = """
@@ -125,6 +125,17 @@ class Headings(unittest.TestCase):
         f = finder(page(1, (HEAD, "GREY GOOSE"), (OTHER, "It honks at all who come near to"), (OTHER, "its pond."), (HEAD, "SWAN"), (BODY, "It is another bird that is white.")))
         self.assertEqual(f.find("Grey Goose", 3).text, "It honks at all who come near to its pond.")
 
+    def test_the_titles_of_a_table_of_numbers_are_no_heading(self):
+        for titles in ("Handl Accel Speed Pilot Body Armor Sensor Avail Cost", "B A R S C I L W EDG ESS M Init IP"):
+            f = finder(page(1, (OTHER, "GREY GOOSE"), (STRONG, titles), (CELL, "+1"), (BODY, "It honks at all who come near."), (STRONG, "SWAN"), (BODY, "It is another bird that is white.")))
+            self.assertEqual(f.find("Grey Goose", 3).text, f"{titles} It honks at all who come near.")
+        # Below a text it belongs to what comes next.
+        f = finder(page(1, (OTHER, "GREY GOOSE"), (BODY, "It honks at all who come near."), (STRONG, titles), (CELL, "+1"), (STRONG, "SWAN"), (BODY, "It is another bird that is white.")))
+        self.assertEqual(f.find("Grey Goose", 3).text, "It honks at all who come near.")
+        self.assertEqual(f.find("Swan", 3).text, "It is another bird that is white.")
+        self.assertFalse(titles_of_numbers("Armor and Body"))
+        self.assertFalse(titles_of_numbers("The Speed and Handling of a Pilot"))
+
     def test_numbers_in_another_font_are_not_the_text(self):
         f = finder(page(1, (HEAD, "GREY GOOSE"), (OTHER, "Price: 12¥ for each and every one"), (BODY, "It honks at all who come near."), (HEAD, "SWAN")))
         self.assertEqual(f.find("Grey Goose", 3).text, "It honks at all who come near.")
@@ -161,6 +172,15 @@ class Names(unittest.TestCase):
         found = f.find("Feathers: Blue", 3)
         self.assertEqual((found.heading, found.exact), ("FEATHERS", False))
         self.assertTrue(f.find("Feathers 2", 3).exact)
+
+    def test_a_heading_that_names_the_group_first(self):
+        birds = (HEAD, "Birds: Grey Goose (Large)"), (BODY, "It honks at all who come near.")
+        found = finder(page(1, *birds)).find("Grey Goose", 3)
+        self.assertEqual((found.text, found.heading, found.exact), ("It honks at all who come near.", "Birds: Grey Goose (Large)", True))
+        # A heading with only the name is better, and on another page such a heading can be about anything.
+        self.assertEqual(finder(page(1, *birds, (HEAD, "Grey Goose"), (BODY, "It also bites when it has to."))).find("Grey Goose", 3).text, "It also bites when it has to.")
+        self.assertIsNone(finder(page(1, *birds)).find("Grey Goose", 6))
+        self.assertIsNone(finder(page(1, *birds)).find("Goose", 3))
 
     def test_what_a_name_can_look_like(self):
         self.assertIn(("bluefeathers", True), names("Feathers, Blue"))
