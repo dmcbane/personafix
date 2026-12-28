@@ -1093,5 +1093,10 @@
   "The sheet doesn't take nuyen, the street name, notes, Heat, Reputation and the grade of submersion: enter them there": "La feuille ne reprend pas les nuyens, le nom de rue, les notes, la Pression policière, la Réputation et le grade de submersion : saisissez-les là-bas",
   "The sheet takes only one specialization of each skill": "La feuille ne reprend qu'une spécialisation par compétence",
   "The sheet leaves out what is fitted to weapons": "La feuille laisse de côté ce qui est monté sur les armes",
-  "The sheet enters every combat spell as a direct one": "La feuille inscrit chaque sort de combat comme direct"
+  "The sheet enters every combat spell as a direct one": "La feuille inscrit chaque sort de combat comme direct",
+  "Make an actor of the type Player in FoundryVTT, and choose \"Import Data\" in its menu": "Créez dans FoundryVTT un acteur de type Player et choisissez « Import Data » dans son menu",
+  "Weapons have the damage and Attack Rating of the ammunition in them: leave the kind of ammunition there on regular": "Les armes ont déjà les dommages et l'indice d'attaque des munitions chargées : laissez là-bas le type de munitions sur normal",
+  "Vehicles are things of the character: to put one on the map, make an actor for it there": "Les véhicules sont des objets du personnage : pour en placer un sur la carte, créez-y un acteur pour lui",
+  "The character is entered as an adept, as the system shows no Magic otherwise": "Le personnage est inscrit comme adepte, car le système n'affiche sinon aucune Magie",
+  "The street name, the stream and the mentor spirit stand in the notes there": "Le nom de rue, le courant et l'esprit mentor figurent là-bas dans les notes"
 }

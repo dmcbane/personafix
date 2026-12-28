@@ -150,6 +150,15 @@ export default ({ page, shot, newCampaign }) => ({
       const known = file.skills.filter((s) => s.attribute !== "");
       check(known.length > 0 && known.every((s) => words.test(s.attribute)), `words for ${sheet}`);
     }
+    writeFileSync(table, "");
+    await page.click("↓ Tabletop");
+    await page.click("FoundryVTT: shadowrun6-eden");
+    await page.text("Make an actor of the type Player");
+    const actor = JSON.parse(readFileSync(table).toString());
+    check(actor.type === "Player" && actor.name === "Sixth", "the actor for FoundryVTT");
+    const { base, mod } = actor.system.attributes.bod;
+    check(base + mod === 4, "Body for FoundryVTT");
+    check(actor.items.some((i) => i.type === "contact" && i.name === "Aunt"), "the contact for FoundryVTT");
     rmSync(temp, { recursive: true });
 
     // Advancement: 5 karma for each new rating, and 5 for a specialization or an expertise.

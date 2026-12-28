@@ -37,12 +37,13 @@ interface Props {
   onPlayMode?: () => void;
 }
 
-type Tabletop = "Sr5" | "SixthWorld" | "SixthGerman";
+type Tabletop = "Sr5" | "SixthWorld" | "SixthGerman" | "SixthFoundry";
 
 /** The names of the sheets, which are the same in every language. */
 const SIXTH_SHEETS: [Tabletop, string][] = [
   ["SixthWorld", "Roll20: Shadowrun Sixth World"],
   ["SixthGerman", "Roll20: Shadowrun6th-German"],
+  ["SixthFoundry", "FoundryVTT: shadowrun6-eden"],
 ];
 
 export default function SavedCharacterView({ onPlayMode }: Props) {

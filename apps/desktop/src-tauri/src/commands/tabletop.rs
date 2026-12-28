@@ -768,6 +768,53 @@ mod tests {
         );
     }
 
+    #[tokio::test]
+    async fn an_sr6_actor_for_foundry_has_what_its_system_adds_up() {
+        let (file, notes) = sixth(Target::SixthFoundry).await;
+        assert_eq!(file["type"], "Player");
+        let system = &file["system"];
+        assert_eq!(system["mortype"], "mundane");
+        assert_eq!(system["skills"]["firearms"]["expertise"], "rifles");
+        let items = file["items"].as_array().unwrap();
+        let ids: BTreeSet<_> = items.iter().map(|i| i["_id"].as_str().unwrap()).collect();
+        assert_eq!(ids.len(), items.len());
+        assert!(ids.iter().all(|id| id.len() == 16));
+        let one = |name: &str| {
+            let found = items.iter().find(|i| i["name"] == name);
+            &found.unwrap_or_else(|| panic!("{name} isn't there"))["system"]
+        };
+        let gun = one("Popper");
+        assert_eq!(
+            (&gun["type"], &gun["dmg"]),
+            (&json!("WEAPON_FIREARMS"), &json!(12))
+        );
+        assert_eq!(gun["stun"], true);
+        assert_eq!(gun["attackRating"], json!([4, 11, 0, 0, 0]));
+        assert_eq!(
+            (&gun["modes"]["SA"], &gun["modes"]["BF"]),
+            (&json!(true), &json!(false))
+        );
+        // Only what is worn counts for the Defense Rating.
+        assert_eq!(one("Coat")["usedForPool"], true);
+        assert_eq!(one("Vest")["usedForPool"], false);
+        assert_eq!(
+            (&one("Ape")["type"], &one("Zebra")["type"]),
+            (&json!("VEHICLES"), &json!("DRONES"))
+        );
+        assert_eq!(
+            (&one("Ape")["handlOn"], &one("Ape")["handlOff"]),
+            (&json!(4), &json!(8))
+        );
+        assert_eq!(one("Ape")["tspd"], 160);
+        assert_eq!(one("Aunt")["favors"], 2);
+        assert_eq!(one("Or'zet")["genesisID"], "language");
+        let has = |text: &str| notes.iter().any(|n| n.contains(text));
+        assert!(
+            has("Import Data") && !has("Copy the whole text"),
+            "{notes:?}"
+        );
+    }
+
     fn rows<'a>(values: &'a Value, list: &str, field: &str) -> Vec<(&'a str, &'a Value)> {
         let start = format!("repeating_{list}_");
         let all = values.as_object().unwrap().iter();
@@ -779,6 +826,276 @@ mod tests {
             (!row.contains('_')).then_some((row, v))
         });
         all.collect()
+    }
+
+    /// The system for FoundryVTT works out its own numbers from the file: they have to be ours.
+    #[tokio::test]
+    #[ignore = "needs vendor/, game_data.db and Node"]
+    async fn the_sr6_system_of_foundry_works_out_the_same() {
+        let (game, everyone) = crate::commands::sr6_walk::everyone().await;
+        let folder = tempfile::tempdir().unwrap();
+        let mut all = vec![];
+        let mut everyone = everyone;
+        everyone.push(knows_everything(&game, everyone[0].clone()).await);
+        for base in &everyone {
+            let pool = setup_test_db().await;
+            create_campaign_db(&pool, "c1", "Campaign", "SR6")
+                .await
+                .unwrap();
+            let mut base = base.clone();
+            (base.id, base.campaign_id) = ("a".to_string(), "c1".to_string());
+            crate::commands::character::add_character_db(&pool, &base, &[])
+                .await
+                .unwrap();
+            // Hurt, with Edge spent, and a cyberdeck with Attack and Sleaze changed over.
+            let plain = with_pools(get_character_db(&pool, "a").await.unwrap(), Some(&game));
+            let plain = plain.await.unwrap();
+            let mut state = plain.condition.clone();
+            (state.physical, state.stun, state.edge_spent) = (2, 1, 1);
+            let persona = plain.sr6.as_ref().and_then(|s| s.matrix.persona.as_ref());
+            if persona.is_some_and(|p| p.attributes[0].base > 0 && p.attributes[1].base > 0) {
+                state.sr6_matrix.order = vec![1, 0, 2, 3];
+            }
+            crate::commands::ledger::record_condition_db(&pool, "a", &state)
+                .await
+                .unwrap();
+            let to = folder.path().join(format!("{}.json", base.name));
+            let path = to.to_str().unwrap();
+            export_tabletop_db(&pool, Some(&game), "a", path, Target::SixthFoundry)
+                .await
+                .unwrap();
+            let c = get_character_db(&pool, "a").await.unwrap();
+            all.push((to, with_pools(c, Some(&game)).await.unwrap()));
+        }
+        let files: Vec<_> = all.iter().map(|(file, _)| file.clone()).collect();
+        let system = root().join("vendor/vtt/foundry-shadowrun6-eden");
+        let seen = judge("eden.mjs", &[system.to_str().unwrap()], &files);
+        let mut wrong = vec![];
+        for (file, c) in &all {
+            let found = compare_eden(&seen[file.to_str().unwrap()], c);
+            wrong.extend(found.iter().map(|w| format!("{}: {w}", c.base.name)));
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// Every skill with each of its specializations, wounds, and notes that look like HTML.
+    async fn knows_everything(
+        game: &SqlitePool,
+        base: personafix_core::model::character::CharacterBase,
+    ) -> personafix_core::model::character::CharacterBase {
+        let known: Vec<(String,)> = sqlx::query_as(
+            "SELECT data_json FROM catalog WHERE edition = 'SR6' AND kind = 'skills/skills'",
+        )
+        .fetch_all(game)
+        .await
+        .unwrap();
+        let skills = known.iter().map(|(data,)| {
+            let data: Value = serde_json::from_str(data).unwrap();
+            let all = data["specializations"].as_array().unwrap();
+            let all: Vec<_> = all.iter().map(|s| json!({"name": s, "bonus": 2})).collect();
+            json!({"id": data["name"], "name": data["name"], "rating": 3,
+                "linked_attribute": data["attribute"], "specializations": all})
+        });
+        let skills: Vec<_> = skills.collect();
+        let mut all = serde_json::to_value(base).unwrap();
+        all["skills"] = json!(skills);
+        all["name"] = json!("Knows everything");
+        all["notes"] = json!("First <b>line</b> & more\nSecond line");
+        serde_json::from_value(all).unwrap()
+    }
+
+    fn compare_eden(seen: &Value, c: &ComputedCharacter) -> Vec<String> {
+        let name = &c.base.name;
+        let (a, sr6) = (&c.computed_attributes, c.sr6.as_ref().unwrap());
+        let problems = seen["problems"].as_array().unwrap();
+        let mut wrong: Vec<_> = problems.iter().map(Value::to_string).collect();
+        let mut same = |what: &str, there: &Value, ours: i32| {
+            if there.as_f64() != Some(f64::from(ours)) {
+                wrong.push(format!("{what}: {there} instead of {ours}"));
+            }
+        };
+        let magic = sr6.magic.as_ref();
+        let resonance = sr6.matrix.resonance.as_ref();
+        for (id, ours) in [
+            ("bod", i32::from(a.body)),
+            ("agi", i32::from(a.agility)),
+            ("rea", i32::from(a.reaction)),
+            ("str", i32::from(a.strength)),
+            ("wil", i32::from(a.willpower)),
+            ("log", i32::from(a.logic)),
+            ("int", i32::from(a.intuition)),
+            ("cha", i32::from(a.charisma)),
+            ("mag", magic.map_or(0, |m| m.magic)),
+            ("res", resonance.map_or(0, |r| r.resonance)),
+        ] {
+            same(id, &seen["attributes"][id], ours);
+        }
+        let essence = seen["essence"].as_f64().unwrap() * 100.0;
+        same("Essence", &json!(essence.round()), a.essence);
+        for pool in c.pools.skills.iter().filter(|p| !p.knowledge) {
+            // There it has dice only for its specializations.
+            if pool.name == "Exotic Weapons" {
+                continue;
+            }
+            let there = &seen["skills"][pool.name.to_lowercase().replace(' ', "_")];
+            same(&pool.name, &there[0], pool.pool.unwrap_or(0).max(0));
+            for s in &pool.specializations {
+                let at = if s.bonus > 2 { 2 } else { 1 };
+                let more = if s.bonus > 2 { 3 } else { 2 };
+                same(&s.name, &there[at], pool.pool.unwrap_or(0) + more);
+            }
+        }
+        same(
+            "Physical",
+            &seen["monitors"][0],
+            i32::from(c.physical_condition_monitor),
+        );
+        same(
+            "Stun",
+            &seen["monitors"][1],
+            i32::from(c.stun_condition_monitor),
+        );
+        same("Initiative", &seen["initiative"]["physical"], c.initiative);
+        same(
+            "Initiative Dice",
+            &seen["initiativeDice"],
+            i32::from(c.initiative_dice),
+        );
+        same(
+            "Defense Rating",
+            &seen["defenseRating"]["physical"],
+            sr6.defense_rating,
+        );
+        same(
+            "Unarmed",
+            &seen["attackRating"]["physical"],
+            sr6.unarmed_attack_rating,
+        );
+        if let Some(m) = magic {
+            m.attack_rating
+                .inspect(|r| same("Magic Attack Rating", &seen["attackRating"]["astral"], *r));
+            m.drain
+                .inspect(|d| same("Drain", &seen["defense"]["drain"], *d));
+        }
+        if let Some(r) = resonance {
+            same("Fading", &seen["defense"]["fading"], r.form_fading);
+        }
+        let state = &c.condition;
+        same("Physical damage", &seen["damage"][0], state.physical as i32);
+        same("Stun damage", &seen["damage"][1], state.stun as i32);
+        same("Edge", &seen["edge"][0], i32::from(a.edge));
+        same(
+            "Edge left",
+            &seen["edge"][1],
+            i32::from(a.edge) - state.edge_spent as i32,
+        );
+        same("Nuyen", &seen["nuyen"], c.nuyen as i32);
+        same("Karma", &seen["karma"][1], c.total_karma_earned);
+        if let Some(r) = sr6.social_rating {
+            same("Social Attack Rating", &seen["attackRating"]["social"], r);
+            same("Social Defense Rating", &seen["defenseRating"]["social"], r);
+        }
+        if let Some(astral) = magic.and_then(|m| m.astral.as_ref()) {
+            let there = &seen["defenseRating"]["astral"];
+            same("Astral Defense Rating", there, astral.defense_rating);
+        }
+        if let Some(p) = &sr6.matrix.persona {
+            for (at, ours) in ["a", "s", "d", "f"].iter().zip(&p.attributes) {
+                same(&format!("persona {at}"), &seen["persona"][at], ours.value);
+            }
+            same(
+                "Matrix Attack Rating",
+                &seen["attackRating"]["matrix"],
+                p.attack_rating,
+            );
+            same(
+                "Matrix Defense Rating",
+                &seen["defenseRating"]["matrix"],
+                p.defense_rating,
+            );
+        }
+        for (test, list, id) in [
+            ("Defense", "defense", "physical"),
+            ("Resist damage", "defense", "damage_physical"),
+            ("Toxin resistance", "defense", "toxin"),
+            ("Composure", "derived", "composure"),
+            ("Judge intentions", "derived", "judge_intentions"),
+            ("Memory", "derived", "memory"),
+            ("Lift and carry", "derived", "lift_carry"),
+        ] {
+            let ours = c.pools.tests.iter().find(|t| t.name == test);
+            same(
+                test,
+                &seen[list][id],
+                ours.unwrap_or_else(|| panic!("{test}")).value,
+            );
+        }
+        let html = |t: &str| t.contains("<b>") || t.contains("& ");
+        assert!(
+            !html(seen["notes"].as_str().unwrap()),
+            "{name}: {}",
+            seen["notes"]
+        );
+        let items = seen["items"].as_array().unwrap();
+        let gun = |i: &&Value| i["kind"].as_str().unwrap().starts_with("WEAPON");
+        let guns: Vec<_> = items.iter().filter(gun).collect();
+        assert_eq!(guns.len(), sr6.weapons.len(), "{name}");
+        let count = |kind: &str| items.iter().filter(|i| i["type"] == kind).count();
+        let magic_things = magic.map_or((0, 0, 0), |m| {
+            (m.spells.len(), m.rituals.len(), m.powers.len())
+        });
+        let there = (count("spell"), count("ritual"), count("adeptpower"));
+        assert_eq!(there, magic_things, "{name}");
+        assert_eq!(count("contact"), c.base.contacts.len(), "{name}");
+        assert_eq!(count("quality"), c.base.qualities.len(), "{name}");
+        assert_eq!(count("skill"), c.base.knowledge_skills.len(), "{name}");
+        for (there, w) in guns.iter().zip(&sr6.weapons) {
+            assert_eq!(there["name"], w.name, "{name}");
+            same(&w.name, &there["pool"], w.pool.unwrap_or(0));
+            for (n, ours) in w.attack_ratings.iter().enumerate() {
+                same(
+                    &format!("{} at {n}", w.name),
+                    &there["ratings"][n],
+                    ours.unwrap_or(-1),
+                );
+            }
+            let start: String = w.damage.chars().take_while(char::is_ascii_digit).collect();
+            let boxes = start.parse().unwrap_or(0);
+            same(&format!("{} damage", w.name), &there["damage"][0], boxes);
+            let stun = w.damage[start.len()..].starts_with('S');
+            assert_eq!(there["damage"][1], stun, "{name}: {}", w.name);
+        }
+        // Nothing that is owned is lost without a word.
+        let shown = |n: &str| {
+            let has = |i: &Value| {
+                [&i["name"], &i["text"]]
+                    .iter()
+                    .any(|t| t.as_str().unwrap().contains(n))
+            };
+            items.iter().any(has) || seen.to_string().contains(n)
+        };
+        let own = c.base.items.iter().filter(|i| i.kind != "mentors/mentors");
+        let own = own
+            .filter(|i| !["traditions/traditions", "streams/streams"].contains(&i.kind.as_str()));
+        let lost = own.filter(|i| !shown(&i.name) && (i.choice.is_empty() || !shown(&i.choice)));
+        let missing: BTreeSet<_> = lost.map(|i| format!("{} {}", i.kind, i.name)).collect();
+        wrong.extend(missing.iter().map(|m| format!("lost: {m}")));
+        // And nothing is there twice.
+        let ware = c.base.items.iter().filter(|i| i.is_ware());
+        let mut ware: Vec<_> = ware.map(|i| i.title()).collect();
+        ware.sort();
+        ware.dedup();
+        for title in ware {
+            let starts = |n: &str| n == title || n.starts_with(&format!("{title} "));
+            let own = c.base.items.iter().filter(|i| starts(&i.title())).count();
+            let guns = sr6.weapons.iter().filter(|w| starts(&w.name)).count();
+            let there = |i: &&Value| i["type"] == "gear" && starts(i["name"].as_str().unwrap());
+            let there = items.iter().filter(there).count();
+            if there > own + guns {
+                wrong.push(format!("{title}: {there} times instead of {own}"));
+            }
+        }
+        wrong
     }
 
     #[tokio::test]

@@ -1058,5 +1058,10 @@
   "The sheet doesn't take nuyen, the street name, notes, Heat, Reputation and the grade of submersion: enter them there": "角色表不接受新円、街头名、笔记、风声、声望和沉潜级别：请在那里填写",
   "The sheet takes only one specialization of each skill": "角色表每项技能只接受一个专精",
   "The sheet leaves out what is fitted to weapons": "角色表会略去武器上安装的部件",
-  "The sheet enters every combat spell as a direct one": "角色表会把每个战斗法术都记为直接法术"
+  "The sheet enters every combat spell as a direct one": "角色表会把每个战斗法术都记为直接法术",
+  "Make an actor of the type Player in FoundryVTT, and choose \"Import Data\" in its menu": "在 FoundryVTT 中创建 Player 类型的角色，并在其菜单中选择“Import Data”",
+  "Weapons have the damage and Attack Rating of the ammunition in them: leave the kind of ammunition there on regular": "武器的伤害和攻击值已包含所装弹药：那里的弹药种类请保持为普通",
+  "Vehicles are things of the character: to put one on the map, make an actor for it there": "载具是角色的物品：要放到地图上，请在那里为其创建角色",
+  "The character is entered as an adept, as the system shows no Magic otherwise": "角色登记为修士，否则系统不会显示魔法",
+  "The street name, the stream and the mentor spirit stand in the notes there": "街头名、网流与精魂导师写在那里的备注中"
 }

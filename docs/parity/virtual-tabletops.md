@@ -34,7 +34,7 @@ the Roll20 sheets is that of their common repository.
    character, with totals, dice pools and English names (`name_english`, `total`, …).
 2. **SR4, Chummer's printed XML**: for the Foundry module. The `.chum` file does not do, as it
    has no `base` and `total` for the attributes.
-3. **SR6, an actor for Foundry**: an actor document of the type `Player` with its items.
+3. **SR6, an actor for Foundry** (done, `crates/import-export/src/tabletop/eden.rs`): an actor document of the type `Player` with its items.
 4. **SR6, Genesis JSON** (done, `crates/import-export/src/tabletop/genesis.rs`): for the two Roll20
    sheets, but once for each, as one reads English words and the other German ones.
 
@@ -112,6 +112,35 @@ Things that are easy to get wrong:
   page for its description.
 - A license or a lifestyle that names an unknown SIN stops the import; two SINs of one name are one.
 
+## SR6 on FoundryVTT: what arrives
+
+`tools/tabletop/eden.mjs` loads the system's own code without FoundryVTT and lets it work out the
+same characters as above. Attributes, Essence, skills, monitors, Initiative, Attack and Defense
+Ratings, the tests with attributes, drain and fading, and each weapon's pool, ratings and damage
+come out as here, and all that is owned is there by name. Nobody has opened such a file in
+FoundryVTT itself yet.
+
+Not in the file: spirits, sprites and scores with single factions. Street name, stream and mentor
+spirit have no fields there and stand in the notes. Weapons of vehicles and programs are only named
+with their vehicle or device. A vehicle is a thing of the character, not an actor of its own.
+
+Things that are easy to get wrong:
+
+- The system works out every total itself. So the file has the character's own values, and the
+  difference goes into the modifier beside each; it adds no more than 4 to an attribute or skill,
+  so what is above that counts as the character's own.
+- It adds Strength, or Reaction for whips, to a weapon's rating at close range.
+- It takes Essence off for each augmentation; what else has been lost is in the starting value.
+- After the import it takes the persona's Attack, Sleaze, Data Processing and Firewall from the
+  devices in use, or a technomancer's attributes, whatever the file says. So what differs, such as
+  values that were swapped, is in the modifiers for them. It adds nothing to a 0.
+- It counts only the first specialization of a skill, and an expertise.
+- Notes and descriptions are HTML there, so `<` and `&` are escaped.
+- It shows no Magic unless the character is awakened. The Infected are entered as adepts.
+- Exotic weapons are in groups there, and here each is a specialization of its own.
+- Its sheet only lists some types of gear, and a martial arts technique only under an art.
+- Each thing needs an `_id` of 16 letters and digits, and a name.
+
 ## Importing from there
 
 Not worked out yet. Foundry exports any actor as JSON, so a way back exists in principle; the
@@ -119,7 +148,7 @@ Roll20 sheets above were only searched for import.
 
 ## What must not be in these files
 
-The Genesis format has a `description` for every thing, and Foundry's items have one too. They stay
-empty: texts read from someone's own books never leave their machine (`docs/book-texts.md`).
+The Genesis format has a `description` for every thing, and Foundry's items have one too. They only
+get the page, the player's own notes and names of contents: texts read from someone's own books never leave their machine (`docs/book-texts.md`).
 Foundry's SR5 system looks for each thing in its own compendia, by the id of Chummer's data and then
 by the name, and fills in what it finds there.

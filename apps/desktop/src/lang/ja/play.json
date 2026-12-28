@@ -1056,5 +1056,10 @@
   "The sheet doesn't take nuyen, the street name, notes, Heat, Reputation and the grade of submersion: enter them there": "シートは新円、ストリートネーム、メモ、ヒート、評判、サブマージョンの階梯を取り込みません。そちらで入力してください",
   "The sheet takes only one specialization of each skill": "シートは各技能の専門化を1つだけ取り込みます",
   "The sheet leaves out what is fitted to weapons": "シートは武器に取り付けたものを省きます",
-  "The sheet enters every combat spell as a direct one": "シートはすべての戦闘呪文を直接呪文として記入します"
+  "The sheet enters every combat spell as a direct one": "シートはすべての戦闘呪文を直接呪文として記入します",
+  "Make an actor of the type Player in FoundryVTT, and choose \"Import Data\" in its menu": "FoundryVTTでPlayerタイプのアクターを作り、そのメニューで「Import Data」を選びます",
+  "Weapons have the damage and Attack Rating of the ammunition in them: leave the kind of ammunition there on regular": "武器のダメージと攻撃値には装填中の弾薬が含まれています。そちらの弾薬の種類は通常のままにしてください",
+  "Vehicles are things of the character: to put one on the map, make an actor for it there": "乗り物はキャラクターの所持品です。マップに置くには、そちらで専用のアクターを作ってください",
+  "The character is entered as an adept, as the system shows no Magic otherwise": "システムがほかでは魔力を表示しないため、キャラクターはアデプトとして登録されます",
+  "The street name, the stream and the mentor spirit stand in the notes there": "ストリートネーム、ストリーム、導師精霊はそちらのメモに書かれます"
 }

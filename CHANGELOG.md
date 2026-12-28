@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.139.0] - 2026-12-28
+
+### Added
+
+- SR6 characters for FoundryVTT: "↓ Tabletop" writes an actor for the system "shadowrun6-eden", which "Import
+  Data" there reads. The system's own calculations come to the same dice pools, ratings and monitors.
+
+### Fixed
+
+- SR6 files for the Roll20 sheet "Shadowrun6th-German" listed implanted devices for the Matrix twice.
+
 ## [0.138.0] - 2026-12-28
 
 ### Added

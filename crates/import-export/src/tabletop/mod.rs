@@ -4,6 +4,7 @@
 //! These files hold what a character has and rolls, in finished numbers. The app puts
 //! no text of a book into them. The notes of a character go along as they are.
 
+mod eden;
 mod genesis;
 mod sr5;
 
@@ -31,6 +32,8 @@ pub enum Target {
     SixthWorld,
     /// Roll20's sheet "Shadowrun6th-German".
     SixthGerman,
+    /// FoundryVTT's system `shadowrun6-eden`.
+    SixthFoundry,
 }
 
 /// `character` has its pools, weapons and devices already. `unloaded` are its weapons without any
@@ -44,6 +47,7 @@ pub fn file(
     match (character.base.edition, target) {
         (Edition::SR5, Target::Sr5) => sr5::file(character, unloaded, extras),
         (Edition::SR6, Target::SixthWorld) => genesis::file(character, extras, false),
+        (Edition::SR6, Target::SixthFoundry) => eden::file(character, extras),
         (Edition::SR6, Target::SixthGerman) => genesis::file(character, extras, true),
         _ => Err(say!(
             "This virtual tabletop has no import for characters of this edition"

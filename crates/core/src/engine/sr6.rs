@@ -64,7 +64,7 @@ pub const SPECIAL: [(&str, &str, &str); 3] = [
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct Sr6Sheet {
-    /// Without armor.
+    /// With the armor that is worn.
     pub defense_rating: i32,
     /// At close range; there is none further away.
     pub unarmed_attack_rating: i32,

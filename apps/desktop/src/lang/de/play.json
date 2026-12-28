@@ -1077,5 +1077,10 @@
   "The sheet doesn't take nuyen, the street name, notes, Heat, Reputation and the grade of submersion: enter them there": "Nuyen, Straßenname, Notizen, Fahndungsdruck, Ruf und der Grad der Wandlung übernimmt der Bogen nicht: Trag sie dort ein",
   "The sheet takes only one specialization of each skill": "Der Bogen übernimmt nur eine Spezialisierung je Fertigkeit",
   "The sheet leaves out what is fitted to weapons": "Was an Waffen angebaut ist, lässt der Bogen weg",
-  "The sheet enters every combat spell as a direct one": "Der Bogen trägt jeden Kampfzauber als direkten ein"
+  "The sheet enters every combat spell as a direct one": "Der Bogen trägt jeden Kampfzauber als direkten ein",
+  "Make an actor of the type Player in FoundryVTT, and choose \"Import Data\" in its menu": "Leg in FoundryVTT einen Akteur vom Typ Player an und wähle in seinem Menü „Import Data“",
+  "Weapons have the damage and Attack Rating of the ammunition in them: leave the kind of ammunition there on regular": "Waffen haben schon Schaden und Angriffswert der geladenen Munition: Lass die Munitionsart dort auf normal stehen",
+  "Vehicles are things of the character: to put one on the map, make an actor for it there": "Fahrzeuge sind Gegenstände des Charakters: Leg dort für eines auf der Karte einen eigenen Akteur an",
+  "The character is entered as an adept, as the system shows no Magic otherwise": "Der Charakter ist als Adept eingetragen, weil das System sonst keine Magie anzeigt",
+  "The street name, the stream and the mentor spirit stand in the notes there": "Straßenname, Strömung und Schutzgeist stehen dort in den Notizen"
 }

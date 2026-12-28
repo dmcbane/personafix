@@ -15,7 +15,7 @@
 - **Three editions** — SR4, SR5 and SR6 in the same app, with their usual ways to make a character: Build Points, karma, priorities, Sum to Ten, point buy and life modules
 - **Character builder** — attributes, skills, qualities, magic, gear, augmentations, vehicles and contacts, with real-time validation and point tracking
 - **At the table** — a play view with damage, Edge, ammunition, dice and what belongs to a turn
-- **Virtual tabletops** — writes SR5 characters for FoundryVTT and two of Roll20's sheets, and SR6 characters for two others there
+- **Virtual tabletops** — writes SR5 and SR6 characters for FoundryVTT and for two of Roll20's sheets each
 - **Chummer files** — reads characters from Chummer for SR4 and SR5, and writes them
 - **Your table's rules** — house rules, books to choose from, custom data and an editor for entries of your own
 - **Sheets** — PDF, HTML and text, also from templates of your own

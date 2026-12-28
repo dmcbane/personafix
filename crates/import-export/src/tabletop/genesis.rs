@@ -24,11 +24,11 @@ use serde_json::{Map, Value, json};
 use super::{Made, title_case};
 use crate::own_notes;
 
-const METAMAGIC: &str = "metamagic/metamagics";
+pub(super) const METAMAGIC: &str = "metamagic/metamagics";
 const SIN: &str = "Fake SIN";
-const WEAPON: &str = "weapons/weapons";
-const ARMOR: &str = "armor/armors";
-const HOME: &str = "lifestyles/lifestyles";
+pub(super) const WEAPON: &str = "weapons/weapons";
+pub(super) const ARMOR: &str = "armor/armors";
+pub(super) const HOME: &str = "lifestyles/lifestyles";
 
 /// These have a list of their own, or are in the notes. All else is a thing in a bag.
 const ELSEWHERE: [&str; 9] = [
@@ -108,17 +108,7 @@ const MODES: &Words = &[
 ];
 
 pub(super) fn file(c: &ComputedCharacter, extras: &Extras, german: bool) -> Result<Made, Said> {
-    let Some(sr6) = c.sr6.as_ref().filter(|_| !c.pools.skills.is_empty()) else {
-        return Err(say!(
-            "The game data isn't loaded, and the dice pools need it"
-        ));
-    };
-    let sheet = Sheet {
-        c,
-        sr6,
-        extras,
-        german,
-    };
+    let sheet = Sheet::new(c, extras, german)?;
     let file = sheet.character();
     Ok(Made {
         text: format!("{file:#}"),
@@ -126,15 +116,15 @@ pub(super) fn file(c: &ComputedCharacter, extras: &Extras, german: bool) -> Resu
     })
 }
 
-struct Sheet<'a> {
-    c: &'a ComputedCharacter,
-    sr6: &'a Sr6Sheet,
-    extras: &'a Extras,
+pub(super) struct Sheet<'a> {
+    pub(super) c: &'a ComputedCharacter,
+    pub(super) sr6: &'a Sr6Sheet,
+    pub(super) extras: &'a Extras,
     german: bool,
 }
 
 /// "SR6 123".
-fn page(data: Option<&Value>) -> String {
+pub(super) fn page(data: Option<&Value>) -> String {
     let field = |name: &str| {
         let value = data.and_then(|d| d[name].as_str());
         value.unwrap_or_default().to_string()
@@ -149,7 +139,7 @@ fn hundredths(amount: i32) -> String {
 }
 
 /// Its name, and what was picked for it.
-fn named(name: &str, choice: &str) -> String {
+pub(super) fn named(name: &str, choice: &str) -> String {
     match choice {
         "" => name.to_string(),
         choice => format!("{name} ({choice})"),
@@ -164,7 +154,7 @@ fn within<'a>(item: &'a OwnedItem, out: &mut Vec<&'a OwnedItem>) {
     }
 }
 
-fn parts(item: &OwnedItem) -> Vec<Value> {
+pub(super) fn parts(item: &OwnedItem) -> Vec<Value> {
     let mut all = vec![];
     within(item, &mut all);
     let one = |p: &&OwnedItem| json!({"name": title_case(&p.label()), "rating": p.rating});
@@ -172,7 +162,7 @@ fn parts(item: &OwnedItem) -> Vec<Value> {
 }
 
 /// "Bag [Rope, Hook 2]".
-fn inside(text: String, parts: Vec<Value>) -> String {
+pub(super) fn inside(text: String, parts: Vec<Value>) -> String {
     let names: Vec<_> = parts.iter().filter_map(|p| p["name"].as_str()).collect();
     match names.is_empty() {
         true => text,
@@ -181,11 +171,33 @@ fn inside(text: String, parts: Vec<Value>) -> String {
 }
 
 /// "1/8 (2/7)": on the road, off it, and in another way.
-fn first(value: &str) -> &str {
+pub(super) fn first(value: &str) -> &str {
     value.split([' ', '/', '+']).next().unwrap_or_default()
 }
 
-impl Sheet<'_> {
+impl<'a> Sheet<'a> {
+    pub(super) fn new(
+        c: &'a ComputedCharacter,
+        extras: &'a Extras,
+        german: bool,
+    ) -> Result<Self, Said> {
+        let sr6 = c.sr6.as_ref().filter(|_| !c.pools.skills.is_empty());
+        let sr6 =
+            sr6.ok_or_else(|| say!("The game data isn't loaded, and the dice pools need it"))?;
+        Ok(Self {
+            c,
+            sr6,
+            extras,
+            german,
+        })
+    }
+
+    pub(super) fn total(&self, what: Standing) -> i32 {
+        let mut scores = self.c.people.scores.iter();
+        let all = scores.find(|s| s.what == what && s.faction.is_empty());
+        all.map_or(0, |s| s.total)
+    }
+
     fn word<'w>(&self, words: &'w Words, ours: &'w str) -> &'w str {
         let found = words.iter().find(|w| w.0 == ours);
         found.map_or(ours, |w| if self.german { w.2 } else { w.1 })
@@ -205,12 +217,6 @@ impl Sheet<'_> {
         if notes.is_empty() {
             notes.push(' ');
         }
-        let total = |what| {
-            let mut scores = self.c.people.scores.iter();
-            scores
-                .find(|s| s.what == what && s.faction.is_empty())
-                .map_or(0, |s| s.total)
-        };
         let mut out = json!({
             "name": base.name, "streetName": street, "metaType": base.metatype.name(),
             "age": details.age, "gender": details.sex, "size": details.height,
@@ -220,7 +226,7 @@ impl Sheet<'_> {
             "nuyen": self.c.nuyen,
             "initiation": magic.map_or(0, |m| i32::from(m.grade)),
             "submersion": resonance.map_or(0, |r| r.grade),
-            "heat": total(Standing::Heat), "reputation": total(Standing::Reputation),
+            "heat": self.total(Standing::Heat), "reputation": self.total(Standing::Reputation),
             "attributes": self.attributes(), "skills": self.skills(),
             "qualities": self.qualities(), "armors": self.armors(), "items": self.things(),
             "augmentations": self.augmentations(), "contacts": self.contacts(),
@@ -302,7 +308,7 @@ impl Sheet<'_> {
     }
 
     /// An attribute as the sheets show it.
-    fn shown(&self, code: &str) -> i32 {
+    pub(super) fn shown(&self, code: &str) -> i32 {
         let a = &self.c.computed_attributes;
         let resonance = self.sr6.matrix.resonance.as_ref();
         i32::from(match code {
@@ -376,11 +382,11 @@ impl Sheet<'_> {
         .collect()
     }
 
-    fn of_kind<'a>(&'a self, kind: &'a str) -> impl Iterator<Item = &'a OwnedItem> {
+    pub(super) fn of_kind<'b>(&'b self, kind: &'b str) -> impl Iterator<Item = &'b OwnedItem> {
         self.c.base.items.iter().filter(move |i| i.kind == kind)
     }
 
-    fn armors(&self) -> Vec<Value> {
+    pub(super) fn armors(&self) -> Vec<Value> {
         let rating = |i: &OwnedItem| i.data["defenseRating"].as_i64().unwrap_or(0);
         let suit = |i: &&OwnedItem| i.in_use() && i.field("category") == "Armor";
         let best = self.of_kind(ARMOR).filter(suit).max_by_key(|i| rating(i));
@@ -430,18 +436,26 @@ impl Sheet<'_> {
         }
     }
 
-    /// In no list of their own that this sheet reads.
-    fn things(&self) -> Vec<Value> {
+    /// In no list of their own. `devices`: those for the Matrix have none either.
+    pub(super) fn loose(&self, devices: bool) -> Vec<&OwnedItem> {
         let shown: BTreeSet<_> = self.sr6.weapons.iter().map(|w| w.id.as_str()).collect();
-        let devices: BTreeSet<_> = self.sr6.matrix.devices.iter().map(|d| &d.id).collect();
-        let loose = self.c.base.items.iter().filter(|i| match i.kind.as_str() {
+        let known: BTreeSet<_> = self.sr6.matrix.devices.iter().map(|d| &d.id).collect();
+        let all = self.c.base.items.iter();
+        all.filter(|i| match i.kind.as_str() {
             // Put away, or without any numbers.
             WEAPON => !shown.contains(i.id.as_str()),
             _ if i.name == SIN => false,
-            _ if self.device(i).is_some() && devices.contains(&i.id) => self.german,
-            kind => !i.is_ware() && !ELSEWHERE.contains(&kind),
-        });
-        loose
+            // Implanted things have a list of their own.
+            _ if i.is_ware() => false,
+            _ if self.device(i).is_some() && known.contains(&i.id) => devices,
+            kind => !ELSEWHERE.contains(&kind),
+        })
+        .collect()
+    }
+
+    fn things(&self) -> Vec<Value> {
+        self.loose(self.german)
+            .into_iter()
             .map(|i| {
                 let kind = match i.kind.as_str() {
                     HOME => "Lifestyle",
@@ -489,7 +503,7 @@ impl Sheet<'_> {
     }
 
     /// Each with a name of its own: licenses are found by it.
-    fn identities(&self) -> Vec<(String, &OwnedItem)> {
+    pub(super) fn identities(&self) -> Vec<(String, &OwnedItem)> {
         let mut used = BTreeSet::new();
         let mut all = vec![];
         for item in self.of_kind("gear/gears").filter(|i| i.name == SIN) {
@@ -838,14 +852,11 @@ impl Sheet<'_> {
         all
     }
 
-    /// What doesn't arrive, and what has to be done there.
-    fn notes(&self) -> Vec<Said> {
-        let c = self.c;
+    /// What no file for SR6 has.
+    pub(super) fn unwritten(&self) -> Vec<Said> {
+        let mut out = vec![];
         let magic = self.sr6.magic.as_ref();
         let resonance = self.sr6.matrix.resonance.as_ref();
-        let mut out = vec![say!(
-            "Copy the whole text of the file into the field for the import on the sheet"
-        )];
         let mut lost = |there: bool, what: Said| {
             if there {
                 out.push(what);
@@ -857,6 +868,34 @@ impl Sheet<'_> {
             spirits || sprites,
             say!("Spirits and sprites aren't in the file: make them there"),
         );
+        let scores = self.c.people.scores.iter();
+        lost(
+            scores
+                .clone()
+                .any(|s| !s.faction.is_empty() && s.total != 0),
+            say!("Reputation and Heat with single factions aren't in the file"),
+        );
+        lost(
+            self.sr6.vehicles.iter().any(|v| !v.weapons.is_empty()),
+            say!("Weapons of vehicles arrive by name only"),
+        );
+        out
+    }
+
+    /// What doesn't arrive, and what has to be done there.
+    fn notes(&self) -> Vec<Said> {
+        let c = self.c;
+        let magic = self.sr6.magic.as_ref();
+        let resonance = self.sr6.matrix.resonance.as_ref();
+        let mut out = vec![say!(
+            "Copy the whole text of the file into the field for the import on the sheet"
+        )];
+        out.extend(self.unwritten());
+        let mut lost = |there: bool, what: Said| {
+            if there {
+                out.push(what);
+            }
+        };
         lost(
             magic.is_some_and(|m| m.tradition.is_some() || m.mentor.is_some()),
             say!("The tradition and the mentor spirit aren't in the file: enter them there"),
@@ -877,17 +916,6 @@ impl Sheet<'_> {
                 shown = format!("{:.2}", f64::from(shown) / 100.0),
                 essence = format!("{:.2}", f64::from(left) / 100.0)
             ),
-        );
-        let scores = c.people.scores.iter();
-        lost(
-            scores
-                .clone()
-                .any(|s| !s.faction.is_empty() && s.total != 0),
-            say!("Reputation and Heat with single factions aren't in the file"),
-        );
-        lost(
-            self.sr6.vehicles.iter().any(|v| !v.weapons.is_empty()),
-            say!("Weapons of vehicles arrive by name only"),
         );
         let other = self.sr6.weapons.iter();
         let other = other.filter(|w| {

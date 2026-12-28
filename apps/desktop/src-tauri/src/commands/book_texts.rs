@@ -224,6 +224,7 @@ mod tests {
         for (name, target) in [
             ("b.sixth.json", Target::SixthWorld),
             ("b.german.json", Target::SixthGerman),
+            ("b.foundry.json", Target::SixthFoundry),
         ] {
             export_tabletop_db(&pool, Some(&game), "b", &written(name), target)
                 .await
