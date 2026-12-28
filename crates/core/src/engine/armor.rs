@@ -95,12 +95,29 @@ fn pieces<'a>(base: &'a CharacterBase, field: &str) -> Vec<Piece<'a>> {
     pieces.collect()
 }
 
+/// SR4: ballistic and impact rating of one piece with what is fitted to it.
+pub fn with_parts(item: &OwnedItem) -> (i32, i32) {
+    let whole = |field: &str| -> i32 {
+        let parts = with_mods(item).map(|part| read(part, field).unwrap_or(0));
+        parts.sum::<i32>().max(0)
+    };
+    (whole("b"), whole("i"))
+}
+
 /// What bonuses other than worn armor give, ballistic and impact in SR4.
 pub fn bonus(effects: &[Effect], edition: Edition) -> (i32, i32) {
     let impact = effects.iter().filter(|e| e.kind == EffectKind::Armor);
     let impact = impact.map(|e| e.aug as i32).sum();
     let rating = total(effects, EffectKind::Armor, edition) as i32;
     (rating, impact)
+}
+
+/// What is worn, for someone with these attributes and bonuses.
+pub fn worn_by(base: &CharacterBase, body: i32, strength: i32, effects: &[Effect]) -> Worn {
+    let eased = -total(effects, EffectKind::ArmorEncumbrance, base.edition) as i32;
+    let soft = effects.iter().any(|e| e.kind == EffectKind::SoftWeave);
+    let soft = soft.then(|| bonus(effects, base.edition));
+    worn(base, body, strength, eased, soft)
 }
 
 /// `eased` is what mods such as Mobility Upgrade take off the penalty. `soft` is the other bonuses

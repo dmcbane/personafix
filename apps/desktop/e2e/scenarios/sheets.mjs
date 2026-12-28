@@ -79,6 +79,17 @@ export default ({ page, shot, newCampaign }) => {
         await page.click("Import with the rulebook's rules");
         await page.until("the character", (n) => document.querySelectorAll(".truncate.block").length > n, before);
       }
+      await page.click("Open");
+      const table = join(temp, "tabletop.xml");
+      writeFileSync(table, "");
+      await choose(page, table);
+      await page.click("↓ Tabletop");
+      await page.text("sr4-chummer-import");
+      const xml = readFileSync(table).toString();
+      check(/<base>[1-9]\d*<\/base>[^]{0,99}<name>BOD<\/name>/.test(xml) && xml.includes("<skill>"), "attributes and skills for the tabletop");
+      await shot("sheets-tabletop-sr4");
+      await page.click("← Characters");
+
       await page.click("Sheets…");
       const count = await drawn(page);
       check(count >= 2, "each character has a page of its own");

@@ -6,6 +6,7 @@
 
 mod eden;
 mod genesis;
+mod sr4;
 mod sr5;
 
 use personafix_core::engine::arms::WeaponStats;
@@ -26,6 +27,8 @@ pub struct Made {
 /// What the file is for. Each edition has its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Target {
+    /// FoundryVTT's module `sr4-chummer-import`, for its system `shadowrun4e`.
+    Sr4,
     /// Three importers for SR5 read the same file.
     Sr5,
     /// Roll20's sheet "Shadowrun Sixth World".
@@ -45,6 +48,7 @@ pub fn file(
     target: Target,
 ) -> Result<Made, Said> {
     match (character.base.edition, target) {
+        (Edition::SR4, Target::Sr4) => sr4::file(character, unloaded, extras),
         (Edition::SR5, Target::Sr5) => sr5::file(character, unloaded, extras),
         (Edition::SR6, Target::SixthWorld) => genesis::file(character, extras, false),
         (Edition::SR6, Target::SixthFoundry) => eden::file(character, extras),

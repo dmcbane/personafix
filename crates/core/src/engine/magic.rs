@@ -338,7 +338,7 @@ fn spirits(c: &ComputedCharacter) -> Vec<SpiritType> {
 // -- Magic of a mystic adept --
 
 /// Magic a mystic adept uses for powers: chosen, or as much as the powers need.
-fn adept_share(c: &ComputedCharacter) -> i32 {
+pub fn adept_share(c: &ComputedCharacter) -> i32 {
     let base = &c.base;
     let magic = attribute(c, "MAG");
     match base.magic_tradition {

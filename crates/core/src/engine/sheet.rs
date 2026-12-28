@@ -29,7 +29,7 @@ use crate::model::rule_table::Rule;
 use crate::model::said::{self, Said, name};
 use crate::model::{
     attributes::{Attributes, RacialLimits},
-    character::CharacterBase,
+    character::{CharacterBase, ComputedCharacter},
     edition::Edition,
     items::{OwnedItem, find},
     magic::AdeptPower,
@@ -564,6 +564,21 @@ fn totals(
     out
 }
 
+/// SR4: Agility and Reaction without what heavy armor takes from them.
+pub fn without_encumbrance(c: &ComputedCharacter) -> (i32, i32) {
+    let (base, a) = (&c.base, &c.computed_attributes);
+    let mut effects = c.effects.clone();
+    let worn = armor::worn_by(base, a.body.into(), a.strength.into(), &effects);
+    for penalty in armor::encumbrance(worn) {
+        if let Some(at) = effects.iter().position(|e| *e == penalty) {
+            effects.remove(at);
+        }
+    }
+    let all = totals(base, base.racial_limits.as_ref(), &effects);
+    let of = |code: &str| all.iter().find(|(c, _)| *c == code).map_or(0, |v| v.1);
+    (of("AGI"), of("REA"))
+}
+
 /// Agility as the rest of the body has it, whatever its limbs are.
 pub(super) fn agility_without_limbs(
     base: &CharacterBase,
@@ -696,10 +711,7 @@ pub fn compute(base: &CharacterBase, limits: Option<&RacialLimits>) -> Sheet {
         let full = full.iter().map(|l| l.slots).sum();
         effects.extend(limbs::seeker_effects(&effects, full));
         let value = |code: &str| values.iter().find(|(c, _)| *c == code).map_or(0, |v| v.1);
-        let eased = -total(&effects, EffectKind::ArmorEncumbrance, edition) as i32;
-        let soft = effects.iter().any(|e| e.kind == EffectKind::SoftWeave);
-        let soft = soft.then(|| armor::bonus(&effects, edition));
-        let worn = armor::worn(base, value("BOD"), value("STR"), eased, soft);
+        let worn = armor::worn_by(base, value("BOD"), value("STR"), &effects);
         effects.extend(armor::encumbrance(worn));
         effects.extend(load::effects(base, value("STR")));
         (effects, unapplied, worn)

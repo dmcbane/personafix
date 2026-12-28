@@ -32,7 +32,7 @@ the Roll20 sheets is that of their common repository.
    for Foundry and for both Roll20 sheets.
    This is not the `.chum5` file that personafix writes already: it is Chummer's *printed*
    character, with totals, dice pools and English names (`name_english`, `total`, …).
-2. **SR4, Chummer's printed XML**: for the Foundry module. The `.chum` file does not do, as it
+2. **SR4, Chummer's printed XML** (done, `crates/import-export/src/tabletop/sr4.rs`): for the Foundry module. The `.chum` file does not do, as it
    has no `base` and `total` for the attributes.
 3. **SR6, an actor for Foundry** (done, `crates/import-export/src/tabletop/eden.rs`): an actor document of the type `Player` with its items.
 4. **SR6, Genesis JSON** (done, `crates/import-export/src/tabletop/genesis.rs`): for the two Roll20
@@ -141,10 +141,56 @@ Things that are easy to get wrong:
 - Its sheet only lists some types of gear, and a martial arts technique only under an art.
 - Each thing needs an `_id` of 16 letters and digits, and a name.
 
+## SR4 on FoundryVTT: what arrives
+
+`tools/tabletop/sr4.mjs` runs the module and the import of the system without FoundryVTT, on about
+sixty of Chummer's own characters, a mystic adept and one who has every skill. Attributes, Essence,
+monitors, armor, the dice pools of all skills, each weapon's damage, AP, skill, recoil and reach and
+the points of each power come out as here, or a note at the export gives both numbers. All that is
+owned is there by name. Nobody has opened such a file in FoundryVTT itself yet.
+
+| | |
+|---|---|
+| Attributes, skills, qualities, contacts, spells, powers, complex forms, mentor spirit | yes |
+| Weapons, armor, gear, commlinks, augmentations | yes, with what is fitted to them |
+| Vehicles, spirits, sprites | as actors of their own; vehicles' weapons as a line among the parts |
+| Damage taken, nuyen, karma, Street Cred, Notoriety, Public Awareness | yes |
+| Tradition, stream, grades | also in the notes, as there is no field for all of them |
+| Bonus dice of skills, single weapons and ammunition, spent Edge, extra Initiative passes and monitor boxes | no: the notes at the export name them |
+| Martial arts, critter powers, notes on single things | no |
+
+Things that are easy to get wrong:
+
+- Augmentations, powers and qualities bring no bonuses there. So the attributes have them already,
+  and their maximum is raised where the system would cut them off.
+- It takes the penalty for heavy armor off Agility and Reaction itself, by other rules than ours.
+  So the file has both without it. Armor arrives taken off.
+- It drops active skills it doesn't know without a word: those for animals, Flight, and all but one
+  exotic skill of a kind. They stand among the knowledge skills, which can have any attribute.
+- It finds a weapon's skill only by its category, and grenades and spurs have none. They get the
+  category of their skill.
+- Ammunition whose damage takes the place of the weapon's needs a `weaponbonus` with parts, as in
+  Chummer's data; in the flat fields of the printed file it would be added.
+- It gives two dice to every weapon with "smart" in the name of a part, whether the character has a
+  smartlink or not, and two for a specialization when that is ticked.
+- It adds what weapon and armor modifications bring, so these are 0 and the total is in the thing.
+- An adept's power costs its price times the levels, so one with dearer levels gets the average.
+- It works out Essence from what each implant took, with the grade and the lower sum halved.
+- A skill never rolls less than one die there.
+
 ## Importing from there
 
-Not worked out yet. Foundry exports any actor as JSON, so a way back exists in principle; the
-Roll20 sheets above were only searched for import.
+Not built, for these reasons:
+
+- A character here is a list of decisions with their prices, from which everything else is worked
+  out. An actor in FoundryVTT, which can save any as JSON ("Export Data"), only has the results:
+  not what was paid for, how, or what an augmentation adds. Whoever read it back would get a
+  character without a history, whose numbers no longer follow its things.
+- What our own files bring there is still here, so nothing would be won by the way back.
+- No export of a character was found in the Roll20 sheets.
+
+What does change at the table is little: damage, Edge, nuyen, karma. Taking only that back from an
+actor would be possible and is an item of its own in the backlog (PF-58).
 
 ## What must not be in these files
 

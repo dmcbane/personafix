@@ -453,7 +453,7 @@ printing and Chummer's data differ, **the book wins** (PF-42, above).
 - id: PF-45 status: done   deps: []        desc: Descriptions of all items when building and playing, read from the user's own PDFs into an ignored folder on their machine, like SR6 data. Never in the repository, a release or on the hub.
   accept: with the PDFs, an item shows its text and page, and what wasn't found is listed; without them only book and page; a test makes sure that a hub upload and an export hold none of it.
   note: 0.136.0. The spirit powers of Street Grimoire, contacts of SR6, components of SR6 homes and a few options have texts but no button yet.
-- id: PF-50 status: doing  deps: []        desc: Export to FoundryVTT and Roll20, and import where the format allows it. Look up first which system and sheet each edition has there, their present formats and licences; write it down in `docs/parity/`. (SR5 done in 0.137.0, SR6 for the Roll20 sheets in 0.138.0 and for FoundryVTT in 0.139.0; next SR4 for FoundryVTT, then importing from there, or why not)
+- id: PF-50 status: done   deps: []        desc: Export to FoundryVTT and Roll20, and import where the format allows it. Look up first which system and sheet each edition has there, their present formats and licences; write it down in `docs/parity/`. (SR5 done in 0.137.0, SR6 for the Roll20 sheets in 0.138.0 and for FoundryVTT in 0.139.0; SR4 for FoundryVTT in 0.140.0; why nothing is imported from there: `docs/parity/virtual-tabletops.md`)
   accept: a character of each edition with a usable target opens there with its attributes, skills, gear and pools; what is lost is listed at export.
 - id: PF-51 status: todo   deps: [PF-2]    desc: Essence of the Infected that goes up and down in play (Run Faster p. 141; SR4 Runner's Companion p. 77): the most Magic follows it, points out of reach come back for karma, a geas or drained Essence, and drained Essence can lift Magic for a while.
   accept: losing and regaining a point of Essence moves Magic as the page says, each way back has its price, and what augmentations cost stays lost.
@@ -469,6 +469,8 @@ printing and Chummer's data differ, **the book wins** (PF-42, above).
   accept: the moment is brought about on purpose, and the test passes 20 times in a row beside a full build; the plugin test still finds a step that is too cheap, but not a slow machine.
 - id: PF-57 status: todo   deps: [PF-27]   desc: Overdoses: damage from taking a drug while on it, or on one with a shared effect, in SR5 (core p. 415), and the guideline of SR4A p. 257; tolerance from Arsenal p. 73 (optional there).
   accept: each rule has a test with its page, only gives notes or proposes damage, and can be undone.
+- id: PF-58 status: blocked deps: [PF-50]  desc: Take what a session changed back from an actor that FoundryVTT saved: damage, Edge spent, nuyen and karma, shown side by side and entered only when confirmed. Waits for Dale: is it worth having?
+  accept: a saved actor of each of the three systems proposes the differences; confirmed ones are entries of the ledger; a file of someone else is refused.
 
 - id: PF-44 status: dropped deps: []       desc: The web version, phase 2 of the first plan. Dale, 2026-12-27: not wanted; the hub does what phones need from a server.
 

@@ -93,7 +93,7 @@ mod tests {
         ] {
             sqlx::query(sql).execute(&mut db).await.unwrap();
         }
-        for edition in ["SR5", "SR6"] {
+        for edition in ["SR4", "SR5", "SR6"] {
             sqlx::query("INSERT INTO texts VALUES (?, 'gear/gears', 'tent', 'TENT', 1, ?, '7', ?)")
                 .bind(edition)
                 .bind(edition)
@@ -113,15 +113,19 @@ mod tests {
         let game = game_file(folder.path()).await;
         let game_data = at("game.db");
         texts(&game_data).await;
-        sqlx::query(
-            "INSERT INTO catalog (edition, kind, id, name, category, source, page, data_json) \
-             VALUES ('SR6', 'gear/gears', 'tent', 'Tent', '', 'SR6', '', '{\"name\": \"Tent\"}')",
-        )
-        .execute(&game)
-        .await
-        .unwrap();
+        for edition in ["SR4", "SR6"] {
+            sqlx::query(
+                "INSERT INTO catalog (edition, kind, id, name, category, source, page, data_json) \
+                 VALUES (?, 'gear/gears', 'tent', 'Tent', '', ?, '', '{\"name\": \"Tent\"}')",
+            )
+            .bind(edition)
+            .bind(edition)
+            .execute(&game)
+            .await
+            .unwrap();
+        }
         // The file for tabletops isn't made without any skills.
-        for edition in ["SR5", "SR6"] {
+        for edition in ["SR4", "SR5", "SR6"] {
             sqlx::query(
                 "INSERT INTO catalog (edition, kind, id, name, category, data_json) \
                  VALUES (?, 'skills/skills', 'camping', 'Camping', 'Outdoors', ?)",
@@ -231,6 +235,24 @@ mod tests {
                 .unwrap();
             out.push((name, std::fs::read(at(name)).unwrap()));
         }
+        create_campaign_db(&pool, "e", "Campaign", "SR4")
+            .await
+            .unwrap();
+        create_character_db(&pool, "f", "e", &Edition::SR4, "Fourth", &human, None)
+            .await
+            .unwrap();
+        let mut fourth = get_character_base_db(&pool, "f").await.unwrap();
+        fourth.items = base.items.clone();
+        save_character_base_db(&pool, &fourth).await.unwrap();
+        let shown = describe_db(&game, &game_data, "SR4", &tent())
+            .await
+            .unwrap();
+        assert_eq!(shown[0].text.as_ref().unwrap().text, MARK);
+        let path = written("f.xml");
+        export_tabletop_db(&pool, Some(&game), "f", &path, Target::Sr4)
+            .await
+            .unwrap();
+        out.push(("f.xml", std::fs::read(at("f.xml")).unwrap()));
         pool.close().await;
         game.close().await;
         for name in ["a.json", "a.chum5", "a.tabletop.json", "own.srx", "game.db"] {

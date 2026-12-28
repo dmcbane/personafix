@@ -53,13 +53,13 @@ export default function Header({
         >
           {t("↓ Chummer")}
         </button>}
-        {base.edition !== "SR4" && <button
+        <button
           onClick={handleExportTabletop}
           title={t("Export for FoundryVTT and Roll20")}
           className="px-3 py-2 bg-cyber-card border border-cyber-border hover:border-cyber-border-bright text-cyber-text-dim hover:text-cyber-text rounded text-sm transition-colors font-mono"
         >
           {t("↓ Tabletop")}
-        </button>}
+        </button>
         <button
           onClick={onSheets}
           title={t("Print the character or save it as PDF, HTML or text")}

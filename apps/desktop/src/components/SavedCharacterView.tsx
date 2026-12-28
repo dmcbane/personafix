@@ -37,7 +37,7 @@ interface Props {
   onPlayMode?: () => void;
 }
 
-type Tabletop = "Sr5" | "SixthWorld" | "SixthGerman" | "SixthFoundry";
+type Tabletop = "Sr4" | "Sr5" | "SixthWorld" | "SixthGerman" | "SixthFoundry";
 
 /** The names of the sheets, which are the same in every language. */
 const SIXTH_SHEETS: [Tabletop, string][] = [
@@ -146,14 +146,15 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
   };
 
   const handleExportTabletop = async (target: Tabletop) => {
+    const ending = target === "Sr4" ? "xml" : "json";
     setChoosingTabletop(false);
     setExportError(null);
     setExportNotes([]);
     try {
       const outPath = await save({
         title: t("Export for FoundryVTT and Roll20"),
-        filters: [{ name: "JSON", extensions: ["json"] }],
-        defaultPath: `${base.name.replace(/\s+/g, "_")}_tabletop.json`,
+        filters: [{ name: ending.toUpperCase(), extensions: [ending] }],
+        defaultPath: `${base.name.replace(/\s+/g, "_")}_tabletop.${ending}`,
       });
       if (!outPath) return;
       await saveCondition();
@@ -246,7 +247,8 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
           handleExportJson={handleExportJson}
           handleExportChummer={handleExportChummer}
           handleExportTabletop={async () => {
-            if (base.edition === "SR5") await handleExportTabletop("Sr5");
+            if (base.edition === "SR4") await handleExportTabletop("Sr4");
+            else if (base.edition === "SR5") await handleExportTabletop("Sr5");
             else setChoosingTabletop(!choosingTabletop);
           }}
         />

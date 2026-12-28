@@ -34,18 +34,7 @@ pub(super) fn file(
     unloaded: &[WeaponStats],
     extras: &Extras,
 ) -> Result<Made, Said> {
-    if c.pools.skills.is_empty() {
-        return Err(say!(
-            "The game data isn't loaded, and the dice pools need it"
-        ));
-    }
-    let made = Sheet {
-        c,
-        extras,
-        unloaded,
-        worths: Worths::of(c),
-        essence: essence::paid(&c.base),
-    };
+    let made = Sheet::new(c, unloaded, extras)?;
     let file = json!({
         "?xml": {"@version": "1.0", "@encoding": "utf-8"},
         "characters": {"character": made.character()},
@@ -142,10 +131,10 @@ fn remove(items: &mut Vec<OwnedItem>, id: &str) {
     }
 }
 
-struct Sheet<'a> {
-    c: &'a ComputedCharacter,
-    unloaded: &'a [WeaponStats],
-    extras: &'a Extras,
+pub(super) struct Sheet<'a> {
+    pub(super) c: &'a ComputedCharacter,
+    pub(super) unloaded: &'a [WeaponStats],
+    pub(super) extras: &'a Extras,
     /// What each augmentation took, in hundredths, by its id.
     essence: BTreeMap<String, i32>,
     worths: Worths,
@@ -197,7 +186,7 @@ fn capacity(item: &OwnedItem) -> String {
     }
 }
 
-fn plain(number: f64) -> String {
+pub(super) fn plain(number: f64) -> String {
     // The importers take three decimals for thousands.
     let number = (number * 100.0).round() / 100.0;
     number.to_string()
@@ -233,7 +222,36 @@ fn bonuses(out: &mut Entry, ammunition: &OwnedItem) {
     }
 }
 
-impl Sheet<'_> {
+impl<'a> Sheet<'a> {
+    pub(super) fn new(
+        c: &'a ComputedCharacter,
+        unloaded: &'a [WeaponStats],
+        extras: &'a Extras,
+    ) -> Result<Self, Said> {
+        if c.pools.skills.is_empty() {
+            return Err(say!(
+                "The game data isn't loaded, and the dice pools need it"
+            ));
+        }
+        Ok(Self {
+            c,
+            extras,
+            unloaded,
+            worths: Worths::of(c),
+            essence: essence::paid(&c.base),
+        })
+    }
+
+    pub(super) fn availability(&self, item: &OwnedItem) -> &str {
+        let known = self.worths.availability.get(&item.id);
+        known.map_or("0", String::as_str)
+    }
+
+    /// What an augmentation took, with its parts, in hundredths.
+    pub(super) fn essence_of(&self, item: &OwnedItem) -> i32 {
+        self.essence.get(&item.id).copied().unwrap_or(0)
+    }
+
     fn character(&self) -> Value {
         let base = &self.c.base;
         let details = &self.extras.details;
@@ -419,7 +437,7 @@ impl Sheet<'_> {
         }
     }
 
-    fn attribute(&self, code: &str) -> i32 {
+    pub(super) fn attribute(&self, code: &str) -> i32 {
         let total = &self.c.computed_attributes;
         let special = match code {
             "MAG" => total.magic,
@@ -572,8 +590,7 @@ impl Sheet<'_> {
         out.flag("wirelesson", item.wireless);
         out.flag("included", item.included);
         // With its grade and parts: FoundryVTT takes the grade's share off again.
-        let avail = self.worths.availability.get(&item.id);
-        out.both("avail", avail.map_or("0", String::as_str));
+        out.both("avail", self.availability(item));
         let price = self.price(item);
         let inside: f64 = item.children.iter().map(|child| self.price(child)).sum();
         out.text("cost", plain(price));
@@ -584,7 +601,7 @@ impl Sheet<'_> {
         out
     }
 
-    fn price(&self, item: &OwnedItem) -> f64 {
+    pub(super) fn price(&self, item: &OwnedItem) -> f64 {
         self.worths.prices.get(&item.id).copied().unwrap_or(0.0)
     }
 
@@ -615,7 +632,7 @@ impl Sheet<'_> {
         out.flag("homenode", false);
     }
 
-    fn of_kind<'a>(&'a self, kind: &'a str) -> impl Iterator<Item = &'a OwnedItem> {
+    pub(super) fn of_kind<'b>(&'b self, kind: &'b str) -> impl Iterator<Item = &'b OwnedItem> {
         self.c.base.items.iter().filter(move |i| i.kind == kind)
     }
 
@@ -630,7 +647,7 @@ impl Sheet<'_> {
         children.map(|child| self.gear(child)).collect()
     }
 
-    fn gear(&self, item: &OwnedItem) -> Entry {
+    pub(super) fn gear(&self, item: &OwnedItem) -> Entry {
         let mut out = self.thing(item);
         // Only gear has it: FoundryVTT works out the price of what has one in another way.
         out.text("qty", plain(item.quantity));
@@ -643,11 +660,9 @@ impl Sheet<'_> {
         out
     }
 
-    fn things(&self, out: &mut Entry) {
-        let c = self.c;
-        let base = &c.base;
+    pub(super) fn qualities(&self) -> Vec<Entry> {
         let mut qualities = vec![];
-        for q in &base.qualities {
+        for q in &self.c.base.qualities {
             let mut one = Entry::default();
             one.text("guid", uuid_of(&q.id));
             one.set("sourceid", entry_of("", q.data.as_ref()));
@@ -667,7 +682,13 @@ impl Sheet<'_> {
             one.set("notes", self.extras.quality_note(q));
             qualities.push(one);
         }
-        out.list("qualities", "quality", qualities);
+        qualities
+    }
+
+    fn things(&self, out: &mut Entry) {
+        let c = self.c;
+        let base = &c.base;
+        out.list("qualities", "quality", self.qualities());
         out.list("spells", "spell", self.spells());
         out.list("powers", "power", self.powers());
 
@@ -762,7 +783,7 @@ impl Sheet<'_> {
         out.list("gears", "gear", gears);
     }
 
-    fn spells(&self) -> Vec<Entry> {
+    pub(super) fn spells(&self) -> Vec<Entry> {
         let mut all = vec![];
         for (n, s) in self.c.base.spells.iter().enumerate() {
             let mut one = Entry::default();
@@ -806,7 +827,7 @@ impl Sheet<'_> {
         all
     }
 
-    fn powers(&self) -> Vec<Entry> {
+    pub(super) fn powers(&self) -> Vec<Entry> {
         let mut all = vec![];
         for (n, p) in self.c.base.adept_powers.iter().enumerate() {
             let known = self.c.magic.powers.get(n);
@@ -1016,10 +1037,10 @@ impl Sheet<'_> {
         one.text("availableammo", plain(loaded.quantity));
     }
 
-    fn ware(&self, item: &OwnedItem) -> Entry {
+    pub(super) fn ware(&self, item: &OwnedItem) -> Entry {
         let mut one = self.thing(item);
         // One of the sheets takes the sum of these from 6. Parts are counted with their holder.
-        let essence = self.essence.get(&item.id).copied().unwrap_or(0);
+        let essence = self.essence_of(item);
         one.text("capacity", capacity(item));
         one.text("ess", format!("{:.2}", f64::from(essence) / 100.0));
         let grade = item.grade.as_ref().map_or("None", |g| g.name.as_str());

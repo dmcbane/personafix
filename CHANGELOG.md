@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.140.0] - 2026-12-28
+
+### Added
+
+- SR4 characters for FoundryVTT: "↓ Tabletop" writes a file for the module "sr4-chummer-import" of the system
+  "shadowrun4e". The module and the system come to the same attributes, dice pools, weapons and armor, or the
+  app says which number to enter there.
+
 ## [0.139.0] - 2026-12-28
 
 ### Added

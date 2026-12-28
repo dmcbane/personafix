@@ -57,8 +57,11 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::process::Command;
 
-    use personafix_core::model::character::ComputedCharacter;
+    use personafix_core::engine::arms::WeaponStats;
+    use personafix_core::engine::{armor, magic, resonance, sheet};
+    use personafix_core::model::character::{CharacterBase, ComputedCharacter};
     use personafix_core::model::{attributes::Metatype, edition::Edition};
+    use personafix_core::model::{condition::Condition, magic::MagicTradition};
     use serde_json::{Value, json};
 
     use super::*;
@@ -81,6 +84,16 @@ mod tests {
     }
 
     async fn made(edition: Edition, data: Value) -> Result<(Value, Vec<String>), AppError> {
+        let (file, notes) = written(edition, data, Target::Sr5).await?;
+        let file: Value = serde_json::from_str(&file).unwrap();
+        Ok((file["characters"]["character"].clone(), notes))
+    }
+
+    async fn written(
+        edition: Edition,
+        data: Value,
+        target: Target,
+    ) -> Result<(String, Vec<String>), AppError> {
         let (pool, game) = (setup_test_db().await, setup_game_data_db().await);
         create_campaign_db(&pool, "c", "Campaign", &edition.to_string())
             .await
@@ -98,11 +111,9 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("vex.json");
         let notes =
-            export_tabletop_db(&pool, Some(&game), "a", path.to_str().unwrap(), Target::Sr5)
-                .await?;
-        let file: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
-        let notes = notes.iter().map(|n| n.to_string()).collect();
-        Ok((file["characters"]["character"].clone(), notes))
+            export_tabletop_db(&pool, Some(&game), "a", path.to_str().unwrap(), target).await?;
+        let file = std::fs::read_to_string(path).unwrap();
+        Ok((file, notes.iter().map(|n| n.to_string()).collect()))
     }
 
     /// The importers read lists of one, of many and of none in three ways, and count attributes.
@@ -242,6 +253,85 @@ mod tests {
         assert_eq!(coat["armormods"]["armormod"]["cost"], "15");
         assert_eq!(coat["avail"], "6R");
         assert!(!notes.is_empty());
+    }
+
+    /// Whatever the module would get wrong has to be right in the file, or in the notes.
+    #[tokio::test]
+    async fn an_sr4_file_has_what_the_module_reads() {
+        let item = |id: &str, kind: &str, name: &str, data: Value, children: Value| {
+            json!({"id": id, "kind": kind, "catalog_id": "", "name": name, "rating": 2,
+                "quantity": 1.0, "choice": "", "equipped": true, "data": data,
+                "children": children})
+        };
+        let bang = json!({"type": "Ranged", "category": "Gear", "damage": "9P", "ap": "-2",
+            "useskill": "Pistols", "mode": "SS", "ammo": "0", "rc": "0", "cost": "1"});
+        let coat =
+            json!({"b": "9", "i": "4", "armorcapacity": "8", "cost": "10", "category": "Coats"});
+        let zap = json!({"category": "Ammunition", "cost": "2",
+            "weaponbonus": {"damagereplace": "7S(e)", "apreplace": "-half", "pool": "1"}});
+        let plate = json!({"b": "+1", "i": "+2", "armorcapacity": "[1]", "cost": "1"});
+        let ape = json!({"category": "Cars", "handling": "1", "accel": "10/20", "speed": "100",
+            "body": "9", "armor": "3", "pilot": "1", "sensor": "1", "cost": "100", "avail": "0"});
+        let gun = json!({"type": "Ranged", "category": "Light Pistols", "damage": "3P", "ap": "-1",
+            "mode": "SA", "ammo": "9(c)", "rc": "0", "cost": "1"});
+        let skill = |name: &str, rating: u8| {
+            json!({"id": name, "name": name, "rating": rating, "linked_attribute": "AGI",
+                "group": null, "specializations": []})
+        };
+        let (file, notes) = written(
+            Edition::SR4,
+            json!({
+                "notes": "Owes <everybody> & more",
+                "skills": [skill("Pistols", 4), skill("Juggling", 2)],
+                "items": [
+                    item("bang", "weapons/weapons", "Banger", bang, json!([])),
+                    item("zap", "gear/gears", "Ammo: Zap", zap, json!([])),
+                    item("coat", "armor/armors", "Coat", coat, json!([
+                        item("plate", "armor/mods", "Plate", plate, json!([])),
+                    ])),
+                    item("ape", "vehicles/vehicles", "Ape", ape, json!([
+                        item("popper", "weapons/weapons", "Popper", gun, json!([])),
+                    ])),
+                ],
+            }),
+            Target::Sr4,
+        )
+        .await
+        .unwrap();
+        let has = |part: &str| assert!(file.contains(part), "no {part} in {file}");
+        // The words of the innermost thing with this name.
+        let of = |tag: &str, name: &str, field: &str| -> String {
+            let at = file
+                .find(&format!("<name>{name}</name>"))
+                .unwrap_or_else(|| panic!("{name}"));
+            let from = file[..at].rfind(&format!("<{tag}>")).unwrap();
+            let one = &file[from..from + file[from..].find(&format!("</{tag}>")).unwrap()];
+            let (_, rest) = one.rsplit_once(&format!("<{field}>")).unwrap();
+            rest.split('<').next().unwrap().to_string()
+        };
+        has("Owes &lt;everybody&gt; &amp; more");
+        // It knows the skill only by the category, and "Gear" has none.
+        assert_eq!(of("weapon", "Banger", "category"), "Light Pistols");
+        // With all that is fitted to it, which adds nothing a second time.
+        assert_eq!(
+            (of("armor", "Coat", "b"), of("armor", "Coat", "i")),
+            ("10".into(), "6".into())
+        );
+        assert_eq!(of("armormod", "Plate", "b"), "0");
+        // So much armor that nobody could move. The system takes that off itself.
+        assert_eq!(of("attribute", "AGI", "base"), "1");
+        // It would drop a skill it doesn't know, and has no weapons for vehicles.
+        assert_eq!(of("skill", "Juggling", "knowledge"), "True");
+        has("<name>Popper (3P, -1, SA)</name>");
+        let said = |text: &str| assert!(notes.iter().any(|n| n.contains(text)), "{notes:?}");
+        said("sr4-chummer-import");
+        said("among the knowledge skills: Juggling");
+        // Not as damage that comes on top of the weapon's.
+        has("<damagereplace>7S(e)</damagereplace>");
+        assert!(!file.contains("weaponbonusdamage"), "{file}");
+        said("Dice of ammunition aren't in the file: Ammo: Zap");
+        said("Armor arrives taken off");
+        said("Weapons of vehicles");
     }
 
     #[tokio::test]
@@ -826,6 +916,463 @@ mod tests {
             (!row.contains('_')).then_some((row, v))
         });
         all.collect()
+    }
+
+    /// The module for FoundryVTT and the system it is for take Chummer's own characters.
+    #[tokio::test]
+    #[ignore = "needs vendor/, game_data.db and Node"]
+    async fn the_sr4_module_takes_the_characters_of_chummer() {
+        let options = sqlx::sqlite::SqliteConnectOptions::new()
+            .filename(root().join("game_data.db"))
+            .read_only(true);
+        let game = SqlitePool::connect_with(options).await.unwrap();
+        let folder = tempfile::tempdir().unwrap();
+        let mut saves = vec![];
+        let mut folders = vec![root().join("vendor/ChummerGenSR4/bin/saves")];
+        while let Some(at) = folders.pop() {
+            for entry in std::fs::read_dir(at).unwrap() {
+                let path = entry.unwrap().path();
+                match path.extension() {
+                    _ if path.is_dir() => folders.push(path),
+                    Some(e) if e == "chum" => saves.push(path),
+                    _ => {}
+                }
+            }
+        }
+        saves.sort();
+        // The examples have some of everything; of the many others each eighth.
+        let examples = |p: &Path| p.to_str().unwrap().contains("examples");
+        let picked = saves.iter().enumerate();
+        let picked = picked.filter(|(n, p)| n % 8 == 0 || examples(p));
+        let mut all = vec![];
+        let mut others = vec![];
+        for (_, from) in picked {
+            let pool = setup_test_db().await;
+            create_campaign_db(&pool, "c1", "Campaign", "SR4")
+                .await
+                .unwrap();
+            let id = import_chummer_character_db(&pool, &game, "c1", from.to_str().unwrap())
+                .await
+                .unwrap();
+            let hurt = Condition {
+                physical: 2,
+                stun: 1,
+                edge_spent: 1,
+                ..Default::default()
+            };
+            crate::commands::ledger::record_condition_db(&pool, &id, &hurt)
+                .await
+                .unwrap();
+            let base = get_character_base_db(&pool, &id).await.unwrap();
+            let mut variants = vec![base.clone()];
+            // Its author made no mystic adepts, and nobody who knows everything.
+            if base.magic_tradition == Some(MagicTradition::Adept) && others.is_empty() {
+                others = vec![mystic(&base), knows_all_of_sr4(&game, &base).await];
+                variants.append(&mut others.clone());
+            }
+            for base in variants {
+                save_character_base_db(&pool, &base).await.unwrap();
+                let to = folder.path().join(format!("{}.xml", all.len()));
+                let path = to.to_str().unwrap();
+                let notes = export_tabletop_db(&pool, Some(&game), &id, path, Target::Sr4)
+                    .await
+                    .unwrap();
+                let notes: Vec<_> = notes.iter().map(ToString::to_string).collect();
+                let character = get_character_db(&pool, &id).await.unwrap();
+                let mut empty_guns = get_character_db(&pool, &id).await.unwrap();
+                empty_guns.base.items.iter_mut().for_each(empty);
+                let empty_guns = with_pools(empty_guns, Some(&game)).await.unwrap();
+                all.push((
+                    to,
+                    with_pools(character, Some(&game)).await.unwrap(),
+                    empty_guns.arms.weapons,
+                    notes,
+                ));
+            }
+        }
+        assert_eq!(others.len(), 2);
+        assert!(all.len() > 40, "{}", all.len());
+        let files: Vec<_> = all.iter().map(|(file, ..)| file.clone()).collect();
+        let module = root().join("vendor/vtt/fvtt-sr4-chummer-import");
+        let system = root().join("vendor/vtt/Shadowrun4-FoundryVTT");
+        let folders = [module.to_str().unwrap(), system.to_str().unwrap()];
+        let seen = judge("sr4.mjs", &folders, &files);
+        let mut wrong = vec![];
+        for (file, c, guns, notes) in &all {
+            let found = compare_sr4(&seen[file.to_str().unwrap()], c, guns, notes);
+            wrong.extend(found.iter().map(|w| format!("{}: {w}", c.base.name)));
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    fn mystic(adept: &CharacterBase) -> CharacterBase {
+        let mut all = adept.clone();
+        all.name = "Mystic".to_string();
+        all.magic_tradition = Some(MagicTradition::MysticAdept);
+        all.attributes.magic = Some(5);
+        all
+    }
+
+    /// Two exotic skills of a kind too, of which the system has room for one.
+    async fn knows_all_of_sr4(game: &SqlitePool, base: &CharacterBase) -> CharacterBase {
+        let known: Vec<(String,)> = sqlx::query_as(
+            "SELECT data_json FROM catalog WHERE edition = 'SR4' AND kind = 'skills/skills'",
+        )
+        .fetch_all(game)
+        .await
+        .unwrap();
+        let mut skills = vec![];
+        for (data,) in known {
+            let data: Value = serde_json::from_str(&data).unwrap();
+            let exotic = data["name"].as_str().unwrap().starts_with("Exotic");
+            for (n, what) in ["Whip <b>", "Net & more"].iter().enumerate() {
+                if n == 1 && !exotic {
+                    continue;
+                }
+                let spec = json!([{"name": what, "bonus": 2}]);
+                skills.push(
+                    json!({"id": format!("{}{n}", data["name"]), "name": data["name"],
+                    "rating": 3 + n, "linked_attribute": data["attribute"], "exotic": exotic,
+                    "specializations": spec}),
+                );
+            }
+        }
+        let mut all = serde_json::to_value(base).unwrap();
+        all["skills"] = json!(skills);
+        all["name"] = json!("Knows <i>everything</i>");
+        all["notes"] = json!("First <b>line</b> & more\nSecond line");
+        serde_json::from_value(all).unwrap()
+    }
+
+    /// Where the sheet differs, the notes have to say so with both numbers, and nowhere else.
+    fn compare_sr4(
+        seen: &Value,
+        c: &ComputedCharacter,
+        empty_guns: &[WeaponStats],
+        notes: &[String],
+    ) -> Vec<String> {
+        fn same(wrong: &mut Vec<String>, what: &str, there: &Value, ours: impl Into<f64>) {
+            let ours = ours.into();
+            if there.as_f64() != Some(ours) {
+                wrong.push(format!("{what}: {there} instead of {ours}"));
+            }
+        }
+        let mut wrong = vec![];
+        for list in ["problems", "refused"] {
+            let all = seen[list].as_array().unwrap();
+            wrong.extend(all.iter().map(|p| format!("{list}: {p}")));
+        }
+        let noted = |what: &str| notes.iter().any(|n| n.contains(what));
+        let a = &c.computed_attributes;
+        let worn = armor::worn_by(&c.base, a.body.into(), a.strength.into(), &c.effects);
+        let slowed = f64::from(-worn.penalty);
+        let attributes = [
+            ("BOD", "BODY", Some(a.body)),
+            ("AGI", "AGILITY", Some(a.agility)),
+            ("REA", "REACTION", Some(a.reaction)),
+            ("STR", "STRENGTH", Some(a.strength)),
+            ("CHA", "CHARISMA", Some(a.charisma)),
+            ("INT", "INTUITION", Some(a.intuition)),
+            ("LOG", "LOGIC", Some(a.logic)),
+            ("WIL", "WILLPOWER", Some(a.willpower)),
+            ("EDG", "EDGE", Some(a.edge)),
+            ("MAG", "MAGIC", a.magic),
+            ("RES", "RESONANCE", a.resonance),
+        ];
+        let (agility, reaction) = sheet::without_encumbrance(c);
+        for (code, name, ours) in attributes {
+            if let Some(ours) = ours.filter(|n| *n > 0) {
+                let own = match code {
+                    "AGI" => agility,
+                    "REA" => reaction,
+                    _ => ours.into(),
+                };
+                same(&mut wrong, name, &seen["attributes"][name], own);
+            }
+        }
+        let mut differs = |what: &str, there: String, ours: String, words: &str| {
+            let words = words.replace("THERE", &there).replace("OURS", &ours);
+            let said = noted(&words);
+            if said != (there != ours) {
+                wrong.push(format!("{what}: {there}, ours {ours}, noted: {said}"));
+            }
+        };
+        let left = (seen["essence"].as_f64().unwrap() * 100.0 + 1e-6).floor() / 100.0;
+        let ours = f64::from(a.essence) / 100.0;
+        let shown = |what: &str| format!("{what}: the sheet will show THERE instead of OURS");
+        for (what, there, ours) in [
+            ("Essence", left.to_string(), ours.to_string()),
+            (
+                "Physical monitor",
+                seen["monitors"][0].to_string(),
+                c.physical_condition_monitor.to_string(),
+            ),
+            (
+                "Stun monitor",
+                seen["monitors"][1].to_string(),
+                c.stun_condition_monitor.to_string(),
+            ),
+            (
+                "Armor",
+                format!("{}/{}", seen["armor"]["ballistic"], seen["armor"]["impact"]),
+                format!("{}/{}", c.effective_armor, c.impact_armor.unwrap_or(0)),
+            ),
+            (
+                "Initiative",
+                (a.reaction + a.intuition).to_string(),
+                c.initiative.to_string(),
+            ),
+        ] {
+            differs(what, there, ours, &shown(what));
+        }
+        differs(
+            "Heavy armor",
+            seen["armor"]["encumbrance"].to_string(),
+            slowed.to_string(),
+            "Heavy armor will take THERE from Agility and Reaction there instead of OURS",
+        );
+        let state = &seen["system"]["conditionMonitor"];
+        let meta = &seen["system"]["metaData"];
+        for (what, there, ours) in [
+            (
+                "Physical",
+                &state["physical"]["value"],
+                c.condition.physical as f64,
+            ),
+            ("Stun", &state["stun"]["value"], c.condition.stun as f64),
+            ("Nuyen", &meta["nuyen"], c.nuyen as f64),
+        ] {
+            same(&mut wrong, what, there, ours);
+        }
+
+        let items = seen["items"].as_array().unwrap();
+        let of_type = |kind: &'static str| items.iter().filter(move |i| i["type"] == kind);
+        let named = |i: &Value, name: &str| {
+            let letters = |s: &str| -> String {
+                let s = s.chars().filter(char::is_ascii_alphanumeric);
+                s.collect::<String>().to_lowercase()
+            };
+            letters(i["name"].as_str().unwrap()) == letters(name)
+        };
+        for p in &c.pools.skills {
+            let active = |i: &Value| i["system"]["type"] == "active";
+            let mut own = of_type("Skill").filter(|i| !(p.knowledge && active(i)));
+            let general = p.name.split(" (").next().unwrap();
+            let there = own.find(|i| named(i, &p.name));
+            let there = there.or_else(|| {
+                let mut kinds = of_type("Skill").filter(|i| active(i) && !p.knowledge);
+                kinds.find(|i| named(i, general))
+            });
+            let named_there = there.map_or("", |i| i["name"].as_str().unwrap());
+            let there = there.map_or(&Value::Null, |i| &i["system"]);
+            // It has no others that nobody learned.
+            if p.rating == 0 && (p.knowledge || there.is_null()) {
+                continue;
+            }
+            same(&mut wrong, &p.name, &there["rating"], p.rating);
+            if let Some((_, what)) = p.name.split_once(" (") {
+                let shown = format!("{} {}", there["specialization"], named_there);
+                if !shown.contains(what.trim_end_matches(')')) {
+                    wrong.push(format!("{}: only {shown}", p.name));
+                }
+            }
+            let (code, name, _) = attributes.iter().find(|a| a.0 == p.attribute).unwrap();
+            if there["type"] == "knowledge" && there["attribute"] != *name {
+                wrong.push(format!("{}: with {}", p.name, there["attribute"]));
+            }
+            let attribute = match *code {
+                "MAG" => &seen["spellpower"],
+                _ => &seen["attributes"][name],
+            };
+            // The system takes off itself what armor costs; a note says so if it is another number.
+            let attribute = match *code {
+                "AGI" => a.agility.into(),
+                "REA" => a.reaction.into(),
+                _ => attribute.as_f64().unwrap_or(0.0),
+            };
+            if let Some(ours) = p.pool {
+                let rating = if p.rating > 0 { p.rating } else { -1 };
+                let dice = (attribute + f64::from(rating)).max(1.0);
+                let more = f64::from(ours.max(1)) - dice;
+                if (more != 0.0) != noted(&format!("{} {more:+}", p.name)) {
+                    wrong.push(format!("{}: {dice} dice instead of {ours}", p.name));
+                }
+            }
+        }
+        let guns = items.iter();
+        let guns = guns.filter(|i| i["type"].as_str().unwrap().ends_with(" Weapon"));
+        let guns: Vec<_> = guns.collect();
+        assert_eq!(guns.len(), c.arms.weapons.len(), "{}", c.base.name);
+        assert_eq!(empty_guns.len(), guns.len());
+        for (there, w) in guns.iter().zip(empty_guns) {
+            assert_eq!(there["name"], w.name, "{}", c.base.name);
+            let s = &there["system"];
+            let start = w.damage.trim_start_matches(|c: char| !c.is_ascii_digit());
+            let digits: String = start.chars().take_while(char::is_ascii_digit).collect();
+            let damage: f64 = digits.parse().unwrap_or(0.0);
+            let what = format!("{} damage", w.name);
+            same(&mut wrong, &what, &s["damage"], damage);
+            let ap: f64 = w.ap.trim_start_matches('+').parse().unwrap_or(0.0);
+            same(&mut wrong, &format!("{} AP", w.name), &s["ap"], ap);
+            // The skill that the system takes for it, once its missing dice are entered.
+            let general = |name: &str| name.split(" (").next().unwrap().to_string();
+            let trained = c.pools.skills.iter();
+            let trained = trained.filter(|p| !p.knowledge && general(&p.name) == general(&w.skill));
+            let best = trained.reduce(|a, b| if b.rating > a.rating { b } else { a });
+            if let Some((ours, skill)) = w.pool.zip(best.and_then(|p| p.pool)) {
+                let smart = if there["smart"] == true && w.reach.is_none() {
+                    2
+                } else {
+                    0
+                };
+                let special = if w.specialization.is_empty() { 0 } else { 2 };
+                let more = ours.max(1) - skill.max(1) - smart - special;
+                if (more != 0) != noted(&format!("{} {more:+}", w.name)) {
+                    wrong.push(format!("{}: {more:+} dice, not noted", w.name));
+                }
+            }
+            let skill = match w.skill.split(" (").next().unwrap() {
+                "Throwing Weapons" => "THROWING".to_string(),
+                "Unarmed Combat" => "UNARMED".to_string(),
+                "" => "NONE".to_string(),
+                name => name
+                    .trim_end_matches(" Weapon")
+                    .to_uppercase()
+                    .replace(' ', "_"),
+            };
+            if s["attackSkill"] != skill {
+                wrong.push(format!("{}: {} for {skill}", w.name, s["attackSkill"]));
+            }
+            let (field, ours) = match w.reach {
+                Some(reach) => ("reach", reach),
+                None => ("rc", w.recoil.as_ref().map_or(0, |r| r.normal)),
+            };
+            same(&mut wrong, &format!("{} {field}", w.name), &s[field], ours);
+        }
+        // Ammunition adds to the weapon, or takes the place of its damage.
+        for item in c
+            .base
+            .items
+            .iter()
+            .filter(|i| i.data["weaponbonus"].is_object())
+        {
+            let bonus = &item.data["weaponbonus"];
+            let field = |name: &str| bonus[name].as_str().unwrap_or("");
+            let number = |text: &str| -> Option<f64> {
+                let end = text.find(|c: char| !c.is_ascii_digit() && c != '-');
+                text[..end.unwrap_or(text.len())].parse().ok()
+            };
+            let Some(there) =
+                of_type("Ammo").find(|i| i["name"].as_str().unwrap().starts_with(&item.name))
+            else {
+                wrong.push(format!("{}: isn't ammunition there", item.name));
+                continue;
+            };
+            let s = &there["system"];
+            for (what, there, ours) in [
+                (
+                    "damage",
+                    s["damageBonus"].as_f64(),
+                    number(field("damage")).or(Some(0.0)),
+                ),
+                (
+                    "AP",
+                    s["apBonus"].as_f64(),
+                    number(field("ap")).or(Some(0.0)),
+                ),
+                (
+                    "instead",
+                    s["damageOverride"].as_f64(),
+                    number(field("damagereplace")),
+                ),
+            ] {
+                if there != ours {
+                    wrong.push(format!("{} {what}: {there:?}, not {ours:?}", item.name));
+                }
+            }
+            let dice = field("pool");
+            if !dice.is_empty() && !noted("Dice of ammunition") {
+                wrong.push(format!("{}: {dice} dice", item.name));
+            }
+        }
+        if c.condition.edge_spent > 0 && !noted("Edge that is spent") {
+            wrong.push("spent Edge".to_string());
+        }
+        if c.base.name == "Mystic" {
+            // Of a Magic of 5.
+            let needed = c.magic.powers.iter().map(|p| p.cost).sum::<i32>();
+            let needed = f64::from(needed) / 100.0;
+            same(
+                &mut wrong,
+                "Power points",
+                &seen["powerPoints"],
+                needed.ceil(),
+            );
+            same(
+                &mut wrong,
+                "Magic for spells",
+                &seen["spellpower"],
+                5.0 - needed.ceil(),
+            );
+        }
+        // Nothing that is owned is lost without a word.
+        let text = seen.to_string();
+        let shown = |n: &str| text.contains(json!(n).to_string().trim_matches('"'));
+        fn with_inside(items: &[OwnedItem]) -> Vec<&OwnedItem> {
+            let all = items.iter();
+            all.flat_map(|i| std::iter::once(i).chain(with_inside(&i.children)))
+                .collect()
+        }
+        let own = with_inside(&c.base.items).into_iter();
+        let own = own.filter(|i| !i.kind.starts_with("martialarts/") || !noted("martial arts"));
+        let lost = own.filter(|i| !shown(&i.name) && !shown(i.called()));
+        let lost = lost.map(|i| format!("lost: {} {}", i.kind, i.name));
+        wrong.extend(lost.collect::<BTreeSet<_>>());
+        for (there, p) in of_type("Power").zip(&c.base.adept_powers) {
+            let known = c.magic.powers.iter().find(|k| k.id == p.id).unwrap();
+            let s = &there["system"];
+            let paid = s["cost"].as_f64().unwrap() * s["rating"].as_f64().unwrap();
+            if known.free == 0 && (paid * 100.0).round() != f64::from(known.cost) {
+                wrong.push(format!("{}: {paid} points, not {}", p.name, known.cost));
+            }
+            let levels = p.data.as_ref().is_some_and(|d| d["levels"] != "no");
+            if (s["ratingMode"] == "rated") != levels {
+                wrong.push(format!("{}: {}", p.name, s["ratingMode"]));
+            }
+        }
+        let contacts = seen["system"]["connections"]
+            .as_object()
+            .map_or(0, |l| l.len());
+        let linked = seen["linked"].as_array().map_or(0, Vec::len);
+        let kinds = |of: [&str; 2]| {
+            let items = c.base.items.iter();
+            items.filter(|i| of.contains(&i.kind.as_str())).count()
+        };
+        for (what, there, ours) in [
+            ("Spell", of_type("Spell").count(), c.base.spells.len()),
+            ("Power", of_type("Power").count(), c.base.adept_powers.len()),
+            (
+                "Quality",
+                of_type("Quality").count(),
+                c.base.qualities.len(),
+            ),
+            (
+                "Armor",
+                of_type("Armor").count(),
+                kinds(["armor/armors", ""]),
+            ),
+            ("Contacts", contacts, c.base.contacts.len()),
+            (
+                "Linked",
+                linked,
+                c.vehicles.len() + kinds([magic::SPIRIT, resonance::SPRITE]),
+            ),
+        ] {
+            if there != ours {
+                wrong.push(format!("{what}: {there} of {ours}"));
+            }
+        }
+        wrong
     }
 
     /// The system for FoundryVTT works out its own numbers from the file: they have to be ours.
