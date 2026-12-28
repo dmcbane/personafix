@@ -1,3 +1,4 @@
+import { inForm } from "../store/initiative";
 import type { ComputedCharacter } from "../store/types";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -31,11 +32,20 @@ import OnHubs, { type Sending } from "./hub/OnHubs";
 import SendView from "./hub/SendView";
 import PluginSection from "./plugins/PluginSection";
 import { usePlugins } from "./plugins/usePlugins";
-import { num, said, t } from "../lang";
+import { num, said, t, type Said } from "../lang";
 
 interface Props {
   onPlayMode?: () => void;
 }
+
+type Tabletop = "Sr4" | "Sr5" | "SixthWorld" | "SixthGerman" | "SixthFoundry";
+
+/** The names of the sheets, which are the same in every language. */
+const SIXTH_SHEETS: [Tabletop, string][] = [
+  ["SixthWorld", "Roll20: Shadowrun Sixth World"],
+  ["SixthGerman", "Roll20: Shadowrun6th-German"],
+  ["SixthFoundry", "FoundryVTT: shadowrun6-eden"],
+];
 
 export default function SavedCharacterView({ onPlayMode }: Props) {
   const saved = useCharacterStore((s) => s.savedCharacter);
@@ -73,6 +83,7 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
   const [notesSaving, setNotesSaving] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
   const [exportNotes, setExportNotes] = useState<string[]>([]);
+  const [choosingTabletop, setChoosingTabletop] = useState(false);
 
   const [showPages, setShowPages] = useState(false);
   const [sending, setSending] = useState<Sending | null>(null);
@@ -135,6 +146,26 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
     }
   };
 
+  const handleExportTabletop = async (target: Tabletop) => {
+    const ending = target === "Sr4" ? "xml" : "json";
+    setChoosingTabletop(false);
+    setExportError(null);
+    setExportNotes([]);
+    try {
+      const outPath = await save({
+        title: t("Export for FoundryVTT and Roll20"),
+        filters: [{ name: ending.toUpperCase(), extensions: [ending] }],
+        defaultPath: `${base.name.replace(/\s+/g, "_")}_tabletop.${ending}`,
+      });
+      if (!outPath) return;
+      await saveCondition();
+      const notes = await invoke<Said[]>("export_tabletop", { characterId: base.id, outPath, target });
+      setExportNotes(notes.map(said));
+    } catch (err) {
+      setExportError(fmtErr(err));
+    }
+  };
+
   const handleSheets = async () => {
     setExportError(null);
     try {
@@ -185,6 +216,7 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
   };
 
   const attrs = saved.computed_attributes;
+  const now = inForm(saved);
   const tradition = base.magic_tradition;
 
   const hasSpells = magicOf(tradition).learnsSpells || base.edition === "SR4";
@@ -216,7 +248,27 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
           reset={reset}
           handleExportJson={handleExportJson}
           handleExportChummer={handleExportChummer}
+          handleExportTabletop={async () => {
+            if (base.edition === "SR4") await handleExportTabletop("Sr4");
+            else if (base.edition === "SR5") await handleExportTabletop("Sr5");
+            else setChoosingTabletop(!choosingTabletop);
+          }}
         />
+
+        {choosingTabletop && (
+          <div className="border border-cyber-border rounded p-3 mb-4 flex flex-wrap items-center gap-2 text-sm">
+            <span className="text-cyber-text-dim">{t("Which sheet is the file for?")}</span>
+            {SIXTH_SHEETS.map(([target, label]) => (
+              <button
+                key={target}
+                onClick={() => handleExportTabletop(target)}
+                className="px-3 py-1 bg-cyber-card border border-cyber-border hover:border-cyber-blue text-cyber-blue rounded transition-colors font-mono"
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
 
         {exportError && (
           <div className="bg-cyber-red-dim/30 border border-cyber-red/50 rounded p-3 text-cyber-red text-sm mb-4">
@@ -277,7 +329,8 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
 
         {/* Dice Roller */}
         <DiceRollerSection
-          attrs={attrs}
+          attrs={now.computed_attributes}
+          form={saved.as_animal ? (saved.condition.animal ? "Animal form" : "Metahuman form") : ""}
           showDice={showDice}
           setShowDice={setShowDice}
           dicePool={dicePool}
@@ -285,7 +338,7 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
           rollResults={rollResults}
           diceScrollRef={diceScrollRef}
           handleRoll={handleRoll}
-          pools={saved.pools}
+          pools={now.pools}
         />
 
         {/* Full Character Sheet (collapsible) */}

@@ -12,7 +12,7 @@ function files(folder, ending) {
 }
 
 /** Answers the next windows that ask for a file with this path. */
-const choose = (page, path) =>
+export const choose = (page, path) =>
   page.evaluate((p) => {
     const tauri = window.__TAURI_INTERNALS__;
     tauri.asked ??= tauri.invoke;
@@ -79,6 +79,17 @@ export default ({ page, shot, newCampaign }) => {
         await page.click("Import with the rulebook's rules");
         await page.until("the character", (n) => document.querySelectorAll(".truncate.block").length > n, before);
       }
+      await page.click("Open");
+      const table = join(temp, "tabletop.xml");
+      writeFileSync(table, "");
+      await choose(page, table);
+      await page.click("↓ Tabletop");
+      await page.text("sr4-chummer-import");
+      const xml = readFileSync(table).toString();
+      check(/<base>[1-9]\d*<\/base>[^]{0,99}<name>BOD<\/name>/.test(xml) && xml.includes("<skill>"), "attributes and skills for the tabletop");
+      await shot("sheets-tabletop-sr4");
+      await page.click("← Characters");
+
       await page.click("Sheets…");
       const count = await drawn(page);
       check(count >= 2, "each character has a page of its own");
@@ -159,6 +170,16 @@ export default ({ page, shot, newCampaign }) => {
       for (let i = 0; i < 100 && !file().includes("</character>"); i++) await new Promise((r) => setTimeout(r, 50));
       check(file().includes("<alias>Paper Tiger</alias>") && /<mugshot>\w{50}/.test(file()), "alias and picture in the file");
       check(file().includes("Learned it the hard way"), "the note on a thing in the file");
+
+      const table = join(temp, "tabletop.json");
+      writeFileSync(table, "");
+      await choose(page, table);
+      await page.click("↓ Tabletop");
+      await page.text("Compare the dice pools once");
+      const { character } = JSON.parse(readFileSync(table).toString()).characters;
+      check(character.alias === "Paper Tiger" && character.mainmugshotbase64?.length > 50, "alias and picture for the tabletop");
+      check(character.skills.skill.some((s) => Number(s.total) > 0), "dice pools for the tabletop");
+      await shot("sheets-tabletop");
 
       await page.click("⎙ Sheets");
       await drawn(page);

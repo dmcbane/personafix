@@ -131,6 +131,10 @@ pub enum EffectKind {
     BlackMarket,
     /// 10% off vehicles of the kind named.
     DealerConnection,
+    /// 10% off goods of the kind named: "weapons", "armor" or "vehicles".
+    ContactDiscount,
+    /// No number has it: `name` says what the book has to be asked about.
+    LookUp,
     /// Limbs beyond the usual ones; `name` says which.
     ExtraLimbs,
     /// One attribute of a cyberdeck can be raised.
@@ -165,8 +169,10 @@ pub enum EffectKind {
     NuyenMaximum,
     /// Level of a trust fund, which pays for one lifestyle.
     TrustFund,
-    /// Nuyen each month.
+    /// Nuyen each month; from work if `name` is "job".
     Income,
+    /// What the income from work is multiplied by.
+    Wages,
     EnableFeature,
     /// Bonus for having several cyberlimbs; see [`super::limbs::seeker_effects`].
     LimbSynergy,
@@ -425,6 +431,7 @@ fn scalar_kind(tag: &str, edition: Edition) -> Option<(EffectKind, Support)> {
         "trustfund" => (TrustFund, Applied),
         // Our own, for qualities that only say it in words.
         "income" => (Income, Applied),
+        "wages" => (Wages, Applied),
         _ => return None,
     })
 }
@@ -496,6 +503,8 @@ pub fn support(tag: &str, edition: Edition) -> Support {
         | "skillarticulation"
         | "unarmeddvphysical"
         | "weaponcategorydv"
+        | "lookup"
+        | "rollwith"
         | "addqualities" => Support::Applied,
         "softweave" if edition == Edition::SR4 => Support::Applied,
         "addlimb" if edition != Edition::SR4 => Support::Applied,
@@ -574,6 +583,9 @@ impl<V: Variables + ?Sized> Compiler<'_, V> {
             if let Some(against) = special_armor(tag) {
                 e.name = against.to_string();
             }
+            if kind == K::Income && attr(node, "job").is_some() {
+                e.name = "job".to_string();
+            }
             if kind == K::Reach {
                 e.name = attr(node, "name").unwrap_or_default();
             }
@@ -626,6 +638,12 @@ impl<V: Variables + ?Sized> Compiler<'_, V> {
                 true => self.choice(tag),
                 false => Some(text(node, "")),
             };
+            if let Some(odd) = name
+                .as_deref()
+                .filter(|n| tag == "contactdiscount" && !super::market::GOODS.contains(n))
+            {
+                return self.problem(say!("{tag}: there are no goods called '{odd}'", tag, odd));
+            }
             let effect = |name: String| super::market::effect(tag, self.ctx.edition, &name);
             return self.out.effects.extend(name.and_then(effect));
         }
@@ -722,6 +740,21 @@ impl<V: Variables + ?Sized> Compiler<'_, V> {
                         .effects
                         .push(Effect::new(K::AiProgram, choice, 0.0));
                 }
+            }
+            // Our own, for what the book leaves to words.
+            "lookup" => {
+                for line in each(node) {
+                    let choice = self.ctx.choice.unwrap_or_default().trim();
+                    let line = Effect::new(K::LookUp, text(line, ""), 1.0).with(choice);
+                    self.out.effects.push(line);
+                }
+            }
+            "rollwith" => {
+                let mut e = Effect::new(K::RollWith, text(node, "skill"), 0.0)
+                    .with(text(node, "attribute"));
+                // Without what raises it.
+                e.aug = f64::from(!text(node, "unaugmented").is_empty());
+                self.out.effects.push(e);
             }
             "selecttext" | "selectweapon" | "selectside" | "selectcyberware"
             | "selectrestricted" => {

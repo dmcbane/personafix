@@ -440,7 +440,7 @@ fn stands_alone(event: &LedgerEvent) -> bool {
         E::ContactSaved { contact, .. } => contact.brought_by.is_empty(),
         E::ItemChanged { change, .. } => {
             // A drug taken by mistake would count.
-            change.months.is_some() || change.active == Some(true)
+            change.months.is_some() || change.active == Some(true) || change.doses.is_some()
         }
         // What brings something else is followed by it, so it isn't last.
         E::SkillImproved { karma_cost, .. }

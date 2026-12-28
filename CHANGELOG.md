@@ -7,13 +7,173 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.146.0] - 2026-12-28
+
 ### Added
 
+- Overdoses: the list of drugs says what the next dose does on top of what works already. In SR5 that is Stun damage by
+  the Addiction Ratings of drugs that share an effect, against Body + Willpower (p. 415); in SR4 a box for as many doses
+  as Body, a guideline (SR4A p. 257). On the play screen the player rolls, and says what damage comes of it.
+- Another dose of a drug that works already can be taken, and taken back.
+- SR4: how many doses an addict with tolerance would need, an optional rule (Arsenal p. 73), stands with the drug.
+
+### Fixed
+
+- Several doses of a drug bought together: its name is translated again, and printed sheets give the number only once.
+
+## [0.145.0] - 2026-12-28
+
+### Added
+
+- A test against fear in SR4 and SR5, and one against Intimidation in SR5, that qualities can add to.
+- Bonuses can take 10% off one kind of goods from a contact, let a skill use another attribute without what raises it,
+  and say in a line what no number has. Such lines stand on the sheet and on the play screen.
+- With the private corrections of the books: SR4 qualities of The Way of the Samurai with each of their choices, spirit
+  pacts, immunity to one toxin or disease, sealed armor and feywear, Guts and fame in both editions (fame multiplies the
+  pay of a day job), and the monthly income of SR5 day jobs and trust funds. Characters who have such a quality keep it as it was until they take it anew.
+
+## [0.144.0] - 2026-12-28
+
+### Added
+
+- SR5: an art that an initiate enters brings one of its metamagics, rituals or enchantments along (Street Grimoire
+  p. 139). The magic screen offers what can be learned with it, in play and for new characters whose table lets them
+  initiate. Further metamagics take a grade or karma, further rituals and enchantments karma, as before.
+  Characters who paid for a lesson of an art keep it as it was, and arts from Chummer files bring nothing more.
+
+## [0.143.0] - 2026-12-28
+
+### Added
+
+- SR5: shapeshifters change their form on the play screen, and the game master can do it in the group's list. Dice
+  pools, limits, condition monitors, Initiative, movement and weapons are those of the form; damage, Edge, money and
+  belongings stay. The sheet's dice roller uses the same form and says which.
+- SR5: the bite and the goring horns of a shapeshifter belong to the animal, its claws to both forms (Run Faster
+  p. 102). What the game data marks for one form does nothing in the other. The sheet, the printed one too, lists what
+  the animal fights with, with the animal's numbers.
+
+### Fixed
+
+- SR4 and SR5: weapons that come with a quality, such as goring horns, claws and fangs, were missing from the weapons
+  of characters made here.
+- SR5: a shapeshifter's speed as the animal was worked out with the attributes of the metahuman.
+
+## [0.142.0] - 2026-12-28
+
+### Added
+
+- SR5: Apprentice, Enchanter, Explorer and Aware (Forbidden Arcana) can be chosen with a magic priority, when the table
+  uses that book. Each has its Magic, its free skill group or skills, and learns only what its talent allows. Their
+  qualities also open the magic screens in the other build methods and in play. What they get follows the game data.
+
+### Fixed
+
+- SR5: Chummer files with an Enchanter or an Apprentice came in as full magicians, and those with an Explorer or an
+  Aware without a talent. They keep their own now, also when written back. Characters imported before have to be
+  imported again, and those made here with karma and one of these qualities made anew, for their magic screens to open.
+- SR5: an apprentice's kind of spell isn't offered as a kind of spirit any more.
+- SR5: apprentices, enchanters and the aware have no astral Initiative, as only full magicians project (core p. 313).
+  Explorers keep theirs.
+
+### Changed
+
+- SR5: another magic priority or talent takes back the free ratings of skills, as it did those of skill groups.
+
+## [0.141.0] - 2026-12-28
+
+### Added
+
+- SR4: the Infected who live on Essence drain, lose and use it on the play screen. Magic above Essence and grade is
+  lost and raised again with karma, and a boost takes two points, of which one comes back (core p. 294-298,
+  Runner's Companion p. 77).
+
+### Fixed
+
+- SR4: the qualities of the Infected and of drakes bring their powers and weaknesses. None of them were given before.
+  A character made earlier gets them with the next entry in its history.
+- SR4 and SR5: nosferatu and mutaqua hold three times the natural maximum of Essence, and lose a point more rarely.
+- SR4 and SR5: those who live on Essence can raise Magic as far as Essence and grade go. Beyond it the new point was
+  paid for and gone at once.
+
+### Security
+
+- Names and notes in files for virtual tabletops can't begin an HTML tag any more. A character that came from someone
+  else could have put a script into FoundryVTT. Files written before are best written again.
+
+## [0.140.0] - 2026-12-28
+
+### Added
+
+- SR4 characters for FoundryVTT: "↓ Tabletop" writes a file for the module "sr4-chummer-import" of the system
+  "shadowrun4e". The module and the system come to the same attributes, dice pools, weapons and armor, or the
+  app says which number to enter there.
+
+## [0.139.0] - 2026-12-28
+
+### Added
+
+- SR6 characters for FoundryVTT: "↓ Tabletop" writes an actor for the system "shadowrun6-eden", which "Import
+  Data" there reads. The system's own calculations come to the same dice pools, ratings and monitors.
+
+### Fixed
+
+- SR6 files for the Roll20 sheet "Shadowrun6th-German" listed implanted devices for the Matrix twice.
+
+## [0.138.0] - 2026-12-28
+
+### Added
+
+- SR6 characters for Roll20: "↓ Tabletop" writes a file for the sheet "Shadowrun Sixth World" or for
+  "Shadowrun6th-German", which read different words. The app says what each leaves out.
+
+### Fixed
+
+- SR5 files for Roll20: the sheet "Shadowrun5thEdition" mixed up the order of a weapon's ranges.
+
+## [0.137.0] - 2026-12-28
+
+### Added
+
+- SR5 characters for virtual tabletops: "↓ Tabletop" writes a file that the system "Shadowrun 5th Edition" of
+  FoundryVTT and the Roll20 sheets "Shadowrun 5th Edition" and "Shadowrun 5th" import, with attributes, skills,
+  dice pools, gear, weapons, vehicles, magic and contacts. The app says what they leave out. What each of them
+  takes is in `docs/parity/virtual-tabletops.md`.
+
+## [0.136.0] - 2026-12-28
+
+### Added
+
+- What your own books say about a thing, to read in the app: a small "i" beside qualities, skills, gear,
+  weapons, vehicles, spells, powers, programs, actions and more opens it, while building and in play.
+  `make extract-texts` reads the texts from your PDFs into a file on your computer and lists what it didn't
+  find, see `docs/book-texts.md`. Without it you see the book and the page.
+- The texts stay on your computer: they are in no character, campaign file, export, sheet or hub copy.
 - `make game-data` makes `game_data.db` from scratch and `make rebuild-game-data` makes it anew, leaving the old file alone if something fails. `make game-data-status` shows which sources are missing, and `make copy-book-data` copies the private ones from another machine. `docs/setup.md` describes it all.
 
 ### Fixed
 
 - `make help` left out the targets with a digit in their name.
+
+## [0.135.0] - 2026-12-28
+
+### Added
+
+- Game master: maneuvers of a team in SR5 and SR6. The team rolls or types its hits, and what the maneuver
+  brings counts for those it concerns until the turn, round or pass is over. Failure and glitches count, too.
+  The maneuvers come from your own books, and you can type one of your own in every edition.
+- Game master: chases in SR4 and SR5, from the first turn until one side is gone. Vehicles of the characters
+  bring their dice and numbers, others are typed. SR6 has no rules for chases.
+- Modifiers of a place can be for some people only, and end by themselves.
+
+## [0.134.0] - 2026-12-28
+
+### Added
+
+- Game master: a host with its IC, or a node in SR4, as part of the fight. IC has its Initiative, boxes and
+  dice from the host, and shows what those inside roll against it.
+- One of each kind, no more than the rating and one in each turn (SR5, SR6). Alerts, cutting the
+  connection and restarting (SR4). Marks and convergence (SR5).
+- The IC of the SR5 core rulebook is in the public data; that of other books can be entered from your own.
 
 ## [0.133.1] - 2026-12-28
 

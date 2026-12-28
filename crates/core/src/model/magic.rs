@@ -21,6 +21,14 @@ pub enum MagicTradition {
     AspectedSorcery,
     AspectedConjuring,
     AspectedEnchanting,
+    /// SR5, with those below: one kind of spell and one of spirit.
+    Apprentice,
+    /// Only enchanting.
+    Enchanter,
+    /// Sees and fights on the astral plane, and does nothing else with magic.
+    Explorer,
+    /// Senses the astral plane.
+    Aware,
 }
 
 impl MagicTradition {
@@ -44,8 +52,37 @@ impl MagicTradition {
             | Self::Adept
             | Self::MysticAdept
             | Self::AlternateMystic
-            | Self::Technomancer => None,
+            | Self::Technomancer
+            | Self::Apprentice
+            | Self::Enchanter
+            | Self::Explorer
+            | Self::Aware => None,
         }
+    }
+
+    /// The talents that stand beside those of the core rulebook. The quality of the same name says
+    /// what they can do, so whoever has the talent has that quality too.
+    pub const LESSER: [Self; 4] = [
+        Self::Apprentice,
+        Self::Enchanter,
+        Self::Explorer,
+        Self::Aware,
+    ];
+
+    /// The quality that goes with one of [`Self::LESSER`].
+    pub fn quality(self) -> Option<&'static str> {
+        match self {
+            Self::Apprentice => Some("Apprentice"),
+            Self::Enchanter => Some("Enchanter"),
+            Self::Explorer => Some("Explorer"),
+            Self::Aware => Some("Aware"),
+            _ => None,
+        }
+    }
+
+    /// The one of [`Self::LESSER`] with this quality.
+    pub fn of_quality(name: &str) -> Option<Self> {
+        Self::LESSER.into_iter().find(|t| t.quality() == Some(name))
     }
 }
 

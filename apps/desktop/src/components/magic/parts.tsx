@@ -1,3 +1,4 @@
+import { About, type Entry } from "../BookText";
 import { useEffect, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { anything, finds, name as named, sorted, t } from "../../lang";
@@ -17,11 +18,13 @@ export function Block({ title, note, children }: { title: string; note?: ReactNo
   );
 }
 
-export function Line({ name, details, children }: { name: string; details?: string; children?: ReactNode }) {
+/** `about`: what it is in the game data. */
+export function Line({ name, details, about, children }: { name: string; details?: string; about?: Entry; children?: ReactNode }) {
   return (
     <div className="flex items-center gap-3 flex-wrap bg-cyber-card border border-cyber-border rounded px-3 py-1.5 text-sm mb-1">
       <div className="flex-1 min-w-40">
         <span className="text-cyber-text">{name}</span>
+        <About of={about} />
         {details && <span className="text-cyber-text-dim font-mono text-xs ml-2">{details}</span>}
       </div>
       {children}
@@ -106,6 +109,8 @@ export interface Option {
   /** What tells it from others of that name. */
   value?: string;
   name: string;
+  /** Its entry in the game data, if its name here isn't enough. */
+  entry?: Omit<Entry, "kinds">;
   /** Its name in the player's language, from `name(…)`. */
   shown?: string;
   details: string;
@@ -115,9 +120,11 @@ export interface Option {
 
 const shownName = (o: Option) => o.shown ?? o.name;
 
-/** A search field and a list to choose from. `what`: in the player's language. */
-export function Finder(props: { what: string; options: Option[]; value: string; onChange: (name: string) => void; children?: ReactNode }) {
-  const { what, options, value, onChange } = props;
+/** A search field and a list to choose from. `what`: in the player's language. `kinds`: what they are in
+ * the game data. */
+export function Finder(props: { what: string; kinds?: string | string[]; options: Option[]; value: string; onChange: (name: string) => void; children?: ReactNode }) {
+  const { what, kinds, options, value, onChange } = props;
+  const chosen = options.find((o) => (o.value ?? o.name) === value);
   const [search, setSearch] = useState("");
   const shown = sorted(options.filter((o) => finds(search, o.name, shownName(o))), shownName);
   return (
@@ -141,6 +148,7 @@ export function Finder(props: { what: string; options: Option[]; value: string; 
           </option>
         ))}
       </select>
+      {kinds && chosen && <span className="self-center"><About of={{ kinds, ...(chosen.entry ?? { name: chosen.name }) }} /></span>}
       {props.children}
     </div>
   );

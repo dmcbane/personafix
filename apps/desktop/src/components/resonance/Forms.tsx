@@ -51,7 +51,7 @@ export default function Forms() {
   };
   return (
     <Block title={t("Complex Forms")} note={t("{n} of {most} known", { n: mine.length, most: resonance.form_limit })}>
-      <Finder what={t("complex forms")} options={options} value={name} onChange={(n) => { setName(n); setChoice(""); }}>
+      <Finder what={t("complex forms")} kinds={FORM} options={options} value={name} onChange={(n) => { setName(n); setChoice(""); }}>
         {categories.length > 0 && (
           <select aria-label={t("Kind of complex form")} value={category} onChange={(e) => { setCategory(e.target.value); setName(""); }} className={FIELD}>
             <option value="">{t("All kinds")}</option>
@@ -78,7 +78,7 @@ export default function Forms() {
         const dice = resonance.forms.find((d) => d.id === f.id);
         const highest = dice?.highest ?? f.rating;
         return (
-          <Line key={f.id} name={formLabel(f)} details={[formDetails(f), f.free && t("free with a grade")].filter(Boolean).join(" · ")}>
+          <Line key={f.id} about={{ kinds: FORM, name: f.name, source: f.source }} name={formLabel(f)} details={[formDetails(f), f.free && t("free with a grade")].filter(Boolean).join(" · ")}>
             <FormNumbers dice={dice} />
             {f.rating > 0 && removeForm && (
               <Stepper name={named(FORM, f.name)} value={f.rating} min={1} max={highest} disabled={busy} onChange={(rating) => setForm({ ...f, rating }, 0)} />

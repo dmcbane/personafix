@@ -1,3 +1,4 @@
+import { About } from "./BookText";
 import { qualityShown } from "../store/helpers";
 import { AiPrograms, inherent } from "./Ai";
 import CritterPowersBlock from "./CritterPowers";
@@ -99,6 +100,7 @@ export default function QualityPanel() {
               </span>
               <span className="flex-1">
                 {qualityShown(q)}
+                <About of={{ kinds: "qualities/qualities", name: q.name, source: q.source }} />
               </span>
               {q.data?.asks === true && (
                 <GrantedChoice edition={draft.edition} name={q.name} choice={q.choice ?? ""} onChange={(choice) => { chooseForQuality(q.id, choice); validate(); }} />

@@ -562,3 +562,138 @@ async fn aspected_magicians_stay_what_they_are() {
         }
     }
 }
+
+/// Files have some of them as magicians, and others with Magic but no talent.
+#[tokio::test]
+#[ignore = "needs vendor/ and game_data.db"]
+async fn lesser_talents_stay_what_they_are() {
+    use personafix_core::engine::{learning, spell_limits};
+    use personafix_core::model::magic::MagicTradition;
+    let pool = common::pool().await;
+    let mut seen = vec![];
+    for (name, _, base) in common::sr5_saves().await {
+        let mut qualities = base.qualities.iter();
+        let Some(kind) = qualities.find_map(|q| MagicTradition::of_quality(&q.name)) else {
+            continue;
+        };
+        seen.push(kind);
+        let read = again(&export_sr5(&base, &pool).await.unwrap()).await;
+        for one in [&base, &read] {
+            assert_eq!(one.magic_tradition, Some(kind), "{name}");
+            assert_eq!(one.attributes.magic, base.attributes.magic, "{name}");
+            assert_eq!(one.purchases.special_start, base.purchases.special_start);
+            assert!(
+                !one.build.as_ref().unwrap().sr5_talents.is_empty(),
+                "{name}"
+            );
+            let own = one.qualities.iter();
+            let own = own.filter(|q| MagicTradition::of_quality(&q.name).is_some());
+            assert_eq!(own.count(), 1, "{name}");
+            let now = SR5Rules.apply_improvements(one, &[]);
+            let can =
+                |group| learning::unlocked(&now.base, &now.effects, "x", "Magical Active", group);
+            assert!(!can("Sorcery") && !can("Conjuring"), "{name}");
+            assert_eq!(
+                can("Enchanting"),
+                kind == MagicTradition::Enchanter,
+                "{name}"
+            );
+            let ritual = spell_limits::allows(&now.base, &now.effects, "Rituals", "", "");
+            assert!(!ritual, "{name}");
+        }
+    }
+    seen.sort_by_key(|k| format!("{k:?}"));
+    assert_eq!(seen, [MagicTradition::Enchanter, MagicTradition::Explorer]);
+}
+
+/// Its file has the kind of spirit with the quality, and the kind of spell elsewhere.
+#[tokio::test]
+#[ignore = "needs game_data.db"]
+async fn an_apprentice_keeps_both_choices() {
+    use personafix_core::engine::{magic, spell_limits};
+    use personafix_core::model::magic::MagicTradition;
+    let pool = common::pool().await;
+    let data: (String,) = sqlx::query_as(
+        "SELECT data_json FROM catalog WHERE edition = 'SR5' AND kind = 'qualities/qualities' \
+         AND name = 'Apprentice'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let base: CharacterBase = serde_json::from_value(json!({
+        "id": "id", "campaign_id": "c", "name": "Test", "edition": "SR5", "metatype": "Human",
+        "magic_tradition": "Apprentice",
+        "attributes": {
+            "body": 1, "agility": 1, "reaction": 1, "strength": 1, "willpower": 1, "logic": 1,
+            "intuition": 1, "charisma": 1, "edge": 2, "essence": 600, "magic": 3,
+            "resonance": null,
+        },
+        "skills": [], "skill_groups": [], "augmentations": [], "spells": [],
+        "qualities": [{"id": "q", "name": "Apprentice", "quality_type": "Positive", "cost": 15,
+            "source": "FA", "page": "47", "improvements": [], "incompatible_with": [],
+            "free": true, "choice": "Spirit of Air",
+            "data": serde_json::from_str::<Value>(&data.0).unwrap()}],
+        "adept_powers": [], "complex_forms": [], "contacts": [], "weapons": [], "armor": [],
+        "gear": [], "vehicles": [],
+        "priority_selection": {"metatype": "E", "attributes": "A", "magic_or_resonance": "C",
+            "skills": "B", "resources": "D"},
+    }))
+    .unwrap();
+    let file = export_sr5(&base, &pool).await.unwrap();
+    let limit = "<improvement><improvedname>Health</improvedname><val>0</val>\
+         <improvementttype>LimitSpellCategory</improvementttype><improvementsource>Quality\
+         </improvementsource><enabled>True</enabled></improvement></improvements>";
+    let file = file.replacen("</improvements>", limit, 1);
+    assert!(file.contains(limit));
+    let first = again(&file).await;
+    let second = again(&export_sr5(&first, &pool).await.unwrap()).await;
+    for read in [first, second] {
+        assert_eq!(read.magic_tradition, Some(MagicTradition::Apprentice));
+        assert_eq!(read.qualities.len(), 1);
+        assert_eq!(read.qualities[0].choice, "Health, Spirit of Air");
+        let now = SR5Rules.apply_improvements(&read, &[]);
+        let may = |kind| spell_limits::allows(&now.base, &now.effects, kind, "LOS", "");
+        assert!(may("Health") && !may("Combat"));
+        let spirits = magic::of(&now).spirits;
+        let spirits: Vec<_> = spirits.iter().map(|s| s.name.as_str()).collect();
+        assert_eq!(spirits, ["Spirit of Air"]);
+    }
+}
+
+/// The art still brought it when the file is read again, so it costs nothing then either.
+#[tokio::test]
+#[ignore = "needs game_data.db"]
+async fn what_came_with_an_art_stays_free() {
+    use personafix_core::engine::{arts, magic};
+    let pool = common::pool().await;
+    let lesson = |id: &str, kind: &str, along: bool, required: Value| {
+        json!({"id": id, "kind": kind, "name": id, "rating": 1, "included": along,
+            "data": {"name": id, "source": "XX", "page": "1", "required": required}})
+    };
+    let base: CharacterBase = serde_json::from_value(json!({
+        "id": "id", "campaign_id": "c", "name": "Test", "edition": "SR5", "metatype": "Human",
+        "magic_tradition": "Magician",
+        "attributes": {
+            "body": 1, "agility": 1, "reaction": 1, "strength": 1, "willpower": 1, "logic": 1,
+            "intuition": 1, "charisma": 1, "edge": 2, "essence": 600, "magic": 3,
+            "resonance": null,
+        },
+        "skills": [], "skill_groups": [], "augmentations": [], "spells": [], "qualities": [],
+        "adept_powers": [], "complex_forms": [], "contacts": [], "weapons": [], "armor": [],
+        "gear": [], "vehicles": [], "priority_selection": null,
+        "purchases": {"initiations": [{}]},
+        "items": [
+            lesson("Tides", arts::ART, false, json!(null)),
+            lesson("Ebb", arts::METAMAGIC, true, json!({"allof": {"art": "Tides"}})),
+        ],
+    }))
+    .unwrap();
+    let read = again(&export_sr5(&base, &pool).await.unwrap()).await;
+    assert_eq!(read.items.len(), 2);
+    for base in [base, read] {
+        assert!(base.items.iter().any(arts::came_along));
+        assert!(arts::open(&base).is_empty());
+        assert_eq!(magic::learned_karma(&base), 0);
+        assert!(arts::problems(&base).is_empty());
+    }
+}

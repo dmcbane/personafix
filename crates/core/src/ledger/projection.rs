@@ -476,7 +476,7 @@ pub fn project(
                 habits::taking(
                     &mut working,
                     item_id,
-                    change.active,
+                    change,
                     career.now().map(habits::week),
                 );
                 match items::find_mut(&mut working.items, item_id) {
@@ -632,6 +632,9 @@ pub fn project(
     computed.total_karma_earned = karma_earned;
     computed.total_karma_spent = karma_spent;
     computed.nuyen = nuyen;
+    if let Some(animal) = &mut computed.as_animal {
+        animal.condition = condition.clone();
+    }
     computed.condition = condition;
     let now = career.now().map(habits::week);
     computed.people = people::of(&computed, career);

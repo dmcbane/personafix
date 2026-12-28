@@ -11,6 +11,7 @@ use personafix_core::model::{
     character::CharacterDraft,
     edition::Edition,
     items::{self, MADE_UP, OwnedItem},
+    magic::MagicTradition,
     qualities::{GRANTED, Quality, QualityType},
     rule_table::Rules,
 };
@@ -287,6 +288,18 @@ pub async fn settle(
                 discount: None,
             });
         }
+    }
+    // With priorities the talent brings its quality; else the quality brings the talent.
+    let talent = draft.magic_tradition.and_then(MagicTradition::quality);
+    if let (Some(quality), Some(_)) = (talent, &draft.priority_selection) {
+        waiting.push(Grant {
+            from: quality.to_string(),
+            source: "talent".to_string(),
+            quality: quality.to_string(),
+            choice: String::new(),
+            forced: true,
+            discount: None,
+        });
     }
     for q in &draft.qualities {
         if let Some(data) = &q.data {

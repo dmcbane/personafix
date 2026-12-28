@@ -16,11 +16,14 @@ use ts_rs::TS;
 use super::{
     armor,
     effects::{EffectKind, stack, total},
-    pools, sheet,
+    pools, sheet, two_forms,
 };
 use crate::model::said::{Said, k};
 use crate::model::{
-    attributes::RacialLimits, character::ComputedCharacter, edition::Edition, items::OwnedItem,
+    attributes::RacialLimits,
+    character::{CharacterBase, ComputedCharacter},
+    edition::Edition,
+    items::OwnedItem,
 };
 use crate::rules::{sr4::SR4Rules, sr5::SR5Rules, traits::CharacterRules};
 
@@ -131,6 +134,15 @@ struct Held {
 /// Weapons to look up in the game data for this character.
 pub fn needed(c: &ComputedCharacter) -> Vec<String> {
     let mut names = sheet::weapons_given(&c.base).1;
+    names.push(UNARMED.to_string());
+    names
+}
+
+/// Names of the weapons that are part of its body.
+pub(super) fn bodily(base: &CharacterBase) -> Vec<String> {
+    let (own, mut names) = sheet::weapons_given(base);
+    let own = own.iter().filter_map(|w| w["name"].as_str());
+    names.extend(own.map(str::to_string));
     names.push(UNARMED.to_string());
     names
 }
@@ -294,6 +306,8 @@ impl User<'_> {
         };
         gathered.add(&base.items, None, None);
         let Gathered { limbs, mut out, .. } = gathered;
+        let of_animal = two_forms::only_animal_has(base);
+        out.retain(|held| !of_animal(&held.item));
         // Chummer keeps an implant's weapon with the others, and each names the other in one
         // edition.
         for held in &mut out {
@@ -329,7 +343,10 @@ impl User<'_> {
                 .as_str()
                 .unwrap_or("Natural weapon")
                 .to_string();
-            if out.iter().any(|w| w.item.name == name) {
+            if out
+                .iter()
+                .any(|w| two_forms::plain(&w.item.name) == two_forms::plain(&name))
+            {
                 continue;
             }
             let mut held = plain(String::new(), name, data);

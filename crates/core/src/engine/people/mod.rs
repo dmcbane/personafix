@@ -223,16 +223,24 @@ pub fn of(c: &ComputedCharacter, career: Career) -> People {
         calendar: calendar.collect(),
         contact_karma: contacts::karma_in_play(c.base.rules()),
         exchange: c.base.rules().exchange(),
-        income: (c.effects.iter())
-            .filter(|e| e.kind == EffectKind::Income)
-            .map(|e| e.value)
-            .sum::<f64>() as i32,
+        income: income(c),
         downtime: None,
         favors,
         helping,
         dues,
         habits: vec![],
     }
+}
+
+/// Fame raises only what work pays.
+fn income(c: &ComputedCharacter) -> i32 {
+    let of = |kind| c.effects.iter().filter(move |e| e.kind == kind);
+    let fame = of(EffectKind::Wages).map(|e| e.value).fold(1.0, f64::max);
+    let each = of(EffectKind::Income).map(|e| match e.name.as_str() {
+        "job" => e.value * fame,
+        _ => e.value,
+    });
+    each.sum::<f64>() as i32
 }
 
 /// Contacts that qualities ask for, and augmentations an ex-convict would have lost in prison.

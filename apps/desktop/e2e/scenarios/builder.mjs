@@ -340,6 +340,53 @@ export default ({ page, shot, newCampaign }) => ({
     await shot("sr5-shapeshifter-sheet");
   },
 
+  async "SR5 shapeshifters change their form in play"() {
+    await newCampaign("SR5");
+    await page.select("Point Buy");
+    await page.select("Shapeshifter: Canine (Human)");
+    await page.click("Start Building");
+    await page.click("Attributes");
+    await page.click("+", 4); // Willpower: 2, and 3 as the animal
+    await page.text("Animal: 3 (2-7)");
+    await page.click("Save Character");
+    await page.text("Bite (Canine Form)");
+    await page.click("⚔ Play");
+    await page.text("// Metahuman form");
+    const has = (text) => page.evaluate((t) => document.body.innerText.includes(t), text);
+    if (await has("Bite (Canine Form)")) throw new Error("the metahuman bites");
+    // Composure: Charisma 1 and Willpower 2, or 2 and 3 as the animal.
+    await page.text("Composure (3)");
+    await page.click("Stun damage box 3");
+    await page.text("3/9");
+    await page.click("Become the animal");
+    await page.text("// Animal form");
+    await page.text("3/10");
+    await page.text("Composure (4)"); // one less for the wounds
+    await page.text("Bite (Canine Form)");
+    await shot("sr5-shapeshifter-animal");
+    // It is saved with the damage.
+    await page.click("← Sheet");
+    await page.click("← Characters");
+    await page.click("Open");
+    await page.click("⚔ Play");
+    await page.text("// Animal form");
+    await page.text("3/10");
+    await page.click("Become the metahuman");
+    await page.text("3/9");
+    if (await has("Bite (Canine Form)")) throw new Error("the metahuman still bites");
+    // The game master can do it as well.
+    await page.click("← Sheet");
+    await page.click("← Characters");
+    await page.click("Game master…");
+    const stun = (n) => page.until(`${n} boxes of Stun`, (n) => document.querySelectorAll('[data-member] button[aria-label*=": Stun box"]').length === n, n);
+    const hurt = () => page.evaluate(() => document.querySelectorAll("[data-member] button.border-cyber-red").length);
+    await stun(9);
+    await page.evaluate(() => [...document.querySelectorAll("[data-member] label")].find((l) => l.innerText.includes("Animal form")).querySelector("input").click());
+    await stun(10);
+    if ((await hurt()) !== 3) throw new Error("the damage didn't stay");
+    await shot("sr5-shapeshifter-group");
+  },
+
   async "SR5 karma build pays for a magician"() {
     await newCampaign("SR5");
     await page.select("Point Buy");

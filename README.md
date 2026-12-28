@@ -15,6 +15,7 @@
 - **Three editions** — SR4, SR5 and SR6 in the same app, with their usual ways to make a character: Build Points, karma, priorities, Sum to Ten, point buy and life modules
 - **Character builder** — attributes, skills, qualities, magic, gear, augmentations, vehicles and contacts, with real-time validation and point tracking
 - **At the table** — a play view with damage, Edge, ammunition, dice and what belongs to a turn
+- **Virtual tabletops** — writes characters of all three editions for FoundryVTT, and SR5 and SR6 ones for two of Roll20's sheets each
 - **Chummer files** — reads characters from Chummer for SR4 and SR5, and writes them
 - **Your table's rules** — house rules, books to choose from, custom data and an editor for entries of your own
 - **Sheets** — PDF, HTML and text, also from templates of your own
@@ -50,6 +51,7 @@ make yourself:
 ```sh
 make game-data           # fetches the Chummer data, reads your SR6 PDFs in vendor/6e-books/, writes game_data.db
 make rebuild-game-data   # makes it anew after a change in vendor/ or an update of personafix
+make extract-texts       # optional: texts to read in the app, from your own PDFs, see docs/book-texts.md
 ```
 
 See [Setting up a new machine](docs/setup.md) for what each step needs and for private corrections.

@@ -371,6 +371,11 @@ fn detect_tradition(chum: &Chum5Character) -> Option<MagicTradition> {
     if let Some(aspected) = aspected(chum) {
         return Some(aspected);
     }
+    // Files count some of these as magicians, and some as nothing.
+    let mut qualities = chum.qualities.items.iter();
+    if let Some(lesser) = qualities.find_map(|q| MagicTradition::of_quality(&q.name)) {
+        return Some(lesser);
+    }
     let is_adept = parse_bool(&chum.adept);
     let is_magician = parse_bool(&chum.magician);
     let is_tech = parse_bool(&chum.technomancer);
@@ -426,6 +431,14 @@ async fn map_build(
     if matches!(build.method, BuildMethod::Priority | BuildMethod::SumToTen) {
         // Karma to spend and the limit on qualities are the same number in every preset.
         build.quality_limit = build.points;
+    }
+    if chum
+        .qualities
+        .items
+        .iter()
+        .any(|q| MagicTradition::of_quality(&q.name).is_some())
+    {
+        build.sr5_talents = personafix_data::build::talents(pool).await?;
     }
     if build.method == BuildMethod::Priority {
         // House arrays such as BCDEE aren't recorded; the levels in use are the array.
@@ -820,7 +833,7 @@ fn map_qualities(chum: &Chum5Character, game_qualities: &HashMap<String, i32>) -
                 metagenic: parse_bool(&q.metagenetic),
                 spell_points: parse_bool(&q.canbuywithspellpoints),
                 data: items::snapshot(node),
-                choice: items::text(node, "extra").to_string(),
+                choice: quality_choice(chum, &q.name, items::text(node, "extra")),
                 option: String::new(),
                 level: 0,
             }
@@ -828,6 +841,19 @@ fn map_qualities(chum: &Chum5Character, game_qualities: &HashMap<String, i32>) -
         .collect();
     items::number_copies(&mut qualities);
     qualities
+}
+
+/// What a quality is for. An apprentice's kind of spell isn't with the kind of spirit, but among
+/// the improvements.
+fn quality_choice(chum: &Chum5Character, name: &str, extra: &str) -> String {
+    if MagicTradition::of_quality(name) != Some(MagicTradition::Apprentice) || extra.contains(',') {
+        return extra.to_string();
+    }
+    let mut all = chum.improvements.items.iter();
+    let spells = all.find(|i| i.kind == "LimitSpellCategory" && i.enabled != "False");
+    let spells = spells.map(|i| i.improvedname.as_str());
+    let both = spells.into_iter().chain([extra]).filter(|s| !s.is_empty());
+    both.collect::<Vec<_>>().join(", ")
 }
 
 /// Whether a quality comes with the metatype, by where Chummer says it is from.

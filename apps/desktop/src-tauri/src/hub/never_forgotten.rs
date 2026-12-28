@@ -40,6 +40,8 @@ enum Fault {
     Unwritten,
     /// The app hears nothing, and the server gets the request a good while later.
     Late,
+    /// What the app says goes nowhere, and it waits.
+    Stuck,
 }
 
 /// Stands between the app and the server.
@@ -87,6 +89,10 @@ async fn pass_on(mut app: TcpStream, mut server: TcpStream, fault: Fault, folder
         return;
     }
     let (mut from_app, mut from_server) = (vec![0; 1 << 16], vec![0; 1 << 16]);
+    if fault == Fault::Stuck {
+        while matches!(app.read(&mut from_app).await, Ok(1..)) {}
+        return;
+    }
     if fault == Fault::Late {
         return pass_on_late(app, server).await;
     }
@@ -493,7 +499,6 @@ async fn many_steps(program: &Path, seed: u64) {
 /// Each action again and again, ending one moment later each time.
 async fn every_moment(program: &Path) {
     let mut world = World::new(program).await;
-    let mut only_written = false;
     for action in ["send", "delete", "leave", "retry"] {
         for moment in 1.. {
             world.comes_again().await;
@@ -522,10 +527,6 @@ async fn every_moment(program: &Path) {
                 break;
             }
             if action == "send" {
-                let known = world.owner.keep.known().unwrap();
-                if known.copies.iter().any(|c| c.uploaded.is_none()) {
-                    only_written |= world.there().await.is_empty();
-                }
                 assert!(
                     delete_everywhere(&world.owner.keep, &from("a"))
                         .await
@@ -537,11 +538,26 @@ async fn every_moment(program: &Path) {
             }
         }
     }
-    assert!(only_written, "it never ended between writing and sending");
 
-    // The server has it, and the app ends before it hears that.
+    // The app has written it down, and ends before the server gets it.
     let World { owner, pool, .. } = &world;
     let keep = &owner.keep;
+    delete_everywhere(keep, &from("a")).await.unwrap();
+    world.between.set(Fault::Stuck);
+    tokio::select! {
+        done = send(keep, pool, &owner.hub, "a") => panic!("{done:?}"),
+        () = async {
+            while keep.known().unwrap().copies.is_empty() {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        } => {}
+    }
+    world.between.set(Fault::None);
+    assert_eq!(world.check(&"only written").await, 0);
+    assert!(world.there().await.is_empty());
+    assert_eq!(keep.known().unwrap().copies[0].uploaded, None);
+
+    // The server has it, and the app ends before it hears that.
     delete_everywhere(keep, &from("a")).await.unwrap();
     world.between.set(Fault::Held);
     tokio::select! {

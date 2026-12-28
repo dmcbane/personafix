@@ -6,7 +6,9 @@ use personafix_core::model::{
     build::{BuildMethod, BuildSettings},
     edition::Edition,
     house_rules::{CustomRef, HouseRules},
+    magic::MagicTradition,
     priority::PriorityLevel,
+    sr5_talents::Sr5Talent,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -56,14 +58,17 @@ pub async fn presets(pool: &SqlitePool, edition: Edition) -> DataResult<Vec<Buil
         return crate::sr6::presets(pool).await;
     }
     let settings = load(pool, edition, "settings/settings").await?;
-    let tables = resource_tables(&load(pool, edition, "priorities/priorities").await?)?;
+    let priorities = load(pool, edition, "priorities/priorities").await?;
+    let tables = resource_tables(&priorities)?;
+    let talents = sr5_talents(pool, edition, &priorities).await?;
     let mut presets = Vec::new();
     for item in &settings {
         // Custom data can leave out a table, and with it those that use it.
         if !tables.contains_key(text(item, "settings", "prioritytable")?) {
             continue;
         }
-        let preset = from_item(item, settings.first(), &tables)?;
+        let mut preset = from_item(item, settings.first(), &tables)?;
+        preset.settings.sr5_talents = talents.clone();
         if SUPPORTED.contains(&preset.settings.method) {
             presets.push(preset);
         }
@@ -170,6 +175,79 @@ pub(crate) async fn load(
         .collect()
 }
 
+/// What the priorities give the talents that aren't in the core rulebook.
+pub async fn talents(pool: &SqlitePool) -> DataResult<Vec<Sr5Talent>> {
+    let edition = Edition::SR5;
+    let priorities = load(pool, edition, "priorities/priorities").await?;
+    sr5_talents(pool, edition, &priorities).await
+}
+
+async fn sr5_talents(
+    pool: &SqlitePool,
+    edition: Edition,
+    priorities: &[Value],
+) -> DataResult<Vec<Sr5Talent>> {
+    let mut out = vec![];
+    if edition != Edition::SR5 {
+        return Ok(out);
+    }
+    let of_talent = |p: &&Value| p.get("category").and_then(Value::as_str) == Some("Talent");
+    for row in priorities.iter().filter(of_talent) {
+        let level = level(text(row, "priorities", "value")?)?;
+        for one in all(row.pointer("/talents/talent")) {
+            let name = text(one, "priorities", "value")?;
+            let Some(tradition) = MagicTradition::of_quality(name) else {
+                continue;
+            };
+            let source: Option<(String,)> = sqlx::query_as(
+                "SELECT source FROM catalog \
+                 WHERE edition = 'SR5' AND kind = 'qualities/qualities' AND name = ?",
+            )
+            .bind(name)
+            .fetch_optional(pool)
+            .await?;
+            // Without its quality, custom data has taken it out.
+            let Some((source,)) = source else {
+                continue;
+            };
+            let small = |field: &str| match one.get(field) {
+                None => Ok(0),
+                Some(_) => number::<u8>(one, name, field),
+            };
+            let names = |list: &str| {
+                let names = all(one.pointer(list)).into_iter();
+                names.map(|n| n.as_str().unwrap_or_default().to_string())
+            };
+            let groups: Vec<_> = names("/skillgroupchoices/skillgroup").collect();
+            let skills: Vec<_> = names("/skillchoices/skill").collect();
+            let (count, rating) = match groups.is_empty() {
+                true => ("skillqty", "skillval"),
+                false => ("skillgroupqty", "skillgroupval"),
+            };
+            out.push(Sr5Talent {
+                level,
+                tradition,
+                magic: small("magic")?,
+                source,
+                count: small(count)?.into(),
+                rating: small(rating)?,
+                groups,
+                skills,
+            });
+        }
+    }
+    Ok(out)
+}
+
+/// One or several of the same.
+fn all(node: Option<&Value>) -> Vec<&Value> {
+    match node {
+        None | Some(Value::Null) => vec![],
+        Some(Value::Array(all)) => all.iter().collect(),
+        Some(one) => vec![one],
+    }
+}
+
 pub(crate) type ResourceTables = BTreeMap<String, BTreeMap<PriorityLevel, i64>>;
 
 pub(crate) fn resource_tables(priorities: &[Value]) -> DataResult<ResourceTables> {
@@ -228,6 +306,7 @@ pub(crate) fn from_item(
             .cloned()
             .ok_or_else(|| DataError::Invalid(format!("{name}: no priority table '{table}'")))?,
         sr4: None,
+        sr5_talents: vec![],
         sr6: None,
         sr6_method: None,
         house,
@@ -437,6 +516,9 @@ mod tests {
             books: Some(vec!["SR5".to_string()]),
             ..Default::default()
         };
+        // Their numbers are checked in tests/talents.rs.
+        assert!(!sr5[0].settings.sr5_talents.is_empty());
+        standard.sr5_talents = sr5[0].settings.sr5_talents.clone();
         assert_eq!(sr5[0].settings, standard);
         assert!(sr5[0].ignored.is_empty());
         let find = |name: &str| {

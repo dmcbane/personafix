@@ -79,7 +79,8 @@ export default function NewCritter({ edition, house, characters }: { edition: Ed
       </select>
       <Finder
         what={t("critters")}
-        options={all.filter((c) => !category || c.category === category).map((c) => ({ value: c.id, name: c.name, shown: critterName(c.name), details: `${c.source} ${c.page}` }))}
+        kinds="critters/metatypes"
+        options={all.filter((c) => !category || c.category === category).map((c) => ({ value: c.id, entry: { id: c.id, name: c.name, edition }, name: c.name, shown: critterName(c.name), details: `${c.source} ${c.page}` }))}
         value={id}
         onChange={(chosen) => { setId(chosen); setError(""); setOrder({ force: 1, owner: order.owner }); }}
       />

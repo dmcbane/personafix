@@ -1,5 +1,7 @@
 //! Drugs and toxins: what one does, how addictive it is, and SR5's home-made ones.
 
+use std::collections::BTreeSet;
+
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use ts_rs::TS;
@@ -8,11 +10,13 @@ use super::{
     availability,
     effects::{Effect, EffectKind},
     expr::{self, Availability, Legality},
+    habits,
 };
+use crate::ledger::events::DOSES;
 use crate::model::{
     character::{CharacterBase, ComputedCharacter},
     edition::Edition,
-    items::OwnedItem,
+    items::{self, OwnedItem},
     said::{Arg, IntoArg, Joint, Said, k, list, name, word},
 };
 use crate::{say, say_n};
@@ -30,6 +34,21 @@ pub struct DrugSheet {
     pub taken: bool,
     /// Lines for display: what it does, how it is taken, how addictive it is and how it ends.
     pub facts: Vec<Said>,
+    /// How many doses work now.
+    pub doses: u32,
+    /// What taking one, or another one, does now.
+    pub overdose: Option<Overdose>,
+}
+
+/// SR5: Stun damage (p. 415). SR4: boxes by the guideline on SR4A p. 257.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Overdose {
+    pub boxes: i32,
+    /// Dice of Body and Willpower against it. 0: nothing resists it.
+    pub resist: i32,
+    /// What it overlaps with, by name.
+    pub with: Vec<String>,
 }
 
 pub fn is_drug(item: &OwnedItem) -> bool {
@@ -200,6 +219,15 @@ fn facts(item: &OwnedItem, body: i32) -> Vec<Said> {
     out
 }
 
+/// Its name without how many there are, so that it can be translated.
+fn called(item: &OwnedItem) -> String {
+    let one = OwnedItem {
+        quantity: 1.0,
+        ..item.clone()
+    };
+    one.label()
+}
+
 pub fn of(c: &ComputedCharacter) -> Vec<DrugSheet> {
     fn gather(items: &[OwnedItem], body: i32, out: &mut Vec<DrugSheet>) {
         for item in items {
@@ -210,10 +238,12 @@ pub fn of(c: &ComputedCharacter) -> Vec<DrugSheet> {
                 }
                 out.push(DrugSheet {
                     item_id: item.id.clone(),
-                    name: item.label(),
+                    name: called(item),
                     quantity: item.quantity,
                     taken: item.active,
                     facts,
+                    doses: doses(item),
+                    overdose: None,
                 });
             }
             gather(&item.children, body, out);
@@ -222,7 +252,93 @@ pub fn of(c: &ComputedCharacter) -> Vec<DrugSheet> {
     let mut out = vec![];
     let body = c.computed_attributes.body.into();
     gather(&c.base.items, body, &mut out);
+    for sheet in &mut out {
+        let Some(item) = items::find(&c.base.items, &sheet.item_id) else {
+            continue;
+        };
+        sheet.overdose = overdose(c, item);
+        let tolerance = habits::tolerance(&c.base, &item.name);
+        if let Some(n) = tolerance.filter(|_| c.base.edition == Edition::SR4) {
+            sheet.facts.push(say!(
+                "with tolerance, an optional rule, {n} doses at once do what one did (Arsenal p. 73)",
+                n
+            ));
+        }
+    }
     out
+}
+
+fn doses(item: &OwnedItem) -> u32 {
+    match item.active {
+        true => text(&item.data, DOSES).parse().unwrap_or(1),
+        false => 0,
+    }
+}
+
+/// What a drug changes, whether for better or worse: "attribute REA".
+fn touches(item: &OwnedItem) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    for (tag, _) in item.data["bonus"].as_object().into_iter().flatten() {
+        for one in each(&item.data["bonus"], tag) {
+            let of = match &one {
+                Value::Object(o) if o.contains_key("name") => text(&one, "name"),
+                _ if tag == "quality" => {
+                    let called = one.get("$text").unwrap_or(&one);
+                    called.as_str().unwrap_or_default().to_string()
+                }
+                _ => String::new(),
+            };
+            out.insert(format!("{tag} {of}"));
+        }
+        let bare = item.data["bonus"][tag].is_string();
+        if bare && tag != "quality" {
+            out.insert(format!("{tag} "));
+        }
+    }
+    out
+}
+
+/// What the next dose does on top of what works already.
+fn overdose(c: &ComputedCharacter, item: &OwnedItem) -> Option<Overdose> {
+    if item.field("category") == "Toxins" {
+        return None;
+    }
+    let working = taken(&c.base);
+    let a = &c.computed_attributes;
+    let rating = |item: &OwnedItem| text(&item.data, "rating").parse().unwrap_or(0);
+    match c.base.edition {
+        Edition::SR4 => {
+            let same = working.iter().filter(|i| i.name == item.name);
+            let so_far: u32 = same.map(|i| doses(i)).sum();
+            let every = u32::from(a.body).max(1);
+            let much = so_far > 0 && (so_far + 1).is_multiple_of(every);
+            much.then(|| Overdose {
+                boxes: 1,
+                resist: 0,
+                with: vec![item.name.clone()],
+            })
+        }
+        Edition::SR5 => {
+            let own = touches(item);
+            let shared =
+                |other: &&OwnedItem| other.name == item.name || !own.is_disjoint(&touches(other));
+            let toxin = |other: &&OwnedItem| other.field("category") == "Toxins";
+            let over: Vec<_> = (working.into_iter())
+                .filter(|other| !toxin(other) && shared(other))
+                .collect();
+            let boxes: i32 = rating(item)
+                + over
+                    .iter()
+                    .map(|i| rating(i) * doses(i) as i32)
+                    .sum::<i32>();
+            (!over.is_empty() && boxes > 0).then(|| Overdose {
+                boxes,
+                resist: i32::from(a.body) + i32::from(a.willpower),
+                with: over.iter().map(|i| i.name.clone()).collect(),
+            })
+        }
+        Edition::SR6 => None,
+    }
 }
 
 /// What the character adds to the good a drug does to attributes, by the drug's category.

@@ -233,7 +233,8 @@ balance, and cost nothing. Positive may exceed negative by 1, which then costs 1
 
 ### 2.5 Initiation (only with `allowinitiationincreatemode`)
 - Grade g = (10 + 3g) x (1 - total discounts), rounded (`InitiationGrade.cs:383-408`).
-- The first metamagic or echo of a grade is included; further ones cost 15.
+- The first metamagic or echo of a grade is included; further ones cost 15. We also let an art bring one of its
+  metamagics, rituals or enchantments along (Street Grimoire p. 139), which Chummer doesn't.
 - Enhancements cost 2 each. **Quirk:** this is fixed, not read from `karmaenhancement`.
 - Joining a group costs 5 once.
 

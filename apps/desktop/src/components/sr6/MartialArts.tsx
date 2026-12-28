@@ -1,3 +1,4 @@
+import { About as InBook } from "../BookText";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useCharacterStore } from "../../store/characterStore";
@@ -88,13 +89,13 @@ export default function MartialArts({
       {mine.map((style) => (
         <div key={style.id} className="bg-cyber-card border border-cyber-border rounded px-3 py-2 space-y-1.5" data-style={style.name}>
           <div className="flex items-center gap-2 text-sm text-cyber-text">
-            <span className="flex-1">{shown(style)}</span>
+            <span className="flex-1">{shown(style)}<InBook of={{ kinds: style.kind, id: style.catalog_id, name: style.name }} /></span>
             {onRemove && <RemoveButton name={shown(style)} onClick={() => onRemove(style)} />}
           </div>
           {style.children.map((technique) => (
             <div key={technique.id} className="ml-3">
               <div className="flex items-center gap-2 text-sm text-cyber-blue">
-                <span>{shown(technique)}</span>
+                <span>{shown(technique)}<InBook of={{ kinds: technique.kind, id: technique.catalog_id, name: technique.name }} /></span>
                 {technique.included
                   ? <span className={small}>{t("comes with the style")}</span>
                   : onRemove && <RemoveButton name={shown(technique)} onClick={() => onRemove(technique)} />}
@@ -135,6 +136,7 @@ function Choose({ label, options, price, reason, busy, onPick }: {
           <option value="">{label}…</option>
           {sorted(options, shown).map((o) => <option key={key(o)} value={key(o)}>{shown(o)}</option>)}
         </select>
+        {item && <InBook of={{ kinds: item.kind, id: item.catalog_id, name: item.name }} />}
         {cost && <span className={small}>{t("{karma} karma", { karma: cost.karma })} · {num(cost.nuyen)}¥</span>}
         <button
           aria-label={t("Confirm: {label}", { label })}

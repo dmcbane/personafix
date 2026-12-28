@@ -6,7 +6,7 @@ use crate::say;
 use serde_json::Value;
 
 use super::effects::{Effect, EffectKind};
-use super::magic;
+use super::{arts, magic};
 use crate::ledger::events::LedgerEvent;
 use crate::model::rule_table::Rule;
 use crate::model::{
@@ -31,6 +31,17 @@ fn named(effects: &[Effect], kind: EffectKind) -> impl Iterator<Item = &str> {
     all.map(|e| e.name.as_str())
 }
 
+/// Whether an apprentice's quality says which spells and which spirits it is for.
+pub fn kind_chosen(base: &CharacterBase) -> bool {
+    let mut own = base.qualities.iter();
+    let own = own.find(|q| MagicTradition::of_quality(&q.name) == Some(MagicTradition::Apprentice));
+    // The quality comes with the talent; until it is there, nothing can be chosen.
+    own.is_none_or(|q| {
+        let picked = q.choice.split(',').filter(|part| !part.trim().is_empty());
+        picked.count() > 1
+    })
+}
+
 /// Whether the character can learn a spell of this category, range and descriptors.
 pub fn allows(
     base: &CharacterBase,
@@ -48,9 +59,25 @@ pub fn allows(
         .filter(|_| base.edition == Edition::SR5)
     {
         Some(MagicTradition::AspectedSorcery) => category == "Enchantments",
-        Some(MagicTradition::AspectedEnchanting) => category == RITUALS,
-        Some(MagicTradition::AspectedConjuring) => true,
-        _ => false,
+        // Which kind it can learn is a choice, and until that is made there is none.
+        Some(MagicTradition::Apprentice) => {
+            category == "Enchantments"
+                || named(effects, EffectKind::OnlySpellCategory)
+                    .next()
+                    .is_none()
+        }
+        Some(MagicTradition::AspectedEnchanting | MagicTradition::Enchanter) => category == RITUALS,
+        Some(
+            MagicTradition::AspectedConjuring | MagicTradition::Explorer | MagicTradition::Aware,
+        ) => true,
+        Some(
+            MagicTradition::Magician
+            | MagicTradition::Adept
+            | MagicTradition::MysticAdept
+            | MagicTradition::AlternateMystic
+            | MagicTradition::Technomancer,
+        )
+        | None => false,
     };
     if ruled_out {
         return false;
@@ -159,11 +186,12 @@ pub(super) fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option
                     name = name("spells/spells", &spell.name)
                 ));
             }
-            (
-                name("spells/spells", &spell.name),
-                price(c, spell),
-                *karma_cost,
-            )
+            let data = spell.data.as_ref().unwrap_or(&Value::Null);
+            let right = match spell.free && arts::brings(&c.base, data) {
+                true => 0,
+                false => price(c, spell),
+            };
+            (name("spells/spells", &spell.name), right, *karma_cost)
         }
         LedgerEvent::ItemAcquired { item, karma, .. } => {
             let right = match item.kind.as_str() {
@@ -173,8 +201,12 @@ pub(super) fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option
                         metamagic_allowed(&c.effects, item.rating, &item.name)?;
                         room_for_metamagic(c)?;
                     }
+                    if arts::came_along(item) {
+                        arts::check(&c.base, &item.kind, &item.name, &item.data)?;
+                    }
                     let known = LESSONS.map(|kind| magic::lessons(&c.base, kind).count());
-                    match known.iter().sum::<usize>() < c.base.purchases.initiations.len() {
+                    let grades = c.base.purchases.initiations.len();
+                    match arts::came_along(item) || known.iter().sum::<usize>() < grades {
                         true => 0,
                         false => c.base.rules().get(Rule::MetamagicKarma),
                     }

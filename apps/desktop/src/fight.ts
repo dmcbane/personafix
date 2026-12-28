@@ -26,10 +26,10 @@ export const NEW_FIGHTER: Fighter = {
   initiative: 0, dice: 1, edge: 0, reaction: 0, intuition: 0,
   physical_boxes: 10, stun_boxes: 0, physical: 0, stun: 0,
   rolled: null, acted: false, out: false, notes: "",
-  squad: null, lieutenant: false, block: null,
+  squad: null, lieutenant: false, block: null, ic: null,
 };
 
-export const NO_FIGHT: Fight = { round: 0, pass: 1, fighters: [], squads: [], foes: [] };
+export const NO_FIGHT: Fight = { round: 0, pass: 1, fighters: [], squads: [], foes: [], host: null, chase: null };
 
 /** Dice lost: one for so many boxes on each monitor. Grunts of SR6 lose one for each two (core p. 203). */
 export const wounds = ({ physical, stun }: Pick<Now, "physical" | "stun">, step = 3) => Math.floor(physical / step) + Math.floor(stun / step);
@@ -194,7 +194,7 @@ export const done = (edition: Edition, fight: Fight, id: string, nowOf: NowOf): 
 
 /** Begins, with what was said before; or begins anew. */
 export const start = (fight: Fight): Fight =>
-  ({ ...change(fight, ({ rolled }) => ({ acted: false, rolled: fight.round === 0 ? rolled : null })), round: 1, pass: 1, squads: fight.squads.map((s) => ({ ...s, edge_round: 0 })) });
+  ({ ...change(fight, ({ rolled }) => ({ acted: false, rolled: fight.round === 0 ? rolled : null })), round: 1, pass: 1, host: fight.host && { ...fight.host, launched: 0 }, squads: fight.squads.map((s) => ({ ...s, edge_round: 0 })) });
 
 /** Whose turn it is as it was `before`. Damage, notes and who takes part stay as they are now. */
 export function takeBack(before: Fight, now: Fight): Fight {

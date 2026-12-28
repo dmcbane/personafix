@@ -1,10 +1,11 @@
 //! The fight that the game master runs in a campaign, see [`Fight`].
 
 use personafix_core::model::{
-    edition::Edition, fight::Fight, house_rules::HouseRules, opponent::Opponent,
+    edition::Edition, fight::Fight, host::IcKind, house_rules::HouseRules, opponent::Opponent,
+    tactics::Maneuver,
 };
 use personafix_core::say;
-use personafix_data::opponents;
+use personafix_data::{ic, opponents, tactics};
 use sqlx::SqlitePool;
 use tauri::State;
 
@@ -82,6 +83,32 @@ pub async fn save_fight(
     state: State<'_, AppState>,
 ) -> Result<(), AppError> {
     save_fight_db(&get_pool(&state).await?, &campaign_id, fight.as_ref()).await
+}
+
+/// Empty: the game data has none, and the game master makes up some.
+#[tauri::command]
+pub async fn list_ic(
+    edition: Edition,
+    house: HouseRules,
+    state: State<'_, AppState>,
+) -> Result<Vec<IcKind>, AppError> {
+    match game_for(&state, edition, &house).await? {
+        Some(game) => Ok(ic::kinds(&game, edition).await?),
+        None => Ok(Vec::new()),
+    }
+}
+
+/// Empty: the game data has none.
+#[tauri::command]
+pub async fn list_maneuvers(
+    edition: Edition,
+    house: HouseRules,
+    state: State<'_, AppState>,
+) -> Result<Vec<Maneuver>, AppError> {
+    match game_for(&state, edition, &house).await? {
+        Some(game) => Ok(tactics::maneuvers(&game, edition).await?),
+        None => Ok(Vec::new()),
+    }
 }
 
 fn odd(error: serde_json::Error) -> AppError {

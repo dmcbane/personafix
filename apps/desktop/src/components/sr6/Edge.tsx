@@ -1,3 +1,4 @@
+import { About } from "../BookText";
 import { useEffect, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { ComputedCharacter, Condition, LedgerEvent, Sr6EdgeUse } from "../../store/types";
@@ -152,7 +153,7 @@ function Use({ use: u, saved, busy, attribute, edge, banked, forbidden, change, 
   return (
     <div className="border-t border-cyber-border py-1.5" data-edge-use={each}>
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <span className="flex-1 text-cyber-text">{shown}</span>
+        <span className="flex-1 text-cyber-text">{shown}<About of={{ kinds: "edge/uses", name: u.name }} /></span>
         {u.many && (
           <Stepper name={shown} unit={t("times")} value={times} least={1} canRaise={each * (times + 1) <= edge} onChange={(by) => setTimes(times + by)} />
         )}

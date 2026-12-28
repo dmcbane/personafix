@@ -1,3 +1,4 @@
+import { About } from "./BookText";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useCharacterStore } from "../store/characterStore";
@@ -226,6 +227,7 @@ export default function LifeModulePanel() {
             <span className="text-cyber-text-dim">
               {offer.module.source} {offer.module.page}
             </span>
+            <About of={{ kinds: "lifemodules/modules", name: offer.module.name, source: offer.module.source }} />
           </p>
           <p>{t("Gives: {what}", { what: summary(offer.module) })}</p>
           {offer.notes.map((n) => (

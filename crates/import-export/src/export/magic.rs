@@ -187,6 +187,8 @@ fn learned(tag: &str, item: &OwnedItem, extras: &Extras) -> ImportResult<String>
     out += &leaf("improvementsource", lesson);
     if tag == "metamagic" {
         out += &leaf("paidwithkarma", item.field("paidwithkarma"));
+        // Ours, for one that came with an art.
+        out += &leaf("included", flag(item.included));
     }
     more(&mut out, &item.data)?;
     for field in ["source", "page"] {

@@ -1,3 +1,4 @@
+import { About } from "../BookText";
 import { useCharacterStore } from "../../store/characterStore";
 import { cameWith, qualityShown } from "../../store/helpers";
 import { infectionBlocked, atTable, rulesOf, talentBefore, withoutQuality, withQuality } from "../../store/sr6Qualities";
@@ -27,7 +28,7 @@ export default function QualityPanel() {
         {draft.qualities.map((q) => (
           <div key={q.id} className={row}>
             <span className="flex-1 text-cyber-text">
-              {qualityShown(q)} {q.option && <span className="text-xs text-cyber-text-dim">{anything(q.option)}</span>}
+              {qualityShown(q)}<About of={{ kinds: "qualities/qualities", name: q.name, source: q.source }} /> {q.option && <span className="text-xs text-cyber-text-dim">{anything(q.option)}</span>}
             </span>
             <span className="text-xs font-mono text-cyber-text-dim">
               {q.free ? cameWith(q) : t("{cost} karma", { cost: q.cost })}

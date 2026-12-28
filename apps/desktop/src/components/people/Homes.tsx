@@ -328,7 +328,8 @@ function Planner({ plan, setPlan }: { plan: Plan; setPlan: (plan: Plan | null) =
       </div>
       <Finder
         what={t("lifestyle quality")}
-        options={free.map((e) => ({ value: e.id, name: e.name, shown: label(e), details: [categoryShown(e), e.page].join(", ") }))}
+        kinds="lifestyles/qualities"
+        options={free.map((e) => ({ value: e.id, entry: { id: e.id, name: e.name }, name: e.name, shown: label(e), details: [categoryShown(e), e.page].join(", ") }))}
         value={quality}
         onChange={setQuality}
       >
@@ -346,7 +347,7 @@ function Planner({ plan, setPlan }: { plan: Plan; setPlan: (plan: Plan | null) =
         const extra = of(q.id);
         if (!extra) return null;
         return (
-          <Line key={`${q.id}${at}`} name={extraShown(extra)} details={`${categoryShown(extra)}, ${extra.page}`}>
+          <Line key={`${q.id}${at}`} about={{ kinds: "lifestyles/qualities", id: q.id, name: extra.name }} name={extraShown(extra)} details={`${categoryShown(extra)}, ${extra.page}`}>
             {extra.sizes.length > 1 && (
               <select aria-label={t("Size of {name}", { name: extraShown(extra) })} value={q.size} onChange={(e) => setQualityAt(at, { size: Number(e.target.value) })} className={FIELD}>
                 {extra.sizes.map((s, n) => <option key={s.name} value={n}>{levelShown(s)}</option>)}

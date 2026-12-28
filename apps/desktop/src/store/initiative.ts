@@ -2,7 +2,7 @@
 import { boxesFrom, shiftOf, statusInitiative } from "../components/sr6/states";
 import { afterWounds } from "../components/sr6/wounds";
 import { k } from "../lang/words";
-import { woundModifier } from "./helpers";
+import { sustainPenalty, woundModifier } from "./helpers";
 import { hasRule } from "./houseRules";
 import type { ComputedCharacter, Condition } from "./types";
 
@@ -15,6 +15,27 @@ export interface Place {
   score: number;
   /** Initiative Dice, or passes in SR4. */
   dice: number;
+}
+
+/** The character in the form it is in now. What isn't about its body is the same in both: damage,
+ * money, people and what it can learn. */
+export function inForm(saved: ComputedCharacter): ComputedCharacter {
+  const { as_animal, condition } = saved;
+  if (!as_animal) return saved;
+  if (!condition.animal) return { ...saved, movement: saved.movement.filter((m) => m.form !== "Animal form") };
+  return {
+    ...as_animal,
+    as_animal,
+    condition,
+    people: saved.people,
+    learning: saved.learning,
+    nuyen: saved.nuyen,
+    total_karma_earned: saved.total_karma_earned,
+    total_karma_spent: saved.total_karma_spent,
+    initiation_grade: saved.initiation_grade,
+    submersion_grade: saved.submersion_grade,
+    validation_errors: saved.validation_errors,
+  };
 }
 
 /** Where else it can act. Another initiative counts in VR: a living persona's, or that of the device in use. */
@@ -38,6 +59,10 @@ export const monitors = (saved: ComputedCharacter) => ({
 
 export const woundsOf = (saved: ComputedCharacter) =>
   woundModifier(saved.pools, saved.condition.physical, saved.condition.stun, saved.sr6?.play.wounds);
+
+/** What takes dice from every test: wounds, sustained magic and the load. */
+export const burdenOf = (saved: ComputedCharacter) =>
+  woundsOf(saved) + (saved.base.edition === "SR6" ? 0 : sustainPenalty(saved.pools, saved.condition.sustained ?? [])) - (saved.pools.load?.dice ?? 0);
 
 /** Before anything is rolled. */
 export function initiativeAt(saved: ComputedCharacter, { name, score }: Place): number {

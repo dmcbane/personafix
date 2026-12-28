@@ -277,4 +277,8 @@ under `""` always counts; if there are others, the player picks one. A power is 
 `{"name", "choice": [what it may be for]}`. Without the field the app lets any power be cheaper, but never
 more than one for every two points of Magic.
 
-Two bonuses are our own: `income` (nuyen every month) and `acidarmor`.
+Some bonuses are our own, and work in SR5 too: `income` (nuyen every month;
+`@job` for pay, which `wages` multiplies: fame), `acidarmor`, `fearresist` (SR4A p. 295,
+SR5 p. 397), `contactdiscount` (10% off weapons, armor or vehicles from a contact), `rollwith` (another attribute for a
+skill, `unaugmented` without what raises it) and `lookup` (a line on the sheet and in play about what no number has).
+SR5 alone has `intimidationresist` (p. 141).

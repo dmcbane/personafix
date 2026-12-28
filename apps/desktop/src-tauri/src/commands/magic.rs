@@ -1,3 +1,4 @@
+use personafix_core::engine::{arts, may_take::Gate};
 use personafix_core::model::{
     character::CharacterDraft,
     edition::Edition,
@@ -5,12 +6,14 @@ use personafix_core::model::{
 };
 use personafix_data::{
     DataError,
+    catalog::{self, CatalogItem},
     choices::Pick,
     form_options,
     magic::{self, MentorChoice},
     shop, sr6_magic,
 };
 use serde::Serialize;
+use sqlx::SqlitePool;
 use tauri::State;
 
 use super::{except_sr6, get_game_pool};
@@ -22,6 +25,13 @@ use crate::state::AppState;
 pub struct Learned<T> {
     pub learned: T,
     pub pick: Option<Pick>,
+}
+
+/// A metamagic, ritual or enchantment that belongs to an art.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ArtLesson {
+    pub kind: String,
+    pub name: String,
 }
 
 fn new_id() -> String {
@@ -56,6 +66,48 @@ pub async fn list_spells_allowed(
 ) -> Result<Option<Vec<String>>, AppError> {
     let pool = get_game_pool(&state).await?;
     Ok(magic::spells_allowed(&pool, &draft).await?)
+}
+
+/// What can be learned with an art now, one of which comes along with it. `career`: in play.
+pub async fn art_lessons_db(
+    pool: &SqlitePool,
+    draft: &CharacterDraft,
+    art: &str,
+    career: bool,
+) -> Result<Vec<ArtLesson>, AppError> {
+    let spells = magic::spells_allowed(pool, draft).await?;
+    let mut out = vec![];
+    for kind in [arts::METAMAGIC, arts::SPELL] {
+        let gate = Gate::new(draft, kind, None, career);
+        for CatalogItem { name, data, .. } in catalog::listed(pool, draft.edition, kind).await? {
+            let known = match kind {
+                arts::SPELL => draft.spells.iter().any(|s| s.name == name),
+                _ => draft.items.iter().any(|i| i.kind == kind && i.name == name),
+            };
+            let allowed = kind != arts::SPELL || spells.as_ref().is_none_or(|s| s.contains(&name));
+            if !known
+                && allowed
+                && arts::arts_of(&data).contains(&art)
+                && gate.check(&data).blocked.is_empty()
+            {
+                out.push(ArtLesson {
+                    kind: kind.to_string(),
+                    name,
+                });
+            }
+        }
+    }
+    Ok(out)
+}
+
+#[tauri::command]
+pub async fn art_lessons(
+    draft: CharacterDraft,
+    art: String,
+    career: bool,
+    state: State<'_, AppState>,
+) -> Result<Vec<ArtLesson>, AppError> {
+    art_lessons_db(&get_game_pool(&state).await?, &draft, &art, career).await
 }
 
 #[tauri::command]
@@ -115,4 +167,46 @@ pub async fn list_mentor_choices(
     let pool = get_game_pool(&state).await?;
     let choices = magic::mentor_choices(&pool, edition, &kind, &name, &mut new_id).await?;
     Ok(choices)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// Each art of the game data has something that a new initiate can learn with it, but for
+    /// those whose lessons build on others.
+    #[tokio::test]
+    #[ignore = "needs game_data.db"]
+    async fn every_art_brings_something() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../game_data.db");
+        let pool = SqlitePool::connect(&format!("sqlite:{path}?mode=ro"))
+            .await
+            .unwrap();
+        let all = catalog::listed(&pool, Edition::SR5, arts::ART)
+            .await
+            .unwrap();
+        assert!(all.len() > 10);
+        for CatalogItem { name, .. } in all {
+            let draft: CharacterDraft = serde_json::from_value(json!({
+                "name": "Test", "edition": "SR5", "metatype": "Human",
+                "magic_tradition": "Magician",
+                "attributes": {
+                    "body": 3, "agility": 3, "reaction": 3, "strength": 3, "willpower": 5,
+                    "logic": 4, "intuition": 3, "charisma": 3, "edge": 3, "essence": 600,
+                    "magic": 6, "resonance": null,
+                },
+                "skills": [], "skill_groups": [], "qualities": [], "augmentations": [],
+                "spells": [], "adept_powers": [], "complex_forms": [], "contacts": [],
+                "weapons": [], "armor": [], "gear": [], "vehicles": [],
+                "creation_points_spent": 0, "nuyen_spent": 0,
+                "purchases": {"initiations": [{}]},
+                "items": [{"id": "a", "kind": arts::ART, "name": name, "rating": 1, "data": {}}],
+            }))
+            .unwrap();
+            assert_eq!(arts::open(&draft.as_base()), [name.as_str()]);
+            let found = art_lessons_db(&pool, &draft, &name, true).await.unwrap();
+            assert!(!found.is_empty(), "{name}");
+        }
+    }
 }

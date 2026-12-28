@@ -1,3 +1,4 @@
+import { About } from "../BookText";
 import Why from "../place/Why";
 import type { ComputedCharacter, Condition, LedgerEvent, Sr6Device, Sr6MatrixState, Sr6Program } from "../../store/types";
 import type { ReactNode } from "react";
@@ -65,6 +66,7 @@ export function Programs({ programs, slots, busy, apply }: {
             onChange={(e) => apply([changed(p.id, p.name, { active: e.target.checked })])}
           />
           <span className="text-cyber-text">{name(PROGRAM, p.name)}</span>
+          <About of={{ kinds: PROGRAM, name: p.name }} />
           <span>{anything(p.summary)}{p.less > 0 && ` · ${t("{dice} dice fewer when used", { dice: p.less })}`}</span>
         </label>
       ))}

@@ -1,3 +1,4 @@
+import { About } from "../BookText";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { useCharacterStore } from "../../store/characterStore";
@@ -51,6 +52,7 @@ function Learn<T extends Named>({ what, label: spoken, all, action, blocked, onL
           <option key={a.entry.name} value={a.entry.name}>{shownName(a.entry)}</option>
         ))}
       </select>
+      {found && <About of={{ kinds: KINDS, name: found.entry.name }} />}
       {found?.pick && <ChoiceField pick={found.pick} value={choice} onChange={setChoice} />}
       <button
         aria-label={spoken}
@@ -100,7 +102,7 @@ export function DraftForms() {
       />
       {forms.map((f) => (
         <div key={f.id} className={`${row} mb-1`}>
-          <span className="flex-1 text-cyber-text">{label(f)}</span>
+          <span className="flex-1 text-cyber-text">{label(f)}<About of={{ kinds: KINDS, name: f.name }} /></span>
           <RemoveButton
             name={label(f)}
             onClick={() => change((d) => ({ ...d, complex_forms: d.complex_forms.filter((o) => o.id !== f.id) }))}
@@ -188,7 +190,7 @@ export function Submersion({ saved, applying, apply }: {
               const { summary } = (e.data.matrix ?? {}) as { summary?: string };
               return (
                 <div key={e.id} className={`${row} mb-1`}>
-                  <span className="text-cyber-text">{label(e)}</span>
+                  <span className="text-cyber-text">{label(e)}<About of={{ kinds: KINDS, name: e.name }} /></span>
                   <span className="text-xs font-mono text-cyber-text-dim">{summary}, {t("p. {page}", { page: String(e.data.page) })}</span>
                 </div>
               );

@@ -1,3 +1,4 @@
+import { About } from "../BookText";
 import { useState } from "react";
 import { useCharacterStore } from "../../store/characterStore";
 import { hasRule } from "../../store/houseRules";
@@ -34,7 +35,7 @@ function SkillRow({ skill, raise, life }: { skill: Skill; raise: Raise | undefin
   };
   return (
     <div className={row}>
-      <span className="w-32 text-cyber-text">{shown}</span>
+      <span className="w-32 text-cyber-text">{shown}<About of={{ kinds: "skills/skills", name: skill.name }} /></span>
       <span className="w-14 font-mono text-xs text-cyber-text-dim">
         {t(skill.linked_attribute)} <span className="text-sm font-bold text-cyber-blue">{skill.rating}</span>
       </span>

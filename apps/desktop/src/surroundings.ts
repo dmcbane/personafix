@@ -82,7 +82,7 @@ export function modifiers(edition: Edition, scene: Surroundings, table: SightRow
   }
   if (!spared.includes("others")) {
     for (const { what, dice, tests } of scene.others) {
-      const meant = tests === "" || tests === test || (tests === "magic" && IS_MAGIC.includes(test));
+      const meant = tests === "" || tests === test || (tests === "magic" && IS_MAGIC.includes(test)) || (tests === "attack" && (test === "ranged" || test === "melee"));
       if (meant && dice !== 0) out.push({ dice, kind: "other", what, source: "", page: "" });
     }
   }

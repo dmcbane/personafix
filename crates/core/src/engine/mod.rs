@@ -3,6 +3,7 @@ pub mod ai;
 pub mod allies;
 pub mod armor;
 pub mod arms;
+pub mod arts;
 pub mod availability;
 pub mod bonus_guide;
 pub mod books;

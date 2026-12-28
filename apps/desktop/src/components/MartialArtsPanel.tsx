@@ -1,3 +1,4 @@
+import { About } from "./BookText";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { MartialArtPrices, MartialArts, OwnedItem } from "../store/types";
@@ -96,6 +97,7 @@ export default function MartialArtsPanel({
             <div className="flex items-center gap-2 text-sm">
               <span className="flex-1 text-cyber-text">
                 {itemShown(art)}
+                <About of={{ kinds: art.kind, id: art.catalog_id, name: art.name }} />
                 {removal(art)}
               </span>
               {sr4 && (
@@ -126,6 +128,7 @@ export default function MartialArtsPanel({
             {art.children.map((technique) => (
               <div key={technique.id} className="text-xs font-mono text-cyber-blue ml-3">
                 ↳ {itemShown(technique)}
+                <About of={{ kinds: technique.kind, id: technique.catalog_id, name: technique.name }} />
                 {removal(technique)}
               </div>
             ))}
@@ -148,6 +151,7 @@ export default function MartialArtsPanel({
           {maneuvers.map((m) => (
             <div key={m.id} className="text-sm text-cyber-text">
               {t("Maneuver: {name}", { name: itemShown(m) })}
+              <About of={{ kinds: m.kind, id: m.catalog_id, name: m.name }} />
               {removal(m)}
             </div>
           ))}
@@ -194,6 +198,7 @@ function Choose({
           </option>
         ))}
       </select>
+      {item && <span className="self-center"><About of={{ kinds: item.kind, id: item.catalog_id, name: item.name }} /></span>}
       <button
         aria-label={t("Confirm: {label}", { label })}
         disabled={!item || busy || price(item) > left}

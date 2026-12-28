@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 use serde_json::Value;
 
 use super::{
-    Block, Monitor, Options, Row, Section, SkillOrder, Stat, Subject, Table, dice, joined, place,
-    signed, text,
+    Block, Monitor, Options, Row, Section, SkillOrder, Stat, Subject, Table, classic, dice, joined,
+    place, signed, text,
 };
 use crate::engine::{
     ai, critter, drugs, magic, pools::Situational, resonance, sr6_traits::play::Sr6State,
@@ -89,6 +89,10 @@ pub(super) fn tradition_name(s: &Subject, tradition: MagicTradition) -> String {
         MagicTradition::AspectedSorcery => s.t("Aspected Magician: Sorcery"),
         MagicTradition::AspectedConjuring => s.t("Aspected Magician: Conjuring"),
         MagicTradition::AspectedEnchanting => s.t("Aspected Magician: Enchanting"),
+        MagicTradition::Apprentice => s.t("Apprentice"),
+        MagicTradition::Enchanter => s.t("Enchanter"),
+        MagicTradition::Explorer => s.t("Explorer"),
+        MagicTradition::Aware => s.t("Aware"),
     }
 }
 
@@ -250,7 +254,11 @@ pub(super) fn attributes(s: &Subject) -> Section {
     s.section(
         "attributes",
         "Attributes",
-        stats(all).into_iter().chain(limbs).chain(animal(s)),
+        stats(all)
+            .into_iter()
+            .chain(limbs)
+            .chain(animal(s))
+            .chain(animal_weapons(s)),
     )
 }
 
@@ -287,6 +295,16 @@ fn animal(s: &Subject) -> Option<Block> {
         s.number("animal_value", "Rating"),
     ];
     Table::block("", columns, rows.collect())
+}
+
+/// What the animal fights with, with the animal's numbers.
+fn animal_weapons(s: &Subject) -> Option<Block> {
+    let own = s.character.animal.iter().flat_map(|a| &a.weapons);
+    let mut block = classic::weapon_table(s, own)?;
+    if let Block::Table(table) = &mut block {
+        table.title = s.t("Animal form");
+    }
+    Some(block)
 }
 
 /// SR4 acts several times; the others add dice.
@@ -1335,6 +1353,13 @@ pub(super) fn reminders(s: &Subject) -> Section {
         }
         for note in &sr6.arts.notes {
             add(&note.name, note.lines.join("; "));
+        }
+    }
+    for l in &c.pools.look_up {
+        let from = s.name(&[""], &l.from);
+        match l.choice.as_str() {
+            "" => add(&from, l.what.clone()),
+            choice => add(&format!("{from} ({choice})"), l.what.clone()),
         }
     }
     let columns = vec![

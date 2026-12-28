@@ -1,3 +1,4 @@
+import { AboutOwned } from "../BookText";
 import { useState } from "react";
 import type { AttackRatings, ComputedCharacter, LedgerEvent, Sr6Weapon } from "../../store/types";
 import { attackRating, stateDice } from "./states";
@@ -72,6 +73,7 @@ function Weapon({ weapon: w, saved, wounds, shift, busy, apply, onRoll, playing,
       <div className="flex items-center gap-2">
         <span className="flex-1 text-cyber-text">
           {shown}
+          <AboutOwned id={w.id} />
           {w.holder && <span className="text-xs text-cyber-text-dim"> {t("on {holder}", { holder: anything(w.holder) })}</span>}
         </span>
         <span className="text-xs font-mono text-cyber-text-dim">

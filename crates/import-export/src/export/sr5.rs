@@ -92,8 +92,13 @@ fn magic_flags(
         Some(
             MagicTradition::AspectedSorcery
             | MagicTradition::AspectedConjuring
-            | MagicTradition::AspectedEnchanting,
+            | MagicTradition::AspectedEnchanting
+            | MagicTradition::Apprentice
+            | MagicTradition::Enchanter,
         ) => ("True", "False", "True", "False"),
+        Some(MagicTradition::Explorer | MagicTradition::Aware) => {
+            ("True", "False", "False", "False")
+        }
         Some(MagicTradition::Technomancer) => ("False", "False", "False", "True"),
         None => ("False", "False", "False", "False"),
     }

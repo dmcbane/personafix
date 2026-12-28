@@ -1,3 +1,4 @@
+import { AboutOwned } from "../BookText";
 import type { ComputedCharacter, Sr6Driver, Sr6Vehicle } from "../../store/types";
 import { categoryShown } from "../itemKinds";
 import { hindrance, Programs } from "./Matrix";
@@ -73,7 +74,7 @@ function Vehicle({ vehicle: v, saved, damage = {}, onDamage, ...props }: Props &
   return (
     <div className="bg-cyber-surface border border-cyber-border rounded px-3 py-2 text-sm space-y-2">
       <div className="flex items-baseline gap-2">
-        <span className="flex-1 text-cyber-text font-medium">{shown(v)}</span>
+        <span className="flex-1 text-cyber-text font-medium">{shown(v)}<AboutOwned id={v.id} /></span>
         <span className="text-xs font-mono text-cyber-text-dim">{categoryShown("vehicles/vehicles", v.category)}</span>
       </div>
       {v.parts.length > 0 && <p className="text-xs text-cyber-text-dim">{t("With {names}", { names: v.parts.map(anything).join(", ") })}</p>}

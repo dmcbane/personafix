@@ -1,3 +1,4 @@
+import { About } from "./BookText";
 import { useEffect, useMemo, useState } from "react";
 import { Buying, trades } from "./Trade";
 import { marked } from "../trade";
@@ -260,6 +261,7 @@ export default function ItemShop({ title, kinds }: { title: string; kinds: strin
             </option>
           ))}
         </select>
+        {listed && <span className="self-center"><About of={{ kinds: kind, id, name: listed }} /></span>}
         <button
           onClick={add}
           disabled={!offer || offer.blocked.length > 0 || busy || undecided(offer.pick, want.choice) || (nuyen !== null && price > nuyen)}

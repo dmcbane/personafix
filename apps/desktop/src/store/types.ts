@@ -60,6 +60,8 @@ export interface AnimalForm {
   physical_limit: number;
   mental_limit: number;
   social_limit: number;
+  /** Part of its body. */
+  weapons: WeaponStats[];
 }
 
 export interface Ai {
@@ -159,7 +161,7 @@ export type LedgerEvent =
       ItemChanged: {
         item_id: string;
         item_name: string;
-        change: Partial<Pick<OwnedItem, "rating" | "grade" | "quantity" | "choice" | "equipped" | "wireless" | "bonded" | "loaded" | "rounds" | "active" | "stored" | "array" | "overclocked" | "by_hand">> & { months?: number; damage?: [number, number]; home?: boolean; off_hand?: boolean; pirated?: boolean };
+        change: Partial<Pick<OwnedItem, "rating" | "grade" | "quantity" | "choice" | "equipped" | "wireless" | "bonded" | "loaded" | "rounds" | "active" | "stored" | "array" | "overclocked" | "by_hand">> & { months?: number; damage?: [number, number]; home?: boolean; off_hand?: boolean; pirated?: boolean; doses?: number };
         nuyen: number;
         karma: number;
       };
@@ -416,6 +418,8 @@ export interface Magic {
   next_grade: number[];
   /** Karma for another spell, ritual and preparation. */
   new_spell: [number, number, number];
+  /** SR5: the arts that still bring a lesson along. */
+  open_arts: string[];
   /** The only metamagics that can be learned at some grades. */
   metamagics: [number, string][];
   /** Outside of the body; null without Magic. */
@@ -549,6 +553,8 @@ export interface BuildSettings {
   resources: Partial<Record<PriorityLevel, number>>;
   /** SR4: what the priorities give. */
   sr4?: Sr4Priorities | null;
+  /** SR5: talents of other books than the core rulebook. */
+  sr5_talents?: Sr5Talent[];
   /** SR6: the rest of the priority table. */
   sr6?: Sr6Priorities | null;
   /** SR6: how else than with priorities the character is made. */
@@ -1500,7 +1506,20 @@ export type MagicTradition =
   | "Technomancer"
   | "AspectedSorcery"
   | "AspectedConjuring"
-  | "AspectedEnchanting";
+  | "AspectedEnchanting"
+  | LesserTalent;
+
+/** SR5 talents that aren't in the core rulebook. Each comes with the quality of its name. */
+export type LesserTalent = "Apprentice" | "Enchanter" | "Explorer" | "Aware";
+
+/** What one letter gives one of them. */
+export interface Sr5Talent {
+  level: PriorityLevel;
+  tradition: MagicTradition;
+  magic: number;
+  /** Code of the book. */
+  source: string;
+}
 
 export interface CharacterDraft {
   name: string;
@@ -1617,6 +1636,97 @@ export interface Fight {
   squads: Squad[];
   /** Characters that the game master plays against the group. */
   foes: string[];
+  /** Where the fight is in the Matrix. */
+  host: Host | null;
+  chase: Chase | null;
+}
+
+/** A chase of vehicles. The rules are in `src/chase.ts`. */
+export interface Chase {
+  turn: number;
+  /** SR4: of all, 0 (Short) to 3 (Extreme). */
+  range: number;
+  /** SR5: the environment is one of speed, not of handling. */
+  fast: boolean;
+  /** What the terrain adds to thresholds. */
+  terrain: number;
+  cars: Car[];
+  /** Tests that somebody still has to make: "crash", "sight" or "follow". */
+  tests: { car: string; kind: string; threshold: number; dice: number }[];
+}
+
+export interface Car {
+  id: string;
+  name: string;
+  /** Hunted by the others. */
+  flees: boolean;
+  /** A character of the campaign, with `vehicle` of their own. "": typed. */
+  driver: string;
+  vehicle: string;
+  /** With which test they drive it. */
+  way: string;
+  /** SR5: the rating of the control rig of someone who is jumped in. */
+  rig: number;
+  /** Of a Vehicle Test, with Handling in SR4. */
+  dice: number;
+  handling: number;
+  speed: number;
+  accel: number;
+  body: number;
+  /** SR5: how far a pursuer is behind. */
+  range: number;
+  /** SR4: dice from the last turn's maneuver, and from this one's. */
+  bonus: number;
+  earned: number;
+  /** SR4: turns in a row in which it could break off, and whether it tried in this one. */
+  broke: number;
+  tried: boolean;
+  /** The driver's one action of this turn is spent. */
+  drove: boolean;
+  /** The turn in which control was lost. 0: it wasn't. */
+  loose: number;
+  /** "", "escaped", "lost" or "crashed". */
+  gone: string;
+}
+
+/** A host, or a node in SR4. The rules are in `src/host.ts`. */
+export interface Host {
+  /** Marks on somebody are kept under this name. */
+  name: string;
+  rating: number;
+  attack: number;
+  sleaze: number;
+  data_processing: number;
+  firewall: number;
+  /** SR4 only, as `system`, `cutting` and `restarting`: hits so far. */
+  response: number;
+  system: number;
+  alert: string;
+  cutting: number;
+  restarting: number;
+  /** The turn in which it last launched IC. */
+  launched: number;
+  /** Characters of the campaign. */
+  inside: string[];
+}
+
+/** What a fighter that is IC does. */
+export interface Ic extends IcKind {
+  kind: string;
+  /** SR4 only, as what follows. */
+  rating: number;
+  program: string;
+  program_rating: number;
+}
+
+export interface IcKind {
+  /** What the target rolls: "INT Firewall". "": it attacks nobody. */
+  defense: string;
+  /** SR5: an attribute of the host. */
+  limit: string;
+  effect: string;
+  source: string;
+  page: string;
 }
 
 /** Opponents who share their Edge and one roll for Initiative. */
@@ -1644,10 +1754,41 @@ export interface Surroundings {
   noise: number;
   /** Below 0: a mana ebb. */
   background: number;
-  others: { what: string; dice: number; tests: string }[];
+  others: OtherModifier[];
   barriers: Barrier[];
   /** By the id of a character, or of an opponent in the fight. */
   people: Record<string, Senses>;
+}
+
+export interface OtherModifier {
+  what: string;
+  dice: number;
+  tests: string;
+  /** Ids as in `people`. Empty: everybody. */
+  who: string[];
+  /** null: until somebody takes it away. `pass` 0: the whole turn. */
+  until: { round: number; pass: number } | null;
+  /** What isn't dice, such as "ar 2": the Attack Rating. */
+  note: string;
+}
+
+/** What a maneuver changes: so many, or so many for each `per` hits. */
+export interface Shift {
+  on: string;
+  by: number;
+  per: number;
+}
+
+/** What a team can do together, see `src/tactics.ts`. */
+export interface Maneuver {
+  name: string;
+  /** 0: the hits say how much it does. */
+  hits: number;
+  team: Shift[];
+  enemy: Shift[];
+  note: string;
+  source: string;
+  page: string;
 }
 
 export interface Barrier {
@@ -1728,6 +1869,8 @@ export interface Fighter {
   lieutenant: boolean;
   /** Its own copy, which can be changed in the fight. */
   block: Opponent | null;
+  /** A program of the host: its numbers follow from that. */
+  ic: Ic | null;
 }
 
 export interface Pools {
@@ -1743,6 +1886,8 @@ export interface Pools {
   sustain?: { dice: number; free: [number, number][] };
   /** SR5: in kilograms, if anything has a weight; and the dice lost to it. */
   load?: { carried: number; carry: number; lift: number; dice: number } | null;
+  /** What no number has, and the quality or thing it is from. */
+  look_up?: { from: string; choice: string; what: string }[];
 }
 
 /** What an SR5 character can do in a fight. */
@@ -1922,7 +2067,13 @@ export interface DrugSheet {
   quantity: number;
   taken: boolean;
   facts: Said[];
+  /** How many work now. */
+  doses: number;
+  /** What taking one, or another one, does now. `resist`: dice against it, 0 if nothing helps. */
+  overdose: Overdose | null;
 }
+
+export interface Overdose { boxes: number; resist: number; with: string[] }
 
 /** Something karma can raise by one level. */
 export interface Raise {
@@ -2023,7 +2174,7 @@ export interface CritterPowers {
     reconnect: number | null;
     /** By code of the attribute. */
     boosts: [string, number][];
-    most_boost: number;
+    most_boost: number; boost_cost: number; one_boost: boolean; reconnects: boolean; months: number;
     days: number;
   } | null;
 }
@@ -2077,6 +2228,8 @@ export interface Condition {
   states?: Record<string, number>;
   /** SR6: boxes of damage, by the spirit's id. */
   spirits?: Record<string, number>;
+  /** SR5 shapeshifters: it is in its animal form. */
+  animal?: boolean;
 }
 
 /** Something that Edge can be spent on in SR6. */
@@ -2114,6 +2267,8 @@ export interface Movement {
 
 export interface ComputedCharacter {
   animal?: AnimalForm | null;
+  /** All of it as the animal. Read it with `inForm`. */
+  as_animal?: ComputedCharacter | null;
   belongings: Belongings;
   validation_errors: ValidationError[];
   /** Bonuses in the game data that aren't applied yet. */

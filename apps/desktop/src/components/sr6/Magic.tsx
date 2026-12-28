@@ -55,7 +55,7 @@ function ChooseItem({ kind, what, verb, label }: { kind: string; what: string; v
   };
   return (
     <>
-      <Finder what={what} options={options.map((o) => ({ ...o, shown: shown(kind, o.name) }))} value={name} onChange={(n) => { setName(n); setChoice(""); }}>
+      <Finder what={what} kinds={kind} options={options.map((o) => ({ ...o, shown: shown(kind, o.name) }))} value={name} onChange={(n) => { setName(n); setChoice(""); }}>
         <Button label={label} onClick={add} disabled={busy || barred || !offer.answer || undecided(pick, choice)}>
           {verb}
         </Button>
@@ -90,6 +90,7 @@ function Tradition({ sr6 }: { sr6: Sr6Magic }) {
   return (
     <Block title={t("Tradition")}>
       <Line
+        about={{ kinds: TRADITION, id: mine.catalog_id, name: mine.name }}
         name={shown(TRADITION, mine.name)}
         details={sr6.drain === null ? "" : `${t("{drain} dice against drain", { drain: sr6.drain })} · ${t("Attack Rating {rating}", { rating: sr6.attack_rating ?? 0 })}`}
       >
@@ -109,7 +110,7 @@ function Mentor({ sr6 }: { sr6: Sr6Magic }) {
   }
   return (
     <Block title={t("Mentor Spirit")}>
-      <Line name={shown(MENTOR, mine.name)} details={mine.choice}><TakeBack item={mine} /></Line>
+      <Line about={{ kinds: MENTOR, id: mine.catalog_id, name: mine.name }} name={shown(MENTOR, mine.name)} details={mine.choice}><TakeBack item={mine} /></Line>
       {sr6.mentor?.advantages.map((a) => <p key={a.english} className="text-xs text-cyber-text-dim">{said(a)}</p>)}
       {sr6.mentor && (
         <p className="text-xs text-cyber-yellow">
@@ -157,7 +158,7 @@ function Spells({ sr6 }: { sr6: Sr6Magic }) {
       {full
         ? <p className="text-xs text-cyber-text-dim mb-2">{t("More can be learned in play, for {karma} karma each.", { karma: LEARN })}</p>
         : (
-          <Finder what={t("spells")} options={options} value={name} onChange={setName}>
+          <Finder what={t("spells")} kinds={SPELL} options={options} value={name} onChange={setName}>
             <select aria-label={t("Kind of spell")} value={category} onChange={(e) => { setCategory(e.target.value); setName(""); }} className={FIELD}>
               <option value="">{t("All kinds")}</option>
               {categories.map((c) => <option key={c} value={c}>{spellKindShown(c)}</option>)}
@@ -168,8 +169,8 @@ function Spells({ sr6 }: { sr6: Sr6Magic }) {
           </Finder>
         )}
       <Problem text={all.error || found.error} />
-      {sr6.spells.map((s) => <Line key={s.id} name={shown(SPELL, s.name)} details={spellDetails(s)}>{forget(s.id, s.name)}</Line>)}
-      {sr6.rituals.map((r) => <Line key={r.id} name={shown(SPELL, r.name)} details={ritualDetails(r)}>{forget(r.id, r.name)}</Line>)}
+      {sr6.spells.map((s) => <Line key={s.id} about={{ kinds: SPELL, name: s.name }} name={shown(SPELL, s.name)} details={spellDetails(s)}>{forget(s.id, s.name)}</Line>)}
+      {sr6.rituals.map((r) => <Line key={r.id} about={{ kinds: SPELL, name: r.name }} name={shown(SPELL, r.name)} details={ritualDetails(r)}>{forget(r.id, r.name)}</Line>)}
     </Block>
   );
 }
@@ -217,7 +218,7 @@ function Powers({ sr6 }: { sr6: Sr6Magic }) {
           )}
         </div>
       )}
-      <Finder what={t("powers")} options={options.map((o) => ({ ...o, shown: powerShown(o.name) }))} value={name} onChange={(n) => { setName(n); setChoice(""); }}>
+      <Finder what={t("powers")} kinds="powers/powers" options={options.map((o) => ({ ...o, shown: powerShown(o.name) }))} value={name} onChange={(n) => { setName(n); setChoice(""); }}>
         <Button label={t("Add power")} onClick={add} disabled={busy || !found.answer || undecided(pick, choice)}>{t("Add")}</Button>
       </Finder>
       {pick && (
@@ -229,7 +230,7 @@ function Powers({ sr6 }: { sr6: Sr6Magic }) {
       {own.map((p) => {
         const now = sr6.powers.find((o) => o.name === label(p));
         return (
-          <Line key={p.id} name={powerShown(label(p))} details={now && powerDetails(now)}>
+          <Line key={p.id} about={{ kinds: "powers/powers", name: p.name }} name={powerShown(label(p))} details={now && powerDetails(now)}>
             {p.levels && (
               <Stepper name={powerShown(label(p))} value={p.rating} min={1} max={20} disabled={busy} onChange={(rating) => setPower({ ...p, rating })} />
             )}
@@ -292,7 +293,7 @@ function Initiation({ sr6 }: { sr6: Sr6Magic }) {
           <ChooseItem kind={METAMAGIC} what={t("metamagic")} verb={t("Learn")} label={t("Learn metamagic")} />
         </>
       )}
-      {learned.map((i) => <Line key={i.id} name={shown(METAMAGIC, i.name)} />)}
+      {learned.map((i) => <Line key={i.id} about={{ kinds: i.kind, id: i.catalog_id, name: i.name }} name={shown(METAMAGIC, i.name)} />)}
     </Block>
   );
 }

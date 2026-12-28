@@ -314,7 +314,25 @@ pub(crate) mod tests {
         format!("(func {} {body})", "(local i64)".repeat(count))
     }
 
-    /// Work that costs few steps for the time it takes. The clock is the second limit.
+    /// What a slice of ordinary steps takes here. The best of three: others may be at work, too.
+    fn ordinary_slice() -> Duration {
+        let add = "(loop (drop (i32.add (i32.const 1) (i32.const 2))) (br 0)) unreachable";
+        let module = module("1", "i32.const 0", add, "");
+        let limits = || Limits {
+            time: Duration::from_secs(60),
+            steps: SLICE,
+            ..Default::default()
+        };
+        let one = |_| {
+            let start = Instant::now();
+            call(&module, b"", limits()).unwrap_err();
+            start.elapsed()
+        };
+        (0..3).map(one).min().unwrap()
+    }
+
+    /// Work that costs few steps for the time it takes. The clock is the second limit, and is looked
+    /// at after each slice, so no slice may take too much longer than one of ordinary steps.
     #[test]
     fn cheap_steps_do_not_take_long() {
         let forever = |body: &str| format!("(loop {body} (br 0)) unreachable");
@@ -333,17 +351,19 @@ pub(crate) mod tests {
                 "",
             ),
         ];
+        let time = Duration::from_millis(300);
+        let most = time + 400 * ordinary_slice();
         for (i, module) in hostile.iter().enumerate() {
             let limits = Limits {
-                time: Duration::from_millis(300),
+                time,
                 ..Default::default()
             };
             let start = Instant::now();
             let error = call(module, b"", limits).unwrap_err();
             let took = start.elapsed();
-            println!("{i}: {took:?}");
+            println!("{i}: {took:?} of {most:?}");
             assert!(error.contains("too long"), "{i}: {error}");
-            assert!(took < Duration::from_secs(3), "{i}: {took:?}");
+            assert!(took < most, "{i}: {took:?} of {most:?}");
         }
     }
 

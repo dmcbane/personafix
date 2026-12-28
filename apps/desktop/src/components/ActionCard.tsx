@@ -1,3 +1,4 @@
+import { About } from "./BookText";
 import { useState } from "react";
 import type { CombatAction, ComputedCharacter, Way } from "../store/types";
 import { canDo, defense, edgeOf, type Turn } from "../turn";
@@ -82,7 +83,7 @@ export default function ActionCard(p: Props) {
     };
     return (
       <li key={action.name} className="flex flex-wrap items-center gap-2 text-xs font-mono">
-        <span className="text-cyber-text">{shown(action.name)}</span>
+        <span className="text-cyber-text">{shown(action.name)}<About of={{ kinds: "actions/actions", name: action.name, source: action.source }} /></span>
         {costs && <span className="text-cyber-yellow">{costs}</span>}
         {action.ways.map((way) => (
           <Button key={way.with} disabled={!able} label={`${shown(action.name)}: ${wayShown(way)}`} onClick={() => use(way)}>{wayShown(way)}</Button>

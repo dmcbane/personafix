@@ -30,7 +30,7 @@ export const powerLabel = ({ name, rating, choice }: { name: string; rating: num
 /** The powers with what each is like. */
 export function PowerLines({ powers, action }: { powers: CritterPower[]; action?: (power: CritterPower) => ReactNode }) {
   return powers.map((p, i) => (
-    <Line key={p.item_id || i} name={powerLabel(p)} details={[p.details, `${p.source} ${p.page}`, p.item_id ? "" : t("while the drug lasts")].filter(Boolean).join(" · ")}>
+    <Line key={p.item_id || i} about={{ kinds: POWER, name: p.name, source: p.source }} name={powerLabel(p)} details={[p.details, `${p.source} ${p.page}`, p.item_id ? "" : t("while the drug lasts")].filter(Boolean).join(" · ")}>
       {action?.(p)}
     </Line>
   ));
@@ -86,7 +86,8 @@ export default function CritterPowersBlock({
         <>
           <Finder
             what={t("critter powers")}
-            options={all.map((o) => ({ value: keyOf(o), name: nameOf(o), shown: shownOf(o), details: o.blocked.length > 0 ? o.blocked.map(said).join("; ") : `${o.optional ? t("optional") : named("critterpowers/categories", o.category)}, ${cost(o)}` }))}
+            kinds={POWER}
+            options={all.map((o) => ({ value: keyOf(o), entry: { id: o.id, name: o.name }, name: nameOf(o), shown: shownOf(o), details: o.blocked.length > 0 ? o.blocked.map(said).join("; ") : `${o.optional ? t("optional") : named("critterpowers/categories", o.category)}, ${cost(o)}` }))}
             value={chosen}
             onChange={(key) => { setChosen(key); setChoice(all.find((o) => keyOf(o) === key)?.choice ?? ""); setRating(1); }}
           >

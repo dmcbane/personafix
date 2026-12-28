@@ -2,6 +2,7 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { aidsIn, diceOf, isNothing, modifiers, noiseFor, NOWHERE, PLAIN, type Kind, type Modifier } from "../surroundings";
+import { forWhom } from "../tactics";
 import type { ComputedCharacter, Edition, HouseRules, Opponent, OwnedItem, Senses, SightRow, Surroundings } from "./types";
 
 export interface Scene {
@@ -72,4 +73,4 @@ export function usePlace(campaign: string | undefined, edition: Edition, house: 
 }
 
 export const useSceneOf = (edition: Edition, place: Place | null, id: string, suggested: string[], range = 0): Scene =>
-  useMemo(() => (place ? sceneOf(edition, place.now, place.sight, sensesOf(place.now, id, suggested), range) : NONE), [edition, place, id, suggested.join(), range]);
+  useMemo(() => (place ? sceneOf(edition, forWhom(place.now, id), place.sight, sensesOf(place.now, id, suggested), range) : NONE), [edition, place, id, suggested.join(), range]);

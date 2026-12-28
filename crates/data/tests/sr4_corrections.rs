@@ -543,3 +543,37 @@ async fn priorities_know_every_metatype() {
     }
     assert!(seen.contains(&("Metahuman".to_string(), true)), "{seen:?}");
 }
+
+/// A quality with a choice in it is replaced by one for each: they can be picked, and only one.
+#[tokio::test]
+#[ignore = "needs game_data.db and vendor/sr4-book"]
+async fn one_of_the_variants_can_be_taken() {
+    let pool = game().await;
+    let corrections: Vec<Value> = read("corrections");
+    let mut families: BTreeMap<String, Vec<(String, Value)>> = BTreeMap::new();
+    for c in corrections
+        .iter()
+        .filter(|c| c["set"].get("hide").is_none())
+    {
+        let Some(original) = c["copy"].as_str() else {
+            continue;
+        };
+        let (kind, id) = (c["kind"].as_str().unwrap(), c["id"].as_str().unwrap());
+        let (name, data) = entry(&pool, kind, id).await;
+        assert!(data.get("hide").is_none(), "{name} can't be picked");
+        let (_, old) = entry(&pool, kind, original).await;
+        if old.get("hide").is_some() {
+            let family = families.entry(original.to_string()).or_default();
+            family.push((name, data));
+        }
+    }
+    assert!(!families.is_empty());
+    for (name, data) in families.values().flatten() {
+        let family = families.values().find(|f| f.iter().any(|v| &v.0 == name));
+        let against = &data["forbidden"]["oneof"]["quality"];
+        let against = against.as_array().cloned().unwrap_or_default();
+        for (other, _) in family.unwrap().iter().filter(|v| &v.0 != name) {
+            assert!(against.contains(&json!(other)), "{name} and {other}");
+        }
+    }
+}

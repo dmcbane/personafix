@@ -16,7 +16,7 @@ use personafix_core::engine::{
     resonance::{self, Resonance},
     sheet,
     sr6_magic::Sr6Magic,
-    vehicles,
+    two_forms, vehicles,
 };
 use personafix_core::ledger::{events::LedgerEvent, projection};
 use personafix_core::model::said::Said;
@@ -296,6 +296,18 @@ pub async fn with_pools(
     mut computed: ComputedCharacter,
     game: Option<&SqlitePool>,
 ) -> Result<ComputedCharacter, AppError> {
+    let animal = match computed.as_animal.take() {
+        Some(animal) => Some(Box::pin(filled(*animal, game)).await?),
+        None => None,
+    };
+    let computed = Box::pin(filled(computed, game)).await?;
+    Ok(two_forms::joined(computed, animal))
+}
+
+async fn filled(
+    mut computed: ComputedCharacter,
+    game: Option<&SqlitePool>,
+) -> Result<ComputedCharacter, AppError> {
     match computed.base.edition {
         Edition::SR4 | Edition::SR5 => {}
         // What follows would give it SR5's skills, unarmed attack and monitors.
@@ -370,8 +382,10 @@ pub struct DraftReview {
     pub essence: i32,
     /// Rating of the skills that come free with an SR5 magic priority.
     pub free_skill_rating: u8,
-    /// The skill group that comes free with it, and its rating.
-    pub free_group: Option<(&'static str, u8)>,
+    /// The skill groups one of which comes free with it, and its rating.
+    pub free_groups: Option<(Vec<String>, u8)>,
+    /// The only skills that can come free with it. None: it doesn't name them.
+    pub free_skill_names: Option<Vec<String>>,
     /// Price of each item, parts included, by its id. Ones without a price are among the errors.
     pub item_costs: HashMap<String, f64>,
     /// Bonuses that aren't applied yet.
@@ -423,9 +437,11 @@ pub fn review_draft_with_rules(draft: &CharacterDraft) -> Result<DraftReview, Ap
         budget: rules.budget(draft),
         essence: draft.essence().essence.0,
         free_skill_rating,
-        free_group: priority
-            .zip(draft.magic_tradition)
-            .and_then(|(p, t)| sr5_priority::free_group(p.magic_or_resonance, t)),
+        free_groups: priority
+            .and_then(|p| sr5_priority::free_groups_of(p.magic_or_resonance, draft)),
+        free_skill_names: priority
+            .and_then(|p| sr5_priority::free_skill_names(p.magic_or_resonance, draft))
+            .map(<[String]>::to_vec),
         item_costs: draft.item_costs(),
         unapplied: sheet::compute(&draft.as_base(), draft.racial_limits.as_ref()).unapplied,
         qualities: draft.qualities.clone(),

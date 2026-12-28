@@ -1,3 +1,4 @@
+import { About } from "../BookText";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { infectionPrice, rulesOf } from "../../store/sr6Qualities";
@@ -87,6 +88,7 @@ export default function QualityPicker({
             </optgroup>
           ))}
         </select>
+        {offer && <About of={{ kinds: "qualities/qualities", name: offer.quality.name, source: offer.quality.source }} />}
         {offer && offer.prices.length > 1 && (
           <select aria-label={t("Level")} value={level} onChange={(e) => setLevel(Number(e.target.value))} className={field}>
             {offer.prices.map((p, i) => <option key={p.label} value={i}>{p.level > 0 ? t("level {n}", { n: p.level }) : anything(p.label)}</option>)}

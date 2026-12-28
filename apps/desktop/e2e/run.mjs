@@ -16,7 +16,7 @@ await page.send("Page.addScriptToEvaluateOnNewDocument", {
   source: `window.__TAURI_INTERNALS__ = {
     invoke: async (cmd, args = {}) => {
       if (args.language === "de") args = { ...args, language: ${JSON.stringify(OTHER)} };
-      if (cmd === "load_game_data") args = { ...args, path: ${JSON.stringify(gameData)} };
+      if (cmd === "load_game_data") args = { ...args, path: sessionStorage.gameData ?? ${JSON.stringify(gameData)} };
       const reply = await fetch("/invoke", { method: "POST", body: JSON.stringify({ cmd, args }) });
       const value = await reply.json();
       if (!reply.ok) throw value;
@@ -67,7 +67,7 @@ const files = readdirSync(folder).filter((f) => f.includes(process.env.E2E_ONLY 
 const steps = [];
 for (const file of files) {
   const { default: scenarios } = await import(new URL(file, folder));
-  steps.push(...Object.entries(scenarios({ page, shot, newCampaign, home, temp })));
+  steps.push(...Object.entries(scenarios({ page, shot, newCampaign, home, temp, gameData })));
 }
 if (steps.length === 0) throw new Error("No scenarios to run");
 // A name that is gone would leave out nothing, or hide that its scenario now runs.
@@ -86,8 +86,11 @@ for (const [name, step] of steps) {
     console.log(`ok   ${name}`);
   } catch (error) {
     failed++;
-    console.log(`FAIL ${name}\n${error.message}`);
+    // A command that refuses throws a text or an object, not an Error.
+    console.log(`FAIL ${name}\n${error?.message ?? JSON.stringify(error)}`);
   }
+  // What a scenario put in place of the game data, see booktexts.mjs.
+  await page.evaluate(() => { if (location.protocol.startsWith("http")) delete sessionStorage.gameData; });
   page.errors.length = 0;
 }
 await close();

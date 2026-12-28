@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { metatypeLabel, saveCondition, useCharacterStore } from "../store/characterStore";
 import { act, defended, edgeOf, NEW_TURN, pay, scoreNow } from "../turn";
 import ActionCard from "./ActionCard";
@@ -24,7 +24,7 @@ import Edge from "./sr6/Edge";
 import { PlayCard } from "./sr6/Sheet";
 import { EdgeBlocked, Reminders } from "./sr6/Traits";
 import { OnFoot } from "./sr6/Statuses";
-import { ASTRAL, conditionWith, initiativeAt, monitors, placeAt, placesOf, slowedBy, woundsOf } from "../store/initiative";
+import { ASTRAL, conditionWith, inForm, initiativeAt, monitors, placeAt, placesOf, slowedBy, burdenOf, woundsOf } from "../store/initiative";
 import { Shortcuts } from "./SavedCharacterView/DiceRollerSection";
 import VehicleCard, { vehicleShown } from "./VehicleCard";
 import { pushBefore, rollPool, rollSum, type RollResult } from "../dice";
@@ -32,7 +32,7 @@ import { Dice } from "./DiceRoller";
 import EdgeUses, { BLITZ_DICE, EdgeOnRoll, NO_LUCK } from "./EdgeCard";
 import WeaponList from "./WeaponList";
 import { fmtErr } from "../utils";
-import { name as named, rich, t, within } from "../lang";
+import { anything, name as named, rich, t, within } from "../lang";
 import { aidsOf, savePlace, SceneContext, usePlace, useSceneOf } from "../store/scene";
 import { isQuiet, kindOf, kindOfTest } from "../surroundings";
 import { BOOK_RULES } from "../store/houseRules";
@@ -60,7 +60,8 @@ function ConditionBox({ filled }: { filled: boolean }) {
 }
 
 export default function PlayView({ campaignId, onBack }: Props) {
-  const saved = useCharacterStore((s) => s.savedCharacter);
+  const whole = useCharacterStore((s) => s.savedCharacter);
+  const saved = useMemo(() => whole && inForm(whole), [whole]);
   const applyEvents = useCharacterStore((s) => s.applyEvents);
   const setCondition = useCharacterStore((s) => s.setCondition);
   const conditionError = useCharacterStore((s) => s.conditionError);
@@ -113,7 +114,7 @@ export default function PlayView({ campaignId, onBack }: Props) {
   const sustainMod = sr6 ? 0 : sustainPenalty(saved.pools, sustained);
   // What takes dice from every test. Resisting damage loses only those of the load.
   const loadDice = saved.pools.load?.dice ?? 0;
-  const lessDice = woundMod + sustainMod - loadDice + around;
+  const lessDice = burdenOf(saved) + around;
   // With Edge even what is below nothing counts (SR5 p. 56).
   const fewest = luck.next && !sr6 ? -Infinity : 0;
   // What every test loses is in `lessDice` already.
@@ -235,6 +236,22 @@ export default function PlayView({ campaignId, onBack }: Props) {
     await apply([{ AttributeImproved: { attribute: "edge", from: edge, to: edge - 1, karma_cost: 0 } }]);
   };
 
+  /** A change of the Initiative counts at once (SR5 p. 160). */
+  const shift = (animal: boolean) => {
+    if (!whole) return;
+    const next = inForm({ ...whole, condition: { ...condition, animal } });
+    const by = initiativeAt(next, placeAt(next, where)) - initiative;
+    setInitScore((s) => (s === null ? null : s + by));
+    change({ animal });
+  };
+
+  /** What a full Stun monitor can't take is Physical, one for two in SR5 (p. 170), each in SR4 (SR4A p. 163). */
+  const hurt = (kind: "physical" | "stun", boxes: number) => {
+    if (kind === "physical") return change({ physical: physFilled + boxes });
+    const over = Math.max(0, stunFilled + boxes - stunBoxes);
+    change({ stun: stunFilled + boxes - over, physical: physFilled + (sr4 ? over : Math.floor(over / 2)) });
+  };
+
   const togglePhys = (i: number) => change({ physical: physFilled === i + 1 ? i : i + 1 });
   const toggleStun = (i: number) => change({ stun: stunFilled === i + 1 ? i : i + 1 });
 
@@ -257,6 +274,18 @@ export default function PlayView({ campaignId, onBack }: Props) {
         </button>
       </div>
 
+      {saved.as_animal && (
+        <div className="bg-cyber-card border border-cyber-border rounded-lg p-4 mb-4 flex flex-wrap items-center gap-3" data-testid="form">
+          <h2 className="text-sm font-semibold text-cyber-heading font-mono">// {condition.animal ? t("Animal form") : t("Metahuman form")}</h2>
+          <button onClick={() => shift(!condition.animal)}
+            className="px-3 py-1 text-xs font-mono border border-cyber-blue text-cyber-blue hover:bg-cyber-blue/10 rounded transition-colors">
+            {condition.animal ? t("Become the metahuman") : t("Become the animal")}
+          </button>
+          <p className="text-xs text-cyber-text-dim basis-full">
+            {t("A Complex Action. Clothes and equipment don't change along: most fabrics tear, and what you can still use is up to you and the game master. Implants below deltaware are rejected and cause damage (Run Faster p. 123).")}
+          </p>
+        </div>
+      )}
       {conditionError && <p className="text-cyber-red text-sm font-mono mb-4">{conditionError}</p>}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {/* Column 1: Condition Monitors */}
@@ -552,6 +581,14 @@ export default function PlayView({ campaignId, onBack }: Props) {
       <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4">
         <p className="flex flex-wrap gap-x-3"><Why test="other" /><Why test="sight" />{saved.magic.magician > 0 && <Why test="drain" />}</p>
         <Shortcuts title={t("Other tests")} rolls={otherTests} roll={(r) => rollDice(`${r.name} (${r.pool})`, r.pool)} />
+        {!!saved.pools.look_up?.length && (
+          <div className="mt-3 text-xs text-cyber-text-dim">
+            <p className="text-cyber-yellow">{t("Not in these numbers; the book has the rest:")}</p>
+            <ul className="mt-1 space-y-1">
+              {saved.pools.look_up.map((l, i) => <li key={i}>{t("{name}: {what}", { name: anything(l.from) + (l.choice && ` (${anything(l.choice)})`), what: l.what })}</li>)}
+            </ul>
+          </div>
+        )}
       </div>
       {sr5 && <Maneuvers saved={saved} wounds={lessDice} lucky={luck.next} roll={(dice, label) => rollDice(label, dice)} />}
       </>}
@@ -588,7 +625,13 @@ export default function PlayView({ campaignId, onBack }: Props) {
       {saved.drugs.length > 0 && (
         <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4">
           <h2 className="text-sm font-semibold text-cyber-heading font-mono mb-3">// {t("Drugs")}</h2>
-          <DrugList drugs={saved.drugs} busy={loading} apply={(events) => void apply(events)} />
+          <DrugList
+            drugs={saved.drugs}
+            busy={loading}
+            apply={(events) => void apply(events)}
+            roll={(dice, label) => rollDice(label, dice).hits}
+            hurt={hurt}
+          />
           {sr6 && <Reminders saved={saved} change={change} at={["Drugs"]} />}
         </div>
       )}

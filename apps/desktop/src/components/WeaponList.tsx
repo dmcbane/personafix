@@ -1,3 +1,4 @@
+import { AboutOwned } from "./BookText";
 import type { Arms, WeaponStats } from "../store/types";
 import Loaded from "./Loaded";
 import { Check } from "./magic/parts";
@@ -63,6 +64,7 @@ export default function WeaponList({ arms, wounds = 0, lucky = false, busy, onRo
             <div className="flex items-center gap-2">
               <span className="flex-1 text-cyber-text">
                 {called}
+                <AboutOwned id={w.id} />
                 {w.holder && <span className="text-xs text-cyber-text-dim"> {t("on {holder}", { holder: anything(w.holder) })}</span>}
               </span>
               <span className="text-xs font-mono text-cyber-text-dim">

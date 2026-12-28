@@ -1,3 +1,4 @@
+import { AboutOwned } from "./BookText";
 import { anything, k, name, said, t, tIn } from "../lang";
 import type { ReactNode } from "react";
 import type { VehiclePool, VehicleSheet, WeaponStats } from "../store/types";
@@ -88,7 +89,7 @@ export default function VehicleCard({
   return (
     <div className="bg-cyber-surface border border-cyber-border rounded px-3 py-2 text-sm space-y-2">
       <div className="flex items-baseline gap-2">
-        <span className="flex-1 text-cyber-text font-medium">{vehicleShown(v.name)}</span>
+        <span className="flex-1 text-cyber-text font-medium">{vehicleShown(v.name)}<AboutOwned id={v.item_id} /></span>
         <span className="text-xs font-mono text-cyber-text-dim">{name("vehicles/categories", v.category)}</span>
       </div>
       {parts.length > 0 && <p className="text-xs text-cyber-text-dim">{t("with {names}", { names: parts.map(anything).join(", ") })}</p>}

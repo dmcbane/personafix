@@ -1,3 +1,4 @@
+import { About } from "../BookText";
 import { useCharacterStore } from "../../store/characterStore";
 import { learnable } from "../../store/sr6Draft";
 import type { LifeAny, LifeChoice, LifePick, LifeStep } from "../../store/types";
@@ -137,7 +138,7 @@ export default function LifeStepCard({ step, index, last, onChange, onMove, onRe
   return (
     <div className="bg-cyber-card border border-cyber-border rounded px-3 py-2 text-sm space-y-2">
       <div className={line}>
-        <span className="text-cyber-heading font-semibold">{index + 1}. {name("", m.name)}</span>
+        <span className="text-cyber-heading font-semibold">{index + 1}. {name("", m.name)}<About of={{ kinds: "lifemodules/modules", name: m.name, source: m.source }} /></span>
         <span className="text-xs font-mono text-cyber-text-dim">
           {m.source} {pageShown(m.page)}{m.nuyen > 0 && ` · ${num(m.nuyen)}¥`}
           {m.preceded_by.length > 0 && ` · ${t("usually after {modules}", { modules: m.preceded_by.map((before) => name("", before)).join(t(" or ")) })}`}

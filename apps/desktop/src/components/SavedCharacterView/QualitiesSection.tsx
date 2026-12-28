@@ -1,3 +1,4 @@
+import { About } from "../BookText";
 import { useMemo, useState } from "react";
 import type { ComputedCharacter, LedgerEvent, Quality } from "../../store/types";
 import { qualityShown } from "../../store/helpers";
@@ -112,7 +113,7 @@ export default function QualitiesSection({
                 <span className={q.quality_type === "Positive" ? "text-cyber-green" : "text-cyber-red"}>
                   {q.quality_type === "Positive" ? "+" : "−"}
                 </span>
-                <span className="flex-1">{qualityShown(q)}</span>
+                <span className="flex-1">{qualityShown(q)}<About of={{ kinds: "qualities/qualities", name: q.name, source: q.source }} /></span>
                 <button
                   aria-label={t("Remove {name}", { name: name("qualities/qualities", q.name) })}
                   disabled={applying}

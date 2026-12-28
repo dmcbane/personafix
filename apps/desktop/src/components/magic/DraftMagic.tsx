@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { useCharacterStore } from "../../store/characterStore";
 import Awakened from "./Awakened";
-import { MagicOwnerContext, type MagicOwner } from "./owner";
+import { isGranted, MagicOwnerContext, type MagicOwner } from "./owner";
 
 /** The magic or resonance of the character being built. */
 export default function DraftMagic() {
@@ -46,6 +46,11 @@ export default function DraftMagic() {
         // What was learned with it goes too.
         const lessons = character.items.filter((i) => i.rating === grades.length && /^(metamagic|powers|echoes)\//.test(i.kind));
         lessons.forEach((i) => removeItem(i.id));
+        // So does what came with an art.
+        const arts = lessons.filter((i) => i.kind === "metamagic/arts").map((i) => i.name);
+        character.spells
+          .filter((s) => s.free && !isGranted(s.id) && arts.some((art) => JSON.stringify(s.data?.required ?? "").includes(JSON.stringify(art))))
+          .forEach((s) => removeSpell(s.id));
         const form = character.complex_forms.filter((f) => f.free).slice(-1)[0];
         if (form && lessons.length === 0) removeComplexForm(form.id);
       },

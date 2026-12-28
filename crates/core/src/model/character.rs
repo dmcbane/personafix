@@ -308,6 +308,9 @@ pub struct ComputedCharacter {
     /// metahuman.
     #[serde(default)]
     pub animal: Option<AnimalForm>,
+    /// All of it as the animal, for when it is in that form.
+    #[serde(default)]
+    pub as_animal: Option<Box<ComputedCharacter>>,
     /// What it owns, as lists.
     pub belongings: Belongings,
     /// Bonuses from what it has.

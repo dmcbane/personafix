@@ -159,7 +159,10 @@ impl<V: Variables + ?Sized> Compiler<'_, V> {
                     true => self.choice(tag),
                     false => None,
                 };
-                for one in picked.iter().flat_map(|p| p.split(',')) {
+                // A kind of spell can be picked along with it.
+                let spell = |one: &str| SpellCategory::ALL.iter().any(|c| c.name() == one);
+                let picked = picked.iter().flat_map(|p| p.split(','));
+                for one in picked.filter(|one| kind != K::OnlySpiritType || !spell(one.trim())) {
                     self.out.effects.push(Effect::new(kind, one.trim(), 0.0));
                 }
             }

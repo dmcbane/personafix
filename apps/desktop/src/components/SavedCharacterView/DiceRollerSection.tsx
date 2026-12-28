@@ -30,6 +30,7 @@ export function Shortcuts({ title, rolls, roll }: { title: string; rolls: Roll[]
 
 export default function DiceRollerSection({
   attrs,
+  form,
   showDice,
   setShowDice,
   dicePool,
@@ -40,6 +41,8 @@ export default function DiceRollerSection({
   pools,
 }: {
   attrs: ComputedCharacter["computed_attributes"];
+  /** Of a shapeshifter, whose dice these are. */
+  form: "" | "Animal form" | "Metahuman form";
   showDice: boolean;
   setShowDice: Dispatch<SetStateAction<boolean>>;
   dicePool: number;
@@ -73,6 +76,7 @@ export default function DiceRollerSection({
 
       {showDice && (
         <div className="mt-4">
+          {form !== "" && <p className="text-xs font-mono text-cyber-text mb-2">{t(form)}</p>}
           {/* Manual pool */}
           <div className="flex gap-2 items-end mb-3">
             <div>

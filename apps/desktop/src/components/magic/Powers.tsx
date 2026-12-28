@@ -47,7 +47,7 @@ export default function Powers() {
       note={<span className={over ? "text-cyber-red" : ""}>{t("{used} of {available} power points", { used: points(have.used), available: points(have.available) })}</span>}
     >
       {mystic && (karma === null || edition === "SR4") && <Share />}
-      <Finder what={t("powers")} options={options} value={name} onChange={(n) => { setName(n); setChoice(""); }}>
+      <Finder what={t("powers")} kinds="powers/powers" options={options} value={name} onChange={(n) => { setName(n); setChoice(""); }}>
         <Button label={t("Add power")} onClick={add} disabled={busy || !found.answer || !!blocked.why(name) || undecided(found.answer.pick, choice)}>
           {t("Add")}
         </Button>
@@ -64,7 +64,7 @@ export default function Powers() {
         // Nothing gives it any more.
         if (now?.level === 0) return null;
         return (
-          <Line key={p.id} name={shown(p.name)} details={[p.choice && anything(p.choice), !now?.free ? "" : p.levels ? t("{n} free", { n: now.free }) : t("free")].filter(Boolean).join(" · ")}>
+          <Line key={p.id} about={{ kinds: "powers/powers", name: p.name, source: p.source }} name={shown(p.name)} details={[p.choice && anything(p.choice), !now?.free ? "" : p.levels ? t("{n} free", { n: now.free }) : t("free")].filter(Boolean).join(" · ")}>
             {isGranted(p.id) && !p.choice && <Purpose power={p} />}
             {(now?.can_discount || p.way) && (
               <Check checked={!!p.way} disabled={busy} onChange={(way) => setPower({ ...p, way })}>{t("Way")}</Check>

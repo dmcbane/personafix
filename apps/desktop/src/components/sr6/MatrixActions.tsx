@@ -1,3 +1,4 @@
+import { About } from "../BookText";
 import { useState } from "react";
 import type { Sr6Action, Sr6Matrix } from "../../store/types";
 import { button, pageShown, testShown } from "./ui";
@@ -32,7 +33,7 @@ function Action({ action: a, less, onRoll }: { action: Sr6Action; less: number; 
   return (
     <div className="border-t border-cyber-border py-1.5" data-action={a.name}>
       <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 ${small}`}>
-        <span className="text-sm text-cyber-text">{shown}</span>
+        <span className="text-sm text-cyber-text">{shown}<About of={{ kinds: "matrix/actions", name: a.name }} /></span>
         <span>{wordShown(a.time)}{a.every && t(", a roll each {every}", { every: anything(a.every) })}</span>
         <span className="flex-1">{a.access.map(wordShown).join("/")}</span>
         {pool !== null && (

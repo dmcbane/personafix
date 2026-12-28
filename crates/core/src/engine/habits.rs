@@ -8,7 +8,7 @@ use ts_rs::TS;
 use super::drugs;
 use super::effects::{Effect, EffectKind};
 use super::sr6_habits;
-use crate::ledger::events::LedgerEvent;
+use crate::ledger::events::{ItemChange, LedgerEvent};
 use crate::model::said::Said;
 use crate::model::{
     attributes::RacialLimits,
@@ -136,6 +136,13 @@ fn addiction<'a>(base: &'a CharacterBase, habit: &Habit) -> Option<&'a Quality> 
     })
 }
 
+/// SR4, by an optional rule: doses it takes at once to do what one did (Arsenal p. 73).
+pub(super) fn tolerance(base: &CharacterBase, drug: &str) -> Option<usize> {
+    let mut all = base.qualities.iter();
+    let worst = all.find_map(|q| level(q).filter(|_| q.choice.eq_ignore_ascii_case(drug)));
+    worst.map(|level| level + 2)
+}
+
 /// What a drug says of itself, with a threshold of 0 if nobody did. None: it isn't one that can hook anybody.
 fn substance(item: &OwnedItem, edition: Edition) -> Option<Substance> {
     let text = |field: &str| match &item.data[field] {
@@ -194,14 +201,15 @@ fn used(base: &mut CharacterBase, substance: Substance, now: Option<i32>) {
 }
 
 /// An item is about to change: taking a drug is using it.
-pub fn taking(base: &mut CharacterBase, item_id: &str, active: Option<bool>, now: Option<i32>) {
-    if active != Some(true) {
+pub fn taking(base: &mut CharacterBase, item_id: &str, change: &ItemChange, now: Option<i32>) {
+    let another = change.doses.is_some();
+    if change.active != Some(true) && !another {
         return;
     }
     if base.edition == Edition::SR6 {
         return sr6_habits::taking(base, item_id, now);
     }
-    let item = items::find(&base.items, item_id).filter(|i| !i.active);
+    let item = items::find(&base.items, item_id).filter(|i| !i.active || another);
     if let Some(substance) = item.and_then(|i| substance(i, base.edition)) {
         used(base, substance, now);
     }

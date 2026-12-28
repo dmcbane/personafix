@@ -1,29 +1,35 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { thrown } from "../../dice";
-import { another, done, enlist, goOn, NEW_FIGHTER, NO_FIGHT, order, roll, start, takeBack, typed, without, wounds, type Now } from "../../fight";
+import { another, done, enlist, goOn, NEW_FIGHTER, NO_FIGHT, order, roll, start, takeBack, typed, without, type Now } from "../../fight";
+import { wounded } from "../../host";
 import { saveCondition } from "../../store/characterStore";
 import type { Hub, Listed } from "../../store/hubs";
 import { useHubStore } from "../../store/hubs";
-import { conditionWith, initiativeAt, monitors, placeAt, slowedBy } from "../../store/initiative";
+import { conditionWith, inForm, initiativeAt, monitors, placeAt, slowedBy } from "../../store/initiative";
 import { saver } from "../../store/saver";
-import type { CharacterSummary, ComputedCharacter, Condition, Edition, Fight, Fighter, HouseRules, Opponent, Surroundings } from "../../store/types";
+import type { CharacterSummary, ComputedCharacter, Condition, Edition, Fight, Fighter, HouseRules, Opponent, OtherModifier, Surroundings } from "../../store/types";
 import { fmtErr } from "../../utils";
 import HubSheet from "../hub/HubSheet";
 import { button, Title } from "../sr6/ui";
 import { t } from "../../lang";
 import FromHub from "./FromHub";
 import Member from "./Group";
+import { NO_CHASE } from "../../chase";
+import ChaseCard from "./ChaseCard";
+import HostCard from "./HostCard";
 import Opponents from "./Opponents";
 import { card, small } from "./parts";
 import PlaceCard, { type Somebody } from "../place/PlaceCard";
 import { aidsOf, aidsOfBlock, savePlace, SceneContext, sceneOf, sensesOf, usePlace, useScene, type Scene } from "../../store/scene";
 import Row from "./Row";
 import Squads from "./Squads";
+import Tactics from "./Tactics";
+import { expire, forWhom, restore } from "../../tactics";
 
 /** Someone made up, or typed from a copy. Before SR6, wounds count for the Initiative. */
 const ownNumbers = (edition: Edition, f: Fighter): Now =>
-  ({ ...f, initiative: Math.max(0, f.initiative - (edition === "SR6" ? 0 : wounds(f))) });
+  ({ ...f, initiative: Math.max(0, f.initiative - (edition === "SR6" ? 0 : wounded(edition, f))) });
 
 function sheetNumbers(saved: ComputedCharacter, fighter: Fighter): Now {
   const place = placeAt(saved, saved.base.edition === "SR6" ? saved.condition.sr6_matrix.mode : fighter.place);
@@ -51,9 +57,12 @@ export default function FightView({ campaign, house, people, onOpen, onBack }: {
   onBack: () => void;
 }) {
   const { edition } = campaign;
-  const [group, setGroup] = useState<Record<string, ComputedCharacter>>({});
+  const [sheets, setGroup] = useState<Record<string, ComputedCharacter>>({});
+  /** Each in the form it is in. */
+  const group = useMemo(() => Object.fromEntries(Object.entries(sheets).map(([id, saved]) => [id, inForm(saved)])), [sheets]);
   const [fight, setFight] = useState<Fight | null>(null);
-  const [before, setBefore] = useState<Fight | null>(null);
+  /** Before the last turn, and what ended with it. */
+  const [before, setBefore] = useState<{ fight: Fight; gone: OtherModifier[] } | null>(null);
   const [told, setTold] = useState("");
   const [problems, setProblems] = useState<string[]>([]);
   const [unsaved, setUnsaved] = useState("");
@@ -127,7 +136,7 @@ export default function FightView({ campaign, house, people, onOpen, onBack }: {
 
   const update = useCallback((next: Fight) => {
     setFight(next);
-    saves.later("fight", () => invoke("save_fight", { campaignId: campaign.id, fight: next.fighters.length > 0 || next.foes.length > 0 ? next : null }));
+    saves.later("fight", () => invoke("save_fight", { campaignId: campaign.id, fight: next.fighters.length > 0 || next.foes.length > 0 || next.host || next.chase ? next : null }));
   }, [saves, campaign.id]);
   const damage = (id: string, condition: Condition) => {
     setGroup((all) => ({ ...all, [id]: { ...all[id], condition } }));
@@ -186,7 +195,18 @@ export default function FightView({ campaign, house, people, onOpen, onBack }: {
     if (!from) return setProblems((all) => [...all, t("You don't belong to the hub of {name} any more.", { name })]);
     setReading({ hub: from, one: { id: hub.id, name, owner_name: "", mine: false, edition, shared: false, updated: 0 } });
   };
-  const sees = (id: string, suggested: string[]) => (place ? sceneOf(edition, place.now, place.sight, sensesOf(place.now, id, suggested)) : undefined);
+  const sees = (id: string, suggested: string[]) => (place ? sceneOf(edition, forWhom(place.now, id), place.sight, sensesOf(place.now, id, suggested)) : undefined);
+  const setOthers = (to: (all: OtherModifier[]) => OtherModifier[]) => place && surround({ ...place.now, others: to(place.now.others) });
+  /** What ends at this moment of the fight. */
+  const over = (then: Fight | null) => {
+    const { left, gone } = expire(place?.now.others ?? [], then);
+    if (gone.length > 0) setOthers(() => left);
+    return gone;
+  };
+  const step = (then: Fight) => {
+    setBefore({ fight, gone: over(then) });
+    update(then);
+  };
   const somebody: Somebody[] = [
     ...people.flatMap((p) => (group[p.id] ? [{ id: p.id, name: p.name, suggested: aidsOf(group[p.id]) }] : [])),
     ...fight.fighters.flatMap((f) => (f.block ? [{ id: f.id, name: f.name, suggested: aidsOfBlock(f.block) }] : [])),
@@ -198,6 +218,9 @@ export default function FightView({ campaign, house, people, onOpen, onBack }: {
       fighter={fighter}
       now={nowOf(fighter)}
       saved={fighter.character ? group[fighter.character] : undefined}
+      host={fight.host}
+      inside={people.flatMap((p) => (group[p.id] && fight.host?.inside.includes(p.id) ? [group[p.id]] : []))}
+      affected={place?.now.others.filter((o) => o.who.includes(fighter.character ?? fighter.id)) ?? []}
       pass={fight.pass}
       next={fighter.id === next}
       tied={tied}
@@ -208,7 +231,7 @@ export default function FightView({ campaign, house, people, onOpen, onBack }: {
         else change(fighter.id, part);
       }}
       onScore={(score) => update(typed(edition, fight, fighter.id, score, nowOf))}
-      onActed={() => { setBefore(fight); update(done(edition, fight, fighter.id, nowOf)); }}
+      onActed={() => step(done(edition, fight, fighter.id, nowOf))}
       onRead={() => void read(fighter)}
       onRemove={() => update(without(fight, fighter.id))}
       onAnother={() => update(another(fight, fighter.id, id))}
@@ -264,7 +287,7 @@ export default function FightView({ campaign, house, people, onOpen, onBack }: {
               <span className="font-mono text-sm text-cyber-green" data-round>{where}</span>
               <span className="flex-1" />
               {fight.fighters.length > 0 && (
-                <button className={button} onClick={() => { setBefore(null); update(roll(edition, start(fight), nowOf, thrown)); }}>
+                <button className={button} onClick={() => { setBefore(null); if (fight.round > 0) over(null); update(roll(edition, start(fight), nowOf, thrown)); }}>
                   {fight.round === 0 ? t("Begin, and roll for everybody") : t("Begin anew")}
                 </button>
               )}
@@ -272,11 +295,18 @@ export default function FightView({ campaign, house, people, onOpen, onBack }: {
                 <button className={button} onClick={() => update(roll(edition, fight, nowOf, thrown))}>{t("Roll for those without a score")}</button>
               )}
               {fight.round > 0 && !next && toRoll.length === 0 && fight.fighters.length > 0 && (
-                <button className={button} onClick={() => { setBefore(fight); update(goOn(edition, fight, nowOf)); }}>{t("Go on")}</button>
+                <button className={button} onClick={() => step(goOn(edition, fight, nowOf))}>{t("Go on")}</button>
               )}
-              {before && <button className={button} onClick={() => { update(takeBack(before, fight)); setBefore(null); }}>{t("Take back the last turn")}</button>}
+              {before && <button className={button} onClick={() => { update(takeBack(before.fight, fight)); if (before.gone.length > 0) setOthers((all) => restore(all, before.gone)); setBefore(null); }}>{t("Take back the last turn")}</button>}
             </div>
             {told && <p role="status" className="text-sm text-cyber-green break-words">{told}</p>}
+            <HostCard edition={edition} house={house} fight={fight} group={people.flatMap((p) => group[p.id] ?? [])} onChange={update} onDamage={damage} />
+            {edition !== "SR6" && (fight.chase
+              ? <ChaseCard edition={edition} chase={fight.chase} group={people.flatMap((p) => group[p.id] ?? [])} sees={(saved) => sees(saved.base.id, aidsOf(saved))} onChange={(chase) => update({ ...fight, chase })} />
+              : <div><button className={button} onClick={() => update({ ...fight, chase: NO_CHASE })}>{t("A chase…")}</button></div>)}
+            {place && fight.fighters.length > 0 && (
+              <Tactics edition={edition} house={house} fight={fight} group={group} onPerform={(added) => setOthers((all) => [...all, ...added])} />
+            )}
             <Squads edition={edition} fight={fight} onChange={(squad) => update({ ...fight, squads: fight.squads.map((s) => (s.id === squad.id ? squad : s)) })} />
             <div className="space-y-2">
               {placed.map((o) => row(o.fighter, o.tied))}
@@ -293,7 +323,9 @@ export default function FightView({ campaign, house, people, onOpen, onBack }: {
             {ending && (
               <div className="flex flex-wrap items-center gap-2 text-sm">
                 <span>{t("Its opponents go. Damage of your campaign's characters stays.")}</span>
-                <button className={button} onClick={() => { setEnding(false); setBefore(null); update({ ...NO_FIGHT, foes: fight.foes }); }}>{t("End it")}</button>
+                {fight.host && <span>{edition === "SR4" ? t("The node goes, too.") : t("The host goes, too.")}</span>}
+                {fight.chase && <span>{t("The chase ends, too.")}</span>}
+                <button className={button} onClick={() => { setEnding(false); setBefore(null); over(null); update({ ...NO_FIGHT, foes: fight.foes }); }}>{t("End it")}</button>
                 <button className={button} onClick={() => setEnding(false)}>{t("Cancel")}</button>
               </div>
             )}

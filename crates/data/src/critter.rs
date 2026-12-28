@@ -140,6 +140,10 @@ pub async fn brought(pool: &SqlitePool, character: &CharacterDraft) -> DataResul
     for q in &character.qualities {
         if let Some(data) = &q.data {
             from_bonus(&q.id, &data["bonus"], &q.choice, &mut out);
+            // SR4 has them beside the bonus.
+            for (n, node) in many(&data["powers"]["power"]).into_iter().enumerate() {
+                out.push(wanted(node, format!("{GRANTED}{}:own{n}", q.id)));
+            }
         }
     }
     for item in &character.items {

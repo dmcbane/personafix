@@ -1,3 +1,5 @@
+import { FORM } from "../magic/owner";
+import { About } from "../BookText";
 import { anything, k, name, num, said, t } from "../../lang";
 import type { Dispatch, SetStateAction } from "react";
 import { type ComputedCharacter } from "../../store/characterStore";
@@ -171,7 +173,7 @@ export default function CharacterSheetSection({
               <div className="space-y-1">
                 {base.spells.map((s) => (
                   <div key={s.id} className="flex items-center gap-2 bg-cyber-surface border border-cyber-border rounded px-3 py-1.5 text-sm">
-                    <span className="flex-1 text-cyber-text">{name("spells/spells", s.name)}</span>
+                    <span className="flex-1 text-cyber-text">{name("spells/spells", s.name)}<About of={{ kinds: "spells/spells", name: s.name, source: s.source }} /></span>
                     <span className="text-cyber-text-dim font-mono text-xs shrink-0">{spellDetails(s)}</span>
                     <CastingNumbers casting={saved.magic.spells.find((c) => c.id === s.id)} />
                   </div>
@@ -186,7 +188,7 @@ export default function CharacterSheetSection({
               <div className="space-y-1">
                 {powersNow(saved).map((p) => (
                   <div key={p.id} className="flex items-center gap-2 bg-cyber-surface border border-cyber-border rounded px-3 py-1.5 text-sm">
-                    <span className="flex-1 text-cyber-text">{p.name}</span>
+                    <span className="flex-1 text-cyber-text">{p.name}<About of={{ kinds: "powers/powers", name: base.adept_powers.find((b) => b.id === p.id)?.name ?? "" }} /></span>
                     {p.levels && <span className="text-cyber-text-dim font-mono text-xs">{t("level {n}", { n: p.level })}</span>}
                     <span className="text-cyber-blue font-mono text-xs shrink-0">
                       {t("{n} PP", { n: num(p.cost / 100, 2) })}
@@ -209,7 +211,7 @@ export default function CharacterSheetSection({
               <div className="space-y-1">
                 {base.complex_forms.map((f) => (
                   <div key={f.id} className="flex items-center gap-2 bg-cyber-surface border border-cyber-border rounded px-3 py-1.5 text-sm">
-                    <span className="flex-1 text-cyber-text">{formLabel(f)}</span>
+                    <span className="flex-1 text-cyber-text">{formLabel(f)}<About of={{ kinds: FORM, name: f.name, source: f.source }} /></span>
                     <span className="text-cyber-text-dim font-mono text-xs shrink-0">{formDetails(f)}</span>
                     <FormNumbers dice={saved.resonance.forms.find((d) => d.id === f.id)} />
                   </div>

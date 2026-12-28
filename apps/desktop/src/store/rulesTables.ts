@@ -91,8 +91,14 @@ export const STARTING_DEPTH: Record<PriorityLevel, number> = { A: 6, B: 4, C: 3,
 
 /** Magic or Resonance that a letter gives. 0 when mundane, or when it doesn't have that talent. */
 export function startingMagic(build: BuildSettings | null | undefined, level: PriorityLevel | undefined, tradition: MagicTradition | null): number {
-  if (!build?.sr4) return sr5StartingMagic(level, tradition);
+  if (!build?.sr4) return sr5StartingMagic(level, tradition) || lesserTalent(build, level, tradition)?.magic || 0;
   return (level && talentAt(build.sr4, level, tradition)?.rating) || 0;
+}
+
+/** What a letter gives a talent of another book than the core rulebook, if the table uses that book. */
+export function lesserTalent(build: BuildSettings | null | undefined, level: PriorityLevel | undefined, tradition: MagicTradition | null) {
+  const books = build?.house?.books;
+  return build?.sr5_talents?.find((one) => one.level === level && one.tradition === tradition && (!books || books.includes(one.source)));
 }
 
 function sr5StartingMagic(

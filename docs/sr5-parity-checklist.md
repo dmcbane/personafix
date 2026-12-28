@@ -33,7 +33,7 @@ Status legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` parked
 - [x] Technomancer: buys complex forms; fading instead of drain — *P8-1 done*
 - [x] Tradition selection for Magicians (Hermetic / Shaman / etc.) — *PC-9, 0.67.0; choosing the spirits of a custom one is PF-29*
 - [x] Mentor Spirit selection (quality-like, adds bonuses) — *PC-9, 0.67.0*
-- [ ] Aspected Magician — *PF-3*
+- [x] Aspected Magician — *PF-3*
 
 ## Contacts
 
@@ -81,7 +81,7 @@ Status legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` parked
 
 - [x] Karma costs match SR5 table (attribute × 5, active skill × 2) — *SR5Rules done*
 - [x] Initiation / Submersion — *PC-9 and PC-10*
-- [x] Metamagic / Echo — *PC-9 and PC-10; limits of echoes are PF-6*
+- [x] Metamagic / Echo — *PC-9 and PC-10; limits of echoes are PF-6; the lesson that comes with an art is PF-54, `engine/arts.rs`*
 - [x] Contact loyalty improvement (karma cost) — *P11-3 done; +C/+L buttons in Karma Improvements panel*
 
 ## Character Sheet

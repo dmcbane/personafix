@@ -99,6 +99,70 @@ export default ({ page, shot, newCampaign }) => {
     await page.text("1 known");
   },
 
+  async "SR5 magic: an art brings one of its lessons along"() {
+    await newCampaign("SR5");
+    await allow(page, "New characters can initiate or submerge");
+    await page.select("Point Buy");
+    await page.click("Start Building");
+    await page.click("Qualities");
+    await page.select("+ Magician");
+    await page.click("Add");
+    await page.click("Attributes");
+    await page.click("+", 9); // Magic 2
+    await page.click("Magic");
+    await page.text("Initiation");
+    await page.select("Arts");
+    await page.select("Geomancy");
+    await page.click("Initiate to grade 1 and learn Geomancy (13 karma)");
+    await page.text("Geomancy brings one of its metamagics, rituals or enchantments along");
+    const karma = await page.evaluate(() => document.body.innerText.match(/Karma: (\d+)\/800/)[1]);
+    const along = async (art, lesson) => {
+      const list = `select[aria-label="lessons of ${art}"]`;
+      await page.until(lesson, (l, n) => [...document.querySelectorAll(`${l} option`)].some((o) => o.value === n), list, lesson);
+      await page.evaluate((l, n) => {
+        const select = document.querySelector(l);
+        select.value = n;
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      }, list, lesson);
+    };
+    await along("Geomancy", "Ley Sight");
+    await shot("magic-sr5-art");
+    await page.click("Learn it with the art");
+    const gone = () => page.until("no more lessons", () => !document.querySelector('[data-testid="art-lesson"]'));
+    await gone();
+    await page.text(`Karma: ${karma}/800`);
+    await page.text("1 known");
+    // Without the grade the art is gone, and what came with it.
+    await page.click("Undo grade 1");
+    await page.text("0 known");
+    await page.select("Geomancy");
+    await page.click("Initiate to grade 1 and learn Geomancy (13 karma)");
+    await along("Geomancy", "Ley Sight");
+    await page.click("Learn it with the art");
+    await gone();
+    await page.click("Save Character");
+
+    // The same in play, with a metamagic, which would cost a grade of its own.
+    await page.click("// Magic");
+    await page.text("Available: ");
+    const start = await page.evaluate(() => Number(document.body.innerText.match(/Available: (\d+) karma/)[1]));
+    for (let i = 0; i < 4; i++) {
+      await page.click("Apply", 0);
+      await page.text(`Available: ${start + 5 * (i + 1)} karma`);
+    }
+    await page.select("Arts");
+    await page.select("Apotropaic Magic");
+    await page.click("Initiate to grade 2 and learn Apotropaic Magic (16 karma)");
+    await page.text(`Available: ${start + 4} karma`);
+    await along("Apotropaic Magic", "Shielding");
+    await page.click("Learn it with the art");
+    await gone();
+    await page.text(`Available: ${start + 4} karma`);
+    await page.click("// Career Timeline");
+    await page.text("+ Shielding free");
+    await shot("magic-sr5-art-play");
+  },
+
   async "SR5 magic: aspected magicians have one group of skills"() {
     await newCampaign("SR5");
     await page.click("Start Building");
@@ -123,6 +187,90 @@ export default ({ page, shot, newCampaign }) => {
     await page.text("Free groups: 0/1");
     await page.text("Groups: 2/0");
     await shot("magic-aspected-conjuring");
+  },
+
+  async "SR5 magic: talents of other books come with a priority"() {
+    const groups = (...wanted) =>
+      page.until(`the groups ${wanted.join(", ") || "none"}`, (wanted) => {
+        const names = [...document.querySelectorAll("option")].filter((o) => !o.disabled).map((o) => o.innerText);
+        const has = (name) => names.some((n) => n.startsWith(`${name} (`));
+        return has("Stealth") && ["Sorcery", "Conjuring", "Enchanting"].every((name) => has(name) === wanted.includes(name));
+      }, wanted);
+    const free = (name) =>
+      page.until(`checkbox for ${name}`, (name) => {
+        const box = document.querySelector(`input[aria-label="${name} free with priority"]`);
+        box?.click();
+        return !!box;
+      }, name);
+    const none = (what, text) => page.until(`no ${what}`, (text) => !document.body.innerText.includes(text), text);
+    await newCampaign("SR5");
+    await page.click("Start Building");
+    await page.click("Magician (3)");
+    await page.click("Magic");
+    await page.select("Heal");
+    await page.click("Learn");
+    await page.text("1 known");
+    await page.click("Priority");
+    await page.click("Apprentice (3)");
+    await page.text("An apprentice has to choose a kind of spell and a kind of spirit");
+    await shot("magic-apprentice");
+    await page.click("Qualities");
+    await page.text("free");
+    await page.select("Health");
+    await page.select("Spirit of Air");
+    await none("missing choice", "An apprentice has to choose");
+    await page.text("Apprentice (Health");
+    await page.click("Skills");
+    await groups("Sorcery", "Conjuring");
+    await page.select("Conjuring (");
+    await page.click("Add group");
+    await free("Conjuring");
+    await page.text("Free groups: 1/1");
+    await shot("magic-apprentice-skills");
+    await page.click("Priority");
+    await page.click("Explorer (5)");
+    await none("free group", "Free groups");
+    await page.text("Free skills: 0/2");
+    await page.click("Skills");
+    await groups();
+    await page.select("Assensing");
+    await page.click("Add");
+    await free("Assensing");
+    await page.text("Free skills: 1/2");
+    await shot("magic-explorer-skills");
+    await page.click("Magic");
+    await page.text("[Explorer]");
+    await none("spells", "Spells");
+    await page.click("Qualities");
+    await page.text("Explorer");
+    await none("apprentice", "Apprentice (Health");
+    await page.click("Priority");
+    await page.click("Magician (3)");
+    await page.click("Qualities");
+    await page.text("No qualities selected.");
+    await page.click("Magic");
+    await page.text("[Magician]");
+    await none("spell of before", "1 known");
+    // One is made, saved and goes on learning.
+    await page.click("Priority");
+    await page.text("Apprentice (3), Enchanter (5)");
+    await page.click("Apprentice (3)");
+    await page.click("Qualities");
+    await page.select("Health");
+    await page.select("Spirit of Air");
+    await page.text("Apprentice (Health");
+    await page.click("Skills");
+    await free("Conjuring");
+    await page.text("Free groups: 1/1");
+    await page.click("Save Character");
+    await page.text("SR5 Human");
+    await page.click("// Magic");
+    await page.text("Available:");
+    await page.until("only spells for health", () => {
+      const open = [...document.querySelectorAll("option")].filter((o) => !o.disabled).map((o) => o.innerText);
+      return open.some((o) => o.startsWith("Heal")) && !open.some((o) => o.startsWith("Fireball"));
+    });
+    await shot("magic-apprentice-play");
   },
 
   async "SR5 magic: with karma, a quality makes an aspected magician"() {
