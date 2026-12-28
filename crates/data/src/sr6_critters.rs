@@ -1,6 +1,6 @@
 //! Animals, spirits and dragons of the SR6 books as characters.
 
-use personafix_core::engine::expr;
+use personafix_core::engine::{expr, sr6_matrix::emerged};
 use personafix_core::model::said::{self, Said, k, word};
 use personafix_core::model::{
     attributes::{Attributes, Metatype, RacialLimits},
@@ -24,6 +24,7 @@ use crate::{
 };
 
 const SPIRITS: &str = "traditions/spirits";
+const SPRITES: &str = "streams/spirits";
 const POWERS: &str = "critterpowers/powers";
 const MOST_FORCE: u8 = 100;
 
@@ -31,16 +32,21 @@ fn invalid(message: String) -> DataError {
     DataError::Invalid(message)
 }
 
-/// Animals, then spirits. Those that aren't in the books are left out.
+/// Animals, then spirits and sprites. Those that aren't in the books are left out.
 async fn entries(pool: &SqlitePool) -> DataResult<Vec<Value>> {
     let mut all = load(pool, KIND).await?;
     all.extend(load(pool, SPIRITS).await?);
+    all.extend(load(pool, SPRITES).await?);
     all.retain(|e| e["notInBook"] != true);
     Ok(all)
 }
 
 fn is_spirit(entry: &Value) -> bool {
     text(entry, "category") == "Spirits"
+}
+
+fn is_sprite(entry: &Value) -> bool {
+    text(entry, "category") == "Sprites"
 }
 
 /// The names in a list.
@@ -55,6 +61,7 @@ pub async fn list(pool: &SqlitePool) -> DataResult<Vec<CritterOption>> {
         let spirit = is_spirit(e);
         let (ask, most) = match (spirit, text(e, "ask")) {
             (true, _) => (k("Force"), MOST_FORCE),
+            _ if is_sprite(e) => (k("Level"), MOST_FORCE),
             (false, "") => ("", 0),
             (false, dice) => (dice, 12),
         };
@@ -77,6 +84,7 @@ pub async fn list(pool: &SqlitePool) -> DataResult<Vec<CritterOption>> {
             optional: optional.map(str::to_string).collect(),
             // p. 147
             force_for_power: if spirit { 3 } else { 0 },
+            sprite: is_sprite(e),
             ..Default::default()
         }
     });
@@ -157,6 +165,14 @@ pub(crate) async fn entry(pool: &SqlitePool, critter: &Critter) -> DataResult<Op
     if let Some(all) = entry["comesWith"].as_array() {
         own.extend(all.iter().cloned());
     }
+    if is_sprite(&entry) {
+        let powers = entry["powers"].as_array();
+        for power in powers.ok_or_else(|| wrong(&entry, "powers"))? {
+            own.push(sprite_power(power));
+        }
+        entry["racialQualities"] = own.into();
+        return Ok(Some(entry));
+    }
     let chosen = critter.sr6.iter().flat_map(|c| &c.powers);
     let chosen = chosen.map(String::as_str);
     for printed in names(&entry, "powerList").chain(chosen) {
@@ -200,6 +216,17 @@ pub(crate) async fn entry(pool: &SqlitePool, critter: &Critter) -> DataResult<Op
     own.push(json!({"name": "Movement", "detail": pace}));
     entry["racialQualities"] = own.into();
     Ok(Some(entry))
+}
+
+/// What a sprite can do, with the test for it. It moves nowhere and strikes nobody.
+fn sprite_power(power: &Value) -> Value {
+    let test = match (text(power, "test"), text(power, "against")) {
+        ("", _) => String::new(),
+        (test, "") => format!("{test}: "),
+        (test, against) => format!("{test} vs. {against}: "),
+    };
+    let line = format!("{test}{}", text(power, "summary"));
+    json!({"name": power["name"], "play": {"lines": [{"at": ["Matrix"], "text": line}]}})
 }
 
 /// The skills with their ranks and specializations.
@@ -317,6 +344,9 @@ pub async fn build(
     let entry = entry(pool, &critter).await?;
     let entry = entry.ok_or_else(|| critters::no_critter(name))?;
     let spirit = per > 0;
+    if option.sprite {
+        return sprite(pool, option, entry, critter).await;
+    }
     if let Some(sr6) = &mut critter.sr6 {
         (sr6.initiative_dice, sr6.major_actions) = match spirit {
             true => (dice(&entry)?, 1),
@@ -357,6 +387,59 @@ pub async fn build(
         ..Default::default()
     };
     critter.magic = magic.map(|m| (m, m));
+    finish(pool, option, &entry, critter, attributes).await
+}
+
+/// A sprite: it has a mind, Resonance and what it is in the Matrix, and no body (p. 191-194).
+async fn sprite(
+    pool: &SqlitePool,
+    option: &CritterOption,
+    entry: Value,
+    mut critter: Critter,
+) -> DataResult<(CharacterDraft, Vec<Said>)> {
+    let level = critter.force;
+    let read = |field: &str| {
+        let found = emerged::formula(text(&entry, field), level.into());
+        found.map_err(|problem| {
+            DataError::from(say!(
+                "{name}: {problem}",
+                name = said::name("", &option.name),
+                problem
+            ))
+        })
+    };
+    let (initiative, dice) = read("initiative")?;
+    let small = |value: i32, field| u8::try_from(value).map_err(|_| wrong(&entry, field));
+    critter.initiative = Some(small(initiative, "initiative")?);
+    if let Some(sr6) = &mut critter.sr6 {
+        sr6.initiative_dice = small(dice, "initiative")?;
+        sr6.major_actions = 1;
+        sr6.monitor = "Matrix".to_string();
+        for field in ["attack", "sleaze", "dataProcessing", "firewall"] {
+            sr6.matrix.push(read(field)?.0.max(0));
+        }
+    }
+    let resonance = small(read("res")?.0, "res")?;
+    critter.resonance = Some((resonance, resonance));
+    let attributes = Attributes {
+        willpower: level,
+        logic: level,
+        intuition: level,
+        charisma: level,
+        resonance: Some(resonance),
+        ..Default::default()
+    };
+    finish(pool, option, &entry, critter, attributes).await
+}
+
+async fn finish(
+    pool: &SqlitePool,
+    option: &CritterOption,
+    entry: &Value,
+    critter: Critter,
+    attributes: Attributes,
+) -> DataResult<(CharacterDraft, Vec<Said>)> {
+    let (name, force) = (&option.name, critter.force);
     let a = &attributes;
     let only = |value: u8| (value, value);
     let limits = RacialLimits {
@@ -381,7 +464,7 @@ pub async fn build(
         critter: Some(critter),
         depth: None,
     };
-    let skills = read_skills(pool, &entry, force).await?;
+    let skills = read_skills(pool, entry, force).await?;
     let casts = skills.iter().any(|s| s.linked_attribute == "MAG");
     let mut draft = CharacterDraft {
         name: name.clone(),
@@ -445,10 +528,18 @@ mod tests {
             "attacks": [{"name": "Drip", "damageText": "(F / 2)S + Wet",
                 "attackRatings": ["F * 3", null, null, null, null]}],
         });
+        let gnat = json!({
+            "id": "gnat", "name": "Gnat", "category": "Sprites", "source": "XX", "page": "6",
+            "attack": "L - 5", "sleaze": "L + 7", "dataProcessing": "L", "firewall": "L + 1",
+            "initiative": "(L x 2) +5 + 3D6", "res": "L", "skillList": ["Digging"],
+            "powerList": ["Buzz"], "powers": [{"name": "Buzz", "test": "Digging + Resonance",
+                "against": "Firewall", "summary": "annoys"}],
+        });
         let other = json!({"id": "imp", "name": "Imp", "category": "Spirits", "notInBook": true});
         for (kind, data) in [
             (KIND, mole),
             (SPIRITS, fog),
+            (SPRITES, gnat),
             (SPIRITS, other),
             (
                 POWERS,
@@ -488,7 +579,7 @@ mod tests {
     #[tokio::test]
     async fn an_animal_is_as_printed() {
         let pool = game().await;
-        assert_eq!(list(&pool).await.unwrap().len(), 2);
+        assert_eq!(list(&pool).await.unwrap().len(), 3);
         let (draft, notes) = build(&pool, &order("mole", 0, &[])).await.unwrap();
         assert!(notes.is_empty());
         assert!(SR6Rules.validate_creation(&draft).is_empty());
@@ -509,6 +600,37 @@ mod tests {
             (skill.rating, skill.specializations[0].name.as_str()),
             (8, "Sand")
         );
+    }
+
+    #[tokio::test]
+    async fn a_sprite_is_only_in_the_matrix() {
+        let pool = game().await;
+        let (draft, notes) = build(&pool, &order("gnat", 4, &[])).await.unwrap();
+        assert_eq!(notes, Vec::<Said>::new());
+        assert!(SR6Rules.validate_creation(&draft).is_empty());
+        let mut c = SR6Rules.apply_improvements(&draft.as_base(), &[]);
+        let a = &c.computed_attributes;
+        assert_eq!((a.body, a.logic, a.resonance), (0, 4, Some(4)));
+        // Not from its Intuition, and with a monitor for the Matrix.
+        assert_eq!((c.initiative, c.initiative_dice), (13, 3));
+        assert_eq!(
+            (c.physical_condition_monitor, c.stun_condition_monitor),
+            (10, 0)
+        );
+        let facts = skills::facts(&pool, Edition::SR6).await.unwrap();
+        personafix_core::engine::sr6_matrix::connect(&mut c, &facts, &Default::default());
+        let matrix = &c.sr6.as_ref().unwrap().matrix;
+        let persona = matrix.persona.as_ref().unwrap();
+        let values: Vec<i32> = persona.attributes.iter().map(|a| a.value).collect();
+        assert_eq!(values, [0, 11, 4, 5]);
+        assert_eq!((persona.name.as_str(), matrix.modes.len()), ("Gnat", 0));
+        assert_eq!(draft.skills[0].rating, 4);
+        personafix_core::engine::sr6::arm(&mut c);
+        let sheet = c.sr6.as_ref().unwrap();
+        assert!(sheet.weapons.is_empty() && sheet.play.walk == 0);
+        let line = &draft.qualities[0].data.as_ref().unwrap()["play"]["lines"][0];
+        assert_eq!(line["text"], "Digging + Resonance vs. Firewall: annoys");
+        assert!(build(&pool, &order("gnat", 0, &[])).await.is_err());
     }
 
     #[tokio::test]

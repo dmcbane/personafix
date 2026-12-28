@@ -92,6 +92,22 @@ export default ({ page, shot, newCampaign }) => {
       await page.click("⚔ Play");
       await page.text("// Powers");
       await shot("critters-sr6-spirit-play");
+
+      await newCampaign("SR6");
+      await choose("Kind of critter", "Sprites");
+      await nth("critters", 0);
+      await number("Force of the critter", "3");
+      await page.click("Make critter");
+      await page.text("Character Builder");
+      await save();
+      await shot("critters-sr6-sprite");
+      await page.click("⚔ Play");
+      await page.until("one monitor", () => !document.body.innerText.includes("// Stun"));
+      await page.text("Attack Rating");
+      await page.text("Legal actions (");
+      await page.until("no body to move or strike with", () => !/Move: |Unarmed Combat/.test(document.body.innerText));
+      await page.evaluate(() => [...document.querySelectorAll("*")].findLast((e) => e.textContent === "// Matrix")?.scrollIntoView());
+      await shot("critters-sr6-sprite-play");
     },
 
     async "SR4 critters: a dog belongs to its owner and is played"() {

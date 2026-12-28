@@ -299,6 +299,9 @@ async fn lifestyles_survive_an_export() {
             "security",
             "bonuslp",
             "notes",
+            "city",
+            "district",
+            "borough",
             "trustfund",
         ];
         let fields = fields.map(|f| home.field(f).to_string());
@@ -322,6 +325,9 @@ async fn lifestyles_survive_an_export() {
             split: true,
             months: 3,
             notes: "Third floor".to_string(),
+            city: "Boston & Sprawl".to_string(),
+            district: "North".to_string(),
+            borough: "Docks".to_string(),
             ..Default::default()
         };
         let empty = homes::plan(&pool, &draft, wanted.clone()).await.unwrap();

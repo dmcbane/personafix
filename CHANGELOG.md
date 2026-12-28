@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.122.0] - 2026-12-27
+
+### Added
+
+- SR6 sprites can be characters of their own, like spirits: made by themselves, or from a sprite that a technomancer has compiled. They have their level for skills and mental attributes, and the persona, initiative and Matrix monitor of their kind.
+- An SR5 lifestyle can say where it is: city, district and part of the district. The app suggests those of the game data with their security rating; any other name can be written. They go into Chummer files and come back.
+
 ## [0.121.0] - 2026-12-27
 
 ### Added

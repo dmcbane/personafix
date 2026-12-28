@@ -483,5 +483,9 @@
   "{name} in the off hand": "{name} na mão inábil",
   "In the off hand (-2 dice)": "Na mão inábil (-2 dados)",
   "Highest Essence": "Essência máxima",
-  "Points, negative for less": "Pontos, negativos para menos"
+  "Points, negative for less": "Pontos, negativos para menos",
+  "City": "Cidade",
+  "District": "Distrito",
+  "Part of the district": "Bairro do distrito",
+  "Security rating {rating}": "Nível de segurança {rating}"
 }

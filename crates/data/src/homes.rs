@@ -44,6 +44,10 @@ pub struct Plan {
     pub bonus: u32,
     pub months: u32,
     pub notes: String,
+    /// SR5: where it is. Any names will do.
+    pub city: String,
+    pub district: String,
+    pub borough: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -80,6 +84,28 @@ pub struct Home {
     pub takes_bonus: bool,
     pub problems: Vec<Said>,
     pub item: OwnedItem,
+    /// SR5: those the game data knows.
+    pub cities: Vec<City>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct City {
+    pub name: String,
+    pub districts: Vec<District>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct District {
+    pub name: String,
+    /// Such as "AA". Empty if it isn't known, or differs from borough to borough.
+    pub security: String,
+    pub boroughs: Vec<Borough>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct Borough {
+    pub name: String,
+    pub security: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
@@ -200,7 +226,44 @@ pub async fn plan(pool: &SqlitePool, draft: &CharacterDraft, plan: Plan) -> Data
         home.item.data["trustfund"] = funded.clone();
     }
     price(&mut home, draft)?;
+    if draft.edition == Edition::SR5 {
+        home.cities = cities(pool).await?;
+    }
     Ok(home)
+}
+
+/// Data without any is no problem: the names are only suggestions.
+async fn cities(pool: &SqlitePool) -> DataResult<Vec<City>> {
+    let one_or_more = |data: &Value, field: &str| match &data[field] {
+        Value::Null => vec![],
+        Value::Array(all) => all.clone(),
+        one => vec![one.clone()],
+    };
+    let named = |data: &Value| {
+        let field = |name| text(data, name).to_string();
+        (field("name"), field("secRating"))
+    };
+    let district = |data: &Value| {
+        let (name, security) = named(data);
+        let boroughs = one_or_more(data, "borough");
+        let boroughs = boroughs.iter().map(named);
+        District {
+            name,
+            security,
+            boroughs: boroughs
+                .map(|(name, security)| Borough { name, security })
+                .collect(),
+        }
+    };
+    let all = shop::every(pool, Edition::SR5, "lifestyles/cities").await?;
+    let city = |(listing, data): (shop::Listing, Value)| City {
+        name: listing.name,
+        districts: one_or_more(&data, "district")
+            .iter()
+            .map(district)
+            .collect(),
+    };
+    Ok(all.into_iter().map(city).collect())
 }
 
 /// A home without and with a quality: of all kinds of lifestyles the first that takes it, or else
@@ -281,6 +344,8 @@ pub struct Rent {
     pub per: String,
     /// Made of parts that can be changed.
     pub planned: bool,
+    /// SR5: borough, district and city.
+    pub place: String,
     pub notes: String,
 }
 
@@ -323,6 +388,12 @@ pub fn rents(draft: &CharacterDraft) -> DataResult<Vec<Rent>> {
                 Edition::SR5 => true,
                 Edition::SR6 => data.get("parts").is_some(),
             },
+            place: ["borough", "district", "city"]
+                .map(|field| text(data, field))
+                .into_iter()
+                .filter(|name| !name.is_empty())
+                .collect::<Vec<_>>()
+                .join(", "),
             notes: text(data, "notes").to_string(),
         });
     }
@@ -685,6 +756,8 @@ fn fifth(book: &Book, mut plan: Plan, draft: &CharacterDraft) -> DataResult<Home
         "roommates": plan.roommates.to_string(), "percentage": plan.percentage.to_string(),
         "splitcostwithroommates": if plan.split { "True" } else { "False" },
         "bonuslp": plan.bonus.to_string(), "increment": increment, "notes": plan.notes,
+        "city": plan.city.trim(), "district": plan.district.trim(),
+        "borough": plan.borough.trim(),
     });
     for (field, value) in fields.as_object().into_iter().flatten() {
         data[field.as_str()] = value.clone();
@@ -1025,6 +1098,9 @@ fn read(book: &Book, edition: Edition, item: &OwnedItem) -> Result<Plan, DataErr
             _ => amount("months", 1)?,
         },
         notes: text(data, "notes").to_string(),
+        city: text(data, "city").to_string(),
+        district: text(data, "district").to_string(),
+        borough: text(data, "borough").to_string(),
         ..Default::default()
     };
     // As the price reads it.
@@ -1320,6 +1396,8 @@ mod tests {
         let mut wanted = empty("Low");
         // Comforts from 2 to 3: a point, and a tenth more. A negative quality gives a point.
         wanted.levels = levels(&[("Comforts", 1)]);
+        wanted.city = "Seattle".to_string();
+        wanted.district = "A new one".to_string();
         wanted.qualities = vec![Chosen {
             id: id("Rough Neighborhood"),
             ..Default::default()
@@ -1331,6 +1409,12 @@ mod tests {
         assert_eq!(home.problems, Vec::<Said>::new());
         let again = plan_of(&pool, Edition::SR5, &home.item).await.unwrap();
         assert_eq!(again, home.plan);
+        // It costs the same anywhere, and the data only suggests names.
+        assert_eq!(home.item.field("city"), "Seattle");
+        assert_eq!(home.item.field("district"), "A new one");
+        let known = home.cities.iter().find(|c| c.name == "Seattle").unwrap();
+        let rated = known.districts.iter().flat_map(|d| &d.boroughs);
+        assert!(rated.clone().count() > 0 && rated.clone().all(|b| !b.security.is_empty()));
         wanted.qualities.push(Chosen {
             id: id("Safety Third"),
             choice: "Fire".to_string(),

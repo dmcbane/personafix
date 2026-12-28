@@ -2,6 +2,7 @@ import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { OwnedItem } from "../../store/types";
 import { fmtErr } from "../../utils";
+import Suggest from "../Suggest";
 import { useItemOwner } from "../itemOwner";
 import { Block, Button, Check, Count, FIELD, Finder, Line, Problem, Remove, Text, Value, useAnswer } from "../magic/parts";
 import { anything, k, name, num, rich, said, t, tn, type Said } from "../../lang";
@@ -54,7 +55,20 @@ interface Rent {
   price: number;
   per: Period;
   planned: boolean;
+  /** SR5: borough, district and city. */
+  place: string;
   notes: string;
+}
+
+/** A place in a city. `security`: such as "AA"; empty if it isn't known. */
+interface Area {
+  name: string;
+  security: string;
+}
+
+interface City {
+  name: string;
+  districts: (Area & { boroughs: Area[] })[];
 }
 
 interface Level {
@@ -84,6 +98,9 @@ interface Plan {
   bonus: number;
   months: number;
   notes: string;
+  city: string;
+  district: string;
+  borough: string;
 }
 
 interface Extra {
@@ -112,6 +129,8 @@ interface Home {
   takes_bonus: boolean;
   problems: Said[];
   item: OwnedItem;
+  /** SR5: what the game data suggests. */
+  cities: City[];
 }
 
 const NEW: Plan = {
@@ -126,6 +145,9 @@ const NEW: Plan = {
   bonus: 0,
   months: 1,
   notes: "",
+  city: "",
+  district: "",
+  borough: "",
 };
 
 const yen = (n: number) => `${num((Math.ceil(n - 0.001) || 0))}¥`;
@@ -133,6 +155,23 @@ const lp = (n: number) => t("{n} LP", { n: `${n > 0 ? "+" : ""}${n}` });
 const levelShown = (level: Level) => (level.shown ? said(level.shown) : anything(level.name));
 const extraShown = (e: { name: string }) => name("lifestyles/qualities", e.name);
 const categoryShown = (e: Extra) => name(["lifestyles/categories", ""], e.category);
+
+/** Where a lifestyle is. Any name will do; the game data suggests some. */
+function Place({ plan, cities, set }: { plan: Plan; cities: City[]; set: (part: Partial<Plan>) => void }) {
+  const names = (all: { name: string }[] | undefined) => (all ?? []).map((a) => a.name);
+  const city = cities.find((c) => c.name === plan.city);
+  const district = city?.districts.find((d) => d.name === plan.district);
+  const borough = district?.boroughs.find((b) => b.name === plan.borough);
+  const security = borough?.security || district?.security;
+  return (
+    <div className="flex gap-2 flex-wrap items-center">
+      <Suggest value={plan.city} onChange={(city) => set({ city })} options={names(cities)} placeholder={t("City")} />
+      <Suggest value={plan.district} onChange={(district) => set({ district })} options={names(city?.districts)} placeholder={t("District")} />
+      <Suggest value={plan.borough} onChange={(borough) => set({ borough })} options={names(district?.boroughs)} placeholder={t("Part of the district")} />
+      {security && <Text>{t("Security rating {rating}", { rating: security })}</Text>}
+    </div>
+  );
+}
 
 /** Lifestyles: what they cost to keep, and new ones made of parts. */
 export default function Homes() {
@@ -161,7 +200,7 @@ export default function Homes() {
       <Block title={t("Where you live")}>
         <Problem text={error || problem} />
         {rents?.map((r) => ({ ...r, says: PERIODS[r.per], called: { name: anything(r.name) } })).map((r) => (
-          <Line key={r.id} name={r.called.name} details={r.notes}>
+          <Line key={r.id} name={r.called.name} details={[r.place, r.notes].filter(Boolean).join(" · ")}>
             <Value>{t(r.says.price, { price: yen(r.price) })}</Value>
             <Text>{paid(r.months, r.per)}</Text>
             {nuyen === null ? (
@@ -239,6 +278,7 @@ function Planner({ plan, setPlan }: { plan: Plan; setPlan: (plan: Plan | null) =
           </select>
         )}
       </div>
+      {edition === "SR5" && <Place plan={plan} cities={home.cities} set={set} />}
       <div className="flex gap-3 flex-wrap">
         {home.aspects.map((a) => (
           <label key={a.name} className="flex items-center gap-1 text-xs font-mono text-cyber-text-dim">

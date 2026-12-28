@@ -178,6 +178,10 @@ export default ({ page, shot, newCampaign }) => ({
     await page.click("Build a lifestyle");
     await page.fill("Name of the place", "The Loft");
     await pick(page, "Lifestyle", 3);
+    await page.fill("City", "Seattle");
+    await page.fill("District", "Auburn");
+    await page.fill("Part of the district", "Covington");
+    await page.text("Security rating B");
     await pick(page, "Comforts", 1);
     await page.select("Rough Neighborhood");
     await page.click("Add to the place");
@@ -190,6 +194,7 @@ export default ({ page, shot, newCampaign }) => ({
     await shot("people-home");
     await page.click("Move in");
     await page.text("paid for 1 month");
+    await page.text("Covington, Auburn, Seattle");
     await page.click("Rebuild The Loft");
     await page.click("Lower Room-mates");
     await page.text("Points 1/4");

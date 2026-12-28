@@ -394,6 +394,12 @@ pub fn pools(c: &ComputedCharacter, facts: &[SkillFacts]) -> Pools {
     pools
 }
 
+/// A sprite that is a character of its own.
+fn is_sprite(limits: &RacialLimits) -> bool {
+    let critter = limits.critter.as_ref().and_then(|c| c.sr6.as_ref());
+    critter.is_some_and(|c| !c.matrix.is_empty())
+}
+
 /// Fills in what needs the pools.
 pub fn arm(c: &mut ComputedCharacter) {
     let extras = sr6_traits::extras(&c.base);
@@ -417,6 +423,11 @@ pub fn arm(c: &mut ComputedCharacter) {
     c.drugs = drugs::of(&c.base.items);
     let mut weapons = arms::of(&user, &mut notes);
     weapons.extend(sr6_arts::weapons(&c.base, &user, &mut notes));
+    if c.base.racial_limits.as_ref().is_some_and(is_sprite) {
+        // Without a body there are no fists and no steps.
+        weapons.retain(|w| !w.id.is_empty());
+        (play.walk, play.sprint) = (0, 0);
+    }
     let vehicles = rides::of(&user, &mut notes);
     c.unapplied.extend(notes);
     let magic = sr6_magic::of(c);

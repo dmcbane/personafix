@@ -160,6 +160,8 @@ export function useAsked(saved: ComputedCharacter | undefined, names: string[]) 
 /** How far a character gets on foot (p. 42, 44). */
 export function OnFoot({ saved }: { saved: ComputedCharacter }) {
   const { walk, sprint, halved } = onFoot(saved);
+  // A sprite has no body.
+  if (saved.sr6?.play.walk === 0) return null;
   const run = halved ? t("Sprint: half of {metres} m and 1 m a hit, rounded up", { metres: sprint }) : t("Sprint: {metres} m and 1 m a hit", { metres: sprint });
   return (
     <p className="mt-2 text-xs font-mono text-cyber-text-dim" data-on-foot={walk}>

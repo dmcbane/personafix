@@ -6,7 +6,7 @@ use crate::engine::sr6_gear::{
     armor,
     bonuses::{Bonuses, MOST_DICE},
 };
-use crate::engine::sr6_traits;
+use crate::engine::{sr6_matrix::emerged::sprite_monitor, sr6_traits};
 use crate::model::{
     attributes::{Metatype, RacialLimits},
     belongings::Belongings,
@@ -23,6 +23,11 @@ use crate::say;
 pub const MOST_IN_PLAY: u8 = 9;
 
 pub struct SR6Rules;
+
+/// Force or level of a critter.
+fn critter_level(limits: &RacialLimits) -> u8 {
+    limits.critter.as_ref().map_or(0, |c| c.force)
+}
 
 impl CharacterRules for SR6Rules {
     fn creation_method(&self) -> &str {
@@ -79,8 +84,14 @@ impl CharacterRules for SR6Rules {
         let (boxes, stun) = match critter.map_or("", |c| &c.monitor) {
             "Body" => (boxes, 0),
             "Willpower" => (stun, 0),
+            "Matrix" => {
+                let level = i32::from(limits.map_or(0, critter_level));
+                (sprite_monitor(level), 0)
+            }
             _ => (boxes, stun),
         };
+        let printed = limits.and_then(|l| l.critter.as_ref()?.initiative);
+        let printed = printed.map(i32::from);
         let own = critter.map_or(self.initiative_dice(), |c| c.initiative_dice);
         let dice = i32::from(own) + bonuses.initiative_dice();
         let dice = dice.clamp(1, MOST_DICE) as u8;
@@ -105,8 +116,8 @@ impl CharacterRules for SR6Rules {
             animal: None,
             physical_condition_monitor: boxes.clamp(0, 255) as u8,
             stun_condition_monitor: stun as u8,
-            initiative: self
-                .initiative_score(attributes.reaction, attributes.intuition)
+            initiative: printed
+                .unwrap_or_else(|| self.initiative_score(attributes.reaction, attributes.intuition))
                 .saturating_add(bonuses.initiative())
                 .max(0),
             initiative_dice: dice,

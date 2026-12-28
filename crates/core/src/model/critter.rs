@@ -43,8 +43,11 @@ pub struct Critter {
 pub struct Sr6Critter {
     pub initiative_dice: u8,
     pub major_actions: u8,
-    /// "Body" or "Willpower": the only condition monitor comes from that. "": it has both.
+    /// "Body", "Willpower" or, for a sprite, "Matrix": the only condition monitor comes from
+    /// that. "": it has both.
     pub monitor: String,
+    /// A sprite's Attack, Sleaze, Data Processing and Firewall. Empty for all others.
+    pub matrix: Vec<i32>,
     /// The optional powers it was made with.
     pub powers: Vec<String>,
 }

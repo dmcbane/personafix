@@ -4,7 +4,11 @@
 use std::collections::BTreeMap;
 
 use personafix_core::{
-    engine::{expr, sr6, sr6_magic::tradition::SPIRIT},
+    engine::{
+        expr, sr6,
+        sr6_magic::tradition::SPIRIT,
+        sr6_matrix::{self, emerged},
+    },
     model::{character::ComputedCharacter, edition::Edition},
     rules::{sr6::SR6Rules, traits::CharacterRules},
 };
@@ -69,7 +73,10 @@ async fn animals_are_as_printed() {
     let options = critters::list(&pool, Edition::SR6).await.unwrap();
     let mut wrong = vec![];
     let (mut same, mut seen) = (0, 0);
-    for option in options.iter().filter(|o| o.force_for_power == 0) {
+    for option in options
+        .iter()
+        .filter(|o| o.force_for_power == 0 && !o.sprite)
+    {
         let c = made(&pool, option, if option.ask.is_empty() { 0 } else { 7 }).await;
         let printed = &expected[&option.name];
         seen += 1;
@@ -148,6 +155,59 @@ async fn spirits_are_as_their_formulas_say() {
         }
     }
     assert!(seen > 0);
+}
+
+/// A sprite's sheet has the numbers that its technomancer sees (p. 191-194).
+#[tokio::test]
+#[ignore = "needs game_data.db from the user's own books"]
+async fn sprites_are_as_their_technomancer_sees_them() {
+    let pool = game().await;
+    let options = critters::list(&pool, Edition::SR6).await.unwrap();
+    let options: Vec<_> = options.iter().filter(|o| o.sprite).collect();
+    assert_eq!(options.len(), 5);
+    let facts = skills::facts(&pool, Edition::SR6).await.unwrap();
+    let matrix_facts = personafix_data::sr6_matrix::facts(&pool).await.unwrap();
+    for option in options {
+        let (json,): (String,) = sqlx::query_as(
+            "SELECT data_json FROM catalog WHERE edition = 'SR6' AND kind = 'streams/spirits' AND id = ?",
+        )
+        .bind(&option.id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let entry: Value = serde_json::from_str(&json).unwrap();
+        for level in 1..=8 {
+            let mut c = made(&pool, option, level).await;
+            sr6_matrix::connect(&mut c, &facts, &matrix_facts);
+            let name = &option.name;
+            assert_eq!(c.unapplied, Vec::<String>::new(), "{name}");
+            let printed = |field: &str| {
+                let formula = entry[field].as_str().unwrap();
+                emerged::formula(formula, level.into()).unwrap()
+            };
+            let now = (c.initiative, i32::from(c.initiative_dice));
+            assert_eq!(now, printed("initiative"), "{name} {level}");
+            let boxes = 8 + (i32::from(level) + 1) / 2;
+            assert_eq!(i32::from(c.physical_condition_monitor), boxes);
+            let matrix = &c.sr6.as_ref().unwrap().matrix;
+            let persona = matrix.persona.as_ref().unwrap();
+            let fields = ["attack", "sleaze", "dataProcessing", "firewall"];
+            for (attribute, field) in persona.attributes.iter().zip(fields) {
+                assert_eq!(attribute.value, printed(field).0.max(0), "{name} {field}");
+            }
+            // Level for the skill and level for the attribute, unless the lower of Attack and
+            // Sleaze takes dice.
+            let known = matrix.actions.iter().filter(|a| {
+                let mut skills = entry["skillList"].as_array().unwrap().iter();
+                skills.any(|s| a.test.starts_with(s.as_str().unwrap()))
+            });
+            assert!(known.clone().count() > 5);
+            for action in known {
+                let left = (2 * i32::from(level) - action.less).max(0);
+                assert_eq!(action.pool, Some(left), "{name} {}", action.name);
+            }
+        }
+    }
 }
 
 /// Two racial traits have no description in the books.

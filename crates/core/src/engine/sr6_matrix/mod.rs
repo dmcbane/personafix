@@ -75,6 +75,11 @@ pub fn connect(c: &mut ComputedCharacter, skills: &[SkillFacts], facts: &Facts) 
         }
         resonance
     });
+    let sprite = emerged::sprite_persona(c);
+    let is_sprite = sprite.is_some();
+    if let Some(own) = sprite {
+        setup = own;
+    }
     let mut matrix = Sr6Matrix {
         resonance,
         devices: setup.devices,
@@ -92,6 +97,8 @@ pub fn connect(c: &mut ComputedCharacter, skills: &[SkillFacts], facts: &Facts) 
             device_rating: setup.device_rating,
         };
         matrix.modes = match matrix.resonance.as_ref().filter(|r| r.in_use) {
+            // It has only one initiative, that of its entry.
+            _ if is_sprite => vec![],
             // p. 189: without the bonus points
             Some(r) => surfer.modes(r.attributes[1].base + r.attributes[2].base, false),
             None => surfer.modes(surfer.rank(), true),

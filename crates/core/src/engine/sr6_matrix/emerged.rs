@@ -170,7 +170,7 @@ pub fn echoes(c: &ComputedCharacter) -> impl Iterator<Item = &OwnedItem> {
 }
 
 /// A sprite's number, such as "L + 7" or "(L x 2) +5 + 3D6", and its dice.
-fn formula(text: &str, level: i32) -> Result<(i32, i32), Said> {
+pub fn formula(text: &str, level: i32) -> Result<(i32, i32), Said> {
     let plain: String = text.chars().filter(|c| !c.is_whitespace()).collect();
     let (mut value, mut dice) = (0i32, 0i32);
     for term in plain.replace('-', "+-").split('+') {
@@ -191,6 +191,28 @@ fn formula(text: &str, level: i32) -> Result<(i32, i32), Said> {
         }
     }
     Ok((value, dice))
+}
+
+/// Boxes of a sprite (p. 191). The book doesn't say how to round; characters round up.
+pub fn sprite_monitor(level: i32) -> i32 {
+    8 + (level + 1) / 2
+}
+
+/// The persona of a sprite that is a character of its own.
+pub fn sprite_persona(c: &ComputedCharacter) -> Option<Setup> {
+    let critter = c.base.racial_limits.as_ref()?.critter.as_ref()?;
+    let own = &critter.sr6.as_ref()?.matrix;
+    if own.is_empty() {
+        return None;
+    }
+    let name = c.base.metatype.name().to_string();
+    Some(Setup {
+        persona: Some(persona(name, vec![], own, &[])),
+        // p. 192
+        device_rating: critter.force.into(),
+        gives: ["Resonance".to_string()].into(),
+        ..Default::default()
+    })
 }
 
 fn sprite(item: &OwnedItem) -> Result<Sr6Sprite, Said> {
@@ -225,8 +247,7 @@ fn sprite(item: &OwnedItem) -> Result<Sr6Sprite, Said> {
         attributes,
         initiative,
         initiative_dice,
-        // The book doesn't say how to round; characters round up.
-        condition_monitor: 8 + (level + 1) / 2,
+        condition_monitor: sprite_monitor(level),
         skills: names.filter_map(Value::as_str).map(String::from).collect(),
         pool: level * 2,
         powers,
