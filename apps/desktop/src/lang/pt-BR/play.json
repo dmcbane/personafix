@@ -1135,5 +1135,14 @@
     "one": "Ampliar por um ponto",
     "many": "Ampliar por {n} de pontos",
     "other": "Ampliar por {n} pontos"
-  }
+  },
+  "Apprentice": "Aprendiz",
+  "Enchanter": "Encantador",
+  "Explorer": "Explorador",
+  "Aware": "Consciente",
+  "Learns one kind of spell and calls one kind of spirit": "Aprende um só tipo de magia e chama um só tipo de espírito",
+  "Perceives and fights on the astral plane, without spells or spirits": "Percebe o plano astral e luta nele, sem magias nem espíritos",
+  "Perceives the astral plane, without spells or spirits": "Percebe o plano astral, sem magias nem espíritos",
+  "An apprentice has to choose a kind of spell and a kind of spirit": "Um aprendiz precisa escolher um tipo de magia e um tipo de espírito",
+  "Only one skill group comes free with the magic priority": "Só um grupo de perícias vem de graça com a prioridade de magia"
 }

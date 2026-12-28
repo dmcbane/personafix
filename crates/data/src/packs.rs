@@ -534,7 +534,10 @@ impl Filling<'_> {
                 Some(aspected) => aspected,
                 None => return,
             },
-            _ => return,
+            other => match MagicTradition::of_quality(other) {
+                Some(lesser) => lesser,
+                None => return,
+            },
         };
         let method = self.draft.build.as_ref().map(|b| b.method);
         if self.draft.edition != Edition::SR4

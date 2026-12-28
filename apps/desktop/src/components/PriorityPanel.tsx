@@ -4,6 +4,7 @@ import {
   PRIORITY_CATEGORIES,
   PRIORITY_TABLE,
   PRIORITY_VALUE,
+  lesserTalent,
   sr5SpecialPoints,
   startingMagic,
   type PriorityCategory,
@@ -20,6 +21,10 @@ const TRADITIONS: { value: MagicTradition; label: string; desc: string }[] = [
   { value: "AspectedSorcery", label: k("Aspected Magician: Sorcery"), desc: k("Only casts spells, performs rituals and counters magic") },
   { value: "AspectedConjuring", label: k("Aspected Magician: Conjuring"), desc: k("Only summons, binds and banishes spirits") },
   { value: "AspectedEnchanting", label: k("Aspected Magician: Enchanting"), desc: k("Only makes preparations and foci, and breaks them") },
+  { value: "Apprentice", label: k("Apprentice"), desc: k("Learns one kind of spell and calls one kind of spirit") },
+  { value: "Enchanter", label: k("Enchanter"), desc: k("Only makes preparations and foci, and breaks them") },
+  { value: "Explorer", label: k("Explorer"), desc: k("Perceives and fights on the astral plane, without spells or spirits") },
+  { value: "Aware", label: k("Aware"), desc: k("Perceives the astral plane, without spells or spirits") },
   { value: "Technomancer", label: k("Technomancer"), desc: k("Uses Resonance and Complex Forms instead of magic") },
 ];
 
@@ -32,9 +37,11 @@ export default function PriorityPanel() {
   if (!draft || !draft.priority_selection) return null;
 
   const selection = draft.priority_selection;
+  const build = draft.build;
 
   const sr4 = draft.build?.sr4;
-  const traditions = TRADITIONS.filter((one) => !sr4 || PRIORITY_LEVELS.some((level) => talentAt(sr4, level, one.value)));
+  // Those of other books are only there if the table uses the book.
+  const traditions = TRADITIONS.filter((one) => PRIORITY_LEVELS.some((level) => startingMagic(draft.build, level, one.value) > 0));
 
   const describe = (category: PriorityCategory, level: PriorityLevel): string => {
     if (category === "resources") {
@@ -47,12 +54,15 @@ export default function PriorityPanel() {
     }
     if (sr4 && category === "attributes") return String(sr4.attributes[level] ?? 0);
     if (sr4 && category === "skills") return `${sr4.skills[level]?.points ?? 0}/${sr4.skills[level]?.groups ?? 0}`;
+    if (category === "magic_or_resonance") {
+      const more = traditions.filter((one) => lesserTalent(build, level, one.value));
+      return [t(PRIORITY_TABLE[category][level]), ...more.map((one) => `${t(one.label)} (${startingMagic(build, level, one.value)})`)].join(", ");
+    }
     if (category !== "metatype") return t(PRIORITY_TABLE[category][level]);
     const points = limits && (sr4 ? specialPoints(sr4, limits, level) : sr5SpecialPoints(limits, level));
     return points == null ? t("Not available") : t("{n} special", { n: points });
   };
 
-  const build = draft.build;
   const sumToTen = build?.method === "SumToTen";
   const total = PRIORITY_CATEGORIES.reduce((sum, c) => sum + PRIORITY_VALUE[selection[c.key]], 0);
   const allowed = (level: PriorityLevel) =>

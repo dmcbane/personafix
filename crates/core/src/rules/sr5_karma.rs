@@ -91,7 +91,7 @@ pub fn special_start(base: &CharacterBase, build: &BuildSettings) -> Option<u8> 
         if is_point_buy(build) {
             return Some(1);
         }
-        sr5_priority::starting_magic(priority?.magic_or_resonance, tradition)
+        sr5_priority::start(build, priority?.magic_or_resonance, tradition)
     })
 }
 

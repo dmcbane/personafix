@@ -66,7 +66,8 @@ export default function SkillPanel() {
   const setSpecializationKarma = useCharacterStore((s) => s.setSpecializationKarma);
   const setFreeSkill = useCharacterStore((s) => s.setFreeSkill);
   const freeSkillRating = useCharacterStore((s) => s.freeSkillRating);
-  const freeGroup = useCharacterStore((s) => s.freeGroup);
+  const freeSkillNames = useCharacterStore((s) => s.freeSkillNames);
+  const freeGroups = useCharacterStore((s) => s.freeGroups);
   const setFreeGroup = useCharacterStore((s) => s.setFreeGroup);
   const validate = useCharacterStore((s) => s.validate);
   const learning = useCharacterStore((s) => s.learning);
@@ -124,7 +125,8 @@ export default function SkillPanel() {
     draft.skill_groups.flatMap((g) => g.skills.map((name) => [name, g.rating] as const)),
   );
   // The priority's free skills are magical or matrix ones; an adept can choose any.
-  const canBeFree = (category: string) =>
+  const canBeFree = ({ name, category }: Skill) =>
+    freeSkillNames ? freeSkillNames.includes(name) :
     draft.magic_tradition === "Adept" ||
     (draft.magic_tradition === "Technomancer"
       ? ["Resonance Active", "Technical Active"].includes(category)
@@ -372,7 +374,7 @@ export default function SkillPanel() {
                     onChange={(change) => changeSkillKarma(skill.id, change)}
                   />
                 )}
-                {isSR5 && freeSkillRating > 0 && canBeFree(skill.category) && (
+                {isSR5 && freeSkillRating > 0 && canBeFree(skill) && (
                   <label className="flex items-center gap-1 text-xs font-mono text-cyber-text-dim">
                     <input
                       type="checkbox"
@@ -524,15 +526,15 @@ export default function SkillPanel() {
                     onChange={(change) => changeGroupKarma(g.name, change)}
                   />
                 )}
-                {isSR5 && (freeGroup?.[0] === g.name || (g.free ?? 0) > 0) && (
+                {isSR5 && (freeGroups?.[0].includes(g.name) || (g.free ?? 0) > 0) && (
                   <label className="flex items-center gap-1 text-xs font-mono text-cyber-text-dim">
                     <input
                       type="checkbox"
                       aria-label={t("{name} free with priority", { name: groupShown(g.name) })}
                       checked={(g.free ?? 0) > 0}
-                      onChange={(e) => setFreeGroup(g.name, e.target.checked ? freeGroup?.[1] ?? 0 : 0)}
+                      onChange={(e) => setFreeGroup(g.name, e.target.checked ? freeGroups?.[1] ?? 0 : 0)}
                     />
-                    {t("free at {n}", { n: freeGroup?.[0] === g.name ? freeGroup[1] : g.free ?? 0 })}
+                    {t("free at {n}", { n: freeGroups?.[0].includes(g.name) ? freeGroups[1] : g.free ?? 0 })}
                   </label>
                 )}
                 <button

@@ -1133,5 +1133,14 @@
     "one": "Le doper pour un point",
     "many": "Le doper pour {n} de points",
     "other": "Le doper pour {n} points"
-  }
+  },
+  "Apprentice": "Apprenti",
+  "Enchanter": "Enchanteur",
+  "Explorer": "Explorateur",
+  "Aware": "Conscient",
+  "Learns one kind of spell and calls one kind of spirit": "Apprend un seul type de sorts et appelle un seul type d'esprits",
+  "Perceives and fights on the astral plane, without spells or spirits": "Perçoit le plan astral et y combat, sans sorts ni esprits",
+  "Perceives the astral plane, without spells or spirits": "Perçoit le plan astral, sans sorts ni esprits",
+  "An apprentice has to choose a kind of spell and a kind of spirit": "Un apprenti doit choisir un type de sorts et un type d'esprits",
+  "Only one skill group comes free with the magic priority": "Un seul groupe de compétences est gratuit avec la priorité de magie"
 }

@@ -368,6 +368,8 @@ pub async fn options(
         options.retain(|o| !listed(node, "@exclude").contains(o));
         if asked("limitspiritcategory").is_some_and(|node| node == "") {
             let spirits = magic::names(pool, edition, "traditions/spirits").await?;
+            // Whoever is limited like this has no skill for those.
+            options.retain(|o| o != "Enchantments");
             return Ok(Some(Pick {
                 parts: vec![options, spirits],
                 ..Default::default()

@@ -302,7 +302,19 @@ impl<'a> Sheet<'a> {
         let adept = matches!(talent, Some(T::Adept | T::MysticAdept | T::AlternateMystic));
         let technomancer = talent == Some(T::Technomancer);
         out.flag("adept", adept);
-        let magician = talent.is_some() && !technomancer && talent != Some(T::Adept);
+        let magician = match talent {
+            Some(T::Adept | T::Technomancer | T::Explorer | T::Aware) | None => false,
+            Some(
+                T::Magician
+                | T::MysticAdept
+                | T::AlternateMystic
+                | T::AspectedSorcery
+                | T::AspectedConjuring
+                | T::AspectedEnchanting
+                | T::Apprentice
+                | T::Enchanter,
+            ) => true,
+        };
         out.flag("magician", magician);
         out.flag("technomancer", technomancer);
         out.flag("ai", c.ai.is_some());

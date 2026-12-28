@@ -25,6 +25,7 @@ pub mod rule_table;
 pub mod said;
 pub mod skills;
 pub mod sr4_priorities;
+pub mod sr5_talents;
 pub mod sr6;
 pub mod sr6_life;
 pub mod sr6_methods;

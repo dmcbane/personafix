@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.142.0] - 2026-12-28
+
+### Added
+
+- SR5: Apprentice, Enchanter, Explorer and Aware (Forbidden Arcana) can be chosen with a magic priority, when the table
+  uses that book. Each has its Magic, its free skill group or skills, and learns only what its talent allows. Their
+  qualities also open the magic screens in the other build methods and in play. What they get follows the game data.
+
+### Fixed
+
+- SR5: Chummer files with an Enchanter or an Apprentice came in as full magicians, and those with an Explorer or an
+  Aware without a talent. They keep their own now, also when written back. Characters imported before have to be
+  imported again, and those made here with karma and one of these qualities made anew, for their magic screens to open.
+- SR5: an apprentice's kind of spell isn't offered as a kind of spirit any more.
+- SR5: apprentices, enchanters and the aware have no astral Initiative, as only full magicians project (core p. 313).
+  Explorers keep theirs.
+
+### Changed
+
+- SR5: another magic priority or talent takes back the free ratings of skills, as it did those of skill groups.
+
 ## [0.141.0] - 2026-12-28
 
 ### Added

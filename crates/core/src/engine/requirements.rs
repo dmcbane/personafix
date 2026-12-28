@@ -151,6 +151,10 @@ impl Facts {
                 MagicTradition::AspectedSorcery
                 | MagicTradition::AspectedConjuring
                 | MagicTradition::AspectedEnchanting => "Aspected Magician",
+                MagicTradition::Apprentice => "Apprentice",
+                MagicTradition::Enchanter => "Enchanter",
+                MagicTradition::Explorer => "Explorer",
+                MagicTradition::Aware => "Aware",
             }
             .to_string(),
             ..Default::default()

@@ -1115,5 +1115,14 @@
   "Boost it for a point | Boost it for {n} points": {
     "one": "Verstärken für einen Punkt",
     "other": "Verstärken für {n} Punkte"
-  }
+  },
+  "Apprentice": "Lehrling",
+  "Enchanter": "Verzauberer",
+  "Explorer": "Erkunder",
+  "Aware": "Gewahrer",
+  "Learns one kind of spell and calls one kind of spirit": "Lernt eine Art von Zaubern und ruft eine Art von Geistern",
+  "Perceives and fights on the astral plane, without spells or spirits": "Nimmt den Astralraum wahr und kämpft dort, ohne Zauber und Geister",
+  "Perceives the astral plane, without spells or spirits": "Nimmt den Astralraum wahr, ohne Zauber und Geister",
+  "An apprentice has to choose a kind of spell and a kind of spirit": "Ein Lehrling muss eine Art von Zaubern und eine Art von Geistern wählen",
+  "Only one skill group comes free with the magic priority": "Mit der Magiepriorität ist nur eine Fertigkeitsgruppe kostenlos"
 }

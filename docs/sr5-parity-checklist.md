@@ -33,7 +33,7 @@ Status legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` parked
 - [x] Technomancer: buys complex forms; fading instead of drain — *P8-1 done*
 - [x] Tradition selection for Magicians (Hermetic / Shaman / etc.) — *PC-9, 0.67.0; choosing the spirits of a custom one is PF-29*
 - [x] Mentor Spirit selection (quality-like, adds bonuses) — *PC-9, 0.67.0*
-- [ ] Aspected Magician — *PF-3*
+- [x] Aspected Magician — *PF-3*
 
 ## Contacts
 

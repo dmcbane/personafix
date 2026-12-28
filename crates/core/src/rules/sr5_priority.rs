@@ -10,6 +10,7 @@ use crate::model::{
     character::CharacterDraft,
     magic::MagicTradition,
     priority::{PriorityLevel, PrioritySelection},
+    sr5_talents::Sr5Talent,
 };
 use crate::say;
 
@@ -57,7 +58,21 @@ pub fn core_metatype_grants(metatype: &Metatype) -> Vec<PriorityGrant> {
         .collect()
 }
 
-/// Starting Magic or Resonance for a tradition at a priority level. None: not available there.
+/// What a level gives one of the talents that come from the game data.
+fn talent(build: &BuildSettings, level: PriorityLevel, of: MagicTradition) -> Option<&Sr5Talent> {
+    let mut rows = build.sr5_talents.iter();
+    rows.find(|t| t.tradition == of && t.level == level)
+}
+
+/// Starting Magic or Resonance for a talent of whatever book. None: not available at that level.
+pub fn start(build: &BuildSettings, level: PriorityLevel, tradition: MagicTradition) -> Option<u8> {
+    match tradition.quality() {
+        Some(_) => Some(talent(build, level, tradition)?.magic),
+        None => starting_magic(level, tradition),
+    }
+}
+
+/// Starting Magic or Resonance by the core rulebook. None: not available there.
 pub fn starting_magic(level: PriorityLevel, tradition: MagicTradition) -> Option<u8> {
     use MagicTradition::*;
     use PriorityLevel::{A, B, C, D, E};
@@ -73,6 +88,8 @@ pub fn starting_magic(level: PriorityLevel, tradition: MagicTradition) -> Option
         | (Magician | MysticAdept | Technomancer, D)
         // Only SR6 has them.
         | (AlternateMystic, _)
+        // The game data has these.
+        | (Apprentice | Enchanter | Explorer | Aware, _)
         | (_, E) => None,
     }
 }
@@ -117,6 +134,24 @@ pub fn free_group(level: PriorityLevel, tradition: MagicTradition) -> Option<(&'
     Some((tradition.aspect()?, rating))
 }
 
+/// The skill groups one of which comes free with the priority, and its rating.
+pub fn free_groups_of(level: PriorityLevel, draft: &CharacterDraft) -> Option<(Vec<String>, u8)> {
+    let tradition = draft.magic_tradition?;
+    if let Some((name, rating)) = free_group(level, tradition) {
+        return Some((vec![name.to_string()], rating));
+    }
+    let given = talent(draft.build.as_ref()?, level, tradition)?;
+    (!given.groups.is_empty()).then(|| (given.groups.clone(), given.rating))
+}
+
+/// The only skills that can come free with the priority. None: it doesn't name them.
+pub fn free_skill_names(level: PriorityLevel, draft: &CharacterDraft) -> Option<&[String]> {
+    let tradition = draft.magic_tradition?;
+    tradition.quality()?;
+    let given = talent(draft.build.as_ref()?, level, tradition);
+    Some(given.map_or(&[], |t| &t.skills))
+}
+
 /// Depth of an A.I. before points and karma, which it gets instead of Magic.
 pub fn starting_depth(level: PriorityLevel) -> u8 {
     use PriorityLevel::*;
@@ -143,6 +178,12 @@ pub fn free_ai_skills(level: PriorityLevel) -> (usize, u8) {
 /// Free skills of whatever the character is.
 pub fn free_skills_of(level: PriorityLevel, draft: &CharacterDraft) -> (usize, u8) {
     match (draft.magic_tradition, draft.attributes.depth) {
+        (Some(tradition), _) if tradition.quality().is_some() => {
+            let given = draft.build.as_ref();
+            let given = given.and_then(|b| talent(b, level, tradition));
+            let given = given.filter(|t| !t.skills.is_empty());
+            given.map_or((0, 0), |t| (t.count, t.rating))
+        }
         (Some(tradition), _) => free_skills(level, tradition),
         (None, Some(_)) => free_ai_skills(level),
         (None, None) => (0, 0),

@@ -22,7 +22,7 @@ use crate::engine::{
     people::contacts,
     qualities, resolver,
     resonance::{self, SpecialLoss},
-    sheet, stacker, two_forms,
+    sheet, spell_limits, stacker, two_forms,
 };
 
 use super::{
@@ -43,12 +43,18 @@ impl SR5Rules {
         level: PriorityLevel,
         error: &mut dyn FnMut(&str, Said),
     ) {
-        let group = draft
-            .magic_tradition
-            .and_then(|t| sr5_priority::free_group(level, t));
-        for own in draft.skill_groups.iter().filter(|g| g.free > 0) {
-            let most = group.filter(|(name, _)| *name == own.name);
-            let rating = most.map_or(0, |(_, rating)| rating);
+        let group = sr5_priority::free_groups_of(level, draft);
+        let free_groups = draft.skill_groups.iter().filter(|g| g.free > 0);
+        if group.is_some() && free_groups.clone().count() > 1 {
+            error(
+                "skill_groups",
+                say!("Only one skill group comes free with the magic priority"),
+            );
+        }
+        for own in free_groups {
+            let most = group.as_ref();
+            let most = most.filter(|(names, _)| names.contains(&own.name));
+            let rating = most.map_or(0, |(_, rating)| *rating);
             if own.free > rating || own.free > own.rating {
                 error(
                     "skill_groups",
@@ -73,7 +79,13 @@ impl SR5Rules {
                 ),
             );
         }
-        for skill in free.filter(|s| s.free > rating || s.free > s.rating) {
+        let named = sr5_priority::free_skill_names(level, draft);
+        for skill in free {
+            let fits = named.is_none_or(|names| names.contains(&skill.name));
+            let rating = if fits { rating } else { 0 };
+            if skill.free <= rating && skill.free <= skill.rating {
+                continue;
+            }
             error(
                 &format!("skills.{}", skill.name),
                 say!(
@@ -139,6 +151,12 @@ impl SR5Rules {
             error(
                 "magic_tradition",
                 say!("A character with natural Magic can't have Resonance"),
+            );
+        }
+        if tradition == MagicTradition::Apprentice && !spell_limits::kind_chosen(&base) {
+            error(
+                "qualities",
+                say!("An apprentice has to choose a kind of spell and a kind of spirit"),
             );
         }
         if level == Some(PriorityLevel::E) {
@@ -320,9 +338,7 @@ impl CharacterRules for SR5Rules {
                 Budget::new("skill_groups", k("Groups"), accounts.group_points, groups),
             ]);
             let (count, _) = sr5_priority::free_skills_of(priority.magic_or_resonance, draft);
-            let group = draft
-                .magic_tradition
-                .and_then(|t| sr5_priority::free_group(priority.magic_or_resonance, t));
+            let group = sr5_priority::free_groups_of(priority.magic_or_resonance, draft);
             if group.is_some() {
                 let used = draft.skill_groups.iter().filter(|g| g.free > 0).count();
                 lines.push(Budget::new("free_groups", k("Free groups"), used as i64, 1));

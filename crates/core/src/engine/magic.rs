@@ -209,7 +209,8 @@ fn astral(c: &ComputedCharacter) -> Option<PersonaInitiative> {
     // known not to be one.
     let magician = matches!(
         c.base.magic_tradition,
-        None | Some(MagicTradition::Magician)
+        // An explorer's book came after that rule, and we don't have it to look it up.
+        None | Some(MagicTradition::Magician | MagicTradition::Explorer)
     );
     if !magician || natural_magic::dormant(&c.base).is_some() {
         return None;

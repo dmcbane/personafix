@@ -549,6 +549,8 @@ export interface BuildSettings {
   resources: Partial<Record<PriorityLevel, number>>;
   /** SR4: what the priorities give. */
   sr4?: Sr4Priorities | null;
+  /** SR5: talents of other books than the core rulebook. */
+  sr5_talents?: Sr5Talent[];
   /** SR6: the rest of the priority table. */
   sr6?: Sr6Priorities | null;
   /** SR6: how else than with priorities the character is made. */
@@ -1500,7 +1502,20 @@ export type MagicTradition =
   | "Technomancer"
   | "AspectedSorcery"
   | "AspectedConjuring"
-  | "AspectedEnchanting";
+  | "AspectedEnchanting"
+  | LesserTalent;
+
+/** SR5 talents that aren't in the core rulebook. Each comes with the quality of its name. */
+export type LesserTalent = "Apprentice" | "Enchanter" | "Explorer" | "Aware";
+
+/** What one letter gives one of them. */
+export interface Sr5Talent {
+  level: PriorityLevel;
+  tradition: MagicTradition;
+  magic: number;
+  /** Code of the book. */
+  source: string;
+}
 
 export interface CharacterDraft {
   name: string;

@@ -61,8 +61,10 @@ interface CharacterState {
   budget: Budget[];
   /** Rating of the skills that come free with an SR5 magic priority. */
   freeSkillRating: number;
-  /** The skill group that comes free with it, and its rating. */
-  freeGroup: [string, number] | null;
+  /** The only skills that can come free with it; null when it doesn't name them. */
+  freeSkillNames: string[] | null;
+  /** The skill groups one of which comes free with it, and its rating. */
+  freeGroups: [string[], number] | null;
   /** What can be learned, and how far. */
   learning: Learning | null;
   nativeLanguages: number;
@@ -231,6 +233,10 @@ const TALENTS: Record<string, MagicTradition> = {
   Adept: "Adept",
   "Mystic Adept": "MysticAdept",
   Technomancer: "Technomancer",
+  Apprentice: "Apprentice",
+  Enchanter: "Enchanter",
+  Explorer: "Explorer",
+  Aware: "Aware",
 };
 
 /** By the skill group chosen for the quality. */
@@ -315,8 +321,11 @@ function withoutNaturalMagic(draft: CharacterDraft) {
   };
 }
 
-/** Skill groups when the priority for magic, or what it is for, changes: none is free any more. */
-const paidGroups = (draft: CharacterDraft) => draft.skill_groups.map((g) => ({ ...g, free: 0 }));
+/** Skills and groups when the priority for magic, or what it is for, changes: none is free any more. */
+const allPaid = (draft: CharacterDraft) => ({
+  skills: draft.skills.map((s) => ({ ...s, free: 0 })),
+  skill_groups: draft.skill_groups.map((g) => ({ ...g, free: 0 })),
+});
 
 /** Without the talent there is nothing to cast with. */
 const NO_TALENT = (draft: CharacterDraft) => ({
@@ -331,7 +340,8 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
   budget: [],
   essence: 600,
   freeSkillRating: 0,
-  freeGroup: null,
+  freeSkillNames: null,
+  freeGroups: null,
   learning: null,
   nativeLanguages: 1,
   itemCosts: {},
@@ -488,7 +498,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
       draft: {
         ...draft,
         ...withTalent(draft, tradition),
-        ...(draft.priority_selection && { skill_groups: paidGroups(draft) }),
+        ...(draft.priority_selection && allPaid(draft)),
         attributes: {
           ...draft.attributes,
           magic: !isTech && tradition && startingVal > 0 ? startingVal : null,
@@ -891,7 +901,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
         ...draft,
         priority_selection: newSelection,
         ...(newTradition !== draft.magic_tradition && withTalent(draft, newTradition)),
-        ...(category === "magic_or_resonance" && { skill_groups: paidGroups(draft) }),
+        ...(category === "magic_or_resonance" && allPaid(draft)),
         attributes: newAttrs,
       },
     });
@@ -908,7 +918,8 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
         budget: Budget[];
         essence: number;
         free_skill_rating: number;
-        free_group: [string, number] | null;
+        free_skill_names: string[] | null;
+        free_groups: [string[], number] | null;
         item_costs: Record<string, number>;
         contacts: Contact[];
         knowledge_skills: KnowledgeSkill[] | null;
@@ -934,7 +945,7 @@ export const useCharacterStore = create<CharacterState>((set, get) => ({
       });
       // A newer draft has its own check on the way.
       if (get().draft !== draft) return;
-      set({ validationErrors: review.errors, budget: review.budget, essence: review.essence, freeSkillRating: review.free_skill_rating, freeGroup: review.free_group, learning: review.learning, nativeLanguages: review.native_languages, itemCosts: review.item_costs, contactCosts: review.contact_costs, unapplied: review.unapplied, naturalMagic: review.natural_magic, magic: review.magic, sr6Magic: review.sr6_magic, life: review.life, resonance: review.resonance, critter: review.critter, uncounted: review.uncounted, rules: review.rules, otherBooks: review.other_books });
+      set({ validationErrors: review.errors, budget: review.budget, essence: review.essence, freeSkillRating: review.free_skill_rating, freeSkillNames: review.free_skill_names, freeGroups: review.free_groups, learning: review.learning, nativeLanguages: review.native_languages, itemCosts: review.item_costs, contactCosts: review.contact_costs, unapplied: review.unapplied, naturalMagic: review.natural_magic, magic: review.magic, sr6Magic: review.sr6_magic, life: review.life, resonance: review.resonance, critter: review.critter, uncounted: review.uncounted, rules: review.rules, otherBooks: review.other_books });
       // Those that come with its metatype and belongings may have changed.
       const { qualities, adept_powers, spells, items, contacts } = review;
       const knowledge_skills = review.knowledge_skills ?? draft.knowledge_skills;

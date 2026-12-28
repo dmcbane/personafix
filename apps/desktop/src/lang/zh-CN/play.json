@@ -1094,5 +1094,14 @@
   },
   "Boost it for a point | Boost it for {n} points": {
     "other": "花{n}点强化"
-  }
+  },
+  "Apprentice": "学徒",
+  "Enchanter": "附魔师",
+  "Explorer": "探索者",
+  "Aware": "觉知者",
+  "Learns one kind of spell and calls one kind of spirit": "只学习一类法术，只召唤一类精魂",
+  "Perceives and fights on the astral plane, without spells or spirits": "能感知星界并在其中战斗，但没有法术和精魂",
+  "Perceives the astral plane, without spells or spirits": "能感知星界，但没有法术和精魂",
+  "An apprentice has to choose a kind of spell and a kind of spirit": "学徒必须选择一类法术和一类精魂",
+  "Only one skill group comes free with the magic priority": "魔法优先级只免费提供一个技能组"
 }

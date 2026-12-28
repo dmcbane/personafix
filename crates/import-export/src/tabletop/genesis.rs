@@ -266,7 +266,12 @@ impl<'a> Sheet<'a> {
             Some(
                 MagicTradition::AspectedSorcery
                 | MagicTradition::AspectedConjuring
-                | MagicTradition::AspectedEnchanting,
+                | MagicTradition::AspectedEnchanting
+                // SR5 only.
+                | MagicTradition::Apprentice
+                | MagicTradition::Enchanter
+                | MagicTradition::Explorer
+                | MagicTradition::Aware,
             ) => "Aspektzauberer",
         }
     }

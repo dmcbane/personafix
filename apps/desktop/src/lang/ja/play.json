@@ -1092,5 +1092,14 @@
   },
   "Boost it for a point | Boost it for {n} points": {
     "other": "{n}点使って強化"
-  }
+  },
+  "Apprentice": "見習い",
+  "Enchanter": "付呪師",
+  "Explorer": "探索者",
+  "Aware": "感知者",
+  "Learns one kind of spell and calls one kind of spirit": "1種類の呪文を学び、1種類の精霊を呼びます",
+  "Perceives and fights on the astral plane, without spells or spirits": "アストラル界を知覚し、そこで戦いますが、呪文も精霊も使えません",
+  "Perceives the astral plane, without spells or spirits": "アストラル界を知覚しますが、呪文も精霊も使えません",
+  "An apprentice has to choose a kind of spell and a kind of spirit": "見習いは呪文の種類と精霊の種類を選ばなければなりません",
+  "Only one skill group comes free with the magic priority": "魔法の優先度で無料になる技能グループは1つだけです"
 }
