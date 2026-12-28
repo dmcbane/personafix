@@ -1617,6 +1617,48 @@ export interface Fight {
   squads: Squad[];
   /** Characters that the game master plays against the group. */
   foes: string[];
+  /** Where the fight is in the Matrix. */
+  host: Host | null;
+}
+
+/** A host, or a node in SR4. The rules are in `src/host.ts`. */
+export interface Host {
+  /** Marks on somebody are kept under this name. */
+  name: string;
+  rating: number;
+  attack: number;
+  sleaze: number;
+  data_processing: number;
+  firewall: number;
+  /** SR4 only, as `system`, `cutting` and `restarting`: hits so far. */
+  response: number;
+  system: number;
+  alert: string;
+  cutting: number;
+  restarting: number;
+  /** The turn in which it last launched IC. */
+  launched: number;
+  /** Characters of the campaign. */
+  inside: string[];
+}
+
+/** What a fighter that is IC does. */
+export interface Ic extends IcKind {
+  kind: string;
+  /** SR4 only, as what follows. */
+  rating: number;
+  program: string;
+  program_rating: number;
+}
+
+export interface IcKind {
+  /** What the target rolls: "INT Firewall". "": it attacks nobody. */
+  defense: string;
+  /** SR5: an attribute of the host. */
+  limit: string;
+  effect: string;
+  source: string;
+  page: string;
 }
 
 /** Opponents who share their Edge and one roll for Initiative. */
@@ -1728,6 +1770,8 @@ export interface Fighter {
   lieutenant: boolean;
   /** Its own copy, which can be changed in the fight. */
   block: Opponent | null;
+  /** A program of the host: its numbers follow from that. */
+  ic: Ic | null;
 }
 
 export interface Pools {

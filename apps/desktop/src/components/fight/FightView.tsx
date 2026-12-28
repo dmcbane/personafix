@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { thrown } from "../../dice";
-import { another, done, enlist, goOn, NEW_FIGHTER, NO_FIGHT, order, roll, start, takeBack, typed, without, wounds, type Now } from "../../fight";
+import { another, done, enlist, goOn, NEW_FIGHTER, NO_FIGHT, order, roll, start, takeBack, typed, without, type Now } from "../../fight";
+import { wounded } from "../../host";
 import { saveCondition } from "../../store/characterStore";
 import type { Hub, Listed } from "../../store/hubs";
 import { useHubStore } from "../../store/hubs";
@@ -14,6 +15,7 @@ import { button, Title } from "../sr6/ui";
 import { t } from "../../lang";
 import FromHub from "./FromHub";
 import Member from "./Group";
+import HostCard from "./HostCard";
 import Opponents from "./Opponents";
 import { card, small } from "./parts";
 import PlaceCard, { type Somebody } from "../place/PlaceCard";
@@ -23,7 +25,7 @@ import Squads from "./Squads";
 
 /** Someone made up, or typed from a copy. Before SR6, wounds count for the Initiative. */
 const ownNumbers = (edition: Edition, f: Fighter): Now =>
-  ({ ...f, initiative: Math.max(0, f.initiative - (edition === "SR6" ? 0 : wounds(f))) });
+  ({ ...f, initiative: Math.max(0, f.initiative - (edition === "SR6" ? 0 : wounded(edition, f))) });
 
 function sheetNumbers(saved: ComputedCharacter, fighter: Fighter): Now {
   const place = placeAt(saved, saved.base.edition === "SR6" ? saved.condition.sr6_matrix.mode : fighter.place);
@@ -127,7 +129,7 @@ export default function FightView({ campaign, house, people, onOpen, onBack }: {
 
   const update = useCallback((next: Fight) => {
     setFight(next);
-    saves.later("fight", () => invoke("save_fight", { campaignId: campaign.id, fight: next.fighters.length > 0 || next.foes.length > 0 ? next : null }));
+    saves.later("fight", () => invoke("save_fight", { campaignId: campaign.id, fight: next.fighters.length > 0 || next.foes.length > 0 || next.host ? next : null }));
   }, [saves, campaign.id]);
   const damage = (id: string, condition: Condition) => {
     setGroup((all) => ({ ...all, [id]: { ...all[id], condition } }));
@@ -198,6 +200,8 @@ export default function FightView({ campaign, house, people, onOpen, onBack }: {
       fighter={fighter}
       now={nowOf(fighter)}
       saved={fighter.character ? group[fighter.character] : undefined}
+      host={fight.host}
+      inside={people.flatMap((p) => (group[p.id] && fight.host?.inside.includes(p.id) ? [group[p.id]] : []))}
       pass={fight.pass}
       next={fighter.id === next}
       tied={tied}
@@ -277,6 +281,7 @@ export default function FightView({ campaign, house, people, onOpen, onBack }: {
               {before && <button className={button} onClick={() => { update(takeBack(before, fight)); setBefore(null); }}>{t("Take back the last turn")}</button>}
             </div>
             {told && <p role="status" className="text-sm text-cyber-green break-words">{told}</p>}
+            <HostCard edition={edition} house={house} fight={fight} group={people.flatMap((p) => group[p.id] ?? [])} onChange={update} onDamage={damage} />
             <Squads edition={edition} fight={fight} onChange={(squad) => update({ ...fight, squads: fight.squads.map((s) => (s.id === squad.id ? squad : s)) })} />
             <div className="space-y-2">
               {placed.map((o) => row(o.fighter, o.tied))}
@@ -293,6 +298,7 @@ export default function FightView({ campaign, house, people, onOpen, onBack }: {
             {ending && (
               <div className="flex flex-wrap items-center gap-2 text-sm">
                 <span>{t("Its opponents go. Damage of your campaign's characters stays.")}</span>
+                {fight.host && <span>{edition === "SR4" ? t("The node goes, too.") : t("The host goes, too.")}</span>}
                 <button className={button} onClick={() => { setEnding(false); setBefore(null); update({ ...NO_FIGHT, foes: fight.foes }); }}>{t("End it")}</button>
                 <button className={button} onClick={() => setEnding(false)}>{t("Cancel")}</button>
               </div>

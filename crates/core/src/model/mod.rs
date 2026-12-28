@@ -10,6 +10,7 @@ pub mod details;
 pub mod edition;
 pub mod fight;
 pub mod gear;
+pub mod host;
 pub mod house_rules;
 pub mod improvements;
 pub mod items;

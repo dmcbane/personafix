@@ -14,6 +14,7 @@ pub mod form_options;
 pub mod grants;
 pub mod homes;
 pub mod house_shop;
+pub mod ic;
 pub mod layer;
 pub mod life_modules;
 pub mod magic;

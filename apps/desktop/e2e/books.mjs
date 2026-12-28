@@ -24,6 +24,7 @@ export default [
   "SR5 surroundings: the worst of light, weather and range counts",
   "SR6 surroundings: a modifier, noise and a barrier of one's own",
   "SR6 fight: the order stands, opponents and damage",
+  "SR6 hosts: IC from the book, one in each round",
   "SR6 gear: buy, fit, save, reopen and use it in play",
   "SR6 in German: a life path",
   "SR6 in German: a mage uses reagents and makes a focus",

@@ -65,6 +65,46 @@ steps, and two conditions at the worst step. The numbers here are invented:
    "set": { "dice": "-9 -8 -7 -5" } }]
 ```
 
+## Hosts and IC (`src/host.ts`, `model/host.rs`)
+
+"A host with IC…" (SR4: "A node with IC…") adds one to the fight. It is part of the fight, and goes when that ends.
+SR4A p. 236-238, SR5 p. 246-249, SR6 core p. 185-187.
+
+| | Initiative | Boxes | Attack | Damage takes dice |
+|---|---|---|---|---|
+| SR4 | rating + Response of the node, 3 passes | 8 + half the rating | rating + program | yes |
+| SR5 | Data Processing + rating, 4D6 | 8 + half the host's rating | rating x 2, limited | no (p. 228) |
+| SR6 | Data Processing x 2, 3D6 | rating x 2 | rating x 2, with the host's Attack Rating | no |
+
+- The numbers of IC follow the host: change the host, and all that runs in it changes.
+- SR5 and SR6: one of each kind, as many as the rating, and one launched at the beginning of each turn.
+  Before the fight begins any number can run. IC that has crashed makes room for another one like it.
+- Tick who is inside. Each piece of IC then shows what they roll against it, with their wounds. Damage of
+  their device, boosts and Full Matrix Defense aren't in that number.
+- SR5: marks of the host are the "Marks on you" of the character, under the name of the host. They are saved
+  with the character, like damage, and stay after the fight. At an Overwatch Score of 40 the host can take
+  its three marks at once.
+- SR4: an alert, and the two extended tests that throw somebody out. All IC that runs counts for the first.
+- What a hit does is a text. Lost attributes, link-lock and crashed programs are up to the table.
+- Readings: the SR5 book gives no Initiative attribute for IC, which has no Intuition; the rating stands in
+  for it, as a Device Rating does for mental attributes (p. 237). SR6 takes dice for damaged devices
+  (p. 174), and IC is none.
+
+The IC of the SR5 core rulebook comes from Chummer's data. The rest are entries of the kind `hosts/ic`, read
+by `crates/data/src/ic.rs`: for SR5 in the private files below, for SR6 in `vendor/sr6-book/corrections/`. The
+defense is an attribute and one of the icon, or `none`. `{Icon: Rating}` and the like become numbers of
+the host. This one is invented:
+
+```json
+[{ "kind": "hosts/ic", "add": "goose", "name": "Goose", "source": "SR5", "page": "1",
+   "set": { "defense": "CHA Sleaze", "limit": "Attack", "effect": "{Icon: Rating} feathers fly" } }]
+```
+
+```json
+[{ "add": { "kind": "hosts/ic", "id": "sr6-hosts-ic-goose", "name": "Goose", "category": "", "source": "SR6",
+   "page": "1", "defense": "CHA Sleaze", "effect": "{Icon: Rating} feathers fly" } }]
+```
+
 ## Groups of opponents (`src/fight.ts`)
 
 Those with the same "Belongs to" and Professional Rating are one group. SR4A p. 280-281, SR5 p. 379-381,

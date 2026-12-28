@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.134.0] - 2026-12-28
+
+### Added
+
+- Game master: a host with its IC, or a node in SR4, as part of the fight. IC has its Initiative, boxes and
+  dice from the host, and shows what those inside roll against it.
+- One of each kind, no more than the rating and one in each turn (SR5, SR6). Alerts, cutting the
+  connection and restarting (SR4). Marks and convergence (SR5).
+- The IC of the SR5 core rulebook is in the public data; that of other books can be entered from your own.
+
 ## [0.133.1] - 2026-12-28
 
 ### Fixed

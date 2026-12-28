@@ -4,7 +4,10 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use super::opponent::Opponent;
+use super::{
+    host::{Host, Ic},
+    opponent::Opponent,
+};
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -19,6 +22,8 @@ pub struct Fight {
     /// Characters of the campaign that the game master plays against the group. It outlasts the
     /// fight.
     pub foes: Vec<String>,
+    /// Where the fight is in the Matrix.
+    pub host: Option<Host>,
 }
 
 /// Opponents that act as one group: they share their Edge and one roll for Initiative.
@@ -78,6 +83,8 @@ pub struct Fighter {
     pub lieutenant: bool,
     /// Its own copy, which can be changed in the fight.
     pub block: Option<Opponent>,
+    /// A program of the [`Host`]: its numbers follow from that.
+    pub ic: Option<Ic>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]

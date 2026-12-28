@@ -1,20 +1,25 @@
 import { useState } from "react";
-import { isDown, numbersOf, scoreOf, wounds, type Now } from "../../fight";
+import { isDown, numbersOf, scoreOf, type Now } from "../../fight";
+import { wounded } from "../../host";
 import { initiativeShown } from "../../store/helpers";
 import { ASTRAL, placesOf } from "../../store/initiative";
-import type { ComputedCharacter, Edition, Fighter, Opponent } from "../../store/types";
+import type { ComputedCharacter, Edition, Fighter, Host, Opponent } from "../../store/types";
 import { Check } from "../magic/parts";
 import { button, field, RemoveButton } from "../sr6/ui";
 import { t, within } from "../../lang";
 import { BlockEditor, BlockShown } from "./Block";
+import IcLine from "./IcLine";
 import { Monitor, small } from "./parts";
 
 /** Someone in the fight. `saved`: a character of the campaign. */
-export default function Row({ edition, fighter, now, saved, pass, next, tied, onChange, onDamage, onScore, onActed, onRead, onRemove, onAnother, onKeep }: {
+export default function Row({ edition, fighter, now, saved, host, inside, pass, next, tied, onChange, onDamage, onScore, onActed, onRead, onRemove, onAnother, onKeep }: {
   edition: Edition;
   fighter: Fighter;
   now: Now;
   saved: ComputedCharacter | undefined;
+  host: Host | null;
+  /** Those in the host. */
+  inside: ComputedCharacter[];
   pass: number;
   /** It is this one's turn. */
   next: boolean;
@@ -32,7 +37,7 @@ export default function Row({ edition, fighter, now, saved, pass, next, tied, on
   const [editing, setEditing] = useState(false);
   const { block } = fighter;
   // SR6 core p. 203.
-  const lost = fighter.character ? 0 : wounds(now, edition === "SR6" && fighter.squad !== null ? 2 : 3);
+  const lost = fighter.character ? 0 : wounded(edition, fighter);
   const gone = fighter.character !== null && !saved;
   const score = scoreOf(edition, fighter, now, pass);
   const places = saved && edition !== "SR6" ? placesOf(saved) : [];
@@ -88,6 +93,7 @@ export default function Row({ edition, fighter, now, saved, pass, next, tied, on
         </div>
       )}
       {!gone && <Check label={t("{name} is on the other side in this fight", { name: fighter.name })} checked={fighter.against} onChange={(against) => onChange({ against })}>{t("On the other side")}</Check>}
+      {fighter.ic && host && <IcLine edition={edition} host={host} ic={fighter.ic} lost={lost} targets={inside} />}
       {block && (
         <details className="text-xs">
           <summary className="cursor-pointer text-cyber-text-dim">{t("Stat block of {name}", { name: fighter.name })}</summary>
