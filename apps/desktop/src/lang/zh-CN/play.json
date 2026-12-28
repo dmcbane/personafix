@@ -1081,5 +1081,18 @@
   "Notes on single things and contacts aren't in the file": "文件中不包含关于单个物品和人脉的备注",
   "Single weapons have other dice here than there, as for a focus or a smartlink that isn't used: {names}": "由于法器或未使用的智能链接等原因，个别武器在这里的骰子与那里不同：{names}",
   "Dice of ammunition aren't in the file: {names}": "文件中不包含弹药带来的骰子：{names}",
-  "Edge that is spent has to be entered there": "已花费的边缘需要在那里输入"
+  "Edge that is spent has to be entered there": "已花费的边缘需要在那里输入",
+  "A point goes every lunar month.": "每个太阴月失去一点。",
+  "Draining a point: Charisma + Magic, Extended Test (10 − the victim's Essence, 1 minute). The victim resists addiction with Willpower (2).": "吸取一点：魅力＋魔力，延续检定（10 − 受害者的精华，1分钟）。受害者以意志（2）抵抗成瘾。",
+  "Without Magic no powers work but Enhanced Senses and Natural Weapon.": "没有魔力时，除强化感官和天生武器外，能力都无法使用。",
+  "Magic above Essence and the grade of initiation is lost, and has to be raised again with karma.": "超过精华加启蒙级别的魔力会失去，必须用业力重新提升。",
+  "One attribute at a time, with Essence drained in the last hour. Half the points are lost at the end.": "每次只能强化一项属性，使用最近一小时内吸取的精华。结束时失去一半点数。",
+  "Only one attribute can be boosted at a time": "每次只能强化一项属性",
+  "A boost takes {n} points of Essence": "强化需要{n}点精华",
+  "A point goes every month. | A point goes every {n} months.": {
+    "other": "每{n}个月失去一点。"
+  },
+  "Boost it for a point | Boost it for {n} points": {
+    "other": "花{n}点强化"
+  }
 }

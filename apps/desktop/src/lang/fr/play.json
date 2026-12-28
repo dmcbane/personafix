@@ -1116,5 +1116,22 @@
   "Notes on single things and contacts aren't in the file": "Les notes sur des objets précis et des contacts ne sont pas dans le fichier",
   "Single weapons have other dice here than there, as for a focus or a smartlink that isn't used: {names}": "Certaines armes ont ici d'autres dés que là-bas, par exemple pour un focus ou un smartlink inutilisé : {names}",
   "Dice of ammunition aren't in the file: {names}": "Les dés dus aux munitions ne sont pas dans le fichier : {names}",
-  "Edge that is spent has to be entered there": "La Chance dépensée doit y être saisie"
+  "Edge that is spent has to be entered there": "La Chance dépensée doit y être saisie",
+  "A point goes every lunar month.": "Un point se perd chaque mois lunaire.",
+  "Draining a point: Charisma + Magic, Extended Test (10 − the victim's Essence, 1 minute). The victim resists addiction with Willpower (2).": "Drainer un point : Charisme + Magie, test étendu (10 − Essence de la victime, 1 minute). La victime résiste à l’addiction avec Volonté (2).",
+  "Without Magic no powers work but Enhanced Senses and Natural Weapon.": "Sans Magie, aucun pouvoir ne fonctionne sauf Sens accrus et Arme naturelle.",
+  "Magic above Essence and the grade of initiation is lost, and has to be raised again with karma.": "La Magie au-delà de l’Essence plus le grade d’initiation est perdue et doit être augmentée à nouveau avec du karma.",
+  "One attribute at a time, with Essence drained in the last hour. Half the points are lost at the end.": "Un seul attribut à la fois, avec de l’Essence drainée dans la dernière heure. La moitié des points est perdue à la fin.",
+  "Only one attribute can be boosted at a time": "Un seul attribut peut être dopé à la fois",
+  "A boost takes {n} points of Essence": "Doper un attribut demande {n} points d’Essence",
+  "A point goes every month. | A point goes every {n} months.": {
+    "one": "Un point se perd chaque mois.",
+    "many": "Un point se perd tous les {n} de mois.",
+    "other": "Un point se perd tous les {n} mois."
+  },
+  "Boost it for a point | Boost it for {n} points": {
+    "one": "Le doper pour un point",
+    "many": "Le doper pour {n} de points",
+    "other": "Le doper pour {n} points"
+  }
 }

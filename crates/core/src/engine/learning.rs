@@ -567,6 +567,9 @@ impl Learner<'_> {
             let own = self.critter().and_then(|c| c.magic).or(natural);
             let own = own.unwrap_or((1, usual));
             let most = own.1.saturating_add(self.c.initiation_grade);
+            // What Essence doesn't carry would be gone at once.
+            let fed = feeding::highest_magic(&self.c.base);
+            let most = fed.map_or(most, |most| most.clamp(0, 255) as u8);
             ("magic", "MAG", now, Some((own.0, most)))
         }))
         .chain(a.resonance.map(|now| {

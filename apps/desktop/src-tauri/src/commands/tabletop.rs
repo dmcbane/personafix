@@ -59,8 +59,9 @@ mod tests {
 
     use personafix_core::engine::arms::WeaponStats;
     use personafix_core::engine::{armor, magic, resonance, sheet};
+    use personafix_core::model::attributes::{Metatype, RacialLimits};
     use personafix_core::model::character::{CharacterBase, ComputedCharacter};
-    use personafix_core::model::{attributes::Metatype, edition::Edition};
+    use personafix_core::model::edition::Edition;
     use personafix_core::model::{condition::Condition, magic::MagicTradition};
     use serde_json::{Value, json};
 
@@ -89,18 +90,47 @@ mod tests {
         Ok((file["characters"]["character"].clone(), notes))
     }
 
+    fn human_of_sr6() -> RacialLimits {
+        serde_json::from_value(json!({
+            "metatype": "Human", "edition": "SR6", "body": [1, 6], "agility": [1, 6],
+            "reaction": [1, 6], "strength": [1, 6], "willpower": [1, 6], "logic": [1, 6],
+            "intuition": [1, 6], "charisma": [1, 6], "edge": [1, 5],
+        }))
+        .unwrap()
+    }
+
     async fn written(
         edition: Edition,
         data: Value,
         target: Target,
     ) -> Result<(String, Vec<String>), AppError> {
         let (pool, game) = (setup_test_db().await, setup_game_data_db().await);
+        if edition == Edition::SR6 {
+            // Dice pools need a skill at least.
+            sqlx::query(
+                "INSERT INTO catalog (edition, kind, id, name, category, source, page, data_json) \
+                 VALUES ('SR6', 'skills/skills', 's', 'Firearms', '', '', '', ?)",
+            )
+            .bind(json!({"name": "Firearms", "attribute": "AGI", "untrained": true}).to_string())
+            .execute(&game)
+            .await
+            .unwrap();
+        }
         create_campaign_db(&pool, "c", "Campaign", &edition.to_string())
             .await
             .unwrap();
-        create_character_db(&pool, "a", "c", &edition, "Vex", &Metatype::Human, None)
-            .await
-            .unwrap();
+        let limits = (edition == Edition::SR6).then(human_of_sr6);
+        create_character_db(
+            &pool,
+            "a",
+            "c",
+            &edition,
+            "Vex",
+            &Metatype::Human,
+            limits.as_ref(),
+        )
+        .await
+        .unwrap();
         let base = get_character_base_db(&pool, "a").await.unwrap();
         let mut all = serde_json::to_value(&base).unwrap();
         for (field, value) in data.as_object().unwrap() {
@@ -256,6 +286,65 @@ mod tests {
     }
 
     /// Whatever the module would get wrong has to be right in the file, or in the notes.
+    /// The importers put texts into pages as they are, and a character may be someone else's.
+    #[tokio::test]
+    async fn no_text_becomes_part_of_a_page() {
+        const BAD: &str = "<img src=x onerror=alert(1)></p><script>";
+        let item = |id: &str, kind: &str, data: Value, children: Value| {
+            json!({"id": id, "kind": kind, "catalog_id": "", "name": format!("{id} {BAD}"),
+                "rating": 2, "quantity": 1.0, "choice": BAD, "equipped": true, "data": data,
+                "children": children})
+        };
+        let page = json!({"category": BAD, "source": BAD, "page": BAD, "cost": "1"});
+        let licence = item("licence", "gear/gears", page.clone(), json!([]));
+        let sin = json!({"category": "ID/Credsticks", "source": BAD, "page": BAD});
+        for (edition, target) in [
+            (Edition::SR4, Target::Sr4),
+            (Edition::SR5, Target::Sr5),
+            (Edition::SR6, Target::SixthFoundry),
+            (Edition::SR6, Target::SixthWorld),
+            (Edition::SR6, Target::SixthGerman),
+        ] {
+            let mut fake = item("fake", "gear/gears", sin.clone(), json!([licence.clone()]));
+            fake["name"] = json!("Fake SIN");
+            let (file, _) = written(
+                edition,
+                json!({
+                    "name": BAD,
+                    "notes": BAD,
+                    "contacts": [{"id": "c", "name": BAD, "archetype": BAD, "connection": 1,
+                        "loyalty": 1, "notes": BAD}],
+                    "qualities": [{"id": "q", "name": BAD, "quality_type": "Positive",
+                        "cost": 1, "source": BAD, "page": BAD, "choice": BAD,
+                        "incompatible_with": [], "improvements": []}],
+                    "items": [
+                        fake,
+                        item("thing", "gear/gears", page.clone(), json!([licence.clone()])),
+                        item("home", "lifestyles/lifestyles", page.clone(), json!([licence.clone()])),
+                        item("coat", "armor/armors", page.clone(), json!([licence.clone()])),
+                        item("gun", "weapons/weapons", page.clone(), json!([])),
+                    ],
+                }),
+                target,
+            )
+            .await
+            .unwrap();
+            // As it reads once the XML is taken apart.
+            let texts = match target {
+                Target::Sr4 => {
+                    let file = file.split('<').filter_map(|p| p.split_once('>'));
+                    let texts: String = file.map(|(_, text)| text).collect();
+                    texts.replace("&lt;", "<").replace("&gt;", ">")
+                }
+                _ => file.replace("<p>", "").replace("</p>", ""),
+            };
+            assert!(texts.contains("onerror"), "{target:?}: nothing to see");
+            for tag in ["<img", "<script", "</p>"] {
+                assert!(!texts.contains(tag), "{target:?}: {tag} in {texts}");
+            }
+        }
+    }
+
     #[tokio::test]
     async fn an_sr4_file_has_what_the_module_reads() {
         let item = |id: &str, kind: &str, name: &str, data: Value, children: Value| {
@@ -309,7 +398,7 @@ mod tests {
             let (_, rest) = one.rsplit_once(&format!("<{field}>")).unwrap();
             rest.split('<').next().unwrap().to_string()
         };
-        has("Owes &lt;everybody&gt; &amp; more");
+        has("Owes &lt; everybody&gt; &amp; more");
         // It knows the skill only by the category, and "Gear" has none.
         assert_eq!(of("weapon", "Banger", "category"), "Light Pistols");
         // With all that is fitted to it, which adds nothing a second time.
@@ -614,12 +703,7 @@ mod tests {
             .await
             .unwrap();
         }
-        let limits = serde_json::from_value(json!({
-            "metatype": "Human", "edition": "SR6", "body": [1, 6], "agility": [1, 6],
-            "reaction": [1, 6], "strength": [1, 6], "willpower": [1, 6], "logic": [1, 6],
-            "intuition": [1, 6], "charisma": [1, 6], "edge": [1, 5],
-        }))
-        .unwrap();
+        let limits = human_of_sr6();
         create_campaign_db(&pool, "c", "Campaign", "SR6")
             .await
             .unwrap();
@@ -1025,7 +1109,7 @@ mod tests {
         for (data,) in known {
             let data: Value = serde_json::from_str(&data).unwrap();
             let exotic = data["name"].as_str().unwrap().starts_with("Exotic");
-            for (n, what) in ["Whip <b>", "Net & more"].iter().enumerate() {
+            for (n, what) in ["Whip & <3", "Net & more"].iter().enumerate() {
                 if n == 1 && !exotic {
                     continue;
                 }

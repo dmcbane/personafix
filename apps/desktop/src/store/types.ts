@@ -2147,7 +2147,7 @@ export interface CritterPowers {
     reconnect: number | null;
     /** By code of the attribute. */
     boosts: [string, number][];
-    most_boost: number;
+    most_boost: number; boost_cost: number; one_boost: boolean; reconnects: boolean; months: number;
     days: number;
   } | null;
 }

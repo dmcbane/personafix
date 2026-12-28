@@ -15,7 +15,7 @@ use crate::say;
 use crate::engine::{
     availability, books, changed, critter,
     effects::{EffectKind, Limits, effective_limits},
-    fit,
+    feeding, fit,
     learning::{self, Trait},
     magic, natural_magic, resolver, resonance, sheet, stacker,
 };
@@ -443,7 +443,7 @@ impl CharacterRules for SR4Rules {
             stacker::apply_improvements_to_attributes(&sheet.attributes, &all_improvements);
 
         let left = base.essence();
-        attributes.essence = left.essence.0;
+        attributes.essence = feeding::essence(base);
         let rules = base.rules();
         let grades = &base.purchases;
         let less =
@@ -452,6 +452,9 @@ impl CharacterRules for SR4Rules {
             attributes.magic =
                 (attributes.magic).map(|v| less(v, grades.initiations.len(), left.magic_loss));
         }
+        // Essence can lift it above its maximum (Runner's Companion p. 77).
+        let boost = grades.fed.boosts.get("MAG").copied().unwrap_or(0);
+        attributes.magic = attributes.magic.map(|m| m.saturating_add(boost));
         attributes.resonance =
             (attributes.resonance).map(|v| less(v, grades.submersions.len(), left.resonance_loss));
 

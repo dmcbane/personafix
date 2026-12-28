@@ -1079,5 +1079,18 @@
   "Notes on single things and contacts aren't in the file": "個々の物とコンタクトのメモはファイルに含まれません",
   "Single weapons have other dice here than there, as for a focus or a smartlink that isn't used: {names}": "フォーカスや使われていないスマートリンクなどのため、一部の武器はここと取り込み先でダイスが異なります：{names}",
   "Dice of ammunition aren't in the file: {names}": "弾薬によるダイスはファイルに含まれません：{names}",
-  "Edge that is spent has to be entered there": "使用済みのエッジは取り込み先で入力する必要があります"
+  "Edge that is spent has to be entered there": "使用済みのエッジは取り込み先で入力する必要があります",
+  "A point goes every lunar month.": "1太陰月ごとに1点失う。",
+  "Draining a point: Charisma + Magic, Extended Test (10 − the victim's Essence, 1 minute). The victim resists addiction with Willpower (2).": "1点を吸収する：魅力＋魔力の継続テスト（10 − 犠牲者のエッセンス、1分）。犠牲者は意志力（2）で依存症に抵抗する。",
+  "Without Magic no powers work but Enhanced Senses and Natural Weapon.": "魔力がなければ、強化感覚と自然武器以外のパワーは使えない。",
+  "Magic above Essence and the grade of initiation is lost, and has to be raised again with karma.": "エッセンス＋イニシエーションの階梯を超える魔力は失われ、カルマで再び上げる必要がある。",
+  "One attribute at a time, with Essence drained in the last hour. Half the points are lost at the end.": "一度に一つの能力値だけ、直近1時間に吸収したエッセンスを使う。終了時に点の半分を失う。",
+  "Only one attribute can be boosted at a time": "一度に強化できる能力値は一つだけです",
+  "A boost takes {n} points of Essence": "強化にはエッセンスが{n}点必要です",
+  "A point goes every month. | A point goes every {n} months.": {
+    "other": "{n}か月ごとに1点失われます。"
+  },
+  "Boost it for a point | Boost it for {n} points": {
+    "other": "{n}点使って強化"
+  }
 }

@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.141.0] - 2026-12-28
+
+### Added
+
+- SR4: the Infected who live on Essence drain, lose and use it on the play screen. Magic above Essence and grade is
+  lost and raised again with karma, and a boost takes two points, of which one comes back (core p. 294-298,
+  Runner's Companion p. 77).
+
+### Fixed
+
+- SR4: the qualities of the Infected and of drakes bring their powers and weaknesses. None of them were given before.
+  A character made earlier gets them with the next entry in its history.
+- SR4 and SR5: nosferatu and mutaqua hold three times the natural maximum of Essence, and lose a point more rarely.
+- SR4 and SR5: those who live on Essence can raise Magic as far as Essence and grade go. Beyond it the new point was
+  paid for and gone at once.
+
+### Security
+
+- Names and notes in files for virtual tabletops can't begin an HTML tag any more. A character that came from someone
+  else could have put a script into FoundryVTT. Files written before are best written again.
+
 ## [0.140.0] - 2026-12-28
 
 ### Added

@@ -1100,5 +1100,20 @@
   "Notes on single things and contacts aren't in the file": "Notizen zu einzelnen Dingen und Connections stehen nicht in der Datei",
   "Single weapons have other dice here than there, as for a focus or a smartlink that isn't used: {names}": "Einzelne Waffen haben hier andere Würfel als dort, etwa durch einen Fokus oder ein ungenutztes Smartlink: {names}",
   "Dice of ammunition aren't in the file: {names}": "Würfel durch Munition stehen nicht in der Datei: {names}",
-  "Edge that is spent has to be entered there": "Ausgegebenes Edge muss dort eingetragen werden"
+  "Edge that is spent has to be entered there": "Ausgegebenes Edge muss dort eingetragen werden",
+  "A point goes every lunar month.": "Jeden Mondmonat geht ein Punkt verloren.",
+  "Draining a point: Charisma + Magic, Extended Test (10 − the victim's Essence, 1 minute). The victim resists addiction with Willpower (2).": "Einen Punkt entziehen: Charisma + Magie, Ausgedehnte Probe (10 − Essenz des Opfers, 1 Minute). Das Opfer widersteht der Sucht mit Willenskraft (2).",
+  "Without Magic no powers work but Enhanced Senses and Natural Weapon.": "Ohne Magie wirken keine Kräfte außer Geschärfte Sinne und Natürliche Waffe.",
+  "Magic above Essence and the grade of initiation is lost, and has to be raised again with karma.": "Magie über Essenz plus Initiationsgrad geht verloren und muss mit Karma neu gesteigert werden.",
+  "One attribute at a time, with Essence drained in the last hour. Half the points are lost at the end.": "Immer nur ein Attribut, mit Essenz, die in der letzten Stunde entzogen wurde. Die Hälfte der Punkte geht am Ende verloren.",
+  "Only one attribute can be boosted at a time": "Es kann immer nur ein Attribut verstärkt sein",
+  "A boost takes {n} points of Essence": "Eine Verstärkung braucht {n} Punkte Essenz",
+  "A point goes every month. | A point goes every {n} months.": {
+    "one": "Ein Punkt geht jeden Monat verloren.",
+    "other": "Ein Punkt geht alle {n} Monate verloren."
+  },
+  "Boost it for a point | Boost it for {n} points": {
+    "one": "Verstärken für einen Punkt",
+    "other": "Verstärken für {n} Punkte"
+  }
 }

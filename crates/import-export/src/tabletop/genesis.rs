@@ -21,7 +21,7 @@ use personafix_core::rules::martial_arts::{ART, TECHNIQUE};
 use personafix_core::say;
 use serde_json::{Map, Value, json};
 
-use super::{Made, title_case};
+use super::{Made, disarm, title_case};
 use crate::own_notes;
 
 pub(super) const METAMAGIC: &str = "metamagic/metamagics";
@@ -109,7 +109,8 @@ const MODES: &Words = &[
 
 pub(super) fn file(c: &ComputedCharacter, extras: &Extras, german: bool) -> Result<Made, Said> {
     let sheet = Sheet::new(c, extras, german)?;
-    let file = sheet.character();
+    let mut file = sheet.character();
+    disarm(&mut file);
     Ok(Made {
         text: format!("{file:#}"),
         notes: sheet.notes(),

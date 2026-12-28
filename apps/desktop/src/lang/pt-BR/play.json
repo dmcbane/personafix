@@ -1118,5 +1118,22 @@
   "Notes on single things and contacts aren't in the file": "As anotações sobre coisas específicas e contatos não estão no arquivo",
   "Single weapons have other dice here than there, as for a focus or a smartlink that isn't used: {names}": "Algumas armas têm aqui dados diferentes de lá, por exemplo por um foco ou um smartlink sem uso: {names}",
   "Dice of ammunition aren't in the file: {names}": "Os dados de munição não estão no arquivo: {names}",
-  "Edge that is spent has to be entered there": "O Edge gasto precisa ser cadastrado lá"
+  "Edge that is spent has to be entered there": "O Edge gasto precisa ser cadastrado lá",
+  "A point goes every lunar month.": "Um ponto se perde a cada mês lunar.",
+  "Draining a point: Charisma + Magic, Extended Test (10 − the victim's Essence, 1 minute). The victim resists addiction with Willpower (2).": "Drenar um ponto: Carisma + Magia, Teste Prolongado (10 − Essência da vítima, 1 minuto). A vítima resiste ao vício com Vontade (2).",
+  "Without Magic no powers work but Enhanced Senses and Natural Weapon.": "Sem Magia, nenhum poder funciona além de Sentidos Aguçados e Arma Natural.",
+  "Magic above Essence and the grade of initiation is lost, and has to be raised again with karma.": "A Magia acima da Essência mais o grau de iniciação é perdida e precisa ser aumentada de novo com carma.",
+  "One attribute at a time, with Essence drained in the last hour. Half the points are lost at the end.": "Um atributo por vez, com Essência drenada na última hora. Metade dos pontos se perde no fim.",
+  "Only one attribute can be boosted at a time": "Só um atributo pode ser ampliado por vez",
+  "A boost takes {n} points of Essence": "Ampliar exige {n} pontos de Essência",
+  "A point goes every month. | A point goes every {n} months.": {
+    "one": "Um ponto se perde a cada mês.",
+    "many": "Um ponto se perde a cada {n} de meses.",
+    "other": "Um ponto se perde a cada {n} meses."
+  },
+  "Boost it for a point | Boost it for {n} points": {
+    "one": "Ampliar por um ponto",
+    "many": "Ampliar por {n} de pontos",
+    "other": "Ampliar por {n} pontos"
+  }
 }

@@ -105,6 +105,39 @@ async fn an_infected_has_its_powers_and_the_one_it_picked() {
     assert!(critter::offers(&pool, &d).await.unwrap().is_empty());
 }
 
+/// SR4's data has them beside the bonus of the quality, not in it.
+#[tokio::test]
+#[ignore = "needs game_data.db"]
+async fn an_infected_of_sr4_has_its_powers() {
+    let pool = game().await;
+    let mut d = draft(&pool, Edition::SR4, "Human", None).await;
+    d.qualities = vec![quality(&pool, Edition::SR4, "Infected: Vampire", "").await];
+    let notes = settle(&pool, &mut d, 6.0).await.unwrap();
+    assert_eq!(notes, Vec::<String>::new());
+    let mine = labels(&d);
+    let data = d.qualities[0].data.as_ref().unwrap();
+    assert_eq!(
+        mine.len(),
+        data["powers"]["power"].as_array().unwrap().len()
+    );
+    let now = SR4Rules.apply_improvements(&d.as_base(), &[]);
+    assert_eq!(now.unapplied, Vec::<String>::new());
+    let feeding = personafix_core::engine::feeding::of(&now).unwrap();
+    assert_eq!((feeding.now, feeding.most), (500, 1200));
+    settle(&pool, &mut d, 6.0).await.unwrap();
+    assert_eq!(labels(&d), mine);
+    // Those from a Chummer file have ids of their own.
+    let mut imported = d.clone();
+    for (n, item) in imported.items.iter_mut().enumerate() {
+        item.id = format!("file{n}");
+    }
+    settle(&pool, &mut imported, 6.0).await.unwrap();
+    assert_eq!(labels(&imported), mine);
+    d.qualities.clear();
+    settle(&pool, &mut d, 6.0).await.unwrap();
+    assert_eq!(labels(&d), Vec::<String>::new());
+}
+
 #[tokio::test]
 #[ignore = "needs game_data.db"]
 async fn metatypes_bring_theirs() {

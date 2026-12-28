@@ -1,4 +1,5 @@
-// SR5: the Infected drain Essence, lose it and use it (core p. 396-397 and 401, Run Faster p. 141).
+// The Infected drain Essence, lose it and use it (SR5 core p. 396-397 and 401, Run Faster p. 141; SR4A p. 294-298,
+// Runner's Companion p. 77).
 
 const pause = () => new Promise((r) => setTimeout(r, 300));
 
@@ -58,5 +59,47 @@ export default ({ page, shot, newCampaign }) => ({
     await shows(page, "Without Magic", false);
     await page.click("Lose a point for good");
     await shows(page, "Essence: 0.00 of 11.00");
+  },
+
+  async "SR4 infected: lost Magic is bought again, and boosts cost two points"() {
+    await newCampaign("SR4");
+    await page.click("Start Building");
+    await page.click("Qualities");
+    await page.select("+ Infected: Vampire");
+    await page.click("Add");
+    await page.text("Essence Drain");
+    await page.click("Save Character");
+    await page.text("SR4 Human");
+    await page.click("⚔ Play");
+    await shows(page, "Essence: 5.00 of 12.00");
+    await page.click("Drain a point");
+    await shows(page, "Essence: 6.00 of 12.00");
+    await choose(page, "Attribute to boost", "STR");
+    await page.click("Boost it");
+    await shows(page, "STR +1");
+    await shows(page, "Essence: 6.00 of 12.00");
+    await page.evaluate(() => document.querySelector("[data-feeding]").scrollIntoView());
+    await shot("feeding-sr4");
+    await page.click("End of the boosts");
+    await shows(page, "Essence: 5.00 of 12.00");
+    for (let left = 4; left >= 0; left--) {
+      await page.click("Lose a point");
+      await shows(page, `Essence: ${left}.00 of 12.00`);
+    }
+    await shows(page, "Dies in");
+    await shows(page, "Without Magic no powers work");
+    await shows(page, "Magic out of reach", false);
+    await page.click("Drain a point");
+    await shows(page, "Essence: 1.00 of 12.00");
+    await shows(page, "Without Magic no powers work");
+    // Its Magic is bought anew.
+    await page.click("← Sheet");
+    await page.click("Apply");
+    await page.text("Karma Earned 5");
+    await page.click("// Karma Improvements");
+    await page.click("Raise magic in play");
+    await page.text("MAG 1");
+    await page.click("⚔ Play");
+    await shows(page, "Without Magic no powers work", false);
   },
 });

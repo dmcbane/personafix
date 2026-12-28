@@ -69,6 +69,31 @@ fn title_case(text: &str) -> String {
     words.collect::<Vec<_>>().join(" ")
 }
 
+/// A text that begins no tag. The importers put many of them into pages as they are, and a file
+/// may be someone else's. Others show them as plain text, so entities would be seen there.
+fn harmless(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut letters = text.chars().peekable();
+    while let Some(c) = letters.next() {
+        out.push(c);
+        let tag = |next: &char| next.is_alphabetic() || matches!(next, '/' | '!' | '?');
+        if c == '<' && letters.peek().is_some_and(tag) {
+            out.push(' ');
+        }
+    }
+    out
+}
+
+/// The same for all texts within.
+fn disarm(value: &mut Value) {
+    match value {
+        Value::String(text) => *text = harmless(text),
+        Value::Array(all) => all.iter_mut().for_each(disarm),
+        Value::Object(all) => all.values_mut().for_each(disarm),
+        _ => {}
+    }
+}
+
 /// An entry of a list in the file. Every value in it is a text, a list or nothing.
 #[derive(Default)]
 struct Entry(Map<String, Value>);
@@ -76,7 +101,7 @@ struct Entry(Map<String, Value>);
 impl Entry {
     /// Nothing if it is empty: the importers show an empty text as it is.
     fn set(&mut self, field: &str, value: impl ToString) -> &mut Self {
-        let text = value.to_string();
+        let text = harmless(&value.to_string());
         let value = if text.is_empty() {
             Value::Null
         } else {
@@ -88,8 +113,8 @@ impl Entry {
 
     /// A text that has to be there.
     fn text(&mut self, field: &str, value: impl ToString) -> &mut Self {
-        self.0
-            .insert(field.to_string(), Value::String(value.to_string()));
+        let text = harmless(&value.to_string());
+        self.0.insert(field.to_string(), Value::String(text));
         self
     }
 

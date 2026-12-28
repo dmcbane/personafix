@@ -23,7 +23,7 @@ use personafix_core::say;
 use serde_json::{Map, Value, json};
 
 use super::genesis::{ARMOR, HOME, METAMAGIC, Sheet, WEAPON, first, inside, named, page, parts};
-use super::{Made, title_case};
+use super::{Made, disarm, harmless, title_case};
 use crate::own_notes;
 
 /// The system's skills, their attributes, and whether they can be tried without training.
@@ -171,9 +171,17 @@ impl Eden<'_> {
         format!("personafix{:06}", self.used.get())
     }
 
-    fn item(&self, kind: &str, name: &str, system: Value) -> Value {
+    fn item(&self, kind: &str, name: &str, mut system: Value) -> Value {
         // Nothing without a name is let in.
         let name = if name.trim().is_empty() { "-" } else { name };
+        let name = harmless(name);
+        disarm(&mut system);
+        // These are shown as pages.
+        for field in ["description", "explain"] {
+            if let Some(text) = system.get_mut(field) {
+                *text = json!(html(text.as_str().unwrap_or_default()));
+            }
+        }
         json!({"_id": self.id(), "name": name, "type": kind, "system": system, "effects": []})
     }
 
@@ -186,6 +194,7 @@ impl Eden<'_> {
             "name": base.name, "type": "Player", "system": self.system(&items),
             "effects": [], "prototypeToken": {"name": base.name, "actorLink": true},
         });
+        disarm(&mut out);
         out["system"]["description"] = json!(html(&details.description));
         out["system"]["notes"] = json!(self.own_words());
         out["items"] = items.into();
@@ -811,7 +820,7 @@ impl Eden<'_> {
         all.map(|p| {
             let system = json!({
                 "rating": p.connection, "loyalty": p.loyalty, "favors": p.favors,
-                "type": p.archetype, "description": html(&p.notes),
+                "type": p.archetype, "description": p.notes,
             });
             self.item("contact", &p.name, system)
         })
@@ -960,7 +969,7 @@ impl Eden<'_> {
                 &named(&q.name, &q.option),
                 json!({
                     "category": if good { "ADVANTAGE" } else { "DISADVANTAGE" },
-                    "level": q.level, "value": q.level, "explain": html(&q.choice),
+                    "level": q.level, "value": q.level, "explain": q.choice,
                     "description": format!("{} {}", q.source, q.page).trim(),
                 }),
             )

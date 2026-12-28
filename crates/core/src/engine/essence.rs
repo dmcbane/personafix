@@ -357,6 +357,16 @@ pub fn of(base: &CharacterBase) -> Left {
     }
 }
 
+/// SR4: what a character's kind changes of the Essence it starts with, as for the Infected.
+pub fn by_nature(base: &CharacterBase) -> i32 {
+    let effects = match base.edition {
+        Edition::SR4 => effects(base),
+        _ => return 0,
+    };
+    let own = effects.iter().filter(|e| e.kind == EffectKind::Attribute);
+    round(own.map(|e| e.max * 100.0).sum()) as i32
+}
+
 /// A point for each hundred, or part of one.
 fn points(lost: f64) -> u8 {
     ((lost - 1e-6).max(0.0) / 100.0).ceil() as u8
