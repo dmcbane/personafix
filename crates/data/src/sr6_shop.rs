@@ -71,9 +71,7 @@ pub async fn list(pool: &SqlitePool, kind: &str) -> DataResult<Vec<Listing>> {
     let learned = is_magical(kind) || ["spells/spells", POWERS].contains(&kind);
     for (listing, data) in shop::catalogue(pool, SR6, kind).await? {
         if learned {
-            if data["notInBook"] != true {
-                out.push(listing);
-            }
+            out.push(listing);
             continue;
         }
         let only_in = !rules_of(&data, &listing.name)?.fits.is_empty();
@@ -242,7 +240,7 @@ async fn each_power(
     entries: Vec<(Listing, Value)>,
 ) -> DataResult<Vec<(Listing, Value)>> {
     let mut out = vec![];
-    for (listing, data) in entries.into_iter().filter(|e| e.1["notInBook"] != true) {
+    for (listing, data) in entries {
         let wanted = rules_of(&data, &listing.name)?.pick;
         let Some(wanted) = wanted else {
             let given = json!({"name": listing.name, "data": data});

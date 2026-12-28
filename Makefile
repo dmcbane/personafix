@@ -1,4 +1,4 @@
-.PHONY: dev build test test-all test-core test-desktop test-migrate lint fmt clean install migrate extract-sr6-book check-sr6-book test-sr4-book test-sr6-book extract-texts test-book-text plugins test-plugins check-wasm chummer-data game-data rebuild-game-data game-data-status copy-book-data test-browser help check-deps setup
+.PHONY: dev build test test-all test-core test-desktop test-migrate lint fmt clean install migrate extract-sr6-book check-sr6-book test-sr4-book test-sr6-book extract-texts test-book-text plugins test-plugins check-wasm chummer-data chummer6a-data game-data rebuild-game-data game-data-status copy-book-data test-browser help check-deps setup
 
 DESKTOP_DIR = apps/desktop
 GAME_DATA = game_data.db
@@ -112,6 +112,9 @@ test-sr6-book: ## Test the SR6 book extractor (invented entries, no PDFs needed)
 chummer-data: ## Fetch the parts of Chummer that the game data is made from into vendor/
 	bash tools/chummer_data.sh vendor
 
+chummer6e-data: ## Fetch Chummer's SR6 fork into vendor/, only for make check-sr6-book to compare with
+	bash tools/chummer_data.sh vendor 6e
+
 test-browser: check-deps ## Drive the real app in Chrome (requires game_data.db; E2E_PUBLIC=1 leaves out what needs the books)
 	cargo test -p personafix-desktop --test e2e -- --include-ignored --nocapture
 
@@ -133,7 +136,6 @@ migrate: check-deps ## Only the last step of game-data: write vendor/ data into 
 		--sr5-corrections vendor/sr5-book/corrections \
 		--sr4-path vendor/ChummerGenSR4/bin/data \
 		--sr4-corrections vendor/sr4-book/corrections \
-		--sr6-path vendor/chummer6e/Chummer/data \
 		--sr6-book-path vendor/sr6-book \
 		--output $(GAME_DATA)
 

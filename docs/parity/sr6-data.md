@@ -1,9 +1,8 @@
 # SR6 data from the user's own books
 
-The SR6 rows of the `catalog` table come from two sources: the few SR6 entries of the Chummer6e
-fork, and the user's own PDFs of the core book (`SR6`), the Companion (`SWC`), Firing Squad (`FS`), and the city chapters
+The SR6 rows of the `catalog` table come from the user's own PDFs of the core book (`SR6`), the Companion (`SWC`), Firing Squad (`FS`), and the city chapters
 of the core book's printings: Hong Kong (`HKG`), Berlin (`BER`) and Seattle (`SEA`).
-Where both have an entry, the book wins. Firing Squad is optional: without its PDF the other two are
+Nothing comes from the Chummer6e fork, which only serves to check them. Firing Squad is optional: without its PDF the other two are
 read as before. It prints most numbers twice, with the item and in the tables of p. 152-157, and
 repeats armor of the core book. Differences are listed, and settled by a correction. What it repeats
 unchanged is no entry of its own.
@@ -17,8 +16,8 @@ describes field names and their meaning only.
 | Command | What it does |
 |---|---|
 | `make extract-sr6-book` | Reads the PDFs in `vendor/6e-books/`, writes one JSON file for each kind to `vendor/sr6-book/`. Needs poppler (`pdftohtml`). Fails and lists every row it couldn't read. |
-| `make check-sr6-book` | Compares those files with the PDFs, the fork, a second printing and repeated tables. Its output quotes the books: terminal only. |
-| `make migrate` | Loads the files (`--sr6-book-path`). Without them it says so and uses the fork's data alone. |
+| `make check-sr6-book` | Compares those files with the PDFs, the fork (if `make chummer6e-data` fetched it), a second printing and repeated tables. Its output quotes the books: terminal only. |
+| `make migrate` | Loads the files (`--sr6-book-path`). Without them it says so and there is no SR6. |
 | `make test-sr6-book` | Tests the extractor with invented entries. No PDFs needed. |
 
 The extractor (`tools/sr6_book/`) uses `pdftohtml -xml`, not `pdftotext`, because it also gives
@@ -40,7 +39,7 @@ value it replaces and fails when that value is no longer there:
   `"from": null` means the field is absent, `"to": null` removes it.
 - `"resolves"`: the exact text of the problem this correction settles.
 - `{"add": {…}}` adds a complete entry with its `kind`.
-- `replaces` can be set to a list of fork names that are spelled differently from the book.
+- `replaces` can be set to a list of fork names that are spelled differently from the book, for the check.
 - `aliases.json` maps a name used in one table to the name used in another.
 
 ## Fields every entry has
@@ -50,7 +49,6 @@ value it replaces and fails when that value is no longer there:
 | `id` | Source, kind and name, such as `sr6-<kind>-<name>`. Stable across runs. |
 | `name`, `category`, `source`, `page` | As in SR5. `page` is the printed page number, as text. |
 | `effectInProse` | The entry does something that only the book's text describes. The app can't apply it and should point to the page. |
-| `notInBook` | Set by the loader on fork entries that cite these books but weren't found in them. |
 
 An absent field means that the book gives no value.
 
@@ -80,7 +78,7 @@ An absent field means that the book gives no value.
 
 ## Priorities: `priorities/priorities`
 
-One entry for each letter and column. They replace the fork's priorities completely.
+One entry for each letter and column.
 `category` is `Heritage`, `Attributes`, `Skills`, `Talent` or `Resources`; `value` is the letter.
 
 | Category | Fields |

@@ -84,34 +84,6 @@ pub(crate) fn read(name: &str, json: &str) -> DataResult<Value> {
     serde_json::from_str(json).map_err(|e| DataError::Invalid(format!("{name}: {e}")))
 }
 
-/// Which items to keep from an edition's data directory.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Filter {
-    Everything,
-    /// The 6e repository is a Chummer5a fork: only entries citing a 6e book are 6e content.
-    /// Its priority table cites no book, but was rewritten for 6e, so it is kept whole.
-    SixthEditionOnly,
-}
-
-/// The 6e books that the app can read: the core rules, Companion, Firing Squad and the
-/// chapters that single printings of the core rules have about their city.
-pub const SR6_BOOKS: [&str; 6] = ["SR6", "SWC", "FS", "HKG", "BER", "SEA"];
-
-impl Filter {
-    fn keeps(self, item: &CatalogItem) -> bool {
-        match self {
-            Filter::Everything => true,
-            Filter::SixthEditionOnly => {
-                SR6_BOOKS.contains(&item.source.as_str())
-                    || item.kind == "priorities/priorities"
-                    || (item.kind == "books/books"
-                        && SR6_BOOKS.contains(&text(&item.data, "code").as_str()))
-                    || (item.kind == "settings/settings" && item.name.contains("6th Edition"))
-            }
-        }
-    }
-}
-
 #[derive(Debug, Default)]
 pub struct Catalog {
     pub items: Vec<CatalogItem>,
@@ -120,7 +92,7 @@ pub struct Catalog {
 }
 
 /// Load every `*.xml` file in a data directory.
-pub fn load_dir(dir: &Path, filter: Filter) -> DataResult<Catalog> {
+pub fn load_dir(dir: &Path) -> DataResult<Catalog> {
     let mut paths: Vec<_> = std::fs::read_dir(dir)?
         .map(|e| e.map(|e| e.path()))
         .collect::<Result<_, _>>()?;
@@ -151,9 +123,7 @@ pub fn load_dir(dir: &Path, filter: Filter) -> DataResult<Catalog> {
         }
         let items = parse_items(&stem, &xml)
             .map_err(|e| DataError::Invalid(format!("{}: {e}", path.display())))?;
-        catalog
-            .items
-            .extend(items.into_iter().filter(|i| filter.keeps(i)));
+        catalog.items.extend(items);
     }
     Ok(catalog)
 }
@@ -363,8 +333,8 @@ mod tests {
     #[test]
     #[ignore = "requires vendor/ Chummer data — run with: cargo test -- --ignored"]
     fn loads_all_sr4_and_sr5_data() {
-        let sr4 = load_dir(&vendor("ChummerGenSR4/bin/data"), Filter::Everything).unwrap();
-        let sr5 = load_dir(&vendor("chummer5a/Chummer/data"), Filter::Everything).unwrap();
+        let sr4 = load_dir(&vendor("ChummerGenSR4/bin/data")).unwrap();
+        let sr5 = load_dir(&vendor("chummer5a/Chummer/data")).unwrap();
         assert!(sr4.warnings.is_empty() && sr5.warnings.is_empty());
         for (c, kind, at_least) in [
             (&sr4, "gear/gears", 1000),
@@ -377,20 +347,6 @@ mod tests {
         ] {
             assert!(count(c, kind) >= at_least, "{kind}: {}", count(c, kind));
         }
-    }
-
-    #[test]
-    #[ignore = "requires vendor/ Chummer data — run with: cargo test -- --ignored"]
-    fn sixth_edition_holds_only_sixth_edition_content() {
-        let sr6 = load_dir(&vendor("chummer6e/Chummer/data"), Filter::SixthEditionOnly).unwrap();
-        assert_eq!(count(&sr6, "skills/skills"), 3);
-        assert!(count(&sr6, "qualities/qualities") >= 40);
-        assert!(count(&sr6, "priorities/priorities") >= 20);
-        assert!(
-            !sr6.warnings.is_empty(),
-            "known merge conflicts are reported"
-        );
-        assert!(sr6.items.iter().all(|i| i.source != "SR5"));
     }
 
     /// Every price, availability, essence and capacity formula in the real data must evaluate.
@@ -416,7 +372,7 @@ mod tests {
         let mut checked = 0;
         let mut failures = std::collections::BTreeMap::new();
         for dir in ["ChummerGenSR4/bin/data", "chummer5a/Chummer/data"] {
-            for item in load_dir(&vendor(dir), Filter::Everything).unwrap().items {
+            for item in load_dir(&vendor(dir)).unwrap().items {
                 for field in ["cost", "avail", "ess", "capacity"] {
                     let formula = text(&item.data, field);
                     // A spirit's "ess" is its Essence attribute, not a price in Essence.

@@ -38,7 +38,8 @@ it nor its sources in `vendor/` are in the repository: Git ignores both.
 
 | Folder in `vendor/` | What | How it gets there |
 |---|---|---|
-| `chummer5a`, `ChummerGenSR4`, `chummer6e` | Data files of the Chummer projects, at fixed commits. Required | `make game-data` fetches them |
+| `chummer5a`, `ChummerGenSR4` | Data files of the Chummer projects, at fixed commits. Required | `make game-data` fetches them |
+| `chummer6e` | The SR6 fork of Chummer. No game data is made from it; `make check-sr6-book` compares the books with it if it is there | `make chummer6e-data` fetches it |
 | `6e-books` | Your own SR6 PDFs | You put them there |
 | `sr6-book` | SR6 entries read from those PDFs | `make game-data` reads them, or you copy them |
 | `sr4-book/corrections`, `sr5-book/corrections`, `sr6-book/corrections` | Corrections and additions made by hand | **Only by copying.** Nothing can make them again, so keep a backup |
@@ -47,7 +48,7 @@ Without the optional ones the file is still made, but has less in it:
 
 - No SR4 corrections: some qualities, powers and ware have no effect, and there are no SR4 opponents.
 - No SR5 corrections: there are no SR5 opponents.
-- No `sr6-book`: SR6 has only the few entries of chummer6e.
+- No `sr6-book`: there is no SR6.
 - `sr6-book` without its corrections: misprints and values that can't be read stay as they are, and many
   effects are missing.
 
@@ -114,6 +115,7 @@ make test-all            # all Rust tests, needs all of vendor/ and game_data.db
 | `make game-data-status` | List the sources, changes nothing |
 | `make copy-book-data FROM=…` | Copy the private files from another checkout |
 | `make chummer-data` | Only fetch the Chummer data |
+| `make chummer6e-data` | Fetch the SR6 fork, for `make check-sr6-book` alone |
 | `make extract-sr6-book` | Only read the SR6 PDFs |
 | `make migrate` | Only write, on top of what the file has: old entries can stay. `GAME_DATA=path` writes elsewhere |
 

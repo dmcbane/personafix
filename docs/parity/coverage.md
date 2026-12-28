@@ -40,17 +40,17 @@ Unsupported tags: none
 
 | | count |
 |---|---|
-| Items with bonuses | 6 |
-| Items whose every bonus is understood | 4 |
-| Bonus tags in the data | 20 |
-| Applied to a computed value | 6 |
-| Read elsewhere | 11 |
+| Items with bonuses | 0 |
+| Items whose every bonus is understood | 0 |
+| Bonus tags in the data | 0 |
+| Applied to a computed value | 0 |
+| Read elsewhere | 0 |
 | Stored, not used yet | 0 |
-| Unsupported | 3 |
+| Unsupported | 0 |
 
 Not used yet: none
 
-Unsupported tags: `addgear` (1), `blockspelldescriptor` (1), `limitspellcategory` (1)
+Unsupported tags: none
 
 Entries of the books say what they do in `effects`, which 133 have. Every field of those is applied or an error (`crates/data/tests/sr6_unapplied.rs`).
 

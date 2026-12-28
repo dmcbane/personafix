@@ -34,10 +34,6 @@ struct Cli {
     #[arg(long, requires = "sr5_path")]
     sr5_corrections: Option<PathBuf>,
 
-    /// Path to Chummer6e data directory (e.g. vendor/chummer6e/Chummer/data)
-    #[arg(long)]
-    sr6_path: Option<PathBuf>,
-
     /// Path to the SR6 entries extracted from the user's own books (e.g. vendor/sr6-book)
     #[arg(long)]
     sr6_book_path: Option<PathBuf>,
@@ -51,13 +47,10 @@ struct Cli {
 async fn main() -> MigrateResult<()> {
     let cli = Cli::parse();
 
-    if cli.sr4_path.is_none()
-        && cli.sr5_path.is_none()
-        && cli.sr6_path.is_none()
-        && cli.sr6_book_path.is_none()
-    {
+    if cli.sr4_path.is_none() && cli.sr5_path.is_none() && cli.sr6_book_path.is_none() {
         return Err(error::MigrateError::Other(
-            "At least one of --sr4-path, --sr5-path, --sr6-path or --sr6-book-path must be provided".to_string(),
+            "At least one of --sr4-path, --sr5-path or --sr6-book-path must be provided"
+                .to_string(),
         ));
     }
 
@@ -104,7 +97,6 @@ async fn main() -> MigrateResult<()> {
     println!("Seeding database: {}", cli.output.display());
     db::seed(&cli.output, &datasets).await?;
 
-    let filter = catalog::Filter::Everything;
     for (edition, path, corrections, without) in [
         (
             "SR4",
@@ -120,7 +112,7 @@ async fn main() -> MigrateResult<()> {
         ),
     ] {
         let Some(path) = path else { continue };
-        let mut loaded = catalog::load_dir(path, filter)?;
+        let mut loaded = catalog::load_dir(path)?;
         for warning in &loaded.warnings {
             eprintln!("  warning: {warning}");
         }
@@ -156,36 +148,25 @@ async fn main() -> MigrateResult<()> {
     Ok(())
 }
 
-/// Seed the Chummer fork's few SR6 entries together with those from the user's books.
+/// Seed the SR6 entries, which only come from the user's books.
 async fn seed_sr6(cli: &Cli) -> MigrateResult<()> {
-    let mut items = Vec::new();
-    if let Some(path) = &cli.sr6_path {
-        let loaded = catalog::load_dir(path, catalog::Filter::SixthEditionOnly)?;
-        for warning in &loaded.warnings {
-            eprintln!("  warning: {warning}");
-        }
-        items = loaded.items;
-    }
-    if let Some(path) = &cli.sr6_book_path {
-        match book::load_dir(path)? {
-            Some(from_book) => {
-                println!("  SR6 books: {} entries", from_book.len());
-                let merged = book::merge(items, from_book);
-                println!("  SR6 books: replaced {} fork entries", merged.replaced);
-                for entry in &merged.not_in_book {
-                    println!("  SR6 books: kept, not found in the books: {entry}");
-                }
-                items = merged.items;
-            }
-            None => eprintln!(
-                "  warning: no SR6 book data in {}; run `make extract-sr6-book` to create it. \
-                 Carrying on without it.",
-                path.display()
-            ),
-        }
-    }
-    if items.is_empty() {
+    let Some(path) = &cli.sr6_book_path else {
         return Ok(());
+    };
+    let Some(items) = book::load_dir(path)? else {
+        eprintln!(
+            "  warning: no SR6 book data in {}; run `make extract-sr6-book` to create it. \
+             Carrying on without SR6.",
+            path.display()
+        );
+        return Ok(());
+    };
+    let unlisted: Vec<_> = book::unlisted(&items).into_iter().collect();
+    if !unlisted.is_empty() {
+        eprintln!(
+            "  warning: not in the list of SR6 books: {}; run `make extract-sr6-book` again",
+            unlisted.join(", ")
+        );
     }
     println!("  SR6 catalogue: {} items", items.len());
     db::seed_catalog(&cli.output, "SR6", &items).await

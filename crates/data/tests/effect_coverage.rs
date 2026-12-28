@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use personafix_core::engine::effects::{Context, Support, compile, support};
 use personafix_core::model::edition::Edition;
-use personafix_data::catalog::{CatalogItem, Filter, load_dir};
+use personafix_data::catalog::{CatalogItem, load_dir};
 use serde_json::Value;
 
 const BLOCKS: [&str; 5] = [
@@ -196,7 +196,7 @@ async fn coverage_report_is_current() {
         (Edition::SR4, "vendor/ChummerGenSR4/bin/data"),
         (Edition::SR5, "vendor/chummer5a/Chummer/data"),
     ] {
-        let catalog = load_dir(&root().join(data), Filter::Everything).expect("vendor data");
+        let catalog = load_dir(&root().join(data)).expect("vendor data");
         let (text, problems) = measure(edition, &catalog.items);
         report += &text;
         broken.extend(problems);

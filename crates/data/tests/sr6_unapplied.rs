@@ -54,7 +54,7 @@ async fn entries(pool: &SqlitePool, kind: &str) -> Vec<Value> {
     let all = rows
         .iter()
         .map(|(json,)| serde_json::from_str(json).unwrap());
-    let all = all.filter(|e: &Value| e["notInBook"] != true && e["isGroup"] != true);
+    let all = all.filter(|e: &Value| e["isGroup"] != true);
     all.collect()
 }
 
