@@ -644,5 +644,29 @@
   "Bioware doesn't make healing harder": "Bioware erschwert die Heilung nicht",
   "for locks and other work that takes a steady hand": "für Schlösser und andere Arbeit, die eine ruhige Hand braucht",
   "Twitching": "Zuckungen",
-  "{name}: the game data doesn't say how it changes healing": "{name}: Die Spieldaten sagen nicht, wie es die Heilung ändert"
+  "{name}: the game data doesn't say how it changes healing": "{name}: Die Spieldaten sagen nicht, wie es die Heilung ändert",
+  "No more than {most} for one test.": "Nicht mehr als {most} für eine Probe.",
+  "Gained for this test: {round} of {most}": "Für diese Probe erhalten: {round} von {most}",
+  "In the team's bank": "In der Bank des Teams",
+  "Edge in the bank": "Edge in der Bank",
+  "{n} Edge in the bank": "{n} Edge in der Bank",
+  "Anyone in the team can spend it with a Minor Action, until the round ends": "Jeder im Team kann es mit einer Nebenhandlung ausgeben, bis die Runde endet",
+  "A die instead of Edge": "Ein Würfel statt Edge",
+  "Next roll: {dice} dice": "Nächster Wurf: {dice} Würfel",
+  "New test": "Neue Probe",
+  "New scene": "Neue Szene",
+  "Paid from the bank, with a Minor Action": "Aus der Bank bezahlt, mit einer Nebenhandlung",
+  "Pay {cost} dice: {name}": "{cost} Würfel bezahlen: {name}",
+  "{what}, {dice} by Edge": "{what}, {dice} durch Edge",
+  "only for a skill test, and lost if it isn't used there": "nur für eine Fertigkeitsprobe, und verloren, wenn es dort nicht genutzt wird",
+  "Edge is back at the attribute with every scene, not every session": "Edge ist mit jeder Szene wieder beim Attribut, nicht erst mit jeder Sitzung",
+  "Up to 3 Edge can be gained for each test, instead of 2 in a round": "Bis zu 3 Edge für jede Probe statt 2 in einer Runde",
+  "Edge above what someone can gain goes into a bank for the whole team until the round ends": "Edge über der Grenze kommt bis zum Ende der Runde in eine Bank für das ganze Team",
+  "Edge can be taken as a die more, and Edge actions paid with dice": "Edge kann ein Würfel mehr sein, und Edge-Handlungen sind mit Würfeln zu bezahlen",
+  "Qualities for less than 8 karma only give Edge for skill tests, where it is used or lost": "Eigenschaften unter 8 Karma geben Edge nur für Fertigkeitsproben, wo es genutzt wird oder verfällt",
+  "There are more Edge actions, and a quality for debates": "Es gibt weitere Edge-Handlungen und eine Eigenschaft für Debatten",
+  "{n} die | {n} dice": {
+    "one": "{n} Würfel",
+    "other": "{n} Würfel"
+  }
 }

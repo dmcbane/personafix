@@ -111,7 +111,7 @@ export function formatEvent(evt: LedgerEvent): { label: string; detail: string; 
   }
   if ("ItemChanged" in evt) return { label: anything(evt.ItemChanged.item_name), detail: describeChange(evt.ItemChanged.change) + (evt.ItemChanged.karma ? ` (${evt.ItemChanged.karma}k)` : ""), color: BLUE };
   if ("ConditionChanged" in evt) {
-    const { physical, stun, edge_spent, edge_gained = 0, matrix, vehicles } = evt.ConditionChanged.now;
+    const { physical, stun, edge_spent, edge_gained = 0, edge_bank = 0, matrix, vehicles } = evt.ConditionChanged.now;
     const boxes = (all: Record<string, number>) => Object.values(all).reduce((sum, n) => sum + n, 0);
     const parts = [
       physical > 0 && t("{n} physical", { n: physical }),
@@ -120,6 +120,7 @@ export function formatEvent(evt: LedgerEvent): { label: string; detail: string; 
       boxes(vehicles) > 0 && t("{n} on vehicles", { n: boxes(vehicles) }),
       edge_spent > 0 && t("{n} Edge spent", { n: edge_spent }),
       edge_gained > 0 && t("{n} extra Edge", { n: edge_gained }),
+      edge_bank > 0 && t("{n} Edge in the bank", { n: edge_bank }),
     ];
     return { label: t("Damage"), detail: parts.filter(Boolean).join(", ") || t("none left"), color: RED };
   }

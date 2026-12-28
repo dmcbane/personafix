@@ -7,6 +7,7 @@ use super::{pools::SkillFacts, sr6};
 use crate::model::{
     character::{CharacterBase, ComputedCharacter},
     items::OwnedItem,
+    qualities::Quality,
     rule_table::Rule,
     skills::{Skill, Specialization},
 };
@@ -15,6 +16,14 @@ use crate::rules::{sr6::SR6Rules, sr6_creation::tests::blank, traits::CharacterR
 fn item(kind: &str, name: &str, data: Value) -> OwnedItem {
     serde_json::from_value(json!({"id": name, "kind": kind, "name": name, "rating": 0,
         "wireless": true, "data": data, "children": []}))
+    .unwrap()
+}
+
+fn quality() -> Quality {
+    serde_json::from_value(
+        json!({"id": "", "name": "", "quality_type": "Positive", "cost": 0,
+        "source": "", "page": "", "improvements": [], "incompatible_with": []}),
+    )
     .unwrap()
 }
 
@@ -46,6 +55,16 @@ pub(crate) fn sample() -> CharacterBase {
             ..skill("Biotech", "LOG")
         },
     ];
+    base.qualities = [("Lucky Socks", 5), ("Lucky Coat", 8)]
+        .map(|(name, cost)| Quality {
+            id: name.to_string(),
+            name: name.to_string(),
+            cost,
+            data: Some(json!({"name": name, "play": {"lines": [
+                {"at": ["Con"], "edge": 1, "text": "on Sundays"}]}})),
+            ..quality()
+        })
+        .to_vec();
     base.items = vec![
         item(
             "weapons/weapons",
@@ -262,4 +281,39 @@ fn someone_with_all_essence_and_implants_is_not_natural() {
     (base.purchases.sr6.transhuman, base.essence_hole) = (1, 50);
     assert_eq!(sheet(&base, &[]).computed_attributes.essence, 600);
     assert!(!natural(&base));
+}
+
+#[test]
+fn swc_p143_a_table_can_change_how_edge_comes() {
+    use super::sr6_edge::Sr6Edge;
+    let edge = |rules: &[Rule]| sheet(&sample(), rules).sr6.unwrap().edge;
+    let usual = Sr6Edge {
+        most: 2,
+        ..Default::default()
+    };
+    assert_eq!(edge(&[]), usual);
+    let per_test = Sr6Edge {
+        most: 3,
+        per_test: true,
+        bank: true,
+        ..usual
+    };
+    assert_eq!(edge(&[Rule::EdgePerTest, Rule::EdgeBank]), per_test);
+}
+
+#[test]
+fn swc_p144_the_edge_of_cheap_qualities_does_not_last() {
+    let fleeting = |rules: &[Rule]| {
+        let play = sheet(&sample(), rules).sr6.unwrap().play;
+        let all = play.reminders.into_iter();
+        all.map(|r| (r.source, r.fleeting)).collect::<Vec<_>>()
+    };
+    let all = |socks| {
+        [
+            ("Lucky Socks".to_string(), socks),
+            ("Lucky Coat".to_string(), false),
+        ]
+    };
+    assert_eq!(fleeting(&[]), all(false));
+    assert_eq!(fleeting(&[Rule::CheapEdge]), all(true));
 }

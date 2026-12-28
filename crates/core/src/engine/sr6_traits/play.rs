@@ -62,6 +62,9 @@ pub struct Sr6Reminder {
     pub source: String,
     pub text: Said,
     pub edge: i32,
+    /// By an optional rule its Edge is only for a skill test, and lost if it isn't used there.
+    #[serde(default)]
+    pub fleeting: bool,
     pub no_edge: bool,
 }
 
@@ -237,6 +240,7 @@ pub fn of(bonuses: &Bonuses, pools: &Pools, body: i32, notes: &mut Vec<Said>) ->
                     // From the game data, which has no translations.
                     text: Said::untranslated(line.text),
                     edge: line.edge,
+                    fleeting: false,
                     no_edge: line.no_edge,
                 });
             }

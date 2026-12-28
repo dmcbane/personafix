@@ -634,5 +634,28 @@
   "Bioware doesn't make healing harder": "バイオウェアは治療を難しくしない",
   "for locks and other work that takes a steady hand": "錠前など手元の安定が必要な作業",
   "Twitching": "痙攣",
-  "{name}: the game data doesn't say how it changes healing": "{name}：治癒への影響がゲームデータにありません"
+  "{name}: the game data doesn't say how it changes healing": "{name}：治癒への影響がゲームデータにありません",
+  "No more than {most} for one test.": "1つのテストにつき{most}点まで。",
+  "Gained for this test: {round} of {most}": "このテストで獲得：{round}／{most}",
+  "In the team's bank": "チームのバンク",
+  "Edge in the bank": "バンクのエッジ",
+  "{n} Edge in the bank": "バンクのエッジ{n}",
+  "Anyone in the team can spend it with a Minor Action, until the round ends": "ラウンド終了まで、チームの誰でもマイナーアクションで使える",
+  "A die instead of Edge": "エッジの代わりにダイス1個",
+  "Next roll: {dice} dice": "次のロール：{dice}ダイス",
+  "New test": "新しいテスト",
+  "New scene": "新しいシーン",
+  "Paid from the bank, with a Minor Action": "バンクから支払う（マイナーアクション）",
+  "Pay {cost} dice: {name}": "{cost}ダイスで支払う：{name}",
+  "{what}, {dice} by Edge": "{what}、エッジで{dice}",
+  "only for a skill test, and lost if it isn't used there": "技能テストのみ、そこで使わなければ失われる",
+  "Edge is back at the attribute with every scene, not every session": "エッジはセッションごとではなくシーンごとに能力値まで戻る",
+  "Up to 3 Edge can be gained for each test, instead of 2 in a round": "1ラウンド2点ではなく、テストごとに3点までエッジを得られる",
+  "Edge above what someone can gain goes into a bank for the whole team until the round ends": "上限を超えたエッジはラウンド終了までチーム全体のバンクに入る",
+  "Edge can be taken as a die more, and Edge actions paid with dice": "エッジをダイス1個として得られ、エッジ・アクションをダイスで支払える",
+  "Qualities for less than 8 karma only give Edge for skill tests, where it is used or lost": "8カルマ未満の資質は技能テストでのみエッジを与え、使わなければ失われる",
+  "There are more Edge actions, and a quality for debates": "追加のエッジ・アクションと討論用の資質がある",
+  "{n} die | {n} dice": {
+    "other": "ダイス{n}個"
+  }
 }

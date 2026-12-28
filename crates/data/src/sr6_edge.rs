@@ -43,7 +43,7 @@ pub struct EdgeUse {
     pub when: When,
     /// The action it goes with. "": any.
     pub with: String,
-    /// "Matrix Edge" or "Resonance".
+    /// "Matrix Edge", "Resonance" or, for those of an optional rule, "Optional rule".
     pub needs: Vec<String>,
     /// It can be paid for several times at once.
     pub many: bool,
@@ -62,7 +62,7 @@ fn checked(it: EdgeUse) -> Result<EdgeUse, String> {
     if it.does.is_some() != (1..=30).contains(&it.amount) {
         return Err(format!("{name}: it can't do {}", it.amount));
     }
-    let known = |n: &String| ["Matrix Edge", "Resonance"].contains(&n.as_str());
+    let known = |n: &String| ["Matrix Edge", "Resonance", "Optional rule"].contains(&n.as_str());
     match it.needs.iter().find(|n| !known(n)) {
         Some(odd) => Err(format!("{name}: needs an unknown '{odd}'")),
         None => Ok(it),

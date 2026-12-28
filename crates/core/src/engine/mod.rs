@@ -48,6 +48,7 @@ pub mod sr4_forms;
 pub mod sr6;
 pub mod sr6_arts;
 pub mod sr6_change;
+pub mod sr6_edge;
 pub mod sr6_fighting;
 pub mod sr6_gear;
 pub mod sr6_learning;

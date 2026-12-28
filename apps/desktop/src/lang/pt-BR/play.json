@@ -652,5 +652,30 @@
   "Bioware doesn't make healing harder": "Biônicos não dificultam a cura",
   "for locks and other work that takes a steady hand": "para fechaduras e outros trabalhos que pedem mão firme",
   "Twitching": "Espasmos",
-  "{name}: the game data doesn't say how it changes healing": "{name}: os dados do jogo não dizem como isso altera a cura"
+  "{name}: the game data doesn't say how it changes healing": "{name}: os dados do jogo não dizem como isso altera a cura",
+  "No more than {most} for one test.": "No máximo {most} por teste.",
+  "Gained for this test: {round} of {most}": "Ganho neste teste: {round} de {most}",
+  "In the team's bank": "No banco da equipe",
+  "Edge in the bank": "Edge no banco",
+  "{n} Edge in the bank": "{n} de Edge no banco",
+  "Anyone in the team can spend it with a Minor Action, until the round ends": "Qualquer um da equipe pode gastar com uma ação menor, até o fim da rodada",
+  "A die instead of Edge": "Um dado em vez de Edge",
+  "Next roll: {dice} dice": "Próxima rolagem: {dice} dados",
+  "New test": "Novo teste",
+  "New scene": "Nova cena",
+  "Paid from the bank, with a Minor Action": "Pago pelo banco, com uma ação menor",
+  "Pay {cost} dice: {name}": "Pagar {cost} dados: {name}",
+  "{what}, {dice} by Edge": "{what}, {dice} por Edge",
+  "only for a skill test, and lost if it isn't used there": "só para um teste de perícia, e perdido se não for usado nele",
+  "Edge is back at the attribute with every scene, not every session": "Edge volta ao atributo a cada cena, não a cada sessão",
+  "Up to 3 Edge can be gained for each test, instead of 2 in a round": "Até 3 de Edge por teste, em vez de 2 por rodada",
+  "Edge above what someone can gain goes into a bank for the whole team until the round ends": "O Edge além do limite vai para um banco da equipe até o fim da rodada",
+  "Edge can be taken as a die more, and Edge actions paid with dice": "Edge pode virar um dado a mais, e ações de Edge podem ser pagas com dados",
+  "Qualities for less than 8 karma only give Edge for skill tests, where it is used or lost": "Qualidades de menos de 8 de carma só dão Edge em testes de perícia, onde é usado ou perdido",
+  "There are more Edge actions, and a quality for debates": "Há mais ações de Edge, e uma qualidade para debates",
+  "{n} die | {n} dice": {
+    "one": "{n} dado",
+    "many": "{n} dados",
+    "other": "{n} dados"
+  }
 }

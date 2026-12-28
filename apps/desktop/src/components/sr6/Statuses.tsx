@@ -99,7 +99,7 @@ function RoundEnd({ saved, change, roll }: Playing) {
       next = { ...next, ...hurt({ ...saved, condition: next }, boxes, does.damage === "Physical") };
       if (does.fades) next = { ...next, states: { ...next.states, [state.id]: level - 1 } };
     }
-    change({ physical: next.physical, stun: next.stun, states: next.states, edge_round: 0 });
+    change({ physical: next.physical, stun: next.stun, states: next.states, edge_round: 0, edge_bank: 0 });
     setLeft(null);
   };
   return (

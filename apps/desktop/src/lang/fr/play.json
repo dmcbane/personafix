@@ -652,5 +652,30 @@
   "Bioware doesn't make healing harder": "Le bioware ne rend pas les soins plus difficiles",
   "for locks and other work that takes a steady hand": "pour les serrures et tout travail qui demande une main sûre",
   "Twitching": "Tressaillements",
-  "{name}: the game data doesn't say how it changes healing": "{name} : les données du jeu ne disent pas comment cela change la guérison"
+  "{name}: the game data doesn't say how it changes healing": "{name} : les données du jeu ne disent pas comment cela change la guérison",
+  "No more than {most} for one test.": "Pas plus de {most} pour un test.",
+  "Gained for this test: {round} of {most}": "Gagné pour ce test : {round} sur {most}",
+  "In the team's bank": "Dans la banque de l'équipe",
+  "Edge in the bank": "Chance en banque",
+  "{n} Edge in the bank": "{n} Chance en banque",
+  "Anyone in the team can spend it with a Minor Action, until the round ends": "Toute l'équipe peut la dépenser avec une action mineure, jusqu'à la fin du round",
+  "A die instead of Edge": "Un dé au lieu de Chance",
+  "Next roll: {dice} dice": "Prochain lancer : {dice} dés",
+  "New test": "Nouveau test",
+  "New scene": "Nouvelle scène",
+  "Paid from the bank, with a Minor Action": "Payé par la banque, avec une action mineure",
+  "Pay {cost} dice: {name}": "Payer {cost} dés : {name}",
+  "{what}, {dice} by Edge": "{what}, {dice} par la Chance",
+  "only for a skill test, and lost if it isn't used there": "seulement pour un test de compétence, et perdu s'il n'y sert pas",
+  "Edge is back at the attribute with every scene, not every session": "La Chance revient à l'attribut à chaque scène, pas à chaque séance",
+  "Up to 3 Edge can be gained for each test, instead of 2 in a round": "Jusqu'à 3 de Chance par test au lieu de 2 par round",
+  "Edge above what someone can gain goes into a bank for the whole team until the round ends": "La Chance en trop va dans une banque pour toute l'équipe jusqu'à la fin du round",
+  "Edge can be taken as a die more, and Edge actions paid with dice": "La Chance peut devenir un dé de plus, et ses actions se payer en dés",
+  "Qualities for less than 8 karma only give Edge for skill tests, where it is used or lost": "Les traits de moins de 8 karma ne donnent de la Chance que pour un test de compétence, où elle sert ou se perd",
+  "There are more Edge actions, and a quality for debates": "Il y a d'autres actions de Chance, et un trait pour les débats",
+  "{n} die | {n} dice": {
+    "one": "{n} dé",
+    "many": "{n} dés",
+    "other": "{n} dés"
+  }
 }

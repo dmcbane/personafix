@@ -82,6 +82,8 @@ export default function PlayView({ onBack }: Props) {
   const [luck, setLuck] = useState(NO_LUCK);
   /** SR6: the next roll has a wild die. */
   const [wild, setWild] = useState(false);
+  /** SR6, by an optional rule: dice that Edge adds to the next roll, or that pay for it. */
+  const [nextDice, setNextDice] = useState(0);
   const [turn, setTurn] = useState(NEW_TURN);
   /** Initiative Scores of drones that act by themselves. */
   const [flying, setFlying] = useState<Record<string, number>>({});
@@ -180,8 +182,10 @@ export default function PlayView({ onBack }: Props) {
     void apply([{ ItemChanged: { item_id: weapon.id, item_name: weapon.name, change: { off_hand }, nuyen: 0, karma: 0 } }]);
 
   const rollDice = (label = t("{dice}d6", { dice: dicePool }), dice = dicePool, edge = true, wildly = false) => {
-    const r = sr6 ? rollPool(dice, label, glitches, undefined, wild || wildly) : edge ? thrown(dice, label) : rollPool(dice, label, glitches);
+    const paid = nextDice === 0 ? label : t("{what}, {dice} by Edge", { what: label, dice: `${nextDice > 0 ? "+" : ""}${nextDice}` });
+    const r = sr6 ? rollPool(Math.max(0, dice + nextDice), paid, glitches, undefined, wild || wildly) : edge ? thrown(dice, label) : rollPool(dice, label, glitches);
     setWild(false);
+    setNextDice(0);
     if (edge && luck.next) setLuck({ ...luck, next: false });
     setRollResults((prev) => [...prev, r]);
     setTimeout(() => rollScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" }), 50);
@@ -362,7 +366,7 @@ export default function PlayView({ onBack }: Props) {
           </div>
 
           {/* Edge */}
-          {sr6 ? <Edge saved={saved} busy={loading} change={change} apply={apply} addInitiative={initScore === null ? null : (by) => setInitScore((s) => (s ?? 0) + by)}>
+          {sr6 ? <Edge saved={saved} nextDice={nextDice} setNextDice={setNextDice} busy={loading} change={change} apply={apply} addInitiative={initScore === null ? null : (by) => setInitScore((s) => (s ?? 0) + by)}>
             <EdgeBlocked saved={saved} />
             <Reminders saved={saved} change={change} at={["Edge"]} />
           </Edge> : <div className="bg-cyber-card border border-cyber-border rounded-lg p-4">

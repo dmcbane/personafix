@@ -93,6 +93,39 @@ const pointsLeft = (page, place) =>
   }, place);
 
 export default ({ page, shot, newCampaign }) => ({
+  async "SR6 optional rules: Edge for each test, a bank, and dice"() {
+    await newCampaign("SR6");
+    await allow(page, "Edge is back at the attribute with every scene", "Up to 3 Edge can be gained for each test", "Edge above what someone can gain", "Edge can be taken as a die", "There are more Edge actions");
+    await page.fill("Character name", "Clover");
+    await page.click("Start Building");
+    await page.click("Gear");
+    await spend(page);
+    await saveAndReopen(page);
+    await page.click("⚔ Play");
+    await page.text("Gained for this test: 0 of 3");
+    const bank = (n) => page.until(`${n} in the bank`, (x) => document.querySelector('button[aria-label="Lower Edge in the bank"]').nextSibling.innerText === String(x), n);
+    for (let i = 0; i < 5; i++) await page.click("Gain Edge");
+    await page.text("Gained for this test: 3 of 3");
+    await page.until("the attribute and 3 more", () => document.querySelector("[data-edge]").innerText === "4");
+    await bank(2);
+    await page.click("New test");
+    await page.click("A die instead of Edge");
+    await page.text("Next roll: +1 dice");
+    await page.text("Gained for this test: 1 of 3");
+    await page.click("▼ What to spend it on");
+    await page.text("One of these for each action");
+    await page.evaluate(() => [...document.querySelectorAll("label")].find((l) => /Paid from the bank/.test(l.innerText)).click());
+    await page.click("2 Edge");
+    await bank(0);
+    await page.until("its own Edge as it was", () => document.querySelector("[data-edge]").innerText === "4");
+    await shot("sr6-edge-rules");
+    await page.click("Roll Defense");
+    await page.text(", +1 by Edge");
+    await page.until("no dice left over", () => !document.querySelector("[data-next-dice]"));
+    await page.click("New scene");
+    await page.until("Edge at the attribute", () => document.querySelector("[data-edge]").innerText === "1");
+  },
+
   async "SR6 optional rules: Strength in a fight, and healing"() {
     await newCampaign("SR6");
     await allow(page, "Close Combat can be rolled with Strength", "Armor turns part", "Skill with implants", "Bioware doesn't make healing harder");

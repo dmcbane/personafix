@@ -17,6 +17,8 @@ pub struct Condition {
     pub edge_gained: u32,
     /// SR6: Edge gained in this combat round.
     pub edge_round: u32,
+    /// SR6, by an optional rule: Edge that anyone in the team can use until the round ends.
+    pub edge_bank: u32,
     /// Boxes of Matrix damage, by the device's id.
     pub matrix: BTreeMap<String, u32>,
     /// Boxes of damage, by the vehicle's id.

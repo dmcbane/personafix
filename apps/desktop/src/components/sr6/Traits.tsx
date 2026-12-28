@@ -33,7 +33,7 @@ function ReminderLine({ of: r, saved, change }: { of: Sr6Reminder; saved: Comput
         </button>
       )}
       {r.no_edge && <span className="font-mono text-cyber-red">{t("No Edge")}</span>}
-      <span><span className="text-cyber-text">{anything(r.source)}</span>{r.text.english && `: ${said(r.text)}`}</span>
+      <span><span className="text-cyber-text">{anything(r.source)}</span>{r.text.english && `: ${said(r.text)}`}{r.fleeting && ` · ${t("only for a skill test, and lost if it isn't used there")}`}</span>
     </p>
   );
 }

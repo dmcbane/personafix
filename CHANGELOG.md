@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.128.0] - 2026-12-27
+
+### Added
+
+- Optional rules for Edge in SR6, off until a table turns them on: back with every scene, up to 3 for each test, a bank for the whole team, Edge as dice and dice as Edge, Edge of cheap qualities that doesn't last, and more Edge actions with a quality for debates.
+
 ## [0.127.0] - 2026-12-27
 
 ### Added

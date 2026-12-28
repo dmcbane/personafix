@@ -635,5 +635,28 @@
   "Bioware doesn't make healing harder": "生体改造不会增加治疗难度",
   "for locks and other work that takes a steady hand": "开锁及其他需要稳手的工作",
   "Twitching": "抽动",
-  "{name}: the game data doesn't say how it changes healing": "{name}：游戏数据未说明其对恢复的影响"
+  "{name}: the game data doesn't say how it changes healing": "{name}：游戏数据未说明其对恢复的影响",
+  "No more than {most} for one test.": "每次检定最多 {most} 点。",
+  "Gained for this test: {round} of {most}": "本次检定已获得：{round}/{most}",
+  "In the team's bank": "团队储备",
+  "Edge in the bank": "储备中的边缘",
+  "{n} Edge in the bank": "储备边缘 {n}",
+  "Anyone in the team can spend it with a Minor Action, until the round ends": "回合结束前，队伍中任何人可用一个次要动作花费",
+  "A die instead of Edge": "以一颗骰子代替边缘",
+  "Next roll: {dice} dice": "下次投掷：{dice} 骰",
+  "New test": "新检定",
+  "New scene": "新场景",
+  "Paid from the bank, with a Minor Action": "由储备支付，需一个次要动作",
+  "Pay {cost} dice: {name}": "支付 {cost} 骰：{name}",
+  "{what}, {dice} by Edge": "{what}，边缘 {dice}",
+  "only for a skill test, and lost if it isn't used there": "仅限技能检定，未使用即失去",
+  "Edge is back at the attribute with every scene, not every session": "边缘每个场景恢复到属性值，而非每次游戏",
+  "Up to 3 Edge can be gained for each test, instead of 2 in a round": "每次检定最多获得3点边缘，而非每回合2点",
+  "Edge above what someone can gain goes into a bank for the whole team until the round ends": "超出上限的边缘进入全队储备，直到回合结束",
+  "Edge can be taken as a die more, and Edge actions paid with dice": "边缘可换成一颗额外骰子，边缘动作可用骰子支付",
+  "Qualities for less than 8 karma only give Edge for skill tests, where it is used or lost": "低于8业力的特质仅在技能检定中给予边缘，不用即失",
+  "There are more Edge actions, and a quality for debates": "有更多边缘动作，以及一项辩论特质",
+  "{n} die | {n} dice": {
+    "other": "{n} 骰"
+  }
 }

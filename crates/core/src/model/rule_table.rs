@@ -227,6 +227,12 @@ rules! {
         LifestyleHealing "The lifestyle changes natural healing" Switch No, No, 0..1, Is(0);
         HealingPorts "Skill with implants makes treating the augmented easier" Switch No, No, 0..1, Is(0);
         BiowareHeals "Bioware doesn't make healing harder" Switch No, No, 0..1, Is(0);
+        EdgeByScene "Edge is back at the attribute with every scene, not every session" Switch No, No, 0..1, Is(0);
+        EdgePerTest "Up to 3 Edge can be gained for each test, instead of 2 in a round" Switch No, No, 0..1, Is(0);
+        EdgeBank "Edge above what someone can gain goes into a bank for the whole team until the round ends" Switch No, No, 0..1, Is(0);
+        EdgeAsDice "Edge can be taken as a die more, and Edge actions paid with dice" Switch No, No, 0..1, Is(0);
+        CheapEdge "Qualities for less than 8 karma only give Edge for skill tests, where it is used or lost" Switch No, No, 0..1, Is(0);
+        EdgeActions "There are more Edge actions, and a quality for debates" Switch No, No, 0..1, Is(0);
         SinKinds "SINs are national, corporate or criminal, each a quality of its own" Switch No, No, 0..1, Is(0);
         WorkForKarma "Karma can be turned into nuyen in play, and nuyen into karma" Switch No, No, 0..1, Is(0);
         KarmaToNuyen "Nuyen for a point of karma when working for the Man" Nuyen No, Is(2_000), 1..1_000_000, Is(2_000);

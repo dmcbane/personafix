@@ -204,6 +204,13 @@ From the Sixth World Companion. All are off at first; `every_optional_rule_chang
 | Lifestyle and healing | 145 | `lifestyle_healing` | applied; the best home in use counts. Hospitals and DocWagon are left to the player, as is the longer test of life on the street |
 | First aid for the augmented | 145 | `healing_ports` | applied, as a choice for each treatment |
 | Bioware heals naturally | 145 | `bioware_heals` | applied |
-| Edge, Matrix, drug addiction, bleeding | 143-154 | - | PF-46 |
+| Faster Edge resets | 143 | `edge_by_scene` | applied: the button for a new session is one for a new scene |
+| Higher Edge gains | 143 | `edge_per_test` | applied: 3 for each test instead of 2 in a round. The player says when the next test begins |
+| Edge banking | 143 | `edge_bank` | applied: what is too much goes into the bank, which is empty after the round. What others put in or take is set by hand |
+| Edge as dice | 144 | `edge_as_dice` | applied to the next roll. Dice taken from the other side are left to the table |
+| Rebalanced Edge qualities | 144 | `cheap_edge` | a reminder with each quality |
+| New Edge actions, Philosophical Debate Club | 144, 157 | `edge_actions` | listed; prices that depend on the target are paid point by point |
+| Stacking advantage, streamlined Edge | 144 | - | decided at the table: the app doesn't compare Attack and Defense Rating |
+| Drug addiction, bleeding | 145, 154 | - | PF-46 |
 | Aspected magicians with more, faster preparations | 148 | - | PF-46 |
 | Free will, spirit doorways, blasts, dodging as a threshold, two weapons at once, overwatch, better ammunition and rockets, noise, speed intervals, practice, SIN checks, availability | 147-155 | - | decided at the table: no number on the sheet changes |

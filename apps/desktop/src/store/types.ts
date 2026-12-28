@@ -777,6 +777,16 @@ export interface Sr6Sheet {
   change: Sr6Change;
   /** Armor turns some Physical damage into Stun. */
   armor_stuns: boolean;
+  /** How Edge comes and goes at this table (Companion p. 143-144). */
+  edge: {
+    /** What can be gained in a round, or for a test. */
+    most: number;
+    per_test: boolean;
+    by_scene: boolean;
+    bank: boolean;
+    as_dice: boolean;
+    actions: boolean;
+  };
   play: Sr6Play;
   /** Uses of Edge that techniques make cheaper, by id. */
   cheaper_edge: { id: string; less: number; free: boolean }[];
@@ -932,6 +942,8 @@ export interface Sr6Reminder {
   source: string;
   text: Said;
   edge: number;
+  /** Only for a skill test, and lost if it isn't used there. */
+  fleeting: boolean;
   no_edge: boolean;
 }
 
@@ -1915,6 +1927,8 @@ export interface Condition {
   edge_gained?: number;
   /** SR6: Edge gained in this combat round. */
   edge_round?: number;
+  /** SR6: Edge that anyone in the team can use until the round ends. */
+  edge_bank?: number;
   matrix: Record<string, number>;
   vehicles: Record<string, number>;
   sr6_matrix: Sr6MatrixState;
