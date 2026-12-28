@@ -13,6 +13,7 @@ use crate::model::{
     character::{CharacterBase, CharacterDraft},
     edition::Edition,
     items::{OwnedItem, find},
+    qualities::GRANTED,
     rule_table::Rule,
     said::{Joint, Said, list, name},
 };
@@ -181,7 +182,7 @@ pub fn check(base: &CharacterBase, event: &LedgerEvent) -> Result<(), Said> {
             &item.name,
             parent_id.as_deref(),
         ),
-        LedgerEvent::SpellLearned { spell, .. } if !spell.free => {
+        LedgerEvent::SpellLearned { spell, .. } if !spell.id.starts_with(GRANTED) => {
             (SPELL, spell.data.as_ref(), &spell.name, None)
         }
         LedgerEvent::PowerChanged { power }

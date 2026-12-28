@@ -6,7 +6,7 @@ use crate::say;
 use serde_json::Value;
 
 use super::effects::{Effect, EffectKind};
-use super::magic;
+use super::{arts, magic};
 use crate::ledger::events::LedgerEvent;
 use crate::model::rule_table::Rule;
 use crate::model::{
@@ -186,11 +186,12 @@ pub(super) fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option
                     name = name("spells/spells", &spell.name)
                 ));
             }
-            (
-                name("spells/spells", &spell.name),
-                price(c, spell),
-                *karma_cost,
-            )
+            let data = spell.data.as_ref().unwrap_or(&Value::Null);
+            let right = match spell.free && arts::brings(&c.base, data) {
+                true => 0,
+                false => price(c, spell),
+            };
+            (name("spells/spells", &spell.name), right, *karma_cost)
         }
         LedgerEvent::ItemAcquired { item, karma, .. } => {
             let right = match item.kind.as_str() {
@@ -200,8 +201,12 @@ pub(super) fn check(c: &ComputedCharacter, event: &LedgerEvent) -> Result<Option
                         metamagic_allowed(&c.effects, item.rating, &item.name)?;
                         room_for_metamagic(c)?;
                     }
+                    if arts::came_along(item) {
+                        arts::check(&c.base, &item.kind, &item.name, &item.data)?;
+                    }
                     let known = LESSONS.map(|kind| magic::lessons(&c.base, kind).count());
-                    match known.iter().sum::<usize>() < c.base.purchases.initiations.len() {
+                    let grades = c.base.purchases.initiations.len();
+                    match arts::came_along(item) || known.iter().sum::<usize>() < grades {
                         true => 0,
                         false => c.base.rules().get(Rule::MetamagicKarma),
                     }

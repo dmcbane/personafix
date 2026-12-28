@@ -81,7 +81,7 @@ Status legend: `[ ]` todo · `[~]` in progress · `[x]` done · `[!]` parked
 
 - [x] Karma costs match SR5 table (attribute × 5, active skill × 2) — *SR5Rules done*
 - [x] Initiation / Submersion — *PC-9 and PC-10*
-- [x] Metamagic / Echo — *PC-9 and PC-10; limits of echoes are PF-6*
+- [x] Metamagic / Echo — *PC-9 and PC-10; limits of echoes are PF-6; the lesson that comes with an art is PF-54, `engine/arts.rs`*
 - [x] Contact loyalty improvement (karma cost) — *P11-3 done; +C/+L buttons in Karma Improvements panel*
 
 ## Character Sheet

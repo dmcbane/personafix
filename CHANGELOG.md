@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.144.0] - 2026-12-28
+
+### Added
+
+- SR5: an art that an initiate enters brings one of its metamagics, rituals or enchantments along (Street Grimoire
+  p. 139). The magic screen offers what can be learned with it, in play and for new characters whose table lets them
+  initiate. Further metamagics take a grade or karma, further rituals and enchantments karma, as before.
+  Characters who paid for a lesson of an art keep it as it was, and arts from Chummer files bring nothing more.
+
 ## [0.143.0] - 2026-12-28
 
 ### Added

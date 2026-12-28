@@ -10,6 +10,7 @@ use ts_rs::TS;
 
 use super::{
     allies::{self, Allies},
+    arts,
     effects::{Effect, EffectKind, Limits, effective_limits, stack, total},
     expr,
     magic_prices::{self, MagicPrices},
@@ -58,6 +59,9 @@ pub struct Magic {
     pub powers: Vec<PowerLevel>,
     /// Magic that counts for spells and spirits.
     pub magician: i32,
+    /// SR5: the arts that still bring a lesson along.
+    #[serde(default)]
+    pub open_arts: Vec<String>,
     pub foci: Vec<FocusCost>,
     /// Karma for the next grade of initiation, by the number of discounts taken.
     pub next_grade: Vec<i32>,
@@ -161,6 +165,7 @@ pub fn of(c: &ComputedCharacter) -> Magic {
         power_points: is_adept(c.base.magic_tradition).then(|| power_points(c, &powers)),
         powers,
         magician: magician_magic(c),
+        open_arts: arts::open(&c.base),
         foci: foci(c),
         next_grade: next_grade(&c.base),
         new_spell: SPELL_KINDS
@@ -1033,12 +1038,12 @@ pub fn grades_karma<'a>(rules: impl Into<Rules<'a>>, steps: &[GradeStep]) -> i32
 
 pub(super) const ENHANCEMENT: &str = "powers/enhancements";
 
-/// Metamagics and the like of a kind that didn't come with something.
+/// Metamagics and the like of a kind that didn't come with something, such as an art.
 pub(super) fn lessons<'a>(
     base: &'a CharacterBase,
     kind: &'a str,
 ) -> impl Iterator<Item = &'a OwnedItem> {
-    all_of(base, kind).filter(|i| !i.id.starts_with(GRANTED))
+    all_of(base, kind).filter(|i| !i.id.starts_with(GRANTED) && !arts::came_along(i))
 }
 
 /// Karma for metamagics beyond one a grade, and for enhancements. Those that came with something
@@ -1252,6 +1257,7 @@ pub fn problems(c: &ComputedCharacter) -> Vec<(&'static str, Said)> {
         out.push(("spirits", message));
     }
     out.extend(spell_limits::problems(c));
+    out.extend(arts::problems(base).into_iter().map(|p| ("initiations", p)));
     let mut qualities = base.qualities.iter();
     let follows = qualities.find(|q| q.name.starts_with("Mentor Spirit"));
     match (follows, all_of(base, MENTOR).next()) {

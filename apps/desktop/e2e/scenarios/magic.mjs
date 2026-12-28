@@ -99,6 +99,70 @@ export default ({ page, shot, newCampaign }) => {
     await page.text("1 known");
   },
 
+  async "SR5 magic: an art brings one of its lessons along"() {
+    await newCampaign("SR5");
+    await allow(page, "New characters can initiate or submerge");
+    await page.select("Point Buy");
+    await page.click("Start Building");
+    await page.click("Qualities");
+    await page.select("+ Magician");
+    await page.click("Add");
+    await page.click("Attributes");
+    await page.click("+", 9); // Magic 2
+    await page.click("Magic");
+    await page.text("Initiation");
+    await page.select("Arts");
+    await page.select("Geomancy");
+    await page.click("Initiate to grade 1 and learn Geomancy (13 karma)");
+    await page.text("Geomancy brings one of its metamagics, rituals or enchantments along");
+    const karma = await page.evaluate(() => document.body.innerText.match(/Karma: (\d+)\/800/)[1]);
+    const along = async (art, lesson) => {
+      const list = `select[aria-label="lessons of ${art}"]`;
+      await page.until(lesson, (l, n) => [...document.querySelectorAll(`${l} option`)].some((o) => o.value === n), list, lesson);
+      await page.evaluate((l, n) => {
+        const select = document.querySelector(l);
+        select.value = n;
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      }, list, lesson);
+    };
+    await along("Geomancy", "Ley Sight");
+    await shot("magic-sr5-art");
+    await page.click("Learn it with the art");
+    const gone = () => page.until("no more lessons", () => !document.querySelector('[data-testid="art-lesson"]'));
+    await gone();
+    await page.text(`Karma: ${karma}/800`);
+    await page.text("1 known");
+    // Without the grade the art is gone, and what came with it.
+    await page.click("Undo grade 1");
+    await page.text("0 known");
+    await page.select("Geomancy");
+    await page.click("Initiate to grade 1 and learn Geomancy (13 karma)");
+    await along("Geomancy", "Ley Sight");
+    await page.click("Learn it with the art");
+    await gone();
+    await page.click("Save Character");
+
+    // The same in play, with a metamagic, which would cost a grade of its own.
+    await page.click("// Magic");
+    await page.text("Available: ");
+    const start = await page.evaluate(() => Number(document.body.innerText.match(/Available: (\d+) karma/)[1]));
+    for (let i = 0; i < 4; i++) {
+      await page.click("Apply", 0);
+      await page.text(`Available: ${start + 5 * (i + 1)} karma`);
+    }
+    await page.select("Arts");
+    await page.select("Apotropaic Magic");
+    await page.click("Initiate to grade 2 and learn Apotropaic Magic (16 karma)");
+    await page.text(`Available: ${start + 4} karma`);
+    await along("Apotropaic Magic", "Shielding");
+    await page.click("Learn it with the art");
+    await gone();
+    await page.text(`Available: ${start + 4} karma`);
+    await page.click("// Career Timeline");
+    await page.text("+ Shielding free");
+    await shot("magic-sr5-art-play");
+  },
+
   async "SR5 magic: aspected magicians have one group of skills"() {
     await newCampaign("SR5");
     await page.click("Start Building");

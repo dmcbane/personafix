@@ -1106,5 +1106,11 @@
   "Become the animal": "動物になる",
   "A Complex Action. Clothes and equipment don't change along: most fabrics tear, and what you can still use is up to you and the game master. Implants below deltaware are rejected and cause damage (Run Faster p. 123).": "複雑アクション。衣服と装備は一緒に変化しない。ほとんどの布地は破れ、何がまだ使えるかはあなたとゲームマスターが決める。デルタウェア未満のインプラントは拒絶され、ダメージを与える(Run Faster p. 123)。",
   "in the animal form": "動物形態",
-  "{name} is in the animal form": "{name}は動物形態"
+  "{name} is in the animal form": "{name}は動物形態",
+  "{art} brings a lesson along, but none of its lessons can be learned now.": "{art}は講習をひとつ伴うが、今習得できるものはない。",
+  "{art} brings one of its metamagics, rituals or enchantments along (Street Grimoire p. 139).": "{art}は、その奥義のメタマジック、儀式、付呪のうちひとつを伴う(Street Grimoire p. 139)。",
+  "lessons of {art}": "{art}の講習",
+  "Learn it with the art": "奥義とともに習得",
+  "{lesson} comes with none of the arts this character entered": "{lesson}は、このキャラクターが入門したどの奥義にも伴わない",
+  "metamagic": "メタマジック"
 }

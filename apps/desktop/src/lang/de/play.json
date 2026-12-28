@@ -1129,5 +1129,11 @@
   "Become the animal": "Zum Tier werden",
   "A Complex Action. Clothes and equipment don't change along: most fabrics tear, and what you can still use is up to you and the game master. Implants below deltaware are rejected and cause damage (Run Faster p. 123).": "Eine Komplexe Handlung. Kleidung und Ausrüstung verwandeln sich nicht mit: Die meisten Stoffe reißen, und was noch nutzbar ist, entscheiden du und die Spielleitung. Implantate unter Deltaware werden abgestoßen und verursachen Schaden (Run Faster S. 123).",
   "in the animal form": "in der Tiergestalt",
-  "{name} is in the animal form": "{name} ist in der Tiergestalt"
+  "{name} is in the animal form": "{name} ist in der Tiergestalt",
+  "{art} brings a lesson along, but none of its lessons can be learned now.": "{art} bringt eine Lektion mit, aber keine davon kann jetzt gelernt werden.",
+  "{art} brings one of its metamagics, rituals or enchantments along (Street Grimoire p. 139).": "{art} bringt eine ihrer Metamagien, eines ihrer Rituale oder eine ihrer Verzauberungen mit (Street Grimoire S. 139).",
+  "lessons of {art}": "Lektionen: {art}",
+  "Learn it with the art": "Mit der Kunst lernen",
+  "{lesson} comes with none of the arts this character entered": "{lesson} gehört zu keiner Kunst, die dieser Charakter begonnen hat und die noch eine Lektion mitbringt",
+  "metamagic": "Metamagie"
 }

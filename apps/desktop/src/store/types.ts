@@ -418,6 +418,8 @@ export interface Magic {
   next_grade: number[];
   /** Karma for another spell, ritual and preparation. */
   new_spell: [number, number, number];
+  /** SR5: the arts that still bring a lesson along. */
+  open_arts: string[];
   /** The only metamagics that can be learned at some grades. */
   metamagics: [number, string][];
   /** Outside of the body; null without Magic. */

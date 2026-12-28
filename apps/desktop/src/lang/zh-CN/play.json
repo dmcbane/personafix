@@ -1108,5 +1108,11 @@
   "Become the animal": "变成动物",
   "A Complex Action. Clothes and equipment don't change along: most fabrics tear, and what you can still use is up to you and the game master. Implants below deltaware are rejected and cause damage (Run Faster p. 123).": "一个复杂动作。衣物和装备不会随之改变:多数织物会撕裂,还能使用什么由你和主持人决定。低于德尔塔级的植入物会被排斥并造成伤害(Run Faster p. 123)。",
   "in the animal form": "处于动物形态",
-  "{name} is in the animal form": "{name}处于动物形态"
+  "{name} is in the animal form": "{name}处于动物形态",
+  "{art} brings a lesson along, but none of its lessons can be learned now.": "{art}会附带一门课程,但目前没有可以学习的。",
+  "{art} brings one of its metamagics, rituals or enchantments along (Street Grimoire p. 139).": "{art}会附带其超魔、仪式或附魔中的一项(Street Grimoire p. 139)。",
+  "lessons of {art}": "{art}的课程",
+  "Learn it with the art": "随秘技一同学习",
+  "{lesson} comes with none of the arts this character entered": "{lesson}不随该角色已入门的任何秘技而来",
+  "metamagic": "超魔"
 }

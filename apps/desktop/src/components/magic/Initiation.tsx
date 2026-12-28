@@ -4,6 +4,7 @@ import type { GradeStep } from "../../store/types";
 import ChoiceField, { undecided } from "../ChoiceField";
 import { ECHO, isGranted, SCHOOLING, useBlocked, useMagicOwner } from "./owner";
 import { Block, Button, canPay, Check, FIELD, Finder, Line, Problem, Remove, useNames } from "./parts";
+import ArtLesson from "./ArtLesson";
 import { useOffer } from "./Tradition";
 import { anything, k, name as named, num, t } from "../../lang";
 
@@ -51,7 +52,7 @@ export default function Initiation({ submersion = false }: { submersion?: boolea
   const learned = character.items.filter((i) => i.kind in lessons);
   // One metamagic, art, echo or complex form comes free with each grade.
   const forms = character.complex_forms.filter((f) => f.free).length;
-  const used = learned.filter((i) => i.kind !== ENHANCEMENT && !isGranted(i.id)).length + forms;
+  const used = learned.filter((i) => i.kind !== ENHANCEMENT && !isGranted(i.id) && !i.included).length + forms;
 
   const discounts = [step.group, step.ordeal, schools && step.schooling].filter(Boolean).length;
   const price = submersion ? resonance.next_grade[Number(step.group) + 2 * Number(step.ordeal) + 4 * Number(schools && step.schooling)] : magic.next_grade[discounts] ?? 0;
@@ -134,8 +135,9 @@ export default function Initiation({ submersion = false }: { submersion?: boolea
         </p>
       )}
       {used < grade && <p className="text-xs text-cyber-yellow mb-2">{t("{n} free to learn from your grades.", { n: grade - used })}</p>}
+      {!submersion && magic.open_arts.map((art) => <ArtLesson key={art} art={art} grade={grade} />)}
       {learned.map((i) => (
-        <Line key={i.id} about={{ kinds: i.kind, id: i.catalog_id, name: i.name }} name={named(i.kind, i.name)} details={[i.choice && anything(i.choice), i.rating > 0 ? t("grade {n}", { n: i.rating }) : "", isGranted(i.id) ? t("comes with something else") : ""].filter(Boolean).join(" · ")}>
+        <Line key={i.id} about={{ kinds: i.kind, id: i.catalog_id, name: i.name }} name={named(i.kind, i.name)} details={[i.choice && anything(i.choice), i.rating > 0 ? t("grade {n}", { n: i.rating }) : "", isGranted(i.id) || i.included ? t("comes with something else") : ""].filter(Boolean).join(" · ")}>
           {undoGrade && !isGranted(i.id) && <Remove name={named(i.kind, i.name)} disabled={busy} onClick={() => removeItem(i)} />}
         </Line>
       ))}

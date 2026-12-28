@@ -659,3 +659,41 @@ async fn an_apprentice_keeps_both_choices() {
         assert_eq!(spirits, ["Spirit of Air"]);
     }
 }
+
+/// The art still brought it when the file is read again, so it costs nothing then either.
+#[tokio::test]
+#[ignore = "needs game_data.db"]
+async fn what_came_with_an_art_stays_free() {
+    use personafix_core::engine::{arts, magic};
+    let pool = common::pool().await;
+    let lesson = |id: &str, kind: &str, along: bool, required: Value| {
+        json!({"id": id, "kind": kind, "name": id, "rating": 1, "included": along,
+            "data": {"name": id, "source": "XX", "page": "1", "required": required}})
+    };
+    let base: CharacterBase = serde_json::from_value(json!({
+        "id": "id", "campaign_id": "c", "name": "Test", "edition": "SR5", "metatype": "Human",
+        "magic_tradition": "Magician",
+        "attributes": {
+            "body": 1, "agility": 1, "reaction": 1, "strength": 1, "willpower": 1, "logic": 1,
+            "intuition": 1, "charisma": 1, "edge": 2, "essence": 600, "magic": 3,
+            "resonance": null,
+        },
+        "skills": [], "skill_groups": [], "augmentations": [], "spells": [], "qualities": [],
+        "adept_powers": [], "complex_forms": [], "contacts": [], "weapons": [], "armor": [],
+        "gear": [], "vehicles": [], "priority_selection": null,
+        "purchases": {"initiations": [{}]},
+        "items": [
+            lesson("Tides", arts::ART, false, json!(null)),
+            lesson("Ebb", arts::METAMAGIC, true, json!({"allof": {"art": "Tides"}})),
+        ],
+    }))
+    .unwrap();
+    let read = again(&export_sr5(&base, &pool).await.unwrap()).await;
+    assert_eq!(read.items.len(), 2);
+    for base in [base, read] {
+        assert!(base.items.iter().any(arts::came_along));
+        assert!(arts::open(&base).is_empty());
+        assert_eq!(magic::learned_karma(&base), 0);
+        assert!(arts::problems(&base).is_empty());
+    }
+}

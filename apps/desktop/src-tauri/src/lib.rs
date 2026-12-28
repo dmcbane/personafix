@@ -27,6 +27,7 @@ pub fn configure<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builde
             commands::ledger::record_condition,
             commands::magic::new_spell,
             commands::magic::list_spells_allowed,
+            commands::magic::art_lessons,
             commands::magic::new_power,
             commands::magic::list_mentor_choices,
             commands::magic::new_complex_form,
