@@ -23,7 +23,7 @@ use personafix_core::say;
 use serde_json::{Map, Value, json};
 
 use super::genesis::{ARMOR, HOME, METAMAGIC, Sheet, WEAPON, first, inside, named, page, parts};
-use super::{Made, disarm, harmless, title_case};
+use super::{Made, disarm, title_case};
 use crate::own_notes;
 
 /// The system's skills, their attributes, and whether they can be tried without training.
@@ -110,6 +110,20 @@ struct Eden<'a> {
     used: Cell<u32>,
 }
 
+/// Fields of an item that are shown as pages.
+const PAGES: [&str; 2] = ["description", "explain"];
+
+/// Disarms an item once nothing is added to it any more. Its pages were made with `html`.
+fn finish(item: &mut Value) {
+    let pages = PAGES.map(|field| item["system"].get_mut(field).map(Value::take));
+    disarm(item);
+    for (field, page) in PAGES.into_iter().zip(pages) {
+        if let Some(page) = page {
+            item["system"][field] = page;
+        }
+    }
+}
+
 /// Its sheet shows descriptions and notes as HTML.
 fn html(text: &str) -> String {
     let safe = text.replace('&', "&amp;");
@@ -174,10 +188,7 @@ impl Eden<'_> {
     fn item(&self, kind: &str, name: &str, mut system: Value) -> Value {
         // Nothing without a name is let in.
         let name = if name.trim().is_empty() { "-" } else { name };
-        let name = harmless(name);
-        disarm(&mut system);
-        // These are shown as pages.
-        for field in ["description", "explain"] {
+        for field in PAGES {
             if let Some(text) = system.get_mut(field) {
                 *text = json!(html(text.as_str().unwrap_or_default()));
             }
@@ -525,6 +536,7 @@ impl Eden<'_> {
         ] {
             all.extend(found);
         }
+        all.iter_mut().for_each(finish);
         all
     }
 

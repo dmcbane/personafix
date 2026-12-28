@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.146.1] - 2026-12-28
+
+### Security
+
+- Files for FoundryVTT and Roll20: the grade of an implant (SR6) and the specialization of a skill (SR5) could still
+  carry HTML of someone else's character into the page of the virtual tabletop. Every file is now cleaned once it is
+  complete. Write files from characters of others again.
+
 ## [0.146.0] - 2026-12-28
 
 ### Added
