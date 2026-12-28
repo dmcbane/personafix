@@ -11,6 +11,7 @@ import {
 } from "./store/characterStore";
 import { dataChanged, useGameDataStore } from "./store/gameDataStore";
 import { useSettingsStore, FONT_SIZE_PX } from "./store/settingsStore";
+import { About } from "./components/BookText";
 import BuilderShell from "./components/BuilderShell";
 import SavedCharacterView from "./components/SavedCharacterView";
 import ImportSettings, { type NamedSettings } from "./components/house/ImportSettings";
@@ -612,9 +613,17 @@ function App() {
                   className="w-full bg-cyber-card border border-cyber-border rounded px-3 py-2 text-sm"
                 />
                 <div>
-                  <label className="text-xs text-cyber-text-dim block mb-1 font-mono">
+                  <label className="text-xs text-cyber-text-dim inline-block mb-1 font-mono">
                     {t("Metatype")}
                   </label>
+                  {metatypes[metatypeIndex] && (
+                    <About of={{
+                      edition: activeEdition,
+                      kinds: "metatypes/metatypes",
+                      name: metatypes[metatypeIndex].limits.metavariant ?? metatypes[metatypeIndex].limits.metatype,
+                      source: metatypes[metatypeIndex].source,
+                    }} />
+                  )}
                   <select
                     value={metatypeIndex}
                     onChange={(e) => setMetatypeIndex(Number(e.target.value))}

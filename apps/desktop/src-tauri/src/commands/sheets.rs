@@ -366,7 +366,7 @@ async fn preview_db(
 }
 
 /// The sheet as a file's content. The preview has told what is wrong with it.
-async fn file_db(
+pub(super) async fn file_db(
     pool: &SqlitePool,
     game: Data<'_>,
     wanted: Wanted,

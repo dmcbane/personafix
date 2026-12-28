@@ -75,7 +75,7 @@ export default function Spells() {
   };
   return (
     <Block title={t("Spells")} note={t("{n} known", { n: character.spells.length })}>
-      <Finder what={t("spells")} options={options} value={name} onChange={(n) => { setName(n); setChoice(""); }}>
+      <Finder what={t("spells")} kinds="spells/spells" options={options} value={name} onChange={(n) => { setName(n); setChoice(""); }}>
         <select aria-label={t("Kind of spell")} value={category} onChange={(e) => { setCategory(e.target.value); setName(""); }} className={FIELD}>
           <option value="">{t("All kinds")}</option>
           {sorted(categories, ofKind).map((c) => <option key={c} value={c}>{ofKind(c)}</option>)}
@@ -101,7 +101,7 @@ export default function Spells() {
       )}
       <Problem text={found.error || allowed.error || blocked.error} />
       {character.spells.map((s) => (
-        <Line key={s.id} name={shown(s.name)} details={spellDetails(s)}>
+        <Line key={s.id} about={{ kinds: "spells/spells", name: s.name, source: s.source }} name={shown(s.name)} details={spellDetails(s)}>
           <CastingNumbers casting={magic.spells.find((c) => c.id === s.id)} />
           {removeSpell && !isGranted(s.id) && <Remove name={shown(s.name)} disabled={busy} onClick={() => removeSpell(s.id)} />}
         </Line>

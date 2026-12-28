@@ -1020,5 +1020,13 @@
     "other": "{who} 甩开 {n} 个距离档。"
   },
   "How {name} drives": "{name} 的驾驶方式",
-  "{n} in all": "共 {n}"
+  "{n} in all": "共 {n}",
+  "What the book says about {name}": "书中关于{name}的内容",
+  "No texts were read from your own books yet. docs/book-texts.md says how to do it.": "尚未从你自己的书中读取文本。方法见 docs/book-texts.md。",
+  "This book isn't among your PDFs.": "你的 PDF 中没有这本书。",
+  "The book has no text of its own about it, or it wasn't found.": "书中没有关于它的专门文本，或未能找到。",
+  "text on p. {page}": "文本在第 {page} 页",
+  "From the text under “{heading}”, which it belongs to.": "出自其所属的“{heading}”条目下的文本。",
+  "From your books": "来自你的书",
+  "The game data has nothing called {name}.": "游戏数据中没有名为{name}的条目。"
 }

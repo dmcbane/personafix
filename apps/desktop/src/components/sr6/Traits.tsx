@@ -1,3 +1,4 @@
+import { About } from "../BookText";
 import { useState } from "react";
 import type { ComputedCharacter, Condition, Pool, SkillPool, Sr6Reminder } from "../../store/types";
 import { Button, Check, Stepper } from "../magic/parts";
@@ -137,7 +138,7 @@ function Test({ saved, wounds, sustained, change, roll, of }: TestsProps & { of:
     <div className="border-t border-cyber-border py-2 break-inside-avoid">
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <span className="flex-1 text-cyber-text">
-          {shown} {skill && <span className="text-xs font-mono text-cyber-text-dim">{t(of.attribute)}</span>}
+          {shown}{skill && <About of={{ kinds: "skills/skills", name: of.name }} />} {skill && <span className="text-xs font-mono text-cyber-text-dim">{t(of.attribute)}</span>}
         </span>
         {base === null
           ? <span className="text-xs font-mono text-cyber-text-dim">{t("can't be tried")}</span>

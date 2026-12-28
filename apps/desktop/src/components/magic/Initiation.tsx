@@ -95,7 +95,7 @@ export default function Initiation({ submersion = false }: { submersion?: boolea
           </Check>
         )}
       </div>
-      <Finder what={submersion ? t("echoes") : t("lessons")} options={options} value={name} onChange={(n) => { setName(n); setChoice(""); }}>
+      <Finder what={submersion ? t("echoes") : t("lessons")} kinds={kind} options={options} value={name} onChange={(n) => { setName(n); setChoice(""); }}>
         {!submersion && sr5 && (
           <select aria-label={t("Kind of lesson")} value={kind} onChange={(e) => { setKind(e.target.value); setName(""); }} className={FIELD}>
             {Object.entries(lessons).map(([of, l]) => <option key={of} value={of}>{t(l)}</option>)}
@@ -135,7 +135,7 @@ export default function Initiation({ submersion = false }: { submersion?: boolea
       )}
       {used < grade && <p className="text-xs text-cyber-yellow mb-2">{t("{n} free to learn from your grades.", { n: grade - used })}</p>}
       {learned.map((i) => (
-        <Line key={i.id} name={named(i.kind, i.name)} details={[i.choice && anything(i.choice), i.rating > 0 ? t("grade {n}", { n: i.rating }) : "", isGranted(i.id) ? t("comes with something else") : ""].filter(Boolean).join(" · ")}>
+        <Line key={i.id} about={{ kinds: i.kind, id: i.catalog_id, name: i.name }} name={named(i.kind, i.name)} details={[i.choice && anything(i.choice), i.rating > 0 ? t("grade {n}", { n: i.rating }) : "", isGranted(i.id) ? t("comes with something else") : ""].filter(Boolean).join(" · ")}>
           {undoGrade && !isGranted(i.id) && <Remove name={named(i.kind, i.name)} disabled={busy} onClick={() => removeItem(i)} />}
         </Line>
       ))}

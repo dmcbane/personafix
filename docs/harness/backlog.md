@@ -450,8 +450,9 @@ printing and Chummer's data differ, **the book wins** (PF-42, above).
   accept: what is set shows as a modifier in the pools it changes, with its page, and goes when it is taken away.
 - id: PF-49 status: done   deps: [PF-43]   desc: Game master, part 4: chases, hosts with their IC, and small-unit tactics (Run & Gun; Firing Squad p. 86-89). **0.134.0** (hosts), **0.135.0** (maneuvers, chases); `docs/game-master.md`. SR4 has no rules for maneuvers and SR6 none for chases.
   accept: one of each can be run from start to end in the editions that have rules for it.
-- id: PF-45 status: todo   deps: []        desc: Descriptions of all items when building and playing, read from the user's own PDFs into an ignored folder on their machine, like SR6 data. Never in the repository, a release or on the hub.
+- id: PF-45 status: done   deps: []        desc: Descriptions of all items when building and playing, read from the user's own PDFs into an ignored folder on their machine, like SR6 data. Never in the repository, a release or on the hub.
   accept: with the PDFs, an item shows its text and page, and what wasn't found is listed; without them only book and page; a test makes sure that a hub upload and an export hold none of it.
+  note: 0.136.0. The spirit powers of Street Grimoire, contacts of SR6, components of SR6 homes and a few options have texts but no button yet.
 - id: PF-50 status: todo   deps: []        desc: Export to FoundryVTT and Roll20, and import where the format allows it. Look up first which system and sheet each edition has there, their present formats and licences; write it down in `docs/parity/`.
   accept: a character of each edition with a usable target opens there with its attributes, skills, gear and pools; what is lost is listed at export.
 - id: PF-51 status: todo   deps: [PF-2]    desc: Essence of the Infected that goes up and down in play (Run Faster p. 141; SR4 Runner's Companion p. 77): the most Magic follows it, points out of reach come back for karma, a geas or drained Essence, and drained Essence can lift Magic for a while.
@@ -464,8 +465,8 @@ printing and Chummer's data differ, **the book wins** (PF-42, above).
   accept: a grade spent on an art gives one more lesson, which must belong to that art; a second one costs as before; imported characters keep what they paid.
 - id: PF-55 status: todo   deps: [PF-7]    desc: What PF-7 left as words. SR4: the discount and the running and cover rules of one Samurai way, and fear or Intimidation of another (Way of the Samurai p. 10); the other spirit pacts (Street Magic p. 108-109); immunity to one toxin or disease (SR4A p. 92) and sealed armor (p. 327); feywear with a quality (Attitude p. 157). SR5: qualities with a regular income only have a text in the data, though `income` works there too.
   accept: each one changes a number or has a line that says to look it up; tests use invented entries.
-- id: PF-56 status: todo   deps: []        desc: The hub test `the_app_can_end_at_every_moment` can fail under load: it depends on chance whether it ends the app between writing and sending. Seen once on 2026-12-27; alone it passed 4 of 4.
-  accept: the moment is brought about on purpose, and the test passes 20 times in a row beside a full build.
+- id: PF-56 status: done   deps: []        desc: The hub test `the_app_can_end_at_every_moment` can fail under load: it depends on chance whether it ends the app between writing and sending. Seen once on 2026-12-27; alone it passed 4 of 4. It also failed CI on main on 2026-12-28, together with the plugin test `cheap_steps_do_not_take_long`, where a module took 3.6 s of the 3 s allowed.
+  accept: the moment is brought about on purpose, and the test passes 20 times in a row beside a full build; the plugin test still finds a step that is too cheap, but not a slow machine.
 - id: PF-57 status: todo   deps: [PF-27]   desc: Overdoses: damage from taking a drug while on it, or on one with a shared effect, in SR5 (core p. 415), and the guideline of SR4A p. 257; tolerance from Arsenal p. 73 (optional there).
   accept: each rule has a test with its page, only gives notes or proposes damage, and can be undone.
 

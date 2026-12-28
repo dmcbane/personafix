@@ -113,6 +113,7 @@ pub fn configure<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builde
             commands::surroundings::save_surroundings,
             commands::fight::save_opponent,
             commands::fight::delete_opponent,
+            commands::book_texts::describe_entry,
             commands::game_data::load_game_data,
             commands::game_data::get_skills,
             commands::game_data::get_qualities,

@@ -2,6 +2,7 @@ pub mod actions;
 pub mod ai;
 pub mod alter;
 pub mod arms;
+pub mod book_text;
 pub mod build;
 pub mod catalog;
 pub mod choices;

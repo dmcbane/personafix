@@ -50,6 +50,7 @@ make yourself:
 ```sh
 make game-data           # fetches the Chummer data, reads your SR6 PDFs in vendor/6e-books/, writes game_data.db
 make rebuild-game-data   # makes it anew after a change in vendor/ or an update of personafix
+make extract-texts       # optional: texts to read in the app, from your own PDFs, see docs/book-texts.md
 ```
 
 See [Setting up a new machine](docs/setup.md) for what each step needs and for private corrections.

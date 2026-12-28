@@ -1,3 +1,4 @@
+import { AboutOwned } from "./BookText";
 import Why from "./place/Why";
 import type { ComputedCharacter, LedgerEvent, MatrixDevice, OwnedItem } from "../store/types";
 import { useState, type ReactNode } from "react";
@@ -199,7 +200,8 @@ export default function MatrixCard({
                   : t("Running {n}/{most}", { n: device.running.length, most: device.program_limit })}
               </span>
               {device.programs.map((p) => (
-                <label key={p.item_id} className="flex items-center gap-1 text-cyber-text">
+                <span key={p.item_id} className="flex items-center">
+                <label className="flex items-center gap-1 text-cyber-text">
                   <input
                     type="checkbox"
                     aria-label={t("Run {name}", { name: programShown(p.name) })}
@@ -209,6 +211,8 @@ export default function MatrixCard({
                   />
                   {programShown(p.name)}
                 </label>
+                <AboutOwned id={p.item_id} />
+                </span>
               ))}
             </div>
           )}

@@ -1018,5 +1018,13 @@
     "other": "{who}は{n}段階引き離しました。"
   },
   "How {name} drives": "{name}の運転方法",
-  "{n} in all": "合計{n}"
+  "{n} in all": "合計{n}",
+  "What the book says about {name}": "{name}について本に書かれていること",
+  "No texts were read from your own books yet. docs/book-texts.md says how to do it.": "自分の本からまだ文章が読み込まれていません。方法はdocs/book-texts.mdにあります。",
+  "This book isn't among your PDFs.": "この本はあなたのPDFの中にありません。",
+  "The book has no text of its own about it, or it wasn't found.": "本に専用の文章がないか、見つかりませんでした。",
+  "text on p. {page}": "文章は{page}ページ",
+  "From the text under “{heading}”, which it belongs to.": "これが属する「{heading}」の項の文章です。",
+  "From your books": "あなたの本から",
+  "The game data has nothing called {name}.": "ゲームデータに{name}という項目はありません。"
 }

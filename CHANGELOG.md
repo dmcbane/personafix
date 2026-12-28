@@ -7,8 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.136.0] - 2026-12-28
+
 ### Added
 
+- What your own books say about a thing, to read in the app: a small "i" beside qualities, skills, gear,
+  weapons, vehicles, spells, powers, programs, actions and more opens it, while building and in play.
+  `make extract-texts` reads the texts from your PDFs into a file on your computer and lists what it didn't
+  find, see `docs/book-texts.md`. Without it you see the book and the page.
+- The texts stay on your computer: they are in no character, campaign file, export, sheet or hub copy.
 - `make game-data` makes `game_data.db` from scratch and `make rebuild-game-data` makes it anew, leaving the old file alone if something fails. `make game-data-status` shows which sources are missing, and `make copy-book-data` copies the private ones from another machine. `docs/setup.md` describes it all.
 
 ### Fixed

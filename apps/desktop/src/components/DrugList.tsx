@@ -1,3 +1,4 @@
+import { AboutOwned } from "./BookText";
 import type { DrugSheet, LedgerEvent } from "../store/types";
 import { name, said, t } from "../lang";
 
@@ -28,7 +29,7 @@ export default function DrugList({
       {drugs.map((d) => (
         <div key={d.item_id} className="bg-cyber-surface border border-cyber-border rounded px-3 py-2 text-sm">
           <div className="flex items-center gap-2">
-            <span className="flex-1 text-cyber-text">{shown(d)}</span>
+            <span className="flex-1 text-cyber-text">{shown(d)}<AboutOwned id={d.item_id} /></span>
             {d.taken && <span className="text-xs font-mono text-cyber-yellow">{t("working now")}</span>}
             <button
               disabled={busy}

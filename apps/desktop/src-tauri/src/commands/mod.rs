@@ -1,3 +1,4 @@
+pub mod book_texts;
 pub mod campaign;
 pub mod character;
 pub mod chummer_settings;

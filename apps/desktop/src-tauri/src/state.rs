@@ -104,6 +104,12 @@ impl AppState {
         self.game_data.lock().await.original.clone()
     }
 
+    /// Where the game data was loaded from.
+    pub async fn game_data_file(&self) -> Option<PathBuf> {
+        let data = self.game_data.lock().await;
+        data.print.as_ref().map(|(path, ..)| path.clone())
+    }
+
     /// Uses the game data as these rules leave it from here on.
     pub async fn follow(
         &self,

@@ -1039,5 +1039,13 @@
     "other": "{who} setzt sich um {n} Reichweiten ab."
   },
   "How {name} drives": "Wie {name} fährt",
-  "{n} in all": "{n} insgesamt"
+  "{n} in all": "{n} insgesamt",
+  "What the book says about {name}": "Was das Buch über {name} sagt",
+  "No texts were read from your own books yet. docs/book-texts.md says how to do it.": "Aus deinen eigenen Büchern wurden noch keine Texte gelesen. Wie das geht, steht in docs/book-texts.md.",
+  "This book isn't among your PDFs.": "Dieses Buch ist nicht unter deinen PDFs.",
+  "The book has no text of its own about it, or it wasn't found.": "Das Buch hat keinen eigenen Text dazu, oder er wurde nicht gefunden.",
+  "text on p. {page}": "Text auf S. {page}",
+  "From the text under “{heading}”, which it belongs to.": "Aus dem Text unter „{heading}“, wozu es gehört.",
+  "From your books": "Aus deinen Büchern",
+  "The game data has nothing called {name}.": "In den Spieldaten gibt es nichts namens {name}."
 }

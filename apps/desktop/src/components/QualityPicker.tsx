@@ -1,3 +1,4 @@
+import { About } from "./BookText";
 import { TraitChoice, useTrait } from "./useTrait";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -177,6 +178,7 @@ export default function QualityPicker({
             </option>
           ))}
         </select>
+        {offered && <span className="self-center"><About of={{ kinds: QUALITY, id: offered.game_id, name: offered.name, source: offered.source }} /></span>}
         <button
           onClick={handleAdd}
           disabled={busy || !selected || tooDear || (gameDataLoaded && !picked.ready)}

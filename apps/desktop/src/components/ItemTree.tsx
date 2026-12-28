@@ -1,3 +1,4 @@
+import { About } from "./BookText";
 import { useState } from "react";
 import type { OwnedItem } from "../store/types";
 import AlterItem from "./AlterItem";
@@ -47,6 +48,7 @@ function Row({ item, depth, onFit }: { item: OwnedItem; depth: number; onFit: (i
       >
         <div className="flex-1 min-w-0">
           <span className="text-cyber-text">{item.by_hand?.name ? `${item.by_hand.name} (${called})` : called}</span>
+          <About of={{ kinds: item.kind, id: item.catalog_id, name: item.name }} />
           <span className="text-cyber-text-dim font-mono text-xs ml-2">{details(item)}</span>
           {item.by_hand?.notes && <p className="text-xs text-cyber-text-dim">{item.by_hand.notes}</p>}
         </div>

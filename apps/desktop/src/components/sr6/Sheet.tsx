@@ -1,3 +1,4 @@
+import { About } from "../BookText";
 import { useState } from "react";
 import { cameWith, qualityLabel, qualityShown } from "../../store/helpers";
 import { canLeave, priceInPlay, atTable, rulesOf } from "../../store/sr6Qualities";
@@ -183,7 +184,7 @@ export function Qualities({
             {qualities.map((q) => (
               <div key={q.id} className={row}>
                 <span className="flex-1 text-cyber-text">
-              {qualityShown(q)} {q.option && <span className="text-xs text-cyber-text-dim">{anything(q.option)}</span>}
+              {qualityShown(q)}<About of={{ kinds: "qualities/qualities", name: q.name, source: q.source }} /> {q.option && <span className="text-xs text-cyber-text-dim">{anything(q.option)}</span>}
             </span>
                 {q.free
                   ? <span className="text-xs font-mono text-cyber-text-dim">{cameWith(q)}</span>

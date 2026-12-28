@@ -68,6 +68,7 @@ export function AiPrograms({ character, known, karma, busy, add, remove }: {
   return (
     <Block title={t("A.I. Programs")}>
       <Finder
+        kinds={PROGRAM}
         what={t("programs")}
         options={(list.answer ?? []).map((p) => ({ name: p.name, shown: named(PROGRAM, p.name), details: `${named("programs/categories", p.category)}, ${t("{n} karma", { n: p.karma })}${p.blocked.length > 0 ? `; ${p.blocked.map(said).join("; ")}` : ""}` }))}
         value={name}
@@ -78,9 +79,9 @@ export function AiPrograms({ character, known, karma, busy, add, remove }: {
         </Button>
       </Finder>
       <Problem text={list.error || offer.error || why} />
-      {known.map((p) => <Line key={p} name={named(PROGRAM, p)} details={t("from a quality")} />)}
+      {known.map((p) => <Line key={p} about={{ kinds: PROGRAM, name: p }} name={named(PROGRAM, p)} details={t("from a quality")} />)}
       {mine.map((i) => (
-        <Line key={i.id} name={named(PROGRAM, i.name)} details={named("programs/categories", String(i.data.category ?? ""))}>
+        <Line key={i.id} about={{ kinds: i.kind, id: i.catalog_id, name: i.name }} name={named(PROGRAM, i.name)} details={named("programs/categories", String(i.data.category ?? ""))}>
           <Remove name={named(PROGRAM, i.name)} disabled={busy} onClick={() => remove(i)} />
         </Line>
       ))}

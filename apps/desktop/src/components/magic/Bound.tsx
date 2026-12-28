@@ -30,7 +30,7 @@ export function Foci() {
   return (
     <Block title={t("Foci")} note={t("{n} bonded, Force {force} together", { n: bonded.length, force: bonded.reduce((sum, f) => sum + f.force, 0) })}>
       {magic.foci.map((f) => (
-        <Line key={f.item_id} name={focusName(f.name)} details={t("Force {n}", { n: f.force })}>
+        <Line key={f.item_id} about={{ kinds: "gear/gears", name: f.name }} name={focusName(f.name)} details={t("Force {n}", { n: f.force })}>
           <Value>{t("{n} karma", { n: f.karma })}</Value>
           <Button
             label={f.bonded ? t("Unbond {name}", { name: focusName(f.name) }) : t("Bond {name}", { name: focusName(f.name) })}

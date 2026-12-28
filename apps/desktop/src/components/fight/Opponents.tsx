@@ -1,3 +1,4 @@
+import { About } from "../BookText";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { Edition, HouseRules, Opponent } from "../../store/types";
@@ -72,6 +73,7 @@ export default function Opponents({ campaign, edition, house, onAdd }: {
             ))}
           </select>
         </label>
+        {block.source && <About of={{ edition, kinds: "opponents/opponents", id: block.id, name: block.name, source: block.source }} />}
       </div>
       {all?.books.length === 0 && (
         <p className={small}>{t("The game data has no opponents from books. What you need for those of your own books is in docs/game-master.md.")}</p>

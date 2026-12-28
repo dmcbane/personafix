@@ -46,7 +46,7 @@ export default function Kept({ saved, sustained, penalty, change, busy, apply }:
         const shown = keptName(s);
         const n = s.force ?? 0;
         return (
-          <Line key={i} name={shown} details={n === 0 ? "" : s.category ? t("Force {n}", { n }) : t("level {n}", { n })}>
+          <Line key={i} about={s.category ? { kinds: "spells/spells", name: s.name } : undefined} name={shown} details={n === 0 ? "" : s.category ? t("Force {n}", { n }) : t("level {n}", { n })}>
             {s.category && (
               <select aria-label={t("What keeps up {name}", { name: shown })} value={s.focus} onChange={(e) => set(i, e.target.value)} className={FIELD}>
                 <option value="">{t("the caster")}</option>
@@ -62,7 +62,7 @@ export default function Kept({ saved, sustained, penalty, change, busy, apply }:
       {quickened.map((q) => {
         const shown = keptName(q);
         return (
-          <Line key={q.id} name={shown} details={t("quickened, Force {n}, {dice} dice against dispelling", { n: q.force, dice: q.force + saved.magic.magician + q.karma })}>
+          <Line key={q.id} about={{ kinds: "spells/spells", name: q.name }} name={shown} details={t("quickened, Force {n}, {dice} dice against dispelling", { n: q.force, dice: q.force + saved.magic.magician + q.karma })}>
             <Button label={t("End {name}", { name: shown })} disabled={busy} onClick={() => void apply([{ Quickening: { step: { Ended: { id: q.id, name: q.name } } } }])}>{t("It ended")}</Button>
           </Line>
         );

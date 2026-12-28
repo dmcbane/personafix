@@ -62,7 +62,7 @@ export function Tradition({ stream = false }: { stream?: boolean }) {
     const resist = (stream ? resonance.fading_attributes : magic.drain_attributes).map((code) => t(code)).join(" + ");
     return (
       <Block title={t(title)}>
-        <Line name={named(kind, mine.name)} details={resist && (stream ? t("fading {fading}", { fading: resist }) : t("drain {drain}", { drain: resist }))}>
+        <Line about={{ kinds: kind, id: mine.catalog_id, name: mine.name }} name={named(kind, mine.name)} details={resist && (stream ? t("fading {fading}", { fading: resist }) : t("drain {drain}", { drain: resist }))}>
           <Remove name={named(kind, mine.name)} disabled={busy} onClick={() => removeItem(mine)} />
         </Line>
         {spirits.length > 0 && <p className="text-xs text-cyber-text-dim">{spirits.join(", ")}</p>}
@@ -71,7 +71,7 @@ export function Tradition({ stream = false }: { stream?: boolean }) {
   }
   return (
     <Block title={t(title)}>
-      <Finder what={t(some)} options={options.map((o) => ({ ...o, blocked: blocked.why(o.name) }))} value={name} onChange={(n) => { setName(n); setChoice(""); }}>
+      <Finder what={t(some)} kinds={kind} options={options.map((o) => ({ ...o, blocked: blocked.why(o.name) }))} value={name} onChange={(n) => { setName(n); setChoice(""); }}>
         <Button label={t(follow)} onClick={add} disabled={busy || !offer.answer || !!blocked.why(name) || undecided(pick, choice)}>
           {t("Follow")}
         </Button>
@@ -134,7 +134,7 @@ export function Mentor({ paragon = false }: { paragon?: boolean }) {
   if (mine) {
     return (
       <Block title={t(title)}>
-        <Line name={learnedName(kind, mine.name, mine.choice)} details={mine.children.map((c) => learnedName([c.kind, ""], c.name, c.choice)).join(" · ")}>
+        <Line about={{ kinds: kind, id: mine.catalog_id, name: mine.name }} name={learnedName(kind, mine.name, mine.choice)} details={mine.children.map((c) => learnedName([c.kind, ""], c.name, c.choice)).join(" · ")}>
           <Remove name={named(kind, mine.name)} disabled={busy} onClick={() => removeItem(mine)} />
         </Line>
         {typeof mine.data.advantage === "string" && <p className="text-xs text-cyber-text-dim">{mine.data.advantage}</p>}
@@ -158,7 +158,7 @@ export function Mentor({ paragon = false }: { paragon?: boolean }) {
   };
   return (
     <Block title={t(title)}>
-      <Finder what={t(some)} options={options.map((o) => ({ ...o, blocked: blocked.why(o.name) }))} value={name} onChange={(n) => { setName(n); setChoice(""); setTaken({}); setPicked({}); }}>
+      <Finder what={t(some)} kinds={kind} options={options.map((o) => ({ ...o, blocked: blocked.why(o.name) }))} value={name} onChange={(n) => { setName(n); setChoice(""); setTaken({}); setPicked({}); }}>
         <Button label={t(follow)} onClick={add} disabled={busy || !ready || !!blocked.why(name)}>
           {t("Follow")}
         </Button>

@@ -1,3 +1,4 @@
+import { About } from "../BookText";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { thrown } from "../../dice";
@@ -117,6 +118,7 @@ export default function Tactics({ edition, house, fight, group, onPerform }: {
           {maneuver.team.length > 0 && ` ${t("The team: {what}.", { what: say(maneuver.team) })}`}
           {maneuver.enemy.length > 0 && ` ${t("The others: {what}.", { what: say(maneuver.enemy) })}`}
           {maneuver.note && ` ${name("tactics/maneuvers", maneuver.note)}.`} {t("{book}, p. {page}", { book: name("books/books", maneuver.source), page: maneuver.page })}
+          <About of={{ edition, kinds: "tactics/maneuvers", name: maneuver.name, source: maneuver.source }} />
         </p>
       )}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">

@@ -1,3 +1,4 @@
+import { About } from "../BookText";
 import { attack, defenseOf, said } from "../../host";
 import { woundsOf } from "../../store/initiative";
 import type { ComputedCharacter, Edition, Host, Ic } from "../../store/types";
@@ -28,7 +29,7 @@ export default function IcLine({ edition, host, ic, lost, targets }: { edition: 
       )}
       {sr4 && <p>{t("Defends with {defense} dice, resists damage with {dice} and its Armor program", { defense: least(host.response + ic.rating - lost), dice: ic.rating })}</p>}
       {ic.effect && <p>{name("hosts/ic", said(ic.effect, host))}</p>}
-      {ic.source && <p>{t("{book}, p. {page}", { book: name("books/books", ic.source), page: ic.page })}</p>}
+      {ic.source && <p>{t("{book}, p. {page}", { book: name("books/books", ic.source), page: ic.page })}<About of={{ edition, kinds: "hosts/ic", name: ic.kind, source: ic.source }} /></p>}
     </div>
   );
 }

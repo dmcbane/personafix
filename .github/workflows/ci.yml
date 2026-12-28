@@ -54,6 +54,9 @@ jobs:
       - name: Test the SR6 book extractor
         run: make test-sr6-book
 
+      - name: Test the reader of book texts
+        run: make test-book-text
+
       - name: Run clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 

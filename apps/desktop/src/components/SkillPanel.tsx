@@ -1,3 +1,4 @@
+import { About } from "./BookText";
 import { useState } from "react";
 import {
   useCharacterStore,
@@ -330,7 +331,8 @@ export default function SkillPanel() {
             >
               <div className="flex items-center gap-3">
                 <span className="flex-1 text-sm">
-                  {skill.exotic ? `${skillShown(skill.name)} (${specShown(skill.specializations[0]?.name ?? "?")})` : skillShown(skill.name)}{" "}
+                  {skill.exotic ? `${skillShown(skill.name)} (${specShown(skill.specializations[0]?.name ?? "?")})` : skillShown(skill.name)}
+                  <About of={{ kinds: "skills/skills", name: skill.name }} />{" "}
                   <span className="text-cyber-text-dim font-mono">
                     ({t(skill.linked_attribute)})
                   </span>

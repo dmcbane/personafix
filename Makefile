@@ -1,4 +1,4 @@
-.PHONY: dev build test test-all test-core test-desktop test-migrate lint fmt clean install migrate extract-sr6-book check-sr6-book test-sr4-book test-sr6-book plugins test-plugins check-wasm chummer-data game-data rebuild-game-data game-data-status copy-book-data test-browser help check-deps setup
+.PHONY: dev build test test-all test-core test-desktop test-migrate lint fmt clean install migrate extract-sr6-book check-sr6-book test-sr4-book test-sr6-book extract-texts test-book-text plugins test-plugins check-wasm chummer-data game-data rebuild-game-data game-data-status copy-book-data test-browser help check-deps setup
 
 DESKTOP_DIR = apps/desktop
 GAME_DATA = game_data.db
@@ -93,6 +93,12 @@ extract-sr6-book: ## Read SR6 data from your own PDFs in vendor/6e-books/ into v
 
 check-sr6-book: ## Compare the extracted SR6 data with other sources and list what couldn't be read
 	python3 -I tools/sr6_book/check.py --books vendor/6e-books --data vendor/sr6-book --vendor vendor
+
+extract-texts: ## Read what your own PDFs say about each thing into vendor/book-text/ (requires poppler and game_data.db)
+	python3 -I tools/book_text/extract.py --books SR4=vendor/4e-books --books SR5=vendor/5e-books --books SR6=vendor/6e-books
+
+test-book-text: ## Test the reader of texts (invented texts, no PDFs needed)
+	python3 -I tools/book_text/test_book_text.py
 
 check-wasm: check-deps ## Build the rules engine for WASM (requires `rustup target add wasm32-unknown-unknown`)
 	cargo build -p personafix-core --target wasm32-unknown-unknown

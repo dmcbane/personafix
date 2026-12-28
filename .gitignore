@@ -39,3 +39,6 @@ graphify-out/
 .direnv/
 .envrc
 
+
+# Python
+__pycache__/

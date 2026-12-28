@@ -83,7 +83,7 @@ export default function MagicPlay(props: Props) {
       {sustained.length > 0 && (
         <Part title={t("Sustained spells")}>
           {sustained.map((s, i) => (
-            <Line key={i} name={shown(SPELL, s.name)} details={s.focus ? t("by {focus}", { focus: focusShown(s.focus) }) : ""}>
+            <Line key={i} about={{ kinds: SPELL, name: s.name }} name={shown(SPELL, s.name)} details={s.focus ? t("by {focus}", { focus: focusShown(s.focus) }) : ""}>
               <Button label={t("Drop {name}", { name: shown(SPELL, s.name) })} onClick={() => change({ sustained: sustained.filter((_, n) => n !== i) })}>{t("Drop")}</Button>
             </Line>
           ))}
@@ -114,7 +114,7 @@ export default function MagicPlay(props: Props) {
       {drainOfPower.length > 0 && (
         <Part title={t("Adept powers")}>
           {drainOfPower.map((p) => (
-            <Line key={p.name} name={powerShown(p.name)} details={powerDetails(p)}>
+            <Line key={p.name} about={{ kinds: "powers/powers", name: p.name }} name={powerShown(p.name)} details={powerDetails(p)}>
               {p.roll !== null && <Button label={t("Use {name}", { name: powerShown(p.name) })} onClick={() => act(p.roll!, powerShown(p.name))}>{t("Roll {n}", { n: p.roll })}</Button>}
               {p.drain > 0 && (
                 <Button label={t("Drain of {name}", { name: powerShown(p.name) })} onClick={() => resist(powerShown(p.name), p.drain, magic.power_drain ?? 0)}>{t("Drain")}</Button>
@@ -126,7 +126,7 @@ export default function MagicPlay(props: Props) {
       {magic.foci.some((f) => f.bonded) && (
         <Part title={t("Foci")}>
           {magic.foci.filter((f) => f.bonded).map((f) => (
-            <Line key={f.id} name={shown(FOCUS, f.name)}>
+            <Line key={f.id} about={{ kinds: FOCUS, name: f.name }} name={shown(FOCUS, f.name)}>
               <Check
                 checked={f.active}
                 disabled={busy}
@@ -166,7 +166,7 @@ function Ritual({ ritual: r, magic, busy, apply, act, roll, resist }: Own & { ri
     resist(name, Math.max(2, roll(r.drain_dice, t("Drain of {name}", { name })).hits - more), undefined, hits > magic.magic);
   const short = lacking(magic, drams);
   return (
-    <Line name={name} details={ritualDetails(r)}>
+    <Line about={{ kinds: SPELL, name: r.name }} name={name} details={ritualDetails(r)}>
       {r.pool !== null && <Count label={t("More reagents for {name}", { name })} value={more} max={20} onChange={setMore} />}
       {r.pool !== null && <Button label={t("Lead {name}", { name })} disabled={busy} onClick={lead}>{t("Lead")}</Button>}
       <Button label={t("Drain of {name}", { name })} onClick={drain}>{t("Drain")}</Button>
