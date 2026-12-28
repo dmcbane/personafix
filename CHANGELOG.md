@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.137.0] - 2026-12-28
+
+### Added
+
+- SR5 characters for virtual tabletops: "↓ Tabletop" writes a file that the system "Shadowrun 5th Edition" of
+  FoundryVTT and the Roll20 sheets "Shadowrun 5th Edition" and "Shadowrun 5th" import, with attributes, skills,
+  dice pools, gear, weapons, vehicles, magic and contacts. The app says what they leave out. What each of them
+  takes is in `docs/parity/virtual-tabletops.md`.
+
 ## [0.136.0] - 2026-12-28
 
 ### Added

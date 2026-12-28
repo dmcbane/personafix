@@ -31,7 +31,7 @@ import OnHubs, { type Sending } from "./hub/OnHubs";
 import SendView from "./hub/SendView";
 import PluginSection from "./plugins/PluginSection";
 import { usePlugins } from "./plugins/usePlugins";
-import { num, said, t } from "../lang";
+import { num, said, t, type Said } from "../lang";
 
 interface Props {
   onPlayMode?: () => void;
@@ -135,6 +135,24 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
     }
   };
 
+  const handleExportTabletop = async () => {
+    setExportError(null);
+    setExportNotes([]);
+    try {
+      const outPath = await save({
+        title: t("Export for FoundryVTT and Roll20"),
+        filters: [{ name: "JSON", extensions: ["json"] }],
+        defaultPath: `${base.name.replace(/\s+/g, "_")}_tabletop.json`,
+      });
+      if (!outPath) return;
+      await saveCondition();
+      const notes = await invoke<Said[]>("export_tabletop", { characterId: base.id, outPath });
+      setExportNotes(notes.map(said));
+    } catch (err) {
+      setExportError(fmtErr(err));
+    }
+  };
+
   const handleSheets = async () => {
     setExportError(null);
     try {
@@ -216,6 +234,7 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
           reset={reset}
           handleExportJson={handleExportJson}
           handleExportChummer={handleExportChummer}
+          handleExportTabletop={handleExportTabletop}
         />
 
         {exportError && (

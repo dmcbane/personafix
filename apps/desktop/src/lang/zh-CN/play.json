@@ -1028,5 +1028,18 @@
   "text on p. {page}": "文本在第 {page} 页",
   "From the text under “{heading}”, which it belongs to.": "出自其所属的“{heading}”条目下的文本。",
   "From your books": "来自你的书",
-  "The game data has nothing called {name}.": "游戏数据中没有名为{name}的条目。"
+  "The game data has nothing called {name}.": "游戏数据中没有名为{name}的条目。",
+  "Export for FoundryVTT and Roll20": "为 FoundryVTT 和 Roll20 导出",
+  "↓ Tabletop": "↓ 虚拟桌面",
+  "Files for virtual tabletops can only be made of SR5 characters so far": "目前只能为 SR5 角色生成虚拟桌面文件",
+  "The game data isn't loaded, and the dice pools need it": "游戏数据未加载，而骰池需要这些数据",
+  "Saved. FoundryVTT's system \"Shadowrun 5th Edition\" imports the file. On Roll20, paste its text into the importer of the sheet \"Shadowrun 5th Edition\" or \"Shadowrun 5th\".": "已保存。FoundryVTT 的系统“Shadowrun 5th Edition”可导入此文件。在 Roll20 上，请将文件内容粘贴到角色卡“Shadowrun 5th Edition”或“Shadowrun 5th”的导入框中。",
+  "Spirits and sprites aren't in the file: make them there": "文件中不含精魂和网精：请在那边创建",
+  "Damage has to be entered there": "伤害需要在那边填写",
+  "FoundryVTT leaves out martial arts and techniques": "FoundryVTT 不会导入武术及其招式",
+  "Roll20's sheet \"Shadowrun 5th Edition\" leaves out metamagics, echoes and critter powers": "Roll20 角色卡“Shadowrun 5th Edition”不会导入超魔、回声和怪物能力",
+  "Bonuses for certain situations only are in none of them. Compare the dice pools once.": "仅在特定情况下生效的加值都不包含在内。请核对一次骰池。",
+  "Essence: FoundryVTT and Roll20's sheet \"Shadowrun 5th\" will show {shown} instead of {essence}": "精华：FoundryVTT 和 Roll20 角色卡“Shadowrun 5th”将显示 {shown}，而不是 {essence}",
+  "No price could be worked out for {names}": "无法算出 {names} 的价格",
+  "Roll20's sheet \"Shadowrun 5th Edition\" leaves out the weapons of vehicles": "Roll20 的角色表“Shadowrun 5th Edition”不会导入载具上的武器"
 }

@@ -1063,5 +1063,18 @@
   "text on p. {page}": "texte p. {page}",
   "From the text under “{heading}”, which it belongs to.": "Extrait du texte sous « {heading} », dont cela fait partie.",
   "From your books": "Dans vos livres",
-  "The game data has nothing called {name}.": "Les données de jeu n'ont rien qui s'appelle {name}."
+  "The game data has nothing called {name}.": "Les données de jeu n'ont rien qui s'appelle {name}.",
+  "Export for FoundryVTT and Roll20": "Exporter pour FoundryVTT et Roll20",
+  "↓ Tabletop": "↓ Table virtuelle",
+  "Files for virtual tabletops can only be made of SR5 characters so far": "Pour l'instant, les fichiers pour tables virtuelles ne se font qu'avec des personnages SR5",
+  "The game data isn't loaded, and the dice pools need it": "Les données du jeu ne sont pas chargées, et les réserves de dés en ont besoin",
+  "Saved. FoundryVTT's system \"Shadowrun 5th Edition\" imports the file. On Roll20, paste its text into the importer of the sheet \"Shadowrun 5th Edition\" or \"Shadowrun 5th\".": "Enregistré. Le système FoundryVTT « Shadowrun 5th Edition » importe le fichier. Sur Roll20, collez son texte dans l'import de la feuille « Shadowrun 5th Edition » ou « Shadowrun 5th ».",
+  "Spirits and sprites aren't in the file: make them there": "Les esprits et les sprites ne sont pas dans le fichier : créez-les là-bas",
+  "Damage has to be entered there": "Les dommages doivent être saisis là-bas",
+  "FoundryVTT leaves out martial arts and techniques": "FoundryVTT ignore les arts martiaux et leurs techniques",
+  "Roll20's sheet \"Shadowrun 5th Edition\" leaves out metamagics, echoes and critter powers": "La feuille Roll20 « Shadowrun 5th Edition » ignore les métamagies, les échos et les pouvoirs de créature",
+  "Bonuses for certain situations only are in none of them. Compare the dice pools once.": "Les bonus réservés à certaines situations n'y figurent nulle part. Comparez une fois les réserves de dés.",
+  "Essence: FoundryVTT and Roll20's sheet \"Shadowrun 5th\" will show {shown} instead of {essence}": "Essence : FoundryVTT et la feuille Roll20 « Shadowrun 5th » afficheront {shown} au lieu de {essence}",
+  "No price could be worked out for {names}": "Impossible de calculer un prix pour {names}",
+  "Roll20's sheet \"Shadowrun 5th Edition\" leaves out the weapons of vehicles": "La feuille Roll20 « Shadowrun 5th Edition » omet les armes des véhicules"
 }

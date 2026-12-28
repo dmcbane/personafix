@@ -157,6 +157,7 @@ pub fn configure<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builde
             commands::chummer_settings::chummer_settings,
             commands::chummer_settings::import_chummer_character,
             commands::import_export::export_chummer_character,
+            commands::tabletop::export_tabletop,
             hub::commands::hub_list,
             hub::commands::hub_join,
             hub::commands::hub_replace,

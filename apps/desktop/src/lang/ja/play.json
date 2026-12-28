@@ -1026,5 +1026,18 @@
   "text on p. {page}": "文章は{page}ページ",
   "From the text under “{heading}”, which it belongs to.": "これが属する「{heading}」の項の文章です。",
   "From your books": "あなたの本から",
-  "The game data has nothing called {name}.": "ゲームデータに{name}という項目はありません。"
+  "The game data has nothing called {name}.": "ゲームデータに{name}という項目はありません。",
+  "Export for FoundryVTT and Roll20": "FoundryVTTとRoll20用にエクスポート",
+  "↓ Tabletop": "↓ 仮想卓",
+  "Files for virtual tabletops can only be made of SR5 characters so far": "仮想卓用のファイルは今のところSR5のキャラクターからのみ作れます",
+  "The game data isn't loaded, and the dice pools need it": "ゲームデータが読み込まれていません。ダイスプールの計算に必要です",
+  "Saved. FoundryVTT's system \"Shadowrun 5th Edition\" imports the file. On Roll20, paste its text into the importer of the sheet \"Shadowrun 5th Edition\" or \"Shadowrun 5th\".": "保存しました。FoundryVTTのシステム「Shadowrun 5th Edition」でこのファイルをインポートできます。Roll20では、シート「Shadowrun 5th Edition」または「Shadowrun 5th」のインポート欄に中身を貼り付けてください。",
+  "Spirits and sprites aren't in the file: make them there": "精霊とスプライトはファイルに含まれません。移行先で作成してください",
+  "Damage has to be entered there": "ダメージは移行先で入力してください",
+  "FoundryVTT leaves out martial arts and techniques": "FoundryVTTは武術とその技を取り込みません",
+  "Roll20's sheet \"Shadowrun 5th Edition\" leaves out metamagics, echoes and critter powers": "Roll20のシート「Shadowrun 5th Edition」はメタマジック、エコー、クリッターパワーを取り込みません",
+  "Bonuses for certain situations only are in none of them. Compare the dice pools once.": "特定の状況でのみ有効なボーナスはどこにも含まれません。ダイスプールを一度見比べてください。",
+  "Essence: FoundryVTT and Roll20's sheet \"Shadowrun 5th\" will show {shown} instead of {essence}": "エッセンス：FoundryVTTとRoll20のシート「Shadowrun 5th」では{essence}ではなく{shown}と表示されます",
+  "No price could be worked out for {names}": "{names}の価格を計算できませんでした",
+  "Roll20's sheet \"Shadowrun 5th Edition\" leaves out the weapons of vehicles": "Roll20のシート「Shadowrun 5th Edition」は車両の武器を取り込みません"
 }

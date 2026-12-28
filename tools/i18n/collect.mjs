@@ -211,7 +211,7 @@ export function collect() {
     add(found.keys);
     problems.push(...found.problems);
   }
-  const folders = ["crates/core/src", "crates/data/src", "apps/desktop/src-tauri/src"];
+  const folders = ["crates/core/src", "crates/data/src", "crates/import-export/src", "apps/desktop/src-tauri/src"];
   const isRust = (path) => path.endsWith(".rs") && !/\/tests?(\.rs|\/)/.test(path) && !path.endsWith("model/said.rs");
   for (const path of [...folders.flatMap((f) => files(join(root, f), isRust)), join(root, "crates/core/src/model/said.rs")]) {
     const found = fromRust(relative(root, path), readFileSync(path, "utf8"));

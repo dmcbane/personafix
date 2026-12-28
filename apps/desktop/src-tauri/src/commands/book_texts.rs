@@ -65,6 +65,7 @@ mod tests {
     };
     use crate::commands::import_export::{export_character_json_db, export_chummer_character_db};
     use crate::commands::sheets::{Data, Format, Wanted, file_db, load};
+    use crate::commands::tabletop::export_tabletop_db;
     use crate::commands::test_support::game_file;
     use crate::hub::commands::look;
     use crate::pages::Paper;
@@ -109,6 +110,15 @@ mod tests {
         let game = game_file(folder.path()).await;
         let game_data = at("game.db");
         texts(&game_data).await;
+        // The file for tabletops isn't made without any skills.
+        sqlx::query(
+            "INSERT INTO catalog (edition, kind, id, name, category, data_json) \
+             VALUES ('SR5', 'skills/skills', 'camping', 'Camping', 'Outdoors', ?)",
+        )
+        .bind(json!({"attribute": "WIL", "default": "True"}).to_string())
+        .execute(&game)
+        .await
+        .unwrap();
 
         let url = format!("sqlite:{}?mode=rwc", at("own.srx").display());
         let pool = SqlitePool::connect(&url).await.unwrap();
@@ -162,9 +172,12 @@ mod tests {
         export_chummer_character_db(&pool, &game, "a", &written("a.chum5"))
             .await
             .unwrap();
+        export_tabletop_db(&pool, Some(&game), "a", &written("a.tabletop.json"))
+            .await
+            .unwrap();
         pool.close().await;
         game.close().await;
-        for name in ["a.json", "a.chum5", "own.srx", "game.db"] {
+        for name in ["a.json", "a.chum5", "a.tabletop.json", "own.srx", "game.db"] {
             out.push((name, std::fs::read(at(name)).unwrap()));
         }
 

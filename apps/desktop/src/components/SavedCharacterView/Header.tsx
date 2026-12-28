@@ -9,6 +9,7 @@ export default function Header({
   reset,
   handleExportJson,
   handleExportChummer,
+  handleExportTabletop,
 }: {
   base: ComputedCharacter["base"];
   tradition: ComputedCharacter["base"]["magic_tradition"];
@@ -17,6 +18,7 @@ export default function Header({
   reset: () => void;
   handleExportJson: () => Promise<void>;
   handleExportChummer: () => Promise<void>;
+  handleExportTabletop: () => Promise<void>;
 }) {
   return (
     <div className="flex items-center justify-between mb-6">
@@ -50,6 +52,13 @@ export default function Header({
           className="px-3 py-2 bg-cyber-card border border-cyber-border hover:border-cyber-border-bright text-cyber-text-dim hover:text-cyber-text rounded text-sm transition-colors font-mono"
         >
           {t("↓ Chummer")}
+        </button>}
+        {base.edition === "SR5" && <button
+          onClick={handleExportTabletop}
+          title={t("Export for FoundryVTT and Roll20")}
+          className="px-3 py-2 bg-cyber-card border border-cyber-border hover:border-cyber-border-bright text-cyber-text-dim hover:text-cyber-text rounded text-sm transition-colors font-mono"
+        >
+          {t("↓ Tabletop")}
         </button>}
         <button
           onClick={onSheets}

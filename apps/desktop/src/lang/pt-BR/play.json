@@ -1065,5 +1065,18 @@
   "text on p. {page}": "texto na p. {page}",
   "From the text under “{heading}”, which it belongs to.": "Do texto em “{heading}”, a que isto pertence.",
   "From your books": "Dos seus livros",
-  "The game data has nothing called {name}.": "Os dados do jogo não têm nada chamado {name}."
+  "The game data has nothing called {name}.": "Os dados do jogo não têm nada chamado {name}.",
+  "Export for FoundryVTT and Roll20": "Exportar para FoundryVTT e Roll20",
+  "↓ Tabletop": "↓ Mesa virtual",
+  "Files for virtual tabletops can only be made of SR5 characters so far": "Por enquanto, arquivos para mesas virtuais só podem ser feitos de personagens SR5",
+  "The game data isn't loaded, and the dice pools need it": "Os dados do jogo não estão carregados, e as paradas de dados precisam deles",
+  "Saved. FoundryVTT's system \"Shadowrun 5th Edition\" imports the file. On Roll20, paste its text into the importer of the sheet \"Shadowrun 5th Edition\" or \"Shadowrun 5th\".": "Salvo. O sistema \"Shadowrun 5th Edition\" do FoundryVTT importa o arquivo. No Roll20, cole o texto dele no importador da ficha \"Shadowrun 5th Edition\" ou \"Shadowrun 5th\".",
+  "Spirits and sprites aren't in the file: make them there": "Espíritos e sprites não estão no arquivo: crie-os lá",
+  "Damage has to be entered there": "O dano precisa ser anotado lá",
+  "FoundryVTT leaves out martial arts and techniques": "O FoundryVTT deixa de fora artes marciais e técnicas",
+  "Roll20's sheet \"Shadowrun 5th Edition\" leaves out metamagics, echoes and critter powers": "A ficha \"Shadowrun 5th Edition\" do Roll20 deixa de fora metamagias, ecos e poderes de criatura",
+  "Bonuses for certain situations only are in none of them. Compare the dice pools once.": "Bônus só para certas situações não estão em nenhum deles. Compare as paradas de dados uma vez.",
+  "Essence: FoundryVTT and Roll20's sheet \"Shadowrun 5th\" will show {shown} instead of {essence}": "Essência: o FoundryVTT e a ficha \"Shadowrun 5th\" do Roll20 mostrarão {shown} em vez de {essence}",
+  "No price could be worked out for {names}": "Não foi possível calcular um preço para {names}",
+  "Roll20's sheet \"Shadowrun 5th Edition\" leaves out the weapons of vehicles": "A ficha do Roll20 \"Shadowrun 5th Edition\" deixa de fora as armas dos veículos"
 }

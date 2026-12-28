@@ -1,6 +1,8 @@
 //! Essence: what augmentations and qualities take of it, and the Magic or Resonance that goes with
 //! it. All amounts are in hundredths.
 
+use std::collections::BTreeMap;
+
 use serde_json::Value;
 
 use super::natural_magic;
@@ -121,6 +123,11 @@ impl Ware {
         self.category.starts_with("Genetech") || self.category == "Genetic Infusions"
     }
 
+    /// SR5: a quality that pays for bioware can pay for it.
+    fn covered(&self) -> bool {
+        !self.cyberware && self.grade.is_some() && self.prototype != Some(false)
+    }
+
     /// What it costs in hundredths, rounded to so many decimals of a point.
     fn cost(&self, effects: &[Effect], edition: Edition, decimals: i32) -> f64 {
         let own = if self.cyberware {
@@ -224,6 +231,54 @@ fn effects(base: &CharacterBase) -> Vec<Effect> {
     out
 }
 
+/// All that is installed, with the id of the item it belongs to.
+fn wares(base: &CharacterBase) -> Vec<(&str, Ware)> {
+    let edition = base.edition;
+    let old = base.augmentations.iter();
+    let mut out: Vec<_> = old
+        .map(|a| (a.id.as_str(), Ware::from_old(a, edition)))
+        .collect();
+    let mut adapsin = false;
+    for item in base.items.iter().filter(|i| i.is_ware()) {
+        let mut own = vec![];
+        installed(item, edition, &mut own);
+        // Grades with Adapsin in their name have it in their numbers.
+        let plain = !item
+            .grade
+            .as_ref()
+            .is_some_and(|g| g.name.contains("Adapsin"));
+        for mut ware in own {
+            ware.adapted = adapsin && plain && ware.cyberware;
+            out.push((item.id.as_str(), ware));
+        }
+        adapsin |= item.name == "Adapsin";
+    }
+    out
+}
+
+/// SR5: what each augmentation takes from the character, in hundredths, with that of its parts
+/// and without what a quality pays for.
+pub fn paid(base: &CharacterBase) -> BTreeMap<String, i32> {
+    let edition = base.edition;
+    let effects = effects(base);
+    let decimals = base.rules().get(Rule::EssenceDecimals);
+    let free = effects.iter().filter(|e| e.kind == EffectKind::FreeBioware);
+    let mut free: f64 = free.map(|e| e.value).sum();
+    let mut out: BTreeMap<String, f64> = BTreeMap::new();
+    for (id, ware) in wares(base) {
+        let mut cost = ware.cost(&effects, edition, decimals);
+        if ware.covered() {
+            let part = cost.min(free);
+            free -= part;
+            cost -= part;
+        }
+        *out.entry(id.to_string()).or_default() += cost;
+    }
+    out.into_iter()
+        .map(|(id, cost)| (id, round(cost) as i32))
+        .collect()
+}
+
 pub fn of(base: &CharacterBase) -> Left {
     let edition = base.edition;
     if edition == Edition::SR6 {
@@ -234,22 +289,7 @@ pub fn of(base: &CharacterBase) -> Left {
         let all = effects.iter().filter(|e| e.kind == kind && e.name == name);
         all.map(|e| e.value).sum()
     };
-    let old = base.augmentations.iter();
-    let mut wares: Vec<Ware> = old.map(|a| Ware::from_old(a, edition)).collect();
-    let mut adapsin = false;
-    for item in base.items.iter().filter(|i| i.is_ware()) {
-        let start = wares.len();
-        installed(item, edition, &mut wares);
-        // Grades with Adapsin in their name have it in their numbers.
-        let plain = !item
-            .grade
-            .as_ref()
-            .is_some_and(|g| g.name.contains("Adapsin"));
-        for ware in &mut wares[start..] {
-            ware.adapted = adapsin && plain && ware.cyberware;
-        }
-        adapsin |= item.name == "Adapsin";
-    }
+    let wares: Vec<Ware> = wares(base).into_iter().map(|(_, w)| w).collect();
     let decimals = base.rules().get(Rule::EssenceDecimals);
     let cost = |w: &&Ware| w.cost(&effects, edition, decimals);
     let total = |cyberware: bool| -> f64 {
@@ -285,8 +325,8 @@ pub fn of(base: &CharacterBase) -> Left {
     let free = sum(EffectKind::FreeBioware, "");
     if free > 0.0 {
         // The first point of graded bioware, or as much as is marked to be.
-        let covered = |w: &&Ware| !w.cyberware && w.grade.is_some() && w.prototype != Some(false);
-        let covered: f64 = wares.iter().filter(covered).map(|w| cost(&w)).sum();
+        let covered = wares.iter().filter(|w| w.covered());
+        let covered: f64 = covered.map(|w| cost(&w)).sum();
         bioware -= covered.min(free);
     }
     let left = full + sum(EffectKind::Essence, "") - cyberware - bioware - hole;
@@ -371,6 +411,30 @@ mod tests {
         base.items = items;
         let left = of(&base);
         (left.essence.0, left.magic_loss, left.resonance_loss)
+    }
+
+    /// What each took explains what is left, whatever qualities change it.
+    #[test]
+    fn each_augmentation_says_what_it_took() {
+        let mut base = base(Edition::SR5);
+        base.qualities = vec![Quality {
+            data: Some(json!({"bonus": {
+                "cyberwareessmultiplier": "90",
+                "prototypetranshuman": "1",
+            }})),
+            ..Default::default()
+        }];
+        let mut limb = ware(CYBER, "1", Some(1.0), json!({}));
+        limb.children = vec![ware(CYBER, "0.5", None, json!({"addtoparentess": null}))];
+        base.items = vec![
+            limb,
+            ware(BIO, "0.7", Some(1.0), json!({})),
+            ware(BIO, "0.6", Some(1.0), json!({})),
+        ];
+        let paid = paid(&base);
+        let paid: Vec<_> = paid.iter().map(|(id, cost)| (id.as_str(), *cost)).collect();
+        assert_eq!(paid, [("0.6", 30), ("0.7", 0), ("1", 135)]);
+        assert_eq!(of(&base).essence.0, 600 - 30 - 135);
     }
 
     #[test]

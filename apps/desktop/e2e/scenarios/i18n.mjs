@@ -137,15 +137,18 @@ export default ({ page, shot, home, temp }) => {
         const { campaign, character } = await changedInPlay(newest);
         const json = join(temp, `i18n-${language}.json`);
         const chummer = join(temp, `i18n-${language}.chum5`);
+        const table = join(temp, `i18n-${language}-table.json`);
         const before = stored(newest);
         await invoke("export_character_json", { characterId: character, outPath: json });
         await invoke("export_chummer_character", { characterId: character, outPath: chummer });
+        await invoke("export_tabletop", { characterId: character, outPath: table });
         await invoke("import_character_json", { campaignId: campaign, filePath: json });
         await invoke("import_chummer_character", { campaignId: campaign, chumPath: chummer, settings: null });
         made[language] = {
           "What is stored": before,
           "The JSON file": plain(readFileSync(json, "utf8")),
           "The Chummer file": plain(readFileSync(chummer, "utf8")),
+          "The file for tabletops": plain(readFileSync(table, "utf8")),
           "What is stored after the import": stored(newest),
         };
       }

@@ -160,6 +160,16 @@ export default ({ page, shot, newCampaign }) => {
       check(file().includes("<alias>Paper Tiger</alias>") && /<mugshot>\w{50}/.test(file()), "alias and picture in the file");
       check(file().includes("Learned it the hard way"), "the note on a thing in the file");
 
+      const table = join(temp, "tabletop.json");
+      writeFileSync(table, "");
+      await choose(page, table);
+      await page.click("↓ Tabletop");
+      await page.text("Compare the dice pools once");
+      const { character } = JSON.parse(readFileSync(table).toString()).characters;
+      check(character.alias === "Paper Tiger" && character.mainmugshotbase64?.length > 50, "alias and picture for the tabletop");
+      check(character.skills.skill.some((s) => Number(s.total) > 0), "dice pools for the tabletop");
+      await shot("sheets-tabletop");
+
       await page.click("⎙ Sheets");
       await drawn(page);
       await shot("sheets-sr5");
