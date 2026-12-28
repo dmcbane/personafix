@@ -217,7 +217,7 @@ function App() {
       setFighting(false);
       loadCharacter(id).then(() => setError(null), (err) => setError(fmtErr(err)));
     };
-    return <FightView campaign={{ ...campaign, edition: activeEdition }} people={characters} onOpen={open} onBack={() => setFighting(false)} />;
+    return <FightView campaign={{ ...campaign, edition: activeEdition }} house={rules} people={characters} onOpen={open} onBack={() => setFighting(false)} />;
   }
 
   if (hubsOpen) return <HubsView onBack={() => setHubsOpen(false)} />;

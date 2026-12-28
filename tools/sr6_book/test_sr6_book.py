@@ -20,6 +20,7 @@ import gear  # noqa: E402
 import kinds  # noqa: E402
 import layout  # noqa: E402
 import life  # noqa: E402
+import npcs  # noqa: E402
 import values as v  # noqa: E402
 
 FONTS = {
@@ -612,6 +613,67 @@ class Output(unittest.TestCase):
         out = extract.separate_ids(items)
         self.assertEqual([i["id"] for i in out], ["x", "x-c"])
         self.assertEqual(out[0]["alsoCategory"], "B")
+
+
+LETTERS = ("B", "A", "R", "S", "W", "L", "I", "C", "ESS")
+
+
+def stat_block(x, y, name, values, *lines, more=("7", "8/2", "A1, I3", "11", "9/9/+1"), heads=LETTERS):
+    """As the books print them: a name, two rows of values, and lines with labels."""
+    xs = [x + 10 + 21 * i for i in range(len(heads))]
+    second = [x + 50 + 24 * i for i in range(5)]
+    out = [("sub", x, y, name), *row(y + 18, *heads, role="head", xs=xs), *row(y + 27, *values, xs=xs)]
+    out += [*row(y + 41, "DR", "I/ID", "AC", "CM", "MOVE", role="head", xs=second), *row(y + 50, *more, xs=second)]
+    return out + [("cell", x, y + 66 + 8 * i, text) for i, text in enumerate(lines)]
+
+
+VALUES = ("4", "3(5)", "3", "3", "4", "2", "3", "2", "6")
+
+
+class Opponents(unittest.TestCase):
+    def two(self, name="flock of geese"):
+        return [
+            ("group", 54, 40, "Professional Rating 2: Pond Life"),
+            *stat_block(60, 100, name, VALUES, "<b>Skills:</b> Honking 3 (Loud +2),", "Biting 2", "<b>Weapons:</b>", "Beak [Blade, DV 1P] Wing [Club, DV 2S]"),
+            *stat_block(310, 104, "Old Swan", ("5(+2)", *VALUES[1:]), "<b>Skills:</b> Hissing 5"),
+        ]
+
+    def test_two_blocks_beside_each_other_are_an_opponent_and_a_lieutenant(self):
+        b = book(self.two())
+        npcs.read(b, (0, 0), npcs.core_names)
+        self.assertEqual(b.problems, [])
+        geese, swan = b.items
+        self.assertEqual((geese["name"], geese["category"], geese["professionalRating"]), ("flock of geese", "Pond Life", "2"))
+        self.assertEqual(geese["attributes"], dict(zip(("bod", "agi", "rea", "str", "wil", "log", "int", "cha", "ess"), VALUES)))
+        self.assertEqual((geese["initiative"], geese["initiativeDice"], geese["conditionMonitor"]), ("8", "2", "11"))
+        self.assertEqual(geese["skills"], "Honking 3 (Loud +2), Biting 2")
+        self.assertEqual(geese["lines"], [{"label": "Weapons", "texts": ["Beak [Blade, DV 1P]", "Wing [Club, DV 2S]"]}])
+        self.assertEqual((swan["attributes"]["bod"], swan["lieutenant"], geese.get("lieutenant")), ("5(+2)", "True", None))
+
+    def test_headings_with_a_rating_are_opponents_and_others_are_groups(self):
+        b = book([
+            ("group", 54, 40, "Pond Life"), ("entry", 54, 60, "Goose"), ("sub", 54, 75, "(Swan, Professional Rating 4)"),
+            *stat_block(60, 130, "goose", VALUES, "<b>Skills:</b> Honking 3"),
+        ])  # fmt: skip
+        npcs.read(b, (0, 0), npcs.combat_names)
+        self.assertEqual((b.problems, b.notes), ([], []))
+        (goose,) = b.items
+        self.assertEqual((goose["category"], goose["professionalRating"]), ("Pond Life", "4"))
+        self.assertEqual(goose["lines"], [{"label": "Notes", "texts": ["Swan"]}])
+
+    def test_a_name_without_its_block_and_a_value_nobody_reads_are_problems(self):
+        b = book([*self.two(), ("sub", 60, 500, "Duck")])
+        npcs.read(b, (0, 0), npcs.core_names)
+        self.assertEqual((len(b.problems), b.items), (1, []))
+        b = book([("group", 54, 40, "Professional Rating 2"), *stat_block(60, 100, "Goose", ("many", *VALUES[1:]), "<b>Skills:</b> Honking 3")])
+        npcs.read(b, (0, 0), npcs.core_names)
+        self.assertEqual(len(b.problems), 1)
+
+    def test_values_that_touch_are_told_apart(self):
+        f = layout.Fragment(1, 100, 140, 5, 12, "6(8) 6(10)", 7, "Amplitude", "#000000")
+        self.assertEqual([(x.text, x.x0) for x in npcs.apart(f)], [("6(8)", 100), ("6(10)", 120)])
+        f.markup = "A1, I3"
+        self.assertEqual(npcs.apart(f), [f])
 
 
 class Books(unittest.TestCase):

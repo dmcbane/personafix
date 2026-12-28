@@ -29,6 +29,11 @@ struct Cli {
     #[arg(long)]
     sr5_path: Option<PathBuf>,
 
+    /// Path to corrections of the SR5 data, and to what it lacks, made with the user's own books
+    /// (e.g. vendor/sr5-book/corrections)
+    #[arg(long, requires = "sr5_path")]
+    sr5_corrections: Option<PathBuf>,
+
     /// Path to Chummer6e data directory (e.g. vendor/chummer6e/Chummer/data)
     #[arg(long)]
     sr6_path: Option<PathBuf>,
@@ -99,21 +104,31 @@ async fn main() -> MigrateResult<()> {
     println!("Seeding database: {}", cli.output.display());
     db::seed(&cli.output, &datasets).await?;
 
-    for (edition, path, filter) in [
-        ("SR4", &cli.sr4_path, catalog::Filter::Everything),
-        ("SR5", &cli.sr5_path, catalog::Filter::Everything),
+    let filter = catalog::Filter::Everything;
+    for (edition, path, corrections, without) in [
+        (
+            "SR4",
+            &cli.sr4_path,
+            &cli.sr4_corrections,
+            "Some qualities, powers and ware will have no effect, and there are no opponents.",
+        ),
+        (
+            "SR5",
+            &cli.sr5_path,
+            &cli.sr5_corrections,
+            "There are no opponents.",
+        ),
     ] {
         let Some(path) = path else { continue };
         let mut loaded = catalog::load_dir(path, filter)?;
         for warning in &loaded.warnings {
             eprintln!("  warning: {warning}");
         }
-        if let ("SR4", Some(dir)) = (edition, &cli.sr4_corrections) {
+        if let Some(dir) = corrections {
             match corrections::apply_dir(dir, &mut loaded.items)? {
-                Some(done) => println!("  SR4 corrections: {done}"),
+                Some(done) => println!("  {edition} corrections: {done}"),
                 None => eprintln!(
-                    "  warning: no SR4 corrections in {}. Some qualities, powers and ware will \
-                     have no effect.",
+                    "  warning: no {edition} corrections in {}. {without}",
                     dir.display()
                 ),
             }

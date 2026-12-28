@@ -72,7 +72,7 @@ export default ({ page, shot, newCampaign }) => {
     await act(turn);
     await round(second);
     // Only the turn is taken back, not what happened since.
-    const box = (name, n) => page.click(`${name}: ${edition === "SR6" ? "Damage" : "Physical"} box ${n}`);
+    const box = (name, n) => page.click(`${name}: Damage box ${n}`);
     const hurt = (n) => page.until(`${n} boxes of the goose`, (n) => document.querySelectorAll('[data-fighter="Goose 1"] button.border-cyber-red').length === n, n);
     await box("Goose 1", 2);
     await hurt(2);

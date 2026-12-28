@@ -1,15 +1,16 @@
 import { useState } from "react";
-import { isDown, scoreOf, type Now } from "../../fight";
+import { isDown, numbersOf, scoreOf, wounds, type Now } from "../../fight";
 import { initiativeShown } from "../../store/helpers";
 import { ASTRAL, placesOf } from "../../store/initiative";
-import type { ComputedCharacter, Edition, Fighter } from "../../store/types";
+import type { ComputedCharacter, Edition, Fighter, Opponent } from "../../store/types";
 import { Check } from "../magic/parts";
 import { button, field, RemoveButton } from "../sr6/ui";
 import { t, within } from "../../lang";
+import { BlockEditor, BlockShown } from "./Block";
 import { Monitor, small } from "./parts";
 
 /** Someone in the fight. `saved`: a character of the campaign. */
-export default function Row({ edition, fighter, now, saved, pass, next, tied, onChange, onDamage, onScore, onActed, onRead, onRemove }: {
+export default function Row({ edition, fighter, now, saved, pass, next, tied, onChange, onDamage, onScore, onActed, onRead, onRemove, onAnother, onKeep }: {
   edition: Edition;
   fighter: Fighter;
   now: Now;
@@ -24,8 +25,14 @@ export default function Row({ edition, fighter, now, saved, pass, next, tied, on
   onActed: () => void;
   onRead: () => void;
   onRemove: () => void;
+  onAnother: () => void;
+  onKeep: (block: Opponent) => void;
 }) {
   const [text, setText] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const { block } = fighter;
+  // SR6 core p. 203.
+  const lost = fighter.character ? 0 : wounds(now, edition === "SR6" && fighter.squad !== null ? 2 : 3);
   const gone = fighter.character !== null && !saved;
   const score = scoreOf(edition, fighter, now, pass);
   const places = saved && edition !== "SR6" ? placesOf(saved) : [];
@@ -57,6 +64,8 @@ export default function Row({ edition, fighter, now, saved, pass, next, tied, on
         />
         <span className={`font-medium break-words min-w-0 ${fighter.against ? "text-cyber-red" : "text-cyber-text"}`}>{fighter.name}</span>
         <span className={small}>{initiativeShown(edition, now.initiative, now.dice)}</span>
+        {fighter.lieutenant && <span className={small}>{t("Lieutenant")}</span>}
+        {lost > 0 && <span className="text-xs font-mono text-cyber-red">−{lost} {t("wound modifier")}</span>}
         {state && <span className="text-xs font-mono text-cyber-yellow">{state}</span>}
         <span className="flex-1" />
         {next && <button className={button} onClick={onActed}>{t("Has acted")}</button>}
@@ -78,7 +87,22 @@ export default function Row({ edition, fighter, now, saved, pass, next, tied, on
           <Monitor of={fighter.name} label={t("Stun")} filled={now.stun} boxes={now.stun_boxes} onChange={(stun) => onDamage({ stun })} />
         </div>
       )}
-      {saved && <Check checked={fighter.against} onChange={(against) => onChange({ against })}>{t("On the other side")}</Check>}
+      {!gone && <Check label={t("{name} is on the other side in this fight", { name: fighter.name })} checked={fighter.against} onChange={(against) => onChange({ against })}>{t("On the other side")}</Check>}
+      {block && (
+        <details className="text-xs">
+          <summary className="cursor-pointer text-cyber-text-dim">{t("Stat block of {name}", { name: fighter.name })}</summary>
+          <div className="space-y-2 pt-1">
+            {editing
+              ? <BlockEditor edition={edition} block={block} fighting onChange={(changed) => onChange(numbersOf(changed))} />
+              : <BlockShown edition={edition} block={block} />}
+            <div className="flex flex-wrap gap-2">
+              <button className={button} aria-label={editing ? t("Finish changing {name}", { name: fighter.name }) : t("Change {name}", { name: fighter.name })} onClick={() => setEditing(!editing)}>{editing ? t("Done") : t("Change")}</button>
+              <button className={button} aria-label={t("One more like {name}", { name: fighter.name })} onClick={onAnother}>{t("One more")}</button>
+              <button className={button} aria-label={t("Save {name} for later", { name: fighter.name })} onClick={() => onKeep(block)}>{t("Save for later")}</button>
+            </div>
+          </div>
+        </details>
+      )}
       {!fighter.character && (
         <input aria-label={t("Notes on {name}", { name: fighter.name })} value={fighter.notes} placeholder={t("Notes")} onChange={(e) => onChange({ notes: e.target.value })} className={`${field} w-full text-xs`} />
       )}

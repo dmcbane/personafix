@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.132.0] - 2026-12-27
+
+### Added
+
+- Opponents from the books for the game master: SR4, SR5 and SR6 stat blocks with attributes, dice of skills and gear, from the files that `make migrate` reads from your own books (none are in the repository). They can be changed, copied, put in a fight and saved for later, as can opponents of your own.
+- Groups of opponents share one roll for Initiative and their Edge, lieutenants go before their group in SR4 and SR5, and the screen says when so many are lost that a group gives up.
+- Characters of the campaign can be marked as on the other side, for prime runners.
+- `personafix-migrate --sr5-corrections`: private corrections of the SR5 data and additions to it, as for SR4.
+
+### Changed
+
+- New opponents have one monitor in every edition, as grunts do. In SR6 they lose a die for each two boxes instead of three.
+
+### Fixed
+
+- The game master's screen stayed without the group if it was opened before the list of characters had been read.
+
 ## [0.131.0] - 2026-12-27
 
 ### Added

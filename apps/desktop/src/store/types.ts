@@ -1614,6 +1614,45 @@ export interface Fight {
   round: number;
   pass: number;
   fighters: Fighter[];
+  squads: Squad[];
+  /** Characters that the game master plays against the group. */
+  foes: string[];
+}
+
+/** Opponents who share their Edge and one roll for Initiative. */
+export interface Squad {
+  id: string;
+  name: string;
+  /** The Professional Rating. */
+  rating: number;
+  /** With those who are gone. */
+  size: number;
+  edge_spent: number;
+  /** The round in which they last used Edge. */
+  edge_round: number;
+}
+
+/** What a book prints in a stat block. */
+export interface Opponent {
+  id: string;
+  name: string;
+  category: string;
+  /** "": made by the game master. */
+  source: string;
+  page: string;
+  rating: number;
+  lieutenant: boolean;
+  attributes: { code: string; natural: number; value: number }[];
+  essence: string;
+  initiative: number;
+  dice: number;
+  boxes: number;
+  /** The Defense Rating in SR6. */
+  armor: number | null;
+  limits: string;
+  movement: string;
+  skills: { name: string; group: boolean; rating: number; note: string; attribute: string }[];
+  lines: { label: string; texts: string[] }[];
 }
 
 export interface Fighter {
@@ -1641,6 +1680,10 @@ export interface Fighter {
   acted: boolean;
   out: boolean;
   notes: string;
+  squad: string | null;
+  lieutenant: boolean;
+  /** Its own copy, which can be changed in the fight. */
+  block: Opponent | null;
 }
 
 export interface Pools {

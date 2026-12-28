@@ -25,6 +25,7 @@ import kinds  # noqa: E402
 import layout  # noqa: E402
 import life  # noqa: E402
 import magic  # noqa: E402
+import npcs  # noqa: E402
 
 CORE = "Shadowrun_Sixth_World_Core_Rulebook_City_Edition_Hong_Kong.pdf"
 COMPANION = "Shadowrun_Sixth_World_Companion_(Core_Character_Rulebook).pdf"
@@ -64,6 +65,7 @@ CORE_STEPS = (
     magic.programs,
     life.drugs,
     life.lifestyles,
+    npcs.core,
 )
 COMPANION_STEPS = (
     characters.metavariants,
@@ -123,7 +125,7 @@ def extract(folder, aliases=None):
         combat = kinds.Book(layout.read_pdf(folder / COMBAT), "FS")
         combat.core = core.items
         combat.aliases = aliases or {}
-        for step in firing_squad.STEPS:
+        for step in (*firing_squad.STEPS, npcs.combat):
             kinds.run(combat, step)
         books.append(combat)
     read = lambda path: core.pages if path.name == CORE else layout.read_pdf(path)  # noqa: E731
@@ -252,6 +254,8 @@ def check_prose(items):
     """The files hold numbers and names. A sentence means a cell or label ran on."""
     out = []
     for i in items:
+        if i.get("kind") == npcs.KIND:
+            continue  # its equipment is kept as printed
         for path, text in strings(i):
             sentence = re.search(r"[a-z]{3}[.!?] [A-Z]|\b(?:is an?|are|you|this|which) ", text)
             if path not in ("id", "qualityId", "name") and (sentence or len(text) > 90):

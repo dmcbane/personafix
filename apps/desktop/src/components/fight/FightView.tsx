@@ -1,24 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { thrown } from "../../dice";
-import { done, goOn, NEW_FIGHTER, order, roll, start, takeBack, typed, wounds, type Now } from "../../fight";
+import { another, done, enlist, goOn, NEW_FIGHTER, NO_FIGHT, order, roll, start, takeBack, typed, without, wounds, type Now } from "../../fight";
 import { saveCondition } from "../../store/characterStore";
 import type { Hub, Listed } from "../../store/hubs";
 import { useHubStore } from "../../store/hubs";
 import { conditionWith, initiativeAt, monitors, placeAt, slowedBy } from "../../store/initiative";
 import { saver } from "../../store/saver";
-import type { CharacterSummary, ComputedCharacter, Condition, Edition, Fight, Fighter } from "../../store/types";
+import type { CharacterSummary, ComputedCharacter, Condition, Edition, Fight, Fighter, HouseRules, Opponent } from "../../store/types";
 import { fmtErr } from "../../utils";
 import HubSheet from "../hub/HubSheet";
 import { button, Title } from "../sr6/ui";
 import { t } from "../../lang";
 import FromHub from "./FromHub";
 import Member from "./Group";
-import NewOpponent from "./NewOpponent";
+import Opponents from "./Opponents";
 import { card, small } from "./parts";
 import Row from "./Row";
-
-const NONE: Fight = { round: 0, pass: 1, fighters: [] };
+import Squads from "./Squads";
 
 /** Someone made up, or typed from a copy. Before SR6, wounds count for the Initiative. */
 const ownNumbers = (edition: Edition, f: Fighter): Now =>
@@ -36,8 +35,9 @@ function sheetNumbers(saved: ComputedCharacter, fighter: Fighter): Now {
 }
 
 /** The game master's screen: the group side by side, and a fight. */
-export default function FightView({ campaign, people, onOpen, onBack }: {
+export default function FightView({ campaign, house, people, onOpen, onBack }: {
   campaign: { id: string; name: string; edition: Edition };
+  house: HouseRules;
   people: CharacterSummary[];
   onOpen: (id: string) => void;
   onBack: () => void;
@@ -46,6 +46,7 @@ export default function FightView({ campaign, people, onOpen, onBack }: {
   const [group, setGroup] = useState<Record<string, ComputedCharacter>>({});
   const [fight, setFight] = useState<Fight | null>(null);
   const [before, setBefore] = useState<Fight | null>(null);
+  const [told, setTold] = useState("");
   const [problems, setProblems] = useState<string[]>([]);
   const [unsaved, setUnsaved] = useState("");
   const [adding, setAdding] = useState<"" | "opponent" | "hub">("");
@@ -65,27 +66,20 @@ export default function FightView({ campaign, people, onOpen, onBack }: {
     };
   }, [saves]);
 
-  // Opened once: what happens here is the only thing that changes them.
-  const wanted = useRef(people);
+  // Damage of the play screen that isn't saved yet. Whoever reads a character waits for it.
+  const flushed = useRef<Promise<void> | null>(null);
+  const flush = () => (flushed.current ??= saveCondition());
+
   useEffect(() => {
     let open = true;
     const read = async () => {
-      await saveCondition();
+      await flush();
       const kept = await invoke<Fight | null>("get_fight", { campaignId: campaign.id }).catch((err) => {
         // Nothing is written over it until the game master begins another one.
         if (open) setProblems((all) => [...all, fmtErr(err)]);
         return null;
       });
-      if (open) setFight(kept ?? NONE);
-      for (const { id, name } of wanted.current) {
-        try {
-          const saved = await invoke<ComputedCharacter>("get_character", { id });
-          if (!open) return;
-          setGroup((all) => ({ ...all, [id]: saved }));
-        } catch (err) {
-          if (open) setProblems((all) => [...all, `${name}: ${fmtErr(err)}`]);
-        }
-      }
+      if (open) setFight(kept ?? NO_FIGHT);
     };
     void read();
     return () => {
@@ -93,9 +87,29 @@ export default function FightView({ campaign, people, onOpen, onBack }: {
     };
   }, [campaign.id]);
 
+  // Each is read once: what happens here is the only thing that changes them. The list can come
+  // after the screen was opened.
+  const asked = useRef(new Set<string>());
+  useEffect(() => {
+    const added = people.filter((p) => !asked.current.has(p.id));
+    for (const { id } of added) asked.current.add(id);
+    const read = async () => {
+      await flush();
+      for (const { id, name } of added) {
+        try {
+          const saved = await invoke<ComputedCharacter>("get_character", { id });
+          setGroup((all) => ({ ...all, [id]: saved }));
+        } catch (err) {
+          setProblems((all) => [...all, `${name}: ${fmtErr(err)}`]);
+        }
+      }
+    };
+    void read();
+  }, [people]);
+
   const update = useCallback((next: Fight) => {
     setFight(next);
-    saves.later("fight", () => invoke("save_fight", { campaignId: campaign.id, fight: next.fighters.length > 0 ? next : null }));
+    saves.later("fight", () => invoke("save_fight", { campaignId: campaign.id, fight: next.fighters.length > 0 || next.foes.length > 0 ? next : null }));
   }, [saves, campaign.id]);
   const damage = (id: string, condition: Condition) => {
     setGroup((all) => ({ ...all, [id]: { ...all[id], condition } }));
@@ -112,7 +126,11 @@ export default function FightView({ campaign, people, onOpen, onBack }: {
 
   const gone: Now = { ...NEW_FIGHTER, physical_boxes: 0 };
   const nowOf = (f: Fighter): Now => {
-    if (f.character === null) return ownNumbers(edition, f);
+    if (f.character === null) {
+      // The rating of a group is its Edge.
+      const rating = fight.squads.find((s) => s.id === f.squad)?.rating;
+      return ownNumbers(edition, { ...f, edge: rating ?? f.edge });
+    }
     const saved = group[f.character];
     return saved ? sheetNumbers(saved, f) : gone;
   };
@@ -127,8 +145,22 @@ export default function FightView({ campaign, people, onOpen, onBack }: {
     setAdding("");
   };
   const absent = people.filter((p) => group[p.id] && !fight.fighters.some((f) => f.character === p.id));
+  const friends = absent.filter((p) => !fight.foes.includes(p.id));
+  const id = () => crypto.randomUUID();
+  const enter = (block: Opponent, count: number) => {
+    update(enlist(fight, block, count, id));
+    setAdding("");
+  };
+  const keep = (block: Opponent) => {
+    setTold("");
+    const opponent = { ...block, id: id(), source: "", page: "" };
+    invoke("save_opponent", { campaignId: campaign.id, opponent }).then(
+      () => setTold(t("{name} is saved.", { name: block.name })),
+      (err) => setProblems((all) => [...all, fmtErr(err)]),
+    );
+  };
   const join = (some: CharacterSummary[]) =>
-    add(some.map((p) => ({ ...NEW_FIGHTER, id: crypto.randomUUID(), name: p.name, against: false, character: p.id })));
+    add(some.map((p) => ({ ...NEW_FIGHTER, id: crypto.randomUUID(), name: p.name, against: fight.foes.includes(p.id), character: p.id })));
   const read = async ({ hub, name }: Fighter) => {
     if (!hub) return;
     if (!hubs) await loadHubs();
@@ -155,7 +187,9 @@ export default function FightView({ campaign, people, onOpen, onBack }: {
       onScore={(score) => update(typed(edition, fight, fighter.id, score, nowOf))}
       onActed={() => { setBefore(fight); update(done(edition, fight, fighter.id, nowOf)); }}
       onRead={() => void read(fighter)}
-      onRemove={() => update({ ...fight, fighters: fight.fighters.filter((f) => f.id !== fighter.id) })}
+      onRemove={() => update(without(fight, fighter.id))}
+      onAnother={() => update(another(fight, fighter.id, id))}
+      onKeep={keep}
     />
   );
   const where = fight.round === 0 ? t("Not begun") : edition === "SR6" ? t("Combat round {n}", { n: fight.round }) : t("Combat Turn {n}, pass {pass}", { n: fight.round, pass: fight.pass });
@@ -184,7 +218,13 @@ export default function FightView({ campaign, people, onOpen, onBack }: {
           {people.length === 0 && <p className="text-sm text-cyber-text-dim">{t("This campaign has no characters.")}</p>}
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
             {people.map((p) => group[p.id] && (
-              <Member key={p.id} saved={group[p.id]} onDamage={(condition) => damage(p.id, condition)} onOpen={() => void leave(() => onOpen(p.id))} />
+              <Member key={p.id} saved={group[p.id]} foe={fight.foes.includes(p.id)}
+                onFoe={(foe) => update({
+                  ...fight,
+                  foes: foe ? [...fight.foes, p.id] : fight.foes.filter((f) => f !== p.id),
+                  fighters: fight.fighters.map((f) => (f.character === p.id ? { ...f, against: foe } : f)),
+                })}
+                onDamage={(condition) => damage(p.id, condition)} onOpen={() => void leave(() => onOpen(p.id))} />
             ))}
           </div>
         </section>
@@ -208,13 +248,15 @@ export default function FightView({ campaign, people, onOpen, onBack }: {
               )}
               {before && <button className={button} onClick={() => { update(takeBack(before, fight)); setBefore(null); }}>{t("Take back the last turn")}</button>}
             </div>
+            {told && <p role="status" className="text-sm text-cyber-green break-words">{told}</p>}
+            <Squads edition={edition} fight={fight} onChange={(squad) => update({ ...fight, squads: fight.squads.map((s) => (s.id === squad.id ? squad : s)) })} />
             <div className="space-y-2">
               {placed.map((o) => row(o.fighter, o.tied))}
               {others.map((f) => row(f))}
             </div>
             {fight.fighters.length === 0 && <p className={small}>{t("Nobody is in it yet.")}</p>}
             <div className="flex flex-wrap gap-2">
-              {absent.length > 1 && <button className={button} onClick={() => join(absent)}>{t("The whole group joins")}</button>}
+              {friends.length > 1 && <button className={button} onClick={() => join(friends)}>{t("The whole group joins")}</button>}
               {absent.map((p) => <button key={p.id} className={button} onClick={() => join([p])}>{t("{name} joins", { name: p.name })}</button>)}
               <button className={button} onClick={() => setAdding(adding === "opponent" ? "" : "opponent")}>{t("New opponent…")}</button>
               <button className={button} onClick={() => setAdding(adding === "hub" ? "" : "hub")}>{t("From a hub…")}</button>
@@ -223,11 +265,11 @@ export default function FightView({ campaign, people, onOpen, onBack }: {
             {ending && (
               <div className="flex flex-wrap items-center gap-2 text-sm">
                 <span>{t("Its opponents go. Damage of your campaign's characters stays.")}</span>
-                <button className={button} onClick={() => { setEnding(false); setBefore(null); update(NONE); }}>{t("End it")}</button>
+                <button className={button} onClick={() => { setEnding(false); setBefore(null); update({ ...NO_FIGHT, foes: fight.foes }); }}>{t("End it")}</button>
                 <button className={button} onClick={() => setEnding(false)}>{t("Cancel")}</button>
               </div>
             )}
-            {adding === "opponent" && <NewOpponent edition={edition} there={fight.fighters} onAdd={add} />}
+            {adding === "opponent" && <Opponents campaign={campaign.id} edition={edition} house={house} onAdd={enter} />}
             {adding === "hub" && <FromHub edition={edition} there={fight.fighters} onAdd={add} onRead={(hub, one) => setReading({ hub, one })} />}
           </div>
         </section>

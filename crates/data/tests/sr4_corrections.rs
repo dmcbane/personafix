@@ -301,6 +301,8 @@ async fn additions_have_their_printed_price() {
             "ranges/ranges",
             // `characters_by_priorities_add_up_as_printed` does.
             "priorities/sr4",
+            // `opponents.rs` does.
+            "opponents/opponents",
         ]
         .contains(&kind);
         if sold.contains(&kind.split('/').next().unwrap()) {

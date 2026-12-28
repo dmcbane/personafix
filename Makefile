@@ -111,6 +111,7 @@ test-browser: check-deps ## Drive the real app in Chrome (requires game_data.db;
 migrate: check-deps ## Run the data migration tool (requires vendor/ repos)
 	cargo run --bin personafix-migrate -- \
 		--sr5-path vendor/chummer5a/Chummer/data \
+		--sr5-corrections vendor/sr5-book/corrections \
 		--sr4-path vendor/ChummerGenSR4/bin/data \
 		--sr4-corrections vendor/sr4-book/corrections \
 		--sr6-path vendor/chummer6e/Chummer/data \

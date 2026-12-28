@@ -2,6 +2,7 @@ import { metatypeLabel } from "../../store/characterStore";
 import { initiativeShown } from "../../store/helpers";
 import { conditionWith, initiativeAt, monitors, placeAt, slowedBy, woundsOf } from "../../store/initiative";
 import type { ComputedCharacter, Condition } from "../../store/types";
+import { Check } from "../magic/parts";
 import { button } from "../sr6/ui";
 import { num, t } from "../../lang";
 import { card, Monitor, small } from "./parts";
@@ -15,8 +16,11 @@ const ATTRIBUTES = [
 const RARE = /^(Resist (?!damage)|Recover)/;
 
 /** One of the campaign's characters, with what a game master asks for all the time. */
-export default function Member({ saved, onDamage, onOpen }: {
+export default function Member({ saved, foe, onFoe, onDamage, onOpen }: {
   saved: ComputedCharacter;
+  /** Played by the game master against the others. */
+  foe: boolean;
+  onFoe: (foe: boolean) => void;
   onDamage: (condition: Condition) => void;
   onOpen: () => void;
 }) {
@@ -36,6 +40,7 @@ export default function Member({ saved, onDamage, onOpen }: {
         <h3 className="font-semibold text-cyber-heading break-words min-w-0">{base.name}</h3>
         <button className={button} aria-label={t("Open {name}", { name: base.name })} onClick={onOpen}>{t("Open")}</button>
       </div>
+      <Check label={t("{name} is on the other side", { name: base.name })} checked={foe} onChange={onFoe}>{t("On the other side")}</Check>
       <p className={small}>{metatypeLabel(base.metatype, base.racial_limits?.metavariant)}</p>
       <Monitor of={base.name} label={boxes.stun === 0 ? t("Damage") : t("Physical")} filled={condition.physical} boxes={boxes.physical} onChange={(physical) => change({ physical })} />
       <Monitor of={base.name} label={t("Stun")} filled={condition.stun} boxes={boxes.stun} onChange={(stun) => change({ stun })} />

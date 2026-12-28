@@ -15,6 +15,7 @@ pub mod improvements;
 pub mod items;
 pub mod life_modules;
 pub mod magic;
+pub mod opponent;
 pub mod people;
 pub mod priority;
 pub mod qualities;

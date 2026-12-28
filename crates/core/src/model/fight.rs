@@ -4,6 +4,8 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use super::opponent::Opponent;
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 #[serde(default)]
@@ -13,6 +15,26 @@ pub struct Fight {
     /// Always 1 in SR6.
     pub pass: u32,
     pub fighters: Vec<Fighter>,
+    pub squads: Vec<Squad>,
+    /// Characters of the campaign that the game master plays against the group. It outlasts the
+    /// fight.
+    pub foes: Vec<String>,
+}
+
+/// Opponents that act as one group: they share their Edge and one roll for Initiative.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+#[serde(default)]
+pub struct Squad {
+    pub id: String,
+    pub name: String,
+    /// The Professional Rating.
+    pub rating: u32,
+    /// How many there were, with those who are gone.
+    pub size: u32,
+    pub edge_spent: u32,
+    /// The round in which they last used Edge: once in each is all that SR6 allows.
+    pub edge_round: u32,
 }
 
 /// Someone who takes part.
@@ -51,6 +73,11 @@ pub struct Fighter {
     /// Out of the fight, though still in the list.
     pub out: bool,
     pub notes: String,
+    /// The [`Squad`] it belongs to.
+    pub squad: Option<String>,
+    pub lieutenant: bool,
+    /// Its own copy, which can be changed in the fight.
+    pub block: Option<Opponent>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]

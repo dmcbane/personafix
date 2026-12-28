@@ -1,11 +1,14 @@
 //! The fight that the game master runs in a campaign, see [`Fight`].
 
-use personafix_core::model::fight::Fight;
+use personafix_core::model::{
+    edition::Edition, fight::Fight, house_rules::HouseRules, opponent::Opponent,
+};
 use personafix_core::say;
+use personafix_data::opponents;
 use sqlx::SqlitePool;
 use tauri::State;
 
-use super::get_pool;
+use super::{get_pool, house_rules::game_for};
 use crate::error::AppError;
 use crate::state::AppState;
 
@@ -81,6 +84,107 @@ pub async fn save_fight(
     save_fight_db(&get_pool(&state).await?, &campaign_id, fight.as_ref()).await
 }
 
+fn odd(error: serde_json::Error) -> AppError {
+    AppError {
+        said: None,
+        kind: "opponent".to_string(),
+        message: error.to_string(),
+    }
+}
+
+/// Those that the game master has saved, by name.
+pub async fn own_opponents_db(
+    pool: &SqlitePool,
+    campaign: &str,
+) -> Result<Vec<Opponent>, AppError> {
+    let all: Vec<String> =
+        sqlx::query_scalar("SELECT opponent_json FROM opponents WHERE campaign_id = ?")
+            .bind(campaign)
+            .fetch_all(pool)
+            .await?;
+    let read = |json: &String| serde_json::from_str(json).map_err(odd);
+    let mut all: Vec<Opponent> = all.iter().map(read).collect::<Result<_, _>>()?;
+    all.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(all)
+}
+
+/// Instead of the one with the same id.
+pub async fn save_opponent_db(
+    pool: &SqlitePool,
+    campaign: &str,
+    opponent: &Opponent,
+) -> Result<(), AppError> {
+    if opponent.name.trim().is_empty() || opponent.id.is_empty() {
+        return Err(AppError::validation(say!("An opponent needs a name")));
+    }
+    sqlx::query(
+        "INSERT INTO opponents (campaign_id, id, opponent_json) VALUES (?, ?, ?) \
+         ON CONFLICT (campaign_id, id) DO UPDATE SET opponent_json = excluded.opponent_json",
+    )
+    .bind(campaign)
+    .bind(&opponent.id)
+    .bind(serde_json::to_string(opponent).map_err(odd)?)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+pub async fn delete_opponent_db(
+    pool: &SqlitePool,
+    campaign: &str,
+    id: &str,
+) -> Result<(), AppError> {
+    let done = sqlx::query("DELETE FROM opponents WHERE campaign_id = ? AND id = ?")
+        .bind(campaign)
+        .bind(id)
+        .execute(pool)
+        .await?;
+    match done.rows_affected() {
+        0 => Err(AppError::validation(say!("This opponent is gone already"))),
+        _ => Ok(()),
+    }
+}
+
+#[derive(serde::Serialize)]
+pub struct Opponents {
+    /// From the books that the table uses. Empty: the game data has none.
+    pub books: Vec<Opponent>,
+    pub own: Vec<Opponent>,
+}
+
+#[tauri::command]
+pub async fn list_opponents(
+    campaign_id: String,
+    edition: Edition,
+    house: HouseRules,
+    state: State<'_, AppState>,
+) -> Result<Opponents, AppError> {
+    let own = own_opponents_db(&get_pool(&state).await?, &campaign_id).await?;
+    let books = match game_for(&state, edition, &house).await? {
+        Some(game) => opponents::list(&game, edition).await?,
+        None => Vec::new(),
+    };
+    Ok(Opponents { books, own })
+}
+
+#[tauri::command]
+pub async fn save_opponent(
+    campaign_id: String,
+    opponent: Opponent,
+    state: State<'_, AppState>,
+) -> Result<(), AppError> {
+    save_opponent_db(&get_pool(&state).await?, &campaign_id, &opponent).await
+}
+
+#[tauri::command]
+pub async fn delete_opponent(
+    campaign_id: String,
+    id: String,
+    state: State<'_, AppState>,
+) -> Result<(), AppError> {
+    delete_opponent_db(&get_pool(&state).await?, &campaign_id, &id).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -108,6 +212,7 @@ mod tests {
             round: 2,
             pass: 1,
             fighters: vec![one("x")],
+            ..Default::default()
         };
         save_fight_db(&pool, "a", Some(&fight)).await.unwrap();
         fight.fighters.push(one("y"));
@@ -118,6 +223,47 @@ mod tests {
         assert!(save_fight_db(&pool, "c", Some(&fight)).await.is_err());
         save_fight_db(&pool, "a", None).await.unwrap();
         assert_eq!(get_fight_db(&pool, "a").await.unwrap(), None);
+    }
+
+    #[tokio::test]
+    async fn a_fight_of_an_older_version_can_be_read() {
+        let pool = setup_test_db().await;
+        create_campaign_db(&pool, "a", "Pond", "SR5").await.unwrap();
+        let old = r#"{"round":1,"pass":1,"fighters":[{"id":"x","name":"Duck","edge":3}]}"#;
+        sqlx::query("INSERT INTO fights VALUES ('a', ?)")
+            .bind(old)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let fight = get_fight_db(&pool, "a").await.unwrap().unwrap();
+        assert_eq!((fight.round, fight.fighters[0].edge), (1, 3));
+        assert!(fight.squads.is_empty() && fight.fighters[0].block.is_none());
+    }
+
+    #[tokio::test]
+    async fn own_opponents_stay_in_their_campaign_until_they_are_deleted() {
+        let pool = setup_test_db().await;
+        for id in ["a", "b"] {
+            create_campaign_db(&pool, id, "Pond", "SR5").await.unwrap();
+        }
+        let named = |id: &str, name: &str| Opponent {
+            id: id.to_string(),
+            name: name.to_string(),
+            ..Default::default()
+        };
+        for (id, name) in [("1", "Swan"), ("2", "Goose"), ("1", "Old Swan")] {
+            let one = named(id, name);
+            save_opponent_db(&pool, "a", &one).await.unwrap();
+        }
+        // The later one with the same id takes the place of the first.
+        let own = own_opponents_db(&pool, "a").await.unwrap();
+        assert_eq!(own, [named("2", "Goose"), named("1", "Old Swan")]);
+        assert!(own_opponents_db(&pool, "b").await.unwrap().is_empty());
+        let nameless = save_opponent_db(&pool, "a", &named("3", " ")).await;
+        assert!(nameless.is_err());
+        delete_opponent_db(&pool, "a", "2").await.unwrap();
+        assert!(delete_opponent_db(&pool, "a", "2").await.is_err());
+        assert_eq!(own_opponents_db(&pool, "a").await.unwrap().len(), 1);
     }
 
     #[tokio::test]
