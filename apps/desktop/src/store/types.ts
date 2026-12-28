@@ -1632,6 +1632,50 @@ export interface Squad {
   edge_round: number;
 }
 
+/** What changes the dice of everybody in a place. */
+export interface Surroundings {
+  /** The id of a row on sight in SR4, or a step of light or glare in SR5. "": none. */
+  light: string;
+  /** SR5: rain, fog or smoke, and wind, from 0 to 3. */
+  air: number;
+  /** Thermographic vision doesn't help against this smoke. */
+  thermal: boolean;
+  wind: number;
+  noise: number;
+  /** Below 0: a mana ebb. */
+  background: number;
+  others: { what: string; dice: number; tests: string }[];
+  barriers: Barrier[];
+  /** By the id of a character, or of an opponent in the fight. */
+  people: Record<string, Senses>;
+}
+
+export interface Barrier {
+  id: string;
+  name: string;
+  structure: number;
+  /** None in SR6. */
+  armor: number;
+  damage: number;
+  transparent: boolean;
+}
+
+export interface Senses {
+  /** null: what their belongings say. */
+  aids: string[] | null;
+  /** What doesn't affect them: "sight", "noise", "background", "others". */
+  spared: string[];
+}
+
+/** One row of the table on sight, from the user's own book. */
+export interface SightRow {
+  id: string;
+  name: string;
+  source: string;
+  page: string;
+  dice: number[];
+}
+
 /** What a book prints in a stat block. */
 export interface Opponent {
   id: string;

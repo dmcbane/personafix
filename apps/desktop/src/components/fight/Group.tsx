@@ -5,6 +5,10 @@ import type { ComputedCharacter, Condition } from "../../store/types";
 import { Check } from "../magic/parts";
 import { button } from "../sr6/ui";
 import { num, t } from "../../lang";
+import { useScene } from "../../store/scene";
+import { kindOfTest } from "../../surroundings";
+import { unhurt } from "../sr6/Traits";
+import Why from "../place/Why";
 import { card, Monitor, small } from "./parts";
 
 const ATTRIBUTES = [
@@ -30,9 +34,14 @@ export default function Member({ saved, foe, onFoe, onDamage, onOpen }: {
   const place = placeAt(saved, base.edition === "SR6" ? condition.sr6_matrix.mode : "");
   const edge = attributes.edge - Math.min(attributes.edge, condition.edge_spent) + (condition.edge_gained ?? 0);
   const perception = pools.skills.find((s) => s.name === "Perception");
-  const tests = [...(perception ? [{ name: "Perception", value: perception.pool ?? 0 }] : []), ...pools.tests];
+  const tests = [...(perception ? [{ name: "Perception", value: perception.pool ?? 0, unhurt: false }] : []), ...pools.tests];
   const rare = tests.filter((test) => RARE.test(test.name));
-  const shown = (test: { name: string; value: number }) => <span key={test.name}>{t(test.name)} <span className="text-cyber-text">{test.value}</span></span>;
+  const scene = useScene();
+  const shown = (test: { name: string; value: number; unhurt: boolean }) => {
+    const kind = kindOfTest({ name: test.name, unhurt: test.unhurt || (base.edition === "SR6" && unhurt(test.name)) });
+    const more = kind === null ? 0 : scene.dice(kind);
+    return <span key={test.name}>{t(test.name)} <span className={more === 0 ? "text-cyber-text" : "text-cyber-yellow"}>{Math.max(0, test.value + more)}</span></span>;
+  };
   const change = (part: Partial<Condition>) => onDamage(conditionWith(saved, part));
   return (
     <div className={`${card} space-y-2`} data-member={base.name}>
@@ -55,6 +64,7 @@ export default function Member({ saved, foe, onFoe, onDamage, onOpen }: {
           <span key={code}><span className="text-cyber-blue">{t(code)}</span> {attributes[field]}</span>
         ))}
       </div>
+      <Why test="sight" />
       <div className={`flex flex-wrap gap-x-3 ${small}`}>{tests.filter((test) => !RARE.test(test.name)).map(shown)}</div>
       {rare.length > 0 && (
         <details className={small}>

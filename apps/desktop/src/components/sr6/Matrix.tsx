@@ -1,9 +1,11 @@
+import Why from "../place/Why";
 import type { ComputedCharacter, Condition, LedgerEvent, Sr6Device, Sr6MatrixState, Sr6Program } from "../../store/types";
 import type { ReactNode } from "react";
 import Emerged from "./Emerged";
 import MatrixActions from "./MatrixActions";
 import { field } from "./ui";
 import { anything, name, t } from "../../lang";
+import { useScene } from "../../store/scene";
 
 export interface Props {
   saved: ComputedCharacter;
@@ -37,9 +39,9 @@ const CONVERGENCE = 40;
 const worse = (boxes: number) => Math.floor(boxes / 3);
 
 /** Dice that noise and damage to the devices take in the Matrix. */
-export function hindrance({ sr6, condition }: ComputedCharacter): number {
+export function hindrance({ sr6, condition }: ComputedCharacter, around = 0): number {
   const { persona, devices } = sr6!.matrix;
-  const noise = Math.max(0, condition.sr6_matrix.noise - (persona?.noise_reduction ?? 0));
+  const noise = Math.max(0, condition.sr6_matrix.noise + around - (persona?.noise_reduction ?? 0));
   const damaged = devices.filter((d) => d.used).map((d) => worse(condition.matrix[d.id] ?? 0));
   return noise + Math.max(0, ...damaged);
 }
@@ -141,6 +143,7 @@ function Device({ device: d, saved, busy, apply, change }: Props & { device: Sr6
 /** The persona, its devices and programs, and what can be done in the Matrix. */
 export default function Matrix(props: Props) {
   const { saved, busy, apply, change, wounds = 0 } = props;
+  const scene = useScene();
   const { persona, devices, modes, edge_actions, resonance } = saved.sr6!.matrix;
   const state = saved.condition.sr6_matrix;
   if (!persona) return <p className={small}>{t("Nothing here to go into the Matrix with.")}</p>;
@@ -153,7 +156,7 @@ export default function Matrix(props: Props) {
     set({ order });
   };
   const later = (part: Partial<Sr6MatrixState>) => change?.({ sr6_matrix: { ...state, ...part } });
-  const noise = Math.max(0, state.noise - persona.noise_reduction);
+  const noise = Math.max(0, state.noise + scene.noise - persona.noise_reduction);
   const used = devices.filter((d) => d.used);
   const there = persona.attributes.filter((a) => a.base > 0).length;
   return (
@@ -215,6 +218,7 @@ export default function Matrix(props: Props) {
               onChange={(e) => later({ noise: Math.min(99, Math.max(0, Math.round(Number(e.target.value)))) })}
               className={`${field} w-28`}
             />
+            {scene.noise > 0 && <span className="text-cyber-yellow">+ {scene.noise} ({t("Surroundings")})</span>}
             {persona.noise_reduction > 0 && `- ${persona.noise_reduction} = ${noise}`}
           </label>
           <span className="flex items-center gap-2">
@@ -245,7 +249,8 @@ export default function Matrix(props: Props) {
       ))}
       {resonance && <Emerged {...props} resonance={resonance} set={set} later={later} />}
       {devices.map((d) => <Device key={d.id} device={d} {...props} />)}
-      <MatrixActions matrix={saved.sr6!.matrix} less={hindrance(saved) - wounds} resisting={props.resisting} onRoll={props.onRoll} />
+      <Why test="matrix" />
+      <MatrixActions matrix={saved.sr6!.matrix} less={hindrance(saved, scene.noise) - wounds - scene.extra("matrix")} resisting={props.resisting} onRoll={props.onRoll} />
     </div>
   );
 }

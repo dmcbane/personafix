@@ -6,7 +6,7 @@ import { initiativeShown, oneMonitor, sustainPenalty } from "../store/helpers";
 import Kept from "./magic/Kept";
 import { Check } from "./magic/parts";
 import Casting from "./magic/Casting";
-import type { Condition, LedgerEvent, Sustained, WeaponStats } from "../store/types";
+import type { Condition, LedgerEvent, Senses, Sustained, WeaponStats } from "../store/types";
 import DrugList from "./DrugList";
 import { HomeNode } from "./Ai";
 import Maneuvers from "./Maneuvers";
@@ -32,9 +32,16 @@ import { Dice } from "./DiceRoller";
 import EdgeUses, { BLITZ_DICE, EdgeOnRoll, NO_LUCK } from "./EdgeCard";
 import WeaponList from "./WeaponList";
 import { fmtErr } from "../utils";
-import { rich, t, within } from "../lang";
+import { name as named, rich, t, within } from "../lang";
+import { aidsOf, savePlace, SceneContext, usePlace, useSceneOf } from "../store/scene";
+import { isQuiet, kindOf, kindOfTest } from "../surroundings";
+import { BOOK_RULES } from "../store/houseRules";
+import Around from "./place/Around";
+import Why from "./place/Why";
 
 interface Props {
+  /** Whose surroundings count. */
+  campaignId: string | undefined;
   onBack: () => void;
 }
 
@@ -52,7 +59,7 @@ function ConditionBox({ filled }: { filled: boolean }) {
   );
 }
 
-export default function PlayView({ onBack }: Props) {
+export default function PlayView({ campaignId, onBack }: Props) {
   const saved = useCharacterStore((s) => s.savedCharacter);
   const applyEvents = useCharacterStore((s) => s.applyEvents);
   const setCondition = useCharacterStore((s) => s.setCondition);
@@ -87,21 +94,46 @@ export default function PlayView({ onBack }: Props) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
+  const edition = saved.base.edition;
+  const { place, change: setPlace } = usePlace(campaignId, edition, saved.base.build?.house ?? BOOK_RULES, (err) => setError(fmtErr(err)));
+  const [range, setRange] = useState(0);
+  const suggested = aidsOf(saved);
+  const scene = useSceneOf(edition, place, saved.base.id, suggested, range);
+  const see = (senses: Senses) => {
+    if (!place || !campaignId) return;
+    const now = { ...place.now, people: { ...place.now.people, [saved.base.id]: senses } };
+    setPlace(now);
+    savePlace(campaignId, now).catch((err) => setError(fmtErr(err)));
+  };
   const woundMod = woundsOf(saved);
+  // What the place takes from every test goes with the wounds.
+  const around = scene.dice("other");
   const sr6 = saved.base.edition === "SR6";
   const sustained = condition.sustained ?? [];
   const sustainMod = sr6 ? 0 : sustainPenalty(saved.pools, sustained);
   // What takes dice from every test. Resisting damage loses only those of the load.
   const loadDice = saved.pools.load?.dice ?? 0;
-  const lessDice = woundMod + sustainMod - loadDice;
+  const lessDice = woundMod + sustainMod - loadDice + around;
   // With Edge even what is below nothing counts (SR5 p. 56).
   const fewest = luck.next && !sr6 ? -Infinity : 0;
+  // What every test loses is in `lessDice` already.
+  const fromPlace = (test: { name: string; unhurt: boolean }) => {
+    const kind = kindOfTest(test);
+    return kind === null ? 0 : test.unhurt ? scene.dice(kind) : scene.extra(kind);
+  };
   const otherTests = saved.pools.tests.filter((test) => !test.immune).map((test) => (
-    { ...test, name: t(test.name), pool: Math.max(fewest, test.value + (test.unhurt ? -loadDice : lessDice)) }));
+    { ...test, name: t(test.name), pool: Math.max(fewest, test.value + fromPlace(test) + (test.unhurt ? -loadDice : lessDice)) }));
+  // Skills that the place changes and no other card has.
+  for (const skill of ["Astral Combat", "Assensing", "Perception"]) {
+    const own = saved.pools.skills.find((s) => s.name === skill);
+    if (!own || own.pool === null || (own.rating === 0 && skill !== "Perception")) continue;
+    const pool = Math.max(fewest, own.pool + lessDice + scene.extra(kindOf(own)));
+    otherTests.unshift({ name: named("skills/skills", skill), value: own.pool, bonus: 0, immune: false, unhurt: false, situational: [], pool });
+  }
   const keep = (one: Sustained) => change({ sustained: [...sustained, one] });
   const sr4 = saved.base.edition === "SR4";
   const sr5 = saved.base.edition === "SR5";
-  const noise = sr5 ? condition.sr5_matrix.noise : 0;
+  const noise = sr5 ? condition.sr5_matrix.noise + scene.noise : 0;
   const reduction = saved.matrix.noise_reduction.reduce((all, n) => all + n.value, 0);
   const places = placesOf(saved);
   const [chosen, setChosen] = useState("");
@@ -207,6 +239,7 @@ export default function PlayView({ onBack }: Props) {
   const toggleStun = (i: number) => change({ stun: stunFilled === i + 1 ? i : i + 1 });
 
   return (
+    <SceneContext.Provider value={scene}>
     <div className="min-h-screen p-6 max-w-4xl mx-auto">
       {/* Header */}
       <div className="flex items-center justify-between mb-6">
@@ -443,10 +476,13 @@ export default function PlayView({ onBack }: Props) {
         </div>
       </div>
 
+      {place && (!isQuiet(place.now) || (sr5 && place.sight.length > 0)) && (
+        <Around edition={edition} place={place} name={saved.base.name} senses={place.now.people[saved.base.id]} suggested={suggested} onSenses={see} range={range} onRange={setRange} />
+      )}
       {sr6 && error && <p className="text-cyber-red text-xs font-mono mt-4">{error}</p>}
       {sr6 ? <PlayCard
         saved={saved}
-        wounds={woundMod - (saved.sr6?.matrix.resonance?.sustaining ?? 0)}
+        wounds={woundMod + around - (saved.sr6?.matrix.resonance?.sustaining ?? 0)}
         busy={loading}
         apply={(events) => void apply(events)}
         onRoll={(dice, label, wildly) => rollDice(label, dice, true, wildly)}
@@ -464,7 +500,7 @@ export default function PlayView({ onBack }: Props) {
       />
       <Preparations
         saved={saved}
-        less={lessDice}
+        less={lessDice + scene.extra("magic")}
         busy={loading}
         made={condition.preparations ?? []}
         change={(preparations) => change({ preparations })}
@@ -473,7 +509,7 @@ export default function PlayView({ onBack }: Props) {
       />
       <Threading
         saved={saved}
-        wounds={lessDice}
+        wounds={lessDice + scene.extra("matrix")}
         keep={keep}
         lucky={luck.next}
         roll={(dice, label) => rollDice(label, dice)}
@@ -514,6 +550,7 @@ export default function PlayView({ onBack }: Props) {
         />
       )}
       <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4">
+        <p className="flex flex-wrap gap-x-3"><Why test="other" /><Why test="sight" />{saved.magic.magician > 0 && <Why test="drain" />}</p>
         <Shortcuts title={t("Other tests")} rolls={otherTests} roll={(r) => rollDice(`${r.name} (${r.pool})`, r.pool)} />
       </div>
       {sr5 && <Maneuvers saved={saved} wounds={lessDice} lucky={luck.next} roll={(dice, label) => rollDice(label, dice)} />}
@@ -528,7 +565,7 @@ export default function PlayView({ onBack }: Props) {
           <h2 className="text-sm font-semibold text-cyber-heading font-mono mb-3">// {t("Matrix")}</h2>
           <MatrixCard
             saved={saved}
-            wounds={lessDice}
+            wounds={lessDice + scene.extra("matrix")}
             busy={loading}
             apply={(events) => void apply(events)}
             onRoll={(dice, label) => rollDice(label, dice)}
@@ -660,5 +697,6 @@ export default function PlayView({ onBack }: Props) {
           <LoadLine saved={saved} /></div>
       </div>
     </div>
+    </SceneContext.Provider>
   );
 }

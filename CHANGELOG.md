@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.133.0] - 2026-12-28
+
+### Added
+
+- The game master can say what the place is like: light and weather, noise, background count and modifiers of their own. It changes the dice of everybody on the game master's and the play screen, each pool names the reason with its page, and it goes without a trace when it is taken away.
+- How each one sees (low-light, thermographic, ultrasound, flare compensation and more) is read from what they have and can be changed, as can what doesn't affect them.
+- SR5: the range of the next shot counts together with light and weather, of which only the worst counts.
+- Barriers with their rating, damage and what shooting through them does.
+- Perception is among the other tests of the SR4 and SR5 play screen.
+- The tables on light and weather come from private files with your own book's values, see `docs/game-master.md`; without them there are modifiers of your own.
+
 ## [0.132.0] - 2026-12-27
 
 ### Added

@@ -1,3 +1,4 @@
+import Why from "../place/Why";
 import { useState, type ReactNode } from "react";
 import type { ComputedCharacter, Condition, LedgerEvent, OwnedItem, Sr6Magic, Sr6Ritual, Sr6Spell, Sustained } from "../../store/types";
 import type { RollResult } from "../DiceRoller";
@@ -14,6 +15,7 @@ import Reagents from "./Reagents";
 import { Reminders } from "./Traits";
 import { initiativeText } from "./ui";
 import { anything, codes, name as shown, said, t, tIn, tn } from "../../lang";
+import { useScene } from "../../store/scene";
 
 /** What sets a preparation off, with the drain it adds (p. 150). */
 const TRIGGERS: Record<string, number> = { Command: 2, Contact: 1, Time: 2 };
@@ -53,11 +55,12 @@ const Part = ({ title, children }: { title: string; children: ReactNode }) => (
 
 export default function MagicPlay(props: Props) {
   const { saved, magic, wounds, busy, apply, change, roll } = props;
+  const around = useScene().extra("magic");
   const [drain, setDrain] = useState<Drain | null>(null);
   const sustained = saved.condition.sustained ?? [];
   const penalty = sustainPenalty(magic, sustained);
   /** Rolls an action, which wounds and sustained spells hinder. */
-  const act = (pool: number, label: string) => roll(Math.max(0, pool + wounds + penalty), label);
+  const act = (pool: number, label: string) => roll(Math.max(0, pool + wounds + penalty + around), label);
   const resist = (what: string, value: number, dice = magic.drain ?? 0, physical: boolean | null = null) =>
     setDrain((last) => ({ what, value, dice, physical, key: (last?.key ?? 0) + 1 }));
   const focusShown = (id: string) => {
@@ -136,6 +139,7 @@ export default function MagicPlay(props: Props) {
         </Part>
       )}
       {magic.astral && <Astral {...own} />}
+      <Why test="magic" />
       <Reminders saved={saved} change={change} at={["Magic", "Astral"]} />
     </div>
   );
@@ -217,7 +221,8 @@ function Resist({ saved, magic, wounds, resisting, busy, apply, change, roll, dr
     setLeft(Math.max(0, value - dram - roll(Math.max(0, dice), t("Drain of {name}", { name: drain.what })).hits));
     setSoaking(false);
   };
-  const dice = drain.dice + wounds + resisting + (centered ? magic.grade_drain : 0);
+  const around = useScene().extra("drain");
+  const dice = drain.dice + around + wounds + resisting + (centered ? magic.grade_drain : 0);
   return (
     <div className="border border-cyber-yellow/50 rounded p-3 flex flex-wrap items-center gap-3" aria-label={t("Drain")}>
       <span className="text-sm text-cyber-yellow">{t("Drain of {name}", { name: drain.what })}</span>

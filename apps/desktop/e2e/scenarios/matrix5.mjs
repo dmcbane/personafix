@@ -18,7 +18,7 @@ const shows = (page, where, wanted) =>
 /** Sets a field or a list by its label. In a list the text of the option is given. */
 const set = (page, label, value) =>
   page.until(`field "${label}"`, (l, v) => {
-    const fields = [...document.querySelectorAll("input, select")];
+    const fields = [...document.querySelectorAll('input:not([type="checkbox"]), select')];
     const field = fields.find((f) => f.ariaLabel === l || f.labels?.[0]?.innerText.trim() === l);
     if (!field || field.disabled) return false;
     const list = field.tagName === "SELECT";
@@ -29,6 +29,15 @@ const set = (page, label, value) =>
     field.dispatchEvent(new Event(list ? "change" : "input", { bubbles: true }));
     return true;
   }, label, value);
+
+/** Noise of the place, as if the game master had set it. */
+export const around = (page, noise) =>
+  page.evaluate(async (n) => {
+    const { invoke } = window.__TAURI_INTERNALS__;
+    const [{ path }] = await invoke("get_recent_campaigns", {});
+    const { id } = await invoke("open_campaign", { path });
+    await invoke("save_surroundings", { campaignId: id, now: n ? { noise: n } : null });
+  }, noise);
 
 const rigged = async (page) => {
   await page.click("Start Building");
@@ -68,6 +77,9 @@ export default ({ page, shot, newCampaign }) => ({
   async "SR5 Matrix: noise, Overwatch Score and marks in play"() {
     await newCampaign("SR5");
     await rigged(page);
+    await page.click("Skills");
+    await page.select("Computer");
+    await page.click("Add");
     await page.click("Save Character");
     await page.text("SR5 Human");
     await page.click("⚔ Play");
@@ -89,5 +101,25 @@ export default ({ page, shot, newCampaign }) => ({
     await page.click("Reboot");
     await shows(page, "[data-overwatch]", "0/40");
     await page.until("no marks", () => !document.querySelector("[data-online]").innerText.includes("Your marks"));
+
+    // The noise of the place comes on top.
+    await set(page, "Noise", "0");
+    await page.until("no noise of one's own", () => document.querySelector('[data-online] input[type="number"]').value === "0");
+    // Actions in the Matrix lose dice, and what the drone does by itself doesn't.
+    const dice = () => page.evaluate(() => {
+      const all = [...document.querySelectorAll('button[aria-label^="Roll "]')].map((b) => [b.getAttribute("aria-label"), parseInt(b.innerText)]);
+      const sum = (own) => all.filter(([label]) => own === label.includes(", by itself")).reduce((n, [, d]) => n + (d || 0), 0);
+      return { acting: sum(false), alone: sum(true) };
+    });
+    const by = {};
+    for (const noise of [0, 5]) {
+      await page.click("← Sheet");
+      await around(page, noise);
+      await page.click("⚔ Play");
+      await shows(page, "[data-online]", noise ? "+ 5 (Surroundings)" : "Noise");
+      by[noise] = await dice();
+    }
+    const [free, less] = [by[0], by[5]];
+    if (!(less.acting < free.acting && less.alone === free.alone)) throw new Error(`${JSON.stringify(less)} with noise, ${JSON.stringify(free)} without`);
   },
 });

@@ -3,6 +3,8 @@ import type { ComputedCharacter, Sustained } from "../../store/types";
 import { lasts } from "./Kept";
 import { FIELD } from "./parts";
 import { codes, name, t } from "../../lang";
+import { useScene } from "../../store/scene";
+import Why from "../place/Why";
 
 const SPIRIT_SKILLS = ["Summoning", "Binding", "Banishing"];
 
@@ -14,15 +16,23 @@ export default function Casting({ saved, wounds, lucky, keep, roll }: { saved: C
   const resist = pools.tests.find((t) => t.name === "Drain");
   if (magic.spells.length === 0 && skills.length === 0) return null;
   // Wounds don't count when resisting damage, which drain is.
-  const die = (dice: number, label: string, hurts = true) => (
+  const scene = useScene();
+  const die = (own: number, label: string, test: "magic" | "casting" | "drain" = "magic") => {
+    const hurts = test !== "drain";
+    // Every test has some of it already, with the wounds.
+    const more = hurts ? scene.extra(test) : scene.dice(test);
+    const dice = own + more;
+    return (
+
     <button
       key={label}
       onClick={() => roll(Math.max(lucky ? -Infinity : 0, dice + (hurts ? wounds : -(pools.load?.dice ?? 0))), label)}
       className="px-2 py-0.5 text-xs font-mono border border-cyber-border rounded hover:border-cyber-blue hover:text-cyber-blue"
     >
-      {label} ({dice})
+      {label} ({own + scene.dice(test)})
     </button>
-  );
+    );
+  };
   return (
     <div className="mt-4 bg-cyber-card border border-cyber-border rounded-lg p-4">
       <div className="flex flex-wrap items-center gap-4 mb-3">
@@ -40,9 +50,10 @@ export default function Casting({ saved, wounds, lucky, keep, roll }: { saved: C
             />
           </label>
         )}
-        {resist && die(resist.value, t("Resist drain"), false)}
+        {resist && die(resist.value, t("Resist drain"), "drain")}
         {skills.map((s) => s.pool !== null && die(s.pool, name("skills/skills", s.name)))}
       </div>
+      <p><Why test="casting" /></p>
       {(magic.reagents ?? []).map((r) => (
         <p key={r.item_id} className="mb-2 text-xs font-mono text-cyber-text-dim">
           {r.tradition ? `${name("gear/gears", r.name)} (${name("traditions/traditions", r.tradition)})` : name("gear/gears", r.name)}: {t("{drams} drams", { drams: r.drams })}
@@ -59,7 +70,7 @@ export default function Casting({ saved, wounds, lucky, keep, roll }: { saved: C
             <div key={s.id} className="flex items-center gap-3 text-xs font-mono text-cyber-text-dim">
               <span className="flex-1 text-cyber-text">{s.alchemical ? t("{name} (preparation)", { name: shown }) : shown}</span>
               <span>{t("drain {drain}", { drain: casting.drain_by_force[force - 1] ?? codes("formula", casting.drain) })}</span>
-              {casting.pool === null ? <span>{t("needs {skill}", { skill })}</span> : die(casting.pool, `${skill}: ${shown}`)}
+              {casting.pool === null ? <span>{t("needs {skill}", { skill })}</span> : die(casting.pool, `${skill}: ${shown}`, "casting")}
               {lasts(s.duration) && !s.alchemical && (
                 <button
                   aria-label={t("Keep up {name}", { name: shown })}

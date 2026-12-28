@@ -7,6 +7,8 @@ import { Check, Count } from "../magic/parts";
 import { button } from "./ui";
 import { weaponShown } from "../weaponNumbers";
 import { anything, codes, name, rich, said, t, tIn } from "../../lang";
+import { useScene } from "../../store/scene";
+import Why from "../place/Why";
 
 const ranges = () => [tIn("range", "Close"), t("Near"), t("Medium"), t("Far"), t("Extreme")];
 
@@ -36,7 +38,10 @@ const ONE: Several = { targets: 1, kinds: false, twice: false };
 function Weapon({ weapon: w, saved, wounds, shift, busy, apply, onRoll, playing, several }: Props & { weapon: Sr6Weapon; several: Several }) {
   const names = ["AGI", w.skill, "Attacks", w.way];
   const asked = useAsked(saved, names);
-  const more = (wounds ?? 0) + (shift?.(w.skill) ?? 0) + (saved ? stateDice(saved, names) : 0) + asked.dice;
+  const scene = useScene();
+  const test = w.way === "Melee" ? "melee" : "ranged";
+  const around = scene.extra(test);
+  const more = around + (wounds ?? 0) + (shift?.(w.skill) ?? 0) + (saved ? stateDice(saved, names) : 0) + asked.dice;
   const pool = w.pool === null ? null : asked.failed ? 0 : Math.max(0, w.pool + more);
   const twice = several.twice && w.way !== "Melee";
   const parts = pool === null ? [] : split(pool, several.targets, several.kinds, twice);
@@ -61,7 +66,7 @@ function Weapon({ weapon: w, saved, wounds, shift, busy, apply, onRoll, playing,
     apply([change(w.id, w.name, { loaded: id, rounds: Math.min(w.magazine, left) })]);
   };
   const shown = w.id ? weaponShown(w.name) : t(w.name);
-  const strongDice = w.strong && (asked.failed ? 0 : Math.max(0, w.strong.pool + (wounds ?? 0) + (saved ? stateDice(saved, ["STR", w.skill, "Attacks", w.way]) : 0) + asked.dice));
+  const strongDice = w.strong && (asked.failed ? 0 : Math.max(0, w.strong.pool + around + (wounds ?? 0) + (saved ? stateDice(saved, ["STR", w.skill, "Attacks", w.way]) : 0) + asked.dice));
   return (
     <div className="bg-cyber-surface border border-cyber-border rounded px-3 py-2 text-sm">
       <div className="flex items-center gap-2">
@@ -72,6 +77,7 @@ function Weapon({ weapon: w, saved, wounds, shift, busy, apply, onRoll, playing,
         <span className="text-xs font-mono text-cyber-text-dim">
           {[w.skill, w.specialization].filter(Boolean).map((s) => name(["skills/skills", ""], s)).join(": ")}
         </span>
+        <Why test={test} />
         {pool === null ? (
           <span className="text-xs font-mono text-cyber-yellow">{t("no dice")}</span>
         ) : (

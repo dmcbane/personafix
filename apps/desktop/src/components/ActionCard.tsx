@@ -4,6 +4,8 @@ import { canDo, defense, edgeOf, type Turn } from "../turn";
 import { anything, name as named, t, tIn } from "../lang";
 import { Button, Text } from "./magic/parts";
 import { pageShown } from "./sr6/ui";
+import { useScene } from "../store/scene";
+import Why from "./place/Why";
 
 const shown = (action: string) => tIn("action", action);
 const signed = (n: number) => (n < 0 ? `−${-n}` : `+${n}`);
@@ -47,11 +49,18 @@ export default function ActionCard(p: Props) {
   const base = saved.pools.tests.find((test) => test.name === "Defense")?.value ?? 0;
   const least = p.lucky ? -Infinity : 0;
 
+  const scene = useScene();
   const defenseButton = (melee: boolean) => {
     const { dice, limit } = defense(turn, melee);
-    const pool = Math.max(least, base + p.wounds + dice);
+    const pool = Math.max(least, base + p.wounds + scene.extra("defense") + dice);
     const label = `${melee ? t("Defense in close combat") : t("Defense against shots")} (${pool})${limited(limit)}`;
     return <Button disabled={pool < 1 && !p.lucky} onClick={() => p.defend(melee, pool, label)}>{label}</Button>;
+  };
+
+  /** With a weapon it is an attack: such as "Called Shot". */
+  const less = (way: Way) => {
+    const weapon = saved.arms.weapons.find((w) => w.name === way.with);
+    return p.wounds + (weapon ? scene.extra(weapon.reach === null ? "ranged" : "melee") : 0);
   };
 
   const line = (action: CombatAction) => {
@@ -64,11 +73,11 @@ export default function ActionCard(p: Props) {
     const use = (way?: Way) => {
       p.doIt(action, way);
       if (!way || action.adds) return;
-      const pool = Math.max(least, way.dice + p.wounds);
+      const pool = Math.max(least, way.dice + less(way));
       p.roll(pool, `${shown(action.name)} (${pool})${limited(way)}`);
     };
     const wayShown = (way: Way) => {
-      const dice = action.adds ? t("{n} dice", { n: signed(way.dice) }) : `(${Math.max(least, way.dice + p.wounds)})`;
+      const dice = action.adds ? t("{n} dice", { n: signed(way.dice) }) : `(${Math.max(least, way.dice + less(way))})`;
       return `${way.with ? `${withWhat(way)} ` : ""}${dice}${limited(way)}`;
     };
     return (
@@ -100,6 +109,7 @@ export default function ActionCard(p: Props) {
       <div className="flex flex-wrap items-center gap-2">
         {defenseButton(false)}
         {defenseButton(true)}
+        <Why test="defense" />
       </div>
       {turn.boosts.map((b) => (
         <p key={b.name} className="text-xs font-mono text-cyber-green">

@@ -179,7 +179,7 @@ function App() {
   // All hooks must be above this line — React requires consistent hook order.
 
   if (playMode && savedCharacter) {
-    return <PlayView onBack={() => setPlayMode(false)} />;
+    return <PlayView campaignId={campaign?.id} onBack={() => setPlayMode(false)} />;
   }
 
   if (savedCharacter) {

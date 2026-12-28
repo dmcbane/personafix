@@ -4,6 +4,7 @@ import { hindrance, Programs } from "./Matrix";
 import { field } from "./ui";
 import Weapons, { type Props } from "./Weapons";
 import { anything, codes, k, name, said, t, tIn } from "../../lang";
+import { useScene } from "../../store/scene";
 
 interface Damage {
   saved: ComputedCharacter;
@@ -52,8 +53,9 @@ function Vehicle({ vehicle: v, saved, damage = {}, onDamage, ...props }: Props &
   const filled = damage[v.id] ?? 0;
   const worse = Math.floor(filled / 3);
   const { wounds = 0, onRoll } = props;
+  const { noise } = useScene();
   // Only in VR is it all done through the Matrix.
-  const left = (d: Sr6Driver) => wounds - (d.vr ? hindrance(saved) : 0);
+  const left = (d: Sr6Driver) => wounds - (d.vr ? hindrance(saved, noise) : 0);
   const roll = (what: string, dice: number | null) => {
     if (dice === null) return null;
     const now = Math.max(0, dice);

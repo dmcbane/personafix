@@ -1,3 +1,4 @@
+import Why from "./place/Why";
 import type { ComputedCharacter, LedgerEvent, MatrixDevice, OwnedItem } from "../store/types";
 import { useState, type ReactNode } from "react";
 import { Button, Check } from "./magic/parts";
@@ -226,6 +227,7 @@ export default function MatrixCard({
           </span>
         ))}
       </div>
+      <Why test="matrix" />
       <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6">
         {matrix.pools.map((p) => {
           const dice = Math.max(lucky ? -Infinity : 0, matrixDice(p, { wounds, noise, defending }));

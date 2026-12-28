@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { ComputedCharacter, DraftComplexForm, Sustained } from "../../store/types";
 import { lasts } from "../magic/Kept";
+import Why from "../place/Why";
 import { FIELD } from "../magic/parts";
 import LivingPersona from "./LivingPersona";
 import { formLabel } from "./text";
@@ -50,6 +51,7 @@ export default function Threading({ saved, wounds, lucky, keep, roll }: { saved:
           </label>
         )}
         {resist && die(resist.value, t("Resist fading"), false)}
+        <Why test="matrix" />
         {sr4 && resonance.threading !== null && die(resonance.threading, t("Threading"))}
         {skills.map((s) => s.pool !== null && die(s.pool, name("skills/skills", s.name)))}
       </div>

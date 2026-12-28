@@ -19,6 +19,52 @@
 The fight is one record for each campaign (`fights`, migration 16; `model/fight.rs`). It is saved a
 moment after each change and when the screen is left. If that fails, the screen says so and stays. Ending it deletes it.
 
+## The place (`src/surroundings.ts`, `src/store/scene.ts`)
+
+What the game master sets under "The place" changes the dice of everybody: on this screen, on the play
+screen of each character and in the stat blocks. It belongs to the campaign (table `surroundings`), never
+to a character: "Nothing special any more" brings all back as it was, but for how somebody sees. Each pool names what changed it.
+
+| | Shots | Close combat, noticing | Spells | Other magic, astral skills | Drain | Defense | Matrix |
+|---|---|---|---|---|---|---|---|
+| Light, mist: SR4 (SR4A p. 136, 152, 157, 177) | yes | yes | yes | | | | |
+| Light, rain or fog: SR5 (core p. 135, 173-175, 187, 281) | yes | yes | yes | | | yes | |
+| Wind and range: SR5 | yes | | | | | | |
+| Background count: SR4 (Street Magic p. 118) | | | yes | yes, not astral skills | reminder | | |
+| Background count: SR5 (Street Grimoire p. 32) | | | yes | yes | yes | | |
+| Noise: SR5, SR6 (core p. 230; core p. 177) | | | | | | | yes |
+
+- SR4 has one condition at a time, and whoever has more than one way of seeing uses the best.
+- SR5 counts only the worst condition; two that are equally bad count as the next step (p. 173). The range
+  of the next shot is chosen on the play screen.
+- SR6 takes no dice for light and weather (core p. 118); that somebody is blinded is a status.
+- How somebody sees is read from the names of qualities and of gear in use, and can be ticked by hand,
+  as can what doesn't affect them (Home Ground, an aspected domain, a cable).
+- Another modifier can have any reason and be for one kind of test. That is the way for zones of spam or
+  static, hostile places and whatever else the books leave to the game master.
+- Noise is added to what the character has, before noise reduction.
+- Resisting is left alone, as by wounds, apart from drain.
+- Vehicles and drones are only changed by noise and by modifiers for every test, and not at all when they
+  act by themselves: what their sensors see is up to the table.
+- SR5: light, rain and fog take dice from defense, too. That is how p. 173 reads; the table on p. 189 has
+  no such row.
+- SR4: when the background count is as high as Magic there is no magic at all. The screen says so but
+  doesn't stop a roll.
+- Barriers are reminders of what shooting through them does (SR4A p. 166, SR5 p. 197, SR6 core p. 111),
+  with a monitor for a square meter in SR4 and SR5. Nothing is taken from a roll for them.
+- Lost Force of foci, spells and spirits, and adept powers that go with lost Magic, are up to the table.
+
+The tables on sight aren't in the repository. They are entries of the kind `surroundings/sight` in the same
+private files as the opponents below, read by `crates/data/src/surroundings.rs`. SR4 has a row for each of
+`dark`, `partial`, `glare`, `mist`, `thick` and `thermal`, with the dice for ordinary, low-light,
+thermographic and ultrasound vision. SR5 has one row, `steps`, with the dice for no condition, the three
+steps, and two conditions at the worst step. The numbers here are invented:
+
+```json
+[{ "kind": "surroundings/sight", "add": "dark", "name": "Darkness", "source": "SR4", "page": "1",
+   "set": { "dice": "-9 -8 -7 -5" } }]
+```
+
 ## Groups of opponents (`src/fight.ts`)
 
 Those with the same "Belongs to" and Professional Rating are one group. SR4A p. 280-281, SR5 p. 379-381,

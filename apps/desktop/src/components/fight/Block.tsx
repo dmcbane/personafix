@@ -3,6 +3,9 @@ import type { Edition, Opponent } from "../../store/types";
 import { attributeShown, field, RemoveButton } from "../sr6/ui";
 import { k, name, t } from "../../lang";
 import { Check } from "../magic/parts";
+import { useScene } from "../../store/scene";
+import { kindOf } from "../../surroundings";
+import { modifierShown } from "../place/Why";
 import { Count, small } from "./parts";
 
 const CODES = [
@@ -33,6 +36,8 @@ const armorLabel = (edition: Edition) => (edition === "SR6" ? t("Defense Rating"
 
 /** The stat block of someone in the fight, with the dice of each skill. */
 export function BlockShown({ edition, block }: { edition: Edition; block: Opponent }) {
+  const scene = useScene();
+  const reasons = [...new Set(block.skills.flatMap((s) => scene.all(kindOf(s)).map(modifierShown)))];
   return (
     <div className="space-y-1 text-xs">
       <div className="flex flex-wrap gap-x-2 font-mono">
@@ -44,15 +49,18 @@ export function BlockShown({ edition, block }: { edition: Edition; block: Oppone
       {block.movement && <p><span className="text-cyber-text-dim">{t("Movement")}:</span> {block.movement}</p>}
       <div className="flex flex-wrap gap-x-3" data-skills>
         {block.skills.map((s, i) => {
-          const dice = dicePool(block, s);
+          const own = dicePool(block, s);
+          const more = scene.dice(kindOf(s));
+          const dice = own === null ? null : Math.max(0, own + more);
           return (
             <span key={i}>
               {name("skills/skills", s.name)}{s.group && ` (${t("group")})`}{s.note && ` (${s.note})`}{" "}
-              <span className="font-mono text-cyber-green">{dice === null ? t("rating {n}", { n: s.rating }) : t("{n} dice", { n: dice })}</span>
+              <span className={`font-mono ${more === 0 ? "text-cyber-green" : "text-cyber-yellow"}`}>{dice === null ? t("rating {n}", { n: s.rating }) : t("{n} dice", { n: dice })}</span>
             </span>
           );
         })}
       </div>
+      {reasons.length > 0 && <p data-why="skills" className="font-mono text-cyber-yellow">{reasons.join(" · ")}</p>}
       {block.lines.filter((l) => l.texts.some((x) => x.trim())).map((l) => (
         <div key={l.label}>
           <span className="text-cyber-text-dim">{labelled(l.label)}:</span>{" "}
