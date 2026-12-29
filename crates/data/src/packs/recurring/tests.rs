@@ -205,6 +205,7 @@ async fn all_opponents_become_characters() {
 }
 
 #[tokio::test]
+#[ignore = "needs game_data.db"]
 async fn magic_of_0_is_none() {
     let game = game().await;
     let mut block = goose();
