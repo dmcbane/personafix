@@ -32,27 +32,46 @@ shouldn't do is keep the same character up to date in two places. Nothing merges
 Do this before anybody makes a character. In the campaign, under **New Character**:
 
 1. Decide on the **Build method** that your table uses, and choose it. What is offered depends on the edition and your game data.
-   **It isn't saved with the campaign:** the first one of the list is chosen again next time, so tell your players which one to take.
 2. Under **House rules**, take one of the sets, or click **New rules…** to choose the books in use, change single
    rules and tick custom data. **Save rules** keeps the set under its name.
-3. Click **Use for this campaign**. New characters of this campaign begin with these rules.
+3. Click **Use for this campaign**. New characters of this campaign begin with this build method and these rules.
 
 Each character keeps a copy of the rules it was made with. Changing the campaign's rules later doesn't touch
 characters that exist. To change one of them, open it and use **Change rules…** in its own **House rules** section.
 
-### Giving players the same rules
+### Giving players the same start
 
-House rules are saved in the campaign file. So with way A, make the campaign, set the rules, and **send a copy of that
-file to each player before you put anything else in it**. They open it with **Open...** and build their character there.
-From then on each copy is a file of its own.
+With way A, every player needs a campaign of their own that begins like yours. A **player package** is one file that does this:
 
-- To find the file, look under **Recent** on the home screen: it shows the whole path. The file has a long random name; close the app, copy it, and
-  give the copy a better one.
-- Send the name of the build method along. It isn't in the file.
-- Send it early: later the file has your characters, saved opponents and a running fight in it.
-- Custom data isn't in the file. If your rules use folders of your own, open **Look up and edit data**, then **My folders**,
-  and use **Export as one file**. The player imports that in the same place.
-- Game data isn't in the file either. Each player [makes it](setup.md#2-game-data) on their own computer.
+1. Set the build method and the rules, and click **Use for this campaign**.
+2. Click **Make a player package…** below the house rules. The app shows what will be in it.
+3. Tick **Game data too** if your players have no `game_data.db`. It holds rules data from your books, so only give it to your
+   own group. Without it, each player [makes their own](setup.md#2-game-data).
+4. Click **Save it…** and send the file, which ends in `.personafix`, to your players in any way you like.
+
+| In the package | Never in it |
+|---|---|
+| The campaign's name and edition | Characters, also those of the players |
+| Build method and house rules | Saved opponents, fights, the place |
+| Custom data that these rules use | Notes, pictures, plugins, hubs |
+| Game data, if you ticked it | Opponents of the books, and texts read from your PDFs |
+
+You can make one at any time, also in the middle of a campaign. It is made from scratch, so nothing that you prepared
+gets into it. **Don't send your own `.srx` file:** that one has everything.
+
+Players [open the package](player-guide.md#1-set-up-your-campaign) on their home screen. If you change the rules
+later, packages that you sent don't change: tell your players.
+
+### Characters that the players don't know of
+
+Tick **Game master only** at a character on the campaign's screen. It then has a place of its own in the list, and:
+
+- it can't be sent to a hub or shared there. A copy that is there already stays until you delete it, and the app tells you;
+- it isn't printed together with characters that the players know, except in the **Summary for the game master**;
+- it doesn't join a fight with **The whole group joins**.
+
+Spirits, pets and the like of such a character are marked with it. The mark isn't a lock: whoever has your campaign file
+can read everything.
 
 ## 3. Invite the players
 

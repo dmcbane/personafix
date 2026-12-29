@@ -73,6 +73,8 @@ export interface GameComplexForm {
 interface Loaded {
   told: Said;
   file: string;
+  /** The campaign's own file, if another one had to be used. */
+  missing: string | null;
   /** Why the app won't find the file by itself the next time. */
   not_remembered: { message: string } | null;
 }
@@ -83,6 +85,8 @@ interface GameDataState {
   error: string | null;
   /** Where the data in use is from. */
   file: string | null;
+  /** The file of the campaign in view, if another one had to be used. */
+  missing: string | null;
   loadMessage: Said | null;
   skills: GameSkill[];
   qualities: GameQuality[];
@@ -91,8 +95,8 @@ interface GameDataState {
   complexForms: GameComplexForm[];
 
   /** `chosen`: a file to use from now on, which the app remembers. null: the one it remembers, or the one in the
-   *  source folder. False if that failed: what was loaded before stays. */
-  loadGameData: (chosen: string | null, edition: string, house: HouseRules) => Promise<boolean>;
+   *  source folder. `campaign`: the id of the one in view, which keeps a file of its own. False if that failed: what was loaded before stays. */
+  loadGameData: (chosen: string | null, campaign: string | null, edition: string, house: HouseRules) => Promise<boolean>;
   /** Offers what these house rules leave from here on. */
   follow: (edition: string, house: HouseRules) => Promise<void>;
 }
@@ -141,6 +145,7 @@ export const useGameDataStore = create<GameDataState>((set, get) => ({
   loading: false,
   error: null,
   file: null,
+  missing: null,
   loadMessage: null,
   skills: [],
   qualities: [],
@@ -148,12 +153,12 @@ export const useGameDataStore = create<GameDataState>((set, get) => ({
   adeptPowers: [],
   complexForms: [],
 
-  loadGameData: (chosen, edition, house) => {
+  loadGameData: (chosen, campaign, edition, house) => {
     const before = following;
     set({ loading: true, error: null });
     return next(async () => {
       try {
-        const { told, file, not_remembered } = await invoke<Loaded>("load_game_data", { path: chosen });
+        const { told, file, missing, not_remembered } = await invoke<Loaded>("load_game_data", { path: chosen, campaign });
         await invoke("use_house_rules", { edition, house });
         const all = await lists(edition);
         // Unless other rules were chosen meanwhile.
@@ -163,6 +168,7 @@ export const useGameDataStore = create<GameDataState>((set, get) => ({
           loaded: true,
           loading: false,
           file,
+          missing,
           error: not_remembered && fmtErr(not_remembered),
           loadMessage: loadedText(told, all, edition),
           ...all,

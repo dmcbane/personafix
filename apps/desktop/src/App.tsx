@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { Fragment, useState, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { fmtErr } from "./utils";
@@ -16,6 +16,7 @@ import BuilderShell from "./components/BuilderShell";
 import SavedCharacterView from "./components/SavedCharacterView";
 import ImportSettings, { type NamedSettings } from "./components/house/ImportSettings";
 import PlayView from "./components/PlayView";
+import { button } from "./components/sr6/ui";
 import SettingsPanel from "./components/SettingsPanel";
 import DataEditor from "./components/editor/DataEditor";
 import NewCritter from "./components/NewCritter";
@@ -24,9 +25,12 @@ import SheetView from "./components/sheets/SheetView";
 import PluginManager from "./components/plugins/PluginManager";
 import DeleteCharacter from "./components/hub/DeleteCharacter";
 import HubsView from "./components/hub/HubsView";
-import { useHubStore } from "./store/hubs";
+import { useHubStore, type Sent } from "./store/hubs";
+import MakePackage from "./components/package/MakePackage";
+import OpenPackage from "./components/package/OpenPackage";
+import { KIND, methodShown, type Contents } from "./components/package/parts";
 import HouseRulesPicker from "./components/house/HouseRulesPicker";
-import { BOOK_RULES, keyOf } from "./store/houseRules";
+import { BOOK_RULES, keyOf, NO_START, same, type Start } from "./store/houseRules";
 import type { CharacterSummary, HouseRules } from "./store/types";
 import { name, said, t, tn, useLanguage, type Said } from "./lang";
 
@@ -44,6 +48,12 @@ interface RecentCampaign {
 
 const EDITIONS: Edition[] = ["SR4", "SR5", "SR6"];
 
+/** Those that the players know, if there are any: they aren't printed together with the others. */
+function firstOnPaper(all: CharacterSummary[]) {
+  const known = all.filter((c) => !c.gm_only);
+  return (known.length > 0 ? known : all).slice(0, 10).map((c) => c.id);
+}
+
 function App() {
   const draft = useCharacterStore((s) => s.draft);
   const savedCharacter = useCharacterStore((s) => s.savedCharacter);
@@ -54,6 +64,7 @@ function App() {
 
   const gameDataLoaded = useGameDataStore((s) => s.loaded);
   const gameDataFile = useGameDataStore((s) => s.file);
+  const gameDataMissing = useGameDataStore((s) => s.missing);
   const gameDataLoading = useGameDataStore((s) => s.loading);
   const gameDataError = useGameDataStore((s) => s.error);
   const gameLoadMessage = useGameDataStore((s) => s.loadMessage);
@@ -76,6 +87,13 @@ function App() {
   /** What wasn't taken over from them. */
   const [told, setTold] = useState<Said | null>(null);
   const [campaign, setCampaign] = useState<Campaign | null>(null);
+  const [packing, setPacking] = useState(false);
+  /** Where the last player package was saved. */
+  const [packed, setPacked] = useState("");
+  /** What a game master has sent, before it is opened. */
+  const [sent, setSent] = useState<{ path: string; contents: Contents } | null>(null);
+  /** Where a character still is that was just marked. */
+  const [stillShared, setStillShared] = useState("");
   const [recents, setRecents] = useState<RecentCampaign[]>([]);
   const [recentErrors, setRecentErrors] = useState<Record<string, string>>({});
   const [campaignsDir, setCampaignsDir] = useState<string | null>(null);
@@ -85,11 +103,13 @@ function App() {
   const [metatypes, setMetatypes] = useState<MetatypeOption[]>([]);
   const [metatypeIndex, setMetatypeIndex] = useState(0);
   const [presets, setPresets] = useState<BuildPreset[]>([]);
-  const [presetIndex, setPresetIndex] = useState(0);
+  /** The name of the build method. null: the first one there is. */
+  const [method, setMethod] = useState<string | null>(null);
+  const [start, setStart] = useState<Start>(NO_START);
   /** For new characters. null: what the build method says. */
   const [house, setHouse] = useState<HouseRules | null>(null);
   const [error, setError] = useState<string | null>(null);
-  /** What the player chose or typed. Empty: the app looks for the file itself. */
+  /** What the player types, or what didn't load. Empty: the app looks for the file itself. */
   const [gameDataPath, setGameDataPath] = useState("");
 
   // Apply theme, font, and font-size to the html element on every change.
@@ -110,7 +130,6 @@ function App() {
   const inUse = (savedCharacter?.base.build ?? draft?.build)?.house;
   const own = savedCharacter || draft ? (inUse ?? BOOK_RULES) : house;
   const ownKey = own && keyOf(own);
-  useEffect(() => setPresetIndex(0), [activeEdition]);
   // The build methods there are, with the rules of a table's own if it has any.
   useEffect(() => {
     let current = true;
@@ -121,7 +140,6 @@ function App() {
       const options = await invoke<BuildPreset[]>("list_build_presets", { edition: activeEdition, house: own });
       if (!current) return;
       setPresets(options);
-      setPresetIndex((at) => (at < options.length ? at : 0));
     };
     load().catch((err) => {
       if (!current) return;
@@ -133,6 +151,8 @@ function App() {
     };
   }, [activeEdition, gameDataFile, ownKey, editing]);
   // And what they leave in the lists.
+  const chosen = presets.findIndex((p) => p.settings.name === method);
+  const presetIndex = Math.max(0, chosen);
   const preset = presets[presetIndex];
   const rules = own ?? preset?.settings.house ?? BOOK_RULES;
   const rulesKey = keyOf(rules);
@@ -165,10 +185,12 @@ function App() {
     invoke<string>("get_campaigns_dir").then(setCampaignsDir).catch((err) => setError(fmtErr(err)));
   }, []);
 
-  // Auto-load game data on mount and whenever the edition selector changes.
+  // Auto-load game data on mount, whenever the edition selector changes, and for each campaign its own.
+  const campaignId = campaign?.id ?? null;
   useEffect(() => {
-    void loadGameData(gameDataPath || null, edition, rules);
-  }, [edition]);
+    setGameDataPath("");
+    void loadGameData(null, campaignId, edition, rules);
+  }, [edition, campaignId]);
 
   // Refresh character list whenever we return to the campaign screen.
   useEffect(() => {
@@ -211,7 +233,7 @@ function App() {
   }
 
   if (sheets && campaign) {
-    return <SheetView people={characters} first={characters.slice(0, 10).map((c) => c.id)} onBack={() => setSheets(false)} />;
+    return <SheetView people={characters} first={firstOnPaper(characters)} onBack={() => setSheets(false)} />;
   }
 
   if (fighting && campaign) {
@@ -229,6 +251,20 @@ function App() {
     return <PluginManager campaign={campaign.name} edition={campaign.edition} onBack={() => setPlugins(false)} />;
   }
 
+  /** The backend has opened it already. */
+  const enter = async (opened: Campaign) => {
+    const start = await invoke<Start>("campaign_start");
+    setCampaign(opened);
+    setPacked("");
+    setStillShared("");
+    setEdition(opened.edition);
+    setHouse(start.house);
+    setMethod(start.method);
+    setStart(start);
+    await listCharacters(opened.id);
+    invoke<RecentCampaign[]>("get_recent_campaigns").then(setRecents).catch((err) => setError(fmtErr(err)));
+  };
+
   const handleOpenCampaign = async () => {
     try {
       const selected = await open({
@@ -240,11 +276,23 @@ function App() {
       });
       if (!selected) return;
       const result = await invoke<Campaign>("open_campaign", { path: selected });
-      setCampaign(result);
-      setEdition(result.edition);
-      setHouse(await invoke<HouseRules | null>("campaign_rules"));
-      await listCharacters(result.id);
-      invoke<RecentCampaign[]>("get_recent_campaigns").then(setRecents).catch((err) => setError(fmtErr(err)));
+      await enter(result);
+      setError(null);
+    } catch (err) {
+      setError(fmtErr(err));
+    }
+  };
+
+  const handleOpenPackage = async () => {
+    try {
+      const path = await open({
+        title: t("Open a player package"),
+        filters: [{ name: t("Player package"), extensions: [KIND] }],
+        multiple: false,
+        directory: false,
+      });
+      if (!path) return;
+      setSent({ path, contents: await invoke<Contents>("look_at_player_package", { path }) });
       setError(null);
     } catch (err) {
       setError(fmtErr(err));
@@ -255,11 +303,7 @@ function App() {
     try {
       setRecentErrors((prev) => { const n = { ...prev }; delete n[path]; return n; });
       const result = await invoke<Campaign>("open_campaign", { path });
-      setCampaign(result);
-      setEdition(result.edition);
-      setHouse(await invoke<HouseRules | null>("campaign_rules"));
-      await listCharacters(result.id);
-      invoke<RecentCampaign[]>("get_recent_campaigns").then(setRecents).catch((err) => setError(fmtErr(err)));
+      await enter(result);
       setError(null);
     } catch (err) {
       setRecentErrors((prev) => ({ ...prev, [path]: fmtErr(err) }));
@@ -324,11 +368,7 @@ function App() {
         name: campaignName,
         edition,
       });
-      setCampaign(result);
-      setEdition(result.edition);
-      setHouse(await invoke<HouseRules | null>("campaign_rules"));
-      await listCharacters(result.id);
-      invoke<RecentCampaign[]>("get_recent_campaigns").then(setRecents).catch((err) => setError(fmtErr(err)));
+      await enter(result);
       setError(null);
     } catch (err) {
       setError(fmtErr(err));
@@ -336,7 +376,7 @@ function App() {
   };
 
   const handleLoadGameData = async () => {
-    await loadGameData(gameDataPath || null, activeEdition, rules);
+    if (await loadGameData(gameDataPath || null, campaignId, activeEdition, rules)) setGameDataPath("");
   };
 
   const handleBrowseGameData = async () => {
@@ -351,9 +391,9 @@ function App() {
         directory: false,
       });
       if (selected) {
-        const done = await loadGameData(selected, activeEdition, rules);
+        const done = await loadGameData(selected, campaignId, activeEdition, rules);
         // One that doesn't load is only kept to try it again where there is nothing else.
-        if (done || !gameDataLoaded) setGameDataPath(selected);
+        setGameDataPath(done || gameDataLoaded ? "" : selected);
       }
     } catch (err) {
       setError(fmtErr(err));
@@ -367,10 +407,28 @@ function App() {
       setError(t("Choose a metatype and a build method first"));
       return;
     }
-    // Without it the panels use the built-in data, and the home screen says why.
-    await loadGameData(gameDataPath || null, characterEdition, rules);
     try {
+      // Without it the panels use the built-in data, and the home screen says why.
+      if (gameDataLoaded) await follow(characterEdition, rules);
+      else await loadGameData(null, campaignId, characterEdition, rules);
       await startNewCharacter(characterEdition, chosen.limits, { ...preset.settings, house: rules }, charName);
+      setError(null);
+    } catch (err) {
+      setError(fmtErr(err));
+    }
+  };
+
+  const handleGameMasterOnly = async (characterId: string, only: boolean) => {
+    if (!campaign) return;
+    try {
+      setStillShared("");
+      await invoke("set_game_master_only", { characterId, only });
+      await listCharacters(campaign.id);
+      if (only) {
+        const { own, elsewhere } = await invoke<{ own: Sent[]; elsewhere: Sent[] }>("hub_to_go", { characterId });
+        const there = [...new Set([...own, ...elsewhere].map((c) => c.hub_name))];
+        if (there.length > 0) setStillShared(t("A copy of this character is still on {hubs}, where others may read it. Open the character to delete it there.", { hubs: there.join(", ") }));
+      }
       setError(null);
     } catch (err) {
       setError(fmtErr(err));
@@ -466,6 +524,12 @@ function App() {
                     {t("Open...")}
                   </button>
                 </div>
+                <button
+                  onClick={handleOpenPackage}
+                  className="w-full px-4 py-2 border border-cyber-border text-cyber-text-dim hover:border-cyber-border-bright hover:text-cyber-text rounded text-sm font-medium transition-all"
+                >
+                  {t("Open a player package…")}
+                </button>
                 {campaignsDir && (
                   <p className="text-xs text-cyber-text-dim font-mono truncate" title={campaignsDir}>
                     {t("Campaigns saved to: {folder}", { folder: campaignsDir })}
@@ -513,11 +577,13 @@ function App() {
                 <h2 className="text-sm font-semibold text-cyber-heading font-mono sr-only">
                   // {campaign.name}
                 </h2>
+                {stillShared && <p role="alert" className="text-sm text-cyber-yellow break-words">{stillShared}</p>}
                 {characters.length > 0 && (
                   <div className="space-y-1">
-                    {characters.map((c) => (
+                    {[...characters.filter((c) => !c.gm_only), ...characters.filter((c) => c.gm_only)].map((c, i, all) => (
+                      <Fragment key={c.id}>
+                      {c.gm_only && !all[i - 1]?.gm_only && <h3 className="text-xs font-mono text-cyber-yellow pt-2">// {t("Game master only")}</h3>}
                       <div
-                        key={c.id}
                         className="flex items-center gap-3 bg-cyber-surface border border-cyber-border rounded px-3 py-2"
                       >
                         <div className="flex-1 min-w-0">
@@ -528,6 +594,16 @@ function App() {
                             {c.edition} {metatypeLabel(c.metatype, c.metavariant)}
                             {c.owner && ` · ${t("belongs to {name}", { name: characters.find((o) => o.id === c.owner?.character_id)?.name ?? t("someone not here") })}`}
                           </span>
+                          <label className="flex items-center gap-1.5 text-xs text-cyber-text-dim mt-0.5">
+                            <input
+                              type="checkbox"
+                              aria-label={t("{name} is for the game master only", { name: c.name })}
+                              checked={c.gm_only}
+                              disabled={c.gm_only && characters.some((o) => o.id === c.owner?.character_id && o.gm_only)}
+                              onChange={(e) => handleGameMasterOnly(c.id, e.target.checked)}
+                            />
+                            {t("Game master only")}
+                          </label>
                         </div>
                         <button
                           onClick={() => handleLoadCharacter(c.id)}
@@ -543,6 +619,7 @@ function App() {
                           {t("Delete…")}
                         </button>
                       </div>
+                      </Fragment>
                     ))}
                   </div>
                 )}
@@ -648,15 +725,20 @@ function App() {
                   </label>
                   <select
                     value={presetIndex}
-                    onChange={(e) => setPresetIndex(Number(e.target.value))}
+                    onChange={(e) => setMethod(presets[Number(e.target.value)].settings.name)}
                     className="w-full bg-cyber-card border border-cyber-border rounded px-3 py-2 text-sm"
                   >
                     {presets.map((p, i) => (
                       <option key={i} value={i}>
-                        {activeEdition === "SR6" ? p.settings.name.split(", ").map((part) => name("settings/settings", part)).join(", ") : name("settings/settings", p.settings.name)}
+                        {methodShown(activeEdition, p.settings.name)}
                       </option>
                     ))}
                   </select>
+                  {method !== null && presets.length > 0 && chosen < 0 && (
+                    <p role="status" className="text-xs text-cyber-yellow mt-1">
+                      {t("This campaign uses the build method “{method}”, which your game data doesn't have. Ask your game master.", { method: methodShown(activeEdition, method) })}
+                    </p>
+                  )}
                   {(presets[presetIndex]?.ignored.length ?? 0) > 0 && (
                     <p className="text-xs text-cyber-yellow mt-1">
                       {t("House rules not applied yet: {names}", { names: presets[presetIndex].ignored.join(", ") })}
@@ -669,7 +751,12 @@ function App() {
                   )}
                 </div>
 
-                <HouseRulesPicker edition={activeEdition} house={house} usual={preset?.settings.house ?? BOOK_RULES} onChange={setHouse} />
+                <HouseRulesPicker edition={activeEdition} house={house} usual={preset?.settings.house ?? BOOK_RULES} method={method ?? preset?.settings.name ?? null} start={start} onStart={setStart} onChange={setHouse} />
+
+                <div>
+                  <button className={button} onClick={() => setPacking(true)}>{t("Make a player package…")}</button>
+                  {packed && <p role="status" className="text-xs text-cyber-green mt-1 break-words">{t("Saved to {path}", { path: packed })}</p>}
+                </div>
 
                 {/* Game data status */}
                 <div className="border-t border-cyber-border pt-3">
@@ -690,6 +777,11 @@ function App() {
                         {t("Use another file…")}
                       </button>
                     </div>
+                  )}
+                  {gameDataMissing && !gameDataLoading && (
+                    <p role="status" className="mt-2 text-cyber-yellow text-xs break-words">
+                      {t("This campaign's own game data isn't there, so another file is used: {file}", { file: gameDataMissing })}
+                    </p>
                   )}
                   {gameDataError && gameDataLoaded && (
                     <pre role="alert" className="mt-2 text-cyber-red text-xs font-mono whitespace-pre-wrap">
@@ -767,6 +859,23 @@ function App() {
           companions={characters.filter((c) => c.owner?.character_id === deleting.id).map((c) => c.name)}
           onGone={() => listCharacters(campaign.id).catch((err) => setError(fmtErr(err)))}
           onClose={() => setDeleting(null)}
+        />
+      )}
+      {packing && campaign && (
+        <MakePackage
+          method={presets[0]?.settings.name ?? null}
+          unsaved={!(house && start.house ? same(house, start.house) : house === start.house) || (method !== null && method !== start.method)}
+          onMade={(path) => { setPacked(path); setPacking(false); }}
+          onClose={() => setPacking(false)}
+        />
+      )}
+      {sent && !campaign && (
+        <OpenPackage<Campaign>
+          path={sent.path}
+          contents={sent.contents}
+          hasGameData={gameDataLoaded}
+          onOpened={async (opened) => { await enter(opened); setSent(null); }}
+          onClose={() => setSent(null)}
         />
       )}
       {settingsOpen && (

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { Edition, HouseRules } from "../../store/types";
-import { BOOK_RULES, same, type RuleSet } from "../../store/houseRules";
+import { BOOK_RULES, same, type RuleSet, type Start } from "../../store/houseRules";
 import { fmtErr } from "../../utils";
 import { button } from "../sr6/ui";
 import ChangedRules from "./ChangedRules";
@@ -12,16 +12,21 @@ import { t } from "../../lang";
 const is = (a: HouseRules | null, b: HouseRules | null) => (a && b ? same(a, b) : a === b);
 
 /** Chooses the house rules for a new character, and keeps the named sets. */
-export default function HouseRulesPicker({ edition, house, usual, onChange }: {
+export default function HouseRulesPicker({ edition, house, usual, method, start, onStart, onChange }: {
   edition: Edition;
   /** null: what the build method says. */
   house: HouseRules | null;
   /** The build method's books and custom data. */
   usual: HouseRules;
+  /** The name of the build method chosen now. */
+  method: string | null;
+  /** What the campaign has kept. */
+  start: Start;
+  onStart: (start: Start) => void;
   onChange: (house: HouseRules | null) => void;
 }) {
   const [sets, setSets] = useState<RuleSet[]>([]);
-  const [campaign, setCampaign] = useState<HouseRules | null>(null);
+  const campaign = start.house;
   /** In the editor. null: it is closed. */
   const [editing, setEditing] = useState<HouseRules | null>(null);
   const [error, setError] = useState("");
@@ -35,9 +40,6 @@ export default function HouseRulesPicker({ edition, house, usual, onChange }: {
     }
   }, [edition]);
   useEffect(() => void load(), [load]);
-  useEffect(() => {
-    invoke<HouseRules | null>("campaign_rules").then(setCampaign).catch((err) => setError(fmtErr(err)));
-  }, []);
 
   const options: { label: string; house: HouseRules | null }[] = [
     { label: t("As the build method has them"), house: null },
@@ -70,8 +72,9 @@ export default function HouseRulesPicker({ edition, house, usual, onChange }: {
   };
   const keep = async () => {
     try {
-      await invoke("set_campaign_rules", { house });
-      setCampaign(house);
+      const next = { house, method };
+      await invoke("set_campaign_start", { start: next });
+      onStart(next);
       setError("");
     } catch (err) {
       setError(fmtErr(err));
@@ -92,8 +95,8 @@ export default function HouseRulesPicker({ edition, house, usual, onChange }: {
       <div className="flex flex-wrap items-center gap-2 mt-2">
         <button className={button} onClick={() => setEditing(BOOK_RULES)}>{t("New rules…")}</button>
         {isSet && <button className={button} onClick={() => setEditing(house)}>{t("Edit rules…")}</button>}
-        {is(campaign, house)
-          ? <span className="text-xs text-cyber-text-dim">{t("New characters of this campaign start with these.")}</span>
+        {is(campaign, house) && start.method === method
+          ? <span className="text-xs text-cyber-text-dim">{t("New characters of this campaign start with this build method and these rules.")}</span>
           : <button className={button} onClick={keep}>{t("Use for this campaign")}</button>}
       </div>
       {!house && usual.books && (

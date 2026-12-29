@@ -36,6 +36,7 @@ interface Person {
   id: string;
   name: string;
   edition: Edition;
+  gm_only?: boolean;
 }
 
 function Choice<T extends string>(props: { label: string; value: T; of: Record<T, string>; set: (value: T) => void }) {
@@ -187,7 +188,7 @@ export default function SheetView({ people, first, onBack }: { people: Person[];
           <>
             <Heading>// {t("Characters")}</Heading>
             {people.map((p) => (
-              <Tick key={p.id} label={p.name} on={chosen.includes(p.id)} set={(on) => setChosen(toggled(chosen, p.id, on))} />
+              <Tick key={p.id} label={p.gm_only ? `${p.name} (${t("Game master only")})` : p.name} on={chosen.includes(p.id)} set={(on) => setChosen(toggled(chosen, p.id, on))} />
             ))}
           </>
         )}

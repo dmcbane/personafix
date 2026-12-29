@@ -5,11 +5,13 @@ use tauri::State;
 use personafix_core::ledger::events::LedgerEvent;
 use personafix_core::model::{character::CharacterBase, condition::Condition, edition::Edition};
 
-use super::character::{add_played_character, get_character_base_db, get_character_db};
+use super::character::{
+    add_marked_character, add_played_character, get_character_base_db, get_character_db,
+};
 use super::details::{SavedExtras, load_extras_db};
 use super::ledger::{get_ledger_db, written_db};
 use super::plugin_data::{self, PluginData};
-use super::{get_pool, original_data, parse_edition};
+use super::{game_master_only, get_pool, original_data, parse_edition};
 use crate::error::AppError;
 use crate::state::AppState;
 
@@ -35,6 +37,9 @@ pub async fn export_character_json_db(
         #[serde(flatten)]
         extras: SavedExtras,
         plugins: Vec<PluginData>,
+        /// The players don't know of it.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        gm_only: bool,
     }
 
     let export = CharacterExport {
@@ -44,6 +49,7 @@ pub async fn export_character_json_db(
         written: &written_db(pool, character_id).await?,
         extras: load_extras_db(pool, character_id).await?.into(),
         plugins: plugin_data::load_db(pool, character_id).await?,
+        gm_only: game_master_only::marked(pool).await?.contains(character_id),
     };
     let json = serde_json::to_string_pretty(&export)?;
     std::fs::write(out_path, json).map_err(|e| AppError {
@@ -71,6 +77,8 @@ pub async fn import_character_json_db(
         extras: SavedExtras,
         #[serde(default)]
         plugins: Vec<PluginData>,
+        #[serde(default)]
+        gm_only: bool,
     }
 
     let json = std::fs::read_to_string(file_path).map_err(|e| AppError {
@@ -101,7 +109,8 @@ pub async fn import_character_json_db(
     base.campaign_id = campaign_id.to_string();
     let extras = import.extras.read()?;
     plugin_data::check_all(&import.plugins)?;
-    add_played_character(pool, &base, &import.ledger, &import.written, &extras).await?;
+    let (ledger, written) = (&import.ledger, &import.written);
+    add_marked_character(pool, &base, ledger, written, &extras, import.gm_only).await?;
     let mut db = pool.acquire().await?;
     for kept in &import.plugins {
         plugin_data::save_db(&mut db, &new_id, kept).await?;

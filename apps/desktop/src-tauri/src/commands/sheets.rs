@@ -19,8 +19,8 @@ use tauri::State;
 
 use super::character::{get_character_db, with_pools};
 use super::details::load_extras_db;
-use super::get_pool;
 use super::ledger::{get_ledger_db, written_db};
+use super::{game_master_only, get_pool};
 use crate::error::AppError;
 use crate::lang;
 use crate::pages::{self, Paper, html};
@@ -173,6 +173,18 @@ async fn read(pool: &SqlitePool, game: Data<'_>, wanted: Wanted) -> Result<Asked
             return Err(AppError::validation(message));
         }
         _ => {}
+    }
+    // Pages for the players and those that they shouldn't see aren't one file.
+    let marked = game_master_only::marked(pool).await?;
+    let some = wanted.characters.iter().any(|id| marked.contains(id));
+    if some
+        && wanted.options.kind != sheets::Kind::GameMaster
+        && !wanted.characters.iter().all(|id| marked.contains(id))
+    {
+        return Err(AppError::validation(say!(
+            "Some of these characters are for the game master only. Print them on their own, or \
+             choose the summary for the game master"
+        )));
     }
     let own = match &wanted.template {
         Some(path) => Some(read_template(path)?.map_err(|p| AppError::validation(p.join("\n")))?),

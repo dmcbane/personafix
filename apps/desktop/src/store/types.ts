@@ -2617,6 +2617,8 @@ export interface CharacterSummary {
   metatype: string;
   metavariant: string | null;
   owner: CritterOwner | null;
+  /** The players don't know of it, or of its owner. */
+  gm_only: boolean;
   total_karma: number;
 }
 

@@ -16,6 +16,7 @@ them. To set up a campaign and run a session step by step, read [Running a campa
   Someone invented who helps the group: untick "On the other side" at them.
 - **Prime runners.** The books only have rules to build them, so they are characters of the campaign.
   Tick "On the other side" at one: it doesn't join with the whole group, and that outlasts the fight.
+  Neither do those that are for the [game master only](campaign-guide.md#characters-that-the-players-dont-know-of).
 
 The fight is one record for each campaign (`fights`, migration 16; `model/fight.rs`). It is saved a
 moment after each change and when the screen is left. If that fails, the screen says so and stays. Ending it deletes it.

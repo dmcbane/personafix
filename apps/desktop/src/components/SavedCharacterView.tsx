@@ -86,6 +86,7 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
   const [choosingTabletop, setChoosingTabletop] = useState(false);
 
   const [showPages, setShowPages] = useState(false);
+  const hidden = useCharacterStore((s) => s.characters.some((c) => c.id === saved.base.id && c.gm_only));
   const [sending, setSending] = useState<Sending | null>(null);
   /** The name of the hub it was sent to. */
   const [sent, setSent] = useState("");
@@ -406,6 +407,7 @@ function CharacterView({ saved, onPlayMode }: Props & { saved: ComputedCharacter
 
         <OnHubs
           saved={saved}
+          hidden={hidden}
           sent={sent}
           onSend={(sending) => {
             setSent("");

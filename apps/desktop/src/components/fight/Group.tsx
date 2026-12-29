@@ -20,10 +20,12 @@ const ATTRIBUTES = [
 const RARE = /^(Resist (?!damage)|Recover)/;
 
 /** One of the campaign's characters, with what a game master asks for all the time. */
-export default function Member({ saved, foe, onFoe, onDamage, onOpen }: {
+export default function Member({ saved, foe, hidden, onFoe, onDamage, onOpen }: {
   saved: ComputedCharacter;
   /** Played by the game master against the others. */
   foe: boolean;
+  /** The players don't know of it. */
+  hidden: boolean;
   onFoe: (foe: boolean) => void;
   onDamage: (condition: Condition) => void;
   onOpen: () => void;
@@ -53,6 +55,7 @@ export default function Member({ saved, foe, onFoe, onDamage, onOpen }: {
       {saved.as_animal && (
         <Check label={t("{name} is in the animal form", { name: base.name })} checked={condition.animal ?? false} onChange={(animal) => change({ animal })}>{t("Animal form")}</Check>
       )}
+      {hidden && <p className="text-xs text-cyber-yellow">{t("Game master only")}</p>}
       <p className={small}>{metatypeLabel(base.metatype, base.racial_limits?.metavariant)}</p>
       <Monitor of={base.name} label={boxes.stun === 0 ? t("Damage") : t("Physical")} filled={condition.physical} boxes={boxes.physical} onChange={(physical) => change({ physical })} />
       <Monitor of={base.name} label={t("Stun")} filled={condition.stun} boxes={boxes.stun} onChange={(stun) => change({ stun })} />

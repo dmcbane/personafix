@@ -137,9 +137,13 @@ app on a computer where it wasn't built, show it the file once:
 2. Under **New Character**, open **Game data not found — using built-in data**.
 3. Click **Browse** and choose `game_data.db`.
 
-A green line then says how much was loaded and from where. The app uses that file from then on, also after a restart, so leave it where
-it is. **Use another file…** beside the green line changes it. While the chosen file is gone, for example with a drive, the app uses the
-one in the source folder if there is one.
+A green line then says how much was loaded and from where. This campaign uses that file from then on, also after a restart, so leave
+it where it is. New campaigns begin with the file that you chose last.
+
+**Use another file…** beside the green line changes it for this campaign; the others keep theirs. While a campaign's file is gone, for
+example with a drive, the app uses another one that it knows, and says so.
+
+If your game master sent you a [player package](player-guide.md#1-set-up-your-campaign) with game data, you don't need to do any of this.
 
 ### Updating
 

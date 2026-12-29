@@ -1,6 +1,7 @@
 //! What the app can do with hubs. Nothing here runs by itself: every request is a click.
 
 use std::collections::BTreeSet;
+use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use hyper::Method;
@@ -21,6 +22,7 @@ use super::client::{Ask, Failure, Place, ask, error};
 use super::keep::{Copy, Hub, Keep, Known, Source, State as Is, checked};
 use super::snapshot::{self, FORMAT, tidy_name};
 use crate::commands::deletion;
+use crate::commands::game_master_only::{may_be_sent, may_be_shared};
 use crate::commands::sheets::{Data, Preview};
 use crate::commands::{get_campaign, get_pool};
 use crate::error::AppError;
@@ -332,6 +334,7 @@ pub async fn look(
     language: &str,
     paper: Paper,
 ) -> Result<Look, AppError> {
+    may_be_sent(pool, character).await?;
     let made = snapshot::make(pool, game, character, share).await?;
     let content = made.upload.content;
     Ok(Look {
@@ -398,6 +401,7 @@ pub async fn upload(
     share: Share,
     print: &str,
 ) -> Result<(), AppError> {
+    may_be_sent(pool, &source.character).await?;
     let hub = &*to.hub;
     let _lock = keep.lock(hub).await?;
     let line = Line::to(keep, hub)?;
@@ -598,6 +602,13 @@ fn hub_name(known: &Known, copy: &Copy) -> String {
 
 /// Whether the whole group sees it, or only the game master.
 pub async fn share(keep: &Keep, hub: &str, id: &str, shared: bool) -> Result<(), AppError> {
+    if shared {
+        let known = keep.known()?;
+        let copy = known.copies.iter().find(|c| c.is(hub, id));
+        if let Some(from) = copy.and_then(|c| c.source.as_ref()) {
+            may_be_shared(Path::new(&from.file), &from.character).await?;
+        }
+    }
     let _lock = keep.lock(hub).await?;
     let line = Line::to(keep, hub)?;
     let path = format!("{}/shared", at(id)?);
@@ -1115,8 +1126,22 @@ pub async fn hub_upload(
 }
 
 #[tauri::command]
-pub async fn hub_share(hub: String, id: String, shared: bool) -> Result<(), AppError> {
-    share(&Keep::own()?, &hub, &id, shared).await
+pub async fn hub_share(
+    state: State<'_, AppState>,
+    hub: String,
+    id: String,
+    shared: bool,
+) -> Result<(), AppError> {
+    let keep = Keep::own()?;
+    // The campaign in view may have been moved since the character was sent.
+    if let (true, Ok(pool)) = (shared, get_pool(&state).await) {
+        let known = keep.known()?;
+        let copy = known.copies.iter().find(|c| c.is(&hub, &id));
+        if let Some(from) = copy.and_then(|c| c.source.as_ref()) {
+            may_be_sent(&pool, &from.character).await?;
+        }
+    }
+    share(&keep, &hub, &id, shared).await
 }
 
 #[tauri::command]

@@ -5,9 +5,9 @@ For players: join your group, make a character, use it at the table and keep it 
 
 ## Before you start
 
-- **The app with game data.** [Setting up a new machine](setup.md) takes you there. There is no download with rules data in it.
-- **From your game master:** the edition, the way characters are made, and house rules. The easiest way is a campaign file
-  (`.srx`) that has the rules in it.
+- **The app.** [Setting up a new machine](setup.md) takes you there.
+- **From your game master:** a player package, a file that ends in `.personafix`. It has the edition, the build method and the house
+  rules. Ask whether game data is in it, too. If not, you [make your own](setup.md#2-game-data).
 - **Who keeps the character?** Either you do, in a campaign file on your computer, or the game master does. Ask. If it is the
   game master, you can still build the character here and send it once.
 
@@ -15,11 +15,13 @@ For players: join your group, make a character, use it at the table and keep it 
 
 Your characters are in a campaign file on your own computer.
 
-- **You got a file from the game master:** save it where you want to keep it, click **Open...** on the home screen and choose it.
+- **You got a player package:** click **Open a player package…** on the home screen and choose the file. The app shows what is in it.
+  Click **Make my campaign**. If you have game data already, you choose whether this campaign uses yours or that of the package; your
+  own file stays either way. Afterwards you don't need the package any more.
 - **You didn't:** enter a name under **New Campaign**, choose the group's edition, and click **Create**.
 
-If the rules use the group's custom data, you also get a file with that. Open **Look up and edit data**, then **My folders**, and
-import it there.
+The group's custom data comes with the package. If you get it as a file of its own, open **Look up and edit data**, then
+**My folders**, and import it there.
 
 ## 2. Join the group's hub
 
@@ -39,8 +41,8 @@ For a second computer, ask the game master to use **Invite again** beside your n
 
 In your campaign, under **New Character**:
 
-1. Enter a name, and choose the **Build method** that your game master named, then the **Metatype**. The campaign file doesn't choose the method for you.
-2. Check **House rules**. If the file came from your game master, theirs are chosen already.
+1. Enter a name and choose the **Metatype**.
+2. Check **Build method** and **House rules**. If your campaign is from a player package, those of your game master are chosen already.
 3. Click **Start Building**.
 4. Go through the tabs: priorities or life modules if your method has them, then attributes, skills, qualities, augmentations, gear,
    magic and contacts. **Kits** adds packs of things at once. The bar at the bottom shows what is left and what breaks a rule.

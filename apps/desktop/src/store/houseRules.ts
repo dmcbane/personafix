@@ -11,6 +11,16 @@ export interface RuleSet {
   house: HouseRules;
 }
 
+/** What new characters of a campaign start with. */
+export interface Start {
+  /** null: what the build method says. */
+  house: HouseRules | null;
+  /** The name of the build method. null: nobody has chosen one. */
+  method: string | null;
+}
+
+export const NO_START: Start = { house: null, method: null };
+
 export interface Book {
   code: string;
   name: string;

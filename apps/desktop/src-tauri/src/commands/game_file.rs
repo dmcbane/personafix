@@ -1,10 +1,11 @@
-//! Which file the game data comes from. The app remembers the one the player chose.
+//! Which file the game data comes from. The app remembers the one the player chose last, and the one
+//! that each campaign uses.
 
 use std::path::{Path, PathBuf};
 
 use personafix_core::model::said::Said;
 use personafix_core::say;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
 use sqlx::sqlite::SqliteConnectOptions;
 use tauri::State;
@@ -12,16 +13,19 @@ use tauri::State;
 use super::house_rules::{own_file, read_list, write_list};
 use super::paths::project_root;
 use crate::error::AppError;
-use crate::state::{AppState, print_of};
+use crate::state::{AppState, Print, print_of};
 
-/// A list of one path, or of none.
+/// A list of one path, or of none: the file chosen last.
 const CHOSEN: &str = "game_data.json";
+const CAMPAIGNS: &str = "campaign_game_data.json";
 const NAME: &str = "game_data.db";
 
 #[derive(Debug, Serialize)]
 pub struct Loaded {
     pub told: Said,
     pub file: PathBuf,
+    /// The campaign's own file, if it isn't there and another one is used.
+    pub missing: Option<PathBuf>,
     /// Why the app won't find this file by itself the next time. It is in use all the same.
     pub not_remembered: Option<AppError>,
 }
@@ -34,14 +38,71 @@ fn problem(kind: &str, message: String) -> AppError {
     }
 }
 
-/// The file chosen last. While it is gone, e.g. with a drive, the one in `root` if there is one.
-fn find(chosen: &Path, root: &Path) -> Result<PathBuf, AppError> {
-    let usual = root.join(NAME);
-    let last = read_list::<PathBuf>(chosen)?.into_iter().next();
-    let places = last.into_iter().chain([usual]).collect::<Vec<_>>();
-    match places.iter().find(|p| p.exists()) {
-        Some(found) => Ok(found.clone()),
-        None => Err(not_found(&places)),
+/// What a campaign uses on this computer. It isn't in the campaign's file, which can be sent to others.
+#[derive(Debug, Serialize, Deserialize)]
+struct Uses {
+    /// The campaign's id.
+    campaign: String,
+    file: PathBuf,
+}
+
+/// Where files are looked for.
+pub(super) struct Places {
+    chosen: PathBuf,
+    campaigns: PathBuf,
+    /// The folder with the source.
+    root: PathBuf,
+}
+
+impl Places {
+    pub(super) fn here() -> Result<Self, AppError> {
+        Ok(Places {
+            chosen: own_file(CHOSEN)?,
+            campaigns: own_file(CAMPAIGNS)?,
+            root: project_root(),
+        })
+    }
+
+    #[cfg(test)]
+    pub(super) fn at(folder: &Path) -> Self {
+        Places {
+            chosen: folder.join("own").join(CHOSEN),
+            campaigns: folder.join("own").join(CAMPAIGNS),
+            root: folder.join("source"),
+        }
+    }
+
+    fn of(&self, campaign: &str) -> Result<Option<PathBuf>, AppError> {
+        let all: Vec<Uses> = read_list(&self.campaigns)?;
+        Ok(all
+            .into_iter()
+            .find(|u| u.campaign == campaign)
+            .map(|u| u.file))
+    }
+
+    /// The file for everything that has none of its own: the one chosen last, and while that is
+    /// gone, e.g. with a drive, the one in the source folder.
+    fn usual(&self) -> Result<Vec<PathBuf>, AppError> {
+        let last = read_list::<PathBuf>(&self.chosen)?.into_iter().next();
+        Ok(last.into_iter().chain([self.root.join(NAME)]).collect())
+    }
+
+    pub(super) fn has_usual(&self) -> Result<bool, AppError> {
+        Ok(self.usual()?.iter().any(|p| p.exists()))
+    }
+
+    pub(super) fn choose(&self, file: &Path) -> Result<(), AppError> {
+        write_list(&self.chosen, &[file])
+    }
+
+    pub(super) fn choose_for(&self, campaign: &str, file: &Path) -> Result<(), AppError> {
+        let mut all: Vec<Uses> = read_list(&self.campaigns)?;
+        all.retain(|u| u.campaign != campaign);
+        all.push(Uses {
+            campaign: campaign.to_string(),
+            file: file.to_path_buf(),
+        });
+        write_list(&self.campaigns, &all)
     }
 }
 
@@ -51,58 +112,87 @@ fn not_found(places: &[PathBuf]) -> AppError {
     problem("file_not_found", message)
 }
 
-/// `path`: what the player chose, which is remembered once it has been loaded. None: see [`find`].
-/// `chosen`: where it is remembered. A path that isn't absolute starts in `root`.
-async fn load(
-    state: &AppState,
-    chosen: &Path,
-    root: &Path,
-    path: Option<&str>,
-) -> Result<Loaded, AppError> {
-    // As it was given, even if it is a link: the texts from the books are beside it.
-    let file = match path {
-        Some(path) => root.join(path),
-        None => find(chosen, root)?,
-    };
-    if !file.exists() {
-        return Err(not_found(&[file]));
-    }
+/// Opens it if it is game data. It can come from anybody, so nothing in it may use functions that
+/// reach beyond it.
+pub(super) async fn open(file: &Path) -> Result<(SqlitePool, Print, i64), AppError> {
     let failed = |e: String| {
         let message = format!("Failed to open {}: {e}", file.display());
         problem("database", message)
     };
-    let options = SqliteConnectOptions::new().filename(&file).read_only(true);
+    let options = SqliteConnectOptions::new()
+        .filename(file)
+        .read_only(true)
+        .pragma("trusted_schema", "OFF");
     let pool = SqlitePool::connect_with(options).await;
     let pool = pool.map_err(|e| failed(e.to_string()))?;
-    let count: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM skills_data")
+    let (skills,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM skills_data")
         .fetch_one(&pool)
         .await
         .map_err(|e| failed(format!("it doesn't look like game data: {e}")))?;
-    let print = print_of(&file).map_err(|e| failed(e.to_string()))?;
+    let print = print_of(file).map_err(|e| failed(e.to_string()))?;
+    Ok((pool, print, skills))
+}
+
+/// `path`: what the player chose, which is remembered once it has been loaded. None: the campaign's
+/// own file, or else the usual one, which is the campaign's from then on. A path that isn't absolute
+/// starts in the source folder.
+async fn load(
+    state: &AppState,
+    places: &Places,
+    campaign: Option<&str>,
+    path: Option<&str>,
+) -> Result<Loaded, AppError> {
+    let mut missing = None;
+    let mut first = false;
+    // As it was given, even if it is a link: the texts from the books are beside it.
+    let file = match path {
+        Some(path) => places.root.join(path),
+        None => {
+            let own = campaign.map(|c| places.of(c)).transpose()?.flatten();
+            first = own.is_none();
+            let all: Vec<_> = own.iter().cloned().chain(places.usual()?).collect();
+            let found = all.iter().find(|p| p.exists());
+            let found = found.ok_or_else(|| not_found(&all))?;
+            missing = own.filter(|own| own != found);
+            found.clone()
+        }
+    };
+    if !file.exists() {
+        return Err(not_found(&[file]));
+    }
+    let (pool, print, skills) = open(&file).await?;
     state.set_game_data(pool, print).await;
 
-    let not_remembered = match path {
-        Some(_) => write_list(chosen, &[&file]).err(),
-        None => None,
+    let remember = || {
+        if path.is_some() {
+            places.choose(&file)?;
+        }
+        match campaign {
+            Some(campaign) if path.is_some() || first => places.choose_for(campaign, &file),
+            _ => Ok(()),
+        }
     };
     Ok(Loaded {
         told: say!(
             "Loaded game data from {path} ({n} skills)",
             path = file.display().to_string(),
-            n = count.0
+            n = skills
         ),
+        not_remembered: remember().err(),
+        missing,
         file,
-        not_remembered,
     })
 }
 
+/// `campaign`: the id of the one in view.
 #[tauri::command]
 pub async fn load_game_data(
     path: Option<String>,
+    campaign: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<Loaded, AppError> {
-    let chosen = own_file(CHOSEN)?;
-    load(&state, &chosen, &project_root(), path.as_deref()).await
+    let places = Places::here()?;
+    load(&state, &places, campaign.as_deref(), path.as_deref()).await
 }
 
 #[cfg(test)]
@@ -137,14 +227,17 @@ mod tests {
         }
 
         async fn load(&self, path: Option<&Path>) -> Result<Loaded, AppError> {
-            let (chosen, root) = (self.at("own/game_data.json"), self.at("source"));
-            load(
-                &self.state,
-                &chosen,
-                &root,
-                path.map(|p| p.to_str().unwrap()),
-            )
-            .await
+            self.load_in(None, path).await
+        }
+
+        async fn load_in(
+            &self,
+            campaign: Option<&str>,
+            path: Option<&Path>,
+        ) -> Result<Loaded, AppError> {
+            let places = Places::at(self.folder.path());
+            let path = path.map(|p| p.to_str().unwrap());
+            load(&self.state, &places, campaign, path).await
         }
 
         /// What the app loads by itself when it is started again.
@@ -222,5 +315,32 @@ mod tests {
         let loaded = computer.load(Some(&chosen)).await.unwrap();
         assert!(loaded.not_remembered.is_some());
         assert_eq!(computer.state.game_data_file().await.unwrap(), chosen);
+    }
+
+    #[tokio::test]
+    async fn each_campaign_has_its_own_file() {
+        let computer = Computer::new();
+        let (a, b) = (
+            computer.game_data("a.db").await,
+            computer.game_data("b.db").await,
+        );
+        let opened = async |campaign| computer.load_in(Some(campaign), None).await.unwrap();
+        computer.load_in(Some("one"), Some(&a)).await.unwrap();
+        // One that has none yet keeps what it gets first, whatever is chosen elsewhere later.
+        assert_eq!(opened("two").await.file, a);
+        computer.load_in(Some("three"), Some(&b)).await.unwrap();
+        for (campaign, file) in [("one", &a), ("two", &a), ("three", &b), ("four", &b)] {
+            let loaded = opened(campaign).await;
+            assert_eq!((&loaded.file, loaded.missing), (file, None), "{campaign}");
+        }
+        assert_eq!(computer.load(None).await.unwrap().file, b);
+
+        // While it is gone another one is used, and the player hears of it.
+        let away = computer.at("away.db");
+        std::fs::rename(&a, &away).unwrap();
+        let loaded = opened("one").await;
+        assert_eq!((loaded.file, loaded.missing), (b, Some(a.clone())));
+        std::fs::rename(&away, &a).unwrap();
+        assert_eq!(opened("one").await.file, a);
     }
 }

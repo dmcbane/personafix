@@ -5,8 +5,11 @@ use sqlx::SqlitePool;
 use sqlx::sqlite::SqliteConnectOptions;
 use tauri::State;
 
+use super::house_rules::{Start, set_campaign_start_db};
 use super::parse_edition;
 use super::paths::{campaigns_dir, remember_campaign};
+use personafix_core::model::edition::Edition;
+
 use crate::error::AppError;
 use crate::state::{AppState, OpenCampaign};
 
@@ -108,35 +111,53 @@ async fn pick_unique_name(dir: &Path, desired: &str) -> String {
     }
 }
 
+/// Makes the file of a new campaign in a folder. If that fails, there is none.
+pub(super) async fn create_in(
+    folder: &Path,
+    name: &str,
+    edition: Edition,
+    start: &Start,
+) -> Result<(Campaign, OpenCampaign), AppError> {
+    let id = uuid::Uuid::new_v4().to_string();
+    std::fs::create_dir_all(folder).map_err(|e| AppError {
+        said: None,
+        kind: "io".to_string(),
+        message: e.to_string(),
+    })?;
+    let name = pick_unique_name(folder, name).await;
+    let path = folder.join(format!("{id}.srx"));
+    let pool = SqlitePool::connect_with(options(&path).create_if_missing(true)).await?;
+    let made = async {
+        let campaign = create_campaign_db(&pool, &id, &name, &edition.to_string()).await?;
+        set_campaign_start_db(&pool, start).await?;
+        Ok(campaign)
+    };
+    match made.await {
+        Ok(campaign) => Ok((campaign, OpenCampaign { pool, path })),
+        Err(e) => {
+            pool.close().await;
+            std::fs::remove_file(&path)?;
+            Err(e)
+        }
+    }
+}
+
+/// Puts a campaign in view.
+pub(super) async fn enter(state: &AppState, campaign: &Campaign, open: OpenCampaign) {
+    remember_campaign(state, &open.path.to_string_lossy(), &campaign.name).await;
+    *state.campaign.write().await = Some(open);
+}
+
 #[tauri::command]
 pub async fn create_campaign(
     name: String,
     edition: String,
     state: State<'_, AppState>,
 ) -> Result<Campaign, AppError> {
-    parse_edition(&edition)?;
-
-    let id = uuid::Uuid::new_v4().to_string();
-
-    let db_dir = campaigns_dir();
-    std::fs::create_dir_all(&db_dir).map_err(|e| AppError {
-        said: None,
-        kind: "io".to_string(),
-        message: e.to_string(),
-    })?;
-
-    let unique_name = pick_unique_name(&db_dir, &name).await;
-
-    let db_path = db_dir.join(format!("{id}.srx"));
-    let pool = SqlitePool::connect_with(options(&db_path).create_if_missing(true)).await?;
-
-    let campaign = create_campaign_db(&pool, &id, &unique_name, &edition).await?;
-
-    remember_campaign(&state, &db_path.to_string_lossy(), &campaign.name).await;
-
-    let path = db_path;
-    *state.campaign.write().await = Some(OpenCampaign { pool, path });
-
+    let edition = parse_edition(&edition)?;
+    let made = create_in(&campaigns_dir(), &name, edition, &Start::default()).await?;
+    let (campaign, open) = made;
+    enter(&state, &campaign, open).await;
     Ok(campaign)
 }
 
@@ -160,7 +181,6 @@ mod tests {
     use crate::commands::character::list_characters_db;
     use crate::commands::details::load_extras_db;
     use crate::commands::test_support::setup_test_db;
-    use personafix_core::model::edition::Edition;
 
     /// 0.82 knew neither house rules nor pictures, and 0.83 had the later one of the two.
     #[tokio::test]

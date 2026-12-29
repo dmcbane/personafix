@@ -475,36 +475,7 @@ impl Own {
 
     pub fn export(&self, id: &str) -> DataResult<String> {
         let place = self.place(id)?;
-        let folder = read(&place)?;
-        if let Some(problem) = folder.problems.first() {
-            return Err(DataError::from(problem.clone()));
-        }
-        let mut files = BTreeMap::new();
-        for file in &folder.files {
-            let content = match &file.content {
-                Content::Json(json) => json.clone(),
-                Content::Xml(_) => {
-                    let bytes = std::fs::read(place.join(&file.name))?;
-                    decode(&bytes).map_err(invalid)?.into()
-                }
-            };
-            files.insert(file.name.clone(), content);
-        }
-        let bundle = Bundle {
-            personafix: KNOWN_AS.to_string(),
-            format: FORMAT,
-            edition: Own::mark(&place)?.edition,
-            id: id.to_string(),
-            needs: folder.needs.iter().map(Link::from).collect(),
-            not_with: folder.not_with.iter().map(Link::from).collect(),
-            about: About {
-                name: folder.name,
-                version: folder.version,
-                description: folder.description,
-            },
-            files,
-        };
-        String::from_utf8(pretty(&json!(bundle))?).map_err(|e| invalid(e.to_string()))
+        Bundle::of(&read(&place)?, Own::mark(&place)?.edition)?.text()
     }
 
     /// Writes the file. One that is something else than an earlier export stays.
@@ -551,6 +522,54 @@ const GONE: &str = ".gone-";
 const DELETED: &str = "deleted";
 
 impl Bundle {
+    /// Everything of a folder, which can also be one that the app hasn't made. An error if the app
+    /// couldn't keep it as one of its own under the same id.
+    pub fn of(folder: &Folder, edition: Edition) -> DataResult<Bundle> {
+        if let Some(problem) = folder.problems.first() {
+            return Err(DataError::from(problem.clone()));
+        }
+        let mut files = BTreeMap::new();
+        for file in &folder.files {
+            let content = match &file.content {
+                Content::Json(json) => json.clone(),
+                Content::Xml(_) => {
+                    let bytes = std::fs::read(folder.path.join(&file.name))?;
+                    decode(&bytes).map_err(invalid)?.into()
+                }
+            };
+            files.insert(file.name.clone(), content);
+        }
+        let bundle = Bundle {
+            personafix: KNOWN_AS.to_string(),
+            format: FORMAT,
+            edition,
+            id: folder.id.clone(),
+            needs: folder.needs.iter().map(Link::from).collect(),
+            not_with: folder.not_with.iter().map(Link::from).collect(),
+            about: About {
+                name: folder.name.clone(),
+                version: folder.version.clone(),
+                description: folder.description.clone(),
+            },
+            files,
+        };
+        Bundle::parse(bundle.text()?.as_bytes())
+    }
+
+    /// Takes out what is for the game master, which is the opponents. Whether there were any.
+    pub fn for_players(&mut self) -> bool {
+        let before = self.files.len();
+        self.files.retain(|name, _| {
+            let about = purpose(name).map(|(_, about)| about);
+            about.as_deref() != Some("opponents")
+        });
+        self.files.len() < before
+    }
+
+    pub fn text(&self) -> DataResult<String> {
+        String::from_utf8(pretty(&json!(self))?).map_err(|e| invalid(e.to_string()))
+    }
+
     /// Reads what somebody sent. Nothing in it is trusted.
     pub fn read(path: &Path) -> DataResult<Bundle> {
         use std::io::Read;
@@ -566,7 +585,7 @@ impl Bundle {
         Bundle::parse(&bytes)
     }
 
-    fn parse(bytes: &[u8]) -> DataResult<Bundle> {
+    pub fn parse(bytes: &[u8]) -> DataResult<Bundle> {
         let bundle: Bundle = serde_json::from_slice(bytes).map_err(|e| {
             say!(
                 "This isn't custom data exported by this app: {why}",

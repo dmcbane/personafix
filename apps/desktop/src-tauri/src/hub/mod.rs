@@ -3,7 +3,7 @@
 
 mod client;
 pub mod commands;
-mod keep;
+pub(crate) mod keep;
 mod picture;
 pub mod reading;
 mod snapshot;

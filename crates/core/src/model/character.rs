@@ -408,5 +408,8 @@ pub struct CharacterSummary {
     /// A critter's owner, by id.
     #[serde(default)]
     pub owner: Option<Owner>,
+    /// The players don't know of it, or of its owner.
+    #[serde(default)]
+    pub gm_only: bool,
     pub total_karma: i32,
 }

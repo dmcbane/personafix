@@ -172,7 +172,8 @@ export default function FightView({ campaign, house, people, onOpen, onBack }: {
     setAdding("");
   };
   const absent = people.filter((p) => group[p.id] && !fight.fighters.some((f) => f.character === p.id));
-  const friends = absent.filter((p) => !fight.foes.includes(p.id));
+  // Those that the players don't know of only join when the game master says so.
+  const friends = absent.filter((p) => !fight.foes.includes(p.id) && !p.gm_only);
   const id = () => crypto.randomUUID();
   const enter = (block: Opponent, count: number) => {
     update(enlist(fight, block, count, id));
@@ -266,7 +267,7 @@ export default function FightView({ campaign, house, people, onOpen, onBack }: {
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
             {people.map((p) => group[p.id] && (
               <Seen key={p.id} scene={sees(p.id, aidsOf(group[p.id]))}>
-              <Member saved={group[p.id]} foe={fight.foes.includes(p.id)}
+              <Member saved={group[p.id]} foe={fight.foes.includes(p.id)} hidden={p.gm_only}
                 onFoe={(foe) => update({
                   ...fight,
                   foes: foe ? [...fight.foes, p.id] : fight.foes.filter((f) => f !== p.id),

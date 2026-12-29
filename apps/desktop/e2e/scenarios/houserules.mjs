@@ -36,7 +36,7 @@ export default ({ page, shot, newCampaign }) => ({
     await page.click("Save rules");
     await page.text("Edit rules…");
     await page.click("Use for this campaign");
-    await page.text("New characters of this campaign start with these.");
+    await page.text("New characters of this campaign start with this build method and these rules.");
     await page.text("Attribute, times the new rating: 3 (usually 5)");
     await shot("houserules-picker");
     await page.click("Start Building");

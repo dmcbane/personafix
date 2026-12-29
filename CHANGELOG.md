@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.148.0] - 2026-12-28
+
+### Added
+
+- **Player packages**: "Make a player package…" in a campaign makes one file with its name, edition, build method, house
+  rules and the custom data that they use, and game data if you want. "Open a player package…" on the home screen makes a
+  campaign of it. Nothing else of the campaign is ever in it, and opponents are left out of the game data.
+- **Game master only**: a mark for characters that the players don't know of. They are listed on their own, aren't sent to
+  a hub, aren't printed with the others, and don't join a fight with the whole group.
+- A campaign remembers its build method, together with its house rules.
+- Each campaign remembers which game data it uses.
+
+### Changed
+
+- "Use another file…" changes the game data of the open campaign. The others keep theirs.
+
 ## [0.147.0] - 2026-12-28
 
 ### Added

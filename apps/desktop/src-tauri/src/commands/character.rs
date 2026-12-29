@@ -46,6 +46,7 @@ use personafix_data::{
 };
 
 use super::details;
+use super::game_master_only;
 use super::house_rules::game_of;
 use super::ledger::{append_event_at, get_ledger_db};
 use super::metatypes::get_racial_limits_for;
@@ -67,12 +68,14 @@ pub async fn list_characters_db(
             .fetch_all(pool)
             .await?;
 
+    let marked = game_master_only::marked(pool).await?;
     // Unreadable rows are errors: guessing an edition or metatype would misreport the character.
     rows.into_iter()
         .map(|(id, name, edition, metatype, limits)| {
             let limits = read_limits(limits)?;
             let critter = limits.as_ref().and_then(|l| l.critter.as_ref());
             Ok(CharacterSummary {
+                gm_only: marked.contains(&id),
                 id,
                 name,
                 edition: parse_edition(&edition)?,
@@ -146,6 +149,7 @@ async fn create_character(
         metatype: metatype.clone(),
         metavariant: limits.metavariant,
         owner: None,
+        gm_only: false,
         total_karma: 0,
     })
 }
@@ -618,6 +622,18 @@ pub async fn add_played_character(
     written: &[String],
     extras: &Extras,
 ) -> Result<(), AppError> {
+    add_marked_character(pool, base, history, written, extras, false).await
+}
+
+/// `gm_only`: the players don't know of it, from the first moment on.
+pub async fn add_marked_character(
+    pool: &SqlitePool,
+    base: &CharacterBase,
+    history: &[LedgerEvent],
+    written: &[String],
+    extras: &Extras,
+    gm_only: bool,
+) -> Result<(), AppError> {
     let mut db = pool.begin().await?;
     create_character(
         &mut db,
@@ -634,6 +650,7 @@ pub async fn add_played_character(
         append_event_at(&mut db, &base.id, event, written.get(i)).await?;
     }
     details::save_extras(&mut db, &base.id, extras).await?;
+    game_master_only::set(&mut db, &base.id, gm_only).await?;
     db.commit().await?;
     Ok(())
 }

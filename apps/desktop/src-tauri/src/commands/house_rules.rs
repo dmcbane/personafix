@@ -123,37 +123,47 @@ pub async fn list_rules(edition: String) -> Result<Vec<RuleFact>, AppError> {
     Ok(rule_table::list(parse_edition(&edition)?))
 }
 
-/// None: new characters start with what their build method says.
-pub async fn campaign_rules_db(pool: &SqlitePool) -> Result<Option<HouseRules>, AppError> {
-    let (json,): (Option<String>,) = sqlx::query_as("SELECT house_json FROM campaigns LIMIT 1")
-        .fetch_one(pool)
-        .await?;
-    Ok(json.map(|json| serde_json::from_str(&json)).transpose()?)
+/// What new characters of a campaign start with.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Start {
+    /// None: what the build method says.
+    pub house: Option<HouseRules>,
+    /// The name of the build method. None: nobody has chosen one.
+    pub method: Option<String>,
 }
 
-pub async fn set_campaign_rules_db(
-    pool: &SqlitePool,
-    house: Option<&HouseRules>,
-) -> Result<(), AppError> {
-    sqlx::query("UPDATE campaigns SET house_json = ?")
-        .bind(house.map(serde_json::to_string).transpose()?)
+pub async fn campaign_start_db(pool: &SqlitePool) -> Result<Start, AppError> {
+    let (json, method): (Option<String>, Option<String>) =
+        sqlx::query_as("SELECT house_json, build_method FROM campaigns LIMIT 1")
+            .fetch_one(pool)
+            .await?;
+    let house = json.map(|json| serde_json::from_str(&json)).transpose()?;
+    Ok(Start { house, method })
+}
+
+pub async fn set_campaign_start_db(pool: &SqlitePool, start: &Start) -> Result<(), AppError> {
+    let house = start
+        .house
+        .as_ref()
+        .map(serde_json::to_string)
+        .transpose()?;
+    sqlx::query("UPDATE campaigns SET house_json = ?, build_method = ?")
+        .bind(house)
+        .bind(&start.method)
         .execute(pool)
         .await?;
     Ok(())
 }
 
-/// What new characters of the open campaign start with.
+/// Of the open campaign.
 #[tauri::command]
-pub async fn campaign_rules(state: State<'_, AppState>) -> Result<Option<HouseRules>, AppError> {
-    campaign_rules_db(&get_pool(&state).await?).await
+pub async fn campaign_start(state: State<'_, AppState>) -> Result<Start, AppError> {
+    campaign_start_db(&get_pool(&state).await?).await
 }
 
 #[tauri::command]
-pub async fn set_campaign_rules(
-    house: Option<HouseRules>,
-    state: State<'_, AppState>,
-) -> Result<(), AppError> {
-    set_campaign_rules_db(&get_pool(&state).await?, house.as_ref()).await
+pub async fn set_campaign_start(start: Start, state: State<'_, AppState>) -> Result<(), AppError> {
+    set_campaign_start_db(&get_pool(&state).await?, &start).await
 }
 
 /// From here on the lists offer what these rules leave.
@@ -221,20 +231,21 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_campaign_remembers_its_rules() {
+    async fn a_campaign_remembers_its_rules_and_build_method() {
         let pool = setup_test_db().await;
         crate::commands::campaign::create_campaign_db(&pool, "c1", "Campaign", "SR5")
             .await
             .unwrap();
-        assert_eq!(campaign_rules_db(&pool).await.unwrap(), None);
+        assert_eq!(campaign_start_db(&pool).await.unwrap(), Start::default());
         let house = HouseRules {
             books: Some(vec!["A".to_string()]),
             ..Default::default()
         };
-        for house in [Some(house), None] {
-            let set = set_campaign_rules_db(&pool, house.as_ref()).await;
-            set.unwrap();
-            assert_eq!(campaign_rules_db(&pool).await.unwrap(), house);
+        let method = Some("Street Level".to_string());
+        for (house, method) in [(Some(house), method.clone()), (None, method), (None, None)] {
+            let start = Start { house, method };
+            set_campaign_start_db(&pool, &start).await.unwrap();
+            assert_eq!(campaign_start_db(&pool).await.unwrap(), start);
         }
     }
 }

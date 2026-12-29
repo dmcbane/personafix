@@ -13,9 +13,9 @@ use personafix_core::{engine::changed, ledger::events::LedgerEvent};
 use personafix_data::critters::{self, CritterOption, CritterOrder};
 
 use super::{
-    character::{add_played_character, get_character_base_db, get_character_db},
+    character::{add_marked_character, get_character_base_db, get_character_db},
     details::load_extras_db,
-    get_pool,
+    game_master_only, get_pool,
     house_rules::{game_for, game_of},
     ledger::{append_event, check_events_db},
     no_game_data,
@@ -130,7 +130,9 @@ pub async fn possess_db(
         run_id: None,
     };
     let looks = body(load_extras_db(pool, vessel_id).await?);
-    add_played_character(pool, &both, &[karma, nuyen], &[], &looks).await?;
+    let marked = game_master_only::marked(pool).await?;
+    let hidden = [spirit_id, vessel_id].iter().any(|id| marked.contains(*id));
+    add_marked_character(pool, &both, &[karma, nuyen], &[], &looks, hidden).await?;
     Ok(both.id)
 }
 
@@ -283,6 +285,16 @@ mod tests {
         save_extras(&mut db, "zed", &seen).await.unwrap();
         drop(db);
         let id = possess_db(&pool, &game, "ghost", "zed").await.unwrap();
+        assert!(!game_master_only::marked(&pool).await.unwrap().contains(&id));
+        for hidden in ["ghost", "zed"] {
+            game_master_only::set_db(&pool, hidden, true).await.unwrap();
+            let new = possess_db(&pool, &game, "ghost", "zed").await.unwrap();
+            let marked = game_master_only::marked(&pool).await.unwrap();
+            assert!(marked.contains(&new), "{hidden}");
+            game_master_only::set_db(&pool, hidden, false)
+                .await
+                .unwrap();
+        }
         // It looks like the vessel, whose past stays its own.
         let looks = load_extras_db(&pool, &id).await.unwrap();
         assert_eq!(looks.details.height, "1.80 m");

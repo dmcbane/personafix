@@ -18,8 +18,10 @@ export interface Sending {
 }
 
 /** Where a character has copies. Asks no hub by itself, and isn't there for those who use none. */
-export default function OnHubs({ saved, sent, onSend }: {
+export default function OnHubs({ saved, hidden, sent, onSend }: {
   saved: ComputedCharacter;
+  /** The players don't know of it. */
+  hidden: boolean;
   /** The name of the hub that it was just sent to. */
   sent: string;
   onSend: (sending: Sending) => void;
@@ -53,6 +55,11 @@ export default function OnHubs({ saved, sent, onSend }: {
         <div className="mt-3 space-y-3">
           {sent && <p role="status" className="text-sm text-cyber-green break-words">{t("{name} is on {hub} now.", { name, hub: sent })}</p>}
           <Status doing={doing} trouble={trouble} />
+          {hidden && (
+            <p role="status" className="text-sm text-cyber-yellow">
+              {t("This character is for the game master only, so it isn't sent to a hub. A copy that is there already stays until you delete it.")}
+            </p>
+          )}
           {copies && hubs.map((hub) => {
             const here = copies.copies.filter((c) => c.hub === hub.id);
             const others = copies.elsewhere.filter((c) => c.hub === hub.id);
@@ -65,7 +72,7 @@ export default function OnHubs({ saved, sent, onSend }: {
                     <p className={`text-xs ${copy.out_of_date ? "text-cyber-yellow" : "text-cyber-text-dim"}`}>{stateOf(copy)}</p>
                     <p className="text-xs text-cyber-text-dim">{readers(copy.shared, hub.me.game_master)}</p>
                     <div className="flex flex-wrap gap-2">
-                      <button className={button} disabled={!!doing} aria-label={t("Update {name} on {hub}", { name, hub: hub.name })} onClick={() => send(copy)}>{t("Look and update…")}</button>
+                      <button className={button} disabled={!!doing || hidden} aria-label={t("Update {name} on {hub}", { name, hub: hub.name })} onClick={() => send(copy)}>{t("Look and update…")}</button>
                       <CopyButtons hub={hub} copy={{ id: copy.id, name, shared: copy.shared }} disabled={!!doing} onChanged={read} />
                     </div>
                   </div>
@@ -80,7 +87,7 @@ export default function OnHubs({ saved, sent, onSend }: {
                 {here.length === 0 && (
                   <>
                     {others.length === 0 && <p className="text-xs text-cyber-text-dim">{t("It isn't there.")}</p>}
-                    <button className={button} disabled={!!doing} aria-label={t("Send {name} to {hub}", { name, hub: hub.name })} onClick={() => send(null)}>
+                    <button className={button} disabled={!!doing || hidden} aria-label={t("Send {name} to {hub}", { name, hub: hub.name })} onClick={() => send(null)}>
                       {others.length > 0 ? t("No, look and send as a new one…") : t("Look and send…")}
                     </button>
                   </>
