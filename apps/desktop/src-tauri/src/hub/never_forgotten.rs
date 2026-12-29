@@ -40,6 +40,8 @@ enum Fault {
     Unwritten,
     /// The app hears nothing, and the server gets the request a good while later.
     Late,
+    /// The same, but the server gets it when the test says so, see [`Between::arrive`].
+    Later,
     /// What the app says goes nowhere, and it waits.
     Stuck,
 }
@@ -49,6 +51,27 @@ struct Between {
     address: String,
     fault: Arc<Mutex<Fault>>,
     folder: Arc<Mutex<PathBuf>>,
+    later: Arc<Mutex<Vec<Kept>>>,
+}
+
+/// A request that the server is still to get.
+struct Kept {
+    server: TcpStream,
+    said: Vec<u8>,
+}
+
+impl Kept {
+    /// Whether the server has answered. Ends when it has been quiet for so long.
+    async fn arrive(mut self, quiet: Duration) -> bool {
+        let mut some = vec![0; 1 << 16];
+        let mut answered = false;
+        if self.server.write_all(&self.said).await.is_ok() {
+            while let Ok(Ok(1..)) = tokio::time::timeout(quiet, self.server.read(&mut some)).await {
+                answered = true;
+            }
+        }
+        answered
+    }
 }
 
 fn allow_writing(folder: &Path, yes: bool) {
@@ -63,16 +86,24 @@ impl Between {
             address: listener.local_addr().unwrap().to_string(),
             fault: Arc::new(Mutex::new(Fault::None)),
             folder: Arc::default(),
+            later: Arc::default(),
         };
         let (tell, told) = tokio::sync::oneshot::channel::<String>();
         let (fault, folder) = (between.fault.clone(), between.folder.clone());
+        let later = between.later.clone();
         tokio::spawn(async move {
             let server = told.await.unwrap();
             loop {
                 let (app, _) = listener.accept().await.unwrap();
                 let (fault, folder) = (*fault.lock().unwrap(), folder.lock().unwrap().clone());
                 let server = TcpStream::connect(&server).await.unwrap();
-                tokio::spawn(pass_on(app, server, fault, folder));
+                match fault {
+                    Fault::Late => drop(tokio::spawn(pass_on_late(app, server, None))),
+                    Fault::Later => {
+                        drop(tokio::spawn(pass_on_late(app, server, Some(later.clone()))));
+                    }
+                    _ => drop(tokio::spawn(pass_on(app, server, fault, folder))),
+                }
             }
         });
         (between, tell)
@@ -80,6 +111,15 @@ impl Between {
 
     fn set(&self, fault: Fault) {
         *self.fault.lock().unwrap() = fault;
+    }
+
+    /// The server gets what was kept with [`Fault::Later`].
+    async fn arrive(&self) {
+        let kept = std::mem::take(&mut *self.later.lock().unwrap());
+        assert!(!kept.is_empty(), "nothing was kept");
+        for one in kept {
+            assert!(one.arrive(Duration::from_secs(1)).await, "no answer");
+        }
     }
 }
 
@@ -92,9 +132,6 @@ async fn pass_on(mut app: TcpStream, mut server: TcpStream, fault: Fault, folder
     if fault == Fault::Stuck {
         while matches!(app.read(&mut from_app).await, Ok(1..)) {}
         return;
-    }
-    if fault == Fault::Late {
-        return pass_on_late(app, server).await;
     }
     // The first thing that the app says is its hello, and then comes the request.
     let mut said = 0;
@@ -130,9 +167,14 @@ async fn pass_on(mut app: TcpStream, mut server: TcpStream, fault: Fault, folder
     }
 }
 
-async fn pass_on_late(mut app: TcpStream, mut server: TcpStream) {
+/// `later`: where it is kept until the test wants it to arrive.
+async fn pass_on_late(
+    mut app: TcpStream,
+    mut server: TcpStream,
+    later: Option<Arc<Mutex<Vec<Kept>>>>,
+) {
     let mut some = vec![0; 1 << 16];
-    let mut kept = vec![];
+    let mut said = vec![];
     let quiet = Duration::from_millis(100);
     // The two greet each other, and all after that is kept.
     let Ok(n @ 1..) = app.read(&mut some).await else {
@@ -147,12 +189,17 @@ async fn pass_on_late(mut app: TcpStream, mut server: TcpStream) {
         }
     }
     while let Ok(Ok(n @ 1..)) = tokio::time::timeout(quiet, app.read(&mut some)).await {
-        kept.extend(&some[..n]);
+        said.extend(&some[..n]);
     }
-    drop(app);
-    tokio::time::sleep(3 * quiet).await;
-    if server.write_all(&kept).await.is_ok() {
-        while let Ok(Ok(1..)) = tokio::time::timeout(3 * quiet, server.read(&mut some)).await {}
+    let kept = Kept { server, said };
+    match later {
+        // Before the app hears that nobody is there any more.
+        Some(later) => later.lock().unwrap().push(kept),
+        None => {
+            drop(app);
+            tokio::time::sleep(3 * quiet).await;
+            kept.arrive(3 * quiet).await;
+        }
     }
 }
 
@@ -586,7 +633,7 @@ async fn a_late_upload(program: &Path) {
     let world = World::new(program).await;
     let Person { keep, hub, .. } = &world.owner;
     for character in ["a", "b"] {
-        world.between.set(Fault::Late);
+        world.between.set(Fault::Later);
         let lost = send(keep, &world.pool, hub, character).await.unwrap_err();
         assert_eq!(lost.kind, "hub_away");
         world.between.set(Fault::None);
@@ -598,7 +645,7 @@ async fn a_late_upload(program: &Path) {
                     .is_empty()
             );
         }
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        world.between.arrive().await;
         let came = usize::from(character == "b");
         assert_eq!(world.check(&character).await, came);
         assert_eq!(world.there().await.len(), came);
@@ -626,13 +673,13 @@ async fn a_late_upload_after_a_newer_one(program: &Path) {
     };
     // For the first upload and for a later one.
     for _ in 0..2 {
-        world.between.set(Fault::Late);
+        world.between.set(Fault::Later);
         let lost = send_with(keep, pool, hub, "a", told).await.unwrap_err();
         assert_eq!(lost.kind, "hub_away");
         world.between.set(Fault::None);
         send(keep, pool, hub, "a").await.unwrap();
         assert!(!has_it().await);
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        world.between.arrive().await;
         assert_eq!(world.check(&"late").await, 1);
         assert!(!has_it().await, "the old one is back");
         // It would be there otherwise.
@@ -656,8 +703,8 @@ async fn late_sharing_after_a_no(program: &Path) {
     send(keep, pool, hub, "a").await.unwrap();
     let copy = || keep.known().unwrap().copies[0].clone();
     let id = copy().id;
-    for then in ["no", "upload"] {
-        world.between.set(Fault::Late);
+    for then in ["no", "upload", "upload that it overtakes"] {
+        world.between.set(Fault::Later);
         let lost = share(keep, hub, &id, true).await.unwrap_err();
         assert_eq!(lost.kind, "hub_away");
         assert!(copy().shared, "the group may see it");
@@ -668,11 +715,22 @@ async fn late_sharing_after_a_no(program: &Path) {
                 // The app thought that the group may see it, and says that it doesn't.
                 let refused = send(keep, pool, hub, "a").await.unwrap_err();
                 assert_eq!(refused.kind, "hub_shared_changed");
+                assert!(refused.message.contains("can't read"), "{refused:?}");
+                if then != "upload" {
+                    // Nothing newer has been done there, so it counts, and the player is told.
+                    world.between.arrive().await;
+                    let refused = send(keep, pool, hub, "a").await.unwrap_err();
+                    assert!(refused.message.contains("your group can read this copy"));
+                    assert!(copy().shared && seen().await);
+                    share(keep, hub, &id, false).await.unwrap();
+                    assert!(!copy().shared && !seen().await);
+                    continue;
+                }
                 send(keep, pool, hub, "a").await.unwrap();
             }
         }
         assert!(!copy().shared && !seen().await);
-        tokio::time::sleep(Duration::from_secs(1)).await;
+        world.between.arrive().await;
         assert!(!seen().await, "{then}: it is shared after all");
     }
 
