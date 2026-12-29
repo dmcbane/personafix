@@ -5,7 +5,6 @@ use personafix_core::language::Names;
 use personafix_core::model::character::CharacterDraft;
 use personafix_core::model::edition::Edition;
 use personafix_core::model::said::Said;
-use personafix_core::say;
 use personafix_data::catalog::{self, CatalogItem};
 use personafix_data::{grants, names};
 use serde::{Deserialize, Serialize};
@@ -13,10 +12,9 @@ use serde_json::Value;
 use sqlx::SqlitePool;
 use tauri::State;
 
-use super::paths::{project_root, resolve_path};
 use super::{except_sr6, get_game_pool};
 use crate::error::AppError;
-use crate::state::{AppState, print_of};
+use crate::state::AppState;
 
 // ============================================================
 // Game data query functions
@@ -132,54 +130,6 @@ pub async fn query_qualities_db(
     .await?;
     all.sort_by(|a, b| a.quality_type.cmp(&b.quality_type));
     Ok(all)
-}
-
-#[tauri::command]
-pub async fn load_game_data(path: String, state: State<'_, AppState>) -> Result<Said, AppError> {
-    let abs_path = resolve_path(&path);
-
-    if !abs_path.exists() {
-        return Err(AppError {
-            said: None,
-            kind: "file_not_found".to_string(),
-            message: format!(
-                "Game data file not found at: {}\nProject root: {}\nOriginal path: {}",
-                abs_path.display(),
-                project_root().display(),
-                path
-            ),
-        });
-    }
-
-    let db_url = format!("sqlite:{}?mode=ro", abs_path.display());
-    let pool = SqlitePool::connect(&db_url).await.map_err(|e| AppError {
-        said: None,
-        kind: "database".to_string(),
-        message: format!("Failed to open {}: {}", abs_path.display(), e),
-    })?;
-
-    // Verify it has game data by checking a table
-    let count: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM skills_data")
-        .fetch_one(&pool)
-        .await
-        .map_err(|e| AppError {
-            said: None,
-            kind: "database".to_string(),
-            message: format!("File opened but doesn't look like a game data DB: {e}"),
-        })?;
-
-    let print = print_of(&abs_path).map_err(|e| AppError {
-        said: None,
-        kind: "database".to_string(),
-        message: format!("Failed to open {}: {}", abs_path.display(), e),
-    })?;
-    state.set_game_data(pool, print).await;
-
-    Ok(say!(
-        "Loaded game data from {path} ({n} skills)",
-        path = abs_path.display().to_string(),
-        n = count.0
-    ))
 }
 
 #[tauri::command]
@@ -671,7 +621,7 @@ mod tests {
     #[tokio::test]
     #[ignore = "requires game_data.db; run `make migrate` first"]
     async fn an_ordinary_human_can_take_most_general_qualities() {
-        let path = project_root().join("game_data.db");
+        let path = crate::commands::paths::project_root().join("game_data.db");
         let pool = SqlitePool::connect(&format!("sqlite:{}?mode=ro", path.display()))
             .await
             .unwrap();

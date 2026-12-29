@@ -38,6 +38,7 @@ It doesn't have the game data, custom data folders, plugins, or anything about y
 |---|---|
 | `campaigns/` | Campaigns that you made here. The files have long random names; **Recent** on the home screen shows which is which |
 | `house_rules.json`, `kits.json` | Sets of house rules and kits that you saved |
+| `game_data.json` | Where the `game_data.db` is that you chose |
 | `custom_data.json` and folders beside it | Custom data |
 | `plugins` files and folders | Plugins, and where they are switched on |
 | `hub/` | The hubs you belong to, and **your keys**. Don't give this folder to anybody |

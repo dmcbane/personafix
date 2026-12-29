@@ -53,12 +53,12 @@ function App() {
   const loadCharacter = useCharacterStore((s) => s.loadCharacter);
 
   const gameDataLoaded = useGameDataStore((s) => s.loaded);
+  const gameDataFile = useGameDataStore((s) => s.file);
   const gameDataLoading = useGameDataStore((s) => s.loading);
   const gameDataError = useGameDataStore((s) => s.error);
   const gameLoadMessage = useGameDataStore((s) => s.loadMessage);
   const loadGameData = useGameDataStore((s) => s.loadGameData);
   const follow = useGameDataStore((s) => s.follow);
-  const checkFile = useGameDataStore((s) => s.checkFile);
 
   const { theme, font, fontSize, language } = useSettingsStore();
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -89,7 +89,8 @@ function App() {
   /** For new characters. null: what the build method says. */
   const [house, setHouse] = useState<HouseRules | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [gameDataPath, setGameDataPath] = useState("game_data.db");
+  /** What the player chose or typed. Empty: the app looks for the file itself. */
+  const [gameDataPath, setGameDataPath] = useState("");
 
   // Apply theme, font, and font-size to the html element on every change.
   useEffect(() => {
@@ -105,7 +106,7 @@ function App() {
 
   // Offer the metatypes of the current edition; the list grows once game data is loaded.
   const activeEdition = campaign?.edition ?? edition;
-  const namesError = useLanguage(language, activeEdition, gameDataLoaded);
+  const namesError = useLanguage(language, activeEdition, gameDataFile);
   const inUse = (savedCharacter?.base.build ?? draft?.build)?.house;
   const own = savedCharacter || draft ? (inUse ?? BOOK_RULES) : house;
   const ownKey = own && keyOf(own);
@@ -130,7 +131,7 @@ function App() {
     return () => {
       current = false;
     };
-  }, [activeEdition, gameDataLoaded, ownKey, editing]);
+  }, [activeEdition, gameDataFile, ownKey, editing]);
   // And what they leave in the lists.
   const preset = presets[presetIndex];
   const rules = own ?? preset?.settings.house ?? BOOK_RULES;
@@ -155,7 +156,7 @@ function App() {
     return () => {
       current = false;
     };
-  }, [activeEdition, gameDataLoaded, rulesKey, editing, !own && !preset]);
+  }, [activeEdition, gameDataFile, rulesKey, editing, !own && !preset]);
 
   // Load recent campaigns and campaigns directory on mount.
   useEffect(() => {
@@ -166,7 +167,7 @@ function App() {
 
   // Auto-load game data on mount and whenever the edition selector changes.
   useEffect(() => {
-    loadGameData(gameDataPath, edition, rules).catch(() => {});
+    void loadGameData(gameDataPath || null, edition, rules);
   }, [edition]);
 
   // Refresh character list whenever we return to the campaign screen.
@@ -335,7 +336,7 @@ function App() {
   };
 
   const handleLoadGameData = async () => {
-    await loadGameData(gameDataPath, edition, rules);
+    await loadGameData(gameDataPath || null, activeEdition, rules);
   };
 
   const handleBrowseGameData = async () => {
@@ -350,8 +351,9 @@ function App() {
         directory: false,
       });
       if (selected) {
-        setGameDataPath(selected);
-        await checkFile(selected);
+        const done = await loadGameData(selected, activeEdition, rules);
+        // One that doesn't load is only kept to try it again where there is nothing else.
+        if (done || !gameDataLoaded) setGameDataPath(selected);
       }
     } catch (err) {
       setError(fmtErr(err));
@@ -365,11 +367,8 @@ function App() {
       setError(t("Choose a metatype and a build method first"));
       return;
     }
-    try {
-      await loadGameData(gameDataPath, characterEdition, rules);
-    } catch {
-      // Non-fatal — panels fall back to seed data if db unavailable
-    }
+    // Without it the panels use the built-in data, and the home screen says why.
+    await loadGameData(gameDataPath || null, characterEdition, rules);
     try {
       await startNewCharacter(characterEdition, chosen.limits, { ...preset.settings, house: rules }, charName);
       setError(null);
@@ -680,9 +679,22 @@ function App() {
                     </p>
                   )}
                   {gameDataLoaded && !gameDataLoading && (
-                    <p className="text-cyber-green text-xs font-mono truncate">
-                      {gameLoadMessage ? said(gameLoadMessage) : t("Game data loaded")}
-                    </p>
+                    <div className="flex items-center gap-2">
+                      <p className="flex-1 text-cyber-green text-xs font-mono truncate" title={gameDataFile ?? undefined}>
+                        {gameLoadMessage ? said(gameLoadMessage) : t("Game data loaded")}
+                      </p>
+                      <button
+                        onClick={handleBrowseGameData}
+                        className="px-3 py-1.5 rounded text-xs font-mono border border-cyber-border bg-cyber-card text-cyber-text-dim hover:border-cyber-border-bright transition-all"
+                      >
+                        {t("Use another file…")}
+                      </button>
+                    </div>
+                  )}
+                  {gameDataError && gameDataLoaded && (
+                    <pre role="alert" className="mt-2 text-cyber-red text-xs font-mono whitespace-pre-wrap">
+                      {gameDataError}
+                    </pre>
                   )}
                   {gameDataError && !gameDataLoaded && (
                     <details className="text-cyber-text-dim text-xs font-mono">

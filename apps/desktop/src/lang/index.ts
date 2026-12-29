@@ -30,7 +30,7 @@ export function rich(text: string, values: Record<string, ReactNode>): ReactNode
 
 /** Has everything said in this language from here on. For the top of the app only: what is below it
  *  is rendered again when the names arrive. Returns what went wrong with those. */
-export function useLanguage(wanted: string, edition: string, dataLoaded: boolean): string | null {
+export function useLanguage(wanted: string, edition: string, dataFile: string | null): string | null {
   const code = LANGUAGES.some((l) => l.code === wanted) ? wanted : "en";
   const [error, setError] = useState<string | null>(null);
   const [, again] = useState<Names>({});
@@ -40,7 +40,7 @@ export function useLanguage(wanted: string, edition: string, dataLoaded: boolean
   useEffect(() => {
     document.documentElement.lang = code === MARKED ? "en" : code;
     setError(null);
-    if (code === "en" || code === MARKED || !dataLoaded) return;
+    if (code === "en" || code === MARKED || !dataFile) return;
     let current = true;
     invoke<Names>("list_names", { edition, language: code })
       .then((names) => {
@@ -52,6 +52,6 @@ export function useLanguage(wanted: string, edition: string, dataLoaded: boolean
     return () => {
       current = false;
     };
-  }, [code, edition, dataLoaded]);
+  }, [code, edition, dataFile]);
   return error;
 }

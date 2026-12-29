@@ -16,7 +16,8 @@ await page.send("Page.addScriptToEvaluateOnNewDocument", {
   source: `window.__TAURI_INTERNALS__ = {
     invoke: async (cmd, args = {}) => {
       if (args.language === "de") args = { ...args, language: ${JSON.stringify(OTHER)} };
-      if (cmd === "load_game_data") args = { ...args, path: sessionStorage.gameData ?? ${JSON.stringify(gameData)} };
+      // "find": the app looks for the file itself, see gamedata.mjs.
+      if (cmd === "load_game_data" && sessionStorage.gameData !== "find") args = { ...args, path: sessionStorage.gameData ?? ${JSON.stringify(gameData)} };
       const reply = await fetch("/invoke", { method: "POST", body: JSON.stringify({ cmd, args }) });
       const value = await reply.json();
       if (!reply.ok) throw value;

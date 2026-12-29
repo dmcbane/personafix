@@ -37,7 +37,11 @@ export const type = (page, label, value) =>
 
 /** A new character can only keep a little nuyen: buys as many of something as it takes. */
 export async function spend(page) {
-  const left = Number((await nuyenLeft(page)).replaceAll(",", ""));
+  // Until the priorities are there it is 0.
+  const left = Number(await page.until("nuyen to spend", () => {
+    const left = document.body.innerText.match(/Nuyen left:\s*(-?[\d,]+)¥/)?.[1].replaceAll(",", "");
+    return Number(left) > 1000 && left;
+  }));
   await page.click("Ammunition");
   await pick(page, "Ammunition", 0);
   const cost = Number((await page.until("its price", () =>
@@ -50,9 +54,6 @@ export async function spend(page) {
   await page.until("little nuyen left", () =>
     Number(document.body.innerText.match(/Nuyen left:\s*(-?[\d,]+)¥/)?.[1].replaceAll(",", "")) < 5000);
 }
-
-const nuyenLeft = (page) =>
-  page.until("the nuyen left", () => document.body.innerText.match(/Nuyen left:\s*(-?[\d,]+)¥/)?.[1]);
 
 /** Every magician needs one. */
 export async function followTradition(page) {

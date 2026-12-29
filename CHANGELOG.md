@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.147.0] - 2026-12-28
+
+### Added
+
+- The app remembers which `game_data.db` you chose, also after a restart. **Browse** loads the file at once, and **Use another file…**
+  beside the green line changes it later. While the chosen file is gone, the one in the source folder is used.
 
 ### Documentation
 

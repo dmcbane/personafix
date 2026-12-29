@@ -10,6 +10,7 @@ pub mod editor;
 pub mod entries;
 pub mod fight;
 pub mod game_data;
+pub mod game_file;
 pub mod house_rules;
 pub mod import_export;
 pub mod kits;

@@ -40,6 +40,7 @@
   "Path to game_data.db": "Chemin vers game_data.db",
   "Browse": "Parcourir",
   "Retry Load": "Réessayer",
+  "Use another file…": "Utiliser un autre fichier…",
   "Start Building": "Commencer la création",
   "New Critter": "Nouvelle créature",
   "Kind of critter": "Sorte de créature",

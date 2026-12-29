@@ -40,6 +40,7 @@
   "Path to game_data.db": "game_data.db 的路径",
   "Browse": "浏览",
   "Retry Load": "重新加载",
+  "Use another file…": "使用其他文件…",
   "Start Building": "开始创建",
   "New Critter": "新建怪物",
   "Kind of critter": "怪物种类",

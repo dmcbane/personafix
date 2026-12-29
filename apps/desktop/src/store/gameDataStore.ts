@@ -70,11 +70,19 @@ export interface GameComplexForm {
   max_rating: number | null;
 }
 
+interface Loaded {
+  told: Said;
+  file: string;
+  /** Why the app won't find the file by itself the next time. */
+  not_remembered: { message: string } | null;
+}
+
 interface GameDataState {
   loaded: boolean;
   loading: boolean;
   error: string | null;
-  debugInfo: string | null;
+  /** Where the data in use is from. */
+  file: string | null;
   loadMessage: Said | null;
   skills: GameSkill[];
   qualities: GameQuality[];
@@ -82,17 +90,22 @@ interface GameDataState {
   adeptPowers: GameAdeptPower[];
   complexForms: GameComplexForm[];
 
-  loadGameData: (dbPath: string, edition: string, house: HouseRules) => Promise<void>;
+  /** `chosen`: a file to use from now on, which the app remembers. null: the one it remembers, or the one in the
+   *  source folder. False if that failed: what was loaded before stays. */
+  loadGameData: (chosen: string | null, edition: string, house: HouseRules) => Promise<boolean>;
   /** Offers what these house rules leave from here on. */
   follow: (edition: string, house: HouseRules) => Promise<void>;
-  checkFile: (path: string) => Promise<void>;
 }
 
 /** Edition and rules that the lists are for. */
 let following = "";
 /** Changes of what is followed, one after the other: the backend only knows the last one it got. */
-let changing: Promise<void> = Promise.resolve();
-const next = (change: () => Promise<void>) => (changing = changing.catch(() => {}).then(change));
+let changing: Promise<unknown> = Promise.resolve();
+function next<T>(change: () => Promise<T>): Promise<T> {
+  const done = changing.catch(() => {}).then(change);
+  changing = done;
+  return done;
+}
 
 /** Custom data was edited: the lists have to be read again, though the rules are the same. */
 export const dataChanged = () => {
@@ -127,7 +140,7 @@ export const useGameDataStore = create<GameDataState>((set, get) => ({
   loaded: false,
   loading: false,
   error: null,
-  debugInfo: null,
+  file: null,
   loadMessage: null,
   skills: [],
   qualities: [],
@@ -135,12 +148,12 @@ export const useGameDataStore = create<GameDataState>((set, get) => ({
   adeptPowers: [],
   complexForms: [],
 
-  loadGameData: (dbPath, edition, house) => {
+  loadGameData: (chosen, edition, house) => {
     const before = following;
-    set({ loading: true, error: null, debugInfo: null, loadMessage: null });
+    set({ loading: true, error: null });
     return next(async () => {
       try {
-        const msg = await invoke<Said>("load_game_data", { path: dbPath });
+        const { told, file, not_remembered } = await invoke<Loaded>("load_game_data", { path: chosen });
         await invoke("use_house_rules", { edition, house });
         const all = await lists(edition);
         // Unless other rules were chosen meanwhile.
@@ -149,14 +162,18 @@ export const useGameDataStore = create<GameDataState>((set, get) => ({
         set({
           loaded: true,
           loading: false,
-          loadMessage: loadedText(msg, all, edition),
+          file,
+          error: not_remembered && fmtErr(not_remembered),
+          loadMessage: loadedText(told, all, edition),
           ...all,
         });
+        return true;
       } catch (err: unknown) {
         set({
           loading: false,
           error: fmtErr(err),
         });
+        return false;
       }
     });
   },
@@ -164,7 +181,10 @@ export const useGameDataStore = create<GameDataState>((set, get) => ({
   follow: async (edition, house) => {
     const key = nameOf(edition, house);
     if (!get().loaded) return;
-    if (following === key) return changing;
+    if (following === key) {
+      await changing;
+      return;
+    }
     following = key;
     return next(async () => {
       if (following !== key) return;
@@ -177,14 +197,5 @@ export const useGameDataStore = create<GameDataState>((set, get) => ({
         throw new Error(t("The house rules can't be used: {error}", { error: fmtErr(err) }));
       }
     });
-  },
-
-  checkFile: async (path) => {
-    try {
-      const info = await invoke<string>("debug_check_file", { path });
-      set({ debugInfo: info });
-    } catch (err) {
-      set({ debugInfo: `Debug check failed: ${err}` });
-    }
   },
 }));

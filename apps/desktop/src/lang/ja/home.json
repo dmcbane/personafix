@@ -40,6 +40,7 @@
   "Path to game_data.db": "game_data.dbのパス",
   "Browse": "参照",
   "Retry Load": "再読み込み",
+  "Use another file…": "別のファイルを使う…",
   "Start Building": "作成開始",
   "New Critter": "新規クリッター",
   "Kind of critter": "クリッターの種類",

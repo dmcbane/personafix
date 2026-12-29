@@ -130,14 +130,16 @@ make build
 
 The installers are then in `target/release/bundle/`: `.AppImage` and `.deb` on Linux, `.dmg` on macOS, `.msi` and `.exe` on Windows.
 
-**Keep the folder with the source.** The app looks for `game_data.db` there, also when it is installed. If you move that folder, or
-install the app on a computer where it wasn't built, the app can't find the file by itself:
+The app looks for `game_data.db` in the folder with the source, also when it is installed. If you move that folder, or install the
+app on a computer where it wasn't built, show it the file once:
 
 1. Create or open a campaign.
 2. Under **New Character**, open **Game data not found — using built-in data**.
-3. Click **Browse**, choose `game_data.db`, then click **Retry Load**.
+3. Click **Browse** and choose `game_data.db`.
 
-It doesn't remember that choice, so you have to do this each time you start it. When all is well, a green line there says how much was loaded.
+A green line then says how much was loaded and from where. The app uses that file from then on, also after a restart, so leave it where
+it is. **Use another file…** beside the green line changes it. While the chosen file is gone, for example with a drive, the app uses the
+one in the source folder if there is one.
 
 ### Updating
 
@@ -147,6 +149,8 @@ make install
 make rebuild-game-data
 make dev               # or make build, and install it again
 ```
+
+If you chose a copy of `game_data.db` somewhere else, the app keeps using that copy: replace it with the new file.
 
 Campaigns from older versions are brought up to date when they are opened, and an older app may not read them afterwards. Make a
 [backup](characters-and-files.md#backups) first.

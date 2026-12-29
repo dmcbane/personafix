@@ -99,48 +99,6 @@ pub(super) fn project_root() -> PathBuf {
         .unwrap_or_else(|_| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.."))
 }
 
-/// Resolve a path: absolute paths used as-is, relative paths resolved
-/// against the project root (not the working directory, which Tauri
-/// sets to src-tauri/).
-pub(super) fn resolve_path(path: &str) -> PathBuf {
-    let p = PathBuf::from(path);
-    if p.is_absolute() {
-        p
-    } else {
-        project_root().join(&p)
-    }
-}
-
-/// Debug command: check if a file exists and return info about paths.
-#[tauri::command]
-pub fn debug_check_file(path: String) -> Result<String, AppError> {
-    let abs_path = resolve_path(&path);
-    let cwd = std::env::current_dir()
-        .map(|p| p.display().to_string())
-        .unwrap_or_else(|_| "unknown".to_string());
-
-    let exists = abs_path.exists();
-    let is_file = abs_path.is_file();
-    let size = if exists {
-        std::fs::metadata(&abs_path)
-            .map(|m| format!("{} bytes", m.len()))
-            .unwrap_or_else(|e| format!("error: {e}"))
-    } else {
-        "N/A".to_string()
-    };
-
-    Ok(format!(
-        "Input path: {}\nProject root: {}\nWorking dir: {}\nResolved to: {}\nExists: {}\nIs file: {}\nSize: {}",
-        path,
-        project_root().display(),
-        cwd,
-        abs_path.display(),
-        exists,
-        is_file,
-        size
-    ))
-}
-
 #[tauri::command]
 pub async fn get_recent_campaigns(
     state: State<'_, AppState>,
