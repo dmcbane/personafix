@@ -1,7 +1,7 @@
 {
   "name": "personafix-desktop",
   "private": true,
-  "version": "0.150.0",
+  "version": "0.150.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,16 +10,16 @@
     "tauri": "tauri"
   },
   "dependencies": {
-    "@tauri-apps/api": "^2",
-    "@tauri-apps/plugin-dialog": "^2.7.0",
-    "@tauri-apps/plugin-shell": "^2",
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-dialog": "^2.9.0",
+    "@tauri-apps/plugin-shell": "^2.6.0",
     "pdfjs-dist": "^6.5.438",
     "react": "^19",
     "react-dom": "^19",
     "zustand": "^5.0.12"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2",
+    "@tauri-apps/cli": "^2.13.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "^4",

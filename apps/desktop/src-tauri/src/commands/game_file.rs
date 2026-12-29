@@ -125,12 +125,23 @@ pub(super) async fn open(file: &Path) -> Result<(SqlitePool, Print, i64), AppErr
         .pragma("trusted_schema", "OFF");
     let pool = SqlitePool::connect_with(options).await;
     let pool = pool.map_err(|e| failed(e.to_string()))?;
-    let (skills,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM skills_data")
-        .fetch_one(&pool)
-        .await
-        .map_err(|e| failed(format!("it doesn't look like game data: {e}")))?;
-    let print = print_of(file).map_err(|e| failed(e.to_string()))?;
-    Ok((pool, print, skills))
+    let looked = async {
+        let (skills,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM skills_data")
+            .fetch_one(&pool)
+            .await
+            .map_err(|e| failed(format!("it doesn't look like game data: {e}")))?;
+        let print = print_of(file).map_err(|e| failed(e.to_string()))?;
+        Ok((print, skills))
+    }
+    .await;
+    match looked {
+        Ok((print, skills)) => Ok((pool, print, skills)),
+        Err(e) => {
+            // Windows doesn't delete a file that is open.
+            pool.close().await;
+            Err(e)
+        }
+    }
 }
 
 /// `path`: what the player chose, which is remembered once it has been loaded. None: the campaign's
@@ -213,7 +224,10 @@ mod tests {
         }
 
         fn at(&self, name: &str) -> PathBuf {
-            self.folder.path().join(name)
+            // By its parts, as Windows separates them with another sign.
+            self.folder
+                .path()
+                .join(name.split('/').collect::<PathBuf>())
         }
 
         async fn game_data(&self, name: &str) -> PathBuf {
@@ -247,6 +261,42 @@ mod tests {
         }
     }
 
+    /// Windows moves no file that is open, and one is closed a moment after nobody uses it any more.
+    async fn moved(from: &Path, to: &Path) {
+        for _ in 0..100 {
+            if std::fs::rename(from, to).is_ok() {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        std::fs::rename(from, to).unwrap();
+    }
+
+    /// Or what is no game data couldn't be deleted on Windows.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_file_that_is_refused_is_closed() {
+        let computer = Computer::new();
+        let half = computer.game_data("half.db").await;
+        let all = std::fs::read(&half).unwrap();
+        std::fs::write(&half, &all[..all.len() / 2]).unwrap();
+        let other = computer.at("other.db");
+        let options = SqliteConnectOptions::new().filename(&other);
+        let pool = SqlitePool::connect_with(options.create_if_missing(true)).await;
+        let pool = pool.unwrap();
+        sqlx::query("CREATE TABLE a (b)")
+            .execute(&pool)
+            .await
+            .unwrap();
+        pool.close().await;
+        for file in [half, other] {
+            assert!(open(&file).await.is_err());
+            let all = std::fs::read_dir("/proc/self/fd").unwrap();
+            let mut all = all.filter_map(|f| std::fs::read_link(f.ok()?.path()).ok());
+            assert!(!all.any(|f| f == file), "{} is open", file.display());
+        }
+    }
+
     #[tokio::test]
     async fn the_file_chosen_last_is_found_again() {
         let mut computer = Computer::new();
@@ -257,7 +307,11 @@ mod tests {
         assert_eq!(computer.started().await.unwrap(), usual);
 
         // A name can have signs that mean something in an address.
-        for name in ["a.db", "100% mine?#.db"] {
+        let odd = match cfg!(windows) {
+            true => "100% mine%3F#.db",
+            false => "100% mine?#.db",
+        };
+        for name in ["a.db", odd] {
             let chosen = computer.game_data(name).await;
             let loaded = computer.load(Some(&chosen)).await.unwrap();
             assert!(loaded.not_remembered.is_none());
@@ -285,12 +339,13 @@ mod tests {
         let chosen = computer.game_data("drive.db").await;
         computer.load(Some(&chosen)).await.unwrap();
         let away = computer.at("away.db");
-        std::fs::rename(&chosen, &away).unwrap();
+        computer.state = AppState::new();
+        moved(&chosen, &away).await;
         let missing = computer.started().await.unwrap_err().message;
         assert!(missing.contains(chosen.to_str().unwrap()), "{missing}");
         let usual = computer.game_data("source/game_data.db").await;
         assert_eq!(computer.started().await.unwrap(), usual);
-        std::fs::rename(&away, &chosen).unwrap();
+        moved(&away, &chosen).await;
         assert_eq!(computer.started().await.unwrap(), chosen);
     }
 
@@ -337,10 +392,10 @@ mod tests {
 
         // While it is gone another one is used, and the player hears of it.
         let away = computer.at("away.db");
-        std::fs::rename(&a, &away).unwrap();
+        moved(&a, &away).await;
         let loaded = opened("one").await;
         assert_eq!((loaded.file, loaded.missing), (b, Some(a.clone())));
-        std::fs::rename(&away, &a).unwrap();
+        moved(&away, &a).await;
         assert_eq!(opened("one").await.file, a);
     }
 }

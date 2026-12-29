@@ -2,7 +2,7 @@ use super::*;
 use crate::commands::sheets::tests::{game, saves};
 use personafix_core::model::details::Media;
 use personafix_core::sheets::{self, Block, Column, Monitor, Options, Row, Section, Stat, Table};
-use typst::layout::{Abs, Frame, FrameItem, Point, Size, Transform};
+use typst::layout::{Abs, Point, Size, Transform};
 
 const PNG: &[u8] = include_bytes!("blank.png");
 
@@ -247,6 +247,16 @@ fn names_in_other_scripts_and_long_words_have_room() {
         "en",
     );
     assert!(odd.unwrap().problems[0].contains("No font"));
+}
+
+#[test]
+fn a_letter_whose_font_is_of_no_use_is_told_too() {
+    let useless = |_: &str| Arc::new(Fonts::with_a_useless_one('山'));
+    let document = with(vec![table(vec![row("山 a\u{200b}b", &[])])]);
+    let made = lay_out_with(&[(document, &[])], Paper::A4, "en", useless).unwrap();
+    assert!(read(&made).1);
+    assert_eq!(made.problems.len(), 1, "{:?}", made.problems);
+    assert!(made.problems[0].ends_with(": 山"), "{:?}", made.problems);
 }
 
 const JAPANESE: &str = "技能と能力の一覧";

@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use typst::diag::{FileError, FileResult, SourceDiagnostic};
 use typst::foundations::{Bytes, Datetime, Duration};
+use typst::layout::{Frame, FrameItem};
 use typst::syntax::{FileId, RootedPath, Source, VirtualPath, VirtualRoot};
 use typst::text::{Font, FontBook};
 use typst::utils::LazyHash;
@@ -167,20 +168,13 @@ fn lay_out_with(
     let data = json!({"paper": name, "fonts": fonts::families(language), "language": language, "documents": documents});
     let text = data.to_string();
     let fonts = fonts(&text);
-    let missing = fonts.missing(&text.replace('\u{200b}', ""));
+    let mut missing = fonts.missing(&text.replace('\u{200b}', ""));
     if let Some(needed) = fonts::needed(language, &text, &missing) {
         // A page of boxes helps nobody.
         return Err(AppError::validation(say!(
             "No font on this computer has the letters of this language. Install one, such as {needed}",
             needed
         )));
-    }
-    if !missing.is_empty() {
-        let shown: String = missing.iter().take(20).collect();
-        problems.push(say!(
-            "No font on this computer has these letters: {shown}",
-            shown
-        ));
     }
     files.insert(id("data.json"), Bytes::from_string(text));
     let template = include_str!("sheet.typ").to_string();
@@ -206,7 +200,34 @@ fn lay_out_with(
         }
     }
     let document = made.map_err(|e| failed(&e))?;
+    // A font can say that it has a letter, and be of no use.
+    for page in document.pages() {
+        boxes(&page.frame, &mut missing);
+    }
+    missing.sort_unstable();
+    missing.dedup();
+    if !missing.is_empty() {
+        let shown: String = missing.iter().take(20).collect();
+        problems.push(say!(
+            "No font on this computer has these letters: {shown}",
+            shown
+        ));
+    }
     Ok(Pages { document, problems })
+}
+
+/// The letters that came out as a box.
+fn boxes(frame: &Frame, out: &mut Vec<char>) {
+    for (_, item) in frame.items() {
+        match item {
+            FrameItem::Group(group) => boxes(&group.frame, out),
+            FrameItem::Text(text) => {
+                let odd = text.glyphs.iter().filter(|g| g.id == 0);
+                out.extend(odd.flat_map(|g| text.text[g.range()].chars()));
+            }
+            _ => {}
+        }
+    }
 }
 
 fn renumber(node: &mut serde_json::Value, first: usize) {

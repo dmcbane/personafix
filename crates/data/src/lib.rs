@@ -119,6 +119,15 @@ mod tests {
     use super::*;
     use personafix_core::say;
 
+    /// Git can give them other line endings on Windows. Then they have other checksums, and a
+    /// campaign made there can't be opened elsewhere.
+    #[test]
+    fn migrations_are_the_same_on_every_computer() {
+        for one in MIGRATOR.iter() {
+            assert!(!one.sql.contains('\r'), "{}", one.version);
+        }
+    }
+
     #[test]
     fn what_is_refused_keeps_its_parts_and_other_errors_stay_errors() {
         let refused = DataError::from(say!("{name} has a fixed price", name = "Rope"));

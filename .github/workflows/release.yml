@@ -4,9 +4,15 @@ on:
   push:
     tags:
       - "v*.*.*"
+  # A trial: builds and tests everything, and makes no release.
+  workflow_dispatch:
 
 permissions:
   contents: write
+
+env:
+  # The tag to release. Empty in a trial, also in one of a tag: it goes on after failed tests.
+  RELEASE: ${{ github.event_name == 'push' && github.ref_type == 'tag' && github.ref_name || '' }}
 
 jobs:
   build:
@@ -62,15 +68,18 @@ jobs:
           restore-keys: ${{ runner.os }}-cargo-release-
 
       - name: Run tests
-        run: cargo test
+        run: cargo test --no-fail-fast
 
+      # A trial goes on after a failed test, to find all that is wrong at once.
       - name: Build Tauri app
+        if: success() || (failure() && github.event_name == 'workflow_dispatch')
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           projectPath: apps/desktop
-          tagName: ${{ github.ref_name }}
+          # Without one no release is made.
+          tagName: ${{ env.RELEASE }}
           releaseName: "personafix ${{ github.ref_name }}"
           releaseBody: |
             See the [CHANGELOG](https://github.com/${{ github.repository }}/blob/main/CHANGELOG.md) for details.
@@ -79,6 +88,7 @@ jobs:
 
       # After the step above, which makes the draft that this is added to.
       - name: Build and add the server of the online hub
+        if: success() || (failure() && github.event_name == 'workflow_dispatch')
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -88,4 +98,5 @@ jobs:
             windows) file=personafix-hub-windows.exe; cp target/release/personafix-hub.exe "$file" ;;
             *) file=personafix-hub-${{ matrix.target }}; cp target/release/personafix-hub "$file" ;;
           esac
-          gh release upload "${{ github.ref_name }}" "$file" --clobber
+          if [ -z "$RELEASE" ]; then echo "A trial: $file isn't added to a release"; exit 0; fi
+          gh release upload "$RELEASE" "$file" --clobber

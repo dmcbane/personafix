@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.150.1] - 2026-12-29
+
+### Fixed
+
+- The installers can be built again.
+- Campaigns made on Windows can be opened on other computers, and the other way round.
+- On Windows, a player package that can't be used leaves no file behind.
+- A sheet tells which letters it can't show also if a font on the computer turns out to be of no use.
+
 ## [0.150.0] - 2026-12-29
 
 ### Added

@@ -78,7 +78,7 @@ Frontend: React 19 + TypeScript + Vite + Tailwind CSS + Zustand. Character store
 - **CI** (`.github/workflows/ci.yml`): Runs on push to main and PRs. Tests, clippy, fmt check, TypeScript type check, translations, `crates/core` for WASM, the sample plugins and the SR6 extractor.
 - **Release** (`.github/workflows/release.yml`): Triggered by `v*.*.*` tags. Builds Tauri installers for Linux, macOS, Windows via `tauri-apps/tauri-action`. Creates draft GitHub Release with artifacts.
 
-To release: tag the version of `Cargo.toml`, `git tag vX.Y.Z && git push --tags`
+To release: first a trial on all three systems, `gh workflow run release.yml` (makes no release), then tag the version of `Cargo.toml`, `git tag vX.Y.Z && git push --tags`
 
 ## Licensing
 

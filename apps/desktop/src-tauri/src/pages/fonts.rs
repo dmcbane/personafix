@@ -100,6 +100,24 @@ impl Fonts {
         }
     }
 
+    /// With one that says it has a letter, and can't be read.
+    #[cfg(test)]
+    pub(super) fn with_a_useless_one(letter: char) -> Self {
+        let mut fonts = Fonts::own();
+        let mut book = FontBook::from_fonts(OWN.iter());
+        let mut info = OWN[0].info().clone();
+        info.family = "Useless".into();
+        info.coverage = typst::text::Coverage::from_vec(vec![u32::from(letter)]);
+        book.push(info);
+        fonts.faces.push(Face::File {
+            path: PathBuf::from("/nowhere"),
+            index: 0,
+            font: OnceLock::new(),
+        });
+        fonts.book = LazyHash::new(book);
+        fonts
+    }
+
     fn with_those_of_the_computer() -> Self {
         let mut fonts = Fonts::own();
         let mut book = FontBook::from_fonts(OWN.iter());

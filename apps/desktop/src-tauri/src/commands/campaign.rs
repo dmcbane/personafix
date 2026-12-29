@@ -309,7 +309,12 @@ mod tests {
     async fn a_campaign_file_is_not_trusted() {
         let folder = tempfile::tempdir().unwrap();
         // Odd names are names, and not options for the database.
-        let file = folder.path().join("a?mode=memory&b.srx");
+        let name = match cfg!(windows) {
+            // It has no names with a question mark.
+            true => "a%3Fmode=memory&b#.srx",
+            false => "a?mode=memory&b.srx",
+        };
+        let file = folder.path().join(name);
         let made = options(&file).create_if_missing(true);
         let pool = SqlitePool::connect_with(made).await.unwrap();
         create_campaign_db(&pool, "c1", "Mine", "SR5")

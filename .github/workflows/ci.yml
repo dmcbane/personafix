@@ -89,6 +89,10 @@ jobs:
           node tools/i18n/check.mjs
           node --test 'tools/i18n/*.test.mjs'
 
+      - name: Test that the Tauri packages fit each other
+        working-directory: .
+        run: node --test tools/tauri_versions.test.mjs
+
       # Node reads TypeScript by itself.
       - name: Test the dice
         run: node --test 'apps/desktop/test/*.test.mjs'
