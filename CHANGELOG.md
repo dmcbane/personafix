@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The app works out how the pages of a file are numbered in print. Where it can't, or is wrong, you can correct it.
 - Only this computer knows the folder. Nothing of the books goes into a campaign, an export, a player package or onto a hub.
 
+### Fixed
+
+- The plugins page no longer says for a moment that no plugins are installed while it is still reading them.
+
 ## [0.149.0] - 2026-12-28
 
 ### Added

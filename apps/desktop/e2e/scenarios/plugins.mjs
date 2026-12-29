@@ -35,6 +35,11 @@ export default ({ page, shot, newCampaign, temp }) => {
   return {
     async "Plugins are looked at, switched on, and change nothing by themselves"() {
       await newCampaign("SR5");
+      // Other scenarios leave theirs.
+      await page.evaluate(async () => {
+        const { invoke } = window.__TAURI_INTERNALS__;
+        for (const { id } of await invoke("list_plugins")) await invoke("remove_plugin", { id });
+      });
       await page.click("Plugins…");
       await page.text("No plugins are installed.");
       await page.fill("Path of a folder or zip file", join(root, "docs"));
@@ -53,6 +58,24 @@ export default ({ page, shot, newCampaign, temp }) => {
         await page.until(`${name} to be on`, (l) => document.querySelector(`[aria-label="${l}"]`)?.checked, `Use ${name}`);
       }
       await shot("plugins-list");
+      await page.click("← Back");
+      // Nothing is said about them before they are known.
+      await page.evaluate(() => {
+        const tauri = window.__TAURI_INTERNALS__;
+        const asked = tauri.invoke;
+        tauri.invoke = async (cmd, args) => {
+          if (cmd === "list_plugins") {
+            await new Promise((known) => { window.pluginsKnown = known; });
+            tauri.invoke = asked;
+          }
+          return asked(cmd, args);
+        };
+      });
+      await page.click("Plugins…");
+      await page.until("the plugins to be asked for", () => !!window.pluginsKnown);
+      check(!(await page.evaluate(() => document.body.innerText.includes("No plugins are installed."))), "no plugins, before they are known");
+      await page.evaluate(() => window.pluginsKnown());
+      await page.text("Homemade things");
       await page.click("← Back");
 
       const file = join(saves, readdirSync(saves).filter((f) => f.endsWith(".chum5")).sort()[0]);

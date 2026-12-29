@@ -20,7 +20,8 @@ export default function PluginManager({ campaign, edition, onBack }: {
   edition: Edition;
   onBack: () => void;
 }) {
-  const [all, setAll] = useState<InstalledPlugin[]>([]);
+  // None: not known yet.
+  const [all, setAll] = useState<InstalledPlugin[] | null>(null);
   const [path, setPath] = useState("");
   const [offer, setOffer] = useState<{ path: string; plugin: PluginOffer } | null>(null);
   const [notes, setNotes] = useState<Said[]>([]);
@@ -120,7 +121,7 @@ export default function PluginManager({ campaign, edition, onBack }: {
           )}
         </div>
 
-        {all.map(({ id, plugin, broken, state }) => (
+        {all?.map(({ id, plugin, broken, state }) => (
           <div key={id} className="bg-cyber-card border border-cyber-border rounded-lg p-4 space-y-3">
             {plugin && <About plugin={plugin} />}
             {broken !== null && <p className="text-sm text-cyber-red break-words">{t("{id} can't be used: {broken}", { id, broken: said(broken) })}</p>}
@@ -160,7 +161,7 @@ export default function PluginManager({ campaign, edition, onBack }: {
             </div>
           </div>
         ))}
-        {all.length === 0 && <p className="text-sm text-cyber-text-dim">{t("No plugins are installed.")}</p>}
+        {all?.length === 0 && <p className="text-sm text-cyber-text-dim">{t("No plugins are installed.")}</p>}
       </div>
     </div>
   );
