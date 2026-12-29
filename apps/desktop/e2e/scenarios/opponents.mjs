@@ -108,7 +108,52 @@ export default ({ page, shot, newCampaign }) => {
     await saved(id, "the saved one", (f) => f.fighters.length === 1 && f.fighters[0].physical_boxes === 5);
   }
 
+  /** Somebody from the books, who comes back as a character that the players don't know of. */
+  async function comesBack(edition) {
+    await newCampaign(edition);
+    const id = await campaign();
+    const { books } = await invoke("list_opponents", { campaignId: id, edition, house: {} });
+    // With implants, so that there is something to add up.
+    const one = books.find((o) => o.lines.some((l) => l.label === "Augmentations") && o.attributes.some((a) => a.value > a.natural));
+    if (!one) throw new Error("no opponent with implants");
+    await master();
+    await page.click("New opponent…");
+    await begin(one.id);
+    await page.click("Make a character of them…");
+    await page.text(`Make a character of ${one.name}?`);
+    await page.until("the metatypes", () => document.querySelector('dialog select[aria-label="Metatype"]')?.options.length > 1);
+    await shot(`opponents-${edition.toLowerCase()}-comes-back`);
+    await page.click("Make the character");
+    await page.text(`${one.name} is a character of this campaign now`);
+    await shot(`opponents-${edition.toLowerCase()}-came-back`);
+    const [made] = await invoke("list_characters", { campaignId: id });
+    same("the mark", [made.name, made.gm_only], [one.name, true]);
+    await page.click("Close");
+    // It is on the screen, on the other side, and doesn't come with the group.
+    await page.until("it among the characters", (n) => [...document.querySelectorAll("section")].some((s) => s.innerText.includes("Game master only") && s.innerText.includes(n)), one.name);
+    if (await page.evaluate(() => [...document.querySelectorAll("button")].some((b) => b.innerText.includes("The whole group joins")))) throw new Error("the group has somebody");
+    await page.click("← Back");
+    await page.text("// Game master only");
+    await page.click("Open");
+    await page.text("⚔ Play");
+    const sheet = await invoke("get_character", { id: made.id });
+    same("the Essence", sheet.computed_attributes.essence, Math.round(Number(one.essence) * 100));
+    if (!sheet.base.notes.includes(one.lines[0].texts[0])) throw new Error("the block isn't in the notes");
+  }
+
   return {
+    async "Opponents: one of SR4 comes back as a character"() {
+      await comesBack("SR4");
+    },
+
+    async "Opponents: one of SR5 comes back as a character"() {
+      await comesBack("SR5");
+    },
+
+    async "Opponents: one of SR6 comes back as a character"() {
+      await comesBack("SR6");
+    },
+
     "SR4 opponents: a group from the books and its lieutenant": () => fromBooks("SR4", 2),
     "SR5 opponents: a group from the books and its lieutenant": () => fromBooks("SR5", 2),
     "SR6 opponents: a group from the books and its lieutenant": () => fromBooks("SR6", 2),

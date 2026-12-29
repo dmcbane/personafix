@@ -10,17 +10,32 @@ use sqlx::sqlite::SqliteConnectOptions;
 use sqlx::{SqliteConnection, SqlitePool};
 use tauri::State;
 
-use super::get_pool;
+use super::{deletion::is_there, get_pool};
 use crate::error::AppError;
 use crate::state::AppState;
 
 /// The ids of those that are marked, and of their spirits, pets and the like.
 pub(crate) async fn marked(pool: &SqlitePool) -> Result<BTreeSet<String>, AppError> {
+    marked_in(&mut *pool.acquire().await?).await
+}
+
+/// What only is marked because of this character gets a mark of its own, as that is about to go.
+pub(crate) async fn owner_goes(db: &mut SqliteConnection, id: &str) -> Result<(), AppError> {
+    let marked = marked_in(db).await?;
+    if marked.contains(id) {
+        for one in &marked {
+            set(db, one, true).await?;
+        }
+    }
+    Ok(())
+}
+
+async fn marked_in(db: &mut SqliteConnection) -> Result<BTreeSet<String>, AppError> {
     let all: Vec<(String, bool, Option<String>)> = sqlx::query_as(
         "SELECT c.id, c.gm_only, b.racial_limits_json \
          FROM characters c JOIN character_base b ON b.character_id = c.id",
     )
-    .fetch_all(pool)
+    .fetch_all(db)
     .await?;
     let mut marked = BTreeSet::new();
     let mut owned = vec![];
@@ -75,11 +90,26 @@ pub(crate) async fn may_be_sent(pool: &SqlitePool, id: &str) -> Result<(), AppEr
     }
 }
 
-/// The same for a character in a campaign that may not be open. One whose file is gone is known to
-/// nobody here any more.
-pub(crate) async fn may_be_shared(file: &Path, id: &str) -> Result<(), AppError> {
+/// The same for a character in a campaign that may not be open. `open`: the one that is. If the file
+/// was moved, only that one can tell.
+pub(crate) async fn may_be_shared(
+    file: &Path,
+    id: &str,
+    open: Option<&SqlitePool>,
+) -> Result<(), AppError> {
+    let mut known = false;
+    if let Some(open) = open {
+        may_be_sent(open, id).await?;
+        known = is_there(open, id).await.is_ok();
+    }
     if !file.exists() {
-        return Ok(());
+        return match known {
+            true => Ok(()),
+            false => Err(AppError::validation(say!(
+                "The campaign that this character is from isn't where it was, so the app can't tell \
+                 whether it is for the game master only. Open that campaign first"
+            ))),
+        };
     }
     let options = SqliteConnectOptions::new()
         .filename(file)
@@ -177,6 +207,16 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn what_a_deleted_one_owned_stays_marked() {
+        let pool = campaign().await;
+        crate::commands::deletion::delete_character_db(&pool, "b")
+            .await
+            .unwrap();
+        let all: Vec<_> = marked(&pool).await.unwrap().into_iter().collect();
+        assert_eq!(all, ["c"]);
+    }
+
+    #[tokio::test]
     async fn a_marked_one_is_not_sent() {
         let pool = campaign().await;
         let folder = tempfile::tempdir().unwrap();
@@ -206,23 +246,33 @@ mod tests {
     async fn a_copy_that_is_there_already_is_not_shared() {
         let folder = tempfile::tempdir().unwrap();
         let file = folder.path().join("a.srx");
-        assert!(may_be_shared(&file, "b").await.is_ok());
+        // It isn't there, so only the campaign in view can tell.
+        let open = campaign().await;
+        for (view, id, may) in [
+            (None, "a", false),
+            (Some(&open), "a", true),
+            (Some(&open), "b", false),
+            (Some(&open), "d", false),
+        ] {
+            let done = may_be_shared(&file, id, view).await;
+            assert_eq!(done.is_ok(), may, "{id}");
+        }
         let options = SqliteConnectOptions::new().filename(&file);
         let there = SqlitePool::connect_with(options.create_if_missing(true));
         let there = there.await.unwrap();
         personafix_data::MIGRATOR.run(&there).await.unwrap();
         let there = fill(there).await;
-        may_be_shared(&file, "a").await.unwrap();
-        let refused = may_be_shared(&file, "b").await.unwrap_err();
+        may_be_shared(&file, "a", None).await.unwrap();
+        let refused = may_be_shared(&file, "b", None).await.unwrap_err();
         assert!(refused.message.contains("game master only"), "{refused}");
 
         // An older one has no marks. One that can't be read may have some.
         let old = "ALTER TABLE characters DROP COLUMN gm_only";
         sqlx::query(old).execute(&there).await.unwrap();
         there.close().await;
-        may_be_shared(&file, "b").await.unwrap();
+        may_be_shared(&file, "b", None).await.unwrap();
         std::fs::write(&file, "").unwrap();
-        assert!(may_be_shared(&file, "b").await.is_err());
+        assert!(may_be_shared(&file, "b", None).await.is_err());
     }
 
     #[tokio::test]

@@ -117,7 +117,7 @@
   "Font Size": "Tamanho da fonte",
   "Open a player package": "Abrir um pacote de jogador",
   "Player package": "Pacote de jogador",
-  "A copy of this character is still on {hubs}, where others may read it. Open the character to delete it there.": "Uma cópia deste personagem ainda está em {hubs}, onde outras pessoas talvez possam lê-la. Abra o personagem para excluí-la de lá.",
+  "A copy of {name} is still on {hubs}, where others may read it. Open the character to delete it there.": "Uma cópia de {name} ainda está em {hubs}, onde outras pessoas talvez possam lê-la. Abra o personagem para excluí-la de lá.",
   "Open a player package…": "Abrir um pacote de jogador…",
   "Game master only": "Só para o mestre",
   "{name} is for the game master only": "{name} é só para o mestre",

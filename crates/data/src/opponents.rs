@@ -34,7 +34,7 @@ fn rated(text: &str) -> Option<(u32, u32)> {
 }
 
 /// The parts between commas that aren't in brackets.
-fn pieces(text: &str) -> Vec<&str> {
+pub(crate) fn pieces(text: &str) -> Vec<&str> {
     let (mut depth, mut from, mut all) = (0, 0, Vec::new());
     for (at, c) in text.char_indices() {
         match c {
@@ -71,12 +71,13 @@ fn skill(text: &str) -> Option<OpponentSkill> {
     let (plain, inside) = brackets(text);
     let (name, rating) = plain.rsplit_once(' ').unwrap_or(("", &plain));
     let mut rating: u32 = rating.parse().ok()?;
+    let mut natural = 0;
     let mut notes: Vec<String> = Vec::new();
     for part in inside {
         // A number can begin with a plus, too.
         match (part.starts_with('+'), notes.last_mut(), part.parse()) {
             (true, Some(last), _) => *last = format!("{last} {part}"),
-            (false, _, Ok(augmented)) => rating = augmented,
+            (false, _, Ok(augmented)) => (natural, rating) = (rating, augmented),
             _ => notes.push(part.to_string()),
         }
     }
@@ -99,6 +100,7 @@ fn skill(text: &str) -> Option<OpponentSkill> {
         name,
         group,
         rating,
+        natural,
         note: notes.join(", "),
         attribute: String::new(),
     })

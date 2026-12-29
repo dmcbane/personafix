@@ -1836,7 +1836,7 @@ export interface Opponent {
   armor: number | null;
   limits: string;
   movement: string;
-  skills: { name: string; group: boolean; rating: number; note: string; attribute: string }[];
+  skills: { name: string; group: boolean; rating: number; natural?: number; note: string; attribute: string }[];
   lines: { label: string; texts: string[] }[];
 }
 

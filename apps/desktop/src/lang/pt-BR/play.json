@@ -1186,5 +1186,24 @@
     "other": "{n} caixas",
     "many": "{n} caixas"
   },
-  "another dose": "mais uma dose"
+  "another dose": "mais uma dose",
+  "{name} is a character of this campaign now": "{name} agora é um personagem desta campanha",
+  "The whole stat block is in the character's notes.": "A ficha completa do oponente está nas notas do personagem.",
+  "Have a look at this:": "Confira isto:",
+  "Open the character": "Abrir o personagem",
+  "Make a character of {name}?": "Fazer de {name} um personagem?",
+  "Make the character": "Criar o personagem",
+  "Making the character…": "Criando o personagem…",
+  "For somebody who comes back. The character has the attributes, skills and belongings of the stat block, and can get karma, nuyen and damage of its own. The opponent stays as it is.": "Para alguém que volta. O personagem tem os atributos, as perícias e os pertences do oponente e pode receber karma, neoienes e dano próprios. O oponente fica como está.",
+  "Name of the character": "Nome do personagem",
+  "Stat blocks often don't say the metatype. Their numbers count as they are, whatever you choose.": "As fichas de oponentes muitas vezes não dizem o metatipo. Os números valem como estão, seja qual for a escolha.",
+  "Make a character of them…": "Fazer disso um personagem…",
+  "Make a character of {name}": "Fazer de {name} um personagem",
+  "The block has no Essence that can be read, so it is 6": "A ficha não tem uma Essência legível, então ela é 6",
+  "Of “{all}” it has the first": "De “{all}”, tem o primeiro",
+  "{name} is {rating}, and {more} with augmentations in the block": "{name} é {rating}, e {more} com as melhorias na ficha do oponente",
+  "Only in the notes, as the game data doesn't have it by this name: {all}": "Só nas notas, pois os dados de jogo não o têm com este nome: {all}",
+  "{attribute} is {value}, and {printed} in the block": "{attribute} é {value}, e {printed} na ficha do oponente",
+  "The character needs a name": "O personagem precisa de um nome",
+  "The opponent is for another edition than the campaign": "O oponente é de outra edição que não a da campanha"
 }

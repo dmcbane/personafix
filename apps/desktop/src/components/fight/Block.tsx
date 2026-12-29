@@ -114,7 +114,7 @@ export function BlockEditor({ edition, block, fighting = false, onChange }: { ed
             <span key={i} className="flex items-center gap-1 text-xs">
               {name("skills/skills", s.name)}{s.group && ` (${t("group")})`}{s.note && ` (${s.note})`}
               <input type="number" aria-label={t("Rating of {name}", { name: name("skills/skills", s.name) })} min={0} max={30} value={s.rating}
-                onChange={(e) => skill(i, { rating: Math.min(30, Math.max(0, Math.trunc(Number(e.target.value)) || 0)) })} className={`${field} w-14`} />
+                onChange={(e) => skill(i, { natural: 0, rating: Math.min(30, Math.max(0, Math.trunc(Number(e.target.value)) || 0)) })} className={`${field} w-14`} />
               <RemoveButton name={name("skills/skills", s.name)} onClick={() => set({ skills: block.skills.filter((_, j) => j !== i) })} />
             </span>
           ))}

@@ -13,7 +13,7 @@ import IcLine from "./IcLine";
 import { Monitor, small } from "./parts";
 
 /** Someone in the fight. `saved`: a character of the campaign. */
-export default function Row({ edition, fighter, now, saved, host, inside, affected, pass, next, tied, onChange, onDamage, onScore, onActed, onRead, onRemove, onAnother, onKeep }: {
+export default function Row({ edition, fighter, now, saved, host, inside, affected, pass, next, tied, onChange, onDamage, onScore, onActed, onRead, onRemove, onAnother, onKeep, onCharacter }: {
   edition: Edition;
   fighter: Fighter;
   now: Now;
@@ -35,6 +35,8 @@ export default function Row({ edition, fighter, now, saved, host, inside, affect
   onRemove: () => void;
   onAnother: () => void;
   onKeep: (block: Opponent) => void;
+  /** To make a character of it. */
+  onCharacter: (block: Opponent) => void;
 }) {
   const [text, setText] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
@@ -113,6 +115,7 @@ export default function Row({ edition, fighter, now, saved, host, inside, affect
               <button className={button} aria-label={editing ? t("Finish changing {name}", { name: fighter.name }) : t("Change {name}", { name: fighter.name })} onClick={() => setEditing(!editing)}>{editing ? t("Done") : t("Change")}</button>
               <button className={button} aria-label={t("One more like {name}", { name: fighter.name })} onClick={onAnother}>{t("One more")}</button>
               <button className={button} aria-label={t("Save {name} for later", { name: fighter.name })} onClick={() => onKeep(block)}>{t("Save for later")}</button>
+              <button className={button} aria-label={t("Make a character of {name}", { name: fighter.name })} onClick={() => onCharacter({ ...block, name: fighter.name })}>{t("Make a character of them…")}</button>
             </div>
           </div>
         </details>

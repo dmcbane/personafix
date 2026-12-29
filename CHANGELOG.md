@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.149.0] - 2026-12-28
+
+### Added
+
+- "Make a character of them…" at an opponent: a stat block becomes a character of the campaign that can come back, with its
+  attributes, skills, implants, gear, spells and powers as far as the game data has them. The app says what is missing or
+  comes to something else than the book prints, and the whole block is in the character's notes.
+
+### Fixed
+
+- Spirits and pets of a character for the game master only stay marked when that character is deleted.
+- A copy on a hub can't be shared if the campaign it was sent from isn't where it was and isn't open, as the app then can't
+  tell whether its character is for the game master only.
+- Marking a character for the game master only also says which copies of its spirits and pets are still on a hub.
+- A player package is checked before it is saved, and campaigns with long names can be packed.
+- A player package with too much in it is refused before it takes up the memory.
+
 ## [0.148.0] - 2026-12-28
 
 ### Added

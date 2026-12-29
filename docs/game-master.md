@@ -14,6 +14,15 @@ them. To set up a campaign and run a session step by step, read [Running a campa
   be changed before they join and in the fight, where each has a copy of its own. "Save for later"
   keeps one in the campaign file (`opponents`, migration 17); an entry of a book is never changed.
   Someone invented who helps the group: untick "On the other side" at them.
+- **Opponents who come back.** "Make a character of them…", at an opponent before or in a fight, makes a character of the
+  campaign from the stat block. It is marked for the [game master only](campaign-guide.md#characters-that-the-players-dont-know-of)
+  unless you untick that, and is on the other side. From then on it can get karma, nuyen, gear and damage like any other.
+  - Attributes and skills are those without augmentations, which are added by its implants and powers. Essence is what is printed.
+    Edge is the Professional Rating, as far as the metatype allows it.
+  - Implants, gear, weapons, spells and powers are taken from the game data if it has them by the printed name. Extras such as
+    "w/ laser sight" and initiation aren't added.
+  - The app then lists what it didn't find and which attributes come to something else than the book prints. Add what matters to you by
+    hand. The whole stat block is in the character's notes.
 - **Prime runners.** The books only have rules to build them, so they are characters of the campaign.
   Tick "On the other side" at one: it doesn't join with the whole group, and that outlasts the fight.
   Neither do those that are for the [game master only](campaign-guide.md#characters-that-the-players-dont-know-of).

@@ -252,6 +252,13 @@ async fn what_is_wrong_leaves_nothing_behind() {
     sqlx::query(trigger).execute(&pool).await.unwrap();
     pool.close().await;
 
+    // Each could be read, but not all of them.
+    let mut big = good[1].1.clone();
+    big.resize(12 << 20, b' ');
+    let mut many = good.clone();
+    many[1].1 = big.clone();
+    many.extend([1, 2].map(|n| (custom_file(n), big.clone())));
+    let commas = [b"[0", &b",0".repeat(MOST_PARTS)[..], b"]"].concat();
     let mut more = good.clone();
     more.push(("../../evil".to_string(), vec![]));
     for (what, all) in [
@@ -270,6 +277,8 @@ async fn what_is_wrong_leaves_nothing_behind() {
         ("another kind", changed(KNOWN_AS, "campaign")),
         ("another edition", changed("\"SR5\"", "\"SR4\"")),
         ("a name of two lines", changed("Rain City", "Rain\\nCity")),
+        ("many big texts", many),
+        ("many parts", with(1, "custom_data/0.json", &commas)),
         ("no manifest", with(0, "custom_data/1.json", b"{}")),
     ] {
         let bad = master.at("bad.personafix");
@@ -294,4 +303,51 @@ async fn another_file_is_not_written_over() {
     std::fs::write(&other, "Mine").unwrap();
     assert!(make(&parts, None, &other).await.is_err());
     assert_eq!(std::fs::read_to_string(&other).unwrap(), "Mine");
+}
+
+#[tokio::test]
+async fn any_campaign_can_be_opened_by_the_players() {
+    let master = Computer::new();
+    let game = game_data(master.folder.path()).await;
+    // Only opponents are in it.
+    let ours = master.custom(ID, &game, "Rope").await;
+    let folder = own_folders(&master.here.list).place(ID).unwrap();
+    for file in std::fs::read_dir(&folder).unwrap() {
+        let path = file.unwrap().path();
+        if path.file_name().unwrap().to_string_lossy().contains("gear") {
+            std::fs::remove_file(path).unwrap();
+        }
+    }
+    let opponents = format!(r#"{{"opponents": [{{"id": "o2", "name": "{SECRET}"}}]}}"#);
+    std::fs::write(folder.join("custom_opponents.json"), opponents).unwrap();
+    let list = add(&master.here.list, &game, Edition::SR5, &folder).await;
+    let list = list.unwrap().into_iter().map(|c| c.data);
+    let ours = list.into_iter().find(|d| d.id == ours.id).unwrap();
+    let campaign = campaign(Some(house(vec![ours]))).await;
+    // Longer than a name on a hub, and with a joined emoji.
+    let name = format!("{} 👩\u{200d}🚀", "Rain City ".repeat(15));
+    sqlx::query("UPDATE campaigns SET name = ?")
+        .bind(&name)
+        .execute(&campaign)
+        .await
+        .unwrap();
+    let parts = gather(&master.here.list, Some(&game), &campaign, None).await;
+    let mut parts = parts.unwrap();
+    let notes: Vec<_> = parts.notes.iter().map(|n| n.to_string()).collect();
+    assert_eq!(notes, ["The opponents of Ours stay with you"]);
+    let file = master.at("rain.personafix");
+    make(&parts, Some(&game), &file).await.unwrap();
+    assert_eq!(Package::read(&file).unwrap().manifest.name, name);
+    let player = Computer::new();
+    unpack(&player.here, &file, true, None).await.unwrap();
+
+    // What the players couldn't open isn't written, and what was there stays.
+    let before = std::fs::read(&file).unwrap();
+    let one = Bundle::of(&custom::read(&folder).unwrap(), Edition::SR5).unwrap();
+    parts.custom = vec![one; MOST_FOLDERS + 1];
+    assert!(make(&parts, None, &file).await.is_err());
+    assert_eq!(std::fs::read(&file).unwrap(), before);
+    let new = master.at("new.personafix");
+    assert!(make(&parts, None, &new).await.is_err());
+    assert!(!new.exists());
 }

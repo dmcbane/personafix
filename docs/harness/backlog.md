@@ -472,6 +472,8 @@ printing and Chummer's data differ, **the book wins** (PF-42, above).
 - id: PF-58 status: blocked deps: [PF-50]  desc: Take what a session changed back from an actor that FoundryVTT saved: damage, Edge spent, nuyen and karma, shown side by side and entered only when confirmed. Waits for Dale: is it worth having?
   accept: a saved actor of each of the three systems proposes the differences; confirmed ones are entries of the ledger; a file of someone else is refused.
 
+- id: PF-59 status: todo   deps: [PF-45]  desc: The user chooses a folder with their own book PDFs in the app, and can open the PDF at the page of a rule, weapon, spell and so on. Asked for by Dale on 2026-12-29, "at some point". Builds on PF-45 (the **i** beside a name shows book, page and text), which finds PDFs by their titles, but only in `vendor/` and through `make extract-texts`. To decide first: a viewer in the app or the system's own; whether the texts are then read from that folder too, without `make`; how the printed page is matched to the page of the file.
+  accept: the folder is remembered on this computer only; each book found or missing is listed and can be put right by hand; the **i** opens the right page of a book of each edition; without PDFs all is as now; a hub upload, an export and a player package hold neither the PDFs nor their folder.
 - id: PF-44 status: dropped deps: []       desc: The web version, phase 2 of the first plan. Dale, 2026-12-27: not wanted; the hub does what phones need from a server.
 
 **Left out, with the reason:** `essencemodifierpostexpression` (Chummer never uses it; reported on import); Chummer's XSL sheets

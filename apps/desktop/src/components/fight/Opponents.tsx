@@ -9,11 +9,13 @@ import { BlockEditor, blank } from "./Block";
 import { Count, small } from "./parts";
 
 /** Opponents from the books, saved ones and new ones. Each can be changed before it comes into the fight. */
-export default function Opponents({ campaign, edition, house, onAdd }: {
+export default function Opponents({ campaign, edition, house, onAdd, onCharacter }: {
   campaign: string;
   edition: Edition;
   house: HouseRules;
   onAdd: (block: Opponent, count: number) => void;
+  /** To make a character of it. */
+  onCharacter: (block: Opponent) => void;
 }) {
   const [all, setAll] = useState<{ books: Opponent[]; own: Opponent[] } | null>(null);
   const [error, setError] = useState("");
@@ -85,6 +87,7 @@ export default function Opponents({ campaign, edition, house, onAdd }: {
         <Count label={t("How many")} value={count} least={1} most={20} onChange={setCount} />
         <button className={button} disabled={!ready} onClick={() => onAdd(trimmed, count)}>{t("Add to the fight")}</button>
         <button className={button} disabled={!ready} onClick={save}>{mine ? t("Save the changes") : t("Save for later")}</button>
+        <button className={button} disabled={!ready} onClick={() => onCharacter(trimmed)}>{t("Make a character of them…")}</button>
         {mine && <button className={button} onClick={() => run(async () => { await invoke("delete_opponent", { campaignId: campaign, id: block.id }); setBlock(blank(edition)); }, t("{name} is deleted.", { name: block.name }))}>{t("Delete it")}</button>}
       </div>
       <p className={small}>{tn(count, "{n} opponent in the group that is named above. Their rating is also their Edge.", "{n} opponents in the group that is named above. Their rating is also their Edge.")}</p>

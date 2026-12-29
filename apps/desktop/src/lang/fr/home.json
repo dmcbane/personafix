@@ -117,7 +117,7 @@
   "Font Size": "Taille de police",
   "Open a player package": "Ouvrir un paquet de joueur",
   "Player package": "Paquet de joueur",
-  "A copy of this character is still on {hubs}, where others may read it. Open the character to delete it there.": "Une copie de ce personnage est encore sur {hubs}, où d’autres peuvent peut-être la lire. Ouvre le personnage pour l’y supprimer.",
+  "A copy of {name} is still on {hubs}, where others may read it. Open the character to delete it there.": "Une copie de {name} est encore sur {hubs}, où d’autres peuvent peut-être la lire. Ouvre le personnage pour l’y supprimer.",
   "Open a player package…": "Ouvrir un paquet de joueur…",
   "Game master only": "Réservé au MJ",
   "{name} is for the game master only": "{name} est réservé au MJ",

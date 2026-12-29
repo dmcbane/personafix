@@ -15,7 +15,6 @@ use personafix_core::model::{
 };
 use personafix_core::say;
 use personafix_data::custom::{self, About, Bundle, Folder, Own};
-use personafix_hub::protocol::is_name;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::SqlitePool;
@@ -44,7 +43,9 @@ fn custom_file(n: usize) -> String {
     format!("custom_data/{n}.json")
 }
 
-const BIGGEST_TEXT: u64 = 64 << 20;
+/// All texts together, unpacked, and how many entries and values they can have.
+const BIGGEST_TEXTS: u64 = 32 << 20;
+const MOST_PARTS: usize = 2_000_000;
 const BIGGEST_GAME_DATA: u64 = 512 << 20;
 const MOST_FOLDERS: usize = 100;
 
@@ -246,6 +247,8 @@ async fn make(parts: &Parts, game: Option<&SqlitePool>, out: &Path) -> Result<()
         std::io::copy(&mut File::open(&copy)?, &mut zip).map_err(cant_write)?;
     }
     zip.finish().map_err(cant_write)?;
+    // Better to hear it now than from the players.
+    Package::read(new.path())?;
     new.persist(out).map_err(cant_write)?;
     Ok(())
 }
@@ -272,27 +275,42 @@ fn archive(path: &Path) -> Result<ZipArchive<File>, AppError> {
     ZipArchive::new(file).map_err(|_| refused(say!("This isn't a player package of this app")))
 }
 
-fn text_of(zip: &mut ZipArchive<File>, name: &str) -> Result<Vec<u8>, AppError> {
+/// What the texts of a package may still take.
+struct Left {
+    bytes: u64,
+    parts: usize,
+}
+
+fn text_of(zip: &mut ZipArchive<File>, name: &str, left: &mut Left) -> Result<Vec<u8>, AppError> {
     let entry = zip.by_name(name).map_err(|e| match e {
         ZipError::FileNotFound => refused(say!("This isn't a player package of this app")),
         e => cant_read(e),
     })?;
     let mut bytes = vec![];
     entry
-        .take(BIGGEST_TEXT + 1)
+        .take(left.bytes + 1)
         .read_to_end(&mut bytes)
         .map_err(cant_read)?;
-    match bytes.len() as u64 > BIGGEST_TEXT {
-        true => Err(refused(say!("The file is too big"))),
-        false => Ok(bytes),
-    }
+    let opens = |b: &&u8| matches!(**b, b',' | b'[' | b'{');
+    let parts = bytes.iter().filter(opens).count();
+    let bytes_left = left.bytes.checked_sub(bytes.len() as u64);
+    let (Some(b), Some(p)) = (bytes_left, left.parts.checked_sub(parts)) else {
+        return Err(refused(say!("The file is too big")));
+    };
+    *left = Left { bytes: b, parts: p };
+    Ok(bytes)
 }
 
 impl Package {
     fn read(path: &Path) -> Result<Self, AppError> {
         let mut zip = archive(path)?;
-        let manifest: Manifest = serde_json::from_slice(&text_of(&mut zip, MANIFEST)?)
-            .map_err(|_| refused(say!("This isn't a player package of this app")))?;
+        let mut left = Left {
+            bytes: BIGGEST_TEXTS,
+            parts: MOST_PARTS,
+        };
+        let manifest: Manifest =
+            serde_json::from_slice(&text_of(&mut zip, MANIFEST, &mut left)?)
+                .map_err(|_| refused(say!("This isn't a player package of this app")))?;
         if manifest.personafix != KNOWN_AS {
             return Err(refused(say!("This isn't a player package of this app")));
         }
@@ -315,8 +333,9 @@ impl Package {
             )));
         }
         let Manifest { name, start, .. } = &manifest;
-        let odd = |m: &String| m.chars().count() > 200 || m.chars().any(char::is_control);
-        if !is_name(name) || start.method.as_ref().is_some_and(odd) {
+        // A campaign can be called anything else, however long.
+        let lines = |m: &String| m.chars().any(char::is_control);
+        if name.trim().is_empty() || lines(name) || start.method.as_ref().is_some_and(lines) {
             return Err(refused(say!("A name in the package can't be used")));
         }
         if let Some(house) = &start.house
@@ -326,7 +345,7 @@ impl Package {
         }
         let mut custom = vec![];
         for n in 0..folders {
-            let bundle = Bundle::parse(&text_of(&mut zip, &custom_file(n))?)?;
+            let bundle = Bundle::parse(&text_of(&mut zip, &custom_file(n), &mut left)?)?;
             if bundle.edition != manifest.edition {
                 return Err(refused(say!(
                     "The custom data in the package is for another edition"

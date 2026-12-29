@@ -70,7 +70,10 @@ Tick **Game master only** at a character on the campaign's screen. It then has a
 - it isn't printed together with characters that the players know, except in the **Summary for the game master**;
 - it doesn't join a fight with **The whole group joins**.
 
-Spirits, pets and the like of such a character are marked with it. The mark isn't a lock: whoever has your campaign file
+To bring back somebody from a stat block, use [**Make a character of them…**](game-master.md#what-it-reads-and-what-it-changes) on the
+game master's screen. Such characters are marked from the start.
+
+Spirits, pets and the like of a marked character are marked with it. The mark isn't a lock: whoever has your campaign file
 can read everything.
 
 ## 3. Invite the players

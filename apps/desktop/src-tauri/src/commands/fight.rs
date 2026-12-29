@@ -1,15 +1,17 @@
 //! The fight that the game master runs in a campaign, see [`Fight`].
 
+use personafix_core::ledger::projection;
 use personafix_core::model::{
-    edition::Edition, fight::Fight, host::IcKind, house_rules::HouseRules, opponent::Opponent,
-    tactics::Maneuver,
+    attributes::RacialLimits, details::Extras, edition::Edition, fight::Fight, host::IcKind,
+    house_rules::HouseRules, opponent::Opponent, said::Said, tactics::Maneuver,
 };
 use personafix_core::say;
-use personafix_data::{ic, opponents, tactics};
+use personafix_data::{ic, opponents, packs::recurring, tactics};
 use sqlx::SqlitePool;
 use tauri::State;
 
-use super::{get_pool, house_rules::game_for};
+use super::character::add_marked_character;
+use super::{get_pool, house_rules::game_for, no_game_data, rules_for_edition};
 use crate::error::AppError;
 use crate::state::AppState;
 
@@ -212,12 +214,94 @@ pub async fn delete_opponent(
     delete_opponent_db(&get_pool(&state).await?, &campaign_id, &id).await
 }
 
+#[derive(Debug, serde::Serialize)]
+pub struct NewCharacter {
+    pub id: String,
+    /// What the game master should look at.
+    pub notes: Vec<Said>,
+}
+
+/// `limits`: of the metatype that the game master has chosen. The stat block is kept in the notes.
+pub async fn make_character_of_opponent_db(
+    pool: &SqlitePool,
+    game: &SqlitePool,
+    campaign: &str,
+    house: HouseRules,
+    opponent: &Opponent,
+    limits: RacialLimits,
+    gm_only: bool,
+) -> Result<NewCharacter, AppError> {
+    if opponent.name.trim().is_empty() {
+        return Err(AppError::validation(say!("The character needs a name")));
+    }
+    let edition = limits.edition;
+    let of: Option<String> = sqlx::query_scalar("SELECT edition FROM campaigns WHERE id = ?")
+        .bind(campaign)
+        .fetch_optional(pool)
+        .await?;
+    if of != Some(edition.to_string()) {
+        return Err(AppError::validation(say!(
+            "The opponent is for another edition than the campaign"
+        )));
+    }
+    let mut new_id = || uuid::Uuid::new_v4().to_string();
+    let (mut draft, mut notes) = recurring::character(game, opponent, limits, &mut new_id).await?;
+    if let Some(build) = &mut draft.build {
+        build.house = house;
+    }
+    let mut base = draft.as_base();
+    base.id = new_id();
+    base.campaign_id = campaign.to_string();
+    base.name = opponent.name.trim().to_string();
+    base.notes = recurring::as_text(opponent);
+    let rules = rules_for_edition(&edition)?;
+    let now = projection::project(&base, &[], rules.as_ref());
+    notes.splice(
+        0..0,
+        recurring::differences(opponent, &now.computed_attributes),
+    );
+    add_marked_character(pool, &base, &[], &[], &Extras::default(), gm_only).await?;
+    Ok(NewCharacter { id: base.id, notes })
+}
+
+/// `name`: of the character, who may be called something else than the block.
+#[tauri::command]
+pub async fn make_character_of_opponent(
+    campaign_id: String,
+    house: HouseRules,
+    mut opponent: Opponent,
+    name: String,
+    limits: RacialLimits,
+    gm_only: bool,
+    state: State<'_, AppState>,
+) -> Result<NewCharacter, AppError> {
+    let pool = get_pool(&state).await?;
+    let game = game_for(&state, limits.edition, &house).await?;
+    let game = game.ok_or_else(no_game_data)?;
+    opponent.name = name;
+    make_character_of_opponent_db(
+        &pool,
+        &game,
+        &campaign_id,
+        house,
+        &opponent,
+        limits,
+        gm_only,
+    )
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::commands::campaign::create_campaign_db;
+    use crate::commands::character::{get_character_db, list_characters_db};
+    use crate::commands::metatypes::get_racial_limits_for;
+    use crate::commands::test_support::setup_game_data_db;
     use crate::commands::test_support::setup_test_db;
+    use personafix_core::model::attributes::Metatype;
     use personafix_core::model::fight::Fighter;
+    use personafix_core::model::opponent::{Line, OpponentSkill, Rated};
 
     fn one(id: &str) -> Fighter {
         Fighter {
@@ -291,6 +375,66 @@ mod tests {
         delete_opponent_db(&pool, "a", "2").await.unwrap();
         assert!(delete_opponent_db(&pool, "a", "2").await.is_err());
         assert_eq!(own_opponents_db(&pool, "a").await.unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn an_opponent_becomes_a_character_of_the_campaign() {
+        let pool = setup_test_db().await;
+        create_campaign_db(&pool, "a", "Pond", "SR5").await.unwrap();
+        let game = setup_game_data_db().await;
+        let codes = ["BOD", "AGI", "REA", "STR", "WIL", "LOG", "INT", "CHA"];
+        let mut goose = Opponent {
+            name: "Goose ".to_string(),
+            rating: 3,
+            essence: "4.5".to_string(),
+            attributes: codes
+                .map(|code| Rated {
+                    code: code.to_string(),
+                    natural: 3,
+                    value: if code == "AGI" { 5 } else { 3 },
+                })
+                .to_vec(),
+            skills: vec![OpponentSkill {
+                name: "Pistols".to_string(),
+                rating: 4,
+                ..Default::default()
+            }],
+            lines: vec![Line {
+                label: "Augmentations".to_string(),
+                texts: vec!["Rubber wings".to_string()],
+            }],
+            ..Default::default()
+        };
+        let limits = get_racial_limits_for(&Edition::SR5, &Metatype::Ork).unwrap();
+        let make = async |of: &Opponent, limits: &RacialLimits, hidden| {
+            let house = HouseRules::default();
+            let limits = limits.clone();
+            make_character_of_opponent_db(&pool, &game, "a", house, of, limits, hidden).await
+        };
+        let made = make(&goose, &limits, true).await.unwrap();
+        let notes: Vec<_> = made.notes.iter().map(|n| n.to_string()).collect();
+        assert_eq!(notes[0], "AGI is 3, and 5 in the block");
+        assert!(notes[1].contains("Rubber wings"), "{notes:?}");
+        let now = get_character_db(&pool, &made.id).await.unwrap();
+        assert_eq!(
+            (&*now.base.name, now.base.metatype),
+            ("Goose", Metatype::Ork)
+        );
+        assert!(now.base.notes.contains("Augmentations: Rubber wings"));
+        assert_eq!(now.computed_attributes.essence, 450);
+        assert_eq!((now.total_karma_spent, now.nuyen), (0, 0));
+
+        make(&goose, &limits, false).await.unwrap();
+        let all = list_characters_db(&pool, "a").await.unwrap();
+        let mut marks: Vec<_> = all.iter().map(|c| c.gm_only).collect();
+        marks.sort();
+        assert_eq!(marks, [false, true]);
+
+        let other = get_racial_limits_for(&Edition::SR4, &Metatype::Ork).unwrap();
+        assert!(make(&goose, &other, true).await.is_err());
+        goose.name = " ".to_string();
+        assert!(make(&goose, &limits, true).await.is_err());
+        assert_eq!(list_characters_db(&pool, "a").await.unwrap().len(), 2);
     }
 
     #[tokio::test]

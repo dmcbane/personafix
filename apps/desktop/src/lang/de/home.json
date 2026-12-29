@@ -117,7 +117,7 @@
   "Font Size": "Schriftgröße",
   "Open a player package": "Spielerpaket öffnen",
   "Player package": "Spielerpaket",
-  "A copy of this character is still on {hubs}, where others may read it. Open the character to delete it there.": "Eine Kopie dieses Charakters ist noch auf {hubs}, wo andere sie vielleicht lesen können. Öffne den Charakter, um sie dort zu löschen.",
+  "A copy of {name} is still on {hubs}, where others may read it. Open the character to delete it there.": "Eine Kopie von {name} ist noch auf {hubs}, wo andere sie vielleicht lesen können. Öffne den Charakter, um sie dort zu löschen.",
   "Open a player package…": "Spielerpaket öffnen…",
   "Game master only": "Nur für die Spielleitung",
   "{name} is for the game master only": "{name} ist nur für die Spielleitung",

@@ -1184,5 +1184,24 @@
     "other": "{n} cases",
     "many": "{n} cases"
   },
-  "another dose": "une dose de plus"
+  "another dose": "une dose de plus",
+  "{name} is a character of this campaign now": "{name} est maintenant un personnage de cette campagne",
+  "The whole stat block is in the character's notes.": "Le profil complet est dans les notes du personnage.",
+  "Have a look at this:": "À vérifier :",
+  "Open the character": "Ouvrir le personnage",
+  "Make a character of {name}?": "Faire de {name} un personnage ?",
+  "Make the character": "Créer le personnage",
+  "Making the character…": "Création du personnage…",
+  "For somebody who comes back. The character has the attributes, skills and belongings of the stat block, and can get karma, nuyen and damage of its own. The opponent stays as it is.": "Pour quelqu’un qui revient. Le personnage a les attributs, les compétences et les biens du profil, et peut recevoir son propre karma, ses nuyens et ses dommages. L’adversaire reste tel quel.",
+  "Name of the character": "Nom du personnage",
+  "Stat blocks often don't say the metatype. Their numbers count as they are, whatever you choose.": "Les profils ne disent souvent pas le métatype. Leurs valeurs comptent telles quelles, quel que soit ton choix.",
+  "Make a character of them…": "En faire un personnage…",
+  "Make a character of {name}": "Faire de {name} un personnage",
+  "The block has no Essence that can be read, so it is 6": "Le profil n’a pas d’Essence lisible, elle est donc de 6",
+  "Of “{all}” it has the first": "De « {all} », il a le premier",
+  "{name} is {rating}, and {more} with augmentations in the block": "{name} est de {rating}, et de {more} avec les augmentations dans le profil",
+  "Only in the notes, as the game data doesn't have it by this name: {all}": "Seulement dans les notes, car les données de jeu ne l’ont pas sous ce nom : {all}",
+  "{attribute} is {value}, and {printed} in the block": "{attribute} est de {value}, et de {printed} dans le profil",
+  "The character needs a name": "Le personnage a besoin d’un nom",
+  "The opponent is for another edition than the campaign": "L’adversaire est pour une autre édition que la campagne"
 }

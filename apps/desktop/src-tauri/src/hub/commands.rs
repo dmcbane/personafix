@@ -602,13 +602,6 @@ fn hub_name(known: &Known, copy: &Copy) -> String {
 
 /// Whether the whole group sees it, or only the game master.
 pub async fn share(keep: &Keep, hub: &str, id: &str, shared: bool) -> Result<(), AppError> {
-    if shared {
-        let known = keep.known()?;
-        let copy = known.copies.iter().find(|c| c.is(hub, id));
-        if let Some(from) = copy.and_then(|c| c.source.as_ref()) {
-            may_be_shared(Path::new(&from.file), &from.character).await?;
-        }
-    }
     let _lock = keep.lock(hub).await?;
     let line = Line::to(keep, hub)?;
     let path = format!("{}/shared", at(id)?);
@@ -1133,12 +1126,12 @@ pub async fn hub_share(
     shared: bool,
 ) -> Result<(), AppError> {
     let keep = Keep::own()?;
-    // The campaign in view may have been moved since the character was sent.
-    if let (true, Ok(pool)) = (shared, get_pool(&state).await) {
+    if shared {
         let known = keep.known()?;
         let copy = known.copies.iter().find(|c| c.is(&hub, &id));
         if let Some(from) = copy.and_then(|c| c.source.as_ref()) {
-            may_be_sent(&pool, &from.character).await?;
+            let open = get_pool(&state).await.ok();
+            may_be_shared(Path::new(&from.file), &from.character, open.as_ref()).await?;
         }
     }
     share(&keep, &hub, &id, shared).await

@@ -423,12 +423,17 @@ function App() {
     try {
       setStillShared("");
       await invoke("set_game_master_only", { characterId, only });
+      const before = new Set(characters.filter((c) => c.gm_only).map((c) => c.id));
       await listCharacters(campaign.id);
-      if (only) {
-        const { own, elsewhere } = await invoke<{ own: Sent[]; elsewhere: Sent[] }>("hub_to_go", { characterId });
+      // Its spirits and pets are marked with it.
+      const marked = only ? useCharacterStore.getState().characters.filter((c) => c.gm_only && !before.has(c.id)) : [];
+      const shared: string[] = [];
+      for (const one of marked) {
+        const { own, elsewhere } = await invoke<{ own: Sent[]; elsewhere: Sent[] }>("hub_to_go", { characterId: one.id });
         const there = [...new Set([...own, ...elsewhere].map((c) => c.hub_name))];
-        if (there.length > 0) setStillShared(t("A copy of this character is still on {hubs}, where others may read it. Open the character to delete it there.", { hubs: there.join(", ") }));
+        if (there.length > 0) shared.push(t("A copy of {name} is still on {hubs}, where others may read it. Open the character to delete it there.", { name: one.name, hubs: there.join(", ") }));
       }
+      setStillShared(shared.join(" "));
       setError(null);
     } catch (err) {
       setError(fmtErr(err));

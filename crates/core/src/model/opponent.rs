@@ -52,6 +52,8 @@ pub struct OpponentSkill {
     pub group: bool,
     /// With what augmentations add.
     pub rating: u32,
+    /// Without that. 0: nothing is added.
+    pub natural: u32,
     /// Such as "Street +2".
     pub note: String,
     /// The code of its attribute. "": not known, as for a group with several.

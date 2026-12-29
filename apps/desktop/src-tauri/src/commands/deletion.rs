@@ -4,6 +4,7 @@ use personafix_core::model::said::Said;
 use personafix_core::say;
 use sqlx::{Connection, SqliteConnection, SqlitePool};
 
+use super::game_master_only;
 use crate::error::AppError;
 
 /// Whatever has the id of its character.
@@ -54,6 +55,7 @@ pub async fn delete_character_db(pool: &SqlitePool, id: &str) -> Result<Option<S
 async fn delete_all(db: &mut SqliteConnection, id: &str) -> Result<(), AppError> {
     // Nobody else writes before the end, and nobody ever sees the file without the guard.
     let mut db = db.begin_with("BEGIN IMMEDIATE").await?;
+    game_master_only::owner_goes(&mut db, id).await?;
     // The history can only be added to, except here, where all of one character's goes. What the
     // file says that the guard is doesn't matter: nothing from the file is ever run.
     sqlx::query("DROP TRIGGER IF EXISTS main.ledger_no_delete")

@@ -18,6 +18,7 @@ import Member from "./Group";
 import { NO_CHASE } from "../../chase";
 import ChaseCard from "./ChaseCard";
 import HostCard from "./HostCard";
+import MakeCharacter from "./MakeCharacter";
 import Opponents from "./Opponents";
 import { card, small } from "./parts";
 import PlaceCard, { type Somebody } from "../place/PlaceCard";
@@ -143,6 +144,8 @@ export default function FightView({ campaign, house, people, onOpen, onBack }: {
     saves.later(id, () => invoke("record_condition", { characterId: id, condition }));
   };
   /** Stays if something can't be saved, until the game master says that it may be lost. */
+  /** Whom to make a character of. */
+  const [becoming, setBecoming] = useState<Opponent | null>(null);
   const leave = async (then: () => void) => {
     if (await saves.now()) then();
     else setLeaving(() => then);
@@ -237,6 +240,7 @@ export default function FightView({ campaign, house, people, onOpen, onBack }: {
       onRemove={() => update(without(fight, fighter.id))}
       onAnother={() => update(another(fight, fighter.id, id))}
       onKeep={keep}
+      onCharacter={setBecoming}
     />
     </Seen>
   );
@@ -330,11 +334,22 @@ export default function FightView({ campaign, house, people, onOpen, onBack }: {
                 <button className={button} onClick={() => setEnding(false)}>{t("Cancel")}</button>
               </div>
             )}
-            {adding === "opponent" && <Opponents campaign={campaign.id} edition={edition} house={house} onAdd={enter} />}
+            {adding === "opponent" && <Opponents campaign={campaign.id} edition={edition} house={house} onAdd={enter} onCharacter={setBecoming} />}
             {adding === "hub" && <FromHub edition={edition} there={fight.fighters} onAdd={add} onRead={(hub, one) => setReading({ hub, one })} />}
           </div>
         </section>
       </div>
+      {becoming && (
+        <MakeCharacter
+          campaign={campaign.id}
+          edition={edition}
+          house={house}
+          block={becoming}
+          onMade={(id) => update({ ...fight, foes: [...fight.foes, id] })}
+          onOpen={(id) => { setBecoming(null); void leave(() => onOpen(id)); }}
+          onClose={() => setBecoming(null)}
+        />
+      )}
     </div>
   );
 }

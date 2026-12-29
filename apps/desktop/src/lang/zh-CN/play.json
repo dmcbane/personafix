@@ -1143,5 +1143,24 @@
   "{n} box | {n} boxes": {
     "other": "{n}格"
   },
-  "another dose": "又一剂"
+  "another dose": "又一剂",
+  "{name} is a character of this campaign now": "{name} 现在是此战役的角色",
+  "The whole stat block is in the character's notes.": "对手的完整数据在角色的笔记中。",
+  "Have a look at this:": "请查看以下内容：",
+  "Open the character": "打开角色",
+  "Make a character of {name}?": "把 {name} 变成角色？",
+  "Make the character": "创建角色",
+  "Making the character…": "正在创建角色…",
+  "For somebody who comes back. The character has the attributes, skills and belongings of the stat block, and can get karma, nuyen and damage of its own. The opponent stays as it is.": "用于会再次登场的人。该角色拥有对手数据中的属性、技能和物品，并可有自己的业力、新円和伤害。原来的对手保持不变。",
+  "Name of the character": "角色名称",
+  "Stat blocks often don't say the metatype. Their numbers count as they are, whatever you choose.": "对手数据常常不写明种族。无论你选择什么，数值都保持原样。",
+  "Make a character of them…": "变成角色…",
+  "Make a character of {name}": "把 {name} 变成角色",
+  "The block has no Essence that can be read, so it is 6": "数据中没有可读取的精华，因此为 6",
+  "Of “{all}” it has the first": "“{all}”中取第一个",
+  "{name} is {rating}, and {more} with augmentations in the block": "{name} 为 {rating}，对手数据中含强化为 {more}",
+  "Only in the notes, as the game data doesn't have it by this name: {all}": "仅在笔记中，因为游戏数据中没有此名称：{all}",
+  "{attribute} is {value}, and {printed} in the block": "{attribute} 为 {value}，对手数据中为 {printed}",
+  "The character needs a name": "角色需要名称",
+  "The opponent is for another edition than the campaign": "该对手与战役属于不同版本"
 }

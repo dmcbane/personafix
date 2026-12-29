@@ -226,5 +226,6 @@
   "Who can read this copy has changed. Look at it again": "能阅读此副本的人已改变。请重新查看",
   "The character has a copy on this hub by now. Go back and update that one": "该角色在此中心已有一份副本。请返回并更新那一份",
   "Nothing was sent: your group can read this copy, probably since you shared it from another computer. If the group is to have it like this, send it again": "没有发送任何内容：你的小组能阅读此副本，很可能是因为你从另一台电脑共享了它。如果要让小组看到这些内容，请重新发送",
-  "Nothing was sent: your group can't read this copy any more, probably since you stopped sharing it from another computer. You can send it again": "没有发送任何内容：你的小组已不能再阅读此副本，很可能是因为你从另一台电脑停止了共享。你可以重新发送"
+  "Nothing was sent: your group can't read this copy any more, probably since you stopped sharing it from another computer. You can send it again": "没有发送任何内容：你的小组已不能再阅读此副本，很可能是因为你从另一台电脑停止了共享。你可以重新发送",
+  "The campaign that this character is from isn't where it was, so the app can't tell whether it is for the game master only. Open that campaign first": "此角色所属的战役已不在原处，因此应用无法判断它是否仅限主持人。请先打开该战役"
 }

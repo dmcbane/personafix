@@ -117,7 +117,7 @@
   "Font Size": "字号",
   "Open a player package": "打开玩家包",
   "Player package": "玩家包",
-  "A copy of this character is still on {hubs}, where others may read it. Open the character to delete it there.": "此角色的副本仍在 {hubs} 上，其他人可能可以读取。请打开该角色以从那里删除。",
+  "A copy of {name} is still on {hubs}, where others may read it. Open the character to delete it there.": "{name} 的副本仍在 {hubs} 上，其他人可能可以读取。请打开该角色以从那里删除。",
   "Open a player package…": "打开玩家包…",
   "Game master only": "仅限主持人",
   "{name} is for the game master only": "{name} 仅限主持人",

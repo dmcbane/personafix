@@ -117,7 +117,7 @@
   "Font Size": "文字サイズ",
   "Open a player package": "プレイヤーパッケージを開く",
   "Player package": "プレイヤーパッケージ",
-  "A copy of this character is still on {hubs}, where others may read it. Open the character to delete it there.": "このキャラクターのコピーがまだ{hubs}にあり、他の人が読める可能性があります。そこから削除するには、キャラクターを開いてください。",
+  "A copy of {name} is still on {hubs}, where others may read it. Open the character to delete it there.": "{name}のコピーがまだ{hubs}にあり、他の人が読める可能性があります。そこから削除するには、キャラクターを開いてください。",
   "Open a player package…": "プレイヤーパッケージを開く…",
   "Game master only": "GM専用",
   "{name} is for the game master only": "{name}はGM専用",

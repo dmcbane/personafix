@@ -1141,5 +1141,24 @@
   "{n} box | {n} boxes": {
     "other": "{n}ボックス"
   },
-  "another dose": "もう一服"
+  "another dose": "もう一服",
+  "{name} is a character of this campaign now": "{name}はこのキャンペーンのキャラクターになりました",
+  "The whole stat block is in the character's notes.": "敵のデータ全体がキャラクターのメモに入っています。",
+  "Have a look at this:": "確認してください：",
+  "Open the character": "キャラクターを開く",
+  "Make a character of {name}?": "{name}をキャラクターにしますか？",
+  "Make the character": "キャラクターを作成",
+  "Making the character…": "キャラクターを作成中…",
+  "For somebody who comes back. The character has the attributes, skills and belongings of the stat block, and can get karma, nuyen and damage of its own. The opponent stays as it is.": "再登場する相手のためのものです。敵のデータの能力値、技能、所持品を持ち、独自のカルマ、新円、ダメージを受けられます。元の敵はそのまま残ります。",
+  "Name of the character": "キャラクターの名前",
+  "Stat blocks often don't say the metatype. Their numbers count as they are, whatever you choose.": "敵のデータにはメタタイプが書かれていないことがよくあります。何を選んでも数値はそのまま使われます。",
+  "Make a character of them…": "キャラクターにする…",
+  "Make a character of {name}": "{name}をキャラクターにする",
+  "The block has no Essence that can be read, so it is 6": "読み取れるエッセンスがないため、6になります",
+  "Of “{all}” it has the first": "「{all}」のうち最初のものを持ちます",
+  "{name} is {rating}, and {more} with augmentations in the block": "{name}は{rating}で、敵のデータでは強化込みで{more}です",
+  "Only in the notes, as the game data doesn't have it by this name: {all}": "この名前ではゲームデータにないため、メモにだけあります：{all}",
+  "{attribute} is {value}, and {printed} in the block": "{attribute}は{value}で、敵のデータでは{printed}です",
+  "The character needs a name": "キャラクターには名前が必要です",
+  "The opponent is for another edition than the campaign": "この敵はキャンペーンと別の版のものです"
 }

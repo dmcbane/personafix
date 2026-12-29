@@ -991,5 +991,7 @@ pub fn offer_items(
     kit.finish(draft)
 }
 
+pub mod recurring;
+
 #[cfg(test)]
 mod tests;
