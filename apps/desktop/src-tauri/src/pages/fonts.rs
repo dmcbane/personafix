@@ -129,7 +129,9 @@ impl Fonts {
                 fontdb::Source::Binary(_) => continue,
             };
             let info = found.with_face_data(face.id, FontInfo::new);
-            if let Some(info) = info.flatten() {
+            if let Some(info) = info.flatten()
+                && !only_boxes(&face.post_script_name, &info)
+            {
                 book.push(info);
                 fonts.faces.push(Face::File {
                     path,
@@ -164,6 +166,14 @@ impl Fonts {
         }
     }
 
+    /// The fonts that say they have a letter.
+    #[cfg(test)]
+    pub(super) fn who_has(&self, letter: char) -> Vec<&str> {
+        let all = (0..self.faces.len()).filter_map(|i| self.book.info(i));
+        let those = all.filter(|info| info.coverage.contains(u32::from(letter)));
+        those.map(|info| info.family.as_str()).collect()
+    }
+
     /// Letters that no font here has.
     pub fn missing(&self, text: &str) -> Vec<char> {
         let mut odd: Vec<char> = text.chars().filter(|c| !c.is_control()).collect();
@@ -175,6 +185,14 @@ impl Fonts {
         });
         odd
     }
+}
+
+/// A font for when there is no other: it has a box for every letter, so none would seem to be
+/// missing. macOS comes with one.
+pub(super) fn only_boxes(name: &str, info: &FontInfo) -> bool {
+    /// Never a letter, so no other font has it.
+    const NONE: u32 = 0x1fffe;
+    name.trim_start_matches('.').starts_with("LastResort") || info.coverage.contains(NONE)
 }
 
 fn has(font: &Font, c: char) -> bool {

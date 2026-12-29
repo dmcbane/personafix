@@ -3,6 +3,7 @@ use crate::commands::sheets::tests::{game, saves};
 use personafix_core::model::details::Media;
 use personafix_core::sheets::{self, Block, Column, Monitor, Options, Row, Section, Stat, Table};
 use typst::layout::{Abs, Point, Size, Transform};
+use typst::text::{Coverage, FontInfo};
 
 const PNG: &[u8] = include_bytes!("blank.png");
 
@@ -246,7 +247,22 @@ fn names_in_other_scripts_and_long_words_have_room() {
         Paper::A4,
         "en",
     );
-    assert!(odd.unwrap().problems[0].contains("No font"));
+    let odd = odd.unwrap().problems;
+    let fonts = Fonts::of("\u{10FFFD}");
+    let who = fonts.who_has('\u{10FFFD}');
+    assert!(odd.iter().any(|p| p.contains("No font")), "{odd:?} {who:?}");
+}
+
+/// macOS has one that shows a box for each letter there can be.
+#[test]
+fn a_font_that_claims_everything_is_left_out() {
+    let mut info = FontInfo::new(include_bytes!("../../fonts/NotoSans-Regular.ttf"), 0).unwrap();
+    assert!(!fonts::only_boxes("NotoSans-Regular", &info));
+    for name in ["LastResort", ".LastResort", "LastResortHE-Regular"] {
+        assert!(fonts::only_boxes(name, &info), "{name}");
+    }
+    info.coverage = Coverage::from_vec((0..=0x10ffff).collect());
+    assert!(fonts::only_boxes("Another", &info));
 }
 
 #[test]

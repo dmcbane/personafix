@@ -14,7 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The installers can be built again.
 - Campaigns made on Windows can be opened on other computers, and the other way round.
 - On Windows, a player package that can't be used leaves no file behind.
-- A sheet tells which letters it can't show also if a font on the computer turns out to be of no use.
+- A sheet tells which letters it can't show also if a font on the computer turns out to be of no use,
+  or only shows boxes, like one that macOS comes with.
+- On Windows, a hub no longer keeps many large answers in memory for somebody who doesn't read them.
 
 ## [0.150.0] - 2026-12-29
 

@@ -1,6 +1,7 @@
 //! Who may be connected at the same time, and how much of what is large there may be at once.
 
 use std::collections::{BTreeMap, HashMap};
+use std::io::IoSlice;
 use std::net::IpAddr;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
@@ -20,6 +21,9 @@ const LARGE: usize = 3;
 const PATIENCE: Duration = Duration::from_secs(60);
 /// How long nothing may move on a line.
 pub const STILL: Duration = Duration::from_secs(20);
+/// How much the system is given at once. Windows takes all of it, however much that is, and an
+/// answer that is out of our hands has no place among the large ones any more.
+const PIECE: usize = 64 << 10;
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -265,7 +269,8 @@ impl<S: AsyncWrite + Unpin> AsyncWrite for Line<S> {
         cx: &mut Context<'_>,
         buf: &[u8],
     ) -> Poll<std::io::Result<usize>> {
-        let done = Pin::new(&mut self.stream).poll_write(cx, buf);
+        let piece = &buf[..buf.len().min(PIECE)];
+        let done = Pin::new(&mut self.stream).poll_write(cx, piece);
         self.watch(done, cx)
     }
 
@@ -274,9 +279,22 @@ impl<S: AsyncWrite + Unpin> AsyncWrite for Line<S> {
     fn poll_write_vectored(
         mut self: Pin<&mut Self>,
         cx: &mut Context<'_>,
-        bufs: &[std::io::IoSlice<'_>],
+        bufs: &[IoSlice<'_>],
     ) -> Poll<std::io::Result<usize>> {
-        let done = Pin::new(&mut self.stream).poll_write_vectored(cx, bufs);
+        let mut room = PIECE;
+        let fits = |b: &&IoSlice<'_>| {
+            let left = room.checked_sub(b.len());
+            room = left.unwrap_or(0);
+            left.is_some()
+        };
+        let whole = bufs.iter().take_while(fits).count();
+        // Empty ones say nothing: a write of nothing would look like the end.
+        if bufs[..whole].iter().all(|b| b.is_empty())
+            && let Some(large) = bufs.get(whole)
+        {
+            return self.poll_write(cx, large);
+        }
+        let done = Pin::new(&mut self.stream).poll_write_vectored(cx, &bufs[..whole]);
         self.watch(done, cx)
     }
 
@@ -396,5 +414,64 @@ mod tests {
         });
         Line::new(near).write_all(&[0; 64]).await.unwrap();
         reader.await.unwrap();
+    }
+
+    /// Takes all it is given at once, as Windows does, and remembers how much that was.
+    #[derive(Default)]
+    struct Greedy(Vec<usize>);
+
+    impl AsyncWrite for Greedy {
+        fn poll_write(
+            mut self: Pin<&mut Self>,
+            _: &mut Context<'_>,
+            buf: &[u8],
+        ) -> Poll<std::io::Result<usize>> {
+            self.0.push(buf.len());
+            Poll::Ready(Ok(buf.len()))
+        }
+
+        fn poll_write_vectored(
+            mut self: Pin<&mut Self>,
+            _: &mut Context<'_>,
+            bufs: &[IoSlice<'_>],
+        ) -> Poll<std::io::Result<usize>> {
+            let all = bufs.iter().map(|b| b.len()).sum();
+            self.0.push(all);
+            Poll::Ready(Ok(all))
+        }
+
+        fn is_write_vectored(&self) -> bool {
+            true
+        }
+
+        fn poll_flush(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+            Poll::Ready(Ok(()))
+        }
+
+        fn poll_shutdown(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+            Poll::Ready(Ok(()))
+        }
+    }
+
+    #[tokio::test]
+    async fn the_system_gets_an_answer_in_pieces() {
+        let answer = vec![0; 3 * PIECE + 5];
+        let mut line = Line::new(Greedy::default());
+        line.write_all(&answer).await.unwrap();
+        assert_eq!(line.stream.0, [PIECE, PIECE, PIECE, 5]);
+
+        // A head and a body, and one with nothing in front.
+        for (head, first) in [(100, 100), (0, PIECE), (PIECE, PIECE)] {
+            let mut line = Line::new(Greedy::default());
+            let head = vec![0; head];
+            let bufs = [IoSlice::new(&head), IoSlice::new(&answer)];
+            assert_eq!(line.write_vectored(&bufs).await.unwrap(), first);
+        }
+        // Small ones stay together.
+        let mut line = Line::new(Greedy::default());
+        let small = [IoSlice::new(&[0; 7]), IoSlice::new(&[0; 8])];
+        assert_eq!(line.write_vectored(&small).await.unwrap(), 15);
+        let none = [IoSlice::new(&[]); 2];
+        assert_eq!(line.write_vectored(&none).await.unwrap(), 0);
     }
 }
