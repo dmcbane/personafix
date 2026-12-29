@@ -161,7 +161,7 @@ Campaigns from older versions are brought up to date when they are opened, and a
 
 ### Optional: texts from your own books
 
-`make extract-texts` lets the app show what your own PDFs say about a thing, see [Texts from your own books](book-texts.md).
+`make extract-texts` lets the app show what your own PDFs say about a thing, see [Your own books in the app](book-texts.md). Opening the PDFs themselves needs no such step.
 
 ## 4. All commands for game data
 

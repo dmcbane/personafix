@@ -85,6 +85,7 @@ Open the character and click **⚔ Play**. What you find there depends on the ed
 | Weapons | fire, reload, and count ammunition |
 | Magic and resonance | cast, sustain and resist drain; keep spirits, sprites, foci and preparations |
 | Matrix and vehicles | devices, programs, marks and noise, drones and their damage |
+| The rules | click the **i** beside a name; with [your own PDFs](book-texts.md) it opens the book at the page |
 | Everything else | drugs and addiction, statuses in SR6, changing form |
 
 What you spend and the damage you take are saved with the character and are still there next time. The score of an Initiative roll and the list of

@@ -18,6 +18,7 @@ export default [
   "SR6 critters: an animal and a spirit with two optional powers",
   "SR6 decker: devices, programs and actions, saved and reopened",
   "SR6 downtime: favours are counted by month",
+  "Book PDFs: SR6 without any page numbers is put right by hand, and a file that is gone is told",
   "Opponents: one of SR4 comes back as a character",
   "Opponents: one of SR5 comes back as a character",
   "Opponents: one of SR6 comes back as a character",

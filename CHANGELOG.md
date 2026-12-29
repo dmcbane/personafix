@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.150.0] - 2026-12-29
+
+### Added
+
+- Your own books inside the app: choose the folder with your PDFs under "Your books…" in the settings, and the **i** beside a
+  name opens the book at its page, with the name marked. You can turn pages, go to a printed page number, zoom and search.
+- The list of books says which PDF was found for each, lets you correct that, and opens any PDF in the folder.
+- The app works out how the pages of a file are numbered in print. Where it can't, or is wrong, you can correct it.
+- Only this computer knows the folder. Nothing of the books goes into a campaign, an export, a player package or onto a hub.
+
 ## [0.149.0] - 2026-12-28
 
 ### Added

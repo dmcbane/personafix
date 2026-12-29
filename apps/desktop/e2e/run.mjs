@@ -19,6 +19,8 @@ await page.send("Page.addScriptToEvaluateOnNewDocument", {
       // "find": the app looks for the file itself, see gamedata.mjs.
       if (cmd === "load_game_data" && sessionStorage.gameData !== "find") args = { ...args, path: sessionStorage.gameData ?? ${JSON.stringify(gameData)} };
       const reply = await fetch("/invoke", { method: "POST", body: JSON.stringify({ cmd, args }) });
+      // The bytes of a file, as in the app.
+      if (reply.headers.get("Content-Type") === "application/octet-stream") return await reply.arrayBuffer();
       const value = await reply.json();
       if (!reply.ok) throw value;
       return value;

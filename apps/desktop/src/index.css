@@ -315,3 +315,44 @@
     color: rgb(var(--c-text-dim));
   }
 }
+
+/* The text of a page above its picture, which pdf.js places: to be selected and marked, not seen. */
+.book-page-text {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  line-height: 1;
+  text-align: initial;
+  letter-spacing: normal;
+  word-spacing: normal;
+  transform-origin: 0 0;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+}
+.book-page-text :is(span, br) {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.book-page-text > :not(.markedContent),
+.book-page-text .markedContent span:not(.markedContent) {
+  --font-height: 0;
+  --scale-x: 1;
+  --rotate: 0deg;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+.book-page-text .markedContent {
+  display: contents;
+}
+.book-page-text ::selection {
+  background: rgb(0 90 255 / 0.3);
+}
+.book-page-text .found {
+  background: rgb(255 200 0 / 0.4);
+}

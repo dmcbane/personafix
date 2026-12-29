@@ -1,6 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
+import Books from "./books/Books";
 import BookText from "./components/BookText";
 import ErrorBoundary from "./components/ErrorBoundary";
 import "./index.css";
@@ -15,6 +16,7 @@ ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     <ErrorBoundary>
       <App />
       <BookText />
+      <Books />
     </ErrorBoundary>
   </React.StrictMode>,
 );

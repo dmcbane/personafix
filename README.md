@@ -20,6 +20,7 @@
 - **Chummer files** — reads characters from Chummer for SR4 and SR5, and writes them
 - **Your table's rules** — house rules, books to choose from, custom data and an editor for entries of your own
 - **Sheets** — PDF, HTML and text, also from templates of your own
+- **[Your own books](docs/book-texts.md)** — opens your PDFs inside the app at the page of a quality, weapon or spell, with search
 - **[Plugins](docs/plugins.md)** and an optional **[hub](docs/hub.md)** that a group runs itself
 - **Six languages** — English, German, French, Japanese, Brazilian Portuguese and Chinese
 - **Append-only career ledger** — every change is an event; the current character sheet is always a projection of creation base + career history
@@ -37,7 +38,7 @@
 | [Where characters live](docs/characters-and-files.md) | Which copy counts, backups, moving characters and computers |
 | [The online hub](docs/hub.md) | Whoever runs the group's server |
 
-Also: [the game master's screen in detail](docs/game-master.md), [texts from your own books](docs/book-texts.md), [files for Chummer](docs/chummer-files.md),
+Also: [the game master's screen in detail](docs/game-master.md), [your own books in the app](docs/book-texts.md), [files for Chummer](docs/chummer-files.md),
 [your own sheets](docs/own-sheets.md), [plugins](docs/plugins.md) and [translations](docs/translations.md).
 
 **In one sentence:** each character lives in one campaign file (`.srx`) on one computer, and what a group shares over a hub are copies to read.

@@ -64,6 +64,7 @@ changes when its player sends it again.
 - **Career history** — every change is an entry, and the sheet is worked out from them anew
 - **Downtime** — learning, contacts, reputation, a calendar and lifestyles
 - **Sheets** — PDF, HTML and text, also from [templates of your own](own-sheets.md)
+- **Your own books** — your PDFs [inside the app](book-texts.md), at the page of a quality, weapon or spell
 - **Virtual tabletops** — FoundryVTT for all editions, Roll20 for SR5 and SR6
 - **[Plugins](plugins.md)** that a group writes for itself
 - **[Six languages](translations.md)** — English, German, French, Japanese, Brazilian Portuguese and Chinese

@@ -5,6 +5,7 @@ import {
   type FontSize,
 } from "../store/settingsStore";
 import { LANGUAGES, k, t } from "../lang";
+import { listBooks } from "../books/shelf";
 
 const THEMES: { id: Theme; label: string; desc: string; swatch: string }[] = [
   { id: "cyber",        label: k("Cyber Dark"),     desc: k("Neon cyberpunk default"),          swatch: "#39ff6e" },
@@ -153,6 +154,10 @@ export default function SettingsPanel({ onClose, onHubs }: { onClose: () => void
             ))}
           </div>
         </section>
+
+        <button onClick={() => { onClose(); listBooks(); }} className="w-full py-1.5 rounded text-sm font-mono border border-cyber-border text-cyber-text-dim hover:border-cyber-border-bright hover:text-cyber-text transition-colors">
+          {t("Your books…")}
+        </button>
 
         {onHubs && (
           <button onClick={onHubs} className="w-full py-1.5 rounded text-sm font-mono border border-cyber-border text-cyber-text-dim hover:border-cyber-border-bright hover:text-cyber-text transition-colors">

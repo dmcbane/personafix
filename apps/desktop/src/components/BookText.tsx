@@ -1,10 +1,14 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { create } from "zustand";
 import { useCharacterStore } from "../store/characterStore";
 import type { OwnedItem } from "../store/types";
 import { useSettingsStore } from "../store/settingsStore";
 import { Problem, useAnswer } from "./magic/parts";
 import { name as named, t } from "../lang";
+import { pageIn } from "../books/pages";
+import { listBooks, loadShelf, readBook, useBooks } from "../books/shelf";
+import { fmtErr } from "../utils";
+import { button } from "./sr6/ui";
 
 /** An entry of the game data. With only a name it can be more than one. */
 export interface Entry {
@@ -80,7 +84,23 @@ const why = (missing: Described["missing"]) => {
   }
 };
 
-function One({ of }: { of: Described }) {
+/** Opens the book itself, if its PDF is there. */
+function OpenBook({ of, edition }: { of: Described; edition: string }) {
+  const shelf = useBooks((s) => s.shelf);
+  if (!shelf) return null;
+  if (!shelf.folder) return <button className={button} onClick={listBooks}>{t("Choose the folder with your books…")}</button>;
+  const file = shelf.books.find((b) => b.edition === edition && b.code === of.source)?.file;
+  if (!file) return <button className={button} onClick={listBooks}>{t("Choose the PDF of this book…")}</button>;
+  const page = pageIn(of.text?.page ?? of.page);
+  const book = named("books/books", of.book);
+  return (
+    <button className={button} onClick={() => readBook({ file, title: book, page, find: of.text?.heading ?? of.name })}>
+      {page === null ? t("Open the book") : t("Open the book at p. {page}", { page })}
+    </button>
+  );
+}
+
+function One({ of, edition }: { of: Described; edition: string }) {
   const book = named("books/books", of.book);
   return (
     <section className="space-y-2">
@@ -97,6 +117,7 @@ function One({ of }: { of: Described }) {
       ) : (
         <p className="text-sm text-cyber-text-dim">{why(of.missing)}</p>
       )}
+      <OpenBook of={of} edition={edition} />
     </section>
   );
 }
@@ -105,10 +126,15 @@ function Shown({ asked, close }: { asked: Asked; close: () => void }) {
   const { edition, kinds, id = "", name, source = "" } = asked;
   const { answer, error } = useAnswer<Described[]>("describe_entry", { edition, kinds: [kinds].flat(), id, name, source });
   useEffect(() => {
-    const key = (e: KeyboardEvent) => e.key === "Escape" && close();
+    // Not for what is open above this.
+    const key = (e: KeyboardEvent) => e.key === "Escape" && !document.querySelector("dialog[open]") && close();
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [close]);
+  const [trouble, setTrouble] = useState("");
+  useEffect(() => {
+    loadShelf().catch((err) => setTrouble(fmtErr(err)));
+  }, []);
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-6">
       <div className="absolute inset-0 bg-cyber-bg/80 backdrop-blur-sm" onClick={close} />
@@ -123,7 +149,8 @@ function Shown({ asked, close }: { asked: Asked; close: () => void }) {
           <Problem text={error} />
           {!answer && !error && <p className="text-sm text-cyber-text-dim">{t("Loading…")}</p>}
           {answer?.length === 0 && <p className="text-sm text-cyber-text-dim">{t("The game data has nothing called {name}.", { name })}</p>}
-          {answer?.map((d) => <One key={`${d.kind} ${d.source} ${d.page} ${d.name}`} of={d} />)}
+          {answer?.map((d) => <One key={`${d.kind} ${d.source} ${d.page} ${d.name}`} of={d} edition={edition} />)}
+          <Problem text={trouble} />
         </div>
         <div className="p-5 pt-3 text-right">
           <button autoFocus onClick={close} className="px-3 py-1 text-xs font-mono border border-cyber-border hover:border-cyber-green text-cyber-text hover:text-cyber-green rounded transition-colors">

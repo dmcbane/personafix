@@ -7,7 +7,7 @@ use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 
-use tauri::ipc::{CallbackFn, InvokeBody};
+use tauri::ipc::{CallbackFn, InvokeBody, InvokeResponseBody};
 use tauri::test::{INVOKE_KEY, get_ipc_response, mock_builder, mock_context, noop_assets};
 use tauri::webview::InvokeRequest;
 
@@ -15,7 +15,8 @@ mod replies;
 
 type Window = tauri::WebviewWindow<tauri::test::MockRuntime>;
 
-fn call(window: &Window, body: &str) -> (u16, String) {
+fn call(window: &Window, body: &str) -> (u16, &'static str, Vec<u8>) {
+    const JSON: &str = "application/json";
     let request: serde_json::Value = serde_json::from_str(body).unwrap();
     let response = get_ipc_response(
         window,
@@ -30,11 +31,9 @@ fn call(window: &Window, body: &str) -> (u16, String) {
         },
     );
     match response {
-        Ok(body) => (
-            200,
-            body.deserialize::<serde_json::Value>().unwrap().to_string(),
-        ),
-        Err(error) => (500, error.to_string()),
+        Ok(InvokeResponseBody::Json(body)) => (200, JSON, body.into_bytes()),
+        Ok(InvokeResponseBody::Raw(body)) => (200, "application/octet-stream", body),
+        Err(error) => (500, JSON, error.to_string().into_bytes()),
     }
 }
 
@@ -60,8 +59,7 @@ fn answer(mut stream: TcpStream, window: &Window, dist: &Path) {
     let (status, kind, body) = if path == "/invoke" {
         let mut body = vec![0; length];
         reader.read_exact(&mut body).unwrap();
-        let (status, reply) = call(window, std::str::from_utf8(&body).unwrap());
-        (status, "application/json", reply.into_bytes())
+        call(window, std::str::from_utf8(&body).unwrap())
     } else {
         let file = if path == "/" {
             "index.html"
@@ -70,8 +68,9 @@ fn answer(mut stream: TcpStream, window: &Window, dist: &Path) {
         };
         let kind = match Path::new(file).extension().and_then(|e| e.to_str()) {
             Some("html") => "text/html",
-            Some("js") => "text/javascript",
+            Some("js" | "mjs") => "text/javascript",
             Some("css") => "text/css",
+            Some("wasm") => "application/wasm",
             _ => "application/octet-stream",
         };
         match std::fs::read(dist.join(file)) {
