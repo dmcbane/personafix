@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.150.2] - 2026-12-29
+
+The first version with installers.
+
+### Fixed
+
+- The Linux app also starts on systems that aren't brand new: Ubuntu 22.04, Debian 12 and later.
+- On Windows, opening a player package no longer fails, or leaves a file behind, when another program looks at the new
+  file for a moment.
+
 ## [0.150.1] - 2026-12-29
 
 ### Fixed

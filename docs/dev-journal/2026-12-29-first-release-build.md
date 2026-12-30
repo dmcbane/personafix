@@ -27,3 +27,14 @@ and the icons.
 
 **Follow-up.** Before a tag, run the workflow "Release" by hand (Actions, or `gh workflow run release.yml`). It
 builds and tests on all three systems and makes no release.
+
+**And again (0.150.2).** The release build of `v0.150.1` found two more, though the trial of the same commit was green:
+
+- `ubuntu-latest` had become 26.04. The app built there needs glibc 2.43 and doesn't start on Ubuntu 24.04, and no test
+  says so. Linux is now built on 22.04. When GitHub retires that, take the oldest there is, and look at what the
+  program needs with `objdump -T … | grep GLIBC`. The build cache is kept per system for the same reason.
+- On Windows a new file couldn't be deleted once in a while, and `tempfile` ignores that when it is dropped. The
+  database had closed the file, so probably a virus scanner had it open. The app now tries again for two seconds and
+  then says so (`patiently` in `player_package.rs`).
+
+A trial now keeps its installers for three days (`gh run download`), so that they can be started before a release.

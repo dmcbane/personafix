@@ -21,8 +21,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Not the latest: what is built on a system doesn't run on older ones.
           - target: linux
-            os: ubuntu-latest
+            os: ubuntu-22.04
           - target: macos
             os: macos-latest
           - target: windows
@@ -64,8 +65,8 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-cargo-release-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: ${{ runner.os }}-cargo-release-
+          key: ${{ matrix.os }}-cargo-release-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: ${{ matrix.os }}-cargo-release-
 
       - name: Run tests
         run: cargo test --no-fail-fast
@@ -100,3 +101,19 @@ jobs:
           esac
           if [ -z "$RELEASE" ]; then echo "A trial: $file isn't added to a release"; exit 0; fi
           gh release upload "$RELEASE" "$file" --clobber
+
+      # To start them before there is a release.
+      - name: Keep what a trial made for a few days
+        if: always() && env.RELEASE == ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: trial-${{ matrix.target }}
+          retention-days: 3
+          path: |
+            personafix-hub-*
+            target/release/bundle/**/*.AppImage
+            target/release/bundle/**/*.deb
+            target/release/bundle/**/*.rpm
+            target/release/bundle/**/*.dmg
+            target/release/bundle/**/*.msi
+            target/release/bundle/**/*.exe

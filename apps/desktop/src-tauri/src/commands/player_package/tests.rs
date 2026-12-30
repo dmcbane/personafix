@@ -2,6 +2,7 @@ use super::*;
 use crate::commands::campaign::create_campaign_db;
 use crate::commands::house_rules::set_campaign_start_db;
 use crate::commands::test_support::{game_file, setup_test_db};
+use std::io::ErrorKind;
 
 const SECRET: &str = "Zqxsecret";
 
@@ -350,4 +351,28 @@ async fn any_campaign_can_be_opened_by_the_players() {
     let new = master.at("new.personafix");
     assert!(make(&parts, None, &new).await.is_err());
     assert!(!new.exists());
+}
+
+/// On Windows a file can be in use for a moment after everybody seems to be done with it.
+#[tokio::test]
+async fn a_file_in_use_is_tried_again() {
+    let after = |times: usize, kind: ErrorKind| {
+        let mut tried = 0;
+        move || {
+            tried += 1;
+            match tried > times {
+                true => Ok(tried),
+                false => Err(std::io::Error::from(kind)),
+            }
+        }
+    };
+    let busy = ErrorKind::PermissionDenied;
+    assert_eq!(patiently(after(3, busy)).await.unwrap(), 4);
+    assert_eq!(
+        patiently(after(usize::MAX, busy)).await.unwrap_err().kind(),
+        busy
+    );
+    // Nothing that waiting helps.
+    let gone = ErrorKind::NotFound;
+    assert_eq!(patiently(after(1, gone)).await.unwrap_err().kind(), gone);
 }

@@ -7,6 +7,7 @@
 use std::fs::File;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use personafix_core::model::{
     edition::Edition,
@@ -412,7 +413,7 @@ struct Made<'a> {
 }
 
 impl Made<'_> {
-    fn undo(self) -> Result<(), AppError> {
+    async fn undo(self) -> Result<(), AppError> {
         for id in &self.folders {
             let own = own_folders(&self.here.list);
             if own.has(id) {
@@ -421,26 +422,76 @@ impl Made<'_> {
             forget(&self.here.list, self.edition, id)?;
         }
         if let Some(file) = &self.game {
-            std::fs::remove_file(file)?;
+            patiently(|| std::fs::remove_file(file)).await?;
         }
         Ok(())
     }
+}
+
+/// Whether a file is in use, which can be over in a moment.
+fn is_busy(e: &std::io::Error) -> bool {
+    // What Windows says of a file that somebody else has open or locked.
+    let says = cfg!(windows) && matches!(e.raw_os_error(), Some(32 | 33));
+    says || e.kind() == std::io::ErrorKind::PermissionDenied
+}
+
+/// Moves or deletes a file. Windows does neither while it is open, and there another program, such as
+/// a virus scanner, can look at a new file for a moment.
+async fn patiently<T>(mut work: impl FnMut() -> std::io::Result<T>) -> std::io::Result<T> {
+    for _ in 0..40 {
+        match work() {
+            Err(e) if is_busy(&e) => tokio::time::sleep(Duration::from_millis(50)).await,
+            done => return done,
+        }
+    }
+    work()
 }
 
 /// Unpacks the game data, checks it and keeps it. Whether it is new here.
 async fn keep_game_data(here: &Here, package: &Path) -> Result<(PathBuf, bool), AppError> {
     std::fs::create_dir_all(&here.games)?;
     let mut new = tempfile::NamedTempFile::new_in(&here.games)?;
+    let unpacked = unpack_game_data(package, &mut new);
+    let new = new.into_temp_path();
+    let place = match unpacked {
+        Ok(()) => checked_game_data(&new).await.map(|n| here.games.join(n)),
+        Err(e) => Err(e),
+    };
+    match place {
+        Ok(place) if !place.exists() => {
+            let mut left = Some(new);
+            let keep = || match left.take().map(|new| new.persist(&place)) {
+                Some(Err(e)) => {
+                    left = Some(e.path);
+                    Err(e.error)
+                }
+                _ => Ok(()),
+            };
+            patiently(keep).await.map_err(cant_write)?;
+            Ok((place, true))
+        }
+        other => {
+            patiently(|| std::fs::remove_file(&new)).await?;
+            Ok((other?, false))
+        }
+    }
+}
+
+fn unpack_game_data(package: &Path, new: &mut impl Write) -> Result<(), AppError> {
     {
         let mut zip = archive(package)?;
         let entry = zip.by_name(GAME_DATA).map_err(cant_read)?;
         let mut entry = entry.take(BIGGEST_GAME_DATA + 1);
-        if std::io::copy(&mut entry, &mut new).map_err(cant_read)? > BIGGEST_GAME_DATA {
+        if std::io::copy(&mut entry, new).map_err(cant_read)? > BIGGEST_GAME_DATA {
             return Err(refused(say!("The file is too big")));
         }
     }
-    new.flush()?;
-    let (pool, ..) = game_file::open(new.path()).await?;
+    Ok(new.flush()?)
+}
+
+/// The name to keep it under, if it can be used.
+async fn checked_game_data(new: &Path) -> Result<String, AppError> {
+    let (pool, ..) = game_file::open(new).await?;
     let odd = "SELECT COUNT(*) FROM sqlite_schema \
                WHERE type = 'view' OR (type = 'trigger' AND tbl_name <> 'ledger')";
     let odd = sqlx::query_scalar::<_, i64>(odd).fetch_one(&pool).await;
@@ -450,18 +501,13 @@ async fn keep_game_data(here: &Here, package: &Path) -> Result<(PathBuf, bool), 
         return Err(refused(say!("The game data in the package can't be used")));
     }
     let mut print = Sha256::new();
-    std::io::copy(&mut File::open(new.path())?, &mut print)?;
+    std::io::copy(&mut File::open(new)?, &mut print)?;
     let print: String = print
         .finalize()
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect();
-    let place = here.games.join(format!("{}.db", &print[..32]));
-    let is_new = !place.exists();
-    if is_new {
-        new.persist(&place).map_err(cant_write)?;
-    }
-    Ok((place, is_new))
+    Ok(format!("{}.db", &print[..32]))
 }
 
 /// Brings the custom data of a package, and has the rules name what is here now.
@@ -548,7 +594,7 @@ async fn unpack(
         };
         if let Err(e) = kept() {
             open.pool.close().await;
-            std::fs::remove_file(&open.path)?;
+            patiently(|| std::fs::remove_file(&open.path)).await?;
             return Err(e);
         }
         Ok((campaign, open))
@@ -559,7 +605,7 @@ async fn unpack(
         pool.close().await;
     }
     if done.is_err() {
-        made.undo()?;
+        made.undo().await?;
     }
     done
 }
