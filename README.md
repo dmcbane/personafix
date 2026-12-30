@@ -5,12 +5,14 @@
 > [!WARNING]
 > **This is the first release (0.150.2). Before you try it:**
 >
-> - **Hardly tried by hand on Windows and macOS.** The automatic tests pass there, but nobody has installed and used the app on them yet.
+> - **Not tried by hand on a Mac.** The installers for Windows and Linux have been tried and work. On macOS only the automatic tests have run.
 >   The viewer for your own book PDFs has only been used on Linux.
 > - **On Linux you need a system from 2022 or later,** such as Ubuntu 22.04 or Debian 12.
 > - **On a Mac you need an Apple chip** (M1 or later). There is no installer for Intel Macs.
-> - **Windows and macOS will probably warn you,** because the installers aren't signed. Only open ones from the
+> - **Windows will probably warn you,** because the installers aren't signed. Only open ones from the
 >   [releases page](https://github.com/dmcbane/personafix/releases) of this project.
+> - **macOS may refuse to open the app** and say that it "is damaged". That's because it isn't signed either.
+>   [What to do then](docs/setup.md#opening-the-installers).
 > - **The rules data of the books isn't included.** You [make it yourself](docs/setup.md#2-game-data) from the source, or open the player package that your game
 >   master sends you, if it has the data in it.
 >

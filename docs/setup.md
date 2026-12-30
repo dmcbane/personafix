@@ -9,6 +9,26 @@ the data as described here, and [show the file to the app](#3-start-the-app).
 Afterwards, go on with [Running a campaign](campaign-guide.md) or [Playing with personafix](player-guide.md).
 Coming from another computer? [Moving to a new computer](characters-and-files.md#moving-to-a-new-computer) says what else to bring along.
 
+## Opening the installers
+
+The installers aren't signed, so your system can't tell who made them. Only open ones from the
+[releases page](https://github.com/dmcbane/personafix/releases) of this project.
+
+**Windows** may show "Windows protected your PC". Choose **More info**, then **Run anyway**.
+
+**macOS** may say that the app "is damaged and can't be opened", or that it can't check it. Drag personafix to the Applications folder,
+then run this in the Terminal and open the app again:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/personafix.app
+```
+
+It takes away the mark that macOS puts on downloads, for this one app, so that macOS no longer checks it. You have to do it again after
+installing a newer version. Nobody has tried this with personafix on a Mac yet; if it doesn't help,
+[tell us](https://github.com/dmcbane/personafix/issues).
+
+**Linux** doesn't ask. Make the AppImage executable with `chmod +x` before you start it.
+
 ## In short
 
 ```sh

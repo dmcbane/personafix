@@ -61,7 +61,8 @@ invite, lock out a computer, and remove members.
 
 You need a computer that is on while you play or plan; an old laptop is enough. The [releases page](https://github.com/dmcbane/personafix/releases)
 has the finished program: `personafix-hub-linux`, `personafix-hub-macos` (Apple chips) and `personafix-hub-windows.exe`. On Linux and
-macOS, make it executable with `chmod +x`.
+macOS, make it executable with `chmod +x`. If macOS refuses to start it, run `xattr -d com.apple.quarantine personafix-hub-macos` first;
+the program isn't signed.
 
 Or build the program there. It needs [Rust](https://rustup.rs/), git and a C compiler (`build-essential` on Debian and Ubuntu, `xcode-select --install` on
 macOS, the C++ build tools of Visual Studio on Windows), but neither Node.js nor game data:
