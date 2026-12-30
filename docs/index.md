@@ -16,6 +16,25 @@ title: personafix
   <a href="https://github.com/dmcbane/personafix/blob/main/CHANGELOG.md">Changelog</a>
 </div>
 
+<!-- First release: remove from here -->
+<div class="notice" markdown="1">
+
+**This is the first release (0.150.2). Before you try it:**
+
+- **Hardly tried by hand on Windows and macOS.** The automatic tests pass there, but nobody has installed and used the app on them yet.
+  The viewer for your own book PDFs has only been used on Linux.
+- **On Linux you need a system from 2022 or later,** such as Ubuntu 22.04 or Debian 12.
+- **On a Mac you need an Apple chip** (M1 or later). There is no installer for Intel Macs.
+- **Windows and macOS will probably warn you,** because the installers aren't signed. Only open ones from the
+  [releases page](https://github.com/dmcbane/personafix/releases) of this project.
+- **The rules data of the books isn't included.** You [make it yourself](setup.md#2-game-data) from the source, or open the player package that your game
+  master sends you, if it has the data in it.
+
+Something doesn't work? [Tell us](https://github.com/dmcbane/personafix/issues), with your system and what you did.
+
+</div>
+<!-- to here -->
+
 ## What is personafix?
 
 personafix is a desktop app for Linux, macOS and Windows that builds, plays and manages Shadowrun characters. It supports 4th, 5th and 6th Edition
@@ -33,7 +52,8 @@ It works offline and needs no account. A group that wants to read each other's c
 | Know which copy of a character counts, make backups, move to another computer | [Where characters live](characters-and-files.md) |
 | Run the group's server | [The online hub](hub.md) |
 
-There are no finished downloads yet. You build the app from its source, which the setup guide explains step by step.
+Installers are on the [releases page](https://github.com/dmcbane/personafix/releases). The setup guide explains how to get the game data, and how
+to build the app from its source.
 
 ## How a group uses it
 

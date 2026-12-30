@@ -1,8 +1,10 @@
 # Setting up a new machine
 
-From nothing to a running app with its game data. This is for everybody, players and game masters too: there is no
-finished download yet, so you build the app from its source. It takes a few commands and, the first time, a
-while to compile.
+From nothing to a running app with its game data. It takes a few commands and, the first time, a while to compile.
+
+There are also finished installers on the [releases page](https://github.com/dmcbane/personafix/releases). They come without the game
+data. If your game master sends you a [player package](player-guide.md) with the data in it, an installer is all you need. Otherwise make
+the data as described here, and [show the file to the app](#3-start-the-app).
 
 Afterwards, go on with [Running a campaign](campaign-guide.md) or [Playing with personafix](player-guide.md).
 Coming from another computer? [Moving to a new computer](characters-and-files.md#moving-to-a-new-computer) says what else to bring along.

@@ -1,5 +1,23 @@
 # personafix
 
+<!-- First release: remove from here -->
+
+> [!WARNING]
+> **This is the first release (0.150.2). Before you try it:**
+>
+> - **Hardly tried by hand on Windows and macOS.** The automatic tests pass there, but nobody has installed and used the app on them yet.
+>   The viewer for your own book PDFs has only been used on Linux.
+> - **On Linux you need a system from 2022 or later,** such as Ubuntu 22.04 or Debian 12.
+> - **On a Mac you need an Apple chip** (M1 or later). There is no installer for Intel Macs.
+> - **Windows and macOS will probably warn you,** because the installers aren't signed. Only open ones from the
+>   [releases page](https://github.com/dmcbane/personafix/releases) of this project.
+> - **The rules data of the books isn't included.** You [make it yourself](docs/setup.md#2-game-data) from the source, or open the player package that your game
+>   master sends you, if it has the data in it.
+>
+> Something doesn't work? [Tell us](https://github.com/dmcbane/personafix/issues), with your system and what you did.
+
+<!-- to here -->
+
 [![CI](https://github.com/dmcbane/personafix/actions/workflows/ci.yml/badge.svg)](https://github.com/dmcbane/personafix/actions/workflows/ci.yml)
 
 <p align="center">
@@ -45,7 +63,8 @@ Also: [the game master's screen in detail](docs/game-master.md), [your own books
 
 ## Quick Start
 
-There are no finished downloads yet: you build the app from its source.
+Installers for Linux, macOS and Windows are on the [releases page](https://github.com/dmcbane/personafix/releases). To make the game data, or to
+work on the app, you need its source:
 
 ### Prerequisites
 
