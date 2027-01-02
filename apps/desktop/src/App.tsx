@@ -1,6 +1,7 @@
 import { Fragment, useState, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
+import { useReadable } from "./appearance";
 import { fmtErr } from "./utils";
 import {
   useCharacterStore,
@@ -10,7 +11,7 @@ import {
   type BuildPreset,
 } from "./store/characterStore";
 import { dataChanged, useGameDataStore } from "./store/gameDataStore";
-import { useSettingsStore, FONT_SIZE_PX } from "./store/settingsStore";
+import { useSettingsStore } from "./store/settingsStore";
 import { About } from "./components/BookText";
 import BuilderShell from "./components/BuilderShell";
 import SavedCharacterView from "./components/SavedCharacterView";
@@ -71,7 +72,8 @@ function App() {
   const loadGameData = useGameDataStore((s) => s.loadGameData);
   const follow = useGameDataStore((s) => s.follow);
 
-  const { theme, font, fontSize, language } = useSettingsStore();
+  const language = useSettingsStore((s) => s.language);
+  const readable = useReadable();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [playMode, setPlayMode] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -111,18 +113,6 @@ function App() {
   const [error, setError] = useState<string | null>(null);
   /** What the player types, or what didn't load. Empty: the app looks for the file itself. */
   const [gameDataPath, setGameDataPath] = useState("");
-
-  // Apply theme, font, and font-size to the html element on every change.
-  useEffect(() => {
-    const html = document.documentElement;
-    html.setAttribute("data-theme", theme);
-    if (font === "mono") {
-      html.removeAttribute("data-font");
-    } else {
-      html.setAttribute("data-font", font);
-    }
-    html.style.fontSize = FONT_SIZE_PX[fontSize];
-  }, [theme, font, fontSize]);
 
   // Offer the metatypes of the current edition; the list grows once game data is loaded.
   const activeEdition = campaign?.edition ?? edition;
@@ -454,6 +444,7 @@ function App() {
       <div className="min-h-screen flex items-center justify-center p-8">
         {/* Settings button — top-right corner */}
         <button
+          {...readable}
           onClick={() => setSettingsOpen(true)}
           className="fixed top-4 right-4 z-40 p-2 rounded bg-cyber-card border border-cyber-border text-cyber-text-dim hover:text-cyber-text hover:border-cyber-border-bright transition-colors"
           aria-label={t("Open settings")}

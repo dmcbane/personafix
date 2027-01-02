@@ -52,7 +52,9 @@
    RGB channel format: space-separated, no # or rgb() wrapper,
    so Tailwind /NN opacity modifiers work (bg-cyber-green/20).
    ========================================================= */
-:root {
+/* Also for a part of the page whose theme is another one: see appearance.ts. */
+:root,
+[data-theme="cyber"] {
   /* Background / surface */
   --c-bg:           10 14 23;
   --c-surface:      17 24 39;
@@ -234,14 +236,32 @@
    Font overrides — accessibility; !important to win over
    Tailwind's font-mono utility class (user preference).
    ========================================================= */
-[data-font="sans"],
+/* The font that's set in the system. WebKit on Linux doesn't know system-ui, and would take any
+   without serifs. The size is set on the page itself. */
+[data-font="sans"] {
+  font: menu;
+  font-weight: normal;
+  font-style: normal;
+  line-height: 1.5;
+}
 [data-font="sans"] * {
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif !important;
+  font-family: inherit !important;
 }
 
 [data-font="opendyslexic"],
 [data-font="opendyslexic"] * {
   font-family: 'OpenDyslexic', system-ui, sans-serif !important;
+}
+
+/* One that an own theme names. It may be one of pictures, so the way to another one has the app's. */
+[data-font="installed"],
+[data-font="installed"] *,
+[data-font="installed"] [data-plain] .font-sample {
+  font-family: var(--own-font) !important;
+}
+[data-font="installed"] [data-plain],
+[data-font="installed"] [data-plain] :not(.font-sample) {
+  font-family: 'Fira Code', 'Cascadia Code', 'JetBrains Mono', monospace !important;
 }
 
 /* =========================================================

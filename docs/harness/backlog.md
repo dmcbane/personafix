@@ -290,6 +290,12 @@ Status: `todo` · `doing` · `done` · `parked`
           L4 spot-check: switch each theme, verify opacity variants render translucent
           (bg-cyber-green/20 class), switch to OpenDyslexic, switch font sizes.
 
+- id: P7-2  status: done  deps: [P7-1]
+  desc: Theme editor, as in dataslab. Own themes are complete copies in the settings, so a later version of a
+        built-in one doesn't change them. Colors that are hard to read are named, not refused; the built-in
+        themes have some too, listed in `apps/desktop/test/themes.test.mjs`. **0.151.0**
+  accept: `themes.test.mjs`; browser scenario `themes.mjs`.
+
 ---
 
 # Chummer parity (4e / 5e / 6e) — started 2026-12-25

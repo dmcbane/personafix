@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useReadable } from "../appearance";
 import { isPointBuy, isSr4Priority, metatypeLabel, useCharacterStore } from "../store/characterStore";
 import AttributePanel from "./AttributePanel";
 import SkillPanel from "./SkillPanel";
@@ -41,6 +42,7 @@ export default function BuilderShell({
   campaignId: string;
   onSettingsOpen?: () => void;
 }) {
+  const readable = useReadable();
   const draft = useCharacterStore((s) => s.draft);
   const validationErrors = useCharacterStore((s) => s.validationErrors);
   const saveCharacter = useCharacterStore((s) => s.saveCharacter);
@@ -130,8 +132,9 @@ export default function BuilderShell({
           </button>
           {onSettingsOpen && (
             <button
+              {...readable}
               onClick={onSettingsOpen}
-              className="p-2 rounded border border-cyber-border text-cyber-text-dim hover:text-cyber-text hover:border-cyber-border-bright transition-colors"
+              className="p-2 rounded bg-cyber-card border border-cyber-border text-cyber-text-dim hover:text-cyber-text hover:border-cyber-border-bright transition-colors"
               aria-label={t("Open settings")}
               title={t("Settings")}
             >

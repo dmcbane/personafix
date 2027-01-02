@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.151.0] - 2027-01-02
+
+### Added
+
+- A theme editor in the settings. Any color theme can be cloned, and the copies can be named, changed, cloned again and deleted.
+  While you edit, the rest of the window shows what the theme looks like.
+- A theme of your own has 17 colors, and a font if you want: one of the app's or any that's installed. The editor names colors
+  that are hard to read together, and the settings stay readable whatever the theme looks like.
+
+### Changed
+
+- "System Sans" is the font that's set on the computer. On Linux it was any font without serifs.
+
+### Fixed
+
+- In the light theme, what the system draws itself, such as open lists, is light too.
+- The settings can be scrolled when the window is too low for them.
+
 ## [0.150.2] - 2026-12-29
 
 The first version with installers.

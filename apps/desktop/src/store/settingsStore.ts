@@ -1,14 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-
-export type Theme =
-  | "cyber"
-  | "high-contrast"
-  | "deuteranopia"
-  | "tritanopia"
-  | "light";
-
-export type AppFont = "mono" | "sans" | "opendyslexic";
+import { type AppFont, chosen, type OwnTheme, type Theme } from "../themes";
 
 export type Paper = "a4" | "letter";
 
@@ -23,6 +15,8 @@ export const FONT_SIZE_PX: Record<FontSize, string> = {
 
 interface SettingsState {
   theme: Theme;
+  /** The themes somebody made. */
+  own: OwnTheme[];
   font: AppFont;
   fontSize: FontSize;
   /** "en" or one of lang/languages.json. */
@@ -31,7 +25,7 @@ interface SettingsState {
   paper: Paper;
   /** Where the player keeps own sheets. */
   sheetFolder: string | null;
-  setTheme: (theme: Theme) => void;
+  setThemes: (change: { theme?: Theme; own?: OwnTheme[] }) => void;
   setFont: (font: AppFont) => void;
   setFontSize: (size: FontSize) => void;
   setLanguage: (language: string) => void;
@@ -43,18 +37,22 @@ export const useSettingsStore = create<SettingsState>()(
   persist(
     (set) => ({
       theme: "cyber",
+      own: [],
       font: "mono",
       fontSize: "md",
       language: "en",
       paper: /^en-(US|CA)$/.test(navigator.language) ? "letter" : "a4",
       sheetFolder: null,
-      setTheme: (theme) => set({ theme }),
+      setThemes: (change) => set(change),
       setFont: (font) => set({ font }),
       setFontSize: (fontSize) => set({ fontSize }),
       setLanguage: (language) => set({ language }),
       setPaper: (paper) => set({ paper }),
       setSheetFolder: (sheetFolder) => set({ sheetFolder }),
     }),
-    { name: "personafix-settings" },
+    {
+      name: "personafix-settings",
+      merge: (kept, now) => ({ ...now, ...(kept as Partial<SettingsState>), ...chosen(kept) }),
+    },
   ),
 );

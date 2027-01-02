@@ -10,6 +10,7 @@ pub mod details;
 pub mod editor;
 pub mod entries;
 pub mod fight;
+pub mod fonts;
 pub mod game_data;
 pub mod game_file;
 pub mod game_master_only;
