@@ -9,6 +9,8 @@ use sqlx::SqlitePool;
 
 use crate::DataResult;
 
+mod spanish;
+
 const SKILL: &str = "skills/skills";
 
 type Pairs = &'static [(&'static str, &'static str)];
@@ -142,9 +144,12 @@ pub async fn load(pool: &SqlitePool, edition: Edition, language: &str) -> DataRe
     let ours = ours.filter(|(code, _, _)| *code == language);
     let ours = ours.flat_map(|(_, kind, all)| all.iter().map(move |(e, s)| (*kind, *e, *s)));
     let ours = ours.map(|(kind, e, s)| (kind.to_string(), e.to_string(), s.to_string()));
+    let spanish = spanish::NAMES.iter().filter(|_| language == "es");
+    let spanish = spanish.flat_map(|(kind, all)| all.iter().map(move |(e, s)| (*kind, *e, *s)));
+    let spanish = spanish.map(|(kind, e, s)| (kind.to_string(), e.to_string(), s.to_string()));
     let mut out = Names::new();
     let mut anywhere: BTreeMap<String, Option<String>> = BTreeMap::new();
-    for (kind, english, shown) in ours.chain(rows) {
+    for (kind, english, shown) in spanish.chain(ours).chain(rows) {
         anywhere
             .entry(english.clone())
             .and_modify(|known| {
@@ -228,7 +233,12 @@ mod tests {
         let japanese = load(&pool, Edition::SR6, "ja").await.unwrap();
         assert_eq!(japanese[SKILL]["Piloting"], "操縦");
         assert_eq!(japanese["settings/settings"]["Priority"], "優先度");
-        assert!(load(&pool, Edition::SR6, "es").await.unwrap().is_empty());
+        assert!(load(&pool, Edition::SR6, "it").await.unwrap().is_empty());
+        for edition in [Edition::SR4, Edition::SR5, Edition::SR6] {
+            let spanish = load(&pool, edition, "es").await.unwrap();
+            assert_eq!(spanish[SKILL]["Blades"], "Armas blancas");
+            assert_eq!(spanish["metatypes/metatypes"]["Dwarf"], "Enano");
+        }
         let names = load(&pool, Edition::SR6, "zh-CN").await.unwrap();
         assert_eq!(names[SKILL]["Piloting"], "驾驶");
         assert_eq!(names["settings/settings"]["Life Path"], "生命历程");

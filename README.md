@@ -43,7 +43,7 @@
 - **[Your own books](docs/book-texts.md)** — opens your PDFs inside the app at the page of a quality, weapon or spell, with search
 - **[Plugins](docs/plugins.md)** and an optional **[hub](docs/hub.md)** that a group runs itself
 - **Suits your eyes** — dark, light and high contrast, themes for color blindness, a theme editor, a font for people with dyslexia, and four sizes of text
-- **Six languages** — English, German, French, Japanese, Brazilian Portuguese and Chinese
+- **Seven languages** — English, German, French, Spanish, Japanese, Brazilian Portuguese and Chinese
 - **Append-only career ledger** — every change is an event; the current character sheet is always a projection of creation base + career history
 - **Portable character files** — each campaign is a `.srx` SQLite file you can copy, email, or back up
 - **Rules engine in pure Rust** — compiles to native code and WASM, with no input or output of its own

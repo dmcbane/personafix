@@ -89,7 +89,7 @@ changes when its player sends it again.
 - **Your own books** — your PDFs [inside the app](book-texts.md), at the page of a quality, weapon or spell
 - **Virtual tabletops** — FoundryVTT for all editions, Roll20 for SR5 and SR6
 - **[Plugins](plugins.md)** that a group writes for itself
-- **[Six languages](translations.md)** — English, German, French, Japanese, Brazilian Portuguese and Chinese
+- **[Seven languages](translations.md)** — English, German, French, Spanish, Japanese, Brazilian Portuguese and Chinese
 
 Phones and tablets are [planned](mobile-plan.md), with Android first. There will be no web version.
 

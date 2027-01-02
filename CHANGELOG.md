@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.152.0] - 2027-01-02
+
+### Added
+
+- The app in Spanish: all its own texts, and the names of skills, skill groups and metatypes. Gear, spells, qualities and
+  other names from the game data stay English, as Chummer has no Spanish ones.
+
 ## [0.151.0] - 2027-01-02
 
 ### Added

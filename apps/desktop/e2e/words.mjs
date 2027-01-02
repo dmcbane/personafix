@@ -4,6 +4,8 @@ import { readFileSync, readdirSync } from "node:fs";
 /** The language of the scenarios "in German": $E2E_LANGUAGE=ja runs them in another one. */
 const chosen = process.env.E2E_LANGUAGE;
 export const OTHER = chosen && chosen !== "x-marked" ? chosen : "de";
+/** Whether the game data has names in that language. Chummer has none in Spanish, so they stay English. */
+export const NAMED = OTHER !== "es";
 const folder = new URL(`../src/lang/${OTHER}/`, import.meta.url);
 const german = Object.assign({}, ...readdirSync(folder).map((f) => JSON.parse(readFileSync(new URL(f, folder), "utf8"))));
 export const words = {

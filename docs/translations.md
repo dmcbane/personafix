@@ -14,6 +14,7 @@ byte for byte as in English; `e2e/scenarios/i18n.mjs` checks that.
 - Names of game things come from Chummer's `*_data.xml`, by `make migrate`, into the table `names` of
   `game_data.db`. Never copy them, or Chummer's interface texts, into the repository. SR6 has none: its skills and
   metatypes are called as in SR5, and `crates/data/src/names.rs` has a few words of our own. Entries of its books don't belong there.
+  Chummer has no Spanish: skills, skill groups and metatypes have words of our own in `names/spanish.rs`, and everything else of the game data stays English.
 
 ## Add a text
 

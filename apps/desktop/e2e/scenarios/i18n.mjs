@@ -2,7 +2,7 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { OTHER, inWords, words } from "../words.mjs";
+import { NAMED, OTHER, inWords, words } from "../words.mjs";
 
 /** All that a campaign's file has, without what is new each time: ids, times and dice. */
 function stored(path) {
@@ -93,7 +93,7 @@ export default ({ page, shot, home, temp }) => {
         await create("SR5", w);
         const german = (await invoke("list_names", { edition: "SR5", language: "de" }))["cyberware/cyberwares"];
         // In German another thing has the same name, so the English one stands beside it.
-        const shown = language === "de" ? german["Wired Reflexes"] : "Wired Reflexes";
+        const shown = language === "de" && NAMED ? german["Wired Reflexes"] : "Wired Reflexes";
         const wired = language === "de" && OTHER === "de" ? `${shown} [Wired Reflexes]` : shown;
         const elf = language === "de" ? (await invoke("list_names", { edition: "SR5", language: "de" }))["metatypes/metatypes"].Elf ?? "Elf" : "Elf";
         await page.select(elf);
@@ -164,7 +164,7 @@ export default ({ page, shot, home, temp }) => {
       await create("SR5", words.de);
       await page.click(words.de("Start Building"));
       await page.click(words.de("Qualities"));
-      const names = (await invoke("list_names", { edition: "SR5", language: "de" }))["qualities/qualities"];
+      const names = (await invoke("list_names", { edition: "SR5", language: "de" }))["qualities/qualities"] ?? {};
       const options = () =>
         page.evaluate(() => [...document.querySelectorAll("select")].at(-1).selectedOptions[0].parentElement.innerText.split("\n").slice(1));
       const bare = (option) => option.replace(/^\s*[+-] /, "").replace(/ \([^()]*\)( — .*)?$/, "");
@@ -173,8 +173,8 @@ export default ({ page, shot, home, temp }) => {
       if (all.length < 100) throw new Error(`Only ${all.length} qualities`);
       const wrong = all.findIndex((name, i) => i > 0 && order(all[i - 1], name) > 0);
       if (wrong > 0) throw new Error(`"${all[wrong - 1]}" comes before "${all[wrong]}"`);
-      const shown = names["Will to Live"];
-      if (!shown || shown === "Will to Live") throw new Error("The quality has no German name");
+      const shown = NAMED ? names["Will to Live"] : "Will to Live";
+      if (!shown || (NAMED && shown === "Will to Live")) throw new Error("The quality has no German name");
       for (const search of ["Will to Live", shown]) {
         await page.fill(words.de("Search qualities…"), search);
         const found = (await options()).map(bare);
